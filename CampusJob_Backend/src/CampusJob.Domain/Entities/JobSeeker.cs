@@ -1,19 +1,25 @@
 using CampusJob.Domain.Common;
-using CampusJob.Domain.ValueObjects;
+using CampusJob.Domain.Enums;
+using NetTopologySuite.Geometries;
 
 namespace CampusJob.Domain.Entities;
 
-public class JobSeeker : BaseEntity
+/// <summary>Maps to jobseeker.</summary>
+public class JobSeeker : BaseEntity<string>
 {
-    public Guid UserId { get; set; }
+    public string? Address { get; set; }
+    public Point Location { get; set; } = null!;
+    public string? SelfIntroduction { get; set; }
+    public ProfileVisibility ProfileVisibility { get; set; } = ProfileVisibility.Hidden;
+    public DateTime? PublishedAtUtc { get; set; }
     public User User { get; set; } = null!;
-    public string StudentId { get; set; } = string.Empty;
-    public string University { get; set; } = string.Empty;
-    public string Major { get; set; } = string.Empty;
-    public string? Bio { get; set; }
-    public string? CvUrl { get; set; }
-    public GeoLocation? PreferredLocation { get; set; }
-
+    public ICollection<JobSeekerSkill> JobSeekerSkills { get; set; } = new List<JobSeekerSkill>();
+    public JobSeekerCv? JobSeekerCv { get; set; }
+    public ICollection<JobSeekerPortfolioMedia> JobSeekerPortfolioMedia { get; set; } = new List<JobSeekerPortfolioMedia>();
+    public JobSeekerPreference? JobSeekerPreference { get; set; }
+    public ICollection<JobSeekerPreferredCategory> JobSeekerPreferredCategories { get; set; } = new List<JobSeekerPreferredCategory>();
+    public ICollection<JobSeekerSchedule> JobSeekerSchedules { get; set; } = new List<JobSeekerSchedule>();
+    public ICollection<JobSeekerSpecificBusyDate> JobSeekerSpecificBusyDates { get; set; } = new List<JobSeekerSpecificBusyDate>();
     public ICollection<Application> Applications { get; set; } = new List<Application>();
-    public ICollection<JobSeekerSchedule> Schedules { get; set; } = new List<JobSeekerSchedule>();
+    public ICollection<SavedJob> SavedJobs { get; set; } = new List<SavedJob>();
 }

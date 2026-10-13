@@ -12,8 +12,8 @@ public class ShiftsController : ControllerBase
         return Ok(new { Date = date, Items = Array.Empty<object>() });
     }
 
-    [HttpGet("{id:guid}")]
-    public IActionResult GetShift(Guid id)
+    [HttpGet("{id:long}")]
+    public IActionResult GetShift(long id)
     {
         return Ok(new { Id = id, Message = "Shift detail placeholder" });
     }

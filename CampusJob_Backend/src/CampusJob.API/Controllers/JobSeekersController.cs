@@ -6,20 +6,20 @@ namespace CampusJob.API.Controllers;
 [Route("api/job-seekers")]
 public class JobSeekersController : ControllerBase
 {
-    [HttpGet("{id:guid}/profile")]
-    public IActionResult GetProfile(Guid id)
+    [HttpGet("{id}/profile")]
+    public IActionResult GetProfile(string id)
     {
         return Ok(new { Id = id, Message = "JobSeeker profile placeholder" });
     }
 
-    [HttpPut("{id:guid}/profile")]
-    public IActionResult UpdateProfile(Guid id)
+    [HttpPut("{id}/profile")]
+    public IActionResult UpdateProfile(string id)
     {
         return Ok(new { Id = id, Message = "JobSeeker profile updated" });
     }
 
-    [HttpGet("{id:guid}/schedule")]
-    public IActionResult GetSchedule(Guid id)
+    [HttpGet("{id}/schedule")]
+    public IActionResult GetSchedule(string id)
     {
         return Ok(new { Id = id, Message = "JobSeeker schedule placeholder" });
     }

@@ -23,11 +23,11 @@ public class GetMyApplicationsHandler
             a.JobTimeSlotId,
             a.JobTimeSlot?.Job?.Title ?? string.Empty,
             a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-            a.JobTimeSlot?.TimeRange.StartTime ?? TimeSpan.Zero,
-            a.JobTimeSlot?.TimeRange.EndTime ?? TimeSpan.Zero,
-            a.JobTimeSlot?.Job?.SalaryPerHour.Amount ?? 0,
+            a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
+            a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+            a.JobTimeSlot?.Job?.Salary ?? 0,
             a.Status,
-            a.CreatedAtUtc
+            a.AppliedAtUtc
         )).ToList();
 
         return Result<IReadOnlyList<ApplicationDto>>.Success(dtos);

@@ -8,10 +8,10 @@ public class ApplyForShiftValidator
     {
         var errors = new Dictionary<string, string[]>();
 
-        if (command.JobSeekerId == Guid.Empty)
+        if (string.IsNullOrWhiteSpace(command.JobSeekerId) || command.JobSeekerId.Length > 50)
             errors[nameof(command.JobSeekerId)] = new[] { "JobSeekerId is required." };
 
-        if (command.JobTimeSlotId == Guid.Empty)
+        if (command.JobTimeSlotId <= 0)
             errors[nameof(command.JobTimeSlotId)] = new[] { "JobTimeSlotId is required." };
 
         if (command.CoverNote != null && command.CoverNote.Length > 1000)

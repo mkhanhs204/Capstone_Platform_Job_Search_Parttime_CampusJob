@@ -8,10 +8,10 @@ public static class AuthorizationExtensions
     {
         services.AddAuthorization(options =>
         {
-            options.AddPolicy("AdminOnly", policy => policy.RequireRole(UserRole.Admin.ToString()));
-            options.AddPolicy("RecruiterOnly", policy => policy.RequireRole(UserRole.Recruiter.ToString()));
-            options.AddPolicy("JobSeekerOnly", policy => policy.RequireRole(UserRole.JobSeeker.ToString()));
-            options.AddPolicy("ModeratorOrAdmin", policy => policy.RequireRole(UserRole.Moderator.ToString(), UserRole.Admin.ToString()));
+            options.AddPolicy("AdminOnly", policy => policy.RequireRole(UserRole.Admin.ToString().ToUpperInvariant()));
+            options.AddPolicy("RecruiterOnly", policy => policy.RequireRole(UserRole.Recruiter.ToString().ToUpperInvariant()));
+            options.AddPolicy("JobSeekerOnly", policy => policy.RequireRole(UserRole.JobSeeker.ToString().ToUpperInvariant()));
+            options.AddPolicy("ManagerOrAdmin", policy => policy.RequireRole(UserRole.Manager.ToString().ToUpperInvariant(), UserRole.Admin.ToString().ToUpperInvariant()));
         });
 
         return services;

@@ -1,11 +1,15 @@
+using System.Runtime.Serialization;
+
 namespace CampusJob.Domain.Enums;
 
 public enum JobStatus
 {
+    [EnumMember(Value = "DRAFT")]
     Draft = 0,
-    PendingReview = 1,
-    Published = 2,
-    Closed = 3,
-    Rejected = 4,
-    Expired = 5
+    [EnumMember(Value = "OPEN")]
+    Open = 1,
+    [EnumMember(Value = "CLOSED")]
+    Closed = 2,
+    [EnumMember(Value = "EXPIRED")]
+    Expired = 3
 }

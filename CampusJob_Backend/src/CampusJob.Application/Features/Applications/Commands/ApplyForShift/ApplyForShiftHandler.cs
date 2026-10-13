@@ -24,7 +24,7 @@ public class ApplyForShiftHandler
         _validator = validator;
     }
 
-    public async Task<Result<Guid>> HandleAsync(ApplyForShiftCommand command, CancellationToken cancellationToken = default)
+    public async Task<Result<long>> HandleAsync(ApplyForShiftCommand command, CancellationToken cancellationToken = default)
     {
         _validator.Validate(command);
 
@@ -34,18 +34,19 @@ public class ApplyForShiftHandler
 
         var alreadyApplied = await _applicationRepository.HasAlreadyAppliedAsync(command.JobSeekerId, command.JobTimeSlotId, cancellationToken);
         if (alreadyApplied)
-            return Result<Guid>.Failure("You have already applied for this shift.");
+            return Result<long>.Failure("You have already applied for this shift.");
 
         var application = new Domain.Entities.Application
         {
             JobSeekerId = command.JobSeekerId,
             JobTimeSlotId = command.JobTimeSlotId,
-            CoverNote = command.CoverNote
+            JobId = shift.JobId,
+            CoverLetter = command.CoverNote
         };
 
         await _applicationRepository.AddAsync(application, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Result<Guid>.Success(application.Id);
+        return Result<long>.Success(application.Id);
     }
 }

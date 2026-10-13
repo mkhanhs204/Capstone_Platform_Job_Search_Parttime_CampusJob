@@ -6,14 +6,14 @@ namespace CampusJob.API.Controllers;
 [Route("api/[controller]")]
 public class RecruitersController : ControllerBase
 {
-    [HttpGet("{id:guid}/profile")]
-    public IActionResult GetProfile(Guid id)
+    [HttpGet("{id}/profile")]
+    public IActionResult GetProfile(string id)
     {
         return Ok(new { Id = id, Message = "Recruiter profile placeholder" });
     }
 
-    [HttpGet("{id:guid}/quota")]
-    public IActionResult GetQuota(Guid id)
+    [HttpGet("{id}/quota")]
+    public IActionResult GetQuota(string id)
     {
         return Ok(new { Id = id, Message = "Recruiter quota placeholder" });
     }
