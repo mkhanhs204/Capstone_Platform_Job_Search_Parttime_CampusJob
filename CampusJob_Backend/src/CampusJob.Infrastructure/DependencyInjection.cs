@@ -1,0 +1,64 @@
+using CampusJob.Application.Abstractions.Caching;
+using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Infrastructure.BackgroundJobs;
+using CampusJob.Infrastructure.Caching;
+using CampusJob.Infrastructure.Integrations.Cloudinary;
+using CampusJob.Infrastructure.Integrations.Firebase;
+using CampusJob.Infrastructure.Integrations.Gemini;
+using CampusJob.Infrastructure.Integrations.GoogleMaps;
+using CampusJob.Infrastructure.Integrations.PayOS;
+using CampusJob.Infrastructure.Integrations.Resend;
+using CampusJob.Infrastructure.Persistence;
+using CampusJob.Infrastructure.Persistence.Repositories;
+using CampusJob.Infrastructure.Persistence.Transactions;
+using CampusJob.Infrastructure.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CampusJob.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        // Persistence
+        var connectionString = configuration.GetConnectionString("DefaultConnection") 
+            ?? "Server=localhost;Database=CampusJobDb;User=root;Password=root;";
+
+        services.AddDbContext<CampusJobDbContext>((serviceProvider, options) =>
+        {
+            // Configure database provider here (e.g. Pomelo MySQL: options.UseMySql(connectionString, ...))
+        });
+
+        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+        services.AddScoped<IJobRepository, JobRepository>();
+        services.AddScoped<IShiftRepository, ShiftRepository>();
+        services.AddScoped<IApplicationRepository, ApplicationRepository>();
+
+        // Caching
+        services.AddSingleton<ICacheService, RedisCacheService>();
+
+        // Integrations
+        services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
+        services.AddScoped<IAIClient, GeminiAIClient>();
+        services.AddScoped<IEmailSender, ResendEmailSender>();
+        services.AddScoped<IPushSender, FirebasePushSender>();
+        services.AddScoped<IFileStorage, CloudinaryFileStorage>();
+        services.AddScoped<ILocationService, GoogleMapsLocationService>();
+
+        // Security
+        services.AddSingleton<TokenService>();
+
+        // Background Workers
+        services.AddHostedService<AIScreeningWorker>();
+        services.AddHostedService<AIModerationWorker>();
+        services.AddHostedService<OfferExpirationWorker>();
+        services.AddHostedService<JobExpirationWorker>();
+        services.AddHostedService<NotificationOutboxWorker>();
+        services.AddHostedService<DatabaseBackupWorker>();
+
+        return services;
+    }
+}

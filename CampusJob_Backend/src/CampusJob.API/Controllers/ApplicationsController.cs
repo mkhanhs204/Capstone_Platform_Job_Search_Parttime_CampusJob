@@ -1,0 +1,69 @@
+using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
+using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
+using CampusJob.Application.Features.Applications.DTOs;
+using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
+using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CampusJob.API.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class ApplicationsController : ControllerBase
+{
+    private readonly ApplyForShiftHandler _applyHandler;
+    private readonly WithdrawApplicationHandler _withdrawHandler;
+    private readonly GetMyApplicationsHandler _getMyApplicationsHandler;
+    private readonly GetApplicationDetailHandler _getDetailHandler;
+
+    public ApplicationsController(
+        ApplyForShiftHandler applyHandler,
+        WithdrawApplicationHandler withdrawHandler,
+        GetMyApplicationsHandler getMyApplicationsHandler,
+        GetApplicationDetailHandler getDetailHandler)
+    {
+        _applyHandler = applyHandler;
+        _withdrawHandler = withdrawHandler;
+        _getMyApplicationsHandler = getMyApplicationsHandler;
+        _getDetailHandler = getDetailHandler;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Apply([FromBody] ApplyForShiftCommand command, CancellationToken cancellationToken)
+    {
+        var result = await _applyHandler.HandleAsync(command, cancellationToken);
+        if (result.IsFailure)
+        {
+            return BadRequest(new { Message = result.Error });
+        }
+        return CreatedAtAction(nameof(GetDetail), new { id = result.Value }, result.Value);
+    }
+
+    [HttpPost("{id:guid}/withdraw")]
+    public async Task<IActionResult> Withdraw(Guid id, [FromQuery] Guid jobSeekerId, CancellationToken cancellationToken)
+    {
+        var command = new WithdrawApplicationCommand(id, jobSeekerId);
+        var result = await _withdrawHandler.HandleAsync(command, cancellationToken);
+        if (result.IsFailure)
+        {
+            return BadRequest(new { Message = result.Error });
+        }
+        return NoContent();
+    }
+
+    [HttpGet("my-applications")]
+    public async Task<ActionResult<IReadOnlyList<ApplicationDto>>> GetMyApplications([FromQuery] Guid jobSeekerId, CancellationToken cancellationToken)
+    {
+        var query = new GetMyApplicationsQuery(jobSeekerId);
+        var result = await _getMyApplicationsHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<ApplicationDetailDto>> GetDetail(Guid id, CancellationToken cancellationToken)
+    {
+        var query = new GetApplicationDetailQuery(id);
+        var result = await _getDetailHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+}
