@@ -3,9 +3,9 @@ using CampusJob.Domain.Enums;
 namespace CampusJob.Application.Features.Applications.DTOs;
 
 public record ApplicationDto(
-    Guid Id,
-    Guid JobSeekerId,
-    Guid JobTimeSlotId,
+    long Id,
+    string JobSeekerId,
+    long JobTimeSlotId,
     string JobTitle,
     DateOnly WorkDate,
     TimeSpan StartTime,

@@ -1,3 +1,3 @@
 namespace CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 
-public record WithdrawApplicationCommand(Guid ApplicationId, Guid JobSeekerId);
+public record WithdrawApplicationCommand(long ApplicationId, string JobSeekerId);

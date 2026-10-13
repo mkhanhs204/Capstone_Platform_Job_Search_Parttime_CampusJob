@@ -29,7 +29,7 @@ public static class DependencyInjection
 
         services.AddDbContext<CampusJobDbContext>((serviceProvider, options) =>
         {
-            // Configure database provider here (e.g. Pomelo MySQL: options.UseMySql(connectionString, ...))
+            options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 21)), mysql => mysql.UseNetTopologySuite());
         });
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();

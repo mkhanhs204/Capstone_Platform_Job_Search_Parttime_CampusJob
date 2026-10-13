@@ -1,15 +1,13 @@
 using CampusJob.Domain.Common;
-using CampusJob.Domain.ValueObjects;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Domain.Entities;
 
-public class JobSeekerSchedule : BaseEntity
+/// <summary>Maps to jobseeker_schedules.</summary>
+public class JobSeekerSchedule : BaseEntity<long>
 {
-    public Guid JobSeekerId { get; set; }
+    public string JobSeekerId { get; set; } = string.Empty;
+    public ScheduleDay DayOfWeek { get; set; }
     public JobSeeker JobSeeker { get; set; } = null!;
-
-    public DayOfWeek DayOfWeek { get; set; }
-    public TimeRange AvailableTime { get; set; } = null!;
-    public bool IsRecurring { get; set; } = true;
-    public DateOnly? SpecificDate { get; set; }
+    public ICollection<JobSeekerBusySlot> JobSeekerBusySlots { get; set; } = new List<JobSeekerBusySlot>();
 }

@@ -19,7 +19,7 @@ public static class DependencyInjection
         services.AddScoped<GetApplicationDetailHandler>();
 
         // Matching
-        services.AddScoped<GetMatchingJobsHandler>();
+       // services.AddScoped<GetMatchingJobsHandler>();
 
         return services;
     }

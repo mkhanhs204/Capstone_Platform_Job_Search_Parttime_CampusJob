@@ -1,18 +1,22 @@
 using CampusJob.Domain.Common;
+using CampusJob.Domain.Enums;
+using NetTopologySuite.Geometries;
 
 namespace CampusJob.Domain.Entities;
 
-public class Recruiter : BaseEntity
+/// <summary>Maps to recruiter.</summary>
+public class Recruiter : BaseEntity<string>
 {
-    public Guid UserId { get; set; }
-    public User User { get; set; } = null!;
     public string CompanyName { get; set; } = string.Empty;
-    public string? CompanyDescription { get; set; }
-    public string? CompanyWebsite { get; set; }
-    public string? BusinessLicenseUrl { get; set; }
-    public bool IsVerified { get; set; }
-
+    public string? CompanyAddress { get; set; }
+    public Point Location { get; set; } = null!;
+    public string? Description { get; set; }
+    public string? LogoUrl { get; set; }
+    public string? WebsiteUrl { get; set; }
+    public bool IsVerified { get; set; } = false;
+    public User User { get; set; } = null!;
     public ICollection<Job> Jobs { get; set; } = new List<Job>();
-    public ICollection<PostingQuota> Quotas { get; set; } = new List<PostingQuota>();
-    public ICollection<Payment> Payments { get; set; } = new List<Payment>();
+    public ICollection<RecruiterPackagePurchase> RecruiterPackagePurchases { get; set; } = new List<RecruiterPackagePurchase>();
+    public RecruiterQuota? RecruiterQuota { get; set; }
+    public ICollection<RecruiterQuotaLedger> RecruiterQuotaLedgers { get; set; } = new List<RecruiterQuotaLedger>();
 }

@@ -54,9 +54,9 @@ CampusJob_Backend/
 ## 2. Chi tiết từng tầng (Layers)
 
 ### 2.1. CampusJob.Domain – Domain Layer
-Chứa các đối tượng và quy tắc nghiệp vụ cốt lõi, không chứa bất kỳ logic cơ sở hạ tầng hay thư viện bên ngoài.
-- `Entities/`: `User.cs`, `JobSeeker.cs`, `Recruiter.cs`, `Job.cs`, `JobTimeSlot.cs`, `Application.cs`, `JobSeekerSchedule.cs`, `Payment.cs`, `PostingQuota.cs`, `Notification.cs`.
-- `Enums/`: `UserRole.cs`, `JobStatus.cs`, `ApplicationStatus.cs`, `PaymentStatus.cs`.
+Chứa các đối tượng và quy tắc nghiệp vụ cốt lõi, không phụ thuộc EF Core hoặc các tầng khác. NetTopologySuite chỉ được dùng cho kiểu hình học Point.
+- `Entities/`: đủ 41 entity tương ứng schema MySQL; chi tiết tại [docs/database/README.md](docs/database/README.md). Khóa VARCHAR dùng string, BIGINT dùng long, category dùng int; Location dùng NetTopologySuite Point (SRID 4326). Các entity Payment/PostingQuota cũ được thay bằng RecruiterPackagePurchase, PaymentEvent, RecruiterQuota và RecruiterQuotaLedger.
+- `Enums/`: 26 enum cho vai trò, trạng thái, lịch, hồ sơ, AI, thanh toán và kiểm duyệt; giá trị SQL được khai báo bằng EnumMember.
 - `ValueObjects/`: `Money.cs`, `GeoLocation.cs`, `TimeRange.cs`.
 - `Events/`: `ApplicationStatusChangedEvent.cs`, `OfferConfirmedEvent.cs`, `PaymentVerifiedEvent.cs`.
 - `Services/`:

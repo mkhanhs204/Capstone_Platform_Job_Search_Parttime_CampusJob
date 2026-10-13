@@ -1,22 +1,33 @@
 using CampusJob.Domain.Common;
 using CampusJob.Domain.Enums;
-using CampusJob.Domain.ValueObjects;
+using NetTopologySuite.Geometries;
 
 namespace CampusJob.Domain.Entities;
 
-public class Job : BaseEntity
+/// <summary>Maps to jobs.</summary>
+public class Job : BaseEntity<long>
 {
-    public Guid RecruiterId { get; set; }
-    public Recruiter Recruiter { get; set; } = null!;
-
+    public string RecruiterId { get; set; } = string.Empty;
+    public int CategoryId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
-    public string Category { get; set; } = string.Empty;
+    public string? Requirements { get; set; }
+    public bool Urgent { get; set; } = false;
     public string Address { get; set; } = string.Empty;
-    public GeoLocation Location { get; set; } = null!;
-    public Money SalaryPerHour { get; set; } = null!;
+    public Point Location { get; set; } = null!;
+    public decimal? Salary { get; set; }
     public JobStatus Status { get; set; } = JobStatus.Draft;
-    public DateTime? ExpirationDateUtc { get; set; }
-
-    public ICollection<JobTimeSlot> TimeSlots { get; set; } = new List<JobTimeSlot>();
+    public bool IsHidden { get; set; } = false;
+    public JobAiModerationStatus AiModerationStatus { get; set; } = JobAiModerationStatus.Pending;
+    public decimal? AiConfidenceScore { get; set; }
+    public JobManagerModerationStatus ManagerModerationStatus { get; set; } = JobManagerModerationStatus.NotRequired;
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? ExpiredAtUtc { get; set; }
+    public Recruiter Recruiter { get; set; } = null!;
+    public Category Category { get; set; } = null!;
+    public ICollection<JobTimeSlot> JobTimeSlots { get; set; } = new List<JobTimeSlot>();
+    public ICollection<JobRequiredSkill> JobRequiredSkills { get; set; } = new List<JobRequiredSkill>();
+    public ICollection<JobCandidateCriterion> JobCandidateCriteria { get; set; } = new List<JobCandidateCriterion>();
+    public ICollection<Application> Applications { get; set; } = new List<Application>();
+    public ICollection<SavedJob> SavedJobs { get; set; } = new List<SavedJob>();
 }

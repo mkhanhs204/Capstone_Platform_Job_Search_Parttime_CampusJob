@@ -3,10 +3,10 @@ using CampusJob.Domain.Enums;
 namespace CampusJob.Application.Features.Applications.DTOs;
 
 public record ApplicationDetailDto(
-    Guid Id,
-    Guid JobSeekerId,
+    long Id,
+    string JobSeekerId,
     string JobSeekerName,
-    Guid JobTimeSlotId,
+    long JobTimeSlotId,
     string JobTitle,
     string JobDescription,
     string CompanyName,
@@ -16,8 +16,6 @@ public record ApplicationDetailDto(
     decimal SalaryPerHour,
     string? CoverNote,
     ApplicationStatus Status,
-    double? AiScreeningScore,
-    string? AiScreeningFeedback,
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc
 );
