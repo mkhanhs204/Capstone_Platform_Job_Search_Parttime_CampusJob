@@ -1,0 +1,83 @@
+using System.Net;
+using System.Text.Json;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Domain.Exceptions;
+
+namespace CampusJob.API.Middleware;
+
+public class ExceptionHandlingMiddleware
+{
+    private readonly RequestDelegate _next;
+    private readonly ILogger<ExceptionHandlingMiddleware> _logger;
+
+    public ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger)
+    {
+        _next = next;
+        _logger = logger;
+    }
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        try
+        {
+            await _next(context);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
+            await HandleExceptionAsync(context, ex);
+        }
+    }
+
+    private static Task HandleExceptionAsync(HttpContext context, Exception exception)
+    {
+        var statusCode = HttpStatusCode.InternalServerError;
+        object response;
+
+        switch (exception)
+        {
+            case ValidationException valEx:
+                statusCode = HttpStatusCode.BadRequest;
+                response = new
+                {
+                    Title = "Validation Failed",
+                    Status = (int)statusCode,
+                    Errors = valEx.Errors
+                };
+                break;
+
+            case NotFoundException notFoundEx:
+                statusCode = HttpStatusCode.NotFound;
+                response = new
+                {
+                    Title = "Not Found",
+                    Status = (int)statusCode,
+                    Detail = notFoundEx.Message
+                };
+                break;
+
+            case DomainException domainEx:
+                statusCode = HttpStatusCode.UnprocessableEntity;
+                response = new
+                {
+                    Title = "Business Rule Violation",
+                    Status = (int)statusCode,
+                    Detail = domainEx.Message
+                };
+                break;
+
+            default:
+                response = new
+                {
+                    Title = "Server Error",
+                    Status = (int)statusCode,
+                    Detail = "An unexpected error occurred."
+                };
+                break;
+        }
+
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = (int)statusCode;
+        return context.Response.WriteAsync(JsonSerializer.Serialize(response));
+    }
+}

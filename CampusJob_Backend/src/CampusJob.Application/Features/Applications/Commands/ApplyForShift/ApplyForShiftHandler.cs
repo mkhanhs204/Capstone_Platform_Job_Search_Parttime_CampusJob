@@ -1,0 +1,51 @@
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Results;
+using CampusJob.Domain.Entities;
+
+namespace CampusJob.Application.Features.Applications.Commands.ApplyForShift;
+
+public class ApplyForShiftHandler
+{
+    private readonly IApplicationRepository _applicationRepository;
+    private readonly IShiftRepository _shiftRepository;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ApplyForShiftValidator _validator;
+
+    public ApplyForShiftHandler(
+        IApplicationRepository applicationRepository,
+        IShiftRepository shiftRepository,
+        IUnitOfWork unitOfWork,
+        ApplyForShiftValidator validator)
+    {
+        _applicationRepository = applicationRepository;
+        _shiftRepository = shiftRepository;
+        _unitOfWork = unitOfWork;
+        _validator = validator;
+    }
+
+    public async Task<Result<Guid>> HandleAsync(ApplyForShiftCommand command, CancellationToken cancellationToken = default)
+    {
+        _validator.Validate(command);
+
+        var shift = await _shiftRepository.GetByIdAsync(command.JobTimeSlotId, cancellationToken);
+        if (shift == null)
+            throw new NotFoundException("JobTimeSlot", command.JobTimeSlotId);
+
+        var alreadyApplied = await _applicationRepository.HasAlreadyAppliedAsync(command.JobSeekerId, command.JobTimeSlotId, cancellationToken);
+        if (alreadyApplied)
+            return Result<Guid>.Failure("You have already applied for this shift.");
+
+        var application = new Domain.Entities.Application
+        {
+            JobSeekerId = command.JobSeekerId,
+            JobTimeSlotId = command.JobTimeSlotId,
+            CoverNote = command.CoverNote
+        };
+
+        await _applicationRepository.AddAsync(application, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<Guid>.Success(application.Id);
+    }
+}
