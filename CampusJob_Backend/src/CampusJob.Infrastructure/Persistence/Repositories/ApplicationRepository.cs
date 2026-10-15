@@ -14,7 +14,7 @@ public class ApplicationRepository : IApplicationRepository
         _dbContext = dbContext;
     }
 
-    public async Task<Domain.Entities.Application?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<Domain.Entities.Application?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
             .Include(a => a.JobSeeker)
@@ -25,7 +25,7 @@ public class ApplicationRepository : IApplicationRepository
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(Guid seekerId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
             .Include(a => a.JobTimeSlot)
@@ -34,7 +34,7 @@ public class ApplicationRepository : IApplicationRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Domain.Entities.Application>> GetByTimeSlotIdAsync(Guid timeSlotId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetByTimeSlotIdAsync(long timeSlotId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
             .Include(a => a.JobSeeker)
@@ -54,7 +54,7 @@ public class ApplicationRepository : IApplicationRepository
         return Task.CompletedTask;
     }
 
-    public async Task<bool> HasAlreadyAppliedAsync(Guid seekerId, Guid timeSlotId, CancellationToken cancellationToken = default)
+    public async Task<bool> HasAlreadyAppliedAsync(string seekerId, long timeSlotId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
             .AnyAsync(a => a.JobSeekerId == seekerId && a.JobTimeSlotId == timeSlotId, cancellationToken);

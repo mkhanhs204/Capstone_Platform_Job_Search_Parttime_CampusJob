@@ -7,13 +7,13 @@ namespace CampusJob.API.Controllers;
 public class NotificationsController : ControllerBase
 {
     [HttpGet]
-    public IActionResult GetNotifications([FromQuery] Guid userId)
+    public IActionResult GetNotifications([FromQuery] string userId)
     {
         return Ok(new { Items = Array.Empty<object>() });
     }
 
-    [HttpPost("{id:guid}/mark-read")]
-    public IActionResult MarkAsRead(Guid id)
+    [HttpPost("{id:long}/mark-read")]
+    public IActionResult MarkAsRead(long id)
     {
         return Ok(new { Id = id, IsRead = true });
     }

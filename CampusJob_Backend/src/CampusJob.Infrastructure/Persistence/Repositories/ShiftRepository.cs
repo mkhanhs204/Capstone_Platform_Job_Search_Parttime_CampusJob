@@ -14,14 +14,14 @@ public class ShiftRepository : IShiftRepository
         _dbContext = dbContext;
     }
 
-    public async Task<JobTimeSlot?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<JobTimeSlot?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
     {
         return await _dbContext.JobTimeSlots
             .Include(s => s.Job)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<JobTimeSlot>> GetByJobIdAsync(Guid jobId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<JobTimeSlot>> GetByJobIdAsync(long jobId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.JobTimeSlots
             .Where(s => s.JobId == jobId)

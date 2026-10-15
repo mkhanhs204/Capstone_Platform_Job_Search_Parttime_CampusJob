@@ -13,7 +13,7 @@ public class SignalRNotificationPublisher : IRealtimeNotifier
         _hubContext = hubContext;
     }
 
-    public async Task SendNotificationToUserAsync(Guid userId, string title, string message, object? payload = null, CancellationToken cancellationToken = default)
+    public async Task SendNotificationToUserAsync(string userId, string title, string message, object? payload = null, CancellationToken cancellationToken = default)
     {
         await _hubContext.Clients.Group($"user-{userId}").SendAsync("ReceiveNotification", new
         {
