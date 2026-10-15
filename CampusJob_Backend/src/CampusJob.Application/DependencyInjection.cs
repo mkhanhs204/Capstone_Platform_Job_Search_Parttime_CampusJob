@@ -2,6 +2,8 @@ using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+using CampusJob.Application.Features.Community.Commands.CreatePost;
+using CampusJob.Application.Features.Community.Queries.GetCommunityPosts;
 using CampusJob.Application.Features.Matching.Queries;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,8 +21,10 @@ public static class DependencyInjection
         services.AddScoped<GetApplicationDetailHandler>();
 
         // Matching
+        services.AddScoped<Features.Matching.Services.IMatchingCoordinator, Features.Matching.Services.MatchingCoordinator>();
         services.AddScoped<GetMatchingJobsHandler>();
-
+        services.AddScoped<GetCommunityPostsHandler>();
+        services.AddScoped<CreatePostHandler>();
         return services;
     }
 }

@@ -24,8 +24,9 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         // Persistence
-        var connectionString = configuration.GetConnectionString("DefaultConnection") 
-            ?? "Server=localhost;Database=CampusJobDb;User=root;Password=root;";
+        var connectionString = configuration.GetConnectionString("MyCnn")
+            ?? configuration.GetConnectionString("DefaultConnection") 
+            ?? "Server=localhost;Port=3306;Database=campusjob;Uid=root;Pwd=sa123;Charset=utf8mb4;";
 
         services.AddDbContext<CampusJobDbContext>((serviceProvider, options) =>
         {
@@ -59,6 +60,7 @@ public static class DependencyInjection
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
 
+        services.AddScoped<IPostRepository, PostRepository>();
         return services;
     }
 }

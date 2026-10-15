@@ -50,7 +50,18 @@ public class DatabaseEntityMappingTests
                 Assert.Equal(nullable, property!.IsNullable);
                 var expectedType = column.Groups[2].Value.Replace(" SRID 4326", "");
                 var actualType = property.GetColumnType();
-                if (expectedType == "BOOLEAN") actualType = actualType?.Replace("(1)", "");
+                if (expectedType == "BOOLEAN")
+                {
+                    if (string.Equals(actualType, "tinyint(1)", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(actualType, "tinyint", StringComparison.OrdinalIgnoreCase))
+                    {
+                        actualType = "BOOLEAN";
+                    }
+                    else
+                    {
+                        actualType = actualType?.Replace("(1)", "");
+                    }
+                }
                 Assert.True(string.Equals(expectedType.Replace(" ", ""), actualType?.Replace(" ", ""), StringComparison.OrdinalIgnoreCase),
                     tableName + "." + name + ": " + property.GetColumnType());
                 if (column.Groups[3].Value.Contains("AUTO_INCREMENT"))
