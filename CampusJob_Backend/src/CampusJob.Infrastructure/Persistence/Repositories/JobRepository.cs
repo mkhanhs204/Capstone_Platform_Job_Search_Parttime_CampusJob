@@ -15,23 +15,23 @@ public class JobRepository : IJobRepository
         _dbContext = dbContext;
     }
 
-    public async Task<Job?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Jobs
             .Include(j => j.Recruiter)
-            .Include(j => j.TimeSlots)
+            .Include(j => j.JobTimeSlots)
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default)
     {
         return await _dbContext.Jobs
-            .Include(j => j.TimeSlots)
-            .Where(j => j.Status == JobStatus.Published)
+            .Include(j => j.JobTimeSlots)
+            .Where(j => j.Status == JobStatus.Open)
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(Guid recruiterId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Jobs
             .Where(j => j.RecruiterId == recruiterId)

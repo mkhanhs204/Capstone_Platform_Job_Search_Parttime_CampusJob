@@ -12,14 +12,14 @@ public class ModerationController : ControllerBase
         return Ok(new { Items = Array.Empty<object>() });
     }
 
-    [HttpPost("jobs/{id:guid}/approve")]
-    public IActionResult ApproveJob(Guid id)
+    [HttpPost("jobs/{id:long}/approve")]
+    public IActionResult ApproveJob(long id)
     {
         return Ok(new { Id = id, Status = "Approved" });
     }
 
-    [HttpPost("jobs/{id:guid}/reject")]
-    public IActionResult RejectJob(Guid id, [FromBody] object reason)
+    [HttpPost("jobs/{id:long}/reject")]
+    public IActionResult RejectJob(long id, [FromBody] object reason)
     {
         return Ok(new { Id = id, Status = "Rejected" });
     }

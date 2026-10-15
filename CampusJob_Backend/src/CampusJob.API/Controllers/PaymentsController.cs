@@ -12,8 +12,8 @@ public class PaymentsController : ControllerBase
         return Ok(new { CheckoutUrl = "https://pay.payos.vn/web/example" });
     }
 
-    [HttpGet("{id:guid}/status")]
-    public IActionResult GetPaymentStatus(Guid id)
+    [HttpGet("{id:long}/status")]
+    public IActionResult GetPaymentStatus(long id)
     {
         return Ok(new { Id = id, Status = "Success" });
     }

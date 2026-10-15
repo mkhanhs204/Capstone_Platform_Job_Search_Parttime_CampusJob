@@ -12,8 +12,8 @@ public class JobsController : ControllerBase
         return Ok(new { Page = page, PageSize = pageSize, Items = Array.Empty<object>() });
     }
 
-    [HttpGet("{id:guid}")]
-    public IActionResult GetJob(Guid id)
+    [HttpGet("{id:long}")]
+    public IActionResult GetJob(long id)
     {
         return Ok(new { Id = id, Title = "Sample Job" });
     }

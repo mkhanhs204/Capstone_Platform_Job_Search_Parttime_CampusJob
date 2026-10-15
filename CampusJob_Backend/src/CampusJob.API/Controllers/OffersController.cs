@@ -12,14 +12,14 @@ public class OffersController : ControllerBase
         return Ok(new { Message = "Offer created placeholder" });
     }
 
-    [HttpPost("{id:guid}/accept")]
-    public IActionResult AcceptOffer(Guid id)
+    [HttpPost("{id:long}/accept")]
+    public IActionResult AcceptOffer(long id)
     {
         return Ok(new { Id = id, Status = "Accepted" });
     }
 
-    [HttpPost("{id:guid}/reject")]
-    public IActionResult RejectOffer(Guid id)
+    [HttpPost("{id:long}/reject")]
+    public IActionResult RejectOffer(long id)
     {
         return Ok(new { Id = id, Status = "Rejected" });
     }

@@ -25,4 +25,8 @@
     <ProjectReference Include="..\..\src\CampusJob.Infrastructure\CampusJob.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\docs\database\schema.sql" Link="schema.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

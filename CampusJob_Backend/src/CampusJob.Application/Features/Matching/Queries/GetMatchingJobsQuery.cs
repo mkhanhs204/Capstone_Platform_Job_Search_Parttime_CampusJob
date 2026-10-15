@@ -4,7 +4,7 @@ using CampusJob.Application.Features.Matching.DTOs;
 namespace CampusJob.Application.Features.Matching.Queries;
 
 public record GetMatchingJobsQuery(
-    Guid JobSeekerId,
+    string JobSeekerId,
     double Latitude,
     double Longitude,
     decimal PreferredSalary,

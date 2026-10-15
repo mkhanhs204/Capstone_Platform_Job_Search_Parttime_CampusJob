@@ -29,14 +29,12 @@ public class GetApplicationDetailHandler
             application.JobTimeSlot?.Job?.Description ?? string.Empty,
             application.JobTimeSlot?.Job?.Recruiter?.CompanyName ?? string.Empty,
             application.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-            application.JobTimeSlot?.TimeRange.StartTime ?? TimeSpan.Zero,
-            application.JobTimeSlot?.TimeRange.EndTime ?? TimeSpan.Zero,
-            application.JobTimeSlot?.Job?.SalaryPerHour.Amount ?? 0,
-            application.CoverNote,
+            application.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
+            application.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+            application.JobTimeSlot?.Job?.Salary ?? 0,
+            application.CoverLetter,
             application.Status,
-            application.AiScreeningScore,
-            application.AiScreeningFeedback,
-            application.CreatedAtUtc,
+            application.AppliedAtUtc,
             application.UpdatedAtUtc
         );
 

@@ -39,8 +39,8 @@ public class ApplicationsController : ControllerBase
         return CreatedAtAction(nameof(GetDetail), new { id = result.Value }, result.Value);
     }
 
-    [HttpPost("{id:guid}/withdraw")]
-    public async Task<IActionResult> Withdraw(Guid id, [FromQuery] Guid jobSeekerId, CancellationToken cancellationToken)
+    [HttpPost("{id:long}/withdraw")]
+    public async Task<IActionResult> Withdraw(long id, [FromQuery] string jobSeekerId, CancellationToken cancellationToken)
     {
         var command = new WithdrawApplicationCommand(id, jobSeekerId);
         var result = await _withdrawHandler.HandleAsync(command, cancellationToken);
@@ -52,15 +52,15 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("my-applications")]
-    public async Task<ActionResult<IReadOnlyList<ApplicationDto>>> GetMyApplications([FromQuery] Guid jobSeekerId, CancellationToken cancellationToken)
+    public async Task<ActionResult<IReadOnlyList<ApplicationDto>>> GetMyApplications([FromQuery] string jobSeekerId, CancellationToken cancellationToken)
     {
         var query = new GetMyApplicationsQuery(jobSeekerId);
         var result = await _getMyApplicationsHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
     }
 
-    [HttpGet("{id:guid}")]
-    public async Task<ActionResult<ApplicationDetailDto>> GetDetail(Guid id, CancellationToken cancellationToken)
+    [HttpGet("{id:long}")]
+    public async Task<ActionResult<ApplicationDetailDto>> GetDetail(long id, CancellationToken cancellationToken)
     {
         var query = new GetApplicationDetailQuery(id);
         var result = await _getDetailHandler.HandleAsync(query, cancellationToken);

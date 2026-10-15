@@ -12,7 +12,7 @@ public class ApplyForShiftValidatorTests
     public void Validate_ShouldThrowValidationException_WhenRequiredFieldsAreEmpty()
     {
         // Arrange
-        var command = new ApplyForShiftCommand(Guid.Empty, Guid.Empty, null);
+        var command = new ApplyForShiftCommand(string.Empty, 0, null);
 
         // Act & Assert
         Assert.Throws<ValidationException>(() => _validator.Validate(command));
@@ -22,7 +22,7 @@ public class ApplyForShiftValidatorTests
     public void Validate_ShouldPass_WhenCommandIsValid()
     {
         // Arrange
-        var command = new ApplyForShiftCommand(Guid.NewGuid(), Guid.NewGuid(), "Looking forward to working.");
+        var command = new ApplyForShiftCommand("jobseeker-1", 1, "Looking forward to working.");
 
         // Act & Assert
         var exception = Record.Exception(() => _validator.Validate(command));

@@ -1,28 +1,59 @@
 using CampusJob.Domain.Entities;
+using CampusJob.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
+using ApplicationEntity = CampusJob.Domain.Entities.Application;
 
 namespace CampusJob.Infrastructure.Persistence;
 
 public class CampusJobDbContext : DbContext
 {
-    public CampusJobDbContext(DbContextOptions<CampusJobDbContext> options) : base(options)
-    {
-    }
+    public CampusJobDbContext(DbContextOptions<CampusJobDbContext> options) : base(options) { }
 
+    public DbSet<Role> Roles => Set<Role>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Skill> Skills => Set<Skill>();
     public DbSet<JobSeeker> JobSeekers => Set<JobSeeker>();
     public DbSet<Recruiter> Recruiters => Set<Recruiter>();
+    public DbSet<JobSeekerSkill> JobSeekerSkills => Set<JobSeekerSkill>();
+    public DbSet<JobSeekerCv> JobSeekerCvs => Set<JobSeekerCv>();
+    public DbSet<JobSeekerPortfolioMedia> JobSeekerPortfolioMedia => Set<JobSeekerPortfolioMedia>();
+    public DbSet<JobSeekerPreference> JobSeekerPreferences => Set<JobSeekerPreference>();
+    public DbSet<JobSeekerPreferredCategory> JobSeekerPreferredCategories => Set<JobSeekerPreferredCategory>();
+    public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
+    public DbSet<JobSeekerSchedule> JobSeekerSchedules => Set<JobSeekerSchedule>();
+    public DbSet<JobSeekerBusySlot> JobSeekerBusySlots => Set<JobSeekerBusySlot>();
+    public DbSet<JobSeekerSpecificBusyDate> JobSeekerSpecificBusyDates => Set<JobSeekerSpecificBusyDate>();
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<JobTimeSlot> JobTimeSlots => Set<JobTimeSlot>();
-    public DbSet<Domain.Entities.Application> Applications => Set<Domain.Entities.Application>();
-    public DbSet<JobSeekerSchedule> JobSeekerSchedules => Set<JobSeekerSchedule>();
-    public DbSet<Payment> Payments => Set<Payment>();
-    public DbSet<PostingQuota> PostingQuotas => Set<PostingQuota>();
+    public DbSet<JobRequiredSkill> JobRequiredSkills => Set<JobRequiredSkill>();
+    public DbSet<JobCandidateCriterion> JobCandidateCriteria => Set<JobCandidateCriterion>();
+    public DbSet<ApplicationEntity> Applications => Set<ApplicationEntity>();
+    public DbSet<ApplicationStatusHistory> ApplicationStatusHistories => Set<ApplicationStatusHistory>();
+    public DbSet<SavedJob> SavedJobs => Set<SavedJob>();
+    public DbSet<AiScreeningTask> AiScreeningTasks => Set<AiScreeningTask>();
+    public DbSet<ApplicationCriteriaResult> ApplicationCriteriaResults => Set<ApplicationCriteriaResult>();
+    public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<Package> Packages => Set<Package>();
+    public DbSet<RecruiterPackagePurchase> RecruiterPackagePurchases => Set<RecruiterPackagePurchase>();
+    public DbSet<PaymentEvent> PaymentEvents => Set<PaymentEvent>();
+    public DbSet<RecruiterQuota> RecruiterQuotas => Set<RecruiterQuota>();
+    public DbSet<RecruiterQuotaLedger> RecruiterQuotaLedgers => Set<RecruiterQuotaLedger>();
+    public DbSet<Post> Posts => Set<Post>();
+    public DbSet<PostComment> PostComments => Set<PostComment>();
+    public DbSet<PostLike> PostLikes => Set<PostLike>();
+    public DbSet<Report> Reports => Set<Report>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationOutbox> NotificationOutboxes => Set<NotificationOutbox>();
+    public DbSet<ModerationRule> ModerationRules => Set<ModerationRule>();
+    public DbSet<ModerationAction> ModerationActions => Set<ModerationAction>();
+    public DbSet<SystemLog> SystemLogs => Set<SystemLog>();
+    public DbSet<BackupRecord> BackupRecords => Set<BackupRecord>();
+    public DbSet<RestoreHistory> RestoreHistories => Set<RestoreHistory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(CampusJobDbContext).Assembly);
+        SchemaModelConfiguration.Configure(modelBuilder);
     }
 }
