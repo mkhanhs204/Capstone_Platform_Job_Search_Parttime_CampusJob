@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<GetApplicationDetailHandler>();
 
         // Matching
+        services.AddScoped<Features.Matching.Services.IMatchingCoordinator, Features.Matching.Services.MatchingCoordinator>();
         services.AddScoped<GetMatchingJobsHandler>();
 
         return services;
