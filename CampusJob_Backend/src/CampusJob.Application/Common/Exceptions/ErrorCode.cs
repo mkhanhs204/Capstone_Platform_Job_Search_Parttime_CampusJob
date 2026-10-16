@@ -30,6 +30,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 
+    public static readonly ErrorCode PostForbidden =
+        new(6015, "You do not have permission to modify this post.", ErrorType.Forbidden);
+
     public static readonly ErrorCode CommunityInvalidLimit =
         new(6009, "Limit must be between 1 and 50.", ErrorType.Validation);
 
@@ -48,4 +51,6 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode CommunityPostTypeInvalid =
         new(6014, "Post type must be Experience, Tip, or Warning.", ErrorType.Validation);
+    public static readonly ErrorCode PostIsHidden =
+        new(6015, "Post is hidden.", ErrorType.Validation);
 }
