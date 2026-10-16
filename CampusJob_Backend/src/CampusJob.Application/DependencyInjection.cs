@@ -3,6 +3,19 @@ using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
 using CampusJob.Application.Features.Matching.Queries;
+using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
+using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
+using CampusJob.Application.Features.Packages.Queries.GetPackagePurchaseDetail;
+using CampusJob.Application.Features.Packages.Queries.GetPackages;
+using CampusJob.Application.Features.Packages.Queries.GetRecruiterPurchases;
+using CampusJob.Application.Features.Payments.Commands.CancelPayment;
+using CampusJob.Application.Features.Payments.Commands.DeductPostingQuota;
+using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
+using CampusJob.Application.Features.Payments.Queries.GetPaymentStatus;
+using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuota;
+using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuotaHistory;
+using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
+using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CampusJob.Application;
@@ -21,6 +34,27 @@ public static class DependencyInjection
         // Matching
         services.AddScoped<Features.Matching.Services.IMatchingCoordinator, Features.Matching.Services.MatchingCoordinator>();
         services.AddScoped<GetMatchingJobsHandler>();
+
+        // Packages
+        services.AddScoped<GetPackagesHandler>();
+        services.AddScoped<GetPackageDetailHandler>();
+        services.AddScoped<PurchasePackageValidator>();
+        services.AddScoped<PurchasePackageHandler>();
+        services.AddScoped<GetPackagePurchaseDetailHandler>();
+        services.AddScoped<GetRecruiterPurchasesHandler>();
+
+        // Payments
+        services.AddScoped<GetPaymentStatusHandler>();
+        services.AddScoped<GetRecruiterQuotaHandler>();
+        services.AddScoped<GetRecruiterQuotaHistoryHandler>();
+        services.AddScoped<GetTransactionHistoryHandler>();
+        services.AddScoped<ProcessWebhookHandler>();
+        services.AddScoped<CancelPaymentHandler>();
+        services.AddScoped<DeductPostingQuotaHandler>();
+
+        // User Accounts
+        services.AddScoped<GetUserAccountsValidator>();
+        services.AddScoped<GetUserAccountsHandler>();
 
         return services;
     }

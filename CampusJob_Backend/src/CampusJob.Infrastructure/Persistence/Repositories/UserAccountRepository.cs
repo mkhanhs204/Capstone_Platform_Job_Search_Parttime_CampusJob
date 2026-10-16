@@ -1,0 +1,100 @@
+﻿using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Models;
+using CampusJob.Application.Features.Users.DTOs;
+using CampusJob.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace CampusJob.Infrastructure.Persistence.Repositories
+{
+    public class UserAccountRepository : IUserAccountRepository
+    {
+        private readonly CampusJobDbContext _context;
+
+        public UserAccountRepository(CampusJobDbContext context)
+        {
+            _context = context;
+        }
+        public async Task<UserAccountAccess?> GetAccessAsync(string userId, CancellationToken cancellationToken = default)
+        {
+
+            return await _context.Users
+                .AsNoTracking()
+                .Where(user =>user.Id == userId)
+                .Select(user => new UserAccountAccess(
+                    user.Role.Name,
+                    user.AccountStatus
+                    ))
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
+        public async Task<PaginatedResult<UserAccountDto>> GetPageAsync(string? search, string[] allowedRoles, AccountStatus? status, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+        {
+            var query = _context.Users
+                .AsNoTracking()
+                .Where(user => allowedRoles.Contains(user.Role.Name));
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var keyword = search.Trim();
+                query = query.Where(user => user.Username.Contains(keyword)||
+                    user.Email.Contains(keyword)||
+                    (user.FullName != null && user.FullName.Contains(keyword))
+                    );
+            }
+
+            if (status.HasValue)
+            {
+                query = query.Where(user =>
+                    user.AccountStatus == status.Value);
+            }
+
+            var totalCount = await query.CountAsync(cancellationToken);
+
+            var users = await query
+              .OrderByDescending(user => user.CreatedAtUtc)
+              .ThenBy(user => user.Id)
+              .Skip((pageNumber - 1) * pageSize)
+              .Take(pageSize)
+              .Select(user => new
+              {
+                  user.Id,
+                  user.Username,
+                  user.FullName,
+                  user.Email,
+                  Role = user.Role.Name,
+                  user.AccountStatus,
+                  user.CreatedAtUtc
+              }).ToListAsync(cancellationToken);
+
+            var items = users.Select(user => new UserAccountDto
+            {
+                Id = user.Id,
+                Username = user.Username,
+                FullName = user.FullName,
+                Email = user.Email,
+                Role = user.Role,
+                AccountStatus = user.AccountStatus switch
+                {
+                    AccountStatus.PendingVerification => "PENDING_VERIFICATION",
+                    AccountStatus.Active => "ACTIVE",
+                    AccountStatus.Suspended => "SUSPENDED",
+                    AccountStatus.Blocked => "BLOCKED",
+                    AccountStatus.Deactivated => "DEACTIVATED",
+                    _ => "UNKNOWN"
+                },
+                CreatedAtUtc = user.CreatedAtUtc
+               
+            }).ToList();
+            return new PaginatedResult<UserAccountDto>(
+                items,
+                totalCount,
+                pageNumber,
+                pageSize);
+        }
+    }
+}
