@@ -15,5 +15,6 @@ namespace CampusJob.Application.Features.Community.DTOs
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
         public string AuthorId { get; set; } = string.Empty;
         public string AuthorName { get; set; } = string.Empty;
+        public int LikeCount { get; set; }
     }
 }
