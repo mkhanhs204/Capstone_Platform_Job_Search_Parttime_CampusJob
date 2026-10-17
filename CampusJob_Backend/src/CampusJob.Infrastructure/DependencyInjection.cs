@@ -69,7 +69,7 @@ public static class DependencyInjection
         services.AddScoped<ILocationService, GoogleMapsLocationService>();
 
         // Security
-        services.AddSingleton<TokenService>();
+        services.AddSingleton<ITokenService, TokenService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();

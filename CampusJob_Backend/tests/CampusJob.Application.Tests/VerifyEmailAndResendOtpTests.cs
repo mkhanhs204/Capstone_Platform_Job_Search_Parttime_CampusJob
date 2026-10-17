@@ -346,6 +346,18 @@ public class VerifyEmailAndResendOtpTests
             LastUserIdForAuthVersion = userId;
             return Task.FromResult(1L);
         }
+
+        public Task CreateSessionAsync(AuthSessionData session, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<bool> IsLoginAllowedAsync(string email, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+
+        public Task RecordFailedLoginAsync(string email, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task ClearFailedLoginAsync(string email, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class FakeEmailSender : IEmailSender

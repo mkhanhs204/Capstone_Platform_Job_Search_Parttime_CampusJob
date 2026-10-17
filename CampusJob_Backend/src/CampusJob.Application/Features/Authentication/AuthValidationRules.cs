@@ -1,4 +1,5 @@
 ﻿using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Authentication.Commands.Login;
 using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
 using System.Text.RegularExpressions;
@@ -72,16 +73,16 @@ public static class AuthValidationRules
         }
     }
 
-    //public static void ValidateLogin(LoginCommand command)
-    //{
-    //    var errors = new Dictionary<string, string[]>();
-    //    if (string.IsNullOrWhiteSpace(command.Email))
-    //        errors[nameof(command.Email)] = new[] { "This field is required." };
-    //    if (string.IsNullOrWhiteSpace(command.Password))
-    //        errors[nameof(command.Password)] = new[] { "This field is required." };
-    //    if (errors.Count > 0)
-    //        throw new ValidationException(errors);
-    //}
+    public static void ValidateLogin(LoginCommand command)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(command.Email))
+            errors[nameof(command.Email)] = new[] { "This field is required." };
+        if (string.IsNullOrWhiteSpace(command.Password))
+            errors[nameof(command.Password)] = new[] { "This field is required." };
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
+    }
 
     //public static void ValidateForgotPassword(ForgotPasswordCommand command)
     //{

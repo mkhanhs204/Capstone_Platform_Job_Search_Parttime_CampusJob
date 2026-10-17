@@ -12,7 +12,13 @@ namespace CampusJob.Infrastructure.Security
         private readonly string _pepper;
 
         private const int MaxOtpAttempts = 5;
+        private const int MaxConcurrentSessionsPerUser = 5;
+        private const int MaxLoginFailures = 5;
+
         private static string UserVersionKey(string uid) => $"auth:user:{uid}:version";
+        private static string SessionKey(string sid) => $"auth:session:{sid}";
+        private static string UserSessionsKey(string uid) => $"auth:user:{uid}:sessions";
+        private string LoginFailureKey(string email) => $"rl:login:{ComputeHmac(email)}";
 
         // Cấu trúc lưu OTP trong Redis
         private record OtpCacheEntry(
@@ -41,7 +47,7 @@ namespace CampusJob.Infrastructure.Security
 
             var otpCode = RandomNumberGenerator.GetInt32(100000, 999999).ToString("D6");
 
-            //lưu bản băm HMAC-SHA256 với hạn 5 phút
+            //lưu bản băm HMAC-SHA256  hạn 5 phút
             var entry = new OtpCacheEntry(
                 OtpHash: ComputeHmac($"{email}:{purpose}:{otpCode}"),
                 FailedAttempts: 0,
@@ -107,5 +113,53 @@ namespace CampusJob.Infrastructure.Security
             await _cache.RemoveAsync(key, cancellationToken);
             return true;
         }
+
+        public async Task CreateSessionAsync(AuthSessionData session, CancellationToken cancellationToken = default)
+        {
+            var ttl = session.ExpiresAtUtc - DateTime.UtcNow;
+            if (ttl <= TimeSpan.Zero)
+            {
+                ttl = TimeSpan.FromDays(7);
+            }
+
+            await _cache.SetAsync(SessionKey(session.SessionId), session, ttl, cancellationToken);
+
+            var userSessionsKey = UserSessionsKey(session.UserId);
+            var sessionIds = await _cache.GetAsync<List<string>>(userSessionsKey, cancellationToken) ?? new List<string>();
+
+            sessionIds.Remove(session.SessionId);
+            sessionIds.Add(session.SessionId);
+
+            while (sessionIds.Count > MaxConcurrentSessionsPerUser)
+            {
+                var oldestSid = sessionIds[0];
+                sessionIds.RemoveAt(0);
+
+                await _cache.RemoveAsync(SessionKey(oldestSid), cancellationToken);
+            }
+
+            await _cache.SetAsync(userSessionsKey, sessionIds, TimeSpan.FromDays(7), cancellationToken);
+
+        }
+
+        public async Task<bool> IsLoginAllowedAsync(string email, CancellationToken cancellationToken = default)
+        {
+            var count = await _cache.GetAsync<int?>(LoginFailureKey(email), cancellationToken) ?? 0;
+            return count < MaxLoginFailures;
+        }
+
+        public async Task RecordFailedLoginAsync(string email, CancellationToken cancellationToken = default)
+        {
+            var key = LoginFailureKey(email);
+            var count = (await _cache.GetAsync<int?>(key, cancellationToken) ?? 0) + 1;
+
+            await _cache.SetAsync(key, count, TimeSpan.FromMinutes(15), cancellationToken);
+        }
+
+        public async Task ClearFailedLoginAsync(string email, CancellationToken cancellationToken = default) =>
+        await _cache.RemoveAsync(LoginFailureKey(email), cancellationToken);
+
+
+
     }
 }
