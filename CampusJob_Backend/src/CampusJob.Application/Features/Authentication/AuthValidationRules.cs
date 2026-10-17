@@ -1,0 +1,126 @@
+﻿using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Authentication.Commands.Register;
+using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
+using System.Text.RegularExpressions;
+
+namespace CampusJob.Application.Features.Authentication;
+public static class AuthValidationRules
+{
+    public const int MinPasswordLength = 8;
+    public const int MaxEmailLength = 100;
+    public const int MaxUsernameLength = 50;
+    public const int MaxFullNameLength = 100;
+    public const int MaxPhoneLength = 20;
+
+    private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex PhoneRegex = new(@"^\+?[0-9]{9,15}$", RegexOptions.Compiled);
+
+    public static bool IsValidEmail(string? email) =>
+        !string.IsNullOrWhiteSpace(email)
+        && email.Trim().Length <= MaxEmailLength
+        && EmailRegex.IsMatch(email.Trim());
+
+    public static bool IsValidPhone(string? phone) =>
+        !string.IsNullOrWhiteSpace(phone)
+        && phone.Trim().Length <= MaxPhoneLength
+        && PhoneRegex.IsMatch(phone.Trim());
+
+    public static bool IsStrongPassword(string? password) =>
+        !string.IsNullOrWhiteSpace(password)
+        && password.Length >= MinPasswordLength
+        && password.Any(char.IsDigit)
+        && password.Any(ch => !char.IsLetterOrDigit(ch));
+
+
+    public static void ValidateRegister(RegisterCommand command)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(command.FullName))
+            errors[nameof(command.FullName)] = new[] { "This field is required." };
+        else if (command.FullName.Length > MaxFullNameLength)
+            errors[nameof(command.FullName)] = new[] { $"The input exceeds the maximum length of {MaxFullNameLength} characters." };
+        if (string.IsNullOrWhiteSpace(command.Username))
+            errors[nameof(command.Username)] = new[] { "This field is required." };
+        else if (command.Username.Length > MaxUsernameLength)
+            errors[nameof(command.Username)] = new[] { $"The input exceeds the maximum length of {MaxUsernameLength} characters." };
+        if (!IsValidEmail(command.Email))
+            errors[nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." };
+        if (!string.IsNullOrWhiteSpace(command.PhoneNumber) && !IsValidPhone(command.PhoneNumber))
+            errors[nameof(command.PhoneNumber)] = new[] { "Invalid phone number format. Please enter 9-15 digits." };
+        if (!IsStrongPassword(command.Password))
+            errors[nameof(command.Password)] = new[] { "Password must be at least 8 characters long and include a number and a special character." };
+        if (command.Password != command.ConfirmPassword)
+            errors[nameof(command.ConfirmPassword)] = new[] { "Passwords do not match." };
+        if (!command.AgreeTerms)
+            errors[nameof(command.AgreeTerms)] = new[] { "You must agree to the terms and conditions." };
+        var role = command.AccountType?.Trim().ToUpperInvariant();
+        if (role != "JOBSEEKER" && role != "RECRUITER")
+            errors[nameof(command.AccountType)] = new[] { "Public registration only permits JOBSEEKER or RECRUITER." };
+        if (role == "RECRUITER" && string.IsNullOrWhiteSpace(command.CompanyName))
+            errors[nameof(command.CompanyName)] = new[] { "Company name is required for Recruiter registration." };
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
+    }
+    public static void ValidateResendOtp(ResendOtpCommand command)
+    {
+        if (!IsValidEmail(command.Email))
+        {
+            throw new ValidationException(new Dictionary<string, string[]>
+            {
+                [nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." }
+            });
+        }
+    }
+
+    //public static void ValidateLogin(LoginCommand command)
+    //{
+    //    var errors = new Dictionary<string, string[]>();
+    //    if (string.IsNullOrWhiteSpace(command.Email))
+    //        errors[nameof(command.Email)] = new[] { "This field is required." };
+    //    if (string.IsNullOrWhiteSpace(command.Password))
+    //        errors[nameof(command.Password)] = new[] { "This field is required." };
+    //    if (errors.Count > 0)
+    //        throw new ValidationException(errors);
+    //}
+
+    //public static void ValidateForgotPassword(ForgotPasswordCommand command)
+    //{
+    //    if (!IsValidEmail(command.Email))
+    //    {
+    //        throw new ValidationException(new Dictionary<string, string[]>
+    //        {
+    //            [nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." }
+    //        });
+    //    }
+    //}
+
+    //public static void ValidateResetPassword(ResetPasswordCommand command)
+    //{
+    //    var errors = new Dictionary<string, string[]>();
+    //    if (!IsValidEmail(command.Email))
+    //        errors[nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." };
+    //    if (string.IsNullOrWhiteSpace(command.OtpCode))
+    //        errors[nameof(command.OtpCode)] = new[] { "This field is required." };
+    //    if (!IsStrongPassword(command.NewPassword))
+    //        errors[nameof(command.NewPassword)] = new[] { "Password must be at least 8 characters long and include a number and a special character." };
+    //    if (command.NewPassword != command.ConfirmNewPassword)
+    //        errors[nameof(command.ConfirmNewPassword)] = new[] { "Passwords do not match." };
+    //    if (errors.Count > 0)
+    //        throw new ValidationException(errors);
+    //}
+
+    //public static void ValidateChangePassword(ChangePasswordCommand command)
+    //{
+    //    var errors = new Dictionary<string, string[]>();
+    //    if (string.IsNullOrWhiteSpace(command.CurrentPassword))
+    //        errors[nameof(command.CurrentPassword)] = new[] { "This field is required." };
+    //    if (!IsStrongPassword(command.NewPassword))
+    //        errors[nameof(command.NewPassword)] = new[] { "Password must be at least 8 characters long and include a number and a special character." };
+    //    if (command.NewPassword != command.ConfirmNewPassword)
+    //        errors[nameof(command.ConfirmNewPassword)] = new[] { "Passwords do not match." };
+    //    if (errors.Count > 0)
+    //        throw new ValidationException(errors);
+    //    if (command.CurrentPassword == command.NewPassword)
+    //        throw new AppException(ErrorCode.NewPasswordMustDiffer);
+    //}
+}

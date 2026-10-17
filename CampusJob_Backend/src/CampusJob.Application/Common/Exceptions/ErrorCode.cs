@@ -19,13 +19,43 @@ public sealed class ErrorCode
         new(1001, "Authentication is required to access this resource.", ErrorType.Unauthenticated);
 
     public static readonly ErrorCode InvalidCredentials =
-        new(1002, "The email or password is incorrect.", ErrorType.Unauthenticated);
+        new(1002, "Incorrect email or password. Please check again.", ErrorType.Unauthenticated);
 
     public static readonly ErrorCode InvalidToken =
         new(1003, "The authentication token is invalid.", ErrorType.Unauthenticated);
 
     public static readonly ErrorCode TokenExpired =
-        new(1004, "The authentication token has expired. Please sign in again.", ErrorType.Unauthenticated);
+        new(1004, "Your session has expired. Please sign in again to continue.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode AccountNotVerified =
+        new(1005, "Your account is not activated. Please check your email to verify your account.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode AccountBlockedOrInactive =
+        new(1006, "Your account has been blocked or deactivated due to policy violations. Please contact support for assistance.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode EmailAlreadyExists =
+        new(1007, "An account with this email address already exists.", ErrorType.Conflict);
+
+    public static readonly ErrorCode UsernameAlreadyExists =
+        new(1008, "This username is already taken", ErrorType.Conflict);
+
+    public static readonly ErrorCode InvalidOrExpireOtp =
+        new(1009, "The verification code (OTP) is invalid or has expired.", ErrorType.Validation);
+
+    public static readonly ErrorCode OtpRateLimitExceeded =
+        new(1010, "Please wait at least 60 seconds before requesting a new OTP or try again later.", ErrorType.Validation);
+
+    public static readonly ErrorCode InvalidRegistrationRole =
+        new(1011, "Public registration only allows JOBSEEKER or RECRUITER roles.", ErrorType.Validation);
+
+    public static readonly ErrorCode CurrentPasswordIncorrect =
+        new(1012, "Current password is incorrect.", ErrorType.Validation);
+
+    public static readonly ErrorCode NewPasswordMustDiffer =
+        new(1013, "The new password must be different from your current password.", ErrorType.Validation);
+
+    public static readonly ErrorCode LoginRateLimitExceeded =
+        new(1014, "Too many failed login attempts. Please try again in 15 minutes.", ErrorType.Forbidden);
 
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);

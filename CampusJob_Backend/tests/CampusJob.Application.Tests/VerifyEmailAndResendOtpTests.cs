@@ -1,0 +1,365 @@
+using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Security;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
+using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Tests;
+
+public class VerifyEmailAndResendOtpTests
+{
+    // =========================================================================
+    // PHẦN 1: UNIT TEST CHO VERIFY EMAIL OTP (VerifyEmailOtpHandler)
+    // =========================================================================
+
+    [Fact]
+    public async Task VerifyEmailOtp_ShouldActivateAccount_WhenOtpIsValidAndUserIsPending()
+    {
+        // Arrange
+        var pendingUser = new User
+        {
+            Id = "user-001",
+            Username = "student01",
+            Email = "student01@campusjob.vn",
+            FullName = "Nguyen Van A",
+            AccountStatus = AccountStatus.PendingVerification,
+            EmailVerifiedAtUtc = null
+        };
+
+        var fakeRepo = new FakeUserRepository { ExistingUser = pendingUser };
+        var fakeUow = new FakeUnitOfWork();
+        var fakeSession = new FakeAuthSessionService { OtpVerifyResult = true };
+
+        var handler = new VerifyEmailOtpHandler(fakeRepo, fakeUow, fakeSession);
+        var command = new VerifyEmailOtpCommand
+        {
+            Email = "  Student01@CampusJob.VN  ",
+            OtpCode = " 123456 "
+        };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(AccountStatus.Active, pendingUser.AccountStatus);
+        Assert.NotNull(pendingUser.EmailVerifiedAtUtc);
+        Assert.Equal(1, fakeUow.SaveChangesCount);
+
+        // Kiểm tra tham số truyền vào IAuthSessionService đã được chuẩn hóa
+        Assert.Equal("student01@campusjob.vn", fakeSession.LastVerifiedEmail);
+        Assert.Equal(OtpPurpose.EmailVerification, fakeSession.LastVerifiedPurpose);
+        Assert.Equal("123456", fakeSession.LastVerifiedOtpCode);
+        Assert.Equal("user-001", fakeSession.LastUserIdForAuthVersion);
+    }
+
+    [Fact]
+    public async Task VerifyEmailOtp_ShouldNotSaveAgain_WhenUserIsAlreadyActive()
+    {
+        // Arrange
+        var activeUser = new User
+        {
+            Id = "user-002",
+            Username = "student02",
+            Email = "student02@campusjob.vn",
+            AccountStatus = AccountStatus.Active,
+            EmailVerifiedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        };
+
+        var fakeRepo = new FakeUserRepository { ExistingUser = activeUser };
+        var fakeUow = new FakeUnitOfWork();
+        var fakeSession = new FakeAuthSessionService { OtpVerifyResult = true };
+
+        var handler = new VerifyEmailOtpHandler(fakeRepo, fakeUow, fakeSession);
+        var command = new VerifyEmailOtpCommand
+        {
+            Email = "student02@campusjob.vn",
+            OtpCode = "123456"
+        };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, fakeUow.SaveChangesCount);
+        Assert.Equal("user-002", fakeSession.LastUserIdForAuthVersion);
+    }
+
+    [Theory]
+    [InlineData("", "123456")]
+    [InlineData("   ", "123456")]
+    [InlineData("not-an-email", "123456")]
+    [InlineData("student01@campusjob.vn", "")]
+    [InlineData("student01@campusjob.vn", "   ")]
+    public async Task VerifyEmailOtp_ShouldThrowAppException_WhenEmailOrOtpFormatIsInvalid(string email, string otpCode)
+    {
+        // Arrange
+        var fakeRepo = new FakeUserRepository();
+        var fakeUow = new FakeUnitOfWork();
+        var fakeSession = new FakeAuthSessionService();
+
+        var handler = new VerifyEmailOtpHandler(fakeRepo, fakeUow, fakeSession);
+        var command = new VerifyEmailOtpCommand
+        {
+            Email = email,
+            OtpCode = otpCode
+        };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(1009, ex.ErrorCode.Code); // ErrorCode.InvalidOrExpireOtp (1009)
+        Assert.Equal(0, fakeUow.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task VerifyEmailOtp_ShouldThrowAppException_WhenOtpIsWrongOrExpired()
+    {
+        // Arrange
+        var fakeRepo = new FakeUserRepository();
+        var fakeUow = new FakeUnitOfWork();
+        var fakeSession = new FakeAuthSessionService { OtpVerifyResult = false };
+
+        var handler = new VerifyEmailOtpHandler(fakeRepo, fakeUow, fakeSession);
+        var command = new VerifyEmailOtpCommand
+        {
+            Email = "student01@campusjob.vn",
+            OtpCode = "999999"
+        };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(1009, ex.ErrorCode.Code);
+        Assert.Equal(0, fakeUow.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task VerifyEmailOtp_ShouldThrowAppException_WhenUserNotFoundInDatabase()
+    {
+        // Arrange
+        var fakeRepo = new FakeUserRepository { ExistingUser = null };
+        var fakeUow = new FakeUnitOfWork();
+        var fakeSession = new FakeAuthSessionService { OtpVerifyResult = true };
+
+        var handler = new VerifyEmailOtpHandler(fakeRepo, fakeUow, fakeSession);
+        var command = new VerifyEmailOtpCommand
+        {
+            Email = "ghost@campusjob.vn",
+            OtpCode = "123456"
+        };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(1009, ex.ErrorCode.Code);
+        Assert.Equal(0, fakeUow.SaveChangesCount);
+    }
+
+    // =========================================================================
+    // PHẦN 2: UNIT TEST CHO RESEND OTP (ResendOtpHandler)
+    // =========================================================================
+
+    [Fact]
+    public async Task ResendOtp_ShouldGenerateAndSendNewOtp_WhenUserIsPendingVerification()
+    {
+        // Arrange
+        var pendingUser = new User
+        {
+            Id = "user-001",
+            FullName = "Nguyen Van A",
+            Email = "student01@campusjob.vn",
+            AccountStatus = AccountStatus.PendingVerification
+        };
+
+        var fakeRepo = new FakeUserRepository { ExistingUser = pendingUser };
+        var fakeSession = new FakeAuthSessionService();
+        var fakeEmail = new FakeEmailSender();
+
+        var handler = new ResendOtpHandler(fakeRepo, fakeSession, fakeEmail);
+        var command = new ResendOtpCommand { Email = "  Student01@CampusJob.VN  " };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal("student01@campusjob.vn", fakeSession.LastEmailForOtp);
+        Assert.Equal(OtpPurpose.EmailVerification, fakeSession.LastOtpPurpose);
+        Assert.Equal("student01@campusjob.vn", fakeEmail.LastRecipient);
+        Assert.Contains("654321", fakeEmail.LastBody);
+    }
+
+    [Fact]
+    public async Task ResendOtp_ShouldNotSendEmail_WhenUserDoesNotExist_AntiEnumeration()
+    {
+        // Arrange
+        var fakeRepo = new FakeUserRepository { ExistingUser = null };
+        var fakeSession = new FakeAuthSessionService();
+        var fakeEmail = new FakeEmailSender();
+
+        var handler = new ResendOtpHandler(fakeRepo, fakeSession, fakeEmail);
+        var command = new ResendOtpCommand { Email = "unknown@campusjob.vn" };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert: Vẫn trả về thành công để chống dò quét email, nhưng không sinh OTP và không gửi mail
+        Assert.True(result.IsSuccess);
+        Assert.Null(fakeSession.LastEmailForOtp);
+        Assert.Null(fakeEmail.LastRecipient);
+    }
+
+    [Fact]
+    public async Task ResendOtp_ShouldNotSendEmail_WhenUserIsAlreadyActive()
+    {
+        // Arrange
+        var activeUser = new User
+        {
+            Id = "user-001",
+            Email = "active@campusjob.vn",
+            AccountStatus = AccountStatus.Active
+        };
+
+        var fakeRepo = new FakeUserRepository { ExistingUser = activeUser };
+        var fakeSession = new FakeAuthSessionService();
+        var fakeEmail = new FakeEmailSender();
+
+        var handler = new ResendOtpHandler(fakeRepo, fakeSession, fakeEmail);
+        var command = new ResendOtpCommand { Email = "active@campusjob.vn" };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Null(fakeSession.LastEmailForOtp);
+        Assert.Null(fakeEmail.LastRecipient);
+    }
+
+    [Fact]
+    public async Task ResendOtp_ShouldThrowAppException_WhenRequestedWithin60SecondsCooldown()
+    {
+        // Arrange
+        var pendingUser = new User
+        {
+            Id = "user-001",
+            Email = "student01@campusjob.vn",
+            AccountStatus = AccountStatus.PendingVerification
+        };
+
+        var fakeRepo = new FakeUserRepository { ExistingUser = pendingUser };
+        var fakeSession = new FakeAuthSessionService { ThrowCooldownException = true };
+        var fakeEmail = new FakeEmailSender();
+
+        var handler = new ResendOtpHandler(fakeRepo, fakeSession, fakeEmail);
+        var command = new ResendOtpCommand { Email = "student01@campusjob.vn" };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.OtpRateLimitExceeded, ex.ErrorCode);
+        Assert.Null(fakeEmail.LastRecipient);
+    }
+
+    // =========================================================================
+    // TEST DOUBLES (FAKES)
+    // =========================================================================
+
+    private sealed class FakeUserRepository : IUserRepository
+    {
+        public User? ExistingUser { get; set; }
+
+        public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ExistingUser);
+
+        public Task<User?> GetByIdWithRoleAsync(string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ExistingUser);
+
+        public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+
+        public Task<bool> ExistsByUsernameAsync(string username, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+
+        public Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Role?>(null);
+
+        public Task AddUserAsync(User user, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task AddJobSeekerProfileAsync(JobSeeker jobSeeker, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task AddRecruiterProfileAsync(Recruiter recruiter, RecruiterQuota quota, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class FakeUnitOfWork : IUnitOfWork
+    {
+        public int SaveChangesCount { get; private set; }
+
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            SaveChangesCount++;
+            return Task.FromResult(1);
+        }
+
+        public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class FakeAuthSessionService : IAuthSessionService
+    {
+        public bool OtpVerifyResult { get; set; } = true;
+        public bool ThrowCooldownException { get; set; }
+
+        public string? LastEmailForOtp { get; private set; }
+        public OtpPurpose? LastOtpPurpose { get; private set; }
+
+        public string? LastVerifiedEmail { get; private set; }
+        public OtpPurpose? LastVerifiedPurpose { get; private set; }
+        public string? LastVerifiedOtpCode { get; private set; }
+        public string? LastUserIdForAuthVersion { get; private set; }
+
+        public Task<string> GenerateAndStoreOtpAsync(string email, OtpPurpose purpose, CancellationToken cancellationToken = default)
+        {
+            if (ThrowCooldownException)
+                throw new AppException(ErrorCode.OtpRateLimitExceeded);
+
+            LastEmailForOtp = email;
+            LastOtpPurpose = purpose;
+            return Task.FromResult("654321");
+        }
+
+        public Task<bool> VerifyAndConsumeOtpAsync(string email, OtpPurpose purpose, string otpCode, CancellationToken cancellationToken = default)
+        {
+            LastVerifiedEmail = email;
+            LastVerifiedPurpose = purpose;
+            LastVerifiedOtpCode = otpCode;
+            return Task.FromResult(OtpVerifyResult);
+        }
+
+        public Task<long> GetOrCreateUserAuthVersionAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            LastUserIdForAuthVersion = userId;
+            return Task.FromResult(1L);
+        }
+    }
+
+    private sealed class FakeEmailSender : IEmailSender
+    {
+        public string? LastRecipient { get; private set; }
+        public string? LastSubject { get; private set; }
+        public string? LastBody { get; private set; }
+
+        public Task SendEmailAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken = default)
+        {
+            LastRecipient = to;
+            LastSubject = subject;
+            LastBody = htmlBody;
+            return Task.CompletedTask;
+        }
+    }
+}
