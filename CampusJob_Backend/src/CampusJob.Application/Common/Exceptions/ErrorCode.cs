@@ -51,6 +51,19 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode CommunityPostTypeInvalid =
         new(6014, "Post type must be Experience, Tip, or Warning.", ErrorType.Validation);
+    public static readonly ErrorCode CommentContentRequired =
+        new(6020, "Comment content is required and must not be blank.", ErrorType.Validation);
+
+    public static readonly ErrorCode CommentContentTooLong =
+        new(6021, $"Comment content must not exceed {PostValidationRules.MaxCommentContentLength} characters.",
+            ErrorType.Validation);
+
+    public static readonly ErrorCode CommentNotFound =
+        new(6022, "The comment was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode CommentForbidden =
+        new(6023, "You do not have permission to modify this comment.", ErrorType.Forbidden);
+
     public static readonly ErrorCode PostIsHidden =
         new(6015, "Post is hidden.", ErrorType.Validation);
 }

@@ -2,12 +2,17 @@ using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+using CampusJob.Application.Features.Community.Commands.CreateComment;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
+using CampusJob.Application.Features.Community.Commands.DeleteComment;
 using CampusJob.Application.Features.Community.Commands.DeletePost;
+using CampusJob.Application.Features.Community.Commands.DetailPost;
 using CampusJob.Application.Features.Community.Commands.LikePost;
 using CampusJob.Application.Features.Community.Commands.UnlikePost;
+using CampusJob.Application.Features.Community.Commands.UpdateComment;
 using CampusJob.Application.Features.Community.Commands.UpdatePost;
 using CampusJob.Application.Features.Community.Queries.GetCommunityPosts;
+using CampusJob.Application.Features.Community.Queries.GetPostComments;
 using CampusJob.Application.Features.Matching.Queries;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -35,6 +40,11 @@ public static class DependencyInjection
         services.AddScoped<DeletePostHandler>();
         services.AddScoped<LikePostHandler>();
         services.AddScoped<UnlikePostHandler>();
+        services.AddScoped<CreateCommentHandler>();
+        services.AddScoped<UpdateCommentHandler>();
+        services.AddScoped<DeleteCommentHandler>();
+        services.AddScoped<DetailJobHandler>();
+        services.AddScoped<GetPostCommentsHandler>();
         return services;
     }
 }

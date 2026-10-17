@@ -1,12 +1,6 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
-using CampusJob.Domain.Entities;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Community.Commands.DeletePost
 {
@@ -21,10 +15,7 @@ namespace CampusJob.Application.Features.Community.Commands.DeletePost
         }
         public async Task<Result> HandleAsync(long postId, string currentUserId,CancellationToken cancellation = default)
         {
-            if (string.IsNullOrWhiteSpace(currentUserId))
-            {
-                throw new AppException(ErrorCode.AuthenticationRequired);
-            }
+            PostRules.RequireUser(currentUserId);
             var post = await _postRepository.GetByIdAsync(postId, cancellation);
             if (post == null)
             {

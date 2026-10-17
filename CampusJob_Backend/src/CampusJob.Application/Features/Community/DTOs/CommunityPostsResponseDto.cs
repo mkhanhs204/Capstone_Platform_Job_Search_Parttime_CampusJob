@@ -8,8 +8,8 @@ namespace CampusJob.Application.Features.Community.DTOs
 {
     public class CommunityPostsResponseDto
     {
-        public IReadOnlyList<PostListItemDto> Items { get; set; }
-            = Array.Empty<PostListItemDto>();
+        public IReadOnlyList<PostItemDto> Items { get; set; }
+            = Array.Empty<PostItemDto>();
 
         public bool HasMore { get; set; }
 

@@ -1,5 +1,6 @@
 ﻿using CampusJob.Application.Features.Community.Commands.CreatePost;
 using CampusJob.Application.Features.Community.Commands.DeletePost;
+using CampusJob.Application.Features.Community.Commands.DetailPost;
 using CampusJob.Application.Features.Community.Commands.LikePost;
 using CampusJob.Application.Features.Community.Commands.UnlikePost;
 using CampusJob.Application.Features.Community.Commands.UpdatePost;
@@ -22,13 +23,15 @@ namespace CampusJob.API.Controllers
         private readonly DeletePostHandler _deletePostHandler;
         private readonly LikePostHandler _likePostHandler;
         private readonly UnlikePostHandler _unlikePostHandler;
+        private readonly DetailJobHandler _detailJobHandler;
         public CommunityPostsController(
             GetCommunityPostsHandler handler, 
             CreatePostHandler createPostHandler,
             UpdatePostHandler updatePostHandler,
             DeletePostHandler deletePostHandler,
             LikePostHandler likePostHandler,
-            UnlikePostHandler unlikePostHandler)
+            UnlikePostHandler unlikePostHandler,
+            DetailJobHandler detailJobHandler)
         {
             _handler = handler;
             _createPostHandler = createPostHandler;
@@ -36,6 +39,7 @@ namespace CampusJob.API.Controllers
             _deletePostHandler = deletePostHandler;
             _likePostHandler = likePostHandler;
             _unlikePostHandler = unlikePostHandler;
+            _detailJobHandler = detailJobHandler;
         }
         [HttpGet]
         [AllowAnonymous]
@@ -43,6 +47,18 @@ namespace CampusJob.API.Controllers
         {
 
             var result = await _handler.HandleAsync(query, cancellation);
+            if (result.IsFailure)
+            {
+                return BadRequest(new { Message = result.Error });
+            }
+            return Ok(result.Value);
+        }
+        [HttpGet("{id:long}")]
+        [AllowAnonymous]
+        public async Task<ActionResult<PostItemDto>> GetById(long postId, CancellationToken cancellation = default)
+        {
+
+            var result = await _detailJobHandler.HandleAsync(postId, cancellation);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });

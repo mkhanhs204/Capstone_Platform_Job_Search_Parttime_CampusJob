@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Community.DTOs
 {
-    public class PostListItemDto
+    public sealed class PostItemDto
     {
         public long Id { get; set; }
         public string Content { get; set; } = string.Empty;
@@ -16,5 +16,6 @@ namespace CampusJob.Application.Features.Community.DTOs
         public string AuthorId { get; set; } = string.Empty;
         public string AuthorName { get; set; } = string.Empty;
         public int LikeCount { get; set; }
+        public int CommentCount {  get; set; }
     }
 }

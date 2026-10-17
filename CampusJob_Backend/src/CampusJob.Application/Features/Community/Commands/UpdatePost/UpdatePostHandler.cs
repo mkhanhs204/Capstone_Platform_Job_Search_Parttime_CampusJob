@@ -1,11 +1,6 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Community.Commands.UpdatePost
 {
@@ -20,18 +15,11 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
         }
         public async Task<Result> HandleAsync(long postId,UpdatePostCommad command, string currentUserId,CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(currentUserId))
-            {
-                throw new AppException(ErrorCode.AuthenticationRequired);
-            }
-            if (string.IsNullOrWhiteSpace(command.Content))
-            {
-                throw new AppException(ErrorCode.CommunityContentRequired);
-            }
+            PostRules.RequireUser(currentUserId);
+            var content = PostRules.ValidateContent(command.Content);
 
-          
             var post =  await _postRepository.GetByIdAsync(postId, cancellationToken);
-            
+
             if (post == null)
             {
                 throw new AppException(ErrorCode.CommunityPostNotFound);
@@ -40,22 +28,9 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
             {
                 throw new AppException(ErrorCode.PostForbidden);
             }
-            if (command.Content.Length > PostValidationRules.MaxContentLength)
-            {
-                throw new AppException(ErrorCode.CommunityContentTooLong);
-            }
-
-            if (!command.Type.HasValue)
-            {
-                throw new AppException(ErrorCode.CommunityPostTypeRequired);
-            }
-
-            if (!Enum.IsDefined(command.Type.Value))
-            {
-                throw new AppException(ErrorCode.CommunityPostTypeInvalid);
-            }
-            post.Content = command.Content;
-            post.Type = command.Type.Value;
+            var type = PostRules.ValidateType(command.Type);
+            post.Content = content;
+            post.Type = type;
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
