@@ -1,4 +1,4 @@
-using CampusJob.Application.Features.Community;
+using CampusJob.Application.Features.Community.Constants;
 
 namespace CampusJob.Application.Common.Exceptions;
 
@@ -43,7 +43,7 @@ public sealed class ErrorCode
         new(6011, "Post content is required and must not be blank.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityContentTooLong =
-        new(6012, $"Post content must not exceed {PostValidationRules.MaxContentLength} characters.",
+        new(6012, $"Post content must not exceed {PostConstraints.MaxContentLength} characters.",
             ErrorType.Validation);
 
     public static readonly ErrorCode CommunityPostTypeRequired =
@@ -55,7 +55,7 @@ public sealed class ErrorCode
         new(6020, "Comment content is required and must not be blank.", ErrorType.Validation);
 
     public static readonly ErrorCode CommentContentTooLong =
-        new(6021, $"Comment content must not exceed {PostValidationRules.MaxCommentContentLength} characters.",
+        new(6021, $"Comment content must not exceed {CommentConstraints.MaxContentLength} characters.",
             ErrorType.Validation);
 
     public static readonly ErrorCode CommentNotFound =

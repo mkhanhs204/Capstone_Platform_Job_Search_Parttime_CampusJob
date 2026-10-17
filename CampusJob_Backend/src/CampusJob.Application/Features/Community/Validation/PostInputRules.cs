@@ -1,34 +1,25 @@
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Community.Constants;
 using CampusJob.Domain.Enums;
 
-namespace CampusJob.Application.Features.Community;
+namespace CampusJob.Application.Features.Community.Validation;
 
-internal static class PostRules
+internal static class PostInputRules
 {
-    public static void RequireUser(string? currentUserId)
-    {
-        if (string.IsNullOrWhiteSpace(currentUserId))
-        {
-            throw new AppException(ErrorCode.AuthenticationRequired);
-        }
-    }
-
-    public static string ValidateContent(string? content)
+    public static void ValidateContent(string? content)
     {
         if (string.IsNullOrWhiteSpace(content))
         {
             throw new AppException(ErrorCode.CommunityContentRequired);
         }
 
-        if (content.Length > PostValidationRules.MaxContentLength)
+        if (content.Length > PostConstraints.MaxContentLength)
         {
             throw new AppException(ErrorCode.CommunityContentTooLong);
         }
-
-        return content;
     }
 
-    public static PostType ValidateType(PostType? type)
+    public static void ValidateType(PostType? type)
     {
         if (!type.HasValue)
         {
@@ -39,7 +30,5 @@ internal static class PostRules
         {
             throw new AppException(ErrorCode.CommunityPostTypeInvalid);
         }
-
-        return type.Value;
     }
 }

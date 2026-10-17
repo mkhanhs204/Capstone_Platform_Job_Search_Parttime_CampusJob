@@ -1,15 +1,17 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Security;
 
 namespace CampusJob.Application.Features.Community.Commands.UpdateComment;
 
-public sealed class UpdateCommentHandler(IPostRepository posts, IUnitOfWork unitOfWork)
+public sealed class UpdateCommentHandler(
+    IPostRepository posts, IUnitOfWork unitOfWork, UpdateCommentCommandValidator validator)
 {
     public async Task<Result> HandleAsync(long postId, long commentId, UpdateCommentCommand command,
         string currentUserId, CancellationToken cancellationToken = default)
     {
-        CommentRules.RequireUser(currentUserId);
+        AuthenticationRules.RequireUser(currentUserId);
         var comment = await posts.GetCommentAsync(postId, commentId, cancellationToken)
             ?? throw new AppException(ErrorCode.CommentNotFound);
         if (comment.UserId != currentUserId)
@@ -19,7 +21,8 @@ public sealed class UpdateCommentHandler(IPostRepository posts, IUnitOfWork unit
         if (post.IsHidden)
             throw new AppException(ErrorCode.PostIsHidden);
 
-        comment.Content = CommentRules.ValidateContent(command.Content);
+        validator.Validate(command);
+        comment.Content = command.Content!;
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

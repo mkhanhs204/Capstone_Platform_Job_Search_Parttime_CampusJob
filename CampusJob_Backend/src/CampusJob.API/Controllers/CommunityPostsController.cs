@@ -87,7 +87,7 @@ namespace CampusJob.API.Controllers
         }
         [HttpPut("{id:long}")]
         [Authorize]
-        public async Task<ActionResult> Update(long id, [FromBody] UpdatePostCommad update, CancellationToken cancellationToken)
+        public async Task<ActionResult> Update(long id, [FromBody] UpdatePostCommand update, CancellationToken cancellationToken)
         {
             var currentUserId =
                    User.FindFirstValue(ClaimTypes.NameIdentifier)

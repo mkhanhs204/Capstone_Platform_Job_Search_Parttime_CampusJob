@@ -35,12 +35,16 @@ public static class DependencyInjection
         
 
         services.AddScoped<GetCommunityPostsHandler>();
+        services.AddScoped<CreatePostCommandValidator>();
         services.AddScoped<CreatePostHandler>();
+        services.AddScoped<UpdatePostCommandValidator>();
         services.AddScoped<UpdatePostHandler>();
         services.AddScoped<DeletePostHandler>();
         services.AddScoped<LikePostHandler>();
         services.AddScoped<UnlikePostHandler>();
+        services.AddScoped<CreateCommentCommandValidator>();
         services.AddScoped<CreateCommentHandler>();
+        services.AddScoped<UpdateCommentCommandValidator>();
         services.AddScoped<UpdateCommentHandler>();
         services.AddScoped<DeleteCommentHandler>();
         services.AddScoped<DetailJobHandler>();

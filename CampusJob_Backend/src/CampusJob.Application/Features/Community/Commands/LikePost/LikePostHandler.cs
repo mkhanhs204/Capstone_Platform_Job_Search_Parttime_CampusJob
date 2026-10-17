@@ -1,6 +1,7 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Security;
 
 namespace CampusJob.Application.Features.Community.Commands.LikePost
 {
@@ -14,7 +15,7 @@ namespace CampusJob.Application.Features.Community.Commands.LikePost
         }
         public async Task<Result> HandleAsync(long postId, string currentUserId, CancellationToken cancellationToken)
         {
-            PostRules.RequireUser(currentUserId);
+            AuthenticationRules.RequireUser(currentUserId);
             var post = await _postRepository.GetByIdAsync(postId, cancellationToken);
 
             if (post == null)

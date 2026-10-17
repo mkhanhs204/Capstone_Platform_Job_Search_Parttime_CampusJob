@@ -1,6 +1,6 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Features.Community;
+using CampusJob.Application.Features.Community.Constants;
 using CampusJob.Application.Features.Community.Commands.CreateComment;
 using CampusJob.Application.Features.Community.Commands.UpdateComment;
 using CampusJob.Application.Features.Community.Commands.DeleteComment;
@@ -20,7 +20,7 @@ public class CommentHandlerTests
     {
         var store = new Store();
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new CreateCommentHandler(store, store).HandleAsync(1, new() { Content = content }, "author"));
+            new CreateCommentHandler(store, store, new CreateCommentCommandValidator()).HandleAsync(1, new() { Content = content }, "author"));
         Assert.Same(ErrorCode.CommentContentRequired, ex.ErrorCode);
         Assert.Equal(0, store.Saves);
     }
@@ -29,11 +29,11 @@ public class CommentHandlerTests
     public async Task Create_EnforcesLengthBoundaryAndStoresAuthor()
     {
         var store = new Store();
-        var handler = new CreateCommentHandler(store, store);
+        var handler = new CreateCommentHandler(store, store, new CreateCommentCommandValidator());
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            handler.HandleAsync(1, new() { Content = new string('a', PostValidationRules.MaxCommentContentLength + 1) }, "author"));
+            handler.HandleAsync(1, new() { Content = new string('a', CommentConstraints.MaxContentLength + 1) }, "author"));
         Assert.Same(ErrorCode.CommentContentTooLong, ex.ErrorCode);
-        var result = await handler.HandleAsync(1, new() { Content = new string('a', PostValidationRules.MaxCommentContentLength) }, "author");
+        var result = await handler.HandleAsync(1, new() { Content = new string('a', CommentConstraints.MaxContentLength) }, "author");
         Assert.Equal(10, result.Value);
         Assert.Equal("author", store.Comment!.UserId);
         Assert.Equal(1, store.Comment.PostId);
@@ -44,7 +44,7 @@ public class CommentHandlerTests
     public async Task Create_RejectsHiddenMissingPostAndMissingUser()
     {
         var store = new Store();
-        var handler = new CreateCommentHandler(store, store);
+        var handler = new CreateCommentHandler(store, store, new CreateCommentCommandValidator());
         var command = new CreateCommentCommand { Content = "Hello" };
         var auth = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(1, command, ""));
         Assert.Same(ErrorCode.AuthenticationRequired, auth.ErrorCode);
@@ -68,7 +68,7 @@ public class CommentHandlerTests
             if (delete)
                 await new DeleteCommentHandler(store, store).HandleAsync(1, 10, "other");
             else
-                await new UpdateCommentHandler(store, store).HandleAsync(1, 10, new() { Content = "New" }, "other");
+                await new UpdateCommentHandler(store, store, new UpdateCommentCommandValidator()).HandleAsync(1, 10, new() { Content = "New" }, "other");
         });
         Assert.Same(ErrorCode.CommentForbidden, ex.ErrorCode);
         Assert.Equal("Original", store.Comment!.Content);
@@ -80,8 +80,8 @@ public class CommentHandlerTests
     public async Task Edit_ValidatesContentAndUpdatesOwnedComment()
     {
         var store = WithComment();
-        var handler = new UpdateCommentHandler(store, store);
-        foreach (var content in new[] { "", new string('a', PostValidationRules.MaxCommentContentLength + 1) })
+        var handler = new UpdateCommentHandler(store, store, new UpdateCommentCommandValidator());
+        foreach (var content in new[] { "", new string('a', CommentConstraints.MaxContentLength + 1) })
             await Assert.ThrowsAsync<AppException>(() =>
                 handler.HandleAsync(1, 10, new() { Content = content }, "author"));
         store.Post!.IsHidden = true;
@@ -99,7 +99,7 @@ public class CommentHandlerTests
     public async Task DeletedOrWrongPostComment_CannotBeModified()
     {
         var store = WithComment();
-        var handler = new UpdateCommentHandler(store, store);
+        var handler = new UpdateCommentHandler(store, store, new UpdateCommentCommandValidator());
         var wrongPost = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(2, 10, new() { Content = "New" }, "author"));
         Assert.Same(ErrorCode.CommentNotFound, wrongPost.ErrorCode);
@@ -148,6 +148,7 @@ public class CommentHandlerTests
             return Task.FromResult(1);
         }
         public Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PostCommentDto>> GetPostCommentsAsync(long postId, long? afterId, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task AddAsync(Post post, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public void DeletePost(Post post) => throw new NotSupportedException();
         public Task<PostLike?> GetLikeAsync(long postId, string currentUserId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

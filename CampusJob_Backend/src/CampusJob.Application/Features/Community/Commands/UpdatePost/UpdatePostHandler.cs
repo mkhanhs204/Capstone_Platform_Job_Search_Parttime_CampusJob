@@ -1,6 +1,7 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Security;
 
 namespace CampusJob.Application.Features.Community.Commands.UpdatePost
 {
@@ -8,15 +9,21 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
     {
         private readonly IPostRepository _postRepository;
         private readonly IUnitOfWork _unitOfWork;
-        public UpdatePostHandler(IPostRepository postRepository, IUnitOfWork unitOfWork)
+        private readonly UpdatePostCommandValidator _validator;
+
+        public UpdatePostHandler(
+            IPostRepository postRepository,
+            IUnitOfWork unitOfWork,
+            UpdatePostCommandValidator validator)
         {
             _postRepository = postRepository;
             _unitOfWork = unitOfWork;
+            _validator = validator;
         }
-        public async Task<Result> HandleAsync(long postId,UpdatePostCommad command, string currentUserId,CancellationToken cancellationToken = default)
+        public async Task<Result> HandleAsync(long postId,UpdatePostCommand command, string currentUserId,CancellationToken cancellationToken = default)
         {
-            PostRules.RequireUser(currentUserId);
-            var content = PostRules.ValidateContent(command.Content);
+            AuthenticationRules.RequireUser(currentUserId);
+            _validator.Validate(command);
 
             var post =  await _postRepository.GetByIdAsync(postId, cancellationToken);
 
@@ -28,9 +35,8 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
             {
                 throw new AppException(ErrorCode.PostForbidden);
             }
-            var type = PostRules.ValidateType(command.Type);
-            post.Content = content;
-            post.Type = type;
+            post.Content = command.Content!;
+            post.Type = command.Type!.Value;
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 

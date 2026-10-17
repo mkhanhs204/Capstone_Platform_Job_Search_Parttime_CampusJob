@@ -1,6 +1,6 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
-using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Security;
 using CampusJob.Domain.Entities;
 
 namespace CampusJob.Application.Features.Community.Commands.CreatePost
@@ -9,22 +9,26 @@ namespace CampusJob.Application.Features.Community.Commands.CreatePost
     {
         private readonly IPostRepository _postRepository;
         private readonly IUnitOfWork _unitOfWork;
-        public CreatePostHandler(IPostRepository postRepository,IUnitOfWork unitOfWork)
+        private readonly CreatePostCommandValidator _validator;
+
+        public CreatePostHandler(
+            IPostRepository postRepository,
+            IUnitOfWork unitOfWork,
+            CreatePostCommandValidator validator)
         {
             _postRepository = postRepository;
             _unitOfWork = unitOfWork;
+            _validator = validator;
         }
         public async Task<Result<long>> HandleAsync(CreatePostCommand command,string currentUserId, CancellationToken cancellationToken = default)
         {
-            PostRules.RequireUser(currentUserId);
-            var content = PostRules.ValidateContent(command.Content);
-
-            var type = PostRules.ValidateType(command.Type);
+            AuthenticationRules.RequireUser(currentUserId);
+            _validator.Validate(command);
 
             var post = new Post
             {
-                Content = content,
-                Type = type,
+                Content = command.Content!,
+                Type = command.Type!.Value,
                 UserId = currentUserId
             };
             await _postRepository.AddAsync(post, cancellationToken);
