@@ -15,6 +15,10 @@ using CampusJob.Application.Features.Community.Queries.GetCommunityPosts;
 using CampusJob.Application.Features.Community.Queries.GetPostComments;
 using CampusJob.Application.Features.Matching.Queries;
 using Microsoft.Extensions.DependencyInjection;
+using CampusJob.Application.Features.Report.Commands.CreateReport;
+using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
+using CampusJob.Application.Features.Report.Queries.GetReportDetail;
+using CampusJob.Application.Features.Report.Queries.GetReports;
 
 namespace CampusJob.Application;
 
@@ -49,6 +53,11 @@ public static class DependencyInjection
         services.AddScoped<DeleteCommentHandler>();
         services.AddScoped<DetailJobHandler>();
         services.AddScoped<GetPostCommentsHandler>();
+        services.AddScoped<CreateReportCommandValidator>();
+        services.AddScoped<CreateReportHandler>();
+        services.AddScoped<GetReportsHandler>();
+        services.AddScoped<GetReportDetailHandler>();
+        services.AddScoped<UpdateReportStatusHandler>();
         return services;
     }
 }

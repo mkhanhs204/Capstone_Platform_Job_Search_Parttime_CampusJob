@@ -61,6 +61,7 @@ public static class DependencyInjection
         services.AddHostedService<DatabaseBackupWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
+        services.AddScoped<IReportRepository, ReportRepository>();
         return services;
     }
 }

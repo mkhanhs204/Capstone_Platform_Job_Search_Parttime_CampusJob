@@ -1,6 +1,5 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Features.Community.Constants;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
 using CampusJob.Application.Features.Community.Commands.UpdatePost;
 using CampusJob.Application.Features.Community.DTOs;
@@ -18,7 +17,7 @@ public class PostHandlerTests
             yield return new object?[] { update, null, PostType.Experience, ErrorCode.CommunityContentRequired.Code };
             yield return new object?[] { update, "", PostType.Experience, ErrorCode.CommunityContentRequired.Code };
             yield return new object?[] { update, " \t\n", PostType.Experience, ErrorCode.CommunityContentRequired.Code };
-            yield return new object?[] { update, new string('a', PostConstraints.MaxContentLength + 1), PostType.Experience, ErrorCode.CommunityContentTooLong.Code };
+            yield return new object?[] { update, new string('a', 1000 + 1), PostType.Experience, ErrorCode.CommunityContentTooLong.Code };
             yield return new object?[] { update, "Content", null, ErrorCode.CommunityPostTypeRequired.Code };
             yield return new object?[] { update, "Content", (PostType)(-1), ErrorCode.CommunityPostTypeInvalid.Code };
             yield return new object?[] { update, "Content", (PostType)3, ErrorCode.CommunityPostTypeInvalid.Code };
@@ -53,7 +52,7 @@ public class PostHandlerTests
     public async Task CreateAndUpdate_AcceptLengthBoundaryAndPreserveContent(bool update, PostType type)
     {
         var store = new Store();
-        var content = " " + new string('a', PostConstraints.MaxContentLength - 2) + " ";
+        var content = " " + new string('a', 1000 - 2) + " ";
 
         await HandleAsync(store, update, content, type);
 

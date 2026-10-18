@@ -1,5 +1,4 @@
 using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Features.Community.Constants;
 
 namespace CampusJob.Application.Features.Community.Validation;
 
@@ -12,7 +11,7 @@ internal static class CommentInputRules
             throw new AppException(ErrorCode.CommentContentRequired);
         }
 
-        if (content.Length > CommentConstraints.MaxContentLength)
+        if (content.Length > 200)
         {
             throw new AppException(ErrorCode.CommentContentTooLong);
         }

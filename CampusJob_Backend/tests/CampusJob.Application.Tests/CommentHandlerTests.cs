@@ -1,6 +1,5 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Features.Community.Constants;
 using CampusJob.Application.Features.Community.Commands.CreateComment;
 using CampusJob.Application.Features.Community.Commands.UpdateComment;
 using CampusJob.Application.Features.Community.Commands.DeleteComment;
@@ -31,9 +30,9 @@ public class CommentHandlerTests
         var store = new Store();
         var handler = new CreateCommentHandler(store, store, new CreateCommentCommandValidator());
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            handler.HandleAsync(1, new() { Content = new string('a', CommentConstraints.MaxContentLength + 1) }, "author"));
+            handler.HandleAsync(1, new() { Content = new string('a', 200 + 1) }, "author"));
         Assert.Same(ErrorCode.CommentContentTooLong, ex.ErrorCode);
-        var result = await handler.HandleAsync(1, new() { Content = new string('a', CommentConstraints.MaxContentLength) }, "author");
+        var result = await handler.HandleAsync(1, new() { Content = new string('a', 200) }, "author");
         Assert.Equal(10, result.Value);
         Assert.Equal("author", store.Comment!.UserId);
         Assert.Equal(1, store.Comment.PostId);
@@ -81,7 +80,7 @@ public class CommentHandlerTests
     {
         var store = WithComment();
         var handler = new UpdateCommentHandler(store, store, new UpdateCommentCommandValidator());
-        foreach (var content in new[] { "", new string('a', CommentConstraints.MaxContentLength + 1) })
+        foreach (var content in new[] { "", new string('a', 200 + 1) })
             await Assert.ThrowsAsync<AppException>(() =>
                 handler.HandleAsync(1, 10, new() { Content = content }, "author"));
         store.Post!.IsHidden = true;

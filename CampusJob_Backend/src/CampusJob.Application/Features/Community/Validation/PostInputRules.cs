@@ -1,5 +1,4 @@
 using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Features.Community.Constants;
 using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Community.Validation;
@@ -13,7 +12,7 @@ internal static class PostInputRules
             throw new AppException(ErrorCode.CommunityContentRequired);
         }
 
-        if (content.Length > PostConstraints.MaxContentLength)
+        if (content.Length > 1000)
         {
             throw new AppException(ErrorCode.CommunityContentTooLong);
         }
