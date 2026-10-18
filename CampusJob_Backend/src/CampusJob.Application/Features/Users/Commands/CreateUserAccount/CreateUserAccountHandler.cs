@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
@@ -59,7 +59,7 @@ namespace CampusJob.Application.Features.Users.Commands.CreateUserAccount
                     "ADMIN",
                     StringComparison.OrdinalIgnoreCase))
             {
-                throw new ForbiddenException();
+                throw new ForbiddenException("Chỉ tài khoản Quản trị viên (Admin) đang hoạt động mới có quyền tạo tài khoản.");
             }
 
             // 3. Kiểm tra dữ liệu đầu vào

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -8,8 +8,8 @@ namespace CampusJob.Application.Common.Exceptions
 {
     public class ForbiddenException : Exception
     {
-        public ForbiddenException()
-            : base("Bạn không có quyền xem danh sách tài khoản này.")
+        public ForbiddenException(string message = "Bạn không có quyền thực hiện thao tác này.")
+            : base(message)
         {
         }
     }

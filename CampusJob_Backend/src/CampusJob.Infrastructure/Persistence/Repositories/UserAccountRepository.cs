@@ -123,5 +123,119 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         {
             await _context.Users.AddAsync(user, cancellationToken);
         }
+
+        public async Task<UserAccountDetailDto?> GetDetailAsync(string userId,string[] allowedRoles,CancellationToken cancellationToken = default)
+        {
+            // Chỉ tìm tài khoản nằm trong phạm vi được phép xem
+            var user = await _context.Users
+                .AsNoTracking()
+                .Where(user =>
+                    user.Id == userId &&
+                    allowedRoles.Contains(user.Role.Name)
+                )
+                .Select(user => new
+                {
+                    user.Id,
+                    user.Username,
+                    user.Email,
+                    user.FullName,
+                    user.PhoneNumber,
+                    user.DateOfBirth,
+                    user.Gender,
+                    user.AvatarUrl,
+                    Role = user.Role.Name,
+                    user.AccountStatus,
+                    user.EmailVerifiedAtUtc,
+                    user.CreatedAtUtc,
+                    user.UpdatedAtUtc
+                })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (user == null)
+            {
+                return null;
+            }
+
+            // Chuyển dữ liệu vừa lấy sang DTO
+            return new UserAccountDetailDto
+            {
+                Id = user.Id,
+                Username = user.Username,
+                Email = user.Email,
+                FullName = user.FullName,
+                PhoneNumber = user.PhoneNumber,
+                DateOfBirth = user.DateOfBirth,
+
+                Gender = user.Gender?.ToString().ToUpperInvariant(),
+
+                AvatarUrl = user.AvatarUrl,
+                Role = user.Role,
+
+                AccountStatus = user.AccountStatus switch
+                {
+                    AccountStatus.PendingVerification => "PENDING_VERIFICATION",
+                    AccountStatus.Active => "ACTIVE",
+                    AccountStatus.Suspended => "SUSPENDED",
+                    AccountStatus.Blocked => "BLOCKED",
+                    AccountStatus.Deactivated => "DEACTIVATED",
+                    _ => "UNKNOWN"
+                },
+
+                EmailVerifiedAtUtc = user.EmailVerifiedAtUtc,
+                CreatedAtUtc = user.CreatedAtUtc,
+                UpdatedAtUtc = user.UpdatedAtUtc
+            };
+        }
+        public async Task<User?> GetForUpdateAsync(
+    string userId,
+    string[] allowedRoles,
+    CancellationToken cancellationToken = default)
+        {
+            return await _context.Users
+                .AsTracking()
+                .Where(user =>
+                    user.Id == userId &&
+                    allowedRoles.Contains(user.Role.Name)
+                )
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
+        public async Task<bool> ExistsByUsernameExceptUserAsync(
+            string username,
+            string excludedUserId,
+            CancellationToken cancellationToken = default)
+        {
+            return await _context.Users
+                .AnyAsync(
+                    user =>
+                        user.Username == username &&
+                        user.Id != excludedUserId,
+                    cancellationToken
+                );
+        }
+
+        public async Task<bool> ExistsByEmailExceptUserAsync(
+            string email,
+            string excludedUserId,
+            CancellationToken cancellationToken = default)
+        {
+            return await _context.Users
+                .AnyAsync(
+                    user =>
+                        user.Email == email &&
+                        user.Id != excludedUserId,
+                    cancellationToken
+                );
+        }
+
+        public async Task AddModerationActionAsync(
+            ModerationAction action,
+            CancellationToken cancellationToken = default)
+        {
+            await _context.ModerationActions.AddAsync(
+                action,
+                cancellationToken
+            );
+        }
     }
 }
