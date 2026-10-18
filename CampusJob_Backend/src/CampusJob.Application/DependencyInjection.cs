@@ -3,6 +3,7 @@ using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
 using CampusJob.Application.Features.Authentication.Commands.Login;
+using CampusJob.Application.Features.Authentication.Commands.Logout;
 using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
 using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
@@ -37,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<VerifyEmailOtpHandler>();
         services.AddScoped<ResendOtpHandler>();
         services.AddScoped<LoginHandler>();
+        services.AddScoped<LogoutHandler>();
 
         services.AddScoped<GetCommunityPostsHandler>();
         services.AddScoped<CreatePostHandler>();

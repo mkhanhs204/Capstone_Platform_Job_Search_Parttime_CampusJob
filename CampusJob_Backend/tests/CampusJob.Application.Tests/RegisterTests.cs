@@ -458,7 +458,22 @@ public class RegisterTests
         public Task<long> GetOrCreateUserAuthVersionAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(1L);
 
+        public Task<long> IncrementUserAuthVersionAsync(string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(2L);
+
         public Task CreateSessionAsync(AuthSessionData session, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<AuthSessionData?> GetSessionAsync(string sessionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<AuthSessionData?>(null);
+
+        public Task<bool> ValidateRequestSessionAsync(string sessionId, string userId, long tokenAuthVersion, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+
+        public Task RevokeSessionAsync(string sessionId, string userId, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task RevokeAllUserSessionsAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
         public Task<bool> IsLoginAllowedAsync(string email, CancellationToken cancellationToken = default) =>

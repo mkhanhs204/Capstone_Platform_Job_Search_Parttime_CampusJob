@@ -1,9 +1,11 @@
 using CampusJob.Application.Features.Authentication.Commands.Login;
+using CampusJob.Application.Features.Authentication.Commands.Logout;
 using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
 using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 namespace CampusJob.API.Controllers;
 [ApiController]
 [Route("api/[controller]")]
@@ -13,15 +15,17 @@ public class AuthController : ControllerBase
     private readonly VerifyEmailOtpHandler _verifyEmailOtpHandler;
     private readonly ResendOtpHandler _resendOtpHandler;
     private readonly LoginHandler _loginHandler;
+    private readonly LogoutHandler _logoutHandler;
 
     private const string RefreshTokenCookieName = "__Host-cjs_rt";
 
-    public AuthController(RegisterHandler registerHandler, VerifyEmailOtpHandler verifyEmailOtpHandler, ResendOtpHandler resendOtpHandler, LoginHandler loginHandler)
+    public AuthController(RegisterHandler registerHandler, VerifyEmailOtpHandler verifyEmailOtpHandler, ResendOtpHandler resendOtpHandler, LoginHandler loginHandler, LogoutHandler logoutHandler)
     {
         _registerHandler = registerHandler;
         _verifyEmailOtpHandler = verifyEmailOtpHandler;
         _resendOtpHandler = resendOtpHandler;
         _loginHandler = loginHandler;
+        _logoutHandler = logoutHandler;
     }
 
     [HttpPost("register")]
@@ -77,6 +81,40 @@ public class AuthController : ControllerBase
             Path = "/",
             Expires = expiresAtUtc
         });
+    }
+
+    [HttpPost("logout")]
+    [Authorize]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+        var sessionId = User.FindFirstValue("sid");
+
+        var result = await _logoutHandler.HandleAsync(new LogoutCommand
+        {
+            UserId = userId,
+            SessionId = sessionId,
+            LogoutAllDevices = false
+        }, cancellationToken);
+
+        Response.Cookies.Delete(RefreshTokenCookieName);
+        return Ok(new { Message = result.Value });
+    }
+
+    [HttpPost("logout-all")]
+    [Authorize]
+    public async Task<IActionResult> LogoutAll(CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+
+        var result = await _logoutHandler.HandleAsync(new LogoutCommand
+        {
+            UserId = userId,
+            LogoutAllDevices = true
+        }, cancellationToken);
+
+        Response.Cookies.Delete(RefreshTokenCookieName);
+        return Ok(new { Message = result.Value });
     }
 
 }

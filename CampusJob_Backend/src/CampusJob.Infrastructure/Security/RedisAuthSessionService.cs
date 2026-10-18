@@ -159,7 +159,64 @@ namespace CampusJob.Infrastructure.Security
         public async Task ClearFailedLoginAsync(string email, CancellationToken cancellationToken = default) =>
         await _cache.RemoveAsync(LoginFailureKey(email), cancellationToken);
 
+        public async Task<AuthSessionData?> GetSessionAsync(string sessionId, CancellationToken cancellationToken = default) =>
+        await _cache.GetAsync<AuthSessionData>(SessionKey(sessionId), cancellationToken);
 
+        public async Task<long> IncrementUserAuthVersionAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            var current = await GetOrCreateUserAuthVersionAsync(userId, cancellationToken);
+            var next = current + 1;
+            await _cache.SetAsync(UserVersionKey(userId), next, expiration: null, cancellationToken);
+            return next;
+        }
+
+        public async Task<bool> ValidateRequestSessionAsync(
+        string sessionId,
+        string userId,
+        long tokenAuthVersion,
+        CancellationToken cancellationToken = default)
+        {
+            // 1. Kiểm tra sid còn tồn tại và chưa hết hạn trong Redis không
+            var session = await GetSessionAsync(sessionId, cancellationToken);
+            if (session == null || session.ExpiresAtUtc <= DateTime.UtcNow)
+                return false;
+
+            if (!string.Equals(session.UserId, userId, StringComparison.Ordinal))
+                return false;
+
+            // 2. Kiểm tra auth_version trong JWT có khớp với auth_version hiện tại của User không
+            var currentUserVersion = await GetOrCreateUserAuthVersionAsync(userId, cancellationToken);
+            return session.AuthVersion == tokenAuthVersion && session.AuthVersion == currentUserVersion;
+        }
+
+        public async Task RevokeSessionAsync(string sessionId, string userId, CancellationToken cancellationToken = default)
+        {
+            await _cache.RemoveAsync(SessionKey(sessionId), cancellationToken);
+
+            var userSessionsKey = UserSessionsKey(userId);
+            var sessionIds = await _cache.GetAsync<List<string>>(userSessionsKey, cancellationToken);
+            if (sessionIds != null && sessionIds.Remove(sessionId))
+            {
+                await _cache.SetAsync(userSessionsKey, sessionIds, TimeSpan.FromDays(7), cancellationToken);
+            }
+        }
+
+        public async Task RevokeAllUserSessionsAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            // Tăng auth_version lên 1 -> Vô hiệu hóa mọi JWT của user này 
+            await IncrementUserAuthVersionAsync(userId, cancellationToken);
+
+            var userSessionsKey = UserSessionsKey(userId);
+            var sessionIds = await _cache.GetAsync<List<string>>(userSessionsKey, cancellationToken);
+            if (sessionIds != null)
+            {
+                foreach (var sid in sessionIds)
+                {
+                    await _cache.RemoveAsync(SessionKey(sid), cancellationToken);
+                }
+                await _cache.RemoveAsync(userSessionsKey, cancellationToken);
+            }
+        }
 
     }
 }
