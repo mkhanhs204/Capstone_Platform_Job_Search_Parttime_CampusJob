@@ -1,6 +1,7 @@
 ﻿using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Users.DTOs;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Entities;
 
 namespace CampusJob.Application.Abstractions.Persistence
 {
@@ -22,6 +23,30 @@ namespace CampusJob.Application.Abstractions.Persistence
             AccountStatus? status,
             int pageNumber,
             int pageSize,
+            CancellationToken cancellationToken = default
+        );
+
+        // Kiểm tra username đã tồn tại chưa
+        Task<bool> ExistsByUsernameAsync(
+            string username,
+            CancellationToken cancellationToken = default
+        );
+
+        // Kiểm tra email đã tồn tại chưa
+        Task<bool> ExistsByEmailAsync(
+            string email,
+            CancellationToken cancellationToken = default
+        );
+
+        // Tìm vai trò theo tên trong bảng roles
+        Task<Role?> GetRoleByNameAsync(
+            string roleName,
+            CancellationToken cancellationToken = default
+        );
+
+        // Đưa tài khoản mới vào DbContext để chuẩn bị lưu
+        Task AddAsync(
+            User user,
             CancellationToken cancellationToken = default
         );
     }

@@ -16,6 +16,7 @@ using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuota;
 using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuotaHistory;
 using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
+using CampusJob.Application.Features.Users.Commands.CreateUserAccount;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CampusJob.Application;
@@ -55,6 +56,8 @@ public static class DependencyInjection
         // User Accounts
         services.AddScoped<GetUserAccountsValidator>();
         services.AddScoped<GetUserAccountsHandler>();
+        services.AddScoped<CreateUserAccountValidator>();
+        services.AddScoped<CreateUserAccountHandler>();
 
         return services;
     }

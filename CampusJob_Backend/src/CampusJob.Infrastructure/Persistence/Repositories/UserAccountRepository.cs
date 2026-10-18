@@ -1,6 +1,7 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Users.DTOs;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -95,6 +96,32 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 totalCount,
                 pageNumber,
                 pageSize);
+        }
+
+        public async Task<bool> ExistsByUsernameAsync(string username, CancellationToken cancellationToken = default)
+        {
+            return await _context.Users
+                .AsNoTracking()
+                .AnyAsync(user => user.Username == username, cancellationToken);
+        }
+
+        public async Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default)
+        {
+            return await _context.Users
+                .AsNoTracking()
+                .AnyAsync(user => user.Email == email, cancellationToken);
+        }
+
+        public async Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default)
+        {
+            return await _context.Roles
+                .AsNoTracking()
+                .SingleOrDefaultAsync(role => role.Name == roleName, cancellationToken);
+        }
+
+        public async Task AddAsync(User user, CancellationToken cancellationToken = default)
+        {
+            await _context.Users.AddAsync(user, cancellationToken);
         }
     }
 }

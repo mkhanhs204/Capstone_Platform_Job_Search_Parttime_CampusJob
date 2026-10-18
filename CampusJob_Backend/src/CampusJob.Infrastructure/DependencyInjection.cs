@@ -55,6 +55,7 @@ public static class DependencyInjection
 
         // Security
         services.AddSingleton<TokenService>();
+        services.AddScoped<CampusJob.Application.Abstractions.Security.IPasswordHasher, PasswordHasher>();
 
         // Background Workers
         services.AddHostedService<AIScreeningWorker>();
