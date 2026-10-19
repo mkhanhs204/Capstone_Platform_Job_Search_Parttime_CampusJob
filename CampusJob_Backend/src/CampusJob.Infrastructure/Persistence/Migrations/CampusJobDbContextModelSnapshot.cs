@@ -915,6 +915,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("reason");
 
+                    b.Property<long?>("ReportId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("report_id");
+
                     b.Property<string>("TargetId")
                         .IsRequired()
                         .HasMaxLength(50)

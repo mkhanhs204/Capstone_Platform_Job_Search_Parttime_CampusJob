@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Community.DTOs;
 using CampusJob.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +17,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             _context = context;
         }
 
-        public async Task<IReadOnlyList<PostListItemDto>> GetCommunityPostsAsync(long? afterId, int take, CancellationToken cancellationToken = default)
+        public async Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take, CancellationToken cancellationToken = default)
         {
             var query = _context.Posts.AsNoTracking().Where(p => !p.IsHidden);
             if (afterId.HasValue)
@@ -27,7 +27,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             return await query
                          .OrderByDescending(p => p.Id)
                          .Take(take)
-                         .Select(p => new PostListItemDto
+                         .Select(p => new PostItemDto
                          {
                              Id = p.Id,
                              Content = p.Content,
@@ -35,7 +35,8 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              CreatedAtUtc = p.CreatedAtUtc,
                              AuthorId = p.UserId,
                              AuthorName = p.User.FullName ?? p.User.Username,
-                             LikeCount =  p.PostLikes.Count()
+                             LikeCount =  p.PostLikes.Count(),
+                             CommentCount = p.PostComments.Count(),
         })
                          .ToListAsync(cancellationToken);
         }
@@ -72,6 +73,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             await _context.PostLikes.AddAsync(postlike, cancellationToken);
         }
 
+       
         public void RemoveLike(PostLike postLike)
         {
             _context.PostLikes.Remove(postLike);
@@ -87,7 +89,52 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 """,
                 cancellationToken);
         }
+        public async Task AddCommentAsync(PostComment comment, CancellationToken cancellationToken = default)
+        {
+            await _context.PostComments.AddAsync(comment, cancellationToken);
+        }
 
+        public Task<PostComment?> GetCommentAsync(long postId, long commentId, CancellationToken cancellationToken = default)
+        {
+            return _context.PostComments.AsTracking().FirstOrDefaultAsync(
+                comment => comment.PostId == postId && comment.Id == commentId && !comment.IsDeleted,
+                cancellationToken);
+        }
+        public async Task<IReadOnlyList<PostCommentDto>> GetAllCommentAsync(long postId,CancellationToken cancellation = default)
+        {
+            return await _context.PostComments.AsNoTracking()
+                                        .Where(p => p.PostId == postId&&!p.IsDeleted)
+                                        .OrderByDescending(p => p.Id)
+                                        .Select(p => new PostCommentDto
+                                        {
+                                            Id = p.Id,
+                                            PostId = p.PostId,
+                                            UserId = p.UserId,
+                                            Content = p.Content,
+                                            CreatedAtUtc = p.CreatedAtUtc
+                                        })
+                                        .ToListAsync(cancellation);
+                
+        }
+        public async Task<IReadOnlyList<PostCommentDto>> GetPostCommentsAsync(long postId, long? afterId, int take, CancellationToken cancellationToken)
+        {
+            var query = _context.PostComments.AsNoTracking().Where(p => p.PostId == postId && !p.IsDeleted);
+            if (afterId.HasValue)
+            {
+                query = query.Where(q => q.Id < afterId.Value);
+            }
+            return await query.OrderByDescending(c=>c.Id)
+                              .Take(take)
+                              .Select(c=> new PostCommentDto
+                              {
+                                  Id = c.Id,
+                                  PostId = c.PostId,
+                                  UserId = c.UserId,
+                                  Content = c.Content,
+                                  CreatedAtUtc = c.CreatedAtUtc
+                              })
+                        .ToListAsync(cancellationToken);
        
+        }
     }
 }

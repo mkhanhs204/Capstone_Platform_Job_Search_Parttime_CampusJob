@@ -1,5 +1,7 @@
-﻿using CampusJob.Application.Features.Community.Commands.CreatePost;
+﻿using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Community.Commands.CreatePost;
 using CampusJob.Application.Features.Community.Commands.DeletePost;
+using CampusJob.Application.Features.Community.Commands.DetailPost;
 using CampusJob.Application.Features.Community.Commands.LikePost;
 using CampusJob.Application.Features.Community.Commands.UnlikePost;
 using CampusJob.Application.Features.Community.Commands.UpdatePost;
@@ -22,13 +24,15 @@ namespace CampusJob.API.Controllers
         private readonly DeletePostHandler _deletePostHandler;
         private readonly LikePostHandler _likePostHandler;
         private readonly UnlikePostHandler _unlikePostHandler;
+        private readonly DetailJobHandler _detailJobHandler;
         public CommunityPostsController(
             GetCommunityPostsHandler handler, 
             CreatePostHandler createPostHandler,
             UpdatePostHandler updatePostHandler,
             DeletePostHandler deletePostHandler,
             LikePostHandler likePostHandler,
-            UnlikePostHandler unlikePostHandler)
+            UnlikePostHandler unlikePostHandler,
+            DetailJobHandler detailJobHandler)
         {
             _handler = handler;
             _createPostHandler = createPostHandler;
@@ -36,7 +40,11 @@ namespace CampusJob.API.Controllers
             _deletePostHandler = deletePostHandler;
             _likePostHandler = likePostHandler;
             _unlikePostHandler = unlikePostHandler;
+            _detailJobHandler = detailJobHandler;
         }
+        private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
+       ?? User.FindFirstValue("sub")
+       ?? throw new AppException(ErrorCode.AuthenticationRequired);
         [HttpGet]
         [AllowAnonymous]
         public async Task<ActionResult<CommunityPostsResponseDto>> Get ([FromQuery] GetCommunityPostsQuery query, CancellationToken cancellation = default)
@@ -49,20 +57,30 @@ namespace CampusJob.API.Controllers
             }
             return Ok(result.Value);
         }
+        [HttpGet("{id:long}")]
+        [AllowAnonymous]
+        public async Task<ActionResult<PostItemDto>> GetById(long postId, CancellationToken cancellation = default)
+        {
+
+            var result = await _detailJobHandler.HandleAsync(postId, cancellation);
+            if (result.IsFailure)
+            {
+                return BadRequest(new { Message = result.Error });
+            }
+            return Ok(result.Value);
+        }
         [HttpPost]
         [Authorize]
         public async Task<ActionResult> Post([FromBody] CreatePostCommand create, CancellationToken cancellation)
         {
-            var currentUserId =
-                    User.FindFirstValue(ClaimTypes.NameIdentifier)
-                    ?? User.FindFirstValue("sub");
+           
 
-            if (string.IsNullOrWhiteSpace(currentUserId))
+            if (string.IsNullOrWhiteSpace(CurrentUserId))
             {
                 return Unauthorized();
             }
 
-            var result = await _createPostHandler.HandleAsync(create,currentUserId, cancellation);
+            var result = await _createPostHandler.HandleAsync(create, CurrentUserId, cancellation);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });
@@ -71,17 +89,17 @@ namespace CampusJob.API.Controllers
         }
         [HttpPut("{id:long}")]
         [Authorize]
-        public async Task<ActionResult> Update(long id, [FromBody] UpdatePostCommad update, CancellationToken cancellationToken)
+        public async Task<ActionResult> Update(long id, [FromBody] UpdatePostCommand update, CancellationToken cancellationToken)
         {
             var currentUserId =
                    User.FindFirstValue(ClaimTypes.NameIdentifier)
                    ?? User.FindFirstValue("sub");
 
-            if (string.IsNullOrWhiteSpace(currentUserId))
+            if (string.IsNullOrWhiteSpace(CurrentUserId))
             {
                 return Unauthorized();
             }
-            var result = await _updatePostHandler.HandleAsync(id, update, currentUserId, cancellationToken);
+            var result = await _updatePostHandler.HandleAsync(id, update, CurrentUserId, cancellationToken);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });
@@ -91,15 +109,12 @@ namespace CampusJob.API.Controllers
         [HttpDelete("{id:long}")]
         [Authorize]
         public async Task<ActionResult> Delete(long id,CancellationToken cancellationToken) {
-            var currentUserId =
-                      User.FindFirstValue(ClaimTypes.NameIdentifier)
-                      ?? User.FindFirstValue("sub");
-
-            if (string.IsNullOrWhiteSpace(currentUserId))
+           
+            if (string.IsNullOrWhiteSpace(CurrentUserId))
             {
                 return Unauthorized();
             }
-            var result =await _deletePostHandler.HandleAsync(id, currentUserId,cancellationToken);
+            var result =await _deletePostHandler.HandleAsync(id, CurrentUserId, cancellationToken);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });
@@ -111,15 +126,13 @@ namespace CampusJob.API.Controllers
         [Authorize]
         public async Task<ActionResult> Like(long id, CancellationToken cancellationToken)
         {
-            var currentUserId =
-                      User.FindFirstValue(ClaimTypes.NameIdentifier)
-                      ?? User.FindFirstValue("sub");
+           
 
-            if (string.IsNullOrWhiteSpace(currentUserId))
+            if (string.IsNullOrWhiteSpace(CurrentUserId))
             {
                 return Unauthorized();
             }
-            var result = await _likePostHandler.HandleAsync(id, currentUserId, cancellationToken);
+            var result = await _likePostHandler.HandleAsync(id, CurrentUserId, cancellationToken);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });
@@ -131,15 +144,13 @@ namespace CampusJob.API.Controllers
         [Authorize]
         public async Task<ActionResult> Unlike(long id, CancellationToken cancellationToken)
         {
-            var currentUserId =
-                      User.FindFirstValue(ClaimTypes.NameIdentifier)
-                      ?? User.FindFirstValue("sub");
+        
 
-            if (string.IsNullOrWhiteSpace(currentUserId))
+            if (string.IsNullOrWhiteSpace(CurrentUserId))
             {
                 return Unauthorized();
             }
-            var result = await _unlikePostHandler.HandleAsync(id, currentUserId, cancellationToken);
+            var result = await _unlikePostHandler.HandleAsync(id, CurrentUserId, cancellationToken);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });

@@ -2,6 +2,7 @@ using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+using CampusJob.Application.Features.Community.Commands.CreateComment;
 using CampusJob.Application.Features.Authentication.Commands.ChangePassword;
 using CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
 using CampusJob.Application.Features.Authentication.Commands.Login;
@@ -12,11 +13,15 @@ using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
 using CampusJob.Application.Features.Authentication.Commands.ResetPassword;
 using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
+using CampusJob.Application.Features.Community.Commands.DeleteComment;
 using CampusJob.Application.Features.Community.Commands.DeletePost;
+using CampusJob.Application.Features.Community.Commands.DetailPost;
 using CampusJob.Application.Features.Community.Commands.LikePost;
 using CampusJob.Application.Features.Community.Commands.UnlikePost;
+using CampusJob.Application.Features.Community.Commands.UpdateComment;
 using CampusJob.Application.Features.Community.Commands.UpdatePost;
 using CampusJob.Application.Features.Community.Queries.GetCommunityPosts;
+using CampusJob.Application.Features.Community.Queries.GetPostComments;
 using CampusJob.Application.Features.Matching.Queries;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
@@ -36,6 +41,11 @@ using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using Microsoft.Extensions.DependencyInjection;
+using CampusJob.Application.Features.Report.Commands.CreateReport;
+using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
+using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
+using CampusJob.Application.Features.Report.Queries.GetReportDetail;
+using CampusJob.Application.Features.Report.Queries.GetReports;
 
 namespace CampusJob.Application;
 
@@ -97,11 +107,27 @@ public static class DependencyInjection
         services.AddScoped<ChangePasswordHandler>();
 
         services.AddScoped<GetCommunityPostsHandler>();
+        services.AddScoped<CreatePostCommandValidator>();
         services.AddScoped<CreatePostHandler>();
+        services.AddScoped<UpdatePostCommandValidator>();
         services.AddScoped<UpdatePostHandler>();
         services.AddScoped<DeletePostHandler>();
         services.AddScoped<LikePostHandler>();
         services.AddScoped<UnlikePostHandler>();
+        services.AddScoped<CreateCommentCommandValidator>();
+        services.AddScoped<CreateCommentHandler>();
+        services.AddScoped<UpdateCommentCommandValidator>();
+        services.AddScoped<UpdateCommentHandler>();
+        services.AddScoped<DeleteCommentHandler>();
+        services.AddScoped<DetailJobHandler>();
+        services.AddScoped<GetPostCommentsHandler>();
+        services.AddScoped<CreateReportCommandValidator>();
+        services.AddScoped<CreateReportHandler>();
+        services.AddScoped<CreateModerationActionValidate>();
+        services.AddScoped<CreateModerationActionHandler>();
+        services.AddScoped<GetReportsHandler>();
+        services.AddScoped<GetReportDetailHandler>();
+        services.AddScoped<UpdateReportStatusHandler>();
         return services;
     }
 }

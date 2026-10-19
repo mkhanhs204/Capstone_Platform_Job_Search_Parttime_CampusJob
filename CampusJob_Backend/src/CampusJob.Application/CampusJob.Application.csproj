@@ -9,6 +9,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Folder Include="Features\Report\Commands\" />
+    <Folder Include="Features\Report\Queries\" />
     <Folder Include="Features\Authentication\Queries\" />
   </ItemGroup>
 
