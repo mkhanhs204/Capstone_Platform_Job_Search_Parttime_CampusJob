@@ -1,0 +1,16 @@
+**/.git
+**/.gitignore
+**/.vs
+**/.vscode
+**/.idea
+**/bin
+**/obj
+**/out
+**/TestResults
+**/*.user
+**/*.suo
+**/Dockerfile*
+**/docker-compose*
+**/.env
+**/README.md
+**/docs

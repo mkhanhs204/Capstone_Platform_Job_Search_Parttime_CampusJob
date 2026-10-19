@@ -2,6 +2,15 @@ using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+using CampusJob.Application.Features.Authentication.Commands.ChangePassword;
+using CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
+using CampusJob.Application.Features.Authentication.Commands.Login;
+using CampusJob.Application.Features.Authentication.Commands.Logout;
+using CampusJob.Application.Features.Authentication.Commands.RefreshToken;
+using CampusJob.Application.Features.Authentication.Commands.Register;
+using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
+using CampusJob.Application.Features.Authentication.Commands.ResetPassword;
+using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
 using CampusJob.Application.Features.Community.Commands.DeletePost;
 using CampusJob.Application.Features.Community.Commands.LikePost;
@@ -75,6 +84,17 @@ public static class DependencyInjection
         services.AddScoped<UpdateUserAccountStatusHandler>();
 
         
+
+        // Authentication
+        services.AddScoped<RegisterHandler>();
+        services.AddScoped<VerifyEmailOtpHandler>();
+        services.AddScoped<ResendOtpHandler>();
+        services.AddScoped<LoginHandler>();
+        services.AddScoped<LogoutHandler>();
+        services.AddScoped<RefreshTokenHandler>();
+        services.AddScoped<ForgotPasswordHandler>();
+        services.AddScoped<ResetPasswordHandler>();
+        services.AddScoped<ChangePasswordHandler>();
 
         services.AddScoped<GetCommunityPostsHandler>();
         services.AddScoped<CreatePostHandler>();
