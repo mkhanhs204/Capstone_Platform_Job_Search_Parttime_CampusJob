@@ -46,6 +46,7 @@ public class GetMyProfileWorkspaceHandler
             .Select(media => new PortfolioMediaDto(
                 media.Id,
                 media.MediaType,
+                media.MediaUrl,
                 media.Caption,
                 media.DisplayOrder))
             .ToList();

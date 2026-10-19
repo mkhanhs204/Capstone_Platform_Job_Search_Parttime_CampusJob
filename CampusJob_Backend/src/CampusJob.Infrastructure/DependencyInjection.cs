@@ -25,7 +25,7 @@ public static class DependencyInjection
     {
         // Persistence
         var connectionString = configuration.GetConnectionString("MyCnn")
-            ?? configuration.GetConnectionString("DefaultConnection") 
+            ?? configuration.GetConnectionString("DefaultConnection")
             ?? "Server=localhost;Port=3306;Database=campusjob;Uid=root;Pwd=sa123;Charset=utf8mb4;";
 
         services.AddDbContext<CampusJobDbContext>((serviceProvider, options) =>
@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
 
         // Caching
         services.AddSingleton<ICacheService, RedisCacheService>();

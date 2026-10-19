@@ -1,4 +1,8 @@
 using CampusJob.API.Contracts.JobSeekers;
+using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortfolioLink;
+using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePortfolioMedia;
+using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
+using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
@@ -13,13 +17,25 @@ public class JobSeekersController : ControllerBase
 {
     private readonly GetMyProfileWorkspaceHandler _getMyProfileWorkspaceHandler;
     private readonly UpdateSelfIntroductionHandler _updateSelfIntroductionHandler;
+    private readonly UploadPortfolioMediaHandler _uploadPortfolioMediaHandler;
+    private readonly AddPortfolioLinkHandler _addPortfolioLinkHandler;
+    private readonly ReorderPortfolioMediaHandler _reorderPortfolioMediaHandler;
+    private readonly DeletePortfolioMediaHandler _deletePortfolioMediaHandler;
 
     public JobSeekersController(
         GetMyProfileWorkspaceHandler getMyProfileWorkspaceHandler,
-        UpdateSelfIntroductionHandler updateSelfIntroductionHandler)
+        UpdateSelfIntroductionHandler updateSelfIntroductionHandler,
+        UploadPortfolioMediaHandler uploadPortfolioMediaHandler,
+        AddPortfolioLinkHandler addPortfolioLinkHandler,
+        ReorderPortfolioMediaHandler reorderPortfolioMediaHandler,
+        DeletePortfolioMediaHandler deletePortfolioMediaHandler)
     {
         _getMyProfileWorkspaceHandler = getMyProfileWorkspaceHandler;
         _updateSelfIntroductionHandler = updateSelfIntroductionHandler;
+        _uploadPortfolioMediaHandler = uploadPortfolioMediaHandler;
+        _addPortfolioLinkHandler = addPortfolioLinkHandler;
+        _reorderPortfolioMediaHandler = reorderPortfolioMediaHandler;
+        _deletePortfolioMediaHandler = deletePortfolioMediaHandler;
     }
 
     [Authorize(Policy = "JobSeekerOnly")]
@@ -54,6 +70,86 @@ public class JobSeekersController : ControllerBase
             cancellationToken);
 
         return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpPost("me/profile/portfolio-media/files")]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(PortfolioMediaDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PortfolioMediaDto>> UploadPortfolioMedia(
+        [FromForm] UploadPortfolioMediaRequest request,
+        CancellationToken cancellationToken)
+    {
+        await using var fileStream = request.File.OpenReadStream();
+        var result = await _uploadPortfolioMediaHandler.HandleAsync(
+            new UploadPortfolioMediaCommand(
+                fileStream,
+                request.File.FileName,
+                request.File.ContentType,
+                request.File.Length,
+                request.MediaType!.Value,
+                request.Caption),
+            cancellationToken);
+
+        return StatusCode(StatusCodes.Status201Created, result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpPost("me/profile/portfolio-media/links")]
+    [ProducesResponseType(typeof(PortfolioMediaDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PortfolioMediaDto>> AddPortfolioLink(
+        [FromBody] AddPortfolioLinkRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _addPortfolioLinkHandler.HandleAsync(
+            new AddPortfolioLinkCommand(request.Url, request.Caption),
+            cancellationToken);
+
+        return StatusCode(StatusCodes.Status201Created, result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpPut("me/profile/portfolio-media/order")]
+    [ProducesResponseType(typeof(IReadOnlyList<PortfolioMediaDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<PortfolioMediaDto>>> ReorderPortfolioMedia(
+        [FromBody] ReorderPortfolioMediaRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _reorderPortfolioMediaHandler.HandleAsync(
+            new ReorderPortfolioMediaCommand(request.OrderedMediaIds),
+            cancellationToken);
+
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpDelete("me/profile/portfolio-media/{mediaId:long}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeletePortfolioMedia(
+        long mediaId,
+        CancellationToken cancellationToken)
+    {
+        await _deletePortfolioMediaHandler.HandleAsync(
+            new DeletePortfolioMediaCommand(mediaId),
+            cancellationToken);
+
+        return NoContent();
     }
 
     [HttpPut("{id}/profile")]

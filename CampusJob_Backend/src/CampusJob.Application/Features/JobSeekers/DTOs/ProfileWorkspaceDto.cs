@@ -27,6 +27,7 @@ public sealed record ProfileSkillDto(
 public sealed record PortfolioMediaDto(
     long Id,
     PortfolioMediaType MediaType,
+    string MediaUrl,
     string? Caption,
     int DisplayOrder);
 
