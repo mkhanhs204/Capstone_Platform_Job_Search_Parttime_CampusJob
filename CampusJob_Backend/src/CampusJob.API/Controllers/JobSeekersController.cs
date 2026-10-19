@@ -1,3 +1,6 @@
+using CampusJob.Application.Features.JobSeekers.DTOs;
+using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusJob.API.Controllers;
@@ -6,10 +9,27 @@ namespace CampusJob.API.Controllers;
 [Route("api/job-seekers")]
 public class JobSeekersController : ControllerBase
 {
-    [HttpGet("{id}/profile")]
-    public IActionResult GetProfile(string id)
+    private readonly GetMyProfileWorkspaceHandler _getMyProfileWorkspaceHandler;
+
+    public JobSeekersController(GetMyProfileWorkspaceHandler getMyProfileWorkspaceHandler)
     {
-        return Ok(new { Id = id, Message = "JobSeeker profile placeholder" });
+        _getMyProfileWorkspaceHandler = getMyProfileWorkspaceHandler;
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpGet("me/profile")]
+    [ProducesResponseType(typeof(ProfileWorkspaceDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProfileWorkspaceDto>> GetMyProfile(
+        CancellationToken cancellationToken)
+    {
+        var result = await _getMyProfileWorkspaceHandler.HandleAsync(
+            new GetMyProfileWorkspaceQuery(),
+            cancellationToken);
+
+        return Ok(result.Value);
     }
 
     [HttpPut("{id}/profile")]

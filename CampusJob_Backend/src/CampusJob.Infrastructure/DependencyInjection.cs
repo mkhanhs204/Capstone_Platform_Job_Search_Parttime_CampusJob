@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IJobRepository, JobRepository>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
 
         // Caching
         services.AddSingleton<ICacheService, RedisCacheService>();
