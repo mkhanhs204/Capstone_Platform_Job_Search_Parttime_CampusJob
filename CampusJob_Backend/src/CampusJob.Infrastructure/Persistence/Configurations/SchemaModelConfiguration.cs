@@ -1,4 +1,4 @@
-﻿using CampusJob.Domain.Entities;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using ApplicationEntity = CampusJob.Domain.Entities.Application;
