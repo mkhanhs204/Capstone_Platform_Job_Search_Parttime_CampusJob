@@ -1,0 +1,112 @@
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using Xunit;
+
+namespace CampusJob.Application.Tests;
+
+public class GetTransactionHistoryHandlerTests
+{
+    private class FakePackagePurchaseRepository : IPackagePurchaseRepository
+    {
+        public readonly List<RecruiterPackagePurchase> Purchases = new();
+
+        public Task<RecruiterPackagePurchase?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(Purchases.FirstOrDefault(p => p.Id == id));
+        public Task<RecruiterPackagePurchase?> GetByOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default) => Task.FromResult(Purchases.FirstOrDefault(p => p.OrderCode == orderCode));
+        public Task<IReadOnlyList<RecruiterPackagePurchase>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(Purchases.Where(p => p.RecruiterId == recruiterId).ToList());
+        
+        public Task<IReadOnlyList<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
+            string recruiterId,
+            PaymentStatus? status = null,
+            DateTime? fromDateUtc = null,
+            DateTime? toDateUtc = null,
+            CancellationToken cancellationToken = default)
+        {
+            var q = Purchases.Where(p => p.RecruiterId == recruiterId);
+            if (status.HasValue) q = q.Where(p => p.Status == status.Value);
+            if (fromDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc >= fromDateUtc.Value);
+            if (toDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc <= toDateUtc.Value);
+            return Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(q.OrderByDescending(p => p.PurchasedAtUtc).ToList());
+        }
+
+        public Task<bool> ExistsOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default) => Task.FromResult(Purchases.Any(p => p.OrderCode == orderCode));
+        public Task AddAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default) { Purchases.Add(purchase); return Task.CompletedTask; }
+        public Task UpdateAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private class FakeRecruiterRepository : IRecruiterRepository
+    {
+        public readonly HashSet<string> ExistingRecruiterIds = new();
+
+        public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(ExistingRecruiterIds.Contains(id) ? new Recruiter { Id = id } : null);
+        public Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(ExistingRecruiterIds.Contains(id));
+        public Task<RecruiterQuota?> GetQuotaByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default) => Task.FromResult<RecruiterQuota?>(null);
+        public Task AddQuotaAsync(RecruiterQuota quota, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task UpdateQuotaAsync(RecruiterQuota quota, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task AddQuotaLedgerAsync(RecruiterQuotaLedger ledger, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<RecruiterQuotaLedger>> GetQuotaLedgersByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RecruiterQuotaLedger>>(new List<RecruiterQuotaLedger>());
+        public Task<PaymentEvent?> GetPaymentEventByProviderIdAsync(string providerEventId, CancellationToken cancellationToken = default) => Task.FromResult<PaymentEvent?>(null);
+        public Task AddPaymentEventAsync(PaymentEvent paymentEvent, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private readonly FakePackagePurchaseRepository _purchaseRepo = new();
+    private readonly FakeRecruiterRepository _recruiterRepo = new();
+
+    private GetTransactionHistoryHandler CreateHandler() => new(_purchaseRepo, _recruiterRepo);
+
+    [Fact]
+    public async Task HandleAsync_ShouldReturnFailure_WhenRecruiterNotFound()
+    {
+        var handler = CreateHandler();
+        var query = new GetTransactionHistoryQuery("unknown-recruiter");
+
+        var result = await handler.HandleAsync(query);
+
+        Assert.True(result.IsFailure);
+        Assert.Contains("unknown-recruiter", result.Error);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldReturnFilteredTransactions_WhenFiltersApplied()
+    {
+        _recruiterRepo.ExistingRecruiterIds.Add("rec-1");
+
+        var pkg = new Package { Id = 1, Name = "Basic Package", NormalPostLimit = 5, UrgentPostLimit = 1, DurationDays = 14 };
+
+        _purchaseRepo.Purchases.Add(new RecruiterPackagePurchase
+        {
+            Id = 1,
+            RecruiterId = "rec-1",
+            PackageId = 1,
+            Package = pkg,
+            OrderCode = 111,
+            PricePaid = 100000,
+            Status = PaymentStatus.Paid,
+            PurchasedAtUtc = new DateTime(2026, 1, 15, 0, 0, 0, DateTimeKind.Utc)
+        });
+
+        _purchaseRepo.Purchases.Add(new RecruiterPackagePurchase
+        {
+            Id = 2,
+            RecruiterId = "rec-1",
+            PackageId = 1,
+            Package = pkg,
+            OrderCode = 222,
+            PricePaid = 100000,
+            Status = PaymentStatus.Pending,
+            PurchasedAtUtc = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc)
+        });
+
+        var handler = CreateHandler();
+
+        // Query with status filter = Paid
+        var query = new GetTransactionHistoryQuery("rec-1", Status: PaymentStatus.Paid);
+        var result = await handler.HandleAsync(query);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(result.Value);
+        Assert.Equal(111, result.Value[0].OrderCode);
+        Assert.Equal("PAID", result.Value[0].Status);
+    }
+}

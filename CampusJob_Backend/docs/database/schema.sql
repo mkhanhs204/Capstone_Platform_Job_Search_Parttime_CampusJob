@@ -719,6 +719,7 @@ CREATE TABLE moderation_rules (
 CREATE TABLE moderation_actions (  
     id BIGINT AUTO_INCREMENT PRIMARY KEY,  
     moderator_id VARCHAR(50) NOT NULL,  
+    report_id BIGINT NULL,
     content_type ENUM('JOB','POST','COMMENT','REVIEW','USER') NOT NULL,  
     target_id VARCHAR(50) NOT NULL COMMENT 'Polymorphic target identifier',  
     action ENUM('APPROVE','REJECT','HIDE','SHOW','BLOCK','UNBLOCK','CHANGE_ACCOUNT_STATUS') NOT NULL,  

@@ -1,7 +1,6 @@
-using CampusJob.Application.Abstractions.Persistence;
+﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
-using CampusJob.Domain.Entities;
 
 namespace CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 

@@ -1,0 +1,140 @@
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Features.Community.DTOs;
+using CampusJob.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+namespace CampusJob.Infrastructure.Persistence.Repositories
+{
+    public class PostRepository: IPostRepository
+    {
+        private readonly CampusJobDbContext _context;
+        public PostRepository(CampusJobDbContext context)
+        {
+            _context = context;
+        }
+
+        public async Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take, CancellationToken cancellationToken = default)
+        {
+            var query = _context.Posts.AsNoTracking().Where(p => !p.IsHidden);
+            if (afterId.HasValue)
+            {
+                query = query.Where(p => p.Id<afterId.Value);
+            }
+            return await query
+                         .OrderByDescending(p => p.Id)
+                         .Take(take)
+                         .Select(p => new PostItemDto
+                         {
+                             Id = p.Id,
+                             Content = p.Content,
+                             Type = p.Type,
+                             CreatedAtUtc = p.CreatedAtUtc,
+                             AuthorId = p.UserId,
+                             AuthorName = p.User.FullName ?? p.User.Username,
+                             LikeCount =  p.PostLikes.Count(),
+                             CommentCount = p.PostComments.Count(),
+        })
+                         .ToListAsync(cancellationToken);
+        }
+        public async Task AddAsync(Post post,CancellationToken cancellationToken = default)
+        {
+            await _context.Posts.AddAsync(post, cancellationToken);
+        }
+
+        public Task<Post?> GetByIdAsync(long id,CancellationToken cancellationToken = default)
+        {
+            return _context.Posts
+                .AsTracking()
+                .FirstOrDefaultAsync(
+                    p => p.Id == id,
+                    cancellationToken);
+        }
+
+        public void DeletePost(Post post)
+        {
+             _context.Posts.Remove(post);
+        }
+
+        public Task<PostLike?> GetLikeAsync(long postid, string currentUserId, CancellationToken cancellationToken = default)
+        {
+            return _context.PostLikes
+                .AsTracking()
+                .FirstOrDefaultAsync(
+                    like => like.PostId == postid && like.UserId == currentUserId,
+                    cancellationToken);
+        }
+
+        public async Task AddLikeAsync(PostLike postlike, CancellationToken cancellationToken = default)
+        {
+            await _context.PostLikes.AddAsync(postlike, cancellationToken);
+        }
+
+       
+        public void RemoveLike(PostLike postLike)
+        {
+            _context.PostLikes.Remove(postLike);
+        }
+
+        public async Task EnsureLikeAsync(long postId, string userId, CancellationToken cancellationToken = default)
+        {
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO post_likes (post_id, user_id, created_at)
+                VALUES ({postId}, {userId}, UTC_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE post_id = post_id
+                """,
+                cancellationToken);
+        }
+        public async Task AddCommentAsync(PostComment comment, CancellationToken cancellationToken = default)
+        {
+            await _context.PostComments.AddAsync(comment, cancellationToken);
+        }
+
+        public Task<PostComment?> GetCommentAsync(long postId, long commentId, CancellationToken cancellationToken = default)
+        {
+            return _context.PostComments.AsTracking().FirstOrDefaultAsync(
+                comment => comment.PostId == postId && comment.Id == commentId && !comment.IsDeleted,
+                cancellationToken);
+        }
+        public async Task<IReadOnlyList<PostCommentDto>> GetAllCommentAsync(long postId,CancellationToken cancellation = default)
+        {
+            return await _context.PostComments.AsNoTracking()
+                                        .Where(p => p.PostId == postId&&!p.IsDeleted)
+                                        .OrderByDescending(p => p.Id)
+                                        .Select(p => new PostCommentDto
+                                        {
+                                            Id = p.Id,
+                                            PostId = p.PostId,
+                                            UserId = p.UserId,
+                                            Content = p.Content,
+                                            CreatedAtUtc = p.CreatedAtUtc
+                                        })
+                                        .ToListAsync(cancellation);
+                
+        }
+        public async Task<IReadOnlyList<PostCommentDto>> GetPostCommentsAsync(long postId, long? afterId, int take, CancellationToken cancellationToken)
+        {
+            var query = _context.PostComments.AsNoTracking().Where(p => p.PostId == postId && !p.IsDeleted);
+            if (afterId.HasValue)
+            {
+                query = query.Where(q => q.Id < afterId.Value);
+            }
+            return await query.OrderByDescending(c=>c.Id)
+                              .Take(take)
+                              .Select(c=> new PostCommentDto
+                              {
+                                  Id = c.Id,
+                                  PostId = c.PostId,
+                                  UserId = c.UserId,
+                                  Content = c.Content,
+                                  CreatedAtUtc = c.CreatedAtUtc
+                              })
+                        .ToListAsync(cancellationToken);
+       
+        }
+    }
+}

@@ -1,0 +1,68 @@
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace CampusJob.Infrastructure.Persistence.Repositories;
+
+public class RecruiterRepository : IRecruiterRepository
+{
+    private readonly CampusJobDbContext _dbContext;
+
+    public RecruiterRepository(CampusJobDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public async Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Recruiters
+            .Include(r => r.RecruiterQuota)
+            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+    }
+
+    public async Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Recruiters.AnyAsync(r => r.Id == id, cancellationToken);
+    }
+
+    public async Task<RecruiterQuota?> GetQuotaByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.RecruiterQuotas
+            .FirstOrDefaultAsync(q => q.RecruiterId == recruiterId, cancellationToken);
+    }
+
+    public async Task AddQuotaAsync(RecruiterQuota quota, CancellationToken cancellationToken = default)
+    {
+        await _dbContext.RecruiterQuotas.AddAsync(quota, cancellationToken);
+    }
+
+    public Task UpdateQuotaAsync(RecruiterQuota quota, CancellationToken cancellationToken = default)
+    {
+        _dbContext.RecruiterQuotas.Update(quota);
+        return Task.CompletedTask;
+    }
+
+    public async Task AddQuotaLedgerAsync(RecruiterQuotaLedger ledger, CancellationToken cancellationToken = default)
+    {
+        await _dbContext.RecruiterQuotaLedgers.AddAsync(ledger, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RecruiterQuotaLedger>> GetQuotaLedgersByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.RecruiterQuotaLedgers
+            .Where(l => l.RecruiterId == recruiterId)
+            .OrderByDescending(l => l.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<PaymentEvent?> GetPaymentEventByProviderIdAsync(string providerEventId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.PaymentEvents
+            .FirstOrDefaultAsync(e => e.ProviderEventId == providerEventId, cancellationToken);
+    }
+
+    public async Task AddPaymentEventAsync(PaymentEvent paymentEvent, CancellationToken cancellationToken = default)
+    {
+        await _dbContext.PaymentEvents.AddAsync(paymentEvent, cancellationToken);
+    }
+}
