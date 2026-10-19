@@ -60,7 +60,7 @@ public class TokenService : ITokenService
         return new JsonWebTokenHandler().CreateToken(descriptor);
     }
 
-    public GeneratedRefreshToken GeneratedRefreshToken(string? existingSessionId = null, DateTime? existingAbsoluteExpiryUtc = null)
+    public GeneratedRefreshToken GenerateRefreshToken(string? existingSessionId = null, DateTime? existingAbsoluteExpiryUtc = null)
     {
         var sessionId = existingSessionId ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
