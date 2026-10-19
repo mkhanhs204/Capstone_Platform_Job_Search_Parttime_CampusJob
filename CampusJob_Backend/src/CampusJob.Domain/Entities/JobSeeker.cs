@@ -7,6 +7,8 @@ namespace CampusJob.Domain.Entities;
 /// <summary>Maps to jobseeker.</summary>
 public class JobSeeker : BaseEntity<string>
 {
+    public const int SelfIntroductionMaxLength = 1000;
+
     public string? Address { get; set; }
     public Point Location { get; set; } = null!;
     public string? SelfIntroduction { get; set; }
@@ -22,4 +24,12 @@ public class JobSeeker : BaseEntity<string>
     public ICollection<JobSeekerSpecificBusyDate> JobSeekerSpecificBusyDates { get; set; } = new List<JobSeekerSpecificBusyDate>();
     public ICollection<Application> Applications { get; set; } = new List<Application>();
     public ICollection<SavedJob> SavedJobs { get; set; } = new List<SavedJob>();
+
+    public void UpdateSelfIntroduction(string? selfIntroduction)
+    {
+        var normalizedIntroduction = selfIntroduction?.Trim();
+        SelfIntroduction = string.IsNullOrEmpty(normalizedIntroduction)
+            ? null
+            : normalizedIntroduction;
+    }
 }

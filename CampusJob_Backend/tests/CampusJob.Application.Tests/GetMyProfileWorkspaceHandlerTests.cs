@@ -169,5 +169,12 @@ public class GetMyProfileWorkspaceHandlerTests
             RequestedJobSeekerId = jobSeekerId;
             return Task.FromResult(_jobSeeker);
         }
+
+        public Task<JobSeeker?> GetForUpdateAsync(
+            string jobSeekerId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(_jobSeeker);
+        }
     }
 }

@@ -27,4 +27,12 @@ public class JobSeekerRepository : IJobSeekerRepository
             .Include(jobSeeker => jobSeeker.JobSeekerCv)
             .SingleOrDefaultAsync(jobSeeker => jobSeeker.Id == jobSeekerId, cancellationToken);
     }
+
+    public async Task<JobSeeker?> GetForUpdateAsync(
+        string jobSeekerId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.JobSeekers
+            .SingleOrDefaultAsync(jobSeeker => jobSeeker.Id == jobSeekerId, cancellationToken);
+    }
 }
