@@ -65,6 +65,7 @@ public static class DependencyInjection
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
 
+        services.AddScoped<IPostRepository, PostRepository>();
         return services;
     }
 }

@@ -2,6 +2,12 @@ using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+using CampusJob.Application.Features.Community.Commands.CreatePost;
+using CampusJob.Application.Features.Community.Commands.DeletePost;
+using CampusJob.Application.Features.Community.Commands.LikePost;
+using CampusJob.Application.Features.Community.Commands.UnlikePost;
+using CampusJob.Application.Features.Community.Commands.UpdatePost;
+using CampusJob.Application.Features.Community.Queries.GetCommunityPosts;
 using CampusJob.Application.Features.Matching.Queries;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
@@ -68,6 +74,14 @@ public static class DependencyInjection
         services.AddScoped<UpdateUserAccountStatusValidator>();
         services.AddScoped<UpdateUserAccountStatusHandler>();
 
+        
+
+        services.AddScoped<GetCommunityPostsHandler>();
+        services.AddScoped<CreatePostHandler>();
+        services.AddScoped<UpdatePostHandler>();
+        services.AddScoped<DeletePostHandler>();
+        services.AddScoped<LikePostHandler>();
+        services.AddScoped<UnlikePostHandler>();
         return services;
     }
 }
