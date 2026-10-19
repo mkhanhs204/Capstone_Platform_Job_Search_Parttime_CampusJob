@@ -20,6 +20,10 @@ public static class ServiceCollectionExtensions
         services.AddCustomAuthorization();
         services.AddCustomSignalR();
 
+        // Current User & HttpContext
+        services.AddHttpContextAccessor();
+        services.AddScoped<CampusJob.Application.Abstractions.Common.ICurrentUser, CampusJob.API.Services.CurrentUser>();
+
         return services;
     }
 }

@@ -37,6 +37,10 @@ public static class DependencyInjection
         services.AddScoped<IJobRepository, JobRepository>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<IPackageRepository, PackageRepository>();
+        services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
+        services.AddScoped<IRecruiterRepository, RecruiterRepository>();
+        services.AddScoped<IUserAccountRepository, UserAccountRepository>();
 
         // Caching
         services.AddSingleton<ICacheService, RedisCacheService>();
@@ -51,6 +55,7 @@ public static class DependencyInjection
 
         // Security
         services.AddSingleton<TokenService>();
+        services.AddScoped<CampusJob.Application.Abstractions.Security.IPasswordHasher, PasswordHasher>();
 
         // Background Workers
         services.AddHostedService<AIScreeningWorker>();
