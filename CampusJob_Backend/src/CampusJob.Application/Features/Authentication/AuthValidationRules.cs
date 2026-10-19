@@ -1,7 +1,10 @@
-﻿using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Authentication.Commands.ChangePassword;
+using CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
 using CampusJob.Application.Features.Authentication.Commands.Login;
 using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
+using CampusJob.Application.Features.Authentication.Commands.ResetPassword;
 using System.Text.RegularExpressions;
 
 namespace CampusJob.Application.Features.Authentication;
@@ -62,6 +65,7 @@ public static class AuthValidationRules
         if (errors.Count > 0)
             throw new ValidationException(errors);
     }
+
     public static void ValidateResendOtp(ResendOtpCommand command)
     {
         if (!IsValidEmail(command.Email))
@@ -84,44 +88,42 @@ public static class AuthValidationRules
             throw new ValidationException(errors);
     }
 
-    //public static void ValidateForgotPassword(ForgotPasswordCommand command)
-    //{
-    //    if (!IsValidEmail(command.Email))
-    //    {
-    //        throw new ValidationException(new Dictionary<string, string[]>
-    //        {
-    //            [nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." }
-    //        });
-    //    }
-    //}
+    public static void ValidateForgotPassword(ForgotPasswordCommand command)
+    {
+        if (!IsValidEmail(command.Email))
+        {
+            throw new ValidationException(new Dictionary<string, string[]>
+            {
+                [nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." }
+            });
+        }
+    }
 
-    //public static void ValidateResetPassword(ResetPasswordCommand command)
-    //{
-    //    var errors = new Dictionary<string, string[]>();
-    //    if (!IsValidEmail(command.Email))
-    //        errors[nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." };
-    //    if (string.IsNullOrWhiteSpace(command.OtpCode))
-    //        errors[nameof(command.OtpCode)] = new[] { "This field is required." };
-    //    if (!IsStrongPassword(command.NewPassword))
-    //        errors[nameof(command.NewPassword)] = new[] { "Password must be at least 8 characters long and include a number and a special character." };
-    //    if (command.NewPassword != command.ConfirmNewPassword)
-    //        errors[nameof(command.ConfirmNewPassword)] = new[] { "Passwords do not match." };
-    //    if (errors.Count > 0)
-    //        throw new ValidationException(errors);
-    //}
+    public static void ValidateResetPassword(ResetPasswordCommand command)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (!IsValidEmail(command.Email))
+            errors[nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." };
+        if (string.IsNullOrWhiteSpace(command.OtpCode))
+            errors[nameof(command.OtpCode)] = new[] { "This field is required." };
+        if (!IsStrongPassword(command.NewPassword))
+            errors[nameof(command.NewPassword)] = new[] { "Password must be at least 8 characters long and include a number and a special character." };
+        if (command.NewPassword != command.ConfirmNewPassword)
+            errors[nameof(command.ConfirmNewPassword)] = new[] { "Passwords do not match." };
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
+    }
 
-    //public static void ValidateChangePassword(ChangePasswordCommand command)
-    //{
-    //    var errors = new Dictionary<string, string[]>();
-    //    if (string.IsNullOrWhiteSpace(command.CurrentPassword))
-    //        errors[nameof(command.CurrentPassword)] = new[] { "This field is required." };
-    //    if (!IsStrongPassword(command.NewPassword))
-    //        errors[nameof(command.NewPassword)] = new[] { "Password must be at least 8 characters long and include a number and a special character." };
-    //    if (command.NewPassword != command.ConfirmNewPassword)
-    //        errors[nameof(command.ConfirmNewPassword)] = new[] { "Passwords do not match." };
-    //    if (errors.Count > 0)
-    //        throw new ValidationException(errors);
-    //    if (command.CurrentPassword == command.NewPassword)
-    //        throw new AppException(ErrorCode.NewPasswordMustDiffer);
-    //}
+    public static void ValidateChangePassword(ChangePasswordCommand command)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(command.CurrentPassword))
+            errors[nameof(command.CurrentPassword)] = new[] { "This field is required." };
+        if (!IsStrongPassword(command.NewPassword))
+            errors[nameof(command.NewPassword)] = new[] { "Password must be at least 8 characters long and include a number and a special character." };
+        if (command.NewPassword != command.ConfirmNewPassword)
+            errors[nameof(command.ConfirmNewPassword)] = new[] { "Passwords do not match." };
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
+    }
 }

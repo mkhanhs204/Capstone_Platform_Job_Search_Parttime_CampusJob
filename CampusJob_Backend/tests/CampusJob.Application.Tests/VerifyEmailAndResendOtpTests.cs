@@ -359,6 +359,9 @@ public class VerifyEmailAndResendOtpTests
         public Task<bool> ValidateRequestSessionAsync(string sessionId, string userId, long tokenAuthVersion, CancellationToken cancellationToken = default) =>
             Task.FromResult(true);
 
+        public Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+
         public Task RevokeSessionAsync(string sessionId, string userId, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 

@@ -9,7 +9,7 @@ namespace CampusJob.Application.Abstractions.Security
     public interface ITokenService
     {
         string GenerateAccessToken(User user, string roleName, string sessionId, long authVersion);
-        GeneratedRefreshToken GeneratedRefreshToken(string? existingSesionId = null, DateTime? existingAbsoluteExpiryUtc = null);
+        GeneratedRefreshToken GenerateRefreshToken(string? existingSesionId = null, DateTime? existingAbsoluteExpiryUtc = null);
         bool TryParseRefreshToken(string rawRefreshToken, out string sessionId, out string HashedToken);
         int AccessTokenExpirySeconds { get; }
     }

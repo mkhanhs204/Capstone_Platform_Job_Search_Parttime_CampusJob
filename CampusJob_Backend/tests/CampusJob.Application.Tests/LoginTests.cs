@@ -305,7 +305,7 @@ public class LoginTests
         public string GenerateAccessToken(User user, string roleName, string sessionId, long authVersion) =>
             "fake-jwt-access-token";
 
-        public GeneratedRefreshToken GeneratedRefreshToken(string? existingSessionId = null, DateTime? existingAbsoluteExpiryUtc = null) =>
+        public GeneratedRefreshToken GenerateRefreshToken(string? existingSessionId = null, DateTime? existingAbsoluteExpiryUtc = null) =>
             new(
                 SessionId: existingSessionId ?? "sid-001",
                 RawToken: "sid-001.secret-xyz",
@@ -360,6 +360,9 @@ public class LoginTests
             Task.FromResult<AuthSessionData?>(null);
 
         public Task<bool> ValidateRequestSessionAsync(string sessionId, string userId, long tokenAuthVersion, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
+
+        public Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default) =>
             Task.FromResult(true);
 
         public Task RevokeSessionAsync(string sessionId, string userId, CancellationToken cancellationToken = default) =>

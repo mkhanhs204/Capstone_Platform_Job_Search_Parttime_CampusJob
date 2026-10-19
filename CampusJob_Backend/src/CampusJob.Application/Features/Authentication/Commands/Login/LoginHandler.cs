@@ -46,7 +46,7 @@ namespace CampusJob.Application.Features.Authentication.Commands.Login
 
             var authVersion = await _authSessionService.GetOrCreateUserAuthVersionAsync(user.Id, cancellationToken);
 
-            var refreshToken = _tokenService.GeneratedRefreshToken();
+            var refreshToken = _tokenService.GenerateRefreshToken();
 
             var roleName = user.Role.Name.ToUpperInvariant();
 

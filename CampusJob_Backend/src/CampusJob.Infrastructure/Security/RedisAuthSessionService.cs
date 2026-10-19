@@ -218,5 +218,24 @@ namespace CampusJob.Infrastructure.Security
             }
         }
 
+        public async Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default)
+        {
+            var session = await GetSessionAsync(sessionId, cancellationToken);
+            if (session == null || session.ExpiresAtUtc <= nowUtc) return false;
+
+            var oldBytes = Encoding.UTF8.GetBytes(session.RefreshTokenHash);
+            var incomingBytes = Encoding.UTF8.GetBytes(expectedOldHash);
+
+            if (!CryptographicOperations.FixedTimeEquals(oldBytes, incomingBytes)) return false;
+
+            var updatedSession = session with
+            {
+                RefreshTokenHash = newHash,
+                LastRotatedAtUtc = nowUtc,
+            };
+
+            await _cache.SetAsync(SessionKey(sessionId), updatedSession, session.ExpiresAtUtc - nowUtc, cancellationToken);
+            return true;
+        }
     }
 }

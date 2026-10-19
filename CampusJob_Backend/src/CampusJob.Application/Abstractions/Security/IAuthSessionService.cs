@@ -27,7 +27,7 @@
         Task CreateSessionAsync(AuthSessionData session, CancellationToken cancellationToken = default);
         Task<AuthSessionData?> GetSessionAsync(string sessionId, CancellationToken cancellationToken = default);
         Task<bool> ValidateRequestSessionAsync(string sessionId, string userId, long tokenAuthVersion, CancellationToken cancellationToken = default);
-        //Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default);
+        Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default);
         Task RevokeSessionAsync(string sessionId, string userId, CancellationToken cancellationToken = default);
         Task RevokeAllUserSessionsAsync(string userId, CancellationToken cancellationToken = default);
 

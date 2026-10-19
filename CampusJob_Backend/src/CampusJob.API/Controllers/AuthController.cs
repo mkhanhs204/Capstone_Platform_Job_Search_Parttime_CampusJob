@@ -1,7 +1,11 @@
+using CampusJob.Application.Features.Authentication.Commands.ChangePassword;
+using CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
 using CampusJob.Application.Features.Authentication.Commands.Login;
 using CampusJob.Application.Features.Authentication.Commands.Logout;
+using CampusJob.Application.Features.Authentication.Commands.RefreshToken;
 using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
+using CampusJob.Application.Features.Authentication.Commands.ResetPassword;
 using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,16 +20,33 @@ public class AuthController : ControllerBase
     private readonly ResendOtpHandler _resendOtpHandler;
     private readonly LoginHandler _loginHandler;
     private readonly LogoutHandler _logoutHandler;
+    private readonly RefreshTokenHandler _refreshTokenHandler;
+    private readonly ForgotPasswordHandler _forgotPasswordHandler;
+    private readonly ResetPasswordHandler _resetPasswordHandler;
+    private readonly ChangePasswordHandler _changePasswordHandler;
 
     private const string RefreshTokenCookieName = "__Host-cjs_rt";
 
-    public AuthController(RegisterHandler registerHandler, VerifyEmailOtpHandler verifyEmailOtpHandler, ResendOtpHandler resendOtpHandler, LoginHandler loginHandler, LogoutHandler logoutHandler)
+    public AuthController(
+        RegisterHandler registerHandler,
+        VerifyEmailOtpHandler verifyEmailOtpHandler,
+        ResendOtpHandler resendOtpHandler,
+        LoginHandler loginHandler,
+        LogoutHandler logoutHandler,
+        RefreshTokenHandler refreshTokenHandler,
+        ForgotPasswordHandler forgotPasswordHandler,
+        ResetPasswordHandler resetPasswordHandler,
+        ChangePasswordHandler changePasswordHandler)
     {
         _registerHandler = registerHandler;
         _verifyEmailOtpHandler = verifyEmailOtpHandler;
         _resendOtpHandler = resendOtpHandler;
         _loginHandler = loginHandler;
         _logoutHandler = logoutHandler;
+        _refreshTokenHandler = refreshTokenHandler;
+        _forgotPasswordHandler = forgotPasswordHandler;
+        _resetPasswordHandler = resetPasswordHandler;
+        _changePasswordHandler = changePasswordHandler;
     }
 
     [HttpPost("register")]
@@ -66,6 +87,34 @@ public class AuthController : ControllerBase
         {
             data.AccessToken,
             RefreshToken = isMobile ? data.RefreshToken : null,
+            data.ExpiresInSeconds,
+            data.User
+        });
+    }
+
+    [HttpPost("refresh-token")]
+    [AllowAnonymous]
+    public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenCommand? bodyCommand, CancellationToken cancellationToken)
+    {
+        var rawRefreshToken = Request.Cookies[RefreshTokenCookieName];
+        var isFromCookie = !string.IsNullOrWhiteSpace(rawRefreshToken);
+
+        if (!isFromCookie)
+        {
+            rawRefreshToken = bodyCommand?.RefreshToken ?? string.Empty;
+        }
+
+        var result = await _refreshTokenHandler.HandleAsync(
+            new RefreshTokenCommand { RefreshToken = rawRefreshToken! },
+            cancellationToken);
+
+        var data = result.Value;
+        SetRefreshTokenCookie(data.RefreshToken, data.RefreshTokenExpiresAtUtc);
+
+        return Ok(new
+        {
+            data.AccessToken,
+            RefreshToken = isFromCookie ? null : data.RefreshToken,
             data.ExpiresInSeconds,
             data.User
         });
@@ -117,4 +166,30 @@ public class AuthController : ControllerBase
         return Ok(new { Message = result.Value });
     }
 
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordCommand command, CancellationToken cancellationToken)
+    {
+        var result = await _forgotPasswordHandler.HandleAsync(command, cancellationToken);
+        return Ok(new { Message = result.Value });
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordCommand command, CancellationToken cancellationToken)
+    {
+        var result = await _resetPasswordHandler.HandleAsync(command, cancellationToken);
+        Response.Cookies.Delete(RefreshTokenCookieName);
+        return Ok(new { Message = result.Value });
+    }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordCommand command, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
+        var result = await _changePasswordHandler.HandleAsync(command, userId, cancellationToken);
+        Response.Cookies.Delete(RefreshTokenCookieName);
+        return Ok(new { Message = result.Value });
+    }
 }

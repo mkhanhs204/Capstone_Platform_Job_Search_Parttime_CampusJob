@@ -82,11 +82,21 @@ public class TokenService : ITokenService
         return Convert.ToHexString(HMACSHA256.HashData(keyBytes, inputBytes)).ToLowerInvariant();
     }
 
-    public bool TryParseRefreshToken(string rawRefreshToken, out string sessionId, out string HashedToken)
+    public bool TryParseRefreshToken(string rawRefreshToken, out string sessionId, out string tokenHash)
     {
         sessionId = string.Empty;
-        HashedToken = string.Empty;
-        return false;
+        tokenHash = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(rawRefreshToken))
+            return false;
+
+        var parts = rawRefreshToken.Trim().Split('.', 2);
+        if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
+            return false;
+
+        sessionId = parts[0];
+        tokenHash = ComputeHmacSha256(rawRefreshToken.Trim());
+        return true;
     }
 
 
