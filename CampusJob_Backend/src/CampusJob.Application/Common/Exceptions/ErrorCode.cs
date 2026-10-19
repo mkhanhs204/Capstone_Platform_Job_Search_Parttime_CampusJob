@@ -83,4 +83,8 @@ public sealed class ErrorCode
         new(7008, "A valid report status is required.", ErrorType.Validation);
     public static readonly ErrorCode ReportPaginationInvalid =
         new(7009, "Limit must be between 1 and 50, and afterId must be positive.", ErrorType.Validation);
+    public static readonly ErrorCode ModerationActionInvalid =
+        new(7010, "The moderation action is not supported for this target.", ErrorType.Validation);
+    public static readonly ErrorCode ModerationStatusInvalid =
+        new(7011, "The requested status is invalid for this moderation action.", ErrorType.Validation);
 }

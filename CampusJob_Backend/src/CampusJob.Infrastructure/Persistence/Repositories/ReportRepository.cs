@@ -20,6 +20,26 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             _context = context;
         }
 
+        public async Task CreateModerationActionAsync(ModerationAction moderation, CancellationToken cancellationToken = default)
+        {
+            await _context.ModerationActions.AddAsync(moderation,cancellationToken);
+        }
+
+        public Task<Job?> GetJobForModerationAsync(long id, CancellationToken cancellationToken = default) =>
+            _context.Jobs.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        public Task<Post?> GetPostForModerationAsync(long id, CancellationToken cancellationToken = default) =>
+            _context.Posts.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        public Task<PostComment?> GetCommentForModerationAsync(long id, CancellationToken cancellationToken = default) =>
+            _context.PostComments.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        public Task<Review?> GetReviewForModerationAsync(long id, CancellationToken cancellationToken = default) =>
+            _context.Reviews.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        public Task<User?> GetUserForModerationAsync(string id, CancellationToken cancellationToken = default) =>
+            _context.Users.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
         public async Task CreateReportAsync(Report report, CancellationToken cancellationToken = default)
         {
            await _context.Reports.AddAsync(report,cancellationToken);

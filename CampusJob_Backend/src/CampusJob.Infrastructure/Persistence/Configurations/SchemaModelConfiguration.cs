@@ -659,6 +659,7 @@ public static class SchemaModelConfiguration
             builder.Ignore(e => e.DomainEvents);
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
             builder.Property(e => e.ModeratorId).HasColumnName("moderator_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
+            builder.Property(e => e.ReportId).HasColumnName("report_id").HasColumnType("bigint");
             builder.Property(e => e.ContentType).HasColumnName("content_type").HasColumnType("enum('JOB','POST','COMMENT','REVIEW','USER')").IsRequired().HasConversion(new DatabaseEnumConverter<ModerationActionContentType>());
             builder.Property(e => e.TargetId).HasColumnName("target_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
             builder.Property(e => e.Action).HasColumnName("action").HasColumnType("enum('APPROVE','REJECT','HIDE','SHOW','BLOCK','UNBLOCK','CHANGE_ACCOUNT_STATUS')").IsRequired().HasConversion(new DatabaseEnumConverter<ModerationActionAction>());
