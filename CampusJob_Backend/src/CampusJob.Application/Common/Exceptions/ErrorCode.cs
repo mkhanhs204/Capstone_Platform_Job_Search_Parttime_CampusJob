@@ -1,0 +1,86 @@
+using CampusJob.Application.Features.Community;
+
+namespace CampusJob.Application.Common.Exceptions;
+
+public sealed class ErrorCode
+{
+    public int Code { get; }
+    public string Message { get; }
+    public ErrorType Type { get; }
+
+    private ErrorCode(int code, string message, ErrorType type)
+    {
+        Code = code;
+        Message = message;
+        Type = type;
+    }
+
+    public static readonly ErrorCode AuthenticationRequired =
+        new(1001, "Authentication is required to access this resource.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode InvalidCredentials =
+        new(1002, "Incorrect email or password. Please check again.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode InvalidToken =
+        new(1003, "The authentication token is invalid.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode TokenExpired =
+        new(1004, "Your session has expired. Please sign in again to continue.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode AccountNotVerified =
+        new(1005, "Your account is not activated. Please check your email to verify your account.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode AccountBlockedOrInactive =
+        new(1006, "Your account has been blocked or deactivated due to policy violations. Please contact support for assistance.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode EmailAlreadyExists =
+        new(1007, "An account with this email address already exists.", ErrorType.Conflict);
+
+    public static readonly ErrorCode UsernameAlreadyExists =
+        new(1008, "This username is already taken", ErrorType.Conflict);
+
+    public static readonly ErrorCode InvalidOrExpireOtp =
+        new(1009, "The verification code (OTP) is invalid or has expired.", ErrorType.Validation);
+
+    public static readonly ErrorCode OtpRateLimitExceeded =
+        new(1010, "Please wait at least 60 seconds before requesting a new OTP or try again later.", ErrorType.Validation);
+
+    public static readonly ErrorCode InvalidRegistrationRole =
+        new(1011, "Public registration only allows JOBSEEKER or RECRUITER roles.", ErrorType.Validation);
+
+    public static readonly ErrorCode CurrentPasswordIncorrect =
+        new(1012, "Current password is incorrect.", ErrorType.Validation);
+
+    public static readonly ErrorCode NewPasswordMustDiffer =
+        new(1013, "The new password must be different from your current password.", ErrorType.Validation);
+
+    public static readonly ErrorCode LoginRateLimitExceeded =
+        new(1014, "Too many failed login attempts. Please try again in 15 minutes.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode CommunityPostNotFound =
+        new(6004, "The post was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PostForbidden =
+        new(6015, "You do not have permission to modify this post.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode CommunityInvalidLimit =
+        new(6009, "Limit must be between 1 and 50.", ErrorType.Validation);
+
+    public static readonly ErrorCode CommunityTitleTooLong =
+        new(6010, "The title must not exceed 50 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode CommunityContentRequired =
+        new(6011, "Post content is required and must not be blank.", ErrorType.Validation);
+
+    public static readonly ErrorCode CommunityContentTooLong =
+        new(6012, $"Post content must not exceed {PostValidationRules.MaxContentLength} characters.",
+            ErrorType.Validation);
+
+    public static readonly ErrorCode CommunityPostTypeRequired =
+        new(6013, "Post type is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode CommunityPostTypeInvalid =
+        new(6014, "Post type must be Experience, Tip, or Warning.", ErrorType.Validation);
+    public static readonly ErrorCode PostIsHidden =
+        new(6015, "Post is hidden.", ErrorType.Validation);
+}
