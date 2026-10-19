@@ -38,6 +38,10 @@ public static class DependencyInjection
         services.AddScoped<IJobRepository, JobRepository>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<IPackageRepository, PackageRepository>();
+        services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
+        services.AddScoped<IRecruiterRepository, RecruiterRepository>();
+        services.AddScoped<IUserAccountRepository, UserAccountRepository>();
 
         // Caching (Redis)
         var redisConnectionString = configuration["Redis:ConnectionString"]

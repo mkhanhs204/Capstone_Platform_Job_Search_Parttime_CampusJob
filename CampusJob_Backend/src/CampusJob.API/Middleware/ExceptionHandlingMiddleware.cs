@@ -96,6 +96,16 @@ public class ExceptionHandlingMiddleware
                 };
                 break;
 
+            case ForbiddenException forbiddenEx:
+                statusCode = HttpStatusCode.Forbidden;
+                response = new
+                {
+                    Title = "Forbidden",
+                    Status = (int)statusCode,
+                    Detail = forbiddenEx.Message
+                };
+                break;
+
             default:
                 response = new
                 {
