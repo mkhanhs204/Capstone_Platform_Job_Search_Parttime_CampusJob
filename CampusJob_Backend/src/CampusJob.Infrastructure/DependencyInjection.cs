@@ -39,6 +39,8 @@ public static class DependencyInjection
         services.AddScoped<IJobRepository, JobRepository>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
         services.AddScoped<IPackageRepository, PackageRepository>();
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
@@ -103,6 +105,7 @@ public static class DependencyInjection
         services.AddHostedService<DatabaseBackupWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
+        services.AddScoped<IReportRepository, ReportRepository>();
         return services;
     }
 }
