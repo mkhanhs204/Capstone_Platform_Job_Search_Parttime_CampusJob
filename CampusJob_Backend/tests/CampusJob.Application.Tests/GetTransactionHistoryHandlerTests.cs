@@ -1,4 +1,6 @@
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Models;
+using CampusJob.Application.Features.Payments.DTOs;
 using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -33,6 +35,18 @@ public class GetTransactionHistoryHandlerTests
         public Task<bool> ExistsOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default) => Task.FromResult(Purchases.Any(p => p.OrderCode == orderCode));
         public Task AddAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default) { Purchases.Add(purchase); return Task.CompletedTask; }
         public Task UpdateAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<PaginatedResult<ManagerTransactionItemDto>> GetManagerTransactionsAsync(
+            string? search, string? recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PaginatedResult<ManagerTransactionItemDto>(new List<ManagerTransactionItemDto>(), 0, pageNumber, pageSize));
+
+        public Task<TransactionSummaryDto> GetTransactionSummaryAsync(
+            string? search, string? recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, CancellationToken cancellationToken = default)
+            => Task.FromResult(new TransactionSummaryDto(0, 0, 0, 0, 0));
+
+        public Task<IReadOnlyList<ManagerTransactionItemDto>> GetAllFilteredTransactionsAsync(
+            string? search, string? recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<ManagerTransactionItemDto>>(new List<ManagerTransactionItemDto>());
     }
 
     private class FakeRecruiterRepository : IRecruiterRepository

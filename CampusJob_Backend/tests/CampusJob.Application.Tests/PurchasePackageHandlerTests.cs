@@ -23,6 +23,51 @@ public class PurchasePackageHandlerTests
         {
             return Task.FromResult(Packages.FirstOrDefault(p => p.Id == id));
         }
+
+        public Task<Package?> GetByIdIncludeInactiveAsync(long id, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Packages.FirstOrDefault(p => p.Id == id));
+        }
+
+        public Task<IReadOnlyList<Package>> GetAllPackagesAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<Package>>(Packages.OrderByDescending(p => p.Id).ToList());
+        }
+
+        public Task<bool> ExistsByNameAsync(string name, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Packages.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        public Task AddAsync(Package package, CancellationToken cancellationToken = default)
+        {
+            Packages.Add(package);
+            return Task.CompletedTask;
+        }
+        public Task<Package?> GetForUpdateAsync(long id, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Packages.FirstOrDefault(p => p.Id == id));
+        }
+
+        public Task<bool> ExistsByNameExceptIdAsync(string name, long excludedId, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Packages.Any(p => p.Id != excludedId && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        public Task UpdateAsync(Package package, CancellationToken cancellationToken = default)
+        {
+            var idx = Packages.FindIndex(p => p.Id == package.Id);
+            if (idx >= 0) Packages[idx] = package;
+            return Task.CompletedTask;
+        }
+        public bool HasPurchasesResult { get; set; } = false;
+        public Task<bool> HasPurchasesAsync(long packageId, CancellationToken cancellationToken = default) => Task.FromResult(HasPurchasesResult);
+
+        public Task DeleteAsync(Package package, CancellationToken cancellationToken = default)
+        {
+            Packages.RemoveAll(p => p.Id == package.Id);
+            return Task.CompletedTask;
+        }
     }
 
     private class FakePackagePurchaseRepository : IPackagePurchaseRepository
@@ -74,6 +119,17 @@ public class PurchasePackageHandlerTests
         {
             return Task.CompletedTask;
         }
+        public Task<CampusJob.Application.Common.Models.PaginatedResult<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>> GetManagerTransactionsAsync(
+            string? search, string? recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+            => Task.FromResult(new CampusJob.Application.Common.Models.PaginatedResult<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>(new List<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>(), 0, pageNumber, pageSize));
+
+        public Task<CampusJob.Application.Features.Payments.DTOs.TransactionSummaryDto> GetTransactionSummaryAsync(
+            string? search, string? recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, CancellationToken cancellationToken = default)
+            => Task.FromResult(new CampusJob.Application.Features.Payments.DTOs.TransactionSummaryDto(0, 0, 0, 0, 0));
+
+        public Task<IReadOnlyList<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>> GetAllFilteredTransactionsAsync(
+            string? search, string? recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>>(new List<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>());
     }
 
     private class FakeRecruiterRepository : IRecruiterRepository
