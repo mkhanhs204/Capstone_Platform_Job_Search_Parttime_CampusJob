@@ -95,6 +95,13 @@ public sealed class ErrorCode
     public static readonly ErrorCode PostIsHidden =
         new(6015, "Post is hidden.", ErrorType.Validation);
 
+    public static readonly ErrorCode CommunityHiddenPostsForbidden =
+        new(6024, "Only managers and admins can view hidden community posts.", ErrorType.Forbidden);
+    public static readonly ErrorCode CommunityFilterInvalid =
+        new(6025, "Search must not exceed 200 characters, author ID must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
+    public static readonly ErrorCode CommunityPaginationInvalid =
+        new(6026, "AfterId must be positive.", ErrorType.Validation);
+
     public static readonly ErrorCode ReportTargetTypeInvalid =
         new(7001, "A valid report target type is required.", ErrorType.Validation);
     public static readonly ErrorCode ReportTargetIdInvalid =
@@ -117,4 +124,28 @@ public sealed class ErrorCode
         new(7010, "The moderation action is not supported for this target.", ErrorType.Validation);
     public static readonly ErrorCode ModerationStatusInvalid =
         new(7011, "The requested status is invalid for this moderation action.", ErrorType.Validation);
+    public static readonly ErrorCode ReportFilterInvalid =
+        new(7012, "Search must not exceed 200 characters, IDs must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
+    public static readonly ErrorCode ModerationForbidden =
+       new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
+    public static readonly ErrorCode JobNotFound =new(7101, "The job was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode ModerationVersionRequired =new(7102, "The expected version is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode ConcurrencyConflict =new(7103,"The job has changed. Reload it before moderating.",ErrorType.Conflict);
+
+    public static readonly ErrorCode ModerationReasonRequired = new(7104,"A reason is required when rejecting a job.",ErrorType.Validation);
+    public static readonly ErrorCode ModerationPaginationInvalid =
+        new(7105, "Limit must be between 1 and 50, and afterId must be positive.", ErrorType.Validation);
+    public static readonly ErrorCode ModerationFilterInvalid =
+        new(7106, "Search must not exceed 200 characters, recruiter ID must contain 1 to 50 characters, category ID must be positive, and statuses and the date range must be valid.", ErrorType.Validation);
+
+    public static readonly ErrorCode ReviewForbidden =
+        new(7201, "Only managers can view all ratings and reviews.", ErrorType.Forbidden);
+    public static readonly ErrorCode ReviewPaginationInvalid =
+        new(7202, "Limit must be between 1 and 50, and afterId must be positive.", ErrorType.Validation);
+    public static readonly ErrorCode ReviewRatingInvalid =
+        new(7203, "Rating must be between 1 and 5.", ErrorType.Validation);
+    public static readonly ErrorCode ReviewFilterInvalid =
+        new(7204, "JobId must be positive, and user IDs must contain 1 to 50 characters.", ErrorType.Validation);
 }

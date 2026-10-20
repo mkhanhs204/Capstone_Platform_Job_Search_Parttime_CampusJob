@@ -304,6 +304,7 @@ CREATE TABLE jobs (
     ai_moderation_status ENUM('PENDING','APPROVED','FLAGGED','REJECTED') NOT NULL DEFAULT 'PENDING',  
     ai_confidence_score DECIMAL(5,2) NULL,  
     manager_moderation_status ENUM('NOT_REQUIRED','PENDING','APPROVED','REJECTED','CHANGES_REQUESTED') NOT NULL DEFAULT 'NOT_REQUIRED',  
+    version CHAR(36) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     expired_at DATETIME NULL,  
     CONSTRAINT fk_jobs_recruiter FOREIGN KEY (recruiter_id) REFERENCES recruiter(id) ON DELETE RESTRICT,  

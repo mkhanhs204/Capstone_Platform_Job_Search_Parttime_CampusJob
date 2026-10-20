@@ -50,7 +50,8 @@ namespace CampusJob.API.Controllers
         public async Task<ActionResult<CommunityPostsResponseDto>> Get ([FromQuery] GetCommunityPostsQuery query, CancellationToken cancellation = default)
         {
 
-            var result = await _handler.HandleAsync(query, cancellation);
+            var canManage = User.IsInRole("MANAGER") || User.IsInRole("ADMIN");
+            var result = await _handler.HandleAsync(query, canManage, cancellation);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });

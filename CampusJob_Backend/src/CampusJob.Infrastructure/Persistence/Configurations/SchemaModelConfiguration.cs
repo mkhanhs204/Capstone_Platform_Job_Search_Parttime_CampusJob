@@ -249,6 +249,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.AiModerationStatus).HasColumnName("ai_moderation_status").HasColumnType("enum('PENDING','APPROVED','FLAGGED','REJECTED')").IsRequired().HasConversion(new DatabaseEnumConverter<JobAiModerationStatus>()).HasDefaultValue(JobAiModerationStatus.Pending);
             builder.Property(e => e.AiConfidenceScore).HasColumnName("ai_confidence_score").HasColumnType("decimal(5,2)");
             builder.Property(e => e.ManagerModerationStatus).HasColumnName("manager_moderation_status").HasColumnType("enum('NOT_REQUIRED','PENDING','APPROVED','REJECTED','CHANGES_REQUESTED')").IsRequired().HasConversion(new DatabaseEnumConverter<JobManagerModerationStatus>()).HasDefaultValue(JobManagerModerationStatus.NotRequired);
+            builder.Property(e => e.Version).HasColumnName("version").HasColumnType("char(36)").IsConcurrencyToken();
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.Property(e => e.ExpiredAtUtc).HasColumnName("expired_at").HasColumnType("datetime");
             builder.HasIndex(e => e.Location).HasDatabaseName("idx_jobs_location");

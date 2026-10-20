@@ -29,6 +29,9 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPo
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.Matching.Queries;
+using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
+using CampusJob.Application.Features.Moderation.Queries.GetHistoryJobs;
+using CampusJob.Application.Features.Moderation.Queries.GetPendingJobs;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackagePurchaseDetail;
@@ -46,11 +49,13 @@ using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
 using CampusJob.Application.Features.Report.Queries.GetReportDetail;
 using CampusJob.Application.Features.Report.Queries.GetReports;
+using CampusJob.Application.Features.Reviews.Queries.GetReviews;
 using CampusJob.Application.Features.Users.Commands.CreateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
+using CampusJob.Domain.Entities;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CampusJob.Application;
@@ -140,14 +145,23 @@ public static class DependencyInjection
         services.AddScoped<DetailJobHandler>();
         services.AddScoped<GetPostCommentsHandler>();
 
+        // Reviews
+        services.AddScoped<GetReviewsHandler>();
+
         // Reports
         services.AddScoped<CreateReportCommandValidator>();
         services.AddScoped<CreateReportHandler>();
         services.AddScoped<CreateModerationActionValidate>();
         services.AddScoped<CreateModerationActionHandler>();
+        services.AddScoped<GetReportsValidator>();
         services.AddScoped<GetReportsHandler>();
         services.AddScoped<GetReportDetailHandler>();
+        services.AddScoped<UpdateReportStatusValidator>();
         services.AddScoped<UpdateReportStatusHandler>();
+        services.AddScoped<ModerationJobContentValidator>();
+        services.AddScoped<ModerationJobContentHandler>();
+        services.AddScoped<GetPendingJobsHandler>();
+        services.AddScoped<GetHistoryJobsHandler>();
         return services;
     }
 }

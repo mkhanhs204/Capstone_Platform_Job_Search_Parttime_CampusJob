@@ -21,6 +21,7 @@ public class Job : BaseEntity<long>
     public JobAiModerationStatus AiModerationStatus { get; set; } = JobAiModerationStatus.Pending;
     public decimal? AiConfidenceScore { get; set; }
     public JobManagerModerationStatus ManagerModerationStatus { get; set; } = JobManagerModerationStatus.NotRequired;
+    public Guid Version { get; set; } = Guid.NewGuid();
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? ExpiredAtUtc { get; set; }
     public Recruiter Recruiter { get; set; } = null!;

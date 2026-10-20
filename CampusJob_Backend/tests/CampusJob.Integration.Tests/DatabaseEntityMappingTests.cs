@@ -39,7 +39,7 @@ public class DatabaseEntityMappingTests
             var body = Regex.Replace(table.Groups[2].Value, @"ENUM\(([\s\S]*?)\)\s+(NOT NULL|NULL)",
                 m => "ENUM(" + Regex.Replace(m.Groups[1].Value, @"\s+", "") + ") " + m.Groups[2].Value);
             var columns = Regex.Matches(body,
-                @"^\s*(\w+)\s+(BIGINT|INT|TINYINT|VARCHAR\(\d+\)|TEXT|DATE(?:TIME)?|TIMESTAMP|TIME|BOOLEAN|DECIMAL\(\d+,\d+\)|JSON|POINT(?: SRID \d+)?|ENUM\([^)]*\))([^\r\n]*)", RegexOptions.Multiline);
+                @"^\s*(\w+)\s+(BIGINT|INT|TINYINT|(?:VAR)?CHAR\(\d+\)|TEXT|DATE(?:TIME)?|TIMESTAMP|TIME|BOOLEAN|DECIMAL\(\d+,\d+\)|JSON|POINT(?: SRID \d+)?|ENUM\([^)]*\))([^\r\n]*)", RegexOptions.Multiline);
             Assert.Equal(columns.Count, properties.Count);
             Assert.DoesNotContain(entity.GetProperties(), p => p.IsShadowProperty());
             foreach (Match column in columns)

@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+        services.AddScoped<IReviewRepository, ReviewRepository>();
 
         // Caching (Redis)
         var redisConnectionString = configuration["Redis:ConnectionString"]
@@ -90,6 +91,7 @@ public static class DependencyInjection
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
+        services.AddScoped<IModerationRepository, ModerationRepository>();
         return services;
     }
 }

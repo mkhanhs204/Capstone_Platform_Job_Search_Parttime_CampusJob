@@ -464,6 +464,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("urgent");
 
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("version");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");

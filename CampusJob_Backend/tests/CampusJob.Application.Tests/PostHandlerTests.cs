@@ -154,7 +154,8 @@ public class PostHandlerTests
             return Task.FromResult(1);
         }
 
-        public Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take,
+            CommunityPostFilters filters, bool canManage, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public void DeletePost(Post post) => throw new NotSupportedException();
         public Task<PostLike?> GetLikeAsync(long postId, string currentUserId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task AddLikeAsync(PostLike postlike, CancellationToken cancellationToken = default) => throw new NotSupportedException();

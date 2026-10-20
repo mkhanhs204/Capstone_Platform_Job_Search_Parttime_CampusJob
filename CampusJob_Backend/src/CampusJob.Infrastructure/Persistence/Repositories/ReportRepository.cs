@@ -20,25 +20,6 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             _context = context;
         }
 
-        public async Task CreateModerationActionAsync(ModerationAction moderation, CancellationToken cancellationToken = default)
-        {
-            await _context.ModerationActions.AddAsync(moderation,cancellationToken);
-        }
-
-        public Task<Job?> GetJobForModerationAsync(long id, CancellationToken cancellationToken = default) =>
-            _context.Jobs.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-
-        public Task<Post?> GetPostForModerationAsync(long id, CancellationToken cancellationToken = default) =>
-            _context.Posts.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-
-        public Task<PostComment?> GetCommentForModerationAsync(long id, CancellationToken cancellationToken = default) =>
-            _context.PostComments.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-
-        public Task<Review?> GetReviewForModerationAsync(long id, CancellationToken cancellationToken = default) =>
-            _context.Reviews.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-
-        public Task<User?> GetUserForModerationAsync(string id, CancellationToken cancellationToken = default) =>
-            _context.Users.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
         public async Task CreateReportAsync(Report report, CancellationToken cancellationToken = default)
         {
@@ -53,16 +34,33 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             
         }
         public async Task<IReadOnlyList<ReportDto>> GetReportsAsync(long? afterId, int take,
-            ReportStatus? status, string? reporterId, CancellationToken cancellationToken = default)
+            ReportFilters filters, string? reporterId, CancellationToken cancellationToken = default)
         {
             var query = _context.Reports.AsNoTracking();
             if (afterId.HasValue)
                 query = query.Where(r => r.Id < afterId.Value);
-            if (status.HasValue)
-                query = query.Where(r => r.Status == status.Value);
+            if (filters.Status.HasValue)
+                query = query.Where(r => r.Status == filters.Status.Value);
             if (reporterId != null)
                 query = query.Where(r => r.ReporterId == reporterId);
+            if (filters.TargetType.HasValue)
+                query = query.Where(r => r.TargetType == filters.TargetType.Value);
+            if (filters.TargetId is not null)
+            {
+                var targetId = filters.TargetId.Trim();
+                query = query.Where(r => r.TargetId == targetId);
+            }
+            if (!string.IsNullOrWhiteSpace(filters.Search))
+            {
+                var search = filters.Search.Trim();
+                query = query.Where(r => r.Reason.Contains(search));
+            }
+            if (filters.FromDateUtc.HasValue)
+                query = query.Where(r => r.CreatedAtUtc >= filters.FromDateUtc.Value);
+            if (filters.ToDateUtc.HasValue)
+                query = query.Where(r => r.CreatedAtUtc <= filters.ToDateUtc.Value);
             return await query
+                .OrderByDescending(r => r.Id)
                 .Take(take)
                  .Select(r => new ReportDto
                  {

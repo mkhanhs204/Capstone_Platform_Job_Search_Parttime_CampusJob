@@ -12,15 +12,17 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
     public sealed class CreateModerationActionHandler
     {
         private readonly IReportRepository _reportRepository;
+        public readonly IModerationRepository _moderationRepository;
         private readonly IUnitOfWork _unitOfWork;
         private readonly CreateModerationActionValidate _validator;
 
         public CreateModerationActionHandler(IReportRepository reportRepository, IUnitOfWork unitOfWork,
-            CreateModerationActionValidate validator)
+            CreateModerationActionValidate validator, IModerationRepository moderationRepository)
         {
             _reportRepository = reportRepository;
             _unitOfWork = unitOfWork;
             _validator = validator;
+            _moderationRepository = moderationRepository;
         }
 
         public async Task<Result<long>> HandleAsync(long reportId, CreateModerationActionCommand command, string currentUserId,
@@ -62,7 +64,7 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
                 CreatedAtUtc = DateTime.UtcNow
             };
 
-            await _reportRepository.CreateModerationActionAsync(moderation, cancellationToken);
+            await _moderationRepository.CreateModerationActionAsync(moderation, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return Result<long>.Success(moderation.Id);
@@ -74,7 +76,7 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
         {
             if (targetType == ReportTargetType.User)
             {
-                var user = await _reportRepository.GetUserForModerationAsync(targetId, cancellationToken)
+                var user = await _moderationRepository.GetUserForModerationAsync(targetId, cancellationToken)
                     ?? throw new AppException(ErrorCode.ReportTargetNotFound);
                 var status = command.Action switch
                 {
@@ -97,7 +99,7 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
             {
                 case ReportTargetType.Job:
                 {
-                    var job = await _reportRepository.GetJobForModerationAsync(id, cancellationToken)
+                    var job = await _moderationRepository.GetJobForModerationAsync(id, cancellationToken)
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
                     if (command.Action is ModerationActionAction.Hide or ModerationActionAction.Show)
                         return ChangeVisibility(job.IsHidden, command, hidden => job.IsHidden = hidden);
@@ -113,20 +115,20 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
                 }
                 case ReportTargetType.Post:
                 {
-                    var post = await _reportRepository.GetPostForModerationAsync(id, cancellationToken)
+                    var post = await _moderationRepository.GetPostForModerationAsync(id, cancellationToken)
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
                     return ChangeVisibility(post.IsHidden, command, hidden => post.IsHidden = hidden);
                 }
                 case ReportTargetType.Comment:
                 {
-                    var comment = await _reportRepository.GetCommentForModerationAsync(id, cancellationToken)
+                    var comment = await _moderationRepository.GetCommentForModerationAsync(id, cancellationToken)
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
                     return ChangeVisibility(comment.IsDeleted, command, deleted => comment.IsDeleted = deleted,
                         hiddenStatus: "Deleted");
                 }
                 case ReportTargetType.Review:
                 {
-                    var review = await _reportRepository.GetReviewForModerationAsync(id, cancellationToken)
+                    var review = await _moderationRepository.GetReviewForModerationAsync(id, cancellationToken)
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
                     return ChangeVisibility(review.IsHidden, command, hidden => review.IsHidden = hidden);
                 }
