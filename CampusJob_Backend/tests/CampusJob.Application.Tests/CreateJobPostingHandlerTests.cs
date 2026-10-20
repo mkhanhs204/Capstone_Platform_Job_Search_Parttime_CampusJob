@@ -1,0 +1,574 @@
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using Xunit;
+
+namespace CampusJob.Application.Tests;
+
+public class CreateJobPostingHandlerTests
+{
+    private class FakeCurrentUser : ICurrentUser
+    {
+        public string? UserId { get; set; } = "recruiter_test_1";
+        public string? Email { get; set; } = "recruiter@campusjob.test";
+        public string? Role { get; set; } = "Recruiter";
+        public bool IsAuthenticated { get; set; } = true;
+    }
+
+    private class FakeJobRepository : IJobRepository
+    {
+        public readonly HashSet<int> ExistingCategoryIds = new();
+        public readonly HashSet<long> ExistingSkillIds = new();
+        public readonly List<Job> AddedJobs = new();
+        public bool ThrowOnAdd { get; set; } = false;
+
+        public Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(AddedJobs.FirstOrDefault(j => j.Id == id));
+        }
+
+        public Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<Job>>(AddedJobs.Where(j => j.Status == JobStatus.Open).ToList());
+        }
+
+        public Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<Job>>(AddedJobs.Where(j => j.RecruiterId == recruiterId).ToList());
+        }
+
+        public Task AddAsync(Job job, CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnAdd)
+                throw new InvalidOperationException("Simulated database failure during AddAsync.");
+
+            job.Id = AddedJobs.Count + 1;
+            AddedJobs.Add(job);
+            return Task.CompletedTask;
+        }
+
+        public Task UpdateAsync(Job job, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(ExistingCategoryIds.Contains(categoryId));
+        }
+
+        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default)
+        {
+            if (skillIds.Count == 0) return Task.FromResult(true);
+            var allExist = skillIds.All(id => ExistingSkillIds.Contains(id));
+            return Task.FromResult(allExist);
+        }
+    }
+
+    private class FakeRecruiterRepository : IRecruiterRepository
+    {
+        public readonly HashSet<string> ExistingRecruiterIds = new();
+        public readonly Dictionary<string, RecruiterQuota> Quotas = new();
+        public readonly List<RecruiterQuotaLedger> Ledgers = new();
+
+        public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(ExistingRecruiterIds.Contains(id) ? new Recruiter { Id = id } : null);
+        }
+
+        public Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(ExistingRecruiterIds.Contains(id));
+        }
+
+        public Task<RecruiterQuota?> GetQuotaByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)
+        {
+            Quotas.TryGetValue(recruiterId, out var quota);
+            return Task.FromResult(quota);
+        }
+
+        public Task AddQuotaAsync(RecruiterQuota quota, CancellationToken cancellationToken = default)
+        {
+            Quotas[quota.RecruiterId] = quota;
+            return Task.CompletedTask;
+        }
+
+        public Task UpdateQuotaAsync(RecruiterQuota quota, CancellationToken cancellationToken = default)
+        {
+            Quotas[quota.RecruiterId] = quota;
+            return Task.CompletedTask;
+        }
+
+        public Task AddQuotaLedgerAsync(RecruiterQuotaLedger ledger, CancellationToken cancellationToken = default)
+        {
+            Ledgers.Add(ledger);
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<RecruiterQuotaLedger>> GetQuotaLedgersByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<RecruiterQuotaLedger>>(Ledgers.Where(l => l.RecruiterId == recruiterId).ToList());
+        }
+
+        public Task<PaymentEvent?> GetPaymentEventByProviderIdAsync(string providerEventId, CancellationToken cancellationToken = default) => Task.FromResult<PaymentEvent?>(null);
+        public Task AddPaymentEventAsync(PaymentEvent paymentEvent, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private class FakeLocationService : ILocationService
+    {
+        public (double Latitude, double Longitude)? GeocodedResult { get; set; } = (10.8412, 106.8099);
+        public int GeocodeCallCount { get; private set; }
+
+        public Task<(double Latitude, double Longitude)?> GeocodeAddressAsync(string address, CancellationToken cancellationToken = default)
+        {
+            GeocodeCallCount++;
+            return Task.FromResult(GeocodedResult);
+        }
+
+        public Task<double> CalculateDistanceKmAsync(double lat1, double lon1, double lat2, double lon2, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(0.0);
+        }
+    }
+
+    private class FakeUnitOfWork : IUnitOfWork
+    {
+        public int SaveChangesCallCount { get; private set; }
+        public bool InTransaction { get; private set; }
+        public bool TransactionCommitted { get; private set; }
+        public bool TransactionRolledBack { get; private set; }
+
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            SaveChangesCallCount++;
+            return Task.FromResult(1);
+        }
+
+        public Task BeginTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            InTransaction = true;
+            return Task.CompletedTask;
+        }
+
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            InTransaction = false;
+            TransactionCommitted = true;
+            return Task.CompletedTask;
+        }
+
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            InTransaction = false;
+            TransactionRolledBack = true;
+            return Task.CompletedTask;
+        }
+    }
+
+    private readonly FakeCurrentUser _currentUser = new();
+    private readonly FakeJobRepository _jobRepo = new();
+    private readonly FakeRecruiterRepository _recruiterRepo = new();
+    private readonly FakeLocationService _locationService = new();
+    private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly CreateJobPostingValidator _validator = new();
+
+    public CreateJobPostingHandlerTests()
+    {
+        // Setup standard valid environment
+        _recruiterRepo.ExistingRecruiterIds.Add("recruiter_test_1");
+        _recruiterRepo.Quotas["recruiter_test_1"] = new RecruiterQuota
+        {
+            RecruiterId = "recruiter_test_1",
+            NormalPostsRemaining = 5,
+            UrgentPostsRemaining = 2
+        };
+        _jobRepo.ExistingCategoryIds.Add(1);
+        _jobRepo.ExistingSkillIds.Add(10);
+        _jobRepo.ExistingSkillIds.Add(20);
+    }
+
+    private CreateJobPostingHandler CreateHandler()
+    {
+        return new CreateJobPostingHandler(
+            _currentUser,
+            _jobRepo,
+            _recruiterRepo,
+            _locationService,
+            _unitOfWork,
+            _validator);
+    }
+
+    private static CreateJobPostingCommand CreateValidCommand()
+    {
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        return new CreateJobPostingCommand
+        {
+            CategoryId = 1,
+            Title = "Nhân viên phục vụ trà sữa",
+            Description = "Pha chế và phục vụ trà sữa theo ca linh hoạt",
+            Requirements = "Nhanh nhẹn, trung thực",
+            Urgent = false,
+            Address = "123 Đường D2, Bình Thạnh, TP.HCM",
+            Latitude = 10.8015,
+            Longitude = 106.7115,
+            Salary = 30000,
+            ExpiredAtUtc = DateTime.UtcNow.AddDays(14),
+            PublishNow = false,
+            Shifts = new List<CreateJobShiftInput>
+            {
+                new()
+                {
+                    WorkDate = tomorrow,
+                    StartTime = new TimeSpan(8, 0, 0),
+                    EndTime = new TimeSpan(12, 0, 0),
+                    Vacancies = 2
+                }
+            },
+            RequiredSkills = new List<CreateJobSkillInput>
+            {
+                new() { SkillId = 10, MinimumLevel = ProficiencyLevel.Beginner }
+            },
+            CandidateCriteria = new List<CreateJobCriterionInput>
+            {
+                new() { CriterionName = "Độ tuổi", CriterionValue = "18 - 25", IsRequired = true }
+            }
+        };
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenUserIsNotAuthenticated()
+    {
+        _currentUser.IsAuthenticated = false;
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AuthenticationRequired.Code, ex.ErrorCode.Code);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task HandleAsync_ShouldThrowAppException_WhenUserIdIsEmpty(string? userId)
+    {
+        _currentUser.UserId = userId;
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AuthenticationRequired.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowValidationException_WhenInputFailsValidation()
+    {
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.Title = ""; // Empty title violates validator
+
+        await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command));
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenRecruiterProfileDoesNotExist()
+    {
+        _recruiterRepo.ExistingRecruiterIds.Clear();
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.RecruiterProfileNotFound.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenCategoryDoesNotExist()
+    {
+        _jobRepo.ExistingCategoryIds.Clear();
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.CategoryNotFound.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenRequiredSkillDoesNotExist()
+    {
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.RequiredSkills = new List<CreateJobSkillInput>
+        {
+            new() { SkillId = 99999, MinimumLevel = ProficiencyLevel.Beginner }
+        };
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.SkillNotFound.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldNotValidateSkills_WhenRequiredSkillsIsNull()
+    {
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.RequiredSkills = null!;
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldNotValidateSkills_WhenRequiredSkillsIsEmpty()
+    {
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.RequiredSkills = new List<CreateJobSkillInput>();
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldUseProvidedCoordinates_WithoutCallingLocationService()
+    {
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.Latitude = 10.1234;
+        command.Longitude = 106.5678;
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, _locationService.GeocodeCallCount);
+        var createdJob = _jobRepo.AddedJobs.First();
+        Assert.Equal(10.1234, createdJob.Location.Y);
+        Assert.Equal(106.5678, createdJob.Location.X);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldCallLocationService_WhenCoordinatesAreOmitted()
+    {
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.Latitude = null;
+        command.Longitude = null;
+        _locationService.GeocodedResult = (10.9999, 106.8888);
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _locationService.GeocodeCallCount);
+        var createdJob = _jobRepo.AddedJobs.First();
+        Assert.Equal(10.9999, createdJob.Location.Y);
+        Assert.Equal(106.8888, createdJob.Location.X);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenGeocodingReturnsNull()
+    {
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.Latitude = null;
+        command.Longitude = null;
+        _locationService.GeocodedResult = null;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.GeocodingFailed.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldSaveAsDraft_WithoutCheckingOrDeductingQuota_WhenPublishNowIsFalse()
+    {
+        _recruiterRepo.Quotas.Clear(); // No quota available
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.PublishNow = false;
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        var createdJob = _jobRepo.AddedJobs.First();
+        Assert.Equal(JobStatus.Draft, createdJob.Status);
+        Assert.Empty(_recruiterRepo.Ledgers);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenPublishNowIsNormal_AndQuotaRecordNotFound()
+    {
+        _recruiterRepo.Quotas.Clear();
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.PublishNow = true;
+        command.Urgent = false;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.InsufficientNormalQuota.Code, ex.ErrorCode.Code);
+        Assert.True(_unitOfWork.TransactionRolledBack);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenPublishNowIsNormal_AndNormalQuotaIsZero()
+    {
+        _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining = 0;
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.PublishNow = true;
+        command.Urgent = false;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.InsufficientNormalQuota.Code, ex.ErrorCode.Code);
+        Assert.True(_unitOfWork.TransactionRolledBack);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldDeductNormalQuotaAndAddLedger_WhenPublishNowIsNormal()
+    {
+        _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining = 3;
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.PublishNow = true;
+        command.Urgent = false;
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining);
+        Assert.Single(_recruiterRepo.Ledgers);
+
+        var ledger = _recruiterRepo.Ledgers.First();
+        Assert.Equal("recruiter_test_1", ledger.RecruiterId);
+        Assert.Equal(result.Value, ledger.JobId);
+        Assert.Equal(RecruiterQuotaLedgerQuotaType.Normal, ledger.QuotaType);
+        Assert.Equal(-1, ledger.QuantityChange);
+        Assert.Equal(RecruiterQuotaLedgerReason.JobPosted, ledger.Reason);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenPublishNowIsUrgent_AndQuotaRecordNotFound()
+    {
+        _recruiterRepo.Quotas.Clear();
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.PublishNow = true;
+        command.Urgent = true;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.InsufficientUrgentQuota.Code, ex.ErrorCode.Code);
+        Assert.True(_unitOfWork.TransactionRolledBack);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenPublishNowIsUrgent_AndUrgentQuotaIsZero()
+    {
+        _recruiterRepo.Quotas["recruiter_test_1"].UrgentPostsRemaining = 0;
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.PublishNow = true;
+        command.Urgent = true;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.InsufficientUrgentQuota.Code, ex.ErrorCode.Code);
+        Assert.True(_unitOfWork.TransactionRolledBack);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldDeductUrgentQuotaAndAddLedger_WhenPublishNowIsUrgent()
+    {
+        _recruiterRepo.Quotas["recruiter_test_1"].UrgentPostsRemaining = 4;
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.PublishNow = true;
+        command.Urgent = true;
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(3, _recruiterRepo.Quotas["recruiter_test_1"].UrgentPostsRemaining);
+        Assert.Single(_recruiterRepo.Ledgers);
+
+        var ledger = _recruiterRepo.Ledgers.First();
+        Assert.Equal("recruiter_test_1", ledger.RecruiterId);
+        Assert.Equal(result.Value, ledger.JobId);
+        Assert.Equal(RecruiterQuotaLedgerQuotaType.Urgent, ledger.QuotaType);
+        Assert.Equal(-1, ledger.QuantityChange);
+        Assert.Equal(RecruiterQuotaLedgerReason.JobPosted, ledger.Reason);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldSetDefaultStatusesAndMapEntitiesCorrectly()
+    {
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+        command.PublishNow = true;
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        var job = _jobRepo.AddedJobs.First();
+        Assert.Equal(JobStatus.Open, job.Status);
+        Assert.False(job.IsHidden);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Equal("recruiter_test_1", job.RecruiterId);
+        Assert.Equal(command.CategoryId, job.CategoryId);
+        Assert.Equal(command.Title, job.Title);
+        Assert.Equal(command.Description, job.Description);
+        Assert.Equal(command.Requirements, job.Requirements);
+        Assert.Equal(command.Salary, job.Salary);
+
+        // Shifts mapping
+        Assert.Single(job.JobTimeSlots);
+        var shift = job.JobTimeSlots.First();
+        Assert.Equal(command.Shifts[0].WorkDate, shift.WorkDate);
+        Assert.Equal(command.Shifts[0].StartTime, shift.StartTime);
+        Assert.Equal(command.Shifts[0].EndTime, shift.EndTime);
+        Assert.Equal(command.Shifts[0].Vacancies, shift.Vacancies);
+
+        // Skills mapping
+        Assert.Single(job.JobRequiredSkills);
+        var skill = job.JobRequiredSkills.First();
+        Assert.Equal(10, skill.SkillId);
+        Assert.Equal(ProficiencyLevel.Beginner, skill.MinimumLevel);
+
+        // Criteria mapping
+        Assert.Single(job.JobCandidateCriteria);
+        var criterion = job.JobCandidateCriteria.First();
+        Assert.Equal("Độ tuổi", criterion.CriterionName);
+        Assert.Equal("18 - 25", criterion.CriterionValue);
+        Assert.True(criterion.IsRequired);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldCommitTransaction_WhenAllOperationsSucceed()
+    {
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(_unitOfWork.TransactionCommitted);
+        Assert.False(_unitOfWork.TransactionRolledBack);
+        Assert.True(_unitOfWork.SaveChangesCallCount >= 1);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldRollbackTransactionAndRethrow_WhenRepositoryThrowsException()
+    {
+        _jobRepo.ThrowOnAdd = true;
+        var handler = CreateHandler();
+        var command = CreateValidCommand();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.HandleAsync(command));
+
+        Assert.True(_unitOfWork.TransactionRolledBack);
+        Assert.False(_unitOfWork.TransactionCommitted);
+    }
+}
