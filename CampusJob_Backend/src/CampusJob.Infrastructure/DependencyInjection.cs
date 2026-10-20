@@ -17,6 +17,7 @@ using CampusJob.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ResendSdk = global::Resend;
 
 namespace CampusJob.Infrastructure;
 
@@ -64,10 +65,25 @@ public static class DependencyInjection
 
         services.AddSingleton<ICacheService, RedisCacheService>();
 
-        // Integrations
+        // Integrations - Resend Email
+        services.AddOptions();
+        services.Configure<ResendSettings>(options =>
+        {
+            options.ApiKey = configuration["Resend:ApiKey"] ?? string.Empty;
+            options.FromEmail = configuration["Resend:FromEmail"] ?? "noreply@unihire.online";
+            options.FromName = configuration["Resend:FromName"] ?? "CampusJob";
+        });
+        services.AddHttpClient<ResendSdk.ResendClient>();
+        services.Configure<ResendSdk.ResendClientOptions>(options =>
+        {
+            options.ApiToken = configuration["Resend:ApiKey"] ?? string.Empty;
+        });
+        services.AddTransient<ResendSdk.IResend, ResendSdk.ResendClient>();
+        services.AddScoped<IEmailSender, ResendEmailSender>();
+
+        // Other Integrations
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
         services.AddScoped<IAIClient, GeminiAIClient>();
-        services.AddScoped<IEmailSender, ResendEmailSender>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage, CloudinaryFileStorage>();
         services.AddScoped<ILocationService, GoogleMapsLocationService>();
@@ -77,7 +93,6 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
-
 
         // Background Workers
         services.AddHostedService<AIScreeningWorker>();

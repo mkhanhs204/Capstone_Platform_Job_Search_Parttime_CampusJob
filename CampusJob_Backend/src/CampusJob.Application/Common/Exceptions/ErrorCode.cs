@@ -57,6 +57,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode LoginRateLimitExceeded =
         new(1014, "Too many failed login attempts. Please try again in 15 minutes.", ErrorType.Forbidden);
 
+    public static readonly ErrorCode EmailSendingFailed =
+        new(1015, "Failed to send verification email. Please try again later.", ErrorType.Unexpected);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 
@@ -81,6 +84,7 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode CommunityPostTypeInvalid =
         new(6014, "Post type must be Experience, Tip, or Warning.", ErrorType.Validation);
+
     public static readonly ErrorCode PostIsHidden =
         new(6015, "Post is hidden.", ErrorType.Validation);
 }
