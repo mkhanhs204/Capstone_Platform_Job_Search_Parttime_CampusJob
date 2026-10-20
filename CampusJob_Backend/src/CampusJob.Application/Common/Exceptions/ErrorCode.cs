@@ -55,6 +55,48 @@ public sealed class ErrorCode
     public static readonly ErrorCode LoginRateLimitExceeded =
         new(1014, "Too many failed login attempts. Please try again in 15 minutes.", ErrorType.Forbidden);
 
+    public static readonly ErrorCode JobNotFound = 
+        new (2001, "The job posting was not found.", ErrorType.NotFound);  
+    
+    public static readonly ErrorCode JobForbidden = 
+        new (2002, "You do not have permission to modify this job posting.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode RecruiterProfileNotFound =
+        new (2003, "Recruiter profile not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode CategoryNotFound = 
+        new (2004, "The selected category does not exist.", ErrorType.Validation);
+
+    public static readonly ErrorCode SkillNotFound =
+        new (2005, "One or more selected skills do not exist.", ErrorType.Validation);
+
+    public static readonly ErrorCode InsufficientNormalQuota =
+       new (2006, "You do not have enough NORMAL posting quota. Please purchase a posting package or save as draft.", ErrorType.Validation);
+
+    public static readonly ErrorCode InsufficientUrgentQuota =
+       new (2007, "You do not have enough Urgent posting quota. Please purchase a posting package or save as draft.", ErrorType.Validation);
+
+    public static readonly ErrorCode GeocodingFailed =
+       new (2008, "Could not determine the location coordinates for the provided address.", ErrorType.Validation);
+
+    public static readonly ErrorCode JobStatusNotEditable =
+        new(2009, "Closed or expired job postings cannot be edited.", ErrorType.Validation);
+    
+    public static readonly ErrorCode AppliedShiftCannotBeDeleted =
+        new(2010, "Cannot delete a work shift that already has candidate applications.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode AppliedShiftTimeCannotBeChanged =
+        new(2011, "Cannot change the work date, start time, or end time of a shift that already has candidate applications.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ShiftVacanciesBelowReservedCount =
+        new(2012, "Shift vacancies cannot be reduced below the number of confirmed or active offered candidates.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode AppliedJobCriteriaCannotBeModified =
+        new(2013, "Custom AI screening criteria cannot be altered or removed once applications have been submitted.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode CannotUnhideRejectedJob =
+        new(2014, "Cannot unhide a job posting that was rejected by AI or Manager moderation.", ErrorType.Validation);
+    
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 

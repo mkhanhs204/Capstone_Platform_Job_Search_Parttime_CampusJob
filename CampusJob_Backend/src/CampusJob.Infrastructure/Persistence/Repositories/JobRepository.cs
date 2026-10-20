@@ -3,6 +3,7 @@ using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using System.Threading;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
@@ -47,5 +48,22 @@ public class JobRepository : IJobRepository
     {
         _dbContext.Jobs.Update(job);
         return Task.CompletedTask;
+    }
+
+    public async Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Categories.AnyAsync(c => c.Id == categoryId, cancellationToken);
+    }
+
+    public async Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default)
+    {
+        if(skillIds.Count == 0)
+        {
+            return true;
+        }
+        var distinctIds = skillIds.Distinct().ToList();
+        var existingCount = await _dbContext.Skills.CountAsync(s => distinctIds.Contains(s.Id), cancellationToken);
+
+        return existingCount == distinctIds.Count;
     }
 }

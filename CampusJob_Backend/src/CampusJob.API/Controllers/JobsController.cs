@@ -1,3 +1,6 @@
+using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
+using CampusJob.Domain.Enums;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusJob.API.Controllers;
@@ -6,21 +9,38 @@ namespace CampusJob.API.Controllers;
 [Route("api/[controller]")]
 public class JobsController : ControllerBase
 {
-    [HttpGet]
-    public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
-    {
-        return Ok(new { Page = page, PageSize = pageSize, Items = Array.Empty<object>() });
-    }
+    private readonly CreateJobPostingHandler _createJobPostingHandler;
 
-    [HttpGet("{id:long}")]
-    public IActionResult GetJob(long id)
+    public JobsController(CreateJobPostingHandler createJobPostingHandler)
     {
-        return Ok(new { Id = id, Title = "Sample Job" });
+        _createJobPostingHandler = createJobPostingHandler;
     }
+    //[HttpGet]
+    //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
+    //{
+    //    return Ok(new { Page = page, PageSize = pageSize, Items = Array.Empty<object>() });
+    //}
 
+    //[HttpGet("{id:long}")]
+    //public IActionResult GetJob(long id)
+    //{
+    //    return Ok(new { Id = id, Title = "Sample Job" });
+    //}
+
+    [Authorize(Policy = "RecruiterOnly")]
     [HttpPost]
-    public IActionResult CreateJob([FromBody] object request)
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> CreateJob([FromBody] CreateJobPostingCommand command, CancellationToken cancellationToken)
     {
-        return Created("", new { Message = "Job created placeholder" });
+        var result = await _createJobPostingHandler.HandleAsync(command, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new { 
+            JobId = result.Value,
+            Status = command.PublishNow ? "OPEN" : "DRAFT",
+            AiModerationStatus = "PENDING",
+            Message = command.PublishNow ? "Job posting created and submitted for AI moderation. 1 posting quota was deducted." : "Job posting save as draft. No posting quota was consumed."
+        });
     }
 }

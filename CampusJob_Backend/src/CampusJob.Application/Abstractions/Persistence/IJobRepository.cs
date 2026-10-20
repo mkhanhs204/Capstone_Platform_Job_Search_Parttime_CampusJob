@@ -10,4 +10,6 @@ public interface IJobRepository
     Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default);
     Task AddAsync(Job job, CancellationToken cancellationToken = default);
     Task UpdateAsync(Job job, CancellationToken cancellationToken = default);
+    Task<bool> CategoryExistsAsync (int categoryId, CancellationToken cancellationToken = default);
+    Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default);
 }
