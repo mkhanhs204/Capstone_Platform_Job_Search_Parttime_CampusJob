@@ -26,7 +26,9 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortf
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Queries.GetMyPreferences;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.Matching.Queries;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
@@ -78,6 +80,10 @@ public static class DependencyInjection
         services.AddScoped<ReorderPortfolioMediaHandler>();
         services.AddScoped<DeletePortfolioMediaValidator>();
         services.AddScoped<DeletePortfolioMediaHandler>();
+
+        //Job Preferences
+        services.AddScoped<GetMyPreferencesHandler>();
+        services.AddScoped<UpdateJobSeekerPreferencesHandler>();
 
         // Matching
         services.AddScoped<Features.Matching.Services.IMatchingCoordinator, Features.Matching.Services.MatchingCoordinator>();

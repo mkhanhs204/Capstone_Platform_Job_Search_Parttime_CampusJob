@@ -58,6 +58,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode EmailSendingFailed =
         new(1015, "Failed to send verification email. Please try again later.", ErrorType.Unexpected);
 
+    public static readonly ErrorCode JobSeekerNotFound =
+        new(2001, "Job Seeker profile was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PreferenceInvalidCategoryIds =
+        new(2002, "One or more selected categories do not exist.", ErrorType.Validation);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 

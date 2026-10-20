@@ -1,0 +1,69 @@
+﻿using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
+
+namespace CampusJob.Application.Features.JobSeekers
+{
+    public static class JobSeekerScheduleAndPreferenceRules
+    {
+        public const decimal MaxAllowedDistanceKm = 500.00m;
+        public const decimal MaxAllowedWeight = 99.99m;
+        public const decimal MaxAllowedSalaryPerHour = 100_000_000.00m;
+        public const int MaxNoteLength = 255;
+        public static void ValidateUpdatePreferences(UpdateJobSeekerPreferencesCommand command)
+        {
+            var errors = new Dictionary<string, string[]>();
+            // 1. Kiểm tra MaxDistanceKm (SDD IV.1.2: max_distance_km > 0, DECIMAL(6,2))
+            if (command.MaxDistanceKm <= 0 || command.MaxDistanceKm > MaxAllowedDistanceKm)
+            {
+                errors[nameof(command.MaxDistanceKm)] =
+                    [$"Maximum distance must be greater than 0 and at most {MaxAllowedDistanceKm} km."];
+            }
+            // 2. Kiểm tra ExpectedSalaryMin (SDD IV.1.1: VND/giờ, nếu có nhập phải > 0)
+            if (command.ExpectedSalaryMin.HasValue &&
+                (command.ExpectedSalaryMin.Value <= 0 || command.ExpectedSalaryMin.Value > MaxAllowedSalaryPerHour))
+            {
+                errors[nameof(command.ExpectedSalaryMin)] =
+                    ["Expected minimum salary must be greater than 0 VND/hour."];
+            }
+            // 3. Kiểm tra từng trọng số không âm (SDD IV.1.4: weights >= 0, DECIMAL(4,2))
+            if (command.WeightDistance < 0 || command.WeightDistance > MaxAllowedWeight)
+            {
+                errors[nameof(command.WeightDistance)] =
+                    [$"Distance weight must be between 0 and {MaxAllowedWeight}."];
+            }
+            if (command.WeightSalary < 0 || command.WeightSalary > MaxAllowedWeight)
+            {
+                errors[nameof(command.WeightSalary)] =
+                    [$"Salary weight must be between 0 and {MaxAllowedWeight}."];
+            }
+            if (command.WeightCategory < 0 || command.WeightCategory > MaxAllowedWeight)
+            {
+                errors[nameof(command.WeightCategory)] =
+                    [$"Category weight must be between 0 and {MaxAllowedWeight}."];
+            }
+            // 4. Tổng trọng số W = wd + ws + wc phải lớn hơn 0 (SDD IV.1.4)
+            var totalWeight = command.WeightDistance + command.WeightSalary + command.WeightCategory;
+            if (totalWeight <= 0)
+            {
+                errors["Weights"] =
+                    ["The sum of distance, salary, and category weights must be strictly greater than 0."];
+            }
+            // 5. Danh sách PreferredCategoryIds không được chứa số <= 0 hoặc trùng nhau (SRS 3.3)
+            if (command.PreferredCategoryIds != null && command.PreferredCategoryIds.Count > 0)
+            {
+                if (command.PreferredCategoryIds.Any(id => id <= 0))
+                {
+                    errors[nameof(command.PreferredCategoryIds)] =
+                        ["Category IDs must be positive integers."];
+                }
+                else if (command.PreferredCategoryIds.Distinct().Count() != command.PreferredCategoryIds.Count)
+                {
+                    errors[nameof(command.PreferredCategoryIds)] =
+                        ["Duplicate category IDs are not allowed."];
+                }
+            }
+            if (errors.Count > 0)
+                throw new ValidationException(errors);
+        }
+    }
+}

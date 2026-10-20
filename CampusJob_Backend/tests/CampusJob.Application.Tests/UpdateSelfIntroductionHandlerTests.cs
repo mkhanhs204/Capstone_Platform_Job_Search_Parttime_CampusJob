@@ -187,6 +187,24 @@ public class UpdateSelfIntroductionHandlerTests
             CancellationToken = cancellationToken;
             return Task.FromResult(_jobSeeker);
         }
+
+        public Task<bool> ExistsAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_jobSeeker != null);
+
+        public Task<JobSeekerPreference?> GetPreferencesAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<JobSeekerPreference?>(null);
+
+        public Task<IReadOnlyList<JobSeekerPreferredCategory>> GetPreferredCategoriesWithDetailAsync(string jobSeeekId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<JobSeekerPreferredCategory>>(Array.Empty<JobSeekerPreferredCategory>());
+
+        public Task<IReadOnlyList<Category>> GetAllCategoriesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Category>>(Array.Empty<Category>());
+
+        public Task<IReadOnlyList<Category>> GetCategoriesByIdsAsync(IReadOnlyCollection<int> categoryIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Category>>(Array.Empty<Category>());
+
+        public Task UpsertPreferencesAsync(JobSeekerPreference preference, IReadOnlyCollection<int> preferredCategoryIds, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class FakeUnitOfWork : IUnitOfWork
