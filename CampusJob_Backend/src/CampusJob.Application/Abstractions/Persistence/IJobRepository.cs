@@ -12,4 +12,5 @@ public interface IJobRepository
     Task UpdateAsync(Job job, CancellationToken cancellationToken = default);
     Task<bool> CategoryExistsAsync (int categoryId, CancellationToken cancellationToken = default);
     Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default);
+    Task<(IReadOnlyList<Job>Items, int TotalCount)> GetRecruiterJobsPagedAsync(string recruiterId,string? keyword,JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default);
 }

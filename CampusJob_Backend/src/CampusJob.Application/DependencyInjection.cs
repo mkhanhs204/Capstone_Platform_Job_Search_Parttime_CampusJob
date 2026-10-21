@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
@@ -153,6 +154,9 @@ public static class DependencyInjection
         // Jobs 
         services.AddScoped<CreateJobPostingValidator>();
         services.AddScoped<CreateJobPostingHandler>();
+        services.AddScoped<GetRecruiterJobsHandler>();
+
+
         return services;
     }
 }

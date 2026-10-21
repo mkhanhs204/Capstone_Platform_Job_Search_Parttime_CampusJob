@@ -1,4 +1,7 @@
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
 using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,10 +13,12 @@ namespace CampusJob.API.Controllers;
 public class JobsController : ControllerBase
 {
     private readonly CreateJobPostingHandler _createJobPostingHandler;
+    private readonly GetRecruiterJobsHandler _getRecruiterJobsHandler;
 
-    public JobsController(CreateJobPostingHandler createJobPostingHandler)
+    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
+        _getRecruiterJobsHandler = getRecruiterJobsHandler;
     }
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -27,6 +32,7 @@ public class JobsController : ControllerBase
     //    return Ok(new { Id = id, Title = "Sample Job" });
     //}
 
+    // POST /api/jobs
     [Authorize(Policy = "RecruiterOnly")]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status201Created)]
@@ -42,5 +48,17 @@ public class JobsController : ControllerBase
             AiModerationStatus = "PENDING",
             Message = command.PublishNow ? "Job posting created and submitted for AI moderation. 1 posting quota was deducted." : "Job posting save as draft. No posting quota was consumed."
         });
+    }
+
+    // GET /api/jobs/my-jobs
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpGet("my-jobs")]
+    [ProducesResponseType(typeof(PaginatedResult<RecruiterJobSummaryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PaginatedResult<RecruiterJobSummaryDto>>> GetMyJobs([FromQuery] GetRecruiterJobsQuery query, CancellationToken cancellationToken = default)
+    {
+        var result = await _getRecruiterJobsHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
     }
 }

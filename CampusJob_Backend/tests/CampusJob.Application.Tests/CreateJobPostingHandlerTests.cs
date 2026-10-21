@@ -68,6 +68,24 @@ public class CreateJobPostingHandlerTests
             var allExist = skillIds.All(id => ExistingSkillIds.Contains(id));
             return Task.FromResult(allExist);
         }
+        public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
+            string recruiterId,
+            string? keyword,
+            JobStatus? status,
+            bool? isHidden,
+            JobAiModerationStatus? aiModerationStatus,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            var query = AddedJobs.Where(j => j.RecruiterId == recruiterId);
+            if (!string.IsNullOrWhiteSpace(keyword)) query = query.Where(j => j.Title.Contains(keyword));
+            if (status.HasValue) query = query.Where(j => j.Status == status.Value);
+            if (isHidden.HasValue) query = query.Where(j => j.IsHidden == isHidden.Value);
+            if (aiModerationStatus.HasValue) query = query.Where(j => j.AiModerationStatus == aiModerationStatus.Value);
+            var list = query.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+            return Task.FromResult< (IReadOnlyList<Job> Items, int TotalCount) >((list, query.Count()));
+        }
     }
 
     private class FakeRecruiterRepository : IRecruiterRepository

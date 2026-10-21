@@ -66,4 +66,44 @@ public class JobRepository : IJobRepository
 
         return existingCount == distinctIds.Count;
     }
+
+    public async Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string rectuiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Jobs
+            .AsNoTracking()
+            .Include(j => j.Category)
+            .Include(j => j.JobTimeSlots)
+            .Include(j => j.Applications)
+            .Where(j => j.RecruiterId == rectuiterId);
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var normalizedKeyword = keyword.Trim();
+            query = query.Where(j=>j.Title.Contains(normalizedKeyword));
+        }
+
+        if (status.HasValue)
+        {
+            query = query.Where(j=>j.Status == status.Value);
+        }
+
+        if (isHidden.HasValue)
+        {
+            query = query.Where(j => j.IsHidden == isHidden.Value);
+        }
+
+        if (aiModerationStatus.HasValue)
+        {
+            query = query.Where(j=>j.AiModerationStatus == aiModerationStatus.Value);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await query.OrderByDescending(j=>j.CreatedAtUtc)
+            .ThenByDescending(j=>j.Id)
+            .Skip((pageNumber -1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+        return (items, totalCount);
+    }
 }
