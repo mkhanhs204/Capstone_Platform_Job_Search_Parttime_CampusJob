@@ -1,6 +1,7 @@
 using CampusJob.Application.Abstractions.Caching;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Security;
 using CampusJob.Infrastructure.BackgroundJobs;
 using CampusJob.Infrastructure.Caching;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
@@ -25,7 +26,7 @@ public static class DependencyInjection
     {
         // Persistence
         var connectionString = configuration.GetConnectionString("MyCnn")
-            ?? configuration.GetConnectionString("DefaultConnection") 
+            ?? configuration.GetConnectionString("DefaultConnection")
             ?? "Server=localhost;Port=3306;Database=campusjob;Uid=root;Pwd=sa123;Charset=utf8mb4;";
 
         services.AddDbContext<CampusJobDbContext>((serviceProvider, options) =>
@@ -37,12 +38,32 @@ public static class DependencyInjection
         services.AddScoped<IJobRepository, JobRepository>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
         services.AddScoped<IPackageRepository, PackageRepository>();
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
 
-        // Caching
+        // Caching (Redis)
+        var redisConnectionString = configuration["Redis:ConnectionString"]
+            ?? configuration.GetConnectionString("Redis")
+            ?? "localhost:6379,abortConnect=false";
+        var redisInstanceName = configuration["Redis:InstanceName"] ?? "cjs:dev:";
+
+        services.AddStackExchangeRedisCache(options =>
+        {
+            options.Configuration = redisConnectionString;
+            options.InstanceName = redisInstanceName;
+        });
+
+        services.AddSingleton<StackExchange.Redis.IConnectionMultiplexer>(_ =>
+        {
+            var configOptions = StackExchange.Redis.ConfigurationOptions.Parse(redisConnectionString);
+            configOptions.AbortOnConnectFail = false;
+            return StackExchange.Redis.ConnectionMultiplexer.Connect(configOptions);
+        });
+
         services.AddSingleton<ICacheService, RedisCacheService>();
 
         // Integrations
@@ -54,8 +75,10 @@ public static class DependencyInjection
         services.AddScoped<ILocationService, GoogleMapsLocationService>();
 
         // Security
-        services.AddSingleton<TokenService>();
-        services.AddScoped<CampusJob.Application.Abstractions.Security.IPasswordHasher, PasswordHasher>();
+        services.AddSingleton<ITokenService, TokenService>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
 
         // Background Workers
         services.AddHostedService<AIScreeningWorker>();
@@ -66,6 +89,7 @@ public static class DependencyInjection
         services.AddHostedService<DatabaseBackupWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
+        services.AddScoped<IReportRepository, ReportRepository>();
         return services;
     }
 }

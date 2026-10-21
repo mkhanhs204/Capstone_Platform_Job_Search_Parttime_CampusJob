@@ -2,11 +2,6 @@
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Community.DTOs;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Community.Queries.GetCommunityPosts
 {

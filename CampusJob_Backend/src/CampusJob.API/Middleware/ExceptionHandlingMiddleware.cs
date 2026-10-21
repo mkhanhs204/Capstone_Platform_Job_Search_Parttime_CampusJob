@@ -64,6 +64,16 @@ public class ExceptionHandlingMiddleware
                 };
                 break;
 
+            case UnauthorizedAccessException unauthorizedEx:
+                statusCode = HttpStatusCode.Unauthorized;
+                response = new
+                {
+                    Title = "Unauthorized",
+                    Status = (int)statusCode,
+                    Detail = unauthorizedEx.Message
+                };
+                break;
+
             case DomainException domainEx:
                 statusCode = HttpStatusCode.UnprocessableEntity;
                 response = new

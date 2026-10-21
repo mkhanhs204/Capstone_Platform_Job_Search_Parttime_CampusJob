@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Common.Models;
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Users.DTOs;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
 using Microsoft.AspNetCore.Authorization;

@@ -1,12 +1,7 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
-using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Security;
 using CampusJob.Domain.Entities;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Community.Commands.CreatePost
 {
@@ -14,41 +9,26 @@ namespace CampusJob.Application.Features.Community.Commands.CreatePost
     {
         private readonly IPostRepository _postRepository;
         private readonly IUnitOfWork _unitOfWork;
-        public CreatePostHandler(IPostRepository postRepository,IUnitOfWork unitOfWork)
+        private readonly CreatePostCommandValidator _validator;
+
+        public CreatePostHandler(
+            IPostRepository postRepository,
+            IUnitOfWork unitOfWork,
+            CreatePostCommandValidator validator)
         {
             _postRepository = postRepository;
             _unitOfWork = unitOfWork;
+            _validator = validator;
         }
         public async Task<Result<long>> HandleAsync(CreatePostCommand command,string currentUserId, CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(currentUserId))
-            {
-                throw new AppException(ErrorCode.AuthenticationRequired);
-            }
-            if (string.IsNullOrWhiteSpace(command.Content))
-            {
-                throw new AppException(ErrorCode.CommunityContentRequired);
-            }
-
-            if (command.Content.Length > PostValidationRules.MaxContentLength)
-            {
-                throw new AppException(ErrorCode.CommunityContentTooLong);
-            }
-
-            if (!command.Type.HasValue)
-            {
-                throw new AppException(ErrorCode.CommunityPostTypeRequired);
-            }
-
-            if (!Enum.IsDefined(command.Type.Value))
-            {
-                throw new AppException(ErrorCode.CommunityPostTypeInvalid);
-            }
+            AuthenticationRules.RequireUser(currentUserId);
+            _validator.Validate(command);
 
             var post = new Post
             {
-                Content = command.Content,
-                Type = command.Type.Value,
+                Content = command.Content!,
+                Type = command.Type!.Value,
                 UserId = currentUserId
             };
             await _postRepository.AddAsync(post, cancellationToken);
