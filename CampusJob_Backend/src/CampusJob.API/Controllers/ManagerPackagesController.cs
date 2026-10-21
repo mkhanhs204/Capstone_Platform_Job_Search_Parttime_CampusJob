@@ -1,12 +1,15 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Packages.Commands.CreatePackage;
 using CampusJob.Application.Features.Packages.Commands.DeletePackage;
+using CampusJob.Application.Features.Packages.Commands.TogglePackageVisibility;
 using CampusJob.Application.Features.Packages.Commands.UpdatePackage;
 using CampusJob.Application.Features.Packages.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusJob.API.Controllers;
+
+public record ToggleVisibilityRequest(bool? IsActive = null);
 
 [ApiController]
 [Route("api/manager/packages")]
@@ -16,17 +19,20 @@ public class ManagerPackagesController : ControllerBase
     private readonly CreatePackageHandler _createPackageHandler;
     private readonly UpdatePackageHandler _updatePackageHandler;
     private readonly DeletePackageHandler _deletePackageHandler;
+    private readonly TogglePackageVisibilityHandler _togglePackageVisibilityHandler;
     private readonly IPackageRepository _packageRepository;
 
     public ManagerPackagesController(
         CreatePackageHandler createPackageHandler,
         UpdatePackageHandler updatePackageHandler,
         DeletePackageHandler deletePackageHandler,
+        TogglePackageVisibilityHandler togglePackageVisibilityHandler,
         IPackageRepository packageRepository)
     {
         _createPackageHandler = createPackageHandler;
         _updatePackageHandler = updatePackageHandler;
         _deletePackageHandler = deletePackageHandler;
+        _togglePackageVisibilityHandler = togglePackageVisibilityHandler;
         _packageRepository = packageRepository;
     }
 
@@ -58,6 +64,61 @@ public class ManagerPackagesController : ControllerBase
     {
         command = command with { Id = id };
         var result = await _updatePackageHandler.HandleAsync(command, cancellationToken);
+        if (result.IsFailure)
+        {
+            return BadRequest(new { Message = result.Error });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Chuyển đổi trạng thái hiển thị (Ẩn / Hiện) gói dịch vụ dành cho Manager/Admin (UC-70 / UC-71).
+    /// </summary>
+    [HttpPatch("{id:long}/visibility")]
+    public async Task<ActionResult<ManagerPackageDto>> SetPackageVisibility(
+        [FromRoute] long id,
+        [FromBody] ToggleVisibilityRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var command = new TogglePackageVisibilityCommand(id, request?.IsActive);
+        var result = await _togglePackageVisibilityHandler.HandleAsync(command, cancellationToken);
+        if (result.IsFailure)
+        {
+            return BadRequest(new { Message = result.Error });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Ẩn gói dịch vụ (ngừng bán) dành cho Manager/Admin (UC-70).
+    /// </summary>
+    [HttpPatch("{id:long}/hide")]
+    public async Task<ActionResult<ManagerPackageDto>> HidePackage(
+        [FromRoute] long id,
+        CancellationToken cancellationToken)
+    {
+        var command = new TogglePackageVisibilityCommand(id, IsActive: false);
+        var result = await _togglePackageVisibilityHandler.HandleAsync(command, cancellationToken);
+        if (result.IsFailure)
+        {
+            return BadRequest(new { Message = result.Error });
+        }
+
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Hiện gói dịch vụ (mở bán lại) dành cho Manager/Admin (UC-71).
+    /// </summary>
+    [HttpPatch("{id:long}/show")]
+    public async Task<ActionResult<ManagerPackageDto>> ShowPackage(
+        [FromRoute] long id,
+        CancellationToken cancellationToken)
+    {
+        var command = new TogglePackageVisibilityCommand(id, IsActive: true);
+        var result = await _togglePackageVisibilityHandler.HandleAsync(command, cancellationToken);
         if (result.IsFailure)
         {
             return BadRequest(new { Message = result.Error });

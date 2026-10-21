@@ -12,6 +12,7 @@ using CampusJob.Application.Features.Matching.Queries;
 using CampusJob.Application.Features.Packages.Commands.CreatePackage;
 using CampusJob.Application.Features.Packages.Commands.DeletePackage;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
+using CampusJob.Application.Features.Packages.Commands.TogglePackageVisibility;
 using CampusJob.Application.Features.Packages.Commands.UpdatePackage;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackagePurchaseDetail;
@@ -63,6 +64,8 @@ public static class DependencyInjection
         services.AddScoped<UpdatePackageHandler>();
         services.AddScoped<DeletePackageValidator>();
         services.AddScoped<DeletePackageHandler>();
+        services.AddScoped<TogglePackageVisibilityValidator>();
+        services.AddScoped<TogglePackageVisibilityHandler>();
 
         // Payments
         services.AddScoped<GetPaymentStatusHandler>();
