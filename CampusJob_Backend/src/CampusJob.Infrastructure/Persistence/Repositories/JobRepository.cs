@@ -106,4 +106,17 @@ public class JobRepository : IJobRepository
             .ToListAsync(cancellationToken);
         return (items, totalCount);
     }
+
+    public async Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Jobs
+            .Include(j => j.Category)
+            .Include(j => j.JobTimeSlots)
+            .ThenInclude(s => s.Applications)
+            .Include(j=>j.JobRequiredSkills)
+            .ThenInclude(rs => rs.Skill)
+            .Include(j=> j.JobCandidateCriteria)
+            .Include(j=> j.Applications)
+            .FirstOrDefaultAsync(j=>j.Id == id, cancellationToken);
+    }
 }

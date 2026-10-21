@@ -2,6 +2,7 @@ using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,11 +15,13 @@ public class JobsController : ControllerBase
 {
     private readonly CreateJobPostingHandler _createJobPostingHandler;
     private readonly GetRecruiterJobsHandler _getRecruiterJobsHandler;
+    private readonly GetRecruiterJobDetailHandler _getRecruiterJobDetailHandler;
 
-    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler)
+    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler, GetRecruiterJobDetailHandler getRecruiterJobDetailHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
+        _getRecruiterJobDetailHandler = getRecruiterJobDetailHandler;
     }
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -59,6 +62,24 @@ public class JobsController : ControllerBase
     public async Task<ActionResult<PaginatedResult<RecruiterJobSummaryDto>>> GetMyJobs([FromQuery] GetRecruiterJobsQuery query, CancellationToken cancellationToken = default)
     {
         var result = await _getRecruiterJobsHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    // GET /api/jobs/{id:long}/manage 
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpGet("{id:long}/manage")]
+    [ProducesResponseType(typeof(RecruiterJobDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<RecruiterJobDetailDto>>GetMyJobDetail(long id, CancellationToken cancellationToken)
+    {
+        var query = new GetRecruiterJobDetailQuery
+        {
+            JobId = id
+        };
+
+        var result = await _getRecruiterJobDetailHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
     }
 }

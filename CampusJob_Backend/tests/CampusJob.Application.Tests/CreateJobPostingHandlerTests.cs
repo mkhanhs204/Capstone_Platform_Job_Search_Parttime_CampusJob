@@ -32,6 +32,7 @@ public class CreateJobPostingHandlerTests
             return Task.FromResult(AddedJobs.FirstOrDefault(j => j.Id == id));
         }
 
+        public Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
         public Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default)
         {
             return Task.FromResult<IReadOnlyList<Job>>(AddedJobs.Where(j => j.Status == JobStatus.Open).ToList());
