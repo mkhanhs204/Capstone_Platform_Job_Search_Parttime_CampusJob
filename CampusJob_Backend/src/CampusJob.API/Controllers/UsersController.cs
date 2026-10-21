@@ -11,7 +11,7 @@ namespace CampusJob.API.Controllers;
 
 [ApiController]
 [Route("api/users")]
-[Authorize]
+[Authorize(Roles = "ADMIN")]
 public class UsersController : ControllerBase
 {
     private readonly GetUserAccountsHandler _handler;

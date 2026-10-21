@@ -13,7 +13,7 @@ public record ToggleVisibilityRequest(bool? IsActive = null);
 
 [ApiController]
 [Route("api/manager/packages")]
-[Authorize]
+[Authorize(Roles = "MANAGER,ADMIN")]
 public class ManagerPackagesController : ControllerBase
 {
     private readonly CreatePackageHandler _createPackageHandler;
