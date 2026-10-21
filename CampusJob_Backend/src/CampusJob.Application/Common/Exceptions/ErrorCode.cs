@@ -148,4 +148,24 @@ public sealed class ErrorCode
         new(7203, "Rating must be between 1 and 5.", ErrorType.Validation);
     public static readonly ErrorCode ReviewFilterInvalid =
         new(7204, "JobId must be positive, and user IDs must contain 1 to 50 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode AiModerationInputRequired =
+        new(7401, "Analysis input is required.", ErrorType.Validation);
+    public static readonly ErrorCode AiModerationContentTypeInvalid =
+        new(7402, "Content type must be JOB, POST, COMMENT, or REVIEW.", ErrorType.Validation);
+    public static readonly ErrorCode AiModerationTextRequired =
+        new(7403, "Content to analyze is required.", ErrorType.Validation);
+    public static readonly ErrorCode AiModerationTextTooLong =
+        new(7404, "Content to analyze must not exceed 20,000 characters.", ErrorType.Validation);
+    public static readonly ErrorCode CommunityAiContentFlagged =
+        new(
+            7405,
+            "The content may violate community guidelines. Please review and revise it.",
+            ErrorType.Validation);
+
+    public static readonly ErrorCode AiModerationUnavailable =
+        new(
+            7406,
+            "Content moderation is currently unavailable. Please try again later.",
+            ErrorType.Unexpected);
 }

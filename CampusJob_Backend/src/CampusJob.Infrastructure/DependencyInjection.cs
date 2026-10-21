@@ -17,6 +17,7 @@ using CampusJob.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace CampusJob.Infrastructure;
 
@@ -69,7 +70,29 @@ public static class DependencyInjection
 
         // Integrations
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
-        services.AddScoped<IAIClient, GeminiAIClient>();
+        services.AddOptions<GeminiOptions>()
+    .Bind(configuration.GetSection("Gemini"))
+    .Validate(
+        options =>
+            !string.IsNullOrWhiteSpace(options.ApiKey)
+            && !string.IsNullOrWhiteSpace(options.Model)
+            && options.TimeoutSeconds > 0,
+        "Gemini configuration is invalid.")
+    .ValidateOnStart();
+
+        services.AddHttpClient<IAIClient, GeminiAIClient>(
+            (serviceProvider, client) =>
+            {
+                var settings = serviceProvider
+                    .GetRequiredService<IOptions<GeminiOptions>>()
+                    .Value;
+
+                client.BaseAddress = new Uri(
+                    "https://generativelanguage.googleapis.com/v1beta/");
+
+                client.Timeout = TimeSpan.FromSeconds(
+                    settings.TimeoutSeconds);
+            });
         services.AddScoped<IEmailSender, ResendEmailSender>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage, CloudinaryFileStorage>();

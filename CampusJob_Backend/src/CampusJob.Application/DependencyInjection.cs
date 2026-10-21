@@ -29,6 +29,8 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPo
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.Matching.Queries;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
 using CampusJob.Application.Features.Moderation.Queries.GetHistoryJobs;
 using CampusJob.Application.Features.Moderation.Queries.GetPendingJobs;
@@ -160,8 +162,11 @@ public static class DependencyInjection
         services.AddScoped<UpdateReportStatusHandler>();
         services.AddScoped<ModerationJobContentValidator>();
         services.AddScoped<ModerationJobContentHandler>();
+        services.AddScoped<AnalyzeContentCommandValidator>();
+        services.AddScoped<AnalyzeContentHandler>();
         services.AddScoped<GetPendingJobsHandler>();
         services.AddScoped<GetHistoryJobsHandler>();
+        services.AddScoped<AnalyzeContentPostHandler>();
         return services;
     }
 }

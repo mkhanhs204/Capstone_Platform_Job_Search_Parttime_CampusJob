@@ -1,10 +1,15 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
 using CampusJob.Application.Features.Community.Commands.UpdatePost;
 using CampusJob.Application.Features.Community.DTOs;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using System.Net;
+using System.Text.Json;
 
 namespace CampusJob.Application.Tests;
 
@@ -40,6 +45,7 @@ public class PostHandlerTests
         Assert.Equal(0, store.Saves);
         Assert.Equal("Original", store.Post!.Content);
         Assert.Equal(PostType.Experience, store.Post.Type);
+        Assert.Equal(0, store.AiClient.Calls);
     }
 
     [Theory]
@@ -77,6 +83,7 @@ public class PostHandlerTests
         Assert.Equal(0, store.Reads);
         Assert.Equal(0, store.Adds);
         Assert.Equal(0, store.Saves);
+        Assert.Equal(0, store.AiClient.Calls);
     }
 
     [Fact]
@@ -88,6 +95,7 @@ public class PostHandlerTests
             HandleAsync(store, true, "Updated", PostType.Tip, "other"));
 
         Assert.Same(ErrorCode.PostForbidden, exception.ErrorCode);
+        Assert.Equal(0, store.AiClient.Calls);
         Assert.Equal("Original", store.Post!.Content);
         Assert.Equal(PostType.Experience, store.Post.Type);
         Assert.Equal(0, store.Saves);
@@ -103,21 +111,122 @@ public class PostHandlerTests
 
         Assert.Same(ErrorCode.CommunityPostNotFound, exception.ErrorCode);
         Assert.Equal(0, store.Saves);
+        Assert.Equal(0, store.AiClient.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateAndUpdate_RejectFlaggedContentWithoutSaving(bool update)
+    {
+        var store = new Store();
+        store.AiClient.Response = new(
+            AiAnalysisStatus.Success,
+            new[] { new AiFinding("SPAM", 95m, "Repeated advertisement") },
+            "Spam detected.");
+
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
+            HandleAsync(store, update, "Repeated advertisement", PostType.Tip));
+
+        Assert.Same(ErrorCode.CommunityAiContentFlagged, exception.ErrorCode);
+        Assert.Equal(ErrorType.Validation, exception.ErrorCode.Type);
+        Assert.Equal("The content may violate community guidelines. Please review and revise it.", exception.Message);
+        Assert.Equal(0, store.Adds);
+        Assert.Equal(0, store.Saves);
+        Assert.Equal("Original", store.Post!.Content);
+        Assert.Equal(PostType.Experience, store.Post.Type);
+        Assert.Equal(1, store.AiClient.Calls);
+    }
+
+    [Theory]
+    [InlineData(false, AiAnalysisStatus.Blocked)]
+    [InlineData(false, AiAnalysisStatus.Failed)]
+    [InlineData(true, AiAnalysisStatus.Blocked)]
+    [InlineData(true, AiAnalysisStatus.Failed)]
+    public async Task CreateAndUpdate_RejectUnavailableModerationWithoutSaving(
+        bool update, AiAnalysisStatus status)
+    {
+        var store = new Store();
+        store.AiClient.Response = new(status, Array.Empty<AiFinding>(), "Analysis unavailable.");
+
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
+            HandleAsync(store, update, "Updated content", PostType.Warning));
+
+        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
+        Assert.Equal(ErrorType.Unexpected, exception.ErrorCode.Type);
+        Assert.Equal("Content moderation is currently unavailable. Please try again later.", exception.Message);
+        Assert.Equal(0, store.Adds);
+        Assert.Equal(0, store.Saves);
+        Assert.Equal("Original", store.Post!.Content);
+        Assert.Equal(PostType.Experience, store.Post.Type);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateAndUpdate_PreserveProviderFailureWithoutSaving(bool update)
+    {
+        var store = new Store();
+        var failure = new HttpRequestException("Rate limited.", null, HttpStatusCode.TooManyRequests);
+        store.AiClient.Failure = failure;
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            HandleAsync(store, update, "Updated content", PostType.Tip));
+
+        Assert.Same(failure, exception);
+        Assert.Equal(0, store.Adds);
+        Assert.Equal(0, store.Saves);
+        Assert.Equal("Original", store.Post!.Content);
+        Assert.Equal(PostType.Experience, store.Post.Type);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateAndUpdate_PreservePostContextAndCancellation(bool update)
+    {
+        var store = new Store();
+        using var cancellation = new CancellationTokenSource();
+        const string content = "  Cảnh báo lừa đảo: không chuyển phí giữ chỗ.\r\n  ";
+
+        await HandleAsync(store, update, content, PostType.Warning, cancellationToken: cancellation.Token);
+
+        Assert.Equal("POST", store.AiClient.LastContentType);
+        Assert.Equal(cancellation.Token, store.AiClient.LastCancellationToken);
+        using var input = JsonDocument.Parse(store.AiClient.LastText!);
+        Assert.Equal("Warning", input.RootElement.GetProperty("postType").GetString());
+        Assert.Equal(content, input.RootElement.GetProperty("content").GetString());
+        Assert.Equal(content, store.Post!.Content);
+        Assert.Equal(1, store.AiClient.Calls);
+    }
+
+    [Fact]
+    public async Task Update_DoesNotUnhidePostAfterCleanAnalysis()
+    {
+        var store = new Store();
+        store.Post!.IsHidden = true;
+
+        await HandleAsync(store, true, "Updated content", PostType.Tip);
+
+        Assert.True(store.Post.IsHidden);
+        Assert.Equal(1, store.Saves);
     }
 
     private static async Task HandleAsync(
-        Store store, bool update, string? content, PostType? type, string userId = "author")
+        Store store, bool update, string? content, PostType? type, string userId = "author",
+        CancellationToken cancellationToken = default)
     {
+        var analyzer = new AnalyzeContentPostHandler(store.AiClient);
         if (update)
         {
-            var result = await new UpdatePostHandler(store, store, new UpdatePostCommandValidator())
-                .HandleAsync(1, new() { Content = content, Type = type }, userId);
+            var result = await new UpdatePostHandler(store, store, new UpdatePostCommandValidator(), analyzer)
+                .HandleAsync(1, new() { Content = content, Type = type }, userId, cancellationToken);
             Assert.True(result.IsSuccess);
         }
         else
         {
-            var result = await new CreatePostHandler(store, store, new CreatePostCommandValidator())
-                .HandleAsync(new() { Content = content, Type = type }, userId);
+            var result = await new CreatePostHandler(store, store, new CreatePostCommandValidator(), analyzer)
+                .HandleAsync(new() { Content = content, Type = type }, userId, cancellationToken);
             Assert.True(result.IsSuccess);
             Assert.Equal(10, result.Value);
         }
@@ -125,6 +234,8 @@ public class PostHandlerTests
 
     private sealed class Store : IPostRepository, IUnitOfWork
     {
+        public AiClientStub AiClient { get; } = new();
+
         public Post? Post { get; set; } = new()
         {
             Id = 1, UserId = "author", Content = "Original", Type = PostType.Experience
@@ -167,5 +278,32 @@ public class PostHandlerTests
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class AiClientStub : IAIClient
+    {
+        public AiModerationResult Response { get; set; } =
+            new(AiAnalysisStatus.Success, Array.Empty<AiFinding>(), "No violations detected.");
+        public Exception? Failure { get; set; }
+        public int Calls { get; private set; }
+        public string? LastContentType { get; private set; }
+        public string? LastText { get; private set; }
+        public CancellationToken LastCancellationToken { get; private set; }
+
+        public Task<AiModerationResult> ModerateContentAsync(
+            string contentType, string text, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            LastContentType = contentType;
+            LastText = text;
+            LastCancellationToken = cancellationToken;
+            return Failure is null
+                ? Task.FromResult(Response)
+                : Task.FromException<AiModerationResult>(Failure);
+        }
+
+        public Task<AiScreeningResult> ScreenApplicationAsync(
+            string cvText, string jobDescription, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }
