@@ -1,5 +1,4 @@
 using CampusJob.Domain.Entities;
-using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Abstractions.Persistence;
 

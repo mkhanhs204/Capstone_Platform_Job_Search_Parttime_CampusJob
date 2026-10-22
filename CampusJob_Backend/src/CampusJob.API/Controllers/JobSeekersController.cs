@@ -3,10 +3,8 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortf
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.DTOs;
-using CampusJob.Application.Features.JobSeekers.Queries.GetMyPreferences;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,8 +21,6 @@ public class JobSeekersController : ControllerBase
     private readonly AddPortfolioLinkHandler _addPortfolioLinkHandler;
     private readonly ReorderPortfolioMediaHandler _reorderPortfolioMediaHandler;
     private readonly DeletePortfolioMediaHandler _deletePortfolioMediaHandler;
-    private readonly GetMyPreferencesHandler _getMyPreferencesHandler;
-    private readonly UpdateJobSeekerPreferencesHandler _updatePreferencesHandler;
 
     public JobSeekersController(
         GetMyProfileWorkspaceHandler getMyProfileWorkspaceHandler,
@@ -32,9 +28,7 @@ public class JobSeekersController : ControllerBase
         UploadPortfolioMediaHandler uploadPortfolioMediaHandler,
         AddPortfolioLinkHandler addPortfolioLinkHandler,
         ReorderPortfolioMediaHandler reorderPortfolioMediaHandler,
-        DeletePortfolioMediaHandler deletePortfolioMediaHandler,
-        GetMyPreferencesHandler getMyPreferencesHandler,
-        UpdateJobSeekerPreferencesHandler updatePreferencesHandler)
+        DeletePortfolioMediaHandler deletePortfolioMediaHandler)
     {
         _getMyProfileWorkspaceHandler = getMyProfileWorkspaceHandler;
         _updateSelfIntroductionHandler = updateSelfIntroductionHandler;
@@ -42,8 +36,6 @@ public class JobSeekersController : ControllerBase
         _addPortfolioLinkHandler = addPortfolioLinkHandler;
         _reorderPortfolioMediaHandler = reorderPortfolioMediaHandler;
         _deletePortfolioMediaHandler = deletePortfolioMediaHandler;
-        _getMyPreferencesHandler = getMyPreferencesHandler;
-        _updatePreferencesHandler = updatePreferencesHandler;
     }
 
     [Authorize(Policy = "JobSeekerOnly")]
@@ -170,24 +162,5 @@ public class JobSeekersController : ControllerBase
     public IActionResult GetSchedule(string id)
     {
         return Ok(new { Id = id, Message = "JobSeeker schedule placeholder" });
-    }
-
-
-
-    [Authorize(Policy = "JobSeekerOnly")]
-    [HttpGet("me/preferences")]
-    public async Task<IActionResult> GetMyPreferences(CancellationToken cancellationToken)
-    {
-        var result = await _getMyPreferencesHandler.HandleAsync(new GetMyPreferencesQuery(), cancellationToken);
-        return Ok(result.Value);
-    }
-    [Authorize(Policy = "JobSeekerOnly")]
-    [HttpPut("me/preferences")]
-    public async Task<IActionResult> UpdateMyPreferences(
-        [FromBody] UpdateJobSeekerPreferencesCommand command,
-        CancellationToken cancellationToken)
-    {
-        var result = await _updatePreferencesHandler.HandleAsync(command, cancellationToken);
-        return Ok(result.Value);
     }
 }

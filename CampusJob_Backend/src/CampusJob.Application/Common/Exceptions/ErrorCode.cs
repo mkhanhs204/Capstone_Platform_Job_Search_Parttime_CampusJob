@@ -64,6 +64,15 @@ public sealed class ErrorCode
     public static readonly ErrorCode PreferenceInvalidCategoryIds =
         new(2002, "One or more selected categories do not exist.", ErrorType.Validation);
 
+    public static readonly ErrorCode ScheduleInvalidTimeSlotIds =
+        new(2003, "One or more selected time slots do not exist or do not follow the 60-minute weekly grid.", ErrorType.Validation);
+
+    public static readonly ErrorCode SpecificBusyDateAlreadyExists =
+        new(2004, "An identical busy time interval already exists on this date.", ErrorType.Conflict);
+
+    public static readonly ErrorCode SpecificBusyDateNotFound =
+        new(2005, "The specified busy date entry was not found.", ErrorType.NotFound);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 

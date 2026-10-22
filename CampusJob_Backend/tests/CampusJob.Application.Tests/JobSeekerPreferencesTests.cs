@@ -1,17 +1,18 @@
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Features.JobSeekers;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
-using CampusJob.Application.Features.JobSeekers.Queries.GetMyPreferences;
+using CampusJob.Application.Features.Preferences;
+using CampusJob.Application.Features.Preferences.Commands.UpdatePreferences;
+using CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Tests;
 
 public class JobSeekerPreferencesTests
 {
     // =========================================================================
-    // PHẦN 1: UNIT TESTS CHO JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences
+    // PHẦN 1: UNIT TESTS CHO JobSeekerPreferenceRules.ValidateUpdatePreferences
     // =========================================================================
 
     [Fact]
@@ -29,7 +30,7 @@ public class JobSeekerPreferencesTests
 
         // Act & Assert (Không quăng exception)
         var exception = Record.Exception(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
         Assert.Null(exception);
     }
 
@@ -47,7 +48,7 @@ public class JobSeekerPreferencesTests
         };
 
         var exception = Record.Exception(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
         Assert.Null(exception);
     }
 
@@ -67,7 +68,7 @@ public class JobSeekerPreferencesTests
         };
 
         var exception = Record.Exception(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
         Assert.Null(exception);
     }
 
@@ -88,7 +89,7 @@ public class JobSeekerPreferencesTests
             PreferredCategoryIds = [1]
         };
         var exMin = Record.Exception(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(commandMin));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(commandMin));
         Assert.Null(exMin);
 
         var commandMax = new UpdateJobSeekerPreferencesCommand
@@ -101,7 +102,7 @@ public class JobSeekerPreferencesTests
             PreferredCategoryIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         };
         var exMax = Record.Exception(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(commandMax));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(commandMax));
         Assert.Null(exMax);
     }
 
@@ -120,7 +121,7 @@ public class JobSeekerPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
 
         Assert.True(ex.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.MaxDistanceKm)));
     }
@@ -139,7 +140,7 @@ public class JobSeekerPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
 
         Assert.True(ex.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.MaxDistanceKm)));
     }
@@ -160,7 +161,7 @@ public class JobSeekerPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
 
         Assert.True(ex.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.ExpectedSalaryMin)));
     }
@@ -180,7 +181,7 @@ public class JobSeekerPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
 
         Assert.True(ex.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.ExpectedSalaryMin)));
     }
@@ -195,7 +196,7 @@ public class JobSeekerPreferencesTests
             WeightCategory = 1m
         };
         var ex1 = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(cmdNegativeDist));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(cmdNegativeDist));
         Assert.True(ex1.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.WeightDistance)));
 
         var cmdNegativeSalary = new UpdateJobSeekerPreferencesCommand
@@ -205,7 +206,7 @@ public class JobSeekerPreferencesTests
             WeightCategory = 1m
         };
         var ex2 = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(cmdNegativeSalary));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(cmdNegativeSalary));
         Assert.True(ex2.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.WeightSalary)));
 
         var cmdNegativeCat = new UpdateJobSeekerPreferencesCommand
@@ -215,7 +216,7 @@ public class JobSeekerPreferencesTests
             WeightCategory = -0.01m
         };
         var ex3 = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(cmdNegativeCat));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(cmdNegativeCat));
         Assert.True(ex3.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.WeightCategory)));
     }
 
@@ -229,7 +230,7 @@ public class JobSeekerPreferencesTests
             WeightCategory = 1m
         };
         var ex1 = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(cmdHighDist));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(cmdHighDist));
         Assert.True(ex1.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.WeightDistance)));
 
         var cmdHighSalary = new UpdateJobSeekerPreferencesCommand
@@ -239,7 +240,7 @@ public class JobSeekerPreferencesTests
             WeightCategory = 1m
         };
         var ex2 = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(cmdHighSalary));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(cmdHighSalary));
         Assert.True(ex2.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.WeightSalary)));
 
         var cmdHighCat = new UpdateJobSeekerPreferencesCommand
@@ -249,7 +250,7 @@ public class JobSeekerPreferencesTests
             WeightCategory = 100.01m
         };
         var ex3 = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(cmdHighCat));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(cmdHighCat));
         Assert.True(ex3.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.WeightCategory)));
     }
 
@@ -266,7 +267,7 @@ public class JobSeekerPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
 
         Assert.True(ex.Errors.ContainsKey("Weights"));
     }
@@ -283,7 +284,7 @@ public class JobSeekerPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
 
         Assert.True(ex.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.PreferredCategoryIds)));
         Assert.Contains("positive integers", ex.Errors[nameof(UpdateJobSeekerPreferencesCommand.PreferredCategoryIds)][0]);
@@ -298,7 +299,7 @@ public class JobSeekerPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
 
         Assert.True(ex.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.PreferredCategoryIds)));
         Assert.Contains("Duplicate", ex.Errors[nameof(UpdateJobSeekerPreferencesCommand.PreferredCategoryIds)][0]);
@@ -318,7 +319,7 @@ public class JobSeekerPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
 
         Assert.True(ex.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.MaxDistanceKm)));
         Assert.True(ex.Errors.ContainsKey(nameof(UpdateJobSeekerPreferencesCommand.ExpectedSalaryMin)));
@@ -770,5 +771,31 @@ public class JobSeekerPreferencesTests
 
         public Task<JobSeeker?> GetForUpdateAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
             Task.FromResult<JobSeeker?>(null);
+
+        public Task<IReadOnlyList<TimeSlot>> GetHourlyGridTimeSlotsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<TimeSlot>>(Array.Empty<TimeSlot>());
+
+        public Task<IReadOnlyList<JobSeekerSchedule>> GetWeeklySchedulesWithSlotsAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<JobSeekerSchedule>>(Array.Empty<JobSeekerSchedule>());
+
+        public Task<IReadOnlyList<JobSeekerSpecificBusyDate>> GetUpComingSpecificBusyDateAsync(string jobSeekerId, DateOnly fromDate, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<JobSeekerSpecificBusyDate>>(Array.Empty<JobSeekerSpecificBusyDate>());
+
+        public Task ReplaceWeeklyScheduleAsync(string jobSeekerId, IReadOnlyDictionary<ScheduleDay, IReadOnlyList<long>> busySlotsByDay, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<TimeSlot> GetOrCreateTimeSlotAsync(TimeSpan startTime, TimeSpan endTime, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new TimeSlot { Id = 1, StartTime = startTime, EndTime = endTime });
+
+        public Task<bool> SpecificBusyDateExistsAsync(string jobSeekerId, DateOnly busyDate, long timeSlotId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+
+        public Task AddSpecificBusyDateAsync(JobSeekerSpecificBusyDate entity, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<JobSeekerSpecificBusyDate?> GetSpecificBusyDateByIdAsync(long id, string jobSeekerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<JobSeekerSpecificBusyDate?>(null);
+
+        public void RemoveSpecificBusyDate(JobSeekerSpecificBusyDate entity) { }
     }
 }

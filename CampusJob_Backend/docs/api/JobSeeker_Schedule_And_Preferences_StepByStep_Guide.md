@@ -92,9 +92,9 @@ Khi một sinh viên (Job Seeker) mở phần **Cấu hình tiêu chí tìm vi�
 ```mermaid
 sequenceDiagram
     participant Client
-    participant Controller as JobSeekersController
+    participant Controller as JobSeekerPreferencesController
     participant Handler as UpdateJobSeekerPreferencesHandler
-    participant Rules as JobSeekerScheduleAndPreferenceRules
+    participant Rules as JobSeekerPreferenceRules
     participant Repo as JobSeekerRepository (MySQL)
 
     Client->>Controller: PUT /api/job-seekers/me/preferences (MaxDistanceKm, ExpectedSalaryMin, Weights, CategoryIds)
@@ -128,11 +128,11 @@ Mở `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`, thêm 2 mã l�
 ```
 
 #### Bước 1.2: Tạo DTO trả về dữ liệu Tiêu chí (`JobSeekerPreferencesDto.cs`)
-Tạo file `src/CampusJob.Application/Features/JobSeekers/DTOs/JobSeekerPreferencesDto.cs`:
+Tạo file `src/CampusJob.Application/Features/Preferences/DTOs/JobSeekerPreferencesDto.cs`:
 
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/DTOs/JobSeekerPreferencesDto.cs
-namespace CampusJob.Application.Features.JobSeekers.DTOs;
+// File: src/CampusJob.Application/Features/Preferences/DTOs/JobSeekerPreferencesDto.cs
+namespace CampusJob.Application.Features.Preferences.DTOs;
 
 public record CategoryOptionDto(
     int CategoryId,
@@ -309,18 +309,18 @@ public class JobSeekerRepository : IJobSeekerRepository
 ```
 
 #### Bước 1.4: Tạo Command, Query và Bộ quy tắc Validate cho Chặng 1
-1. Tạo file `src/CampusJob.Application/Features/JobSeekers/Queries/GetMyPreferences/GetMyPreferencesQuery.cs`:
+1. Tạo file `src/CampusJob.Application/Features/Preferences/Queries/GetMyPreferences/GetMyPreferencesQuery.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Queries/GetMyPreferences/GetMyPreferencesQuery.cs
-namespace CampusJob.Application.Features.JobSeekers.Queries.GetMyPreferences;
+// File: src/CampusJob.Application/Features/Preferences/Queries/GetMyPreferences/GetMyPreferencesQuery.cs
+namespace CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
 
 public record GetMyPreferencesQuery;
 ```
 
-2. Tạo file `src/CampusJob.Application/Features/JobSeekers/Commands/UpdatePreferences/UpdateJobSeekerPreferencesCommand.cs`:
+2. Tạo file `src/CampusJob.Application/Features/Preferences/Commands/UpdatePreferences/UpdateJobSeekerPreferencesCommand.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Commands/UpdatePreferences/UpdateJobSeekerPreferencesCommand.cs
-namespace CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
+// File: src/CampusJob.Application/Features/Preferences/Commands/UpdatePreferences/UpdateJobSeekerPreferencesCommand.cs
+namespace CampusJob.Application.Features.Preferences.Commands.UpdatePreferences;
 
 public record UpdateJobSeekerPreferencesCommand
 {
@@ -333,15 +333,15 @@ public record UpdateJobSeekerPreferencesCommand
 }
 ```
 
-3. Tạo file `src/CampusJob.Application/Features/JobSeekers/JobSeekerScheduleAndPreferenceRules.cs` (ở Chặng 1 chỉ viết đúng hàm `ValidateUpdatePreferences`):
+3. Tạo file `src/CampusJob.Application/Features/Preferences/JobSeekerPreferenceRules.cs` (chứa các quy tắc validate của Tiêu chí tìm việc):
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/JobSeekerScheduleAndPreferenceRules.cs
+// File: src/CampusJob.Application/Features/Preferences/JobSeekerPreferenceRules.cs
 using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
+using CampusJob.Application.Features.Preferences.Commands.UpdatePreferences;
 
-namespace CampusJob.Application.Features.JobSeekers;
+namespace CampusJob.Application.Features.Preferences;
 
-public static class JobSeekerScheduleAndPreferenceRules
+public static class JobSeekerPreferenceRules
 {
     public const decimal MaxAllowedDistanceKm = 500.00m;
     public const decimal MaxAllowedWeight = 99.99m;
@@ -416,16 +416,16 @@ public static class JobSeekerScheduleAndPreferenceRules
 ```
 
 #### Bước 1.5: Tạo 2 Handler `GetMyPreferencesHandler` và `UpdateJobSeekerPreferencesHandler`
-1. Tạo file `src/CampusJob.Application/Features/JobSeekers/Queries/GetMyPreferences/GetMyPreferencesHandler.cs`:
+1. Tạo file `src/CampusJob.Application/Features/Preferences/Queries/GetMyPreferences/GetMyPreferencesHandler.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Queries/GetMyPreferences/GetMyPreferencesHandler.cs
+// File: src/CampusJob.Application/Features/Preferences/Queries/GetMyPreferences/GetMyPreferencesHandler.cs
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.JobSeekers.DTOs;
+using CampusJob.Application.Features.Preferences.DTOs;
 
-namespace CampusJob.Application.Features.JobSeekers.Queries.GetMyPreferences;
+namespace CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
 
 public class GetMyPreferencesHandler
 {
@@ -480,17 +480,17 @@ public class GetMyPreferencesHandler
 }
 ```
 
-2. Tạo file `src/CampusJob.Application/Features/JobSeekers/Commands/UpdatePreferences/UpdateJobSeekerPreferencesHandler.cs`:
+2. Tạo file `src/CampusJob.Application/Features/Preferences/Commands/UpdatePreferences/UpdateJobSeekerPreferencesHandler.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Commands/UpdatePreferences/UpdateJobSeekerPreferencesHandler.cs
+// File: src/CampusJob.Application/Features/Preferences/Commands/UpdatePreferences/UpdateJobSeekerPreferencesHandler.cs
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.JobSeekers.DTOs;
+using CampusJob.Application.Features.Preferences.DTOs;
 using CampusJob.Domain.Entities;
 
-namespace CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
+namespace CampusJob.Application.Features.Preferences.Commands.UpdatePreferences;
 
 public class UpdateJobSeekerPreferencesHandler
 {
@@ -517,7 +517,7 @@ public class UpdateJobSeekerPreferencesHandler
             throw new AppException(ErrorCode.AuthenticationRequired);
 
         // 1. Validate đầu vào theo SDD IV.1.4
-        JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command);
+        JobSeekerPreferenceRules.ValidateUpdatePreferences(command);
 
         // 2. Kiểm tra JobSeeker tồn tại
         if (!await _jobSeekerRepository.ExistsAsync(userId, cancellationToken))
@@ -579,7 +579,7 @@ public class UpdateJobSeekerPreferencesHandler
 }
 ```
 
-#### Bước 1.6: Đăng ký DI và mở Endpoint trong `JobSeekersController`
+#### Bước 1.6: Đăng ký DI và tạo Controller `JobSeekerPreferencesController`
 1. Mở `src/CampusJob.Infrastructure/DependencyInjection.cs`, thêm dòng đăng ký `IJobSeekerRepository` (nếu chưa có):
 ```csharp
 services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
@@ -589,24 +589,25 @@ services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
 services.AddScoped<GetMyPreferencesHandler>();
 services.AddScoped<UpdateJobSeekerPreferencesHandler>();
 ```
-3. Mở `src/CampusJob.API/Controllers/JobSeekersController.cs`, khai báo 2 Handler và mở 2 API `GET` & `PUT me/preferences`:
+3. Tạo file `src/CampusJob.API/Controllers/JobSeekerPreferencesController.cs` (tách riêng controller chuyên xử lý Tiêu chí tìm việc để tuân thủ Single Responsibility Principle):
 ```csharp
-// File: src/CampusJob.API/Controllers/JobSeekersController.cs
-using CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
-using CampusJob.Application.Features.JobSeekers.Queries.GetMyPreferences;
+// File: src/CampusJob.API/Controllers/JobSeekerPreferencesController.cs
+using CampusJob.Application.Features.Preferences.Commands.UpdatePreferences;
+using CampusJob.Application.Features.Preferences.DTOs;
+using CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusJob.API.Controllers;
 
 [ApiController]
-[Route("api/job-seekers")]
-public class JobSeekersController : ControllerBase
+[Route("api/job-seekers/me/preferences")]
+public class JobSeekerPreferencesController : ControllerBase
 {
     private readonly GetMyPreferencesHandler _getMyPreferencesHandler;
     private readonly UpdateJobSeekerPreferencesHandler _updatePreferencesHandler;
 
-    public JobSeekersController(
+    public JobSeekerPreferencesController(
         GetMyPreferencesHandler getMyPreferencesHandler,
         UpdateJobSeekerPreferencesHandler updatePreferencesHandler)
     {
@@ -615,16 +616,25 @@ public class JobSeekersController : ControllerBase
     }
 
     [Authorize(Policy = "JobSeekerOnly")]
-    [HttpGet("me/preferences")]
-    public async Task<IActionResult> GetMyPreferences(CancellationToken cancellationToken)
+    [HttpGet("")]
+    [ProducesResponseType(typeof(JobSeekerPreferencesDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<JobSeekerPreferencesDto>> GetMyPreferences(CancellationToken cancellationToken)
     {
         var result = await _getMyPreferencesHandler.HandleAsync(new GetMyPreferencesQuery(), cancellationToken);
         return Ok(result.Value);
     }
 
     [Authorize(Policy = "JobSeekerOnly")]
-    [HttpPut("me/preferences")]
-    public async Task<IActionResult> UpdateMyPreferences(
+    [HttpPut("")]
+    [ProducesResponseType(typeof(JobSeekerPreferencesDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<JobSeekerPreferencesDto>> UpdateMyPreferences(
         [FromBody] UpdateJobSeekerPreferencesCommand command,
         CancellationToken cancellationToken)
     {
@@ -712,7 +722,7 @@ Khi sinh viên mở màn hình **My Schedule (Lịch rảnh/bận)**, giao diệ
 ```mermaid
 sequenceDiagram
     participant Client
-    participant Controller as JobSeekersController
+    participant Controller as JobSeekerSchedulesController
     participant Handler as GetMyScheduleHandler
     participant Repo as JobSeekerRepository (MySQL)
 
@@ -732,11 +742,11 @@ sequenceDiagram
 ### 💻 2. Các bước code cho Chặng 2
 
 #### Bước 2.1: Tạo DTO trả về tổng quan Lịch Rảnh/Bận (`JobSeekerScheduleDto.cs`)
-Tạo file `src/CampusJob.Application/Features/JobSeekers/DTOs/JobSeekerScheduleDto.cs`:
+Tạo file `src/CampusJob.Application/Features/Schedules/DTOs/JobSeekerScheduleDto.cs`:
 
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/DTOs/JobSeekerScheduleDto.cs
-namespace CampusJob.Application.Features.JobSeekers.DTOs;
+// File: src/CampusJob.Application/Features/Schedules/DTOs/JobSeekerScheduleDto.cs
+namespace CampusJob.Application.Features.Schedules.DTOs;
 
 public record TimeSlotItemDto(
     long TimeSlotId,
@@ -832,25 +842,25 @@ public record JobSeekerScheduleOverviewDto(
 *(Tại sao hàm `GetHourlyGridTimeSlotsAsync` lại lọc `(ts.EndTime - ts.StartTime) == TimeSpan.FromHours(1)`? Vì ở Chặng 4, khi sinh viên thêm lịch bận đột xuất lẻ phút như `08:30 - 11:15`, khoảng giờ đó cũng được lưu vào bảng `time_slots`. Nhờ lọc đúng các ô tròn 60 phút, lưới lịch tuần của Frontend không bao giờ bị lẫn các giờ lẻ phút!)*
 
 #### Bước 2.3: Tạo `GetMyScheduleQuery` và `GetMyScheduleHandler`
-1. Tạo file `src/CampusJob.Application/Features/JobSeekers/Queries/GetMySchedule/GetMyScheduleQuery.cs`:
+1. Tạo file `src/CampusJob.Application/Features/Schedules/Queries/GetMySchedule/GetMyScheduleQuery.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Queries/GetMySchedule/GetMyScheduleQuery.cs
-namespace CampusJob.Application.Features.JobSeekers.Queries.GetMySchedule;
+// File: src/CampusJob.Application/Features/Schedules/Queries/GetMySchedule/GetMyScheduleQuery.cs
+namespace CampusJob.Application.Features.Schedules.Queries.GetMySchedule;
 
 public record GetMyScheduleQuery;
 ```
 
-2. Tạo file `src/CampusJob.Application/Features/JobSeekers/Queries/GetMySchedule/GetMyScheduleHandler.cs`:
+2. Tạo file `src/CampusJob.Application/Features/Schedules/Queries/GetMySchedule/GetMyScheduleHandler.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Queries/GetMySchedule/GetMyScheduleHandler.cs
+// File: src/CampusJob.Application/Features/Schedules/Queries/GetMySchedule/GetMyScheduleHandler.cs
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.JobSeekers.DTOs;
+using CampusJob.Application.Features.Schedules.DTOs;
 using CampusJob.Domain.Enums;
 
-namespace CampusJob.Application.Features.JobSeekers.Queries.GetMySchedule;
+namespace CampusJob.Application.Features.Schedules.Queries.GetMySchedule;
 
 public class GetMyScheduleHandler
 {
@@ -939,20 +949,44 @@ public class GetMyScheduleHandler
 }
 ```
 
-#### Bước 2.4: Đăng ký DI và mở Endpoint `GET /api/job-seekers/me/schedule`
+#### Bước 2.4: Đăng ký DI và tạo Controller `JobSeekerSchedulesController`
 1. Mở `src/CampusJob.Application/DependencyInjection.cs`, thêm:
 ```csharp
 services.AddScoped<GetMyScheduleHandler>();
 ```
-2. Mở `src/CampusJob.API/Controllers/JobSeekersController.cs`, tiêm `GetMyScheduleHandler` vào Constructor và thêm Endpoint:
+2. Tạo file `src/CampusJob.API/Controllers/JobSeekerSchedulesController.cs` (tách riêng controller chuyên xử lý lịch rảnh/bận):
 ```csharp
+// File: src/CampusJob.API/Controllers/JobSeekerSchedulesController.cs
+using CampusJob.Application.Features.Schedules.DTOs;
+using CampusJob.Application.Features.Schedules.Queries.GetMySchedule;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CampusJob.API.Controllers;
+
+[ApiController]
+[Route("api/job-seekers/me/schedule")]
+public class JobSeekerSchedulesController : ControllerBase
+{
+    private readonly GetMyScheduleHandler _getMyScheduleHandler;
+
+    public JobSeekerSchedulesController(GetMyScheduleHandler getMyScheduleHandler)
+    {
+        _getMyScheduleHandler = getMyScheduleHandler;
+    }
+
     [Authorize(Policy = "JobSeekerOnly")]
-    [HttpGet("me/schedule")]
-    public async Task<IActionResult> GetMySchedule(CancellationToken cancellationToken)
+    [HttpGet("")]
+    [ProducesResponseType(typeof(JobSeekerScheduleOverviewDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<JobSeekerScheduleOverviewDto>> GetMySchedule(CancellationToken cancellationToken)
     {
         var result = await _getMyScheduleHandler.HandleAsync(new GetMyScheduleQuery(), cancellationToken);
         return Ok(result.Value);
     }
+}
 ```
 
 ---
@@ -960,6 +994,36 @@ services.AddScoped<GetMyScheduleHandler>();
 ### 🧪 3. Bật Swagger chạy thử ngay Chặng 2!
 1. Gọi `GET /api/job-seekers/me/schedule` trên Swagger.
 2. Bạn sẽ nhận được danh sách 17 khung giờ chuẩn trong `availableGridSlots`, danh sách 7 ngày `MONDAY` -> `SUNDAY` trong `weeklySchedule`, và `specificBusyDates: []`.
+
+---
+
+### 🧪 4. Chạy Bộ Unit Test Kiểm Chứng Riêng Cho Chặng 2 (16 Test Cases)
+
+Để kiểm chứng tính đúng đắn của logic tải Lịch rảnh/bận (xác thực, 17 khung giờ chuẩn, đủ 7 ngày tuần, sắp xếp giờ bận, lọc ngày bận tương lai theo giờ Việt Nam UTC+7), bộ test case riêng cho Chặng 2 đã được tạo tại:
+`tests/CampusJob.Application.Tests/JobSeekerScheduleTests.cs`
+
+Bạn có thể chạy kiểm thử ngay lập tức bằng câu lệnh:
+```bash
+dotnet test tests/CampusJob.Application.Tests --filter "FullyQualifiedName~JobSeekerScheduleTests"
+```
+
+**Bảng tóm tắt 16 trường hợp kiểm thử đã được phủ kín:**
+| Nhóm Kiểm Thử | Trường Hợp Kiểm Thử (Test Cases) | Kết Quả Mong Đợi |
+| :--- | :--- | :--- |
+| **1. Xác Thực & Profile** | Người dùng chưa đăng nhập (`IsAuthenticated = false` hoặc `UserId = null`) | Ném `AppException(AuthenticationRequired)` (Mã 1001) |
+| | `UserId` rỗng hoặc chỉ có khoảng trắng (`""`, `"   "`) | Ném `AppException(AuthenticationRequired)` (Mã 1001) |
+| | Hồ sơ JobSeeker không tồn tại trong hệ thống (`ExistsAsync = false`) | Ném `AppException(JobSeekerNotFound)` (Mã 2001) |
+| **2. Lưới Khung Giờ 60 Phút** | Hệ thống chưa có khung giờ chuẩn nào | Trả về `AvailableGridSlots = []`, không ném lỗi |
+| | Đã nạp 17 khung giờ chuẩn 60 phút (`06:00-07:00` đến `22:00-23:00`) | Trả về đúng 17 khung giờ, định dạng chuẩn `hh:mm` |
+| **3. Lịch Tuần 7 Ngày** | Sinh viên chưa từng lưu lịch tuần nào | Trả về đầy đủ đúng 7 ngày (`MONDAY` -> `SUNDAY`), mỗi ngày có `BusySlots = []` |
+| | Sinh viên có lịch bận ở một số ngày (ví dụ: Thứ Hai và Thứ Sáu) | Thứ Hai và Thứ Sáu có đủ các ô bận, các ngày còn lại có `BusySlots = []` |
+| | Các ô bận trong một ngày được lưu lộn xộn trong DB | Tự động sắp xếp các ô bận tăng dần theo `StartTime` (Sáng -> Trưa -> Tối) |
+| **4. Lịch Bận Đột Xuất** | Lọc ngày bận theo giờ Việt Nam (UTC+7) | Loại bỏ các ngày quá khứ, chỉ giữ lại ngày hôm nay và các ngày tương lai |
+| | Ánh xạ chi tiết ngày bận có ghi chú và không có ghi chú | `Note` được giữ nguyên chuỗi hoặc `null`, `BusyDate` và `TimeSlotId` khớp |
+| | Khung giờ lẻ phút (ví dụ: `08:30 - 11:45`) | Được định dạng chính xác `"08:30"` và `"11:45"` |
+| | Sinh viên không có ngày bận đột xuất nào | Trả về `SpecificBusyDates = []` |
+| **5. DTO Tổng Thể & Token** | Sinh viên có đầy đủ dữ liệu (Grid + Weekly + Specific) | Trả về DTO hoàn chỉnh, `JobSeekerId` khớp, `IsSuccess = true` |
+| | Truyền `CancellationToken` khi gọi query | Token được truyền xuyên suốt qua tất cả các hàm gọi Repository |
 
 ---
 
@@ -972,9 +1036,9 @@ Khi sinh viên chọn các ô giờ bận cố định trên lưới 60 phút t�
 ```mermaid
 sequenceDiagram
     participant Client
-    participant Controller as JobSeekersController
+    participant Controller as JobSeekerSchedulesController
     participant Handler as UpdateWeeklyScheduleHandler
-    participant Rules as JobSeekerScheduleAndPreferenceRules
+    participant Rules as JobSeekerScheduleRules
     participant Repo as JobSeekerRepository (MySQL)
 
     Client->>Controller: PUT /api/job-seekers/me/schedule/weekly (Days: [{DayOfWeek, TimeSlotIds}])
@@ -1001,10 +1065,10 @@ Mở `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`, thêm mã lỗi
 ```
 
 #### Bước 3.2: Tạo `UpdateWeeklyScheduleCommand.cs` và hàm Validate
-1. Tạo file `src/CampusJob.Application/Features/JobSeekers/Commands/UpdateWeeklySchedule/UpdateWeeklyScheduleCommand.cs`:
+1. Tạo file `src/CampusJob.Application/Features/Schedules/Commands/UpdateWeeklySchedule/UpdateWeeklyScheduleCommand.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Commands/UpdateWeeklySchedule/UpdateWeeklyScheduleCommand.cs
-namespace CampusJob.Application.Features.JobSeekers.Commands.UpdateWeeklySchedule;
+// File: src/CampusJob.Application/Features/Schedules/Commands/UpdateWeeklySchedule/UpdateWeeklyScheduleCommand.cs
+namespace CampusJob.Application.Features.Schedules.Commands.UpdateWeeklySchedule;
 
 public record WeeklyDayBusySlotsInput
 {
@@ -1018,8 +1082,20 @@ public record UpdateWeeklyScheduleCommand
 }
 ```
 
-2. Mở `src/CampusJob.Application/Features/JobSeekers/JobSeekerScheduleAndPreferenceRules.cs`, thêm `using CampusJob.Application.Features.JobSeekers.Commands.UpdateWeeklySchedule;` và `using CampusJob.Domain.Enums;` ở đầu file, rồi thêm hàm `ValidateUpdateWeeklySchedule`:
+2. Tạo file `src/CampusJob.Application/Features/Schedules/JobSeekerScheduleRules.cs` để chứa các quy tắc kiểm tra tính hợp lệ của Lịch:
 ```csharp
+// File: src/CampusJob.Application/Features/Schedules/JobSeekerScheduleRules.cs
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Schedules;
+using CampusJob.Application.Features.Schedules.Commands.UpdateWeeklySchedule;
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Features.Schedules;
+
+public static class JobSeekerScheduleRules
+{
+    public const int MaxNoteLength = 255;
+
     public static void ValidateUpdateWeeklySchedule(UpdateWeeklyScheduleCommand command)
     {
         var errors = new Dictionary<string, string[]>();
@@ -1133,18 +1209,18 @@ public record UpdateWeeklyScheduleCommand
 ```
 
 #### Bước 3.4: Tạo `UpdateWeeklyScheduleHandler.cs`
-Tạo file `src/CampusJob.Application/Features/JobSeekers/Commands/UpdateWeeklySchedule/UpdateWeeklyScheduleHandler.cs`:
+Tạo file `src/CampusJob.Application/Features/Schedules/Commands/UpdateWeeklySchedule/UpdateWeeklyScheduleHandler.cs`:
 
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Commands/UpdateWeeklySchedule/UpdateWeeklyScheduleHandler.cs
+// File: src/CampusJob.Application/Features/Schedules/Commands/UpdateWeeklySchedule/UpdateWeeklyScheduleHandler.cs
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.JobSeekers.DTOs;
+using CampusJob.Application.Features.Schedules.DTOs;
 using CampusJob.Domain.Enums;
 
-namespace CampusJob.Application.Features.JobSeekers.Commands.UpdateWeeklySchedule;
+namespace CampusJob.Application.Features.Schedules.Commands.UpdateWeeklySchedule;
 
 public class UpdateWeeklyScheduleHandler
 {
@@ -1171,7 +1247,7 @@ public class UpdateWeeklyScheduleHandler
             throw new AppException(ErrorCode.AuthenticationRequired);
 
         // 1. Validate cấu trúc thứ & danh sách TimeSlotIds
-        JobSeekerScheduleAndPreferenceRules.ValidateUpdateWeeklySchedule(command);
+        JobSeekerScheduleRules.ValidateUpdateWeeklySchedule(command);
 
         if (!await _jobSeekerRepository.ExistsAsync(userId, cancellationToken))
             throw new AppException(ErrorCode.JobSeekerNotFound);
@@ -1230,16 +1306,21 @@ public class UpdateWeeklyScheduleHandler
 }
 ```
 
-#### Bước 3.5: Đăng ký DI và mở Endpoint `PUT /api/job-seekers/me/schedule/weekly`
+#### Bước 3.5: Đăng ký DI và thêm Endpoint vào `JobSeekerSchedulesController`
 1. Mở `src/CampusJob.Application/DependencyInjection.cs`, thêm:
 ```csharp
 services.AddScoped<UpdateWeeklyScheduleHandler>();
 ```
-2. Mở `src/CampusJob.API/Controllers/JobSeekersController.cs`, tiêm `UpdateWeeklyScheduleHandler` vào Constructor và thêm Endpoint:
+2. Mở `src/CampusJob.API/Controllers/JobSeekerSchedulesController.cs`, tiêm `UpdateWeeklyScheduleHandler` vào Constructor và thêm Endpoint `PUT weekly`:
 ```csharp
     [Authorize(Policy = "JobSeekerOnly")]
-    [HttpPut("me/schedule/weekly")]
-    public async Task<IActionResult> UpdateMyWeeklySchedule(
+    [HttpPut("weekly")]
+    [ProducesResponseType(typeof(IReadOnlyList<WeeklyDayScheduleDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<WeeklyDayScheduleDto>>> UpdateMyWeeklySchedule(
         [FromBody] UpdateWeeklyScheduleCommand command,
         CancellationToken cancellationToken)
     {
@@ -1284,9 +1365,9 @@ Khi sinh viên có việc bận đột xuất vào một ngày cụ thể (ví d
 ```mermaid
 sequenceDiagram
     participant Client
-    participant Controller as JobSeekersController
+    participant Controller as JobSeekerSchedulesController
     participant Handler as AddSpecificBusyDateHandler
-    participant Rules as JobSeekerScheduleAndPreferenceRules
+    participant Rules as JobSeekerScheduleRules
     participant Repo as JobSeekerRepository (MySQL)
 
     Client->>Controller: POST /api/job-seekers/me/schedule/specific-busy-dates (BusyDate, StartTime, EndTime, Note)
@@ -1316,10 +1397,10 @@ Mở `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`, thêm mã lỗi
 ```
 
 #### Bước 4.2: Tạo Command Thêm & Xóa Lịch Bận Đột Xuất + Hàm Validate
-1. Tạo file `src/CampusJob.Application/Features/JobSeekers/Commands/AddSpecificBusyDate/AddSpecificBusyDateCommand.cs`:
+1. Tạo file `src/CampusJob.Application/Features/Schedules/Commands/AddSpecificBusyDate/AddSpecificBusyDateCommand.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Commands/AddSpecificBusyDate/AddSpecificBusyDateCommand.cs
-namespace CampusJob.Application.Features.JobSeekers.Commands.AddSpecificBusyDate;
+// File: src/CampusJob.Application/Features/Schedules/Commands/AddSpecificBusyDate/AddSpecificBusyDateCommand.cs
+namespace CampusJob.Application.Features.Schedules.Commands.AddSpecificBusyDate;
 
 public record AddSpecificBusyDateCommand
 {
@@ -1330,15 +1411,15 @@ public record AddSpecificBusyDateCommand
 }
 ```
 
-2. Tạo file `src/CampusJob.Application/Features/JobSeekers/Commands/DeleteSpecificBusyDate/DeleteSpecificBusyDateCommand.cs`:
+2. Tạo file `src/CampusJob.Application/Features/Schedules/Commands/DeleteSpecificBusyDate/DeleteSpecificBusyDateCommand.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Commands/DeleteSpecificBusyDate/DeleteSpecificBusyDateCommand.cs
-namespace CampusJob.Application.Features.JobSeekers.Commands.DeleteSpecificBusyDate;
+// File: src/CampusJob.Application/Features/Schedules/Commands/DeleteSpecificBusyDate/DeleteSpecificBusyDateCommand.cs
+namespace CampusJob.Application.Features.Schedules.Commands.DeleteSpecificBusyDate;
 
 public record DeleteSpecificBusyDateCommand(long BusyDateId);
 ```
 
-3. Mở `src/CampusJob.Application/Features/JobSeekers/JobSeekerScheduleAndPreferenceRules.cs`, thêm `using CampusJob.Application.Features.JobSeekers.Commands.AddSpecificBusyDate;` ở đầu file và thêm hàm `ValidateAddSpecificBusyDate`:
+3. Mở `src/CampusJob.Application/Features/Schedules/JobSeekerScheduleRules.cs`, thêm `using CampusJob.Application.Features.Schedules.Commands.AddSpecificBusyDate;` ở đầu file và thêm hàm `ValidateAddSpecificBusyDate`:
 ```csharp
     public static (TimeSpan StartTime, TimeSpan EndTime) ValidateAddSpecificBusyDate(
         AddSpecificBusyDateCommand command,
@@ -1502,10 +1583,10 @@ using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.JobSeekers.DTOs;
+using CampusJob.Application.Features.Schedules.DTOs;
 using CampusJob.Domain.Entities;
 
-namespace CampusJob.Application.Features.JobSeekers.Commands.AddSpecificBusyDate;
+namespace CampusJob.Application.Features.Schedules.Commands.AddSpecificBusyDate;
 
 public class AddSpecificBusyDateHandler
 {
@@ -1532,7 +1613,7 @@ public class AddSpecificBusyDateHandler
             throw new AppException(ErrorCode.AuthenticationRequired);
 
         var todayVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
-        var (startTime, endTime) = JobSeekerScheduleAndPreferenceRules.ValidateAddSpecificBusyDate(command, todayVn);
+        var (startTime, endTime) = JobSeekerScheduleRules.ValidateAddSpecificBusyDate(command, todayVn);
 
         if (!await _jobSeekerRepository.ExistsAsync(userId, cancellationToken))
             throw new AppException(ErrorCode.JobSeekerNotFound);
@@ -1571,13 +1652,13 @@ public class AddSpecificBusyDateHandler
 
 2. Tạo file `src/CampusJob.Application/Features/JobSeekers/Commands/DeleteSpecificBusyDate/DeleteSpecificBusyDateHandler.cs`:
 ```csharp
-// File: src/CampusJob.Application/Features/JobSeekers/Commands/DeleteSpecificBusyDate/DeleteSpecificBusyDateHandler.cs
+// File: src/CampusJob.Application/Features/Schedules/Commands/DeleteSpecificBusyDate/DeleteSpecificBusyDateHandler.cs
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 
-namespace CampusJob.Application.Features.JobSeekers.Commands.DeleteSpecificBusyDate;
+namespace CampusJob.Application.Features.Schedules.Commands.DeleteSpecificBusyDate;
 
 public class DeleteSpecificBusyDateHandler
 {
@@ -1619,17 +1700,22 @@ public class DeleteSpecificBusyDateHandler
 }
 ```
 
-#### Bước 4.5: Đăng ký DI và mở 2 Endpoint trong `JobSeekersController`
+#### Bước 4.5: Đăng ký DI và thêm 2 Endpoint vào `JobSeekerSchedulesController`
 1. Mở `src/CampusJob.Application/DependencyInjection.cs`, thêm:
 ```csharp
 services.AddScoped<AddSpecificBusyDateHandler>();
 services.AddScoped<DeleteSpecificBusyDateHandler>();
 ```
-2. Mở `src/CampusJob.API/Controllers/JobSeekersController.cs`, tiêm 2 Handler vào Constructor và thêm 2 Endpoint:
+2. Mở `src/CampusJob.API/Controllers/JobSeekerSchedulesController.cs`, tiêm 2 Handler vào Constructor và thêm 2 Endpoint:
 ```csharp
     [Authorize(Policy = "JobSeekerOnly")]
-    [HttpPost("me/schedule/specific-busy-dates")]
-    public async Task<IActionResult> AddSpecificBusyDate(
+    [HttpPost("specific-busy-dates")]
+    [ProducesResponseType(typeof(SpecificBusyDateItemDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SpecificBusyDateItemDto>> AddSpecificBusyDate(
         [FromBody] AddSpecificBusyDateCommand command,
         CancellationToken cancellationToken)
     {
@@ -1638,7 +1724,12 @@ services.AddScoped<DeleteSpecificBusyDateHandler>();
     }
 
     [Authorize(Policy = "JobSeekerOnly")]
-    [HttpDelete("me/schedule/specific-busy-dates/{busyDateId:long}")]
+    [HttpDelete("specific-busy-dates/{busyDateId:long}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteSpecificBusyDate(
         long busyDateId,
         CancellationToken cancellationToken)
@@ -1677,12 +1768,14 @@ Tạo file `tests/CampusJob.Application.Tests/JobSeekerScheduleAndPreferencesTes
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Features.JobSeekers;
-using CampusJob.Application.Features.JobSeekers.Commands.AddSpecificBusyDate;
-using CampusJob.Application.Features.JobSeekers.Commands.DeleteSpecificBusyDate;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdateWeeklySchedule;
-using CampusJob.Application.Features.JobSeekers.Queries.GetMyPreferences;
+using CampusJob.Application.Features.Preferences;
+using CampusJob.Application.Features.Preferences.Commands.UpdatePreferences;
+using CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
+using CampusJob.Application.Features.Schedules.Commands.AddSpecificBusyDate;
+using CampusJob.Application.Features.Schedules.Commands.DeleteSpecificBusyDate;
+using CampusJob.Application.Features.Schedules;
+using CampusJob.Application.Features.Schedules.Commands.UpdateWeeklySchedule;
+using CampusJob.Application.Features.Schedules.Queries.GetMySchedule;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 
@@ -1722,7 +1815,7 @@ public class JobSeekerScheduleAndPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateUpdatePreferences(command));
+            JobSeekerPreferenceRules.ValidateUpdatePreferences(command));
 
         Assert.True(ex.Errors.ContainsKey("Weights"));
     }
@@ -1793,7 +1886,7 @@ public class JobSeekerScheduleAndPreferencesTests
         };
 
         var ex = Assert.Throws<ValidationException>(() =>
-            JobSeekerScheduleAndPreferenceRules.ValidateAddSpecificBusyDate(command, today));
+            JobSeekerScheduleRules.ValidateAddSpecificBusyDate(command, today));
 
         Assert.True(ex.Errors.ContainsKey(nameof(AddSpecificBusyDateCommand.EndTime)));
     }

@@ -26,9 +26,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortf
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdatePreferences;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
-using CampusJob.Application.Features.JobSeekers.Queries.GetMyPreferences;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.Matching.Queries;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
@@ -43,11 +41,17 @@ using CampusJob.Application.Features.Payments.Queries.GetPaymentStatus;
 using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuota;
 using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuotaHistory;
 using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
+using CampusJob.Application.Features.Preferences.Commands.UpdatePreferences;
+using CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
 using CampusJob.Application.Features.Report.Commands.CreateReport;
 using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
 using CampusJob.Application.Features.Report.Queries.GetReportDetail;
 using CampusJob.Application.Features.Report.Queries.GetReports;
+using CampusJob.Application.Features.Schedules.Commands.AddSpecificBusyDate;
+using CampusJob.Application.Features.Schedules.Commands.DeleteSpecificBusyDate;
+using CampusJob.Application.Features.Schedules.Commands.UpdateWeeklySchedule;
+using CampusJob.Application.Features.Schedules.Queries.GetMySchedule;
 using CampusJob.Application.Features.Users.Commands.CreateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
@@ -84,6 +88,12 @@ public static class DependencyInjection
         //Job Preferences
         services.AddScoped<GetMyPreferencesHandler>();
         services.AddScoped<UpdateJobSeekerPreferencesHandler>();
+
+        // Schedule
+        services.AddScoped<GetMyScheduleHandler>();
+        services.AddScoped<UpdateWeeklyScheduleHandler>();
+        services.AddScoped<AddSpecificBusyDateHandler>();
+        services.AddScoped<DeleteSpecificBusyDateHandler>();
 
         // Matching
         services.AddScoped<Features.Matching.Services.IMatchingCoordinator, Features.Matching.Services.MatchingCoordinator>();
