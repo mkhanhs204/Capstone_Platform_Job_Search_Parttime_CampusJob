@@ -1,0 +1,128 @@
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Models;
+using CampusJob.Application.Features.AIModerationPolicies.DTOs;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace CampusJob.Infrastructure.Persistence.Repositories
+{
+    public class AIModerationPolicyRepository : IAIModerationPolicyRepository
+    {
+        private readonly CampusJobDbContext _context;
+
+        public AIModerationPolicyRepository(CampusJobDbContext context)
+        {
+            _context = context;
+        }
+
+        public async Task<PaginatedResult<AIModerationPolicyDto>> GetPageAsync(
+            string? search,
+            ModerationRuleRuleScope? scope,
+            bool? isActive,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            // 1. Chỉ đọc dữ liệu, không cần theo dõi thay đổi.
+            var query = _context.ModerationRules.AsNoTracking();
+
+            // 2. Tìm kiếm theo tên policy.
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var keyword = search.Trim();
+
+                query = query.Where(rule =>
+                    rule.RuleName.Contains(keyword));
+            }
+
+            // 3. Lọc theo phạm vi nội dung.
+            if (scope.HasValue)
+            {
+                query = query.Where(rule =>
+                    rule.RuleScope == scope.Value);
+            }
+
+            // 4. Lọc theo trạng thái bật/tắt.
+            if (isActive.HasValue)
+            {
+                query = query.Where(rule =>
+                    rule.IsActive == isActive.Value);
+            }
+
+            // 5. Đếm tổng số bản ghi sau khi lọc, trước khi phân trang.
+            var totalCount = await query.CountAsync(cancellationToken);
+
+            // 6. Lấy dữ liệu của trang được yêu cầu.
+            var policies = await query
+                .OrderByDescending(rule => rule.CreatedAtUtc)
+                .ThenByDescending(rule => rule.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .Select(rule => new
+                {
+                    rule.Id,
+                    rule.RuleName,
+                    rule.RuleScope,
+                    rule.ConfidenceThreshold,
+                    rule.ModerationAction,
+                    rule.IsActive,
+                    rule.CreatedAtUtc,
+                    rule.UpdatedAtUtc
+                })
+                .ToListAsync(cancellationToken);
+
+            // 7. Chuyển dữ liệu sang DTO sau khi lấy từ database.
+            var items = policies.Select(rule => new AIModerationPolicyDto
+            {
+                Id = rule.Id,
+                RuleName = rule.RuleName,
+
+                RuleScope = rule.RuleScope switch
+                {
+                    ModerationRuleRuleScope.Job => "JOB",
+                    ModerationRuleRuleScope.Post => "POST",
+                    ModerationRuleRuleScope.Comment => "COMMENT",
+                    ModerationRuleRuleScope.Review => "REVIEW",
+                    ModerationRuleRuleScope.All => "ALL",
+                    _ => "UNKNOWN"
+                },
+
+                ConfidenceThreshold = rule.ConfidenceThreshold,
+
+                ModerationAction = rule.ModerationAction switch
+                {
+                    ModerationRuleModerationAction.Flag => "FLAG",
+                    ModerationRuleModerationAction.Hide => "HIDE",
+                    ModerationRuleModerationAction.PendingReview
+                        => "PENDING_REVIEW",
+                    _ => "UNKNOWN"
+                },
+
+                IsActive = rule.IsActive,
+                CreatedAtUtc = rule.CreatedAtUtc,
+                UpdatedAtUtc = rule.UpdatedAtUtc
+            }).ToList();
+
+            // 8. Trả danh sách kèm thông tin phân trang.
+            return new PaginatedResult<AIModerationPolicyDto>(
+                items,
+                totalCount,
+                pageNumber,
+                pageSize);
+        }
+        public async Task AddAsync(ModerationRule policy,CancellationToken cancellationToken = default)
+        {
+            await _context.ModerationRules.AddAsync(policy,cancellationToken);
+        }
+
+        public async Task<ModerationRule?> GetForUpdateAsync(long id,CancellationToken cancellationToken = default)
+        {
+            return await _context.ModerationRules
+                .AsTracking()
+                .SingleOrDefaultAsync(
+                    policy => policy.Id == id,
+                    cancellationToken);
+        }
+    }
+}

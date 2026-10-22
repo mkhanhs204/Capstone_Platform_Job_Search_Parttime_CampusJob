@@ -79,6 +79,7 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
+        services.AddScoped<IAIModerationPolicyRepository,AIModerationPolicyRepository>();
 
         // Background Workers
         services.AddHostedService<AIScreeningWorker>();

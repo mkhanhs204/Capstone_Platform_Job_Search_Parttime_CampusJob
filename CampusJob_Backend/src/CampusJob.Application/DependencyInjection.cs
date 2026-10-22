@@ -1,3 +1,7 @@
+using CampusJob.Application.Features.AIModerationPolicies.Commands.CreateAIModerationPolicy;
+using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicy;
+using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicyStatus;
+using CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationPolicies;
 using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
@@ -165,6 +169,17 @@ public static class DependencyInjection
         services.AddScoped<GetReportsHandler>();
         services.AddScoped<GetReportDetailHandler>();
         services.AddScoped<UpdateReportStatusHandler>();
+
+        // AI Moderation Policies
+        services.AddScoped<GetAIModerationPoliciesValidator>();
+        services.AddScoped<GetAIModerationPoliciesHandler>();
+        services.AddScoped<CreateAIModerationPolicyValidator>();
+        services.AddScoped<CreateAIModerationPolicyHandler>();
+        services.AddScoped<UpdateAIModerationPolicyValidator>();
+        services.AddScoped<UpdateAIModerationPolicyHandler>();
+        services.AddScoped<UpdateAIModerationPolicyStatusValidator>();
+        services.AddScoped<UpdateAIModerationPolicyStatusHandler>();
+
         return services;
     }
 }
