@@ -3,6 +3,7 @@ using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,12 +17,14 @@ public class JobsController : ControllerBase
     private readonly CreateJobPostingHandler _createJobPostingHandler;
     private readonly GetRecruiterJobsHandler _getRecruiterJobsHandler;
     private readonly GetRecruiterJobDetailHandler _getRecruiterJobDetailHandler;
+    private readonly UpdateJobPostingHandler _updateJobPostingHandler;
 
-    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler, GetRecruiterJobDetailHandler getRecruiterJobDetailHandler)
+    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler, GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
         _getRecruiterJobDetailHandler = getRecruiterJobDetailHandler;
+        _updateJobPostingHandler = updateJobPostingHandler;
     }
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -80,6 +83,25 @@ public class JobsController : ControllerBase
         };
 
         var result = await _getRecruiterJobDetailHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    // Put /api/jobs/{id:long}
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPut("{id:long}")]
+    [ProducesResponseType(typeof(RecruiterJobDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RecruiterJobDetailDto>> UpdateJob(
+        [FromRoute] long id,
+        [FromBody] UpdateJobPostingCommand command,
+        CancellationToken cancellationToken)
+    {
+        command.JobId = id;
+        var result = await _updateJobPostingHandler.HandleAsync(command, cancellationToken);
         return Ok(result.Value);
     }
 }

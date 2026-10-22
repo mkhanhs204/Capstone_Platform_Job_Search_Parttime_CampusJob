@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
@@ -153,6 +154,8 @@ public static class DependencyInjection
         services.AddScoped<UpdateReportStatusHandler>();
 
         // Jobs 
+        services.AddScoped<UpdateJobPostingValidator>();
+        services.AddScoped<UpdateJobPostingHandler>();
         services.AddScoped<CreateJobPostingValidator>();
         services.AddScoped<CreateJobPostingHandler>();
         services.AddScoped<GetRecruiterJobsHandler>();
