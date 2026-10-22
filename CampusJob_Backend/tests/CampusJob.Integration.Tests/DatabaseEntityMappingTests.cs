@@ -27,7 +27,7 @@ public class DatabaseEntityMappingTests
         var sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema.sql"));
         var tables = Regex.Matches(sql, @"CREATE TABLE (\w+) \(([\s\S]*?)\) ENGINE=InnoDB;");
         var entities = context.GetService<IDesignTimeModel>().Model.GetEntityTypes().ToList();
-        Assert.Equal(41, tables.Count);
+        Assert.Equal(42, tables.Count);
         Assert.Equal(tables.Count, entities.Count);
 
         foreach (Match table in tables)
@@ -39,7 +39,7 @@ public class DatabaseEntityMappingTests
             var body = Regex.Replace(table.Groups[2].Value, @"ENUM\(([\s\S]*?)\)\s+(NOT NULL|NULL)",
                 m => "ENUM(" + Regex.Replace(m.Groups[1].Value, @"\s+", "") + ") " + m.Groups[2].Value);
             var columns = Regex.Matches(body,
-                @"^\s*(\w+)\s+(BIGINT|INT|TINYINT|(?:VAR)?CHAR\(\d+\)|TEXT|DATE(?:TIME)?|TIMESTAMP|TIME|BOOLEAN|DECIMAL\(\d+,\d+\)|JSON|POINT(?: SRID \d+)?|ENUM\([^)]*\))([^\r\n]*)", RegexOptions.Multiline);
+                @"^\s*(\w+)\s+(BIGINT|INT|TINYINT|(?:VAR)?CHAR\(\d+\)|TEXT|DATE(?:TIME(?:\(\d+\))?)?|TIMESTAMP|TIME|BOOLEAN|DECIMAL\(\d+,\d+\)|JSON|POINT(?: SRID \d+)?|ENUM\([^)]*\))([^\r\n]*)", RegexOptions.Multiline);
             Assert.Equal(columns.Count, properties.Count);
             Assert.DoesNotContain(entity.GetProperties(), p => p.IsShadowProperty());
             foreach (Match column in columns)
@@ -116,6 +116,37 @@ public class DatabaseEntityMappingTests
         var converter = property.GetValueConverter()!;
         Assert.Equal(sqlValue, converter.ConvertToProvider(status));
         Assert.Equal(status, converter.ConvertFromProvider(sqlValue));
+    }
+
+    [Theory]
+    [InlineData(nameof(SystemLog.Category), SystemLogCategory.Authentication, "AUTHENTICATION")]
+    [InlineData(nameof(SystemLog.Category), SystemLogCategory.DataChange, "DATA_CHANGE")]
+    [InlineData(nameof(SystemLog.Category), SystemLogCategory.System, "SYSTEM")]
+    [InlineData(nameof(SystemLog.Category), SystemLogCategory.Security, "SECURITY")]
+    [InlineData(nameof(SystemLog.Level), SystemLogLevel.Information, "INFORMATION")]
+    [InlineData(nameof(SystemLog.Level), SystemLogLevel.Warning, "WARNING")]
+    [InlineData(nameof(SystemLog.Level), SystemLogLevel.Error, "ERROR")]
+    [InlineData(nameof(SystemLog.Level), SystemLogLevel.Critical, "CRITICAL")]
+    public void SystemLogEnums_ConvertToAndFromExactDatabaseValue(string propertyName, object value, string sqlValue)
+    {
+        using var context = CreateContext();
+        var property = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(SystemLog))!
+            .FindProperty(propertyName)!;
+        var converter = property.GetValueConverter()!;
+        Assert.Equal(sqlValue, converter.ConvertToProvider(value));
+        Assert.Equal(value, converter.ConvertFromProvider(sqlValue));
+    }
+
+    [Fact]
+    public void SystemLogCategory_UsesSystemAsTheUnsetValueForDatabaseDefaults()
+    {
+        using var context = CreateContext();
+        var property = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(SystemLog))!
+            .FindProperty(nameof(SystemLog.Category))!;
+
+        Assert.Equal(SystemLogCategory.System, property.Sentinel);
+        Assert.Equal(SystemLogCategory.System, property.GetDefaultValue());
+        Assert.NotEqual(SystemLogCategory.Authentication, property.Sentinel);
     }
 
     [Fact]

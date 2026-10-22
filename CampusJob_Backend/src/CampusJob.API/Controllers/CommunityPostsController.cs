@@ -1,4 +1,5 @@
 ﻿using CampusJob.Application.Common.Exceptions;
+using CampusJob.API.Contracts.Community;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
 using CampusJob.Application.Features.Community.Commands.DeletePost;
 using CampusJob.Application.Features.Community.Commands.DetailPost;
@@ -72,7 +73,7 @@ namespace CampusJob.API.Controllers
         }
         [HttpPost]
         [Authorize]
-        public async Task<ActionResult> Post([FromBody] CreatePostCommand create, CancellationToken cancellation)
+        public async Task<ActionResult> Post([FromBody] CreatePostRequest request, CancellationToken cancellation)
         {
            
 
@@ -81,7 +82,12 @@ namespace CampusJob.API.Controllers
                 return Unauthorized();
             }
 
-            var result = await _createPostHandler.HandleAsync(create, CurrentUserId, cancellation);
+            var command = new CreatePostCommand
+            {
+                Content = request.Content,
+                Type = request.Type
+            };
+            var result = await _createPostHandler.HandleAsync(command, CurrentUserId, cancellation);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });
@@ -90,7 +96,7 @@ namespace CampusJob.API.Controllers
         }
         [HttpPut("{id:long}")]
         [Authorize]
-        public async Task<ActionResult> Update(long id, [FromBody] UpdatePostCommand update, CancellationToken cancellationToken)
+        public async Task<ActionResult> Update(long id, [FromBody] UpdatePostRequest request, CancellationToken cancellationToken)
         {
             var currentUserId =
                    User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -100,7 +106,12 @@ namespace CampusJob.API.Controllers
             {
                 return Unauthorized();
             }
-            var result = await _updatePostHandler.HandleAsync(id, update, CurrentUserId, cancellationToken);
+            var command = new UpdatePostCommand
+            {
+                Content = request.Content,
+                Type = request.Type
+            };
+            var result = await _updatePostHandler.HandleAsync(id, command, CurrentUserId, cancellationToken);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });

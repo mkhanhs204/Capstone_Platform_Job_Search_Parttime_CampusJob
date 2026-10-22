@@ -1,9 +1,11 @@
 using CampusJob.Application.Abstractions.Caching;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Infrastructure.BackgroundJobs;
 using CampusJob.Infrastructure.Caching;
+using CampusJob.Infrastructure.Common;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
 using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
@@ -46,6 +48,8 @@ public static class DependencyInjection
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
         var redisConnectionString = configuration["Redis:ConnectionString"]
@@ -111,10 +115,12 @@ public static class DependencyInjection
         services.AddHostedService<JobExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
+        services.AddHostedService<AnalyticsAggregationWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IModerationRepository, ModerationRepository>();
+        services.AddScoped<ISystemLogRepository, SystemLogRepository>();
         return services;
     }
 }

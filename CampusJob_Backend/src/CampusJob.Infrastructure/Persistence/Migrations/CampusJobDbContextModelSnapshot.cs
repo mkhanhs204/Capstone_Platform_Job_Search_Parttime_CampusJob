@@ -367,6 +367,29 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("categories", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.DailyAnalyticsSnapshot", b =>
+                {
+                    b.Property<DateOnly>("StatsDate")
+                        .HasColumnType("date")
+                        .HasColumnName("stats_date");
+
+                    b.Property<DateTime>("CalculatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("calculated_at_utc");
+
+                    b.Property<long>("JobsCreated")
+                        .HasColumnType("bigint")
+                        .HasColumnName("jobs_created");
+
+                    b.Property<long>("ReportsCreated")
+                        .HasColumnType("bigint")
+                        .HasColumnName("reports_created");
+
+                    b.HasKey("StatsDate");
+
+                    b.ToTable("daily_analytics_snapshots", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.Job", b =>
                 {
                     b.Property<long>("Id")
@@ -472,6 +495,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("CreatedAtUtc")
+                        .HasDatabaseName("idx_jobs_created_at");
 
                     b.HasIndex("Location")
                         .HasDatabaseName("idx_jobs_location")
@@ -1577,6 +1603,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAtUtc")
+                        .HasDatabaseName("idx_report_created_at");
+
                     b.HasIndex("ReporterId");
 
                     b.HasIndex("Status", "CreatedAtUtc")
@@ -1762,16 +1791,36 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("ActorDisplayName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("actor_display_name");
+
                     b.Property<string>("ActorUserId")
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)")
                         .HasColumnName("actor_user_id");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("enum('AUTHENTICATION','DATA_CHANGE','SYSTEM','SECURITY')")
+                        .HasDefaultValue("SYSTEM")
+                        .HasColumnName("category");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("datetime")
+                        .HasColumnType("datetime(3)")
                         .HasColumnName("created_at")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(3)");
+
+                    b.Property<string>("DetailsJson")
+                        .HasColumnType("json")
+                        .HasColumnName("details_json");
+
+                    b.Property<long?>("DurationMilliseconds")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_milliseconds");
 
                     b.Property<string>("EventType")
                         .IsRequired()
@@ -1779,9 +1828,71 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(100)")
                         .HasColumnName("event_type");
 
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("enum('INFORMATION','WARNING','ERROR','CRITICAL')")
+                        .HasDefaultValue("INFORMATION")
+                        .HasColumnName("level");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)")
+                        .HasDefaultValue("")
+                        .HasColumnName("message");
+
+                    b.Property<string>("RequestMethod")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)")
+                        .HasColumnName("request_method");
+
+                    b.Property<string>("RequestPath")
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)")
+                        .HasColumnName("request_path");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("source");
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("int")
+                        .HasColumnName("status_code");
+
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("trace_id");
+
                     b.HasKey("Id");
 
-                    b.ToTable("system_logs", (string)null);
+                    b.HasIndex("TraceId")
+                        .HasDatabaseName("idx_system_log_trace");
+
+                    b.HasIndex("ActorUserId", "CreatedAtUtc")
+                        .HasDatabaseName("idx_system_log_actor_created");
+
+                    b.HasIndex("Category", "CreatedAtUtc")
+                        .HasDatabaseName("idx_system_log_category_created");
+
+                    b.HasIndex("CreatedAtUtc", "Id")
+                        .HasDatabaseName("idx_system_log_created_id");
+
+                    b.HasIndex("EventType", "CreatedAtUtc")
+                        .HasDatabaseName("idx_system_log_event_created");
+
+                    b.HasIndex("Level", "CreatedAtUtc")
+                        .HasDatabaseName("idx_system_log_level_created");
+
+                    b.ToTable("system_logs", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_system_log_duration", "duration_milliseconds IS NULL OR duration_milliseconds >= 0");
+
+                            t.HasCheckConstraint("chk_system_log_status_code", "status_code IS NULL OR status_code BETWEEN 100 AND 599");
+                        });
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.TimeSlot", b =>

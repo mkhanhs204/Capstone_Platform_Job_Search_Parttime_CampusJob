@@ -1,7 +1,7 @@
 -- ============================================================================  
 -- CAMPUSJOB (CJS) - FULL REVISED DATABASE SCHEMA (MySQL 8.0+)  
 -- Date: 2026-10-11 | Status: PROPOSED, aligned with six user decisions  
--- Source: supplied 38-table Flat Media DDL; now 41 tables including ai_screening_tasks, application_status_history, notification_outbox.  
+-- Source: supplied 38-table Flat Media DDL; now 42 tables including ai_screening_tasks, application_status_history, notification_outbox and daily_analytics_snapshots.
 -- IMPORTANT: CREATE schema for a NEW/EMPTY deployment; NOT a migration for live data.  
 -- Decision 1: report.target_id required (polymorphic reference).  
 -- Decision 2: application PER SHIFT; job_time_slots.vacancies authoritative.  
@@ -309,7 +309,8 @@ CREATE TABLE jobs (
     expired_at DATETIME NULL,  
     CONSTRAINT fk_jobs_recruiter FOREIGN KEY (recruiter_id) REFERENCES recruiter(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_jobs_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,  
-    SPATIAL INDEX idx_jobs_location (location)  
+    SPATIAL INDEX idx_jobs_location (location),
+    INDEX idx_jobs_created_at (created_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE job_time_slots (  
@@ -659,7 +660,16 @@ CREATE TABLE report (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     CONSTRAINT fk_report_reporter FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE RESTRICT,  
     INDEX idx_report_target (target_type, target_id),  
-    INDEX idx_report_status (status, created_at)  
+    INDEX idx_report_status (status, created_at),
+    INDEX idx_report_created_at (created_at)
+) ENGINE=InnoDB;
+
+-- Complete Vietnam calendar days only; a missing row must be calculated from source data.
+CREATE TABLE daily_analytics_snapshots (
+    stats_date DATE NOT NULL PRIMARY KEY,
+    jobs_created BIGINT NOT NULL,
+    reports_created BIGINT NOT NULL,
+    calculated_at_utc DATETIME(6) NOT NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE notification (
@@ -734,15 +744,29 @@ CREATE TABLE moderation_actions (
 ) ENGINE=InnoDB;
 
 CREATE TABLE system_logs (
-
-   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-
-   actor_user_id VARCHAR(50) NULL,
-
-   event_type VARCHAR(100) NOT NULL,
-
-   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    actor_user_id VARCHAR(50) NULL,
+    actor_display_name VARCHAR(255) NULL,
+    event_type VARCHAR(100) NOT NULL,
+    category ENUM('AUTHENTICATION','DATA_CHANGE','SYSTEM','SECURITY') NOT NULL DEFAULT 'SYSTEM',
+    level ENUM('INFORMATION','WARNING','ERROR','CRITICAL') NOT NULL DEFAULT 'INFORMATION',
+    message VARCHAR(1000) NOT NULL DEFAULT '',
+    source VARCHAR(150) NULL,
+    trace_id VARCHAR(100) NULL,
+    request_method VARCHAR(10) NULL,
+    request_path VARCHAR(2048) NULL,
+    status_code INT NULL,
+    duration_milliseconds BIGINT NULL,
+    details_json JSON NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    INDEX idx_system_log_created_id (created_at, id),
+    INDEX idx_system_log_level_created (level, created_at),
+    INDEX idx_system_log_category_created (category, created_at),
+    INDEX idx_system_log_event_created (event_type, created_at),
+    INDEX idx_system_log_actor_created (actor_user_id, created_at),
+    INDEX idx_system_log_trace (trace_id),
+    CONSTRAINT chk_system_log_status_code CHECK (status_code IS NULL OR status_code BETWEEN 100 AND 599),
+    CONSTRAINT chk_system_log_duration CHECK (duration_milliseconds IS NULL OR duration_milliseconds >= 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE backup_records (

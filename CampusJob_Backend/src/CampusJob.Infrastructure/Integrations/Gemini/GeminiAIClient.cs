@@ -51,8 +51,7 @@ public class GeminiAIClient(HttpClient httpClient,
         summary viết ngắn gọn bằng tiếng Việt.
         """;
 
-    private static readonly JsonElement ResultSchema =
-   JsonSerializer.Deserialize<JsonElement>("""
+    private static readonly JsonElement ResultSchema =JsonSerializer.Deserialize<JsonElement>("""
         {
           "type": "object",
           "properties": {

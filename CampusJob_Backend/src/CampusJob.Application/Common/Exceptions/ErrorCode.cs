@@ -149,6 +149,29 @@ public sealed class ErrorCode
     public static readonly ErrorCode ReviewFilterInvalid =
         new(7204, "JobId must be positive, and user IDs must contain 1 to 50 characters.", ErrorType.Validation);
 
+    public static readonly ErrorCode AnalyticsForbidden =
+        new(7301, "You do not have permission to access this dashboard or analytics report.", ErrorType.Forbidden);
+    public static readonly ErrorCode AnalyticsDateRangeInvalid =
+        new(7302, "Dates must use yyyy-MM-dd, the start must not exceed the end, and the range must not exceed 366 days.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsFutureDateInvalid =
+        new(7303, "The end date must not be in the future in the endpoint's reporting time zone.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsRoleInvalid =
+        new(7304, "Role must be JOBSEEKER or RECRUITER.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsPaginationInvalid =
+        new(7305, "PageNumber must be positive, PageSize must be between 1 and 100, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsCategoryInvalid =
+        new(7306, "CategoryId must be a positive integer.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsRecruiterInvalid =
+        new(7307, "RecruiterId must contain 1 to 50 characters.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsJobStatusInvalid =
+        new(7308, "Job status must be Draft, Open, Closed, or Expired.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsSortInvalid =
+        new(7309, "SortBy must be Applications, Hired, or Newest.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsExportLimitExceeded =
+        new(7310, "The report exceeds 10,000 jobs. Narrow the filters before exporting.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsQueryInvalid =
+        new(7311, "The analytics query contains an invalid value.", ErrorType.Validation);
+
     public static readonly ErrorCode AiModerationInputRequired =
         new(7401, "Analysis input is required.", ErrorType.Validation);
     public static readonly ErrorCode AiModerationContentTypeInvalid =

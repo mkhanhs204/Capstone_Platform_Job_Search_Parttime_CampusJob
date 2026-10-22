@@ -30,7 +30,6 @@ using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.Matching.Queries;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
-using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
 using CampusJob.Application.Features.Moderation.Queries.GetHistoryJobs;
 using CampusJob.Application.Features.Moderation.Queries.GetPendingJobs;
@@ -59,6 +58,18 @@ using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
 using CampusJob.Domain.Entities;
 using Microsoft.Extensions.DependencyInjection;
+using CampusJob.Application.Features.Analytics;
+using CampusJob.Application.Features.Analytics.Services;
+using CampusJob.Application.Features.Analytics.Commands.RebuildDailyAnalytics;
+using CampusJob.Application.Features.Analytics.Queries.GetAnalyticsOverview;
+using CampusJob.Application.Features.Analytics.Queries.GetManagerDashboard;
+using CampusJob.Application.Features.Analytics.Queries.GetSystemAdminDashboard;
+using CampusJob.Application.Features.Analytics.Queries.GetOperationalStatistics;
+using CampusJob.Application.Features.Analytics.Queries.GetJobPostingPerformance;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
+using CampusJob.Application.Features.SystemLog.Query.GetSystemLogs;
+using CampusJob.Application.Features.SystemLog.Query.GetSystemLogDetail;
+using CampusJob.Application.Features.SystemLog.Query.GetSystemLogReport;
 
 namespace CampusJob.Application;
 
@@ -66,6 +77,26 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        // Dashboards and operational analytics
+        services.AddScoped<AnalyticsAccessGuard>();
+        services.AddScoped<AnalyticsQueryValidator>();
+        services.AddScoped<IAnalyticsAggregator, AnalyticsAggregator>();
+        services.AddScoped<HybridAnalyticsAggregator>();
+        services.AddScoped<RebuildDailyAnalyticsHandler>();
+        services.AddScoped<GetAnalyticsOverviewHandler>();
+        services.AddScoped<GetManagerDashboardHandler>();
+        services.AddScoped<GetSystemAdminDashboardHandler>();
+        services.AddScoped<GetOperationalStatisticsHandler>();
+        services.AddScoped<GetJobPostingPerformanceHandler>();
+
+        // System logs
+        services.AddScoped<GetSystemLogsValidator>();
+        services.AddScoped<GetSystemLogsHandler>();
+        services.AddScoped<GetSystemLogDetailValidator>();
+        services.AddScoped<GetSystemLogDetailHandler>();
+        services.AddScoped<GetSystemLogReportValidator>();
+        services.AddScoped<GetSystemLogReportHandler>();
+
         // Applications
         services.AddScoped<ApplyForShiftValidator>();
         services.AddScoped<ApplyForShiftHandler>();
@@ -167,6 +198,7 @@ public static class DependencyInjection
         services.AddScoped<GetPendingJobsHandler>();
         services.AddScoped<GetHistoryJobsHandler>();
         services.AddScoped<AnalyzeContentPostHandler>();
+
         return services;
     }
 }
