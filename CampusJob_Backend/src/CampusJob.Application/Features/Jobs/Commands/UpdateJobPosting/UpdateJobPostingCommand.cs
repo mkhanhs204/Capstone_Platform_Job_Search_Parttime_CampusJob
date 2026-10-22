@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Jobs.DTOs;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -6,25 +6,24 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 
-namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
+namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
+
+public record UpdateJobPostingCommand
 {
-    public class UpdateJobPostingCommand
-    {
-        [JsonIgnore]
-        public long JobId { get; set; }
-        public int CategoryId { get; set; }
-        public string Title { get; set; } = string.Empty;
-        public string Description { get; set; } = string.Empty;
-        public string? Requirements { get; set; }
-        public bool Urgent { get; set; }
-        public string Address { get; set; } = string.Empty;
-        public double? Latitude { get; set; }
-        public double? Longitude { get; set; }
-        public decimal? Salary { get; set; }
-        public DateTime? ExpiredAtUtc { get; set; }
-        public bool PublishNow { get; set; }
-        public List<UpdateJobShiftInput> Shifts { get; set; } = new();
-        public List<UpdateJobSkillInput> RequiredSkills { get; set; } = new();
-        public List <UpdateJobCriterionInput> CandidateCriteria { get; set; } = new();
-    }
+    [JsonIgnore]
+    public long JobId { get; set; }
+    public int CategoryId { get; init; }
+    public string Title { get; init; } = string.Empty;
+    public string Description { get; init; } = string.Empty;
+    public string? Requirements { get; init; }
+    public bool Urgent { get; init; }
+    public string Address { get; init; } = string.Empty;
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
+    public decimal? Salary { get; init; }
+    public DateTime? ExpiredAtUtc { get; init; }
+    public bool PublishNow { get; init; }
+    public List<UpdateJobShiftInput> Shifts { get; init; } = new();
+    public List<UpdateJobSkillInput> RequiredSkills { get; init; } = new();
+    public List<UpdateJobCriterionInput> CandidateCriteria { get; init; } = new();
 }

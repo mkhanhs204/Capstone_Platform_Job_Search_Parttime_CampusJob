@@ -103,10 +103,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 {
                     if (!existingShiftsById.TryGetValue(shiftInput.Id.Value, out var existingShift))
                     {
-                        throw new ValidationException(new Dictionary<string, string[]>
-                        {
-                            ["Shifts"] = [$"Shift with Id '{shiftInput.Id.Value}' does not belong to this job posting."]
-                        });
+                        throw new AppException(ErrorCode.JobShiftNotFound);
                     }
                     bool hasApplications = existingShift.Applications.Count > 0;
                     if (hasApplications)

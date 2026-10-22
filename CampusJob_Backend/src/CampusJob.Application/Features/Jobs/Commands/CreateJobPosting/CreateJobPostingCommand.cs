@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -8,22 +8,21 @@ using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 
-public class CreateJobPostingCommand
+public record CreateJobPostingCommand
 {
-    public int CategoryId { get; set; }
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; }  = string.Empty;
+    public int CategoryId { get; init; }
+    public string Title { get; init; } = string.Empty;
+    public string Description { get; init; } = string.Empty;
+    public string? Requirements { get; init; }
+    public bool Urgent { get; init; } = false;
+    public string Address { get; init; } = string.Empty;
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
+    public decimal? Salary { get; init; }
+    public DateTime? ExpiredAtUtc { get; init; }
+    public bool PublishNow { get; init; }
 
-    public string? Requirements { get; set; }
-    public bool Urgent { get; set; } = false;
-    public string Address { get; set; } = string.Empty;
-    public double? Latitude { get; set; }
-    public double? Longitude { get; set; }
-    public decimal? Salary { get; set; }
-    public DateTime? ExpiredAtUtc { get; set; }
-    public bool PublishNow { get; set; } 
-
-    public List<CreateJobShiftInput> Shifts { get; set; } = new();
-    public List<CreateJobSkillInput> RequiredSkills { get; set; } = new();
-    public List<CreateJobCriterionInput> CandidateCriteria { get; set; } = new();
+    public List<CreateJobShiftInput> Shifts { get; init; } = new();
+    public List<CreateJobSkillInput> RequiredSkills { get; init; } = new();
+    public List<CreateJobCriterionInput> CandidateCriteria { get; init; } = new();
 }

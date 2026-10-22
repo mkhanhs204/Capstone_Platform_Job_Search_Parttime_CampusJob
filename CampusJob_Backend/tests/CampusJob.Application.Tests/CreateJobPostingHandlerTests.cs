@@ -288,8 +288,7 @@ public class CreateJobPostingHandlerTests
     public async Task HandleAsync_ShouldThrowValidationException_WhenInputFailsValidation()
     {
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.Title = ""; // Empty title violates validator
+        var command = CreateValidCommand() with { Title = "" }; // Empty title violates validator
 
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command));
     }
@@ -320,10 +319,12 @@ public class CreateJobPostingHandlerTests
     public async Task HandleAsync_ShouldThrowAppException_WhenRequiredSkillDoesNotExist()
     {
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.RequiredSkills = new List<CreateJobSkillInput>
+        var command = CreateValidCommand() with
         {
-            new() { SkillId = 99999, MinimumLevel = ProficiencyLevel.Beginner }
+            RequiredSkills = new List<CreateJobSkillInput>
+            {
+                new() { SkillId = 99999, MinimumLevel = ProficiencyLevel.Beginner }
+            }
         };
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -334,8 +335,7 @@ public class CreateJobPostingHandlerTests
     public async Task HandleAsync_ShouldNotValidateSkills_WhenRequiredSkillsIsNull()
     {
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.RequiredSkills = null!;
+        var command = CreateValidCommand() with { RequiredSkills = null! };
 
         var result = await handler.HandleAsync(command);
 
@@ -346,8 +346,7 @@ public class CreateJobPostingHandlerTests
     public async Task HandleAsync_ShouldNotValidateSkills_WhenRequiredSkillsIsEmpty()
     {
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.RequiredSkills = new List<CreateJobSkillInput>();
+        var command = CreateValidCommand() with { RequiredSkills = new List<CreateJobSkillInput>() };
 
         var result = await handler.HandleAsync(command);
 
@@ -358,9 +357,11 @@ public class CreateJobPostingHandlerTests
     public async Task HandleAsync_ShouldUseProvidedCoordinates_WithoutCallingLocationService()
     {
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.Latitude = 10.1234;
-        command.Longitude = 106.5678;
+        var command = CreateValidCommand() with
+        {
+            Latitude = 10.1234,
+            Longitude = 106.5678
+        };
 
         var result = await handler.HandleAsync(command);
 
@@ -375,9 +376,11 @@ public class CreateJobPostingHandlerTests
     public async Task HandleAsync_ShouldCallLocationService_WhenCoordinatesAreOmitted()
     {
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.Latitude = null;
-        command.Longitude = null;
+        var command = CreateValidCommand() with
+        {
+            Latitude = null,
+            Longitude = null
+        };
         _locationService.GeocodedResult = (10.9999, 106.8888);
 
         var result = await handler.HandleAsync(command);
@@ -393,9 +396,11 @@ public class CreateJobPostingHandlerTests
     public async Task HandleAsync_ShouldThrowAppException_WhenGeocodingReturnsNull()
     {
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.Latitude = null;
-        command.Longitude = null;
+        var command = CreateValidCommand() with
+        {
+            Latitude = null,
+            Longitude = null
+        };
         _locationService.GeocodedResult = null;
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -407,8 +412,7 @@ public class CreateJobPostingHandlerTests
     {
         _recruiterRepo.Quotas.Clear(); // No quota available
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = false;
+        var command = CreateValidCommand() with { PublishNow = false };
 
         var result = await handler.HandleAsync(command);
 
@@ -423,9 +427,7 @@ public class CreateJobPostingHandlerTests
     {
         _recruiterRepo.Quotas.Clear();
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = false;
+        var command = CreateValidCommand() with { PublishNow = true, Urgent = false };
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.InsufficientNormalQuota.Code, ex.ErrorCode.Code);
@@ -437,9 +439,7 @@ public class CreateJobPostingHandlerTests
     {
         _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining = 0;
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = false;
+        var command = CreateValidCommand() with { PublishNow = true, Urgent = false };
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.InsufficientNormalQuota.Code, ex.ErrorCode.Code);
@@ -451,9 +451,7 @@ public class CreateJobPostingHandlerTests
     {
         _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining = 3;
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = false;
+        var command = CreateValidCommand() with { PublishNow = true, Urgent = false };
 
         var result = await handler.HandleAsync(command);
 
@@ -474,9 +472,7 @@ public class CreateJobPostingHandlerTests
     {
         _recruiterRepo.Quotas.Clear();
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = true;
+        var command = CreateValidCommand() with { PublishNow = true, Urgent = true };
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.InsufficientUrgentQuota.Code, ex.ErrorCode.Code);
@@ -488,9 +484,7 @@ public class CreateJobPostingHandlerTests
     {
         _recruiterRepo.Quotas["recruiter_test_1"].UrgentPostsRemaining = 0;
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = true;
+        var command = CreateValidCommand() with { PublishNow = true, Urgent = true };
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.InsufficientUrgentQuota.Code, ex.ErrorCode.Code);
@@ -502,9 +496,7 @@ public class CreateJobPostingHandlerTests
     {
         _recruiterRepo.Quotas["recruiter_test_1"].UrgentPostsRemaining = 4;
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = true;
+        var command = CreateValidCommand() with { PublishNow = true, Urgent = true };
 
         var result = await handler.HandleAsync(command);
 
@@ -524,8 +516,7 @@ public class CreateJobPostingHandlerTests
     public async Task HandleAsync_ShouldSetDefaultStatusesAndMapEntitiesCorrectly()
     {
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
+        var command = CreateValidCommand() with { PublishNow = true };
 
         var result = await handler.HandleAsync(command);
 

@@ -1,53 +1,47 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using CampusJob.Domain.Enums;
 
-namespace CampusJob.Application.Features.Jobs.DTOs
+namespace CampusJob.Application.Features.Jobs.DTOs;
+
+public record CreateJobShiftInput(
+    DateOnly WorkDate = default,
+    TimeSpan StartTime = default,
+    TimeSpan EndTime = default,
+    int Vacancies = 0
+);
+
+public record CreateJobSkillInput(
+    long SkillId = 0,
+    ProficiencyLevel? MinimumLevel = null
+);
+
+public record CreateJobCriterionInput(
+    string CriterionName = "",
+    string CriterionValue = "",
+    bool IsRequired = false
+);
+
+public record UpdateJobShiftInput
 {
-    public  class CreateJobShiftInput
-    {
-        public DateOnly WorkDate { get; set; }
-        public TimeSpan StartTime { get; set; }
-        public TimeSpan EndTime { get; set; }
-        public int Vacancies { get; set; }
-    }
-
-    public class CreateJobSkillInput
-    {
-        public long SkillId { get; set; }
-        public ProficiencyLevel? MinimumLevel { get; set; }
-    }
-
-    public class CreateJobCriterionInput
-    {
-        public string CriterionName { get; set; } =  string.Empty;
-        public string CriterionValue { get; set; } =  string.Empty;
-        public bool IsRequired { get; set; } = false;
-    }
-
-    public class UpdateJobShiftInput
-    {
-        public long? Id { get; set; }
-        public DateOnly WorkDate { get; set; }
-        public TimeSpan StartTime { get; set; }
-        public TimeSpan EndTime { get; set; }
-        public int Vacancies { get; set; }
-    }
-
-    public class UpdateJobSkillInput
-    {
-        public long SkillId { get; set; }
-        public ProficiencyLevel? MinimumLevel { get; set; }
-    }
-
-    public class UpdateJobCriterionInput
-    {
-        public long? Id { get; set; }
-        public string CriterionName { get; set; } = string.Empty;
-        public string CriterionValue { get; set; } = string.Empty;
-        public bool IsRequired { get; set; } = false;
-    }
+    public long? Id { get; init; }
+    public DateOnly WorkDate { get; init; }
+    public TimeSpan StartTime { get; init; }
+    public TimeSpan EndTime { get; init; }
+    public int Vacancies { get; init; }
 }
+
+public record UpdateJobSkillInput(
+    long SkillId = 0,
+    ProficiencyLevel? MinimumLevel = null
+);
+
+public record UpdateJobCriterionInput(
+    long? Id = null,
+    string CriterionName = "",
+    string CriterionValue = "",
+    bool IsRequired = false
+);

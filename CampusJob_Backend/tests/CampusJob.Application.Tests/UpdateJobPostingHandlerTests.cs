@@ -176,8 +176,7 @@ public class UpdateJobPostingHandlerTests
     {
         // Arrange
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.Title = ""; // Invalid Title
+        var command = CreateValidCommand() with { Title = "" }; // Invalid Title
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command));
@@ -245,8 +244,7 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = CreateSampleJob();
         _jobRepo.ExistingCategoryIds.Clear(); // Không có category 99
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.CategoryId = 99; // Thay đổi category
+        var command = CreateValidCommand() with { CategoryId = 99 }; // Thay đổi category
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -260,10 +258,12 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = CreateSampleJob();
         _jobRepo.ExistingSkillIds.Clear(); // Không có skill nào tồn tại
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.RequiredSkills = new List<UpdateJobSkillInput>
+        var command = CreateValidCommand() with
         {
-            new() { SkillId = 999, MinimumLevel = ProficiencyLevel.Advanced }
+            RequiredSkills = new List<UpdateJobSkillInput>
+            {
+                new() { SkillId = 999, MinimumLevel = ProficiencyLevel.Advanced }
+            }
         };
 
         // Act & Assert
@@ -284,12 +284,14 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
-        command.Shifts = new List<UpdateJobShiftInput>
+        var command = CreateValidCommand() with
         {
-            // Ca mới thay thế, không còn ca Id 1 nữa
-            new() { Id = null, WorkDate = tomorrow, StartTime = new TimeSpan(13, 0, 0), EndTime = new TimeSpan(17, 0, 0), Vacancies = 2 }
+            Shifts = new List<UpdateJobShiftInput>
+            {
+                // Ca mới thay thế, không còn ca Id 1 nữa
+                new() { Id = null, WorkDate = tomorrow, StartTime = new TimeSpan(13, 0, 0), EndTime = new TimeSpan(17, 0, 0), Vacancies = 2 }
+            }
         };
 
         // Act & Assert
@@ -305,12 +307,14 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
-        command.Shifts = new List<UpdateJobShiftInput>
+        var command = CreateValidCommand() with
         {
             // Ca mới thay thế
-            new() { Id = null, WorkDate = tomorrow, StartTime = new TimeSpan(13, 0, 0), EndTime = new TimeSpan(17, 0, 0), Vacancies = 2 }
+            Shifts = new List<UpdateJobShiftInput>
+            {
+                new() { Id = null, WorkDate = tomorrow, StartTime = new TimeSpan(13, 0, 0), EndTime = new TimeSpan(17, 0, 0), Vacancies = 2 }
+            }
         };
 
         // Act
@@ -323,22 +327,23 @@ public class UpdateJobPostingHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldThrowValidationException_WhenShiftIdDoesNotBelongToJob()
+    public async Task HandleAsync_ShouldThrowAppException_WhenShiftIdDoesNotBelongToJob()
     {
         // Arrange: Request truyền Id ca làm là 999 không thuộc job 100
         _jobRepo.JobToReturn = CreateSampleJob();
         var handler = CreateHandler();
-        var command = CreateValidCommand();
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
-        command.Shifts = new List<UpdateJobShiftInput>
+        var command = CreateValidCommand() with
         {
-            new() { Id = 999, WorkDate = tomorrow, StartTime = new TimeSpan(8, 0, 0), EndTime = new TimeSpan(12, 0, 0), Vacancies = 2 }
+            Shifts = new List<UpdateJobShiftInput>
+            {
+                new() { Id = 999, WorkDate = tomorrow, StartTime = new TimeSpan(8, 0, 0), EndTime = new TimeSpan(12, 0, 0), Vacancies = 2 }
+            }
         };
 
         // Act & Assert
-        var ex = await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command));
-        Assert.True(ex.Errors.ContainsKey("Shifts"));
-        Assert.Contains("does not belong to this job posting", ex.Errors["Shifts"][0]);
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.JobShiftNotFound, ex.ErrorCode);
     }
 
     [Fact]
@@ -351,7 +356,7 @@ public class UpdateJobPostingHandlerTests
 
         var handler = CreateHandler();
         var command = CreateValidCommand();
-        command.Shifts[0].WorkDate = command.Shifts[0].WorkDate.AddDays(1); // Sửa ngày làm
+        command.Shifts[0] = command.Shifts[0] with { WorkDate = command.Shifts[0].WorkDate.AddDays(1) }; // Sửa ngày làm
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -368,7 +373,7 @@ public class UpdateJobPostingHandlerTests
 
         var handler = CreateHandler();
         var command = CreateValidCommand();
-        command.Shifts[0].StartTime = new TimeSpan(9, 0, 0); // Sửa giờ bắt đầu
+        command.Shifts[0] = command.Shifts[0] with { StartTime = new TimeSpan(9, 0, 0) }; // Sửa giờ bắt đầu
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -385,7 +390,7 @@ public class UpdateJobPostingHandlerTests
 
         var handler = CreateHandler();
         var command = CreateValidCommand();
-        command.Shifts[0].EndTime = new TimeSpan(12, 0, 0); // Sửa giờ kết thúc
+        command.Shifts[0] = command.Shifts[0] with { EndTime = new TimeSpan(12, 0, 0) }; // Sửa giờ kết thúc
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -405,7 +410,7 @@ public class UpdateJobPostingHandlerTests
 
         var handler = CreateHandler();
         var command = CreateValidCommand();
-        command.Shifts[0].Vacancies = 1; // Giảm xuống 1 < 2
+        command.Shifts[0] = command.Shifts[0] with { Vacancies = 1 }; // Giảm xuống 1 < 2
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -425,7 +430,7 @@ public class UpdateJobPostingHandlerTests
 
         var handler = CreateHandler();
         var command = CreateValidCommand();
-        command.Shifts[0].Vacancies = 2; // Hợp lệ vì >= ReservedCount (2)
+        command.Shifts[0] = command.Shifts[0] with { Vacancies = 2 }; // Hợp lệ vì >= ReservedCount (2)
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -445,10 +450,13 @@ public class UpdateJobPostingHandlerTests
         var handler = CreateHandler();
         var command = CreateValidCommand();
         var nextWeek = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7));
-        command.Shifts[0].WorkDate = nextWeek;
-        command.Shifts[0].StartTime = new TimeSpan(14, 0, 0);
-        command.Shifts[0].EndTime = new TimeSpan(18, 0, 0);
-        command.Shifts[0].Vacancies = 10;
+        command.Shifts[0] = command.Shifts[0] with
+        {
+            WorkDate = nextWeek,
+            StartTime = new TimeSpan(14, 0, 0),
+            EndTime = new TimeSpan(18, 0, 0),
+            Vacancies = 10
+        };
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -520,9 +528,12 @@ public class UpdateJobPostingHandlerTests
 
         var handler = CreateHandler();
         var command = CreateValidCommand();
-        command.CandidateCriteria[0].CriterionName = newName;
-        command.CandidateCriteria[0].CriterionValue = newValue;
-        command.CandidateCriteria[0].IsRequired = newIsRequired;
+        command.CandidateCriteria[0] = command.CandidateCriteria[0] with
+        {
+            CriterionName = newName,
+            CriterionValue = newValue,
+            IsRequired = newIsRequired
+        };
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -538,10 +549,12 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.CandidateCriteria = new List<UpdateJobCriterionInput>
+        var command = CreateValidCommand() with
         {
-            new() { Id = null, CriterionName = "Tiếng Hàn", CriterionValue = "Topik 3", IsRequired = false }
+            CandidateCriteria = new List<UpdateJobCriterionInput>
+            {
+                new() { Id = null, CriterionName = "Tiếng Hàn", CriterionValue = "Topik 3", IsRequired = false }
+            }
         };
 
         // Act
@@ -573,11 +586,13 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.Title = title;
-        command.Description = description;
-        command.Requirements = requirements;
-        command.Address = address;
+        var command = CreateValidCommand() with
+        {
+            Title = title,
+            Description = description,
+            Requirements = requirements,
+            Address = address
+        };
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -625,9 +640,11 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.Latitude = 21.0124;
-        command.Longitude = 105.5253;
+        var command = CreateValidCommand() with
+        {
+            Latitude = 21.0124,
+            Longitude = 105.5253
+        };
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -648,10 +665,12 @@ public class UpdateJobPostingHandlerTests
         _locationService.GeocodeResult = (Latitude: 10.7769, Longitude: 106.7009);
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.Latitude = null;
-        command.Longitude = null;
-        command.Address = "Bến Nghé, Quận 1, TP.HCM"; // Đổi địa chỉ
+        var command = CreateValidCommand() with
+        {
+            Latitude = null,
+            Longitude = null,
+            Address = "Bến Nghé, Quận 1, TP.HCM" // Đổi địa chỉ
+        };
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -672,10 +691,12 @@ public class UpdateJobPostingHandlerTests
         _locationService.GeocodeResult = null; // Geocode thất bại
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.Latitude = null;
-        command.Longitude = null;
-        command.Address = "Địa chỉ ma không xác định";
+        var command = CreateValidCommand() with
+        {
+            Latitude = null,
+            Longitude = null,
+            Address = "Địa chỉ ma không xác định"
+        };
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -699,9 +720,11 @@ public class UpdateJobPostingHandlerTests
         };
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = false;
+        var command = CreateValidCommand() with
+        {
+            PublishNow = true,
+            Urgent = false
+        };
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -721,9 +744,11 @@ public class UpdateJobPostingHandlerTests
         };
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = true;
+        var command = CreateValidCommand() with
+        {
+            PublishNow = true,
+            Urgent = true
+        };
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -743,9 +768,11 @@ public class UpdateJobPostingHandlerTests
         };
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = false;
+        var command = CreateValidCommand() with
+        {
+            PublishNow = true,
+            Urgent = false
+        };
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -774,9 +801,11 @@ public class UpdateJobPostingHandlerTests
         };
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = true;
-        command.Urgent = true;
+        var command = CreateValidCommand() with
+        {
+            PublishNow = true,
+            Urgent = true
+        };
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -800,9 +829,11 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var command = CreateValidCommand();
-        command.PublishNow = false;
-        command.Urgent = true;
+        var command = CreateValidCommand() with
+        {
+            PublishNow = false,
+            Urgent = true
+        };
 
         // Act
         var result = await handler.HandleAsync(command);

@@ -1,4 +1,4 @@
-﻿using CampusJob.Domain.Entities;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
@@ -6,60 +6,56 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace CampusJob.Application.Features.Jobs.DTOs
+namespace CampusJob.Application.Features.Jobs.DTOs;
+
+public record JobTimeSlotDetailDto
 {
-    public class JobTimeSlotDetailDto
-    {
-        public long Id { get; set; }
-        public DateOnly WorkDate { get; set; }
-        public TimeSpan StartTime { get; set; }
-        public TimeSpan EndTime { get; set; }
-        public int Vacancies { get; set; }
-        public int TotalApplications { get; set; }
-        public int ConfirmedCount { get; set; }
-        public int ActiveOfferedCount { get; set; }
-        public bool HasApplications { get; set; }
-    }
+    public long Id { get; init; }
+    public DateOnly WorkDate { get; init; }
+    public TimeSpan StartTime { get; init; }
+    public TimeSpan EndTime { get; init; }
+    public int Vacancies { get; init; }
+    public int TotalApplications { get; init; }
+    public int ConfirmedCount { get; init; }
+    public int ActiveOfferedCount { get; init; }
+    public bool HasApplications { get; init; }
+}
 
-    public class JobRequiredSkillDetailDto
-    {
-        public long SkillId { get; set; }
-        public string SkillName { get; set; } = string.Empty;
-        public ProficiencyLevel? MinimumLevel { get; set; }
-    }
+public record JobRequiredSkillDetailDto(
+    long SkillId = 0,
+    string SkillName = "",
+    ProficiencyLevel? MinimumLevel = null
+);
 
-    public class JobCandidateCriterionDetailDto
-    {
-        public long Id { get; set; }
-        public string CriterionName { get; set; } = string.Empty;
-        public string CriterionValue { get; set; } = string.Empty;
-        public bool IsRequired { get; set; }
-    }
+public record JobCandidateCriterionDetailDto(
+    long Id = 0,
+    string CriterionName = "",
+    string CriterionValue = "",
+    bool IsRequired = false
+);
 
-    public class RecruiterJobDetailDto
-    {
-        public long Id { get; set; }
-        public string RecruiterId { get; set; } = string.Empty;
-        public int CategoryId { get; set; }
-        public string CategoryName { get; set; } = string.Empty;
-        public string Title { get; set ; } = string.Empty;
-        public string Description { get; set; } = string.Empty ;
-        public string? Requirements { get; set; }
-        public bool Urgent { get; set; }
-        public string Address { get; set; } = string.Empty;
-        public double Latitude { get; set; }
-        public double Longitude { get; set; }
-        public decimal? Salary { get; set; }
-        public JobStatus Status { get; set; }
-        public bool IsHidden { get; set; }
-        public JobAiModerationStatus AiModerationStatus { get; set; }
-        public decimal? AiConfidenceScore { get; set; }
-        public JobManagerModerationStatus ManagerModerationStatus { get; set; }
-        public DateTime CreatedAtUtc { get; set; }
-        public DateTime? ExpiredAtUtc { get; set; }
-        public IReadOnlyList<JobTimeSlotDetailDto> Shifts { get; set; } = Array.Empty<JobTimeSlotDetailDto>();
-        public IReadOnlyList<JobRequiredSkillDetailDto> RequiredSkills { get; set; } = Array.Empty<JobRequiredSkillDetailDto>();
-        public IReadOnlyList<JobCandidateCriterionDetailDto> CandidateCriteria { get; set; } = Array.Empty<JobCandidateCriterionDetailDto>();
-
-    }
+public record RecruiterJobDetailDto
+{
+    public long Id { get; init; }
+    public string RecruiterId { get; init; } = string.Empty;
+    public int CategoryId { get; init; }
+    public string CategoryName { get; init; } = string.Empty;
+    public string Title { get; init; } = string.Empty;
+    public string Description { get; init; } = string.Empty;
+    public string? Requirements { get; init; }
+    public bool Urgent { get; init; }
+    public string Address { get; init; } = string.Empty;
+    public double Latitude { get; init; }
+    public double Longitude { get; init; }
+    public decimal? Salary { get; init; }
+    public JobStatus Status { get; init; }
+    public bool IsHidden { get; init; }
+    public JobAiModerationStatus AiModerationStatus { get; init; }
+    public decimal? AiConfidenceScore { get; init; }
+    public JobManagerModerationStatus ManagerModerationStatus { get; init; }
+    public DateTime CreatedAtUtc { get; init; }
+    public DateTime? ExpiredAtUtc { get; init; }
+    public IReadOnlyList<JobTimeSlotDetailDto> Shifts { get; init; } = Array.Empty<JobTimeSlotDetailDto>();
+    public IReadOnlyList<JobRequiredSkillDetailDto> RequiredSkills { get; init; } = Array.Empty<JobRequiredSkillDetailDto>();
+    public IReadOnlyList<JobCandidateCriterionDetailDto> CandidateCriteria { get; init; } = Array.Empty<JobCandidateCriterionDetailDto>();
 }

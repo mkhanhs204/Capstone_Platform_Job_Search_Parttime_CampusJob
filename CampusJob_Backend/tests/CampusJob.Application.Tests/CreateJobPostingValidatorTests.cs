@@ -53,8 +53,7 @@ public class CreateJobPostingValidatorTests
     [InlineData(-100)]
     public void Validate_ShouldThrowValidationException_WhenCategoryIdIsZeroOrNegative(int categoryId)
     {
-        var command = CreateValidCommand();
-        command.CategoryId = categoryId;
+        var command = CreateValidCommand() with { CategoryId = categoryId };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("CategoryId"));
@@ -66,8 +65,7 @@ public class CreateJobPostingValidatorTests
     [InlineData(null!)]
     public void Validate_ShouldThrowValidationException_WhenTitleIsEmptyOrWhitespace(string title)
     {
-        var command = CreateValidCommand();
-        command.Title = title;
+        var command = CreateValidCommand() with { Title = title };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Title"));
@@ -76,8 +74,7 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenTitleExceeds150Characters()
     {
-        var command = CreateValidCommand();
-        command.Title = new string('A', 151);
+        var command = CreateValidCommand() with { Title = new string('A', 151) };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Title"));
@@ -89,8 +86,7 @@ public class CreateJobPostingValidatorTests
     [InlineData(null!)]
     public void Validate_ShouldThrowValidationException_WhenDescriptionIsEmptyOrWhitespace(string desc)
     {
-        var command = CreateValidCommand();
-        command.Description = desc;
+        var command = CreateValidCommand() with { Description = desc };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Description"));
@@ -102,8 +98,7 @@ public class CreateJobPostingValidatorTests
     [InlineData(null!)]
     public void Validate_ShouldThrowValidationException_WhenAddressIsEmptyOrWhitespace(string address)
     {
-        var command = CreateValidCommand();
-        command.Address = address;
+        var command = CreateValidCommand() with { Address = address };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Address"));
@@ -112,8 +107,7 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenAddressExceeds255Characters()
     {
-        var command = CreateValidCommand();
-        command.Address = new string('B', 256);
+        var command = CreateValidCommand() with { Address = new string('B', 256) };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Address"));
@@ -124,9 +118,7 @@ public class CreateJobPostingValidatorTests
     [InlineData(null, 106.80)]
     public void Validate_ShouldThrowValidationException_WhenOnlyLatitudeOrLongitudeIsProvided(double? lat, double? lon)
     {
-        var command = CreateValidCommand();
-        command.Latitude = lat;
-        command.Longitude = lon;
+        var command = CreateValidCommand() with { Latitude = lat, Longitude = lon };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Location"));
@@ -137,9 +129,7 @@ public class CreateJobPostingValidatorTests
     [InlineData(90.1)]
     public void Validate_ShouldThrowValidationException_WhenLatitudeIsOutOfRange(double lat)
     {
-        var command = CreateValidCommand();
-        command.Latitude = lat;
-        command.Longitude = 100.0;
+        var command = CreateValidCommand() with { Latitude = lat, Longitude = 100.0 };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Latitude"));
@@ -150,9 +140,7 @@ public class CreateJobPostingValidatorTests
     [InlineData(180.1)]
     public void Validate_ShouldThrowValidationException_WhenLongitudeIsOutOfRange(double lon)
     {
-        var command = CreateValidCommand();
-        command.Latitude = 10.0;
-        command.Longitude = lon;
+        var command = CreateValidCommand() with { Latitude = 10.0, Longitude = lon };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Longitude"));
@@ -161,8 +149,7 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenSalaryIsNegative()
     {
-        var command = CreateValidCommand();
-        command.Salary = -1;
+        var command = CreateValidCommand() with { Salary = -1 };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Salary"));
@@ -171,8 +158,7 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenExpiredAtUtcIsInPast()
     {
-        var command = CreateValidCommand();
-        command.ExpiredAtUtc = DateTime.UtcNow.AddMinutes(-5);
+        var command = CreateValidCommand() with { ExpiredAtUtc = DateTime.UtcNow.AddMinutes(-5) };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("ExpiredAtUtc"));
@@ -181,8 +167,7 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenShiftsIsNull()
     {
-        var command = CreateValidCommand();
-        command.Shifts = null!;
+        var command = CreateValidCommand() with { Shifts = null! };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Shifts"));
@@ -191,8 +176,7 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenShiftsIsEmpty()
     {
-        var command = CreateValidCommand();
-        command.Shifts = new List<CreateJobShiftInput>();
+        var command = CreateValidCommand() with { Shifts = new List<CreateJobShiftInput>() };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Shifts"));
@@ -201,16 +185,18 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenShiftWorkDateIsInPast()
     {
-        var command = CreateValidCommand();
         var yesterday = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1));
-        command.Shifts = new List<CreateJobShiftInput>
+        var command = CreateValidCommand() with
         {
-            new()
+            Shifts = new List<CreateJobShiftInput>
             {
-                WorkDate = yesterday,
-                StartTime = new TimeSpan(8, 0, 0),
-                EndTime = new TimeSpan(12, 0, 0),
-                Vacancies = 1
+                new()
+                {
+                    WorkDate = yesterday,
+                    StartTime = new TimeSpan(8, 0, 0),
+                    EndTime = new TimeSpan(12, 0, 0),
+                    Vacancies = 1
+                }
             }
         };
 
@@ -221,16 +207,18 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenShiftStartTimeIsAfterOrEqualToEndTime()
     {
-        var command = CreateValidCommand();
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
-        command.Shifts = new List<CreateJobShiftInput>
+        var command = CreateValidCommand() with
         {
-            new()
+            Shifts = new List<CreateJobShiftInput>
             {
-                WorkDate = tomorrow,
-                StartTime = new TimeSpan(14, 0, 0),
-                EndTime = new TimeSpan(10, 0, 0),
-                Vacancies = 1
+                new()
+                {
+                    WorkDate = tomorrow,
+                    StartTime = new TimeSpan(14, 0, 0),
+                    EndTime = new TimeSpan(10, 0, 0),
+                    Vacancies = 1
+                }
             }
         };
 
@@ -243,16 +231,18 @@ public class CreateJobPostingValidatorTests
     [InlineData(-2)]
     public void Validate_ShouldThrowValidationException_WhenShiftVacanciesIsZeroOrNegative(int vacancies)
     {
-        var command = CreateValidCommand();
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
-        command.Shifts = new List<CreateJobShiftInput>
+        var command = CreateValidCommand() with
         {
-            new()
+            Shifts = new List<CreateJobShiftInput>
             {
-                WorkDate = tomorrow,
-                StartTime = new TimeSpan(8, 0, 0),
-                EndTime = new TimeSpan(12, 0, 0),
-                Vacancies = vacancies
+                new()
+                {
+                    WorkDate = tomorrow,
+                    StartTime = new TimeSpan(8, 0, 0),
+                    EndTime = new TimeSpan(12, 0, 0),
+                    Vacancies = vacancies
+                }
             }
         };
 
@@ -263,23 +253,25 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenShiftsOverlapOnSameDay()
     {
-        var command = CreateValidCommand();
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
-        command.Shifts = new List<CreateJobShiftInput>
+        var command = CreateValidCommand() with
         {
-            new()
+            Shifts = new List<CreateJobShiftInput>
             {
-                WorkDate = tomorrow,
-                StartTime = new TimeSpan(8, 0, 0),
-                EndTime = new TimeSpan(12, 0, 0),
-                Vacancies = 1
-            },
-            new()
-            {
-                WorkDate = tomorrow,
-                StartTime = new TimeSpan(10, 0, 0),
-                EndTime = new TimeSpan(14, 0, 0),
-                Vacancies = 2
+                new()
+                {
+                    WorkDate = tomorrow,
+                    StartTime = new TimeSpan(8, 0, 0),
+                    EndTime = new TimeSpan(12, 0, 0),
+                    Vacancies = 1
+                },
+                new()
+                {
+                    WorkDate = tomorrow,
+                    StartTime = new TimeSpan(10, 0, 0),
+                    EndTime = new TimeSpan(14, 0, 0),
+                    Vacancies = 2
+                }
             }
         };
 
@@ -291,23 +283,25 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldPass_WhenShiftsAreAdjacentOnSameDay()
     {
-        var command = CreateValidCommand();
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
-        command.Shifts = new List<CreateJobShiftInput>
+        var command = CreateValidCommand() with
         {
-            new()
+            Shifts = new List<CreateJobShiftInput>
             {
-                WorkDate = tomorrow,
-                StartTime = new TimeSpan(8, 0, 0),
-                EndTime = new TimeSpan(12, 0, 0),
-                Vacancies = 1
-            },
-            new()
-            {
-                WorkDate = tomorrow,
-                StartTime = new TimeSpan(12, 0, 0),
-                EndTime = new TimeSpan(16, 0, 0),
-                Vacancies = 2
+                new()
+                {
+                    WorkDate = tomorrow,
+                    StartTime = new TimeSpan(8, 0, 0),
+                    EndTime = new TimeSpan(12, 0, 0),
+                    Vacancies = 1
+                },
+                new()
+                {
+                    WorkDate = tomorrow,
+                    StartTime = new TimeSpan(12, 0, 0),
+                    EndTime = new TimeSpan(16, 0, 0),
+                    Vacancies = 2
+                }
             }
         };
 
@@ -318,24 +312,26 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldPass_WhenSameShiftHoursOnDifferentDays()
     {
-        var command = CreateValidCommand();
         var day1 = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
         var day2 = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
-        command.Shifts = new List<CreateJobShiftInput>
+        var command = CreateValidCommand() with
         {
-            new()
+            Shifts = new List<CreateJobShiftInput>
             {
-                WorkDate = day1,
-                StartTime = new TimeSpan(8, 0, 0),
-                EndTime = new TimeSpan(12, 0, 0),
-                Vacancies = 1
-            },
-            new()
-            {
-                WorkDate = day2,
-                StartTime = new TimeSpan(8, 0, 0),
-                EndTime = new TimeSpan(12, 0, 0),
-                Vacancies = 1
+                new()
+                {
+                    WorkDate = day1,
+                    StartTime = new TimeSpan(8, 0, 0),
+                    EndTime = new TimeSpan(12, 0, 0),
+                    Vacancies = 1
+                },
+                new()
+                {
+                    WorkDate = day2,
+                    StartTime = new TimeSpan(8, 0, 0),
+                    EndTime = new TimeSpan(12, 0, 0),
+                    Vacancies = 1
+                }
             }
         };
 
@@ -346,11 +342,13 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenDuplicateSkillIdsExist()
     {
-        var command = CreateValidCommand();
-        command.RequiredSkills = new List<CreateJobSkillInput>
+        var command = CreateValidCommand() with
         {
-            new() { SkillId = 1, MinimumLevel = ProficiencyLevel.Beginner },
-            new() { SkillId = 1, MinimumLevel = ProficiencyLevel.Advanced }
+            RequiredSkills = new List<CreateJobSkillInput>
+            {
+                new() { SkillId = 1, MinimumLevel = ProficiencyLevel.Beginner },
+                new() { SkillId = 1, MinimumLevel = ProficiencyLevel.Advanced }
+            }
         };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
@@ -363,10 +361,12 @@ public class CreateJobPostingValidatorTests
     [InlineData("   ", "Valid Value")]
     public void Validate_ShouldThrowValidationException_WhenCriterionNameIsEmpty(string name, string val)
     {
-        var command = CreateValidCommand();
-        command.CandidateCriteria = new List<CreateJobCriterionInput>
+        var command = CreateValidCommand() with
         {
-            new() { CriterionName = name, CriterionValue = val, IsRequired = true }
+            CandidateCriteria = new List<CreateJobCriterionInput>
+            {
+                new() { CriterionName = name, CriterionValue = val, IsRequired = true }
+            }
         };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
@@ -376,10 +376,12 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenCriterionNameExceeds150Characters()
     {
-        var command = CreateValidCommand();
-        command.CandidateCriteria = new List<CreateJobCriterionInput>
+        var command = CreateValidCommand() with
         {
-            new() { CriterionName = new string('C', 151), CriterionValue = "Value", IsRequired = true }
+            CandidateCriteria = new List<CreateJobCriterionInput>
+            {
+                new() { CriterionName = new string('C', 151), CriterionValue = "Value", IsRequired = true }
+            }
         };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
@@ -391,10 +393,12 @@ public class CreateJobPostingValidatorTests
     [InlineData("Valid Name", "   ")]
     public void Validate_ShouldThrowValidationException_WhenCriterionValueIsEmpty(string name, string val)
     {
-        var command = CreateValidCommand();
-        command.CandidateCriteria = new List<CreateJobCriterionInput>
+        var command = CreateValidCommand() with
         {
-            new() { CriterionName = name, CriterionValue = val, IsRequired = true }
+            CandidateCriteria = new List<CreateJobCriterionInput>
+            {
+                new() { CriterionName = name, CriterionValue = val, IsRequired = true }
+            }
         };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
@@ -404,10 +408,12 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenCriterionValueExceeds500Characters()
     {
-        var command = CreateValidCommand();
-        command.CandidateCriteria = new List<CreateJobCriterionInput>
+        var command = CreateValidCommand() with
         {
-            new() { CriterionName = "Tiêu chí 1", CriterionValue = new string('D', 501), IsRequired = true }
+            CandidateCriteria = new List<CreateJobCriterionInput>
+            {
+                new() { CriterionName = "Tiêu chí 1", CriterionValue = new string('D', 501), IsRequired = true }
+            }
         };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
@@ -417,11 +423,13 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldThrowValidationException_WhenDuplicateCriterionNamesExistCaseInsensitive()
     {
-        var command = CreateValidCommand();
-        command.CandidateCriteria = new List<CreateJobCriterionInput>
+        var command = CreateValidCommand() with
         {
-            new() { CriterionName = "Chuyên ngành", CriterionValue = "CNTT", IsRequired = true },
-            new() { CriterionName = "chuyên ngành ", CriterionValue = "Kinh tế", IsRequired = false }
+            CandidateCriteria = new List<CreateJobCriterionInput>
+            {
+                new() { CriterionName = "Chuyên ngành", CriterionValue = "CNTT", IsRequired = true },
+                new() { CriterionName = "chuyên ngành ", CriterionValue = "Kinh tế", IsRequired = false }
+            }
         };
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
