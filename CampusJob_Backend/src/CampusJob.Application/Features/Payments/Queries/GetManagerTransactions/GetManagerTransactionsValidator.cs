@@ -10,22 +10,22 @@ public class GetManagerTransactionsValidator
 
         if (query.PageNumber < 1)
         {
-            errors[nameof(query.PageNumber)] = new[] { "Số trang phải lớn hơn hoặc bằng 1." };
+            errors[nameof(query.PageNumber)] = new[] { "Page number must be greater than or equal to 1." };
         }
 
         if (query.PageSize < 1 || query.PageSize > 100)
         {
-            errors[nameof(query.PageSize)] = new[] { "Kích thước trang phải nằm trong khoảng từ 1 đến 100." };
+            errors[nameof(query.PageSize)] = new[] { "Page size must be between 1 and 100." };
         }
 
         if (query.FromDateUtc.HasValue && query.ToDateUtc.HasValue && query.FromDateUtc.Value > query.ToDateUtc.Value)
         {
-            errors[nameof(query.FromDateUtc)] = new[] { "Ngày bắt đầu không được lớn hơn ngày kết thúc." };
+            errors[nameof(query.FromDateUtc)] = new[] { "FromDate must be less than or equal to ToDate." };
         }
 
         if (query.Search?.Trim().Length > 255)
         {
-            errors[nameof(query.Search)] = new[] { "Từ khóa tìm kiếm không được vượt quá 255 ký tự." };
+            errors[nameof(query.Search)] = new[] { "Search keyword must not exceed 255 characters." };
         }
 
         if (errors.Count > 0)

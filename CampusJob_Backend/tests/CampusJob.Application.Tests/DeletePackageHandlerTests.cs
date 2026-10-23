@@ -175,7 +175,7 @@ public class DeletePackageHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenPackageHasPurchases_ShouldReturnFailure_AndNotDelete()
+    public async Task HandleAsync_WhenPackageHasPurchases_ShouldThrowAppException()
     {
         // Arrange - Package was purchased by at least 1 recruiter
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Active);
@@ -185,35 +185,29 @@ public class DeletePackageHandlerTests
         var handler = CreateHandler();
         var command = new DeletePackageCommand(1);
 
-        // Act
-        var result = await handler.HandleAsync(command);
-
-        // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Contains("đã phát sinh giao dịch mua trong lịch sử", result.Error);
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.PackageHasPurchasesCannotDelete.Code, ex.ErrorCode.Code);
         Assert.Single(_packageRepository.Packages);
         Assert.False(_unitOfWork.SavedChanges);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenPackageNotFound_ShouldReturnFailure()
+    public async Task HandleAsync_WhenPackageNotFound_ShouldThrowAppException()
     {
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Active);
         var handler = CreateHandler();
         var command = new DeletePackageCommand(999);
 
-        // Act
-        var result = await handler.HandleAsync(command);
-
-        // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Contains("Không tìm thấy", result.Error);
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.PackageNotFound.Code, ex.ErrorCode.Code);
         Assert.False(_unitOfWork.SavedChanges);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenUnauthenticated_ShouldThrowForbiddenException()
+    public async Task HandleAsync_WhenUnauthenticated_ShouldThrowAppException()
     {
         // Arrange
         _currentUser.IsAuthenticated = false;
@@ -221,11 +215,12 @@ public class DeletePackageHandlerTests
         var command = new DeletePackageCommand(1);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ForbiddenException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AuthenticationRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenCallerIsRecruiter_ShouldThrowForbiddenException()
+    public async Task HandleAsync_WhenCallerIsRecruiter_ShouldThrowAppException()
     {
         // Arrange
         _currentUser.UserId = "recruiter-1";
@@ -235,11 +230,12 @@ public class DeletePackageHandlerTests
         var command = new DeletePackageCommand(1);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ForbiddenException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.ManagerAccessRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenCallerIsJobSeeker_ShouldThrowForbiddenException()
+    public async Task HandleAsync_WhenCallerIsJobSeeker_ShouldThrowAppException()
     {
         // Arrange
         _currentUser.UserId = "seeker-1";
@@ -249,11 +245,12 @@ public class DeletePackageHandlerTests
         var command = new DeletePackageCommand(1);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ForbiddenException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.ManagerAccessRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenManagerIsSuspended_ShouldThrowForbiddenException()
+    public async Task HandleAsync_WhenManagerIsSuspended_ShouldThrowAppException()
     {
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Suspended);
@@ -261,7 +258,8 @@ public class DeletePackageHandlerTests
         var command = new DeletePackageCommand(1);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ForbiddenException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AccountBlockedOrInactive.Code, ex.ErrorCode.Code);
     }
 
     [Theory]

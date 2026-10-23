@@ -30,30 +30,26 @@ public class GetManagerTransactionsHandler
         GetManagerTransactionsQuery query,
         CancellationToken cancellationToken = default)
     {
-        // 1. Xác thực người dùng
         var currentUserId = _currentUser.UserId;
         if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUserId))
         {
-            throw new ForbiddenException("Yêu cầu đăng nhập để truy cập lịch sử giao dịch.");
+            throw new AppException(ErrorCode.AuthenticationRequired);
         }
 
-        // 2. Kiểm tra vai trò & trạng thái tài khoản
         var access = await _userAccountRepository.GetAccessAsync(currentUserId, cancellationToken);
         if (access == null || access.Status != AccountStatus.Active)
         {
-            throw new ForbiddenException("Tài khoản chưa được kích hoạt hoặc không tồn tại.");
+            throw new AppException(ErrorCode.AccountBlockedOrInactive);
         }
 
         var role = access.Role.Trim().ToUpperInvariant();
         if (role != "MANAGER" && role != "ADMIN")
         {
-            throw new ForbiddenException("Chỉ Quản lý (Manager) hoặc Quản trị viên (Admin) mới có quyền giám sát toàn bộ giao dịch.");
+            throw new AppException(ErrorCode.ManagerAccessRequired);
         }
 
-        // 3. Kiểm tra tính hợp lệ của tham số lọc
         _validator.Validate(query);
 
-        // 4. Lấy thống kê tổng quan (Summary)
         var summary = await _purchaseRepository.GetTransactionSummaryAsync(
             query.Search,
             query.RecruiterId,
@@ -62,7 +58,6 @@ public class GetManagerTransactionsHandler
             query.ToDateUtc,
             cancellationToken);
 
-        // 5. Lấy danh sách giao dịch phân trang
         var transactions = await _purchaseRepository.GetManagerTransactionsAsync(
             query.Search,
             query.RecruiterId,

@@ -1,5 +1,8 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -10,6 +13,14 @@ namespace CampusJob.Application.Tests;
 
 public class PurchasePackageHandlerTests
 {
+    private class FakeCurrentUser : ICurrentUser
+    {
+        public string? UserId { get; set; } = "recruiter-1";
+        public string? Email { get; set; } = "recruiter@campusjob.vn";
+        public string? Role { get; set; } = "RECRUITER";
+        public bool IsAuthenticated { get; set; } = true;
+    }
+
     private class FakePackageRepository : IPackageRepository
     {
         public readonly List<Package> Packages = new();
@@ -36,7 +47,7 @@ public class PurchasePackageHandlerTests
 
         public Task<bool> ExistsByNameAsync(string name, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(Packages.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)));
+            return Task.FromResult(Packages.Any(p => string.Equals(p.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)));
         }
 
         public Task AddAsync(Package package, CancellationToken cancellationToken = default)
@@ -51,7 +62,7 @@ public class PurchasePackageHandlerTests
 
         public Task<bool> ExistsByNameExceptIdAsync(string name, long excludedId, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(Packages.Any(p => p.Id != excludedId && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)));
+            return Task.FromResult(Packages.Any(p => p.Id != excludedId && string.Equals(p.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)));
         }
 
         public Task UpdateAsync(Package package, CancellationToken cancellationToken = default)
@@ -89,6 +100,12 @@ public class PurchasePackageHandlerTests
             return Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(Purchases.Where(p => p.RecruiterId == recruiterId).ToList());
         }
 
+        public Task<PaginatedResult<RecruiterPackagePurchase>> GetByRecruiterIdAsync(string recruiterId, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+        {
+            var list = Purchases.Where(p => p.RecruiterId == recruiterId).ToList();
+            return Task.FromResult(new PaginatedResult<RecruiterPackagePurchase>(list.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList(), list.Count, pageNumber, pageSize));
+        }
+
         public Task<IReadOnlyList<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
             string recruiterId,
             PaymentStatus? status = null,
@@ -101,6 +118,23 @@ public class PurchasePackageHandlerTests
             if (fromDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc >= fromDateUtc.Value);
             if (toDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc <= toDateUtc.Value);
             return Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(q.OrderByDescending(p => p.PurchasedAtUtc).ToList());
+        }
+
+        public Task<PaginatedResult<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
+            string recruiterId,
+            PaymentStatus? status,
+            DateTime? fromDateUtc,
+            DateTime? toDateUtc,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            var q = Purchases.Where(p => p.RecruiterId == recruiterId);
+            if (status.HasValue) q = q.Where(p => p.Status == status.Value);
+            if (fromDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc >= fromDateUtc.Value);
+            if (toDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc <= toDateUtc.Value);
+            var list = q.OrderByDescending(p => p.PurchasedAtUtc).ToList();
+            return Task.FromResult(new PaginatedResult<RecruiterPackagePurchase>(list.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList(), list.Count, pageNumber, pageSize));
         }
 
         public Task<bool> ExistsOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default)
@@ -178,6 +212,12 @@ public class PurchasePackageHandlerTests
             return Task.FromResult<IReadOnlyList<RecruiterQuotaLedger>>(Ledgers.Where(l => l.RecruiterId == recruiterId).ToList());
         }
 
+        public Task<PaginatedResult<RecruiterQuotaLedger>> GetQuotaLedgersByRecruiterIdAsync(string recruiterId, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+        {
+            var list = Ledgers.Where(l => l.RecruiterId == recruiterId).OrderByDescending(l => l.CreatedAtUtc).ToList();
+            return Task.FromResult(new PaginatedResult<RecruiterQuotaLedger>(list.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList(), list.Count, pageNumber, pageSize));
+        }
+
         public Task<PaymentEvent?> GetPaymentEventByProviderIdAsync(string providerEventId, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(Events.FirstOrDefault(e => e.ProviderEventId == providerEventId));
@@ -247,6 +287,7 @@ public class PurchasePackageHandlerTests
     private readonly FakeRecruiterRepository _recruiterRepo = new();
     private readonly FakePaymentGateway _paymentGateway = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeCurrentUser _currentUser = new();
     private readonly PurchasePackageValidator _validator = new();
 
     private PurchasePackageHandler CreateHandler()
@@ -257,42 +298,38 @@ public class PurchasePackageHandlerTests
             _recruiterRepo,
             _paymentGateway,
             _unitOfWork,
+            _currentUser,
             _validator);
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldReturnFailure_WhenRecruiterDoesNotExist()
+    public async Task HandleAsync_ShouldThrowAppException_WhenRecruiterDoesNotExist()
     {
         // Arrange
+        _currentUser.UserId = "recruiter-none";
         var handler = CreateHandler();
-        var command = new PurchasePackageCommand("recruiter-none", 1);
+        var command = new PurchasePackageCommand(1);
 
-        // Act
-        var result = await handler.HandleAsync(command);
-
-        // Assert
-        Assert.True(result.IsFailure);
-        Assert.Contains("recruiter-none", result.Error);
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.RecruiterNotFound.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldReturnFailure_WhenPackageDoesNotExist()
+    public async Task HandleAsync_ShouldThrowAppException_WhenPackageDoesNotExist()
     {
         // Arrange
         _recruiterRepo.ExistingRecruiterIds.Add("recruiter-1");
         var handler = CreateHandler();
-        var command = new PurchasePackageCommand("recruiter-1", 999);
+        var command = new PurchasePackageCommand(999);
 
-        // Act
-        var result = await handler.HandleAsync(command);
-
-        // Assert
-        Assert.True(result.IsFailure);
-        Assert.Contains("999", result.Error);
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.PackageNotFound.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldReturnFailure_WhenPackageIsInactive()
+    public async Task HandleAsync_ShouldThrowAppException_WhenPackageIsInactive()
     {
         // Arrange
         _recruiterRepo.ExistingRecruiterIds.Add("recruiter-1");
@@ -304,14 +341,11 @@ public class PurchasePackageHandlerTests
             IsActive = false
         });
         var handler = CreateHandler();
-        var command = new PurchasePackageCommand("recruiter-1", 2);
+        var command = new PurchasePackageCommand(2);
 
-        // Act
-        var result = await handler.HandleAsync(command);
-
-        // Assert
-        Assert.True(result.IsFailure);
-        Assert.Contains("not active", result.Error);
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.PackageInactive.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
@@ -332,7 +366,6 @@ public class PurchasePackageHandlerTests
 
         var handler = CreateHandler();
         var command = new PurchasePackageCommand(
-            RecruiterId: "recruiter-1",
             PackageId: 1,
             ReturnUrl: "https://campusjob.vn/done",
             CancelUrl: "https://campusjob.vn/cancel");

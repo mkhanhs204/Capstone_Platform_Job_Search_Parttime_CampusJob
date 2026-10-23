@@ -54,7 +54,9 @@ public class GetManagerTransactionsHandlerTests
         public Task<RecruiterPackagePurchase?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult<RecruiterPackagePurchase?>(null);
         public Task<RecruiterPackagePurchase?> GetByOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default) => Task.FromResult<RecruiterPackagePurchase?>(null);
         public Task<IReadOnlyList<RecruiterPackagePurchase>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(new List<RecruiterPackagePurchase>());
+        public Task<PaginatedResult<RecruiterPackagePurchase>> GetByRecruiterIdAsync(string recruiterId, int pageNumber, int pageSize, CancellationToken cancellationToken = default) => Task.FromResult(new PaginatedResult<RecruiterPackagePurchase>(new List<RecruiterPackagePurchase>(), 0, pageNumber, pageSize));
         public Task<IReadOnlyList<RecruiterPackagePurchase>> GetTransactionHistoryAsync(string recruiterId, PaymentStatus? status = null, DateTime? fromDateUtc = null, DateTime? toDateUtc = null, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(new List<RecruiterPackagePurchase>());
+        public Task<PaginatedResult<RecruiterPackagePurchase>> GetTransactionHistoryAsync(string recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, int pageNumber, int pageSize, CancellationToken cancellationToken = default) => Task.FromResult(new PaginatedResult<RecruiterPackagePurchase>(new List<RecruiterPackagePurchase>(), 0, pageNumber, pageSize));
         public Task<bool> ExistsOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task AddAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -101,33 +103,36 @@ public class GetManagerTransactionsHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenUserNotAuthenticated_ThrowsForbiddenException()
+    public async Task HandleAsync_WhenUserNotAuthenticated_ThrowsAppException()
     {
         _currentUser.IsAuthenticated = false;
         var handler = new GetManagerTransactionsHandler(_purchaseRepo, _userAccountRepo, _currentUser, _validator);
 
-        await Assert.ThrowsAsync<ForbiddenException>(() =>
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetManagerTransactionsQuery()));
+        Assert.Equal(ErrorCode.AuthenticationRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenUserNotActive_ThrowsForbiddenException()
+    public async Task HandleAsync_WhenUserNotActive_ThrowsAppException()
     {
         _currentUser.UserId = "inactive-manager";
         var handler = new GetManagerTransactionsHandler(_purchaseRepo, _userAccountRepo, _currentUser, _validator);
 
-        await Assert.ThrowsAsync<ForbiddenException>(() =>
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetManagerTransactionsQuery()));
+        Assert.Equal(ErrorCode.AccountBlockedOrInactive.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenUserRoleIsRecruiter_ThrowsForbiddenException()
+    public async Task HandleAsync_WhenUserRoleIsRecruiter_ThrowsAppException()
     {
         _currentUser.UserId = "recruiter-1";
         var handler = new GetManagerTransactionsHandler(_purchaseRepo, _userAccountRepo, _currentUser, _validator);
 
-        await Assert.ThrowsAsync<ForbiddenException>(() =>
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetManagerTransactionsQuery()));
+        Assert.Equal(ErrorCode.ManagerAccessRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
@@ -195,12 +200,13 @@ public class GetManagerTransactionsHandlerTests
     }
 
     [Fact]
-    public async Task ExportCsv_WhenUserIsRecruiter_ThrowsForbiddenException()
+    public async Task ExportCsv_WhenUserIsRecruiter_ThrowsAppException()
     {
         _currentUser.UserId = "recruiter-1";
         var handler = new ExportTransactionsCsvHandler(_purchaseRepo, _userAccountRepo, _currentUser);
 
         var query = new ExportTransactionsCsvQuery();
-        await Assert.ThrowsAsync<ForbiddenException>(() => handler.HandleAsync(query));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(query));
+        Assert.Equal(ErrorCode.ManagerAccessRequired.Code, ex.ErrorCode.Code);
     }
 }

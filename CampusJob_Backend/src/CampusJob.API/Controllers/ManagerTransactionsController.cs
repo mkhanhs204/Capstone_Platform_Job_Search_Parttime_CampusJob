@@ -11,7 +11,7 @@ namespace CampusJob.API.Controllers;
 
 [ApiController]
 [Route("api/manager/transactions")]
-[Authorize]
+[Authorize(Roles = "MANAGER,ADMIN")]
 public class ManagerTransactionsController : ControllerBase
 {
     private readonly GetManagerTransactionsHandler _getManagerTransactionsHandler;
@@ -54,11 +54,6 @@ public class ManagerTransactionsController : ControllerBase
         );
 
         var result = await _getManagerTransactionsHandler.HandleAsync(query, cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
-
         return Ok(result.Value);
     }
 
@@ -74,11 +69,6 @@ public class ManagerTransactionsController : ControllerBase
             new GetPackagePurchaseDetailQuery(id),
             cancellationToken
         );
-
-        if (result.IsFailure)
-        {
-            return NotFound(new { Message = result.Error });
-        }
 
         return Ok(result.Value);
     }
@@ -104,11 +94,6 @@ public class ManagerTransactionsController : ControllerBase
         );
 
         var result = await _exportTransactionsCsvHandler.HandleAsync(query, cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
-
         var fileName = $"transactions_report_{DateTime.UtcNow:yyyyMMdd_HHmmss}.csv";
         return File(result.Value, "text/csv; charset=utf-8", fileName);
     }

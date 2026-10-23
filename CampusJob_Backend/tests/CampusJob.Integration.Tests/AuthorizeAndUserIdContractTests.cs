@@ -77,12 +77,26 @@ public class AuthorizeAndUserIdContractTests
         var cancelAuth = cancelMethod!.GetCustomAttribute<AuthorizeAttribute>();
         Assert.NotNull(cancelAuth);
         Assert.Equal("RECRUITER,ADMIN", cancelAuth!.Roles);
+
+        var simulateMethod = typeof(PaymentsController).GetMethod(nameof(PaymentsController.SimulatePaymentSuccess));
+        Assert.NotNull(simulateMethod);
+        var simulateAuth = simulateMethod!.GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(simulateAuth);
+        Assert.Equal("ADMIN", simulateAuth!.Roles);
     }
 
     [Fact]
     public void ManagerPackagesController_ShouldRestrictToManagerAndAdmin()
     {
         var authAttr = typeof(ManagerPackagesController).GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(authAttr);
+        Assert.Equal("MANAGER,ADMIN", authAttr!.Roles);
+    }
+
+    [Fact]
+    public void ManagerTransactionsController_ShouldRestrictToManagerAndAdmin()
+    {
+        var authAttr = typeof(ManagerTransactionsController).GetCustomAttribute<AuthorizeAttribute>();
         Assert.NotNull(authAttr);
         Assert.Equal("MANAGER,ADMIN", authAttr!.Roles);
     }

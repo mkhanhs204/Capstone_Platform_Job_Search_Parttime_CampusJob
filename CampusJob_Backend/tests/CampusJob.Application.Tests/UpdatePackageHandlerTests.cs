@@ -202,24 +202,21 @@ public class UpdatePackageHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenPackageNotFound_ShouldReturnFailure()
+    public async Task HandleAsync_WhenPackageNotFound_ShouldThrowAppException()
     {
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Active);
         var handler = CreateHandler();
         var command = new UpdatePackageCommand(999, "Gói Không Tồn Tại", 100000m, 5, 1, 30);
 
-        // Act
-        var result = await handler.HandleAsync(command);
-
-        // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Contains("Không tìm thấy", result.Error);
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.PackageNotFound.Code, ex.ErrorCode.Code);
         Assert.False(_unitOfWork.SavedChanges);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenNewNameConflictsWithAnotherPackage_ShouldReturnFailure()
+    public async Task HandleAsync_WhenNewNameConflictsWithAnotherPackage_ShouldThrowAppException()
     {
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Active);
@@ -230,12 +227,9 @@ public class UpdatePackageHandlerTests
         // Trying to rename Package 1 to "gói nâng cao" (which belongs to Package 2)
         var command = new UpdatePackageCommand(1, "  gói nâng cao  ", 150000m, 6, 0, 30);
 
-        // Act
-        var result = await handler.HandleAsync(command);
-
-        // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Contains("đã được sử dụng bởi một gói khác", result.Error);
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.PackageNameDuplicate.Code, ex.ErrorCode.Code);
         Assert.False(_unitOfWork.SavedChanges);
     }
 
@@ -260,7 +254,7 @@ public class UpdatePackageHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenUnauthenticated_ShouldThrowForbiddenException()
+    public async Task HandleAsync_WhenUnauthenticated_ShouldThrowAppException()
     {
         // Arrange
         _currentUser.IsAuthenticated = false;
@@ -268,11 +262,12 @@ public class UpdatePackageHandlerTests
         var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5, 60);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ForbiddenException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AuthenticationRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenCallerIsRecruiter_ShouldThrowForbiddenException()
+    public async Task HandleAsync_WhenCallerIsRecruiter_ShouldThrowAppException()
     {
         // Arrange
         _currentUser.UserId = "recruiter-1";
@@ -282,11 +277,12 @@ public class UpdatePackageHandlerTests
         var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5, 60);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ForbiddenException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.ManagerAccessRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenCallerIsJobSeeker_ShouldThrowForbiddenException()
+    public async Task HandleAsync_WhenCallerIsJobSeeker_ShouldThrowAppException()
     {
         // Arrange
         _currentUser.UserId = "seeker-1";
@@ -296,11 +292,12 @@ public class UpdatePackageHandlerTests
         var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5, 60);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ForbiddenException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.ManagerAccessRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenManagerAccountIsSuspended_ShouldThrowForbiddenException()
+    public async Task HandleAsync_WhenManagerAccountIsSuspended_ShouldThrowAppException()
     {
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Suspended);
@@ -308,7 +305,8 @@ public class UpdatePackageHandlerTests
         var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5, 60);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ForbiddenException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AccountBlockedOrInactive.Code, ex.ErrorCode.Code);
     }
 
     [Theory]

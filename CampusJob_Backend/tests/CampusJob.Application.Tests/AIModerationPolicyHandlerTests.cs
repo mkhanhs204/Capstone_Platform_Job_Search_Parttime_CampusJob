@@ -97,11 +97,10 @@ public class AIModerationPolicyHandlerTests
                 .ThenByDescending(r => r.Id)
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
-                .Select(r => new AIModerationPolicyDto
-                {
-                    Id = r.Id,
-                    RuleName = r.RuleName,
-                    RuleScope = r.RuleScope switch
+                .Select(r => new AIModerationPolicyDto(
+                    r.Id,
+                    r.RuleName,
+                    r.RuleScope switch
                     {
                         ModerationRuleRuleScope.Job => "JOB",
                         ModerationRuleRuleScope.Post => "POST",
@@ -110,18 +109,18 @@ public class AIModerationPolicyHandlerTests
                         ModerationRuleRuleScope.All => "ALL",
                         _ => "UNKNOWN"
                     },
-                    ConfidenceThreshold = r.ConfidenceThreshold,
-                    ModerationAction = r.ModerationAction switch
+                    r.ConfidenceThreshold,
+                    r.ModerationAction switch
                     {
                         ModerationRuleModerationAction.Flag => "FLAG",
                         ModerationRuleModerationAction.Hide => "HIDE",
                         ModerationRuleModerationAction.PendingReview => "PENDING_REVIEW",
                         _ => "UNKNOWN"
                     },
-                    IsActive = r.IsActive,
-                    CreatedAtUtc = r.CreatedAtUtc,
-                    UpdatedAtUtc = r.UpdatedAtUtc
-                })
+                    r.IsActive,
+                    r.CreatedAtUtc,
+                    r.UpdatedAtUtc
+                ))
                 .ToList();
 
             return Task.FromResult(new PaginatedResult<AIModerationPolicyDto>(items, total, pageNumber, pageSize));
@@ -148,19 +147,20 @@ public class AIModerationPolicyHandlerTests
     // ==========================================
 
     [Fact]
-    public async Task GetPolicies_WhenUnauthenticated_ShouldThrowForbiddenException()
+    public async Task GetPolicies_WhenUnauthenticated_ShouldThrowAppException()
     {
         var currentUser = new FakeCurrentUser { IsAuthenticated = false, UserId = null };
         var userRepo = new FakeUserAccountRepository();
         var policyRepo = new FakeAIModerationPolicyRepository();
         var handler = new GetAIModerationPoliciesHandler(policyRepo, userRepo, currentUser, new GetAIModerationPoliciesValidator());
 
-        await Assert.ThrowsAsync<ForbiddenException>(() =>
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetAIModerationPoliciesQuery()));
+        Assert.Equal(ErrorCode.AuthenticationRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task GetPolicies_WhenUserNotAdmin_ShouldThrowForbiddenException()
+    public async Task GetPolicies_WhenUserNotAdmin_ShouldThrowAppException()
     {
         var currentUser = new FakeCurrentUser { UserId = "manager_1" };
         var userRepo = new FakeUserAccountRepository();
@@ -168,12 +168,13 @@ public class AIModerationPolicyHandlerTests
         var policyRepo = new FakeAIModerationPolicyRepository();
         var handler = new GetAIModerationPoliciesHandler(policyRepo, userRepo, currentUser, new GetAIModerationPoliciesValidator());
 
-        await Assert.ThrowsAsync<ForbiddenException>(() =>
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetAIModerationPoliciesQuery()));
+        Assert.Equal(ErrorCode.AdminAccessRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task GetPolicies_WhenAdminInactive_ShouldThrowForbiddenException()
+    public async Task GetPolicies_WhenAdminInactive_ShouldThrowAppException()
     {
         var currentUser = new FakeCurrentUser { UserId = "admin_blocked" };
         var userRepo = new FakeUserAccountRepository();
@@ -181,8 +182,9 @@ public class AIModerationPolicyHandlerTests
         var policyRepo = new FakeAIModerationPolicyRepository();
         var handler = new GetAIModerationPoliciesHandler(policyRepo, userRepo, currentUser, new GetAIModerationPoliciesValidator());
 
-        await Assert.ThrowsAsync<ForbiddenException>(() =>
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetAIModerationPoliciesQuery()));
+        Assert.Equal(ErrorCode.AdminAccessRequired.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
@@ -194,7 +196,7 @@ public class AIModerationPolicyHandlerTests
         var policyRepo = new FakeAIModerationPolicyRepository();
         var handler = new GetAIModerationPoliciesHandler(policyRepo, userRepo, currentUser, new GetAIModerationPoliciesValidator());
 
-        var query = new GetAIModerationPoliciesQuery { Scope = "INVALID_SCOPE" };
+        var query = new GetAIModerationPoliciesQuery(Scope: "INVALID_SCOPE");
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(query));
     }
 
@@ -228,14 +230,13 @@ public class AIModerationPolicyHandlerTests
         var handler = new GetAIModerationPoliciesHandler(policyRepo, userRepo, currentUser, new GetAIModerationPoliciesValidator());
 
         // Query with search and filter
-        var result = await handler.HandleAsync(new GetAIModerationPoliciesQuery
-        {
-            Search = "Hate",
-            Scope = "JOB",
-            IsActive = true,
-            PageNumber = 1,
-            PageSize = 10
-        });
+        var result = await handler.HandleAsync(new GetAIModerationPoliciesQuery(
+            Search: "Hate",
+            Scope: "JOB",
+            IsActive: true,
+            PageNumber: 1,
+            PageSize: 10
+        ));
 
         Assert.True(result.IsSuccess);
         Assert.Equal(1, result.Value.TotalCount);
@@ -251,7 +252,7 @@ public class AIModerationPolicyHandlerTests
     // ==========================================
 
     [Fact]
-    public async Task CreatePolicy_WhenUnauthenticated_ShouldThrowForbiddenException()
+    public async Task CreatePolicy_WhenUnauthenticated_ShouldThrowAppException()
     {
         var currentUser = new FakeCurrentUser { IsAuthenticated = false, UserId = null };
         var userRepo = new FakeUserAccountRepository();
@@ -259,8 +260,9 @@ public class AIModerationPolicyHandlerTests
         var uow = new FakeUnitOfWork();
         var handler = new CreateAIModerationPolicyHandler(policyRepo, userRepo, currentUser, uow, new CreateAIModerationPolicyValidator());
 
-        await Assert.ThrowsAsync<ForbiddenException>(() =>
-            handler.HandleAsync(new CreateAIModerationPolicyCommand()));
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new CreateAIModerationPolicyCommand("Test", "JOB", 80, "FLAG")));
+        Assert.Equal(ErrorCode.AuthenticationRequired.Code, ex.ErrorCode.Code);
     }
 
     [Theory]
@@ -281,14 +283,13 @@ public class AIModerationPolicyHandlerTests
         var uow = new FakeUnitOfWork();
         var handler = new CreateAIModerationPolicyHandler(policyRepo, userRepo, currentUser, uow, new CreateAIModerationPolicyValidator());
 
-        var command = new CreateAIModerationPolicyCommand
-        {
-            RuleName = name,
-            RuleScope = scope,
-            ConfidenceThreshold = threshold,
-            ModerationAction = action,
-            IsActive = true
-        };
+        var command = new CreateAIModerationPolicyCommand(
+            RuleName: name,
+            RuleScope: scope,
+            ConfidenceThreshold: threshold,
+            ModerationAction: action,
+            IsActive: true
+        );
 
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command));
     }
@@ -303,14 +304,13 @@ public class AIModerationPolicyHandlerTests
         var uow = new FakeUnitOfWork();
         var handler = new CreateAIModerationPolicyHandler(policyRepo, userRepo, currentUser, uow, new CreateAIModerationPolicyValidator());
 
-        var command = new CreateAIModerationPolicyCommand
-        {
-            RuleName = "Toxic Language Policy",
-            RuleScope = "ALL",
-            ConfidenceThreshold = 75.50m,
-            ModerationAction = "FLAG",
-            IsActive = true
-        };
+        var command = new CreateAIModerationPolicyCommand(
+            RuleName: "Toxic Language Policy",
+            RuleScope: "ALL",
+            ConfidenceThreshold: 75.50m,
+            ModerationAction: "FLAG",
+            IsActive: true
+        );
 
         var result = await handler.HandleAsync(command);
 
@@ -332,7 +332,7 @@ public class AIModerationPolicyHandlerTests
     // ==========================================
 
     [Fact]
-    public async Task UpdatePolicy_WhenNotFound_ShouldThrowNotFoundException()
+    public async Task UpdatePolicy_WhenNotFound_ShouldThrowAppException()
     {
         var currentUser = new FakeCurrentUser();
         var userRepo = new FakeUserAccountRepository();
@@ -341,17 +341,17 @@ public class AIModerationPolicyHandlerTests
         var uow = new FakeUnitOfWork();
         var handler = new UpdateAIModerationPolicyHandler(policyRepo, userRepo, currentUser, uow, new UpdateAIModerationPolicyValidator());
 
-        var command = new UpdateAIModerationPolicyCommand
-        {
-            Id = 999,
-            RuleName = "Nonexistent Policy",
-            RuleScope = "JOB",
-            ConfidenceThreshold = 80,
-            ModerationAction = "HIDE",
-            IsActive = true
-        };
+        var command = new UpdateAIModerationPolicyCommand(
+            Id: 999,
+            RuleName: "Nonexistent Policy",
+            RuleScope: "JOB",
+            ConfidenceThreshold: 80,
+            ModerationAction: "HIDE",
+            IsActive: true
+        );
 
-        await Assert.ThrowsAsync<NotFoundException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AIModerationPolicyNotFound.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
@@ -376,15 +376,14 @@ public class AIModerationPolicyHandlerTests
 
         var handler = new UpdateAIModerationPolicyHandler(policyRepo, userRepo, currentUser, uow, new UpdateAIModerationPolicyValidator());
 
-        var command = new UpdateAIModerationPolicyCommand
-        {
-            Id = 10,
-            RuleName = "New Rule Name",
-            RuleScope = "POST",
-            ConfidenceThreshold = 95.0m,
-            ModerationAction = "PENDING_REVIEW",
-            IsActive = true
-        };
+        var command = new UpdateAIModerationPolicyCommand(
+            Id: 10,
+            RuleName: "New Rule Name",
+            RuleScope: "POST",
+            ConfidenceThreshold: 95.0m,
+            ModerationAction: "PENDING_REVIEW",
+            IsActive: true
+        );
 
         var result = await handler.HandleAsync(command);
 
@@ -402,7 +401,7 @@ public class AIModerationPolicyHandlerTests
     // ==========================================
 
     [Fact]
-    public async Task UpdatePolicyStatus_WhenNotFound_ShouldThrowNotFoundException()
+    public async Task UpdatePolicyStatus_WhenNotFound_ShouldThrowAppException()
     {
         var currentUser = new FakeCurrentUser();
         var userRepo = new FakeUserAccountRepository();
@@ -411,13 +410,13 @@ public class AIModerationPolicyHandlerTests
         var uow = new FakeUnitOfWork();
         var handler = new UpdateAIModerationPolicyStatusHandler(policyRepo, userRepo, currentUser, uow, new UpdateAIModerationPolicyStatusValidator());
 
-        var command = new UpdateAIModerationPolicyStatusCommand
-        {
-            Id = 888,
-            IsActive = true
-        };
+        var command = new UpdateAIModerationPolicyStatusCommand(
+            Id: 888,
+            IsActive: true
+        );
 
-        await Assert.ThrowsAsync<NotFoundException>(() => handler.HandleAsync(command));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AIModerationPolicyNotFound.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
@@ -439,11 +438,10 @@ public class AIModerationPolicyHandlerTests
 
         var handler = new UpdateAIModerationPolicyStatusHandler(policyRepo, userRepo, currentUser, uow, new UpdateAIModerationPolicyStatusValidator());
 
-        var command = new UpdateAIModerationPolicyStatusCommand
-        {
-            Id = 5,
-            IsActive = true // same status
-        };
+        var command = new UpdateAIModerationPolicyStatusCommand(
+            Id: 5,
+            IsActive: true // same status
+        );
 
         var result = await handler.HandleAsync(command);
 
@@ -470,11 +468,10 @@ public class AIModerationPolicyHandlerTests
 
         var handler = new UpdateAIModerationPolicyStatusHandler(policyRepo, userRepo, currentUser, uow, new UpdateAIModerationPolicyStatusValidator());
 
-        var command = new UpdateAIModerationPolicyStatusCommand
-        {
-            Id = 5,
-            IsActive = false // Disable it
-        };
+        var command = new UpdateAIModerationPolicyStatusCommand(
+            Id: 5,
+            IsActive: false // Disable it
+        );
 
         var result = await handler.HandleAsync(command);
 

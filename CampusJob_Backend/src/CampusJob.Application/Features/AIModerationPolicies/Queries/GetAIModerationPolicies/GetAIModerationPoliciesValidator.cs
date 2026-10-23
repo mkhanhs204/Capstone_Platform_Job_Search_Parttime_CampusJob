@@ -1,80 +1,52 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using CampusJob.Application.Common.Exceptions;
 
+namespace CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationPolicies;
 
-namespace CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationPolicies
+public class GetAIModerationPoliciesValidator
 {
-    public class GetAIModerationPoliciesValidator
+    public void Validate(GetAIModerationPoliciesQuery query)
     {
-        public void Validate(GetAIModerationPoliciesQuery query)
+        var errors = new Dictionary<string, string[]>();
+
+        if (query.Search?.Trim().Length > 100)
         {
-            var errors = new Dictionary<string, string[]>();
+            errors[nameof(query.Search)] = new[] { "Search keyword must not exceed 100 characters." };
+        }
 
-            // Tìm kiếm không bắt buộc, giới hạn tối đa 100 ký tự.
-            if (query.Search?.Trim().Length > 100)
+        if (!string.IsNullOrWhiteSpace(query.Scope))
+        {
+            var scope = query.Scope.Trim().ToUpperInvariant();
+            var allowedScopes = new[] { "JOB", "POST", "COMMENT", "REVIEW", "ALL" };
+
+            if (!allowedScopes.Contains(scope))
             {
-                errors[nameof(query.Search)] =
-                    new[] { "Từ khóa tìm kiếm không được vượt quá 100 ký tự." };
+                errors[nameof(query.Scope)] = new[] { "Scope must be JOB, POST, COMMENT, REVIEW, or ALL." };
             }
+        }
 
-            // Không truyền scope hoặc để trống thì không lọc theo scope.
-            if (!string.IsNullOrWhiteSpace(query.Scope))
+        if (query.PageNumber < 1)
+        {
+            errors[nameof(query.PageNumber)] = new[] { "PageNumber must be greater than or equal to 1." };
+        }
+
+        if (query.PageSize < 1 || query.PageSize > 100)
+        {
+            errors[nameof(query.PageSize)] = new[] { "PageSize must be between 1 and 100." };
+        }
+
+        if (query.PageNumber >= 1 && query.PageSize >= 1 && query.PageSize <= 100)
+        {
+            var skip = ((long)query.PageNumber - 1) * query.PageSize;
+
+            if (skip > int.MaxValue)
             {
-                var scope = query.Scope.Trim().ToUpperInvariant();
-
-                var allowedScopes = new[]
-                {
-                "JOB",
-                "POST",
-                "COMMENT",
-                "REVIEW",
-                "ALL"
-            };
-
-                if (!allowedScopes.Contains(scope))
-                {
-                    errors[nameof(query.Scope)] =
-                        new[]
-                        {
-                        "Scope phải là JOB, POST, COMMENT, REVIEW hoặc ALL."
-                        };
-                }
+                errors[nameof(query.PageNumber)] = new[] { "PageNumber requested is too large." };
             }
+        }
 
-            if (query.PageNumber < 1)
-            {
-                errors[nameof(query.PageNumber)] =
-                    new[] { "Số trang phải lớn hơn hoặc bằng 1." };
-            }
-
-            if (query.PageSize < 1 || query.PageSize > 100)
-            {
-                errors[nameof(query.PageSize)] =
-                    new[] { "Số phần tử mỗi trang phải từ 1 đến 100." };
-            }
-
-            // EF Core Skip nhận int, nên cần giới hạn số bản ghi bỏ qua.
-            if (query.PageNumber >= 1 &&
-                query.PageSize >= 1 &&
-                query.PageSize <= 100)
-            {
-                var skip = ((long)query.PageNumber - 1) * query.PageSize;
-
-                if (skip > int.MaxValue)
-                {
-                    errors[nameof(query.PageNumber)] =
-                        new[] { "Số trang vượt quá giới hạn hỗ trợ." };
-                }
-            }
-
-            if (errors.Count > 0)
-            {
-                throw new ValidationException(errors);
-            }
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
         }
     }
 }

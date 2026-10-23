@@ -1,4 +1,6 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Payments.DTOs;
 using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
@@ -10,6 +12,14 @@ namespace CampusJob.Application.Tests;
 
 public class GetTransactionHistoryHandlerTests
 {
+    private class FakeCurrentUser : ICurrentUser
+    {
+        public string? UserId { get; set; } = "rec-1";
+        public string? Email { get; set; } = "recruiter@campusjob.vn";
+        public string? Role { get; set; } = "RECRUITER";
+        public bool IsAuthenticated { get; set; } = true;
+    }
+
     private class FakePackagePurchaseRepository : IPackagePurchaseRepository
     {
         public readonly List<RecruiterPackagePurchase> Purchases = new();
@@ -17,7 +27,12 @@ public class GetTransactionHistoryHandlerTests
         public Task<RecruiterPackagePurchase?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(Purchases.FirstOrDefault(p => p.Id == id));
         public Task<RecruiterPackagePurchase?> GetByOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default) => Task.FromResult(Purchases.FirstOrDefault(p => p.OrderCode == orderCode));
         public Task<IReadOnlyList<RecruiterPackagePurchase>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(Purchases.Where(p => p.RecruiterId == recruiterId).ToList());
-        
+        public Task<PaginatedResult<RecruiterPackagePurchase>> GetByRecruiterIdAsync(string recruiterId, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+        {
+            var list = Purchases.Where(p => p.RecruiterId == recruiterId).ToList();
+            return Task.FromResult(new PaginatedResult<RecruiterPackagePurchase>(list.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList(), list.Count, pageNumber, pageSize));
+        }
+
         public Task<IReadOnlyList<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
             string recruiterId,
             PaymentStatus? status = null,
@@ -30,6 +45,23 @@ public class GetTransactionHistoryHandlerTests
             if (fromDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc >= fromDateUtc.Value);
             if (toDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc <= toDateUtc.Value);
             return Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(q.OrderByDescending(p => p.PurchasedAtUtc).ToList());
+        }
+
+        public Task<PaginatedResult<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
+            string recruiterId,
+            PaymentStatus? status,
+            DateTime? fromDateUtc,
+            DateTime? toDateUtc,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            var q = Purchases.Where(p => p.RecruiterId == recruiterId);
+            if (status.HasValue) q = q.Where(p => p.Status == status.Value);
+            if (fromDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc >= fromDateUtc.Value);
+            if (toDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc <= toDateUtc.Value);
+            var list = q.OrderByDescending(p => p.PurchasedAtUtc).ToList();
+            return Task.FromResult(new PaginatedResult<RecruiterPackagePurchase>(list.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList(), list.Count, pageNumber, pageSize));
         }
 
         public Task<bool> ExistsOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default) => Task.FromResult(Purchases.Any(p => p.OrderCode == orderCode));
@@ -60,30 +92,33 @@ public class GetTransactionHistoryHandlerTests
         public Task UpdateQuotaAsync(RecruiterQuota quota, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task AddQuotaLedgerAsync(RecruiterQuotaLedger ledger, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<IReadOnlyList<RecruiterQuotaLedger>> GetQuotaLedgersByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<RecruiterQuotaLedger>>(new List<RecruiterQuotaLedger>());
+        public Task<PaginatedResult<RecruiterQuotaLedger>> GetQuotaLedgersByRecruiterIdAsync(string recruiterId, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PaginatedResult<RecruiterQuotaLedger>(new List<RecruiterQuotaLedger>(), 0, pageNumber, pageSize));
         public Task<PaymentEvent?> GetPaymentEventByProviderIdAsync(string providerEventId, CancellationToken cancellationToken = default) => Task.FromResult<PaymentEvent?>(null);
         public Task AddPaymentEventAsync(PaymentEvent paymentEvent, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private readonly FakePackagePurchaseRepository _purchaseRepo = new();
     private readonly FakeRecruiterRepository _recruiterRepo = new();
+    private readonly FakeCurrentUser _currentUser = new();
 
-    private GetTransactionHistoryHandler CreateHandler() => new(_purchaseRepo, _recruiterRepo);
+    private GetTransactionHistoryHandler CreateHandler() => new(_purchaseRepo, _recruiterRepo, _currentUser);
 
     [Fact]
-    public async Task HandleAsync_ShouldReturnFailure_WhenRecruiterNotFound()
+    public async Task HandleAsync_ShouldThrowAppException_WhenRecruiterNotFound()
     {
+        _currentUser.UserId = "unknown-recruiter";
         var handler = CreateHandler();
-        var query = new GetTransactionHistoryQuery("unknown-recruiter");
+        var query = new GetTransactionHistoryQuery();
 
-        var result = await handler.HandleAsync(query);
-
-        Assert.True(result.IsFailure);
-        Assert.Contains("unknown-recruiter", result.Error);
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(query));
+        Assert.Equal(ErrorCode.RecruiterNotFound.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
     public async Task HandleAsync_ShouldReturnFilteredTransactions_WhenFiltersApplied()
     {
+        _currentUser.UserId = "rec-1";
         _recruiterRepo.ExistingRecruiterIds.Add("rec-1");
 
         var pkg = new Package { Id = 1, Name = "Basic Package", NormalPostLimit = 5, UrgentPostLimit = 1, DurationDays = 14 };
@@ -115,12 +150,12 @@ public class GetTransactionHistoryHandlerTests
         var handler = CreateHandler();
 
         // Query with status filter = Paid
-        var query = new GetTransactionHistoryQuery("rec-1", Status: PaymentStatus.Paid);
+        var query = new GetTransactionHistoryQuery(Status: PaymentStatus.Paid);
         var result = await handler.HandleAsync(query);
 
         Assert.True(result.IsSuccess);
-        Assert.Single(result.Value);
-        Assert.Equal(111, result.Value[0].OrderCode);
-        Assert.Equal("PAID", result.Value[0].Status);
+        Assert.Single(result.Value.Items);
+        Assert.Equal(111, result.Value.Items.First().OrderCode);
+        Assert.Equal("PAID", result.Value.Items.First().Status);
     }
 }

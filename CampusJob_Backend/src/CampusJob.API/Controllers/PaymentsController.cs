@@ -1,5 +1,5 @@
 using CampusJob.Application.Abstractions.Common;
-using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Application.Features.Packages.DTOs;
 using CampusJob.Application.Features.Payments.Commands.CancelPayment;
@@ -22,7 +22,6 @@ public class PaymentsController : ControllerBase
     private readonly CancelPaymentHandler _cancelPaymentHandler;
     private readonly ProcessWebhookHandler _processWebhookHandler;
     private readonly GetTransactionHistoryHandler _getTransactionHistoryHandler;
-    private readonly IPackagePurchaseRepository _purchaseRepository;
     private readonly ICurrentUser _currentUser;
 
     public PaymentsController(
@@ -31,7 +30,6 @@ public class PaymentsController : ControllerBase
         CancelPaymentHandler cancelPaymentHandler,
         ProcessWebhookHandler processWebhookHandler,
         GetTransactionHistoryHandler getTransactionHistoryHandler,
-        IPackagePurchaseRepository purchaseRepository,
         ICurrentUser currentUser)
     {
         _purchasePackageHandler = purchasePackageHandler;
@@ -39,7 +37,6 @@ public class PaymentsController : ControllerBase
         _cancelPaymentHandler = cancelPaymentHandler;
         _processWebhookHandler = processWebhookHandler;
         _getTransactionHistoryHandler = getTransactionHistoryHandler;
-        _purchaseRepository = purchaseRepository;
         _currentUser = currentUser;
     }
 
@@ -50,15 +47,7 @@ public class PaymentsController : ControllerBase
         [FromBody] PurchasePackageCommand command,
         CancellationToken cancellationToken)
     {
-        var recruiterId = _currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(recruiterId))
-            return Unauthorized();
-
-        command = command with { RecruiterId = recruiterId };
         var result = await _purchasePackageHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-            return BadRequest(new { Message = result.Error });
-
         return Ok(result.Value);
     }
 
@@ -70,38 +59,26 @@ public class PaymentsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _getPaymentStatusHandler.HandleAsync(new GetPaymentStatusQuery(orderCode), cancellationToken);
-        if (result.IsFailure)
-            return NotFound(new { Message = result.Error });
-
         return Ok(result.Value);
     }
 
     /// <summary>Xem lịch sử giao dịch thanh toán gói của nhà tuyển dụng (UC-63).</summary>
     [Authorize(Roles = "RECRUITER,MANAGER,ADMIN")]
     [HttpGet("history")]
-    public async Task<ActionResult<IReadOnlyList<TransactionHistoryItemDto>>> GetTransactionHistory(
+    public async Task<ActionResult<PaginatedResult<TransactionHistoryItemDto>>> GetTransactionHistory(
         [FromQuery] string? recruiterId,
         [FromQuery] PaymentStatus? status,
         [FromQuery] DateTime? fromDateUtc,
         [FromQuery] DateTime? toDateUtc,
-        CancellationToken cancellationToken)
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default)
     {
-        var currentUserId = _currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(currentUserId))
-            return Unauthorized();
-
-        var targetRecruiterId = User.IsInRole("RECRUITER") || string.IsNullOrWhiteSpace(recruiterId) || recruiterId == "me"
-            ? currentUserId
-            : recruiterId;
-
-        if (User.IsInRole("RECRUITER") && !string.IsNullOrWhiteSpace(recruiterId) && recruiterId != "me" && recruiterId != currentUserId)
+        if (User.IsInRole("RECRUITER") && !string.IsNullOrWhiteSpace(recruiterId) && recruiterId != "me" && recruiterId != _currentUser.UserId)
             return Forbid();
 
-        var query = new GetTransactionHistoryQuery(targetRecruiterId, status, fromDateUtc, toDateUtc);
+        var query = new GetTransactionHistoryQuery(status, fromDateUtc, toDateUtc, pageNumber, pageSize);
         var result = await _getTransactionHistoryHandler.HandleAsync(query, cancellationToken);
-        if (result.IsFailure)
-            return BadRequest(new { Message = result.Error });
-
         return Ok(result.Value);
     }
 
@@ -112,35 +89,19 @@ public class PaymentsController : ControllerBase
         long orderCode,
         CancellationToken cancellationToken)
     {
-        if (User.IsInRole("RECRUITER"))
-        {
-            var purchase = await _purchaseRepository.GetByOrderCodeAsync(orderCode, cancellationToken);
-            if (purchase is null)
-                return NotFound(new { Message = $"Package purchase with OrderCode '{orderCode}' was not found." });
-
-            if (purchase.RecruiterId != _currentUser.UserId)
-                return Forbid();
-        }
-
-        var result = await _cancelPaymentHandler.HandleAsync(new CancelPaymentCommand(orderCode), cancellationToken);
-        if (result.IsFailure)
-            return BadRequest(new { Message = result.Error });
-
-        return Ok(new { Success = true, Message = "Payment cancelled." });
+        await _cancelPaymentHandler.HandleAsync(new CancelPaymentCommand(orderCode), cancellationToken);
+        return Ok(new { Success = true, Message = "Payment cancelled successfully." });
     }
 
     /// <summary>Giả lập thanh toán thành công (hỗ trợ kiểm thử khi chưa kết nối PayOS thật).</summary>
-    [Authorize(Roles = "RECRUITER,MANAGER,ADMIN")]
+    [Authorize(Roles = "ADMIN")]
     [HttpPost("{orderCode:long}/simulate-success")]
     public async Task<IActionResult> SimulatePaymentSuccess(
         long orderCode,
         CancellationToken cancellationToken)
     {
         var command = new ProcessWebhookCommand(orderCode, IsSuccess: true);
-        var result = await _processWebhookHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-            return BadRequest(new { Message = result.Error });
-
+        await _processWebhookHandler.HandleAsync(command, cancellationToken);
         return Ok(new { Success = true, Message = "Payment marked as PAID and quota credited." });
     }
 }

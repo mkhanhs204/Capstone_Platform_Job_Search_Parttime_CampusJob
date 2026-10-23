@@ -41,6 +41,26 @@ public class PackagePurchaseRepository : IPackagePurchaseRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<PaginatedResult<RecruiterPackagePurchase>> GetByRecruiterIdAsync(
+        string recruiterId,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.RecruiterPackagePurchases
+            .Include(p => p.Package)
+            .Where(p => p.RecruiterId == recruiterId);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(p => p.PurchasedAtUtc)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PaginatedResult<RecruiterPackagePurchase>(items, total, pageNumber, pageSize);
+    }
+
     public async Task<IReadOnlyList<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
         string recruiterId,
         PaymentStatus? status = null,
@@ -64,6 +84,38 @@ public class PackagePurchaseRepository : IPackagePurchaseRepository
         return await query
             .OrderByDescending(p => p.PurchasedAtUtc)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<PaginatedResult<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
+        string recruiterId,
+        PaymentStatus? status,
+        DateTime? fromDateUtc,
+        DateTime? toDateUtc,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.RecruiterPackagePurchases
+            .Include(p => p.Package)
+            .Where(p => p.RecruiterId == recruiterId);
+
+        if (status.HasValue)
+            query = query.Where(p => p.Status == status.Value);
+
+        if (fromDateUtc.HasValue)
+            query = query.Where(p => p.PurchasedAtUtc >= fromDateUtc.Value);
+
+        if (toDateUtc.HasValue)
+            query = query.Where(p => p.PurchasedAtUtc <= toDateUtc.Value);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(p => p.PurchasedAtUtc)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PaginatedResult<RecruiterPackagePurchase>(items, total, pageNumber, pageSize);
     }
 
     public async Task<bool> ExistsOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default)

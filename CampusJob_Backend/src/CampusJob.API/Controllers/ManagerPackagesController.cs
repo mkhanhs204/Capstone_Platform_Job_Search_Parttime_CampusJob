@@ -1,15 +1,14 @@
-using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Packages.Commands.CreatePackage;
 using CampusJob.Application.Features.Packages.Commands.DeletePackage;
 using CampusJob.Application.Features.Packages.Commands.TogglePackageVisibility;
 using CampusJob.Application.Features.Packages.Commands.UpdatePackage;
 using CampusJob.Application.Features.Packages.DTOs;
+using CampusJob.Application.Features.Packages.Queries.GetManagerPackageDetail;
+using CampusJob.Application.Features.Packages.Queries.GetManagerPackages;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusJob.API.Controllers;
-
-public record ToggleVisibilityRequest(bool? IsActive = null);
 
 [ApiController]
 [Route("api/manager/packages")]
@@ -20,20 +19,23 @@ public class ManagerPackagesController : ControllerBase
     private readonly UpdatePackageHandler _updatePackageHandler;
     private readonly DeletePackageHandler _deletePackageHandler;
     private readonly TogglePackageVisibilityHandler _togglePackageVisibilityHandler;
-    private readonly IPackageRepository _packageRepository;
+    private readonly GetManagerPackagesHandler _getManagerPackagesHandler;
+    private readonly GetManagerPackageDetailHandler _getManagerPackageDetailHandler;
 
     public ManagerPackagesController(
         CreatePackageHandler createPackageHandler,
         UpdatePackageHandler updatePackageHandler,
         DeletePackageHandler deletePackageHandler,
         TogglePackageVisibilityHandler togglePackageVisibilityHandler,
-        IPackageRepository packageRepository)
+        GetManagerPackagesHandler getManagerPackagesHandler,
+        GetManagerPackageDetailHandler getManagerPackageDetailHandler)
     {
         _createPackageHandler = createPackageHandler;
         _updatePackageHandler = updatePackageHandler;
         _deletePackageHandler = deletePackageHandler;
         _togglePackageVisibilityHandler = togglePackageVisibilityHandler;
-        _packageRepository = packageRepository;
+        _getManagerPackagesHandler = getManagerPackagesHandler;
+        _getManagerPackageDetailHandler = getManagerPackageDetailHandler;
     }
 
     /// <summary>
@@ -45,11 +47,6 @@ public class ManagerPackagesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _createPackageHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
-
         return CreatedAtAction(nameof(GetPackageDetail), new { id = result.Value.Id }, result.Value);
     }
 
@@ -64,11 +61,6 @@ public class ManagerPackagesController : ControllerBase
     {
         command = command with { Id = id };
         var result = await _updatePackageHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
-
         return Ok(result.Value);
     }
 
@@ -78,16 +70,11 @@ public class ManagerPackagesController : ControllerBase
     [HttpPatch("{id:long}/visibility")]
     public async Task<ActionResult<ManagerPackageDto>> SetPackageVisibility(
         [FromRoute] long id,
-        [FromBody] ToggleVisibilityRequest? request,
+        [FromBody] TogglePackageVisibilityCommand? command,
         CancellationToken cancellationToken)
     {
-        var command = new TogglePackageVisibilityCommand(id, request?.IsActive);
-        var result = await _togglePackageVisibilityHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
-
+        var cmd = (command ?? new TogglePackageVisibilityCommand()) with { Id = id };
+        var result = await _togglePackageVisibilityHandler.HandleAsync(cmd, cancellationToken);
         return Ok(result.Value);
     }
 
@@ -101,11 +88,6 @@ public class ManagerPackagesController : ControllerBase
     {
         var command = new TogglePackageVisibilityCommand(id, IsActive: false);
         var result = await _togglePackageVisibilityHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
-
         return Ok(result.Value);
     }
 
@@ -119,11 +101,6 @@ public class ManagerPackagesController : ControllerBase
     {
         var command = new TogglePackageVisibilityCommand(id, IsActive: true);
         var result = await _togglePackageVisibilityHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
-
         return Ok(result.Value);
     }
 
@@ -135,13 +112,8 @@ public class ManagerPackagesController : ControllerBase
         [FromRoute] long id,
         CancellationToken cancellationToken)
     {
-        var result = await _deletePackageHandler.HandleAsync(new DeletePackageCommand(id), cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
-
-        return Ok(new { Message = "Xóa gói dịch vụ thành công." });
+        await _deletePackageHandler.HandleAsync(new DeletePackageCommand(id), cancellationToken);
+        return Ok(new { Message = "Service package deleted successfully." });
     }
 
     /// <summary>
@@ -152,20 +124,8 @@ public class ManagerPackagesController : ControllerBase
         long id,
         CancellationToken cancellationToken)
     {
-        var package = await _packageRepository.GetByIdIncludeInactiveAsync(id, cancellationToken);
-        if (package is null)
-        {
-            return NotFound(new { Message = $"Không tìm thấy gói dịch vụ với ID {id}." });
-        }
-
-        return Ok(new ManagerPackageDto(
-            package.Id,
-            package.Name,
-            package.Price,
-            package.NormalPostLimit,
-            package.UrgentPostLimit,
-            package.DurationDays,
-            package.IsActive));
+        var result = await _getManagerPackageDetailHandler.HandleAsync(new GetManagerPackageDetailQuery(id), cancellationToken);
+        return Ok(result.Value);
     }
 
     /// <summary>
@@ -175,16 +135,7 @@ public class ManagerPackagesController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ManagerPackageDto>>> GetAllPackages(
         CancellationToken cancellationToken)
     {
-        var packages = await _packageRepository.GetAllPackagesAsync(cancellationToken);
-        var dtos = packages.Select(p => new ManagerPackageDto(
-            p.Id,
-            p.Name,
-            p.Price,
-            p.NormalPostLimit,
-            p.UrgentPostLimit,
-            p.DurationDays,
-            p.IsActive)).ToList();
-
-        return Ok(dtos);
+        var result = await _getManagerPackagesHandler.HandleAsync(new GetManagerPackagesQuery(), cancellationToken);
+        return Ok(result.Value);
     }
 }

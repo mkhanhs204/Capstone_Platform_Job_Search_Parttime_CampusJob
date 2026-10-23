@@ -1,4 +1,5 @@
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Application.Features.Packages.DTOs;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
@@ -9,8 +10,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusJob.API.Controllers;
-
-public record PurchasePackageRequest(string? RecruiterId = null, string? ReturnUrl = null, string? CancelUrl = null);
 
 [ApiController]
 [Route("api/[controller]")]
@@ -54,8 +53,6 @@ public class PackagesController : ControllerBase
     public async Task<ActionResult<PackageDto>> GetPackageDetail(long id, CancellationToken cancellationToken)
     {
         var result = await _getPackageDetailHandler.HandleAsync(new GetPackageDetailQuery(id), cancellationToken);
-        if (result.IsFailure)
-            return NotFound(new { Message = result.Error });
         return Ok(result.Value);
     }
 
@@ -66,17 +63,7 @@ public class PackagesController : ControllerBase
         [FromBody] PurchasePackageCommand command,
         CancellationToken cancellationToken)
     {
-        var recruiterId = _currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(recruiterId))
-            return Unauthorized();
-
-        // Luôn sử dụng UserId từ JWT làm RecruiterId để đảm bảo an toàn
-        command = command with { RecruiterId = recruiterId };
-
         var result = await _purchasePackageHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-            return BadRequest(new { Message = result.Error });
-
         return Ok(result.Value);
     }
 
@@ -85,18 +72,11 @@ public class PackagesController : ControllerBase
     [HttpPost("{id:long}/purchase")]
     public async Task<ActionResult<PurchasePackageResponseDto>> PurchasePackageById(
         long id,
-        [FromBody] PurchasePackageRequest request,
+        [FromBody] PurchasePackageCommand? command,
         CancellationToken cancellationToken)
     {
-        var recruiterId = _currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(recruiterId))
-            return Unauthorized();
-
-        var command = new PurchasePackageCommand(recruiterId, id, request.ReturnUrl, request.CancelUrl);
-        var result = await _purchasePackageHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-            return BadRequest(new { Message = result.Error });
-
+        var cmd = (command ?? new PurchasePackageCommand()) with { PackageId = id };
+        var result = await _purchasePackageHandler.HandleAsync(cmd, cancellationToken);
         return Ok(result.Value);
     }
 
@@ -108,13 +88,6 @@ public class PackagesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _getPurchaseDetailHandler.HandleAsync(new GetPackagePurchaseDetailQuery(id), cancellationToken);
-        if (result.IsFailure)
-            return NotFound(new { Message = result.Error });
-
-        // Nếu là Recruiter, chỉ được xem giao dịch mua của chính mình
-        if (User.IsInRole("RECRUITER") && result.Value.RecruiterId != _currentUser.UserId)
-            return Forbid();
-
         return Ok(result.Value);
     }
 
@@ -122,23 +95,18 @@ public class PackagesController : ControllerBase
     [Authorize(Roles = "RECRUITER,MANAGER,ADMIN")]
     [HttpGet("purchases/my-history")]
     [HttpGet("purchases/recruiter/{recruiterId}")]
-    public async Task<ActionResult<IReadOnlyList<PackagePurchaseDetailDto>>> GetRecruiterPurchases(
+    public async Task<ActionResult<PaginatedResult<PackagePurchaseDetailDto>>> GetRecruiterPurchases(
         string? recruiterId,
-        CancellationToken cancellationToken)
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default)
     {
-        var currentUserId = _currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(currentUserId))
-            return Unauthorized();
-
-        var targetRecruiterId = string.IsNullOrWhiteSpace(recruiterId) || recruiterId == "me" || User.IsInRole("RECRUITER")
-            ? currentUserId
-            : recruiterId;
-
-        // Nếu là Recruiter và cố tình truyền ID người khác, chặn lại
-        if (User.IsInRole("RECRUITER") && !string.IsNullOrWhiteSpace(recruiterId) && recruiterId != "me" && recruiterId != currentUserId)
+        if (User.IsInRole("RECRUITER") && !string.IsNullOrWhiteSpace(recruiterId) && recruiterId != "me" && recruiterId != _currentUser.UserId)
             return Forbid();
 
-        var result = await _getRecruiterPurchasesHandler.HandleAsync(new GetRecruiterPurchasesQuery(targetRecruiterId), cancellationToken);
+        var result = await _getRecruiterPurchasesHandler.HandleAsync(
+            new GetRecruiterPurchasesQuery(pageNumber, pageSize),
+            cancellationToken);
         return Ok(result.Value);
     }
 }

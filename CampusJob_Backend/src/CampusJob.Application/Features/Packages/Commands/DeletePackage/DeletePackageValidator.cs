@@ -10,7 +10,7 @@ public class DeletePackageValidator
 
         if (command.Id <= 0)
         {
-            errors[nameof(command.Id)] = new[] { "ID gói dịch vụ không hợp lệ." };
+            errors[nameof(command.Id)] = new[] { "Package ID is invalid." };
         }
 
         if (errors.Count > 0)

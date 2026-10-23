@@ -38,6 +38,8 @@ using CampusJob.Application.Features.Packages.Commands.DeletePackage;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Application.Features.Packages.Commands.TogglePackageVisibility;
 using CampusJob.Application.Features.Packages.Commands.UpdatePackage;
+using CampusJob.Application.Features.Packages.Queries.GetManagerPackageDetail;
+using CampusJob.Application.Features.Packages.Queries.GetManagerPackages;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackagePurchaseDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackages;
@@ -108,6 +110,8 @@ public static class DependencyInjection
         services.AddScoped<DeletePackageHandler>();
         services.AddScoped<TogglePackageVisibilityValidator>();
         services.AddScoped<TogglePackageVisibilityHandler>();
+        services.AddScoped<GetManagerPackagesHandler>();
+        services.AddScoped<GetManagerPackageDetailHandler>();
 
         // Payments
         services.AddScoped<GetPaymentStatusHandler>();
@@ -115,7 +119,9 @@ public static class DependencyInjection
         services.AddScoped<GetRecruiterQuotaHistoryHandler>();
         services.AddScoped<GetTransactionHistoryHandler>();
         services.AddScoped<ProcessWebhookHandler>();
+        services.AddScoped<CancelPaymentValidator>();
         services.AddScoped<CancelPaymentHandler>();
+        services.AddScoped<DeductPostingQuotaValidator>();
         services.AddScoped<DeductPostingQuotaHandler>();
         services.AddScoped<GetManagerTransactionsValidator>();
         services.AddScoped<GetManagerTransactionsHandler>();

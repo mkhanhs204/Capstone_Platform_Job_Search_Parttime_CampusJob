@@ -1,4 +1,5 @@
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Payments.Commands.DeductPostingQuota;
 using CampusJob.Application.Features.Payments.DTOs;
 using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuota;
@@ -9,8 +10,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusJob.API.Controllers;
-
-public record DeductQuotaRequest(long JobId, bool IsUrgent = false);
 
 [ApiController]
 [Route("api/[controller]")]
@@ -49,61 +48,48 @@ public class RecruitersController : ControllerBase
     [HttpGet("{id}/quota")]
     public async Task<ActionResult<RecruiterQuotaDto>> GetQuota(string? id, CancellationToken cancellationToken)
     {
-        var recruiterId = _currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(recruiterId))
-            return Unauthorized();
-
-        if (!string.IsNullOrWhiteSpace(id) && id != "me" && id != recruiterId)
+        if (!string.IsNullOrWhiteSpace(id) && id != "me" && id != _currentUser.UserId)
             return Forbid();
 
-        var result = await _getRecruiterQuotaHandler.HandleAsync(new GetRecruiterQuotaQuery(recruiterId), cancellationToken);
-        if (result.IsFailure)
-            return NotFound(new { Message = result.Error });
-
+        var result = await _getRecruiterQuotaHandler.HandleAsync(new GetRecruiterQuotaQuery(), cancellationToken);
         return Ok(result.Value);
     }
 
     /// <summary>Xem lịch sử biến động hạn mức đăng tin (Credit History / Sổ cái) của NTD (UC-62).</summary>
     [HttpGet("me/quota/history")]
     [HttpGet("{id}/quota/history")]
-    public async Task<ActionResult<IReadOnlyList<RecruiterQuotaLedgerDto>>> GetQuotaHistory(string? id, CancellationToken cancellationToken)
+    public async Task<ActionResult<PaginatedResult<RecruiterQuotaLedgerDto>>> GetQuotaHistory(
+        string? id,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default)
     {
-        var recruiterId = _currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(recruiterId))
-            return Unauthorized();
-
-        if (!string.IsNullOrWhiteSpace(id) && id != "me" && id != recruiterId)
+        if (!string.IsNullOrWhiteSpace(id) && id != "me" && id != _currentUser.UserId)
             return Forbid();
 
-        var result = await _getRecruiterQuotaHistoryHandler.HandleAsync(new GetRecruiterQuotaHistoryQuery(recruiterId), cancellationToken);
-        if (result.IsFailure)
-            return NotFound(new { Message = result.Error });
-
+        var result = await _getRecruiterQuotaHistoryHandler.HandleAsync(
+            new GetRecruiterQuotaHistoryQuery(pageNumber, pageSize),
+            cancellationToken);
         return Ok(result.Value);
     }
 
     /// <summary>View Transaction History – xem lịch sử giao dịch mua gói và thanh toán của NTD (UC-63).</summary>
     [HttpGet("me/transactions")]
     [HttpGet("{id}/transactions")]
-    public async Task<ActionResult<IReadOnlyList<TransactionHistoryItemDto>>> GetTransactions(
+    public async Task<ActionResult<PaginatedResult<TransactionHistoryItemDto>>> GetTransactions(
         string? id,
         [FromQuery] PaymentStatus? status,
         [FromQuery] DateTime? fromDateUtc,
         [FromQuery] DateTime? toDateUtc,
-        CancellationToken cancellationToken)
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default)
     {
-        var recruiterId = _currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(recruiterId))
-            return Unauthorized();
-
-        if (!string.IsNullOrWhiteSpace(id) && id != "me" && id != recruiterId)
+        if (!string.IsNullOrWhiteSpace(id) && id != "me" && id != _currentUser.UserId)
             return Forbid();
 
-        var query = new GetTransactionHistoryQuery(recruiterId, status, fromDateUtc, toDateUtc);
+        var query = new GetTransactionHistoryQuery(status, fromDateUtc, toDateUtc, pageNumber, pageSize);
         var result = await _getTransactionHistoryHandler.HandleAsync(query, cancellationToken);
-        if (result.IsFailure)
-            return NotFound(new { Message = result.Error });
-
         return Ok(result.Value);
     }
 
@@ -112,21 +98,13 @@ public class RecruitersController : ControllerBase
     [HttpPost("{id}/quota/deduct")]
     public async Task<IActionResult> DeductQuota(
         string? id,
-        [FromBody] DeductQuotaRequest request,
+        [FromBody] DeductPostingQuotaCommand command,
         CancellationToken cancellationToken)
     {
-        var recruiterId = _currentUser.UserId;
-        if (string.IsNullOrWhiteSpace(recruiterId))
-            return Unauthorized();
-
-        if (!string.IsNullOrWhiteSpace(id) && id != "me" && id != recruiterId)
+        if (!string.IsNullOrWhiteSpace(id) && id != "me" && id != _currentUser.UserId)
             return Forbid();
 
-        var command = new DeductPostingQuotaCommand(recruiterId, request.JobId, request.IsUrgent);
-        var result = await _deductPostingQuotaHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-            return BadRequest(new { Message = result.Error });
-
+        await _deductPostingQuotaHandler.HandleAsync(command, cancellationToken);
         return Ok(new { Success = true, Message = "Quota deducted and ledger recorded successfully." });
     }
 }

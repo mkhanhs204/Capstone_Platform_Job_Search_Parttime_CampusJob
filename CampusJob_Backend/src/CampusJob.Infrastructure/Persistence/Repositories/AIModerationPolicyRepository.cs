@@ -31,23 +31,19 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var keyword = search.Trim();
-
-                query = query.Where(rule =>
-                    rule.RuleName.Contains(keyword));
+                query = query.Where(rule => rule.RuleName.Contains(keyword));
             }
 
             // 3. Lọc theo phạm vi nội dung.
             if (scope.HasValue)
             {
-                query = query.Where(rule =>
-                    rule.RuleScope == scope.Value);
+                query = query.Where(rule => rule.RuleScope == scope.Value);
             }
 
             // 4. Lọc theo trạng thái bật/tắt.
             if (isActive.HasValue)
             {
-                query = query.Where(rule =>
-                    rule.IsActive == isActive.Value);
+                query = query.Where(rule => rule.IsActive == isActive.Value);
             }
 
             // 5. Đếm tổng số bản ghi sau khi lọc, trước khi phân trang.
@@ -73,12 +69,10 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 .ToListAsync(cancellationToken);
 
             // 7. Chuyển dữ liệu sang DTO sau khi lấy từ database.
-            var items = policies.Select(rule => new AIModerationPolicyDto
-            {
-                Id = rule.Id,
-                RuleName = rule.RuleName,
-
-                RuleScope = rule.RuleScope switch
+            var items = policies.Select(rule => new AIModerationPolicyDto(
+                rule.Id,
+                rule.RuleName,
+                rule.RuleScope switch
                 {
                     ModerationRuleRuleScope.Job => "JOB",
                     ModerationRuleRuleScope.Post => "POST",
@@ -87,22 +81,18 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     ModerationRuleRuleScope.All => "ALL",
                     _ => "UNKNOWN"
                 },
-
-                ConfidenceThreshold = rule.ConfidenceThreshold,
-
-                ModerationAction = rule.ModerationAction switch
+                rule.ConfidenceThreshold,
+                rule.ModerationAction switch
                 {
                     ModerationRuleModerationAction.Flag => "FLAG",
                     ModerationRuleModerationAction.Hide => "HIDE",
-                    ModerationRuleModerationAction.PendingReview
-                        => "PENDING_REVIEW",
+                    ModerationRuleModerationAction.PendingReview => "PENDING_REVIEW",
                     _ => "UNKNOWN"
                 },
-
-                IsActive = rule.IsActive,
-                CreatedAtUtc = rule.CreatedAtUtc,
-                UpdatedAtUtc = rule.UpdatedAtUtc
-            }).ToList();
+                rule.IsActive,
+                rule.CreatedAtUtc,
+                rule.UpdatedAtUtc
+            )).ToList();
 
             // 8. Trả danh sách kèm thông tin phân trang.
             return new PaginatedResult<AIModerationPolicyDto>(
@@ -111,12 +101,13 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 pageNumber,
                 pageSize);
         }
-        public async Task AddAsync(ModerationRule policy,CancellationToken cancellationToken = default)
+
+        public async Task AddAsync(ModerationRule policy, CancellationToken cancellationToken = default)
         {
-            await _context.ModerationRules.AddAsync(policy,cancellationToken);
+            await _context.ModerationRules.AddAsync(policy, cancellationToken);
         }
 
-        public async Task<ModerationRule?> GetForUpdateAsync(long id,CancellationToken cancellationToken = default)
+        public async Task<ModerationRule?> GetForUpdateAsync(long id, CancellationToken cancellationToken = default)
         {
             return await _context.ModerationRules
                 .AsTracking()

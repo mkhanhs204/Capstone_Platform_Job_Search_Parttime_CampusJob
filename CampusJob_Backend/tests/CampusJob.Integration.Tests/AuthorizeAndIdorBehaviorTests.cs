@@ -2,6 +2,10 @@ using System.Security.Claims;
 using CampusJob.API.Controllers;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Payments.Commands.CancelPayment;
+using CampusJob.Application.Features.Payments.Commands.DeductPostingQuota;
+using CampusJob.Application.Features.Payments.Queries.GetPaymentStatus;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Http;
@@ -18,6 +22,14 @@ public class TestCurrentUser : ICurrentUser
     public bool IsAuthenticated => !string.IsNullOrEmpty(UserId);
 }
 
+public class FakeUnitOfWork : IUnitOfWork
+{
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
+    public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
 public class FakePackagePurchaseRepository : IPackagePurchaseRepository
 {
     public List<RecruiterPackagePurchase> Items { get; } = new();
@@ -31,6 +43,14 @@ public class FakePackagePurchaseRepository : IPackagePurchaseRepository
     public Task<IReadOnlyList<RecruiterPackagePurchase>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(Items.Where(x => x.RecruiterId == recruiterId).ToList());
 
+    public Task<CampusJob.Application.Common.Models.PaginatedResult<RecruiterPackagePurchase>> GetByRecruiterIdAsync(
+        string recruiterId, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var filtered = Items.Where(x => x.RecruiterId == recruiterId).ToList();
+        var paged = filtered.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult(new CampusJob.Application.Common.Models.PaginatedResult<RecruiterPackagePurchase>(paged, filtered.Count, pageNumber, pageSize));
+    }
+
     public Task<IReadOnlyList<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
         string recruiterId,
         PaymentStatus? status = null,
@@ -38,6 +58,21 @@ public class FakePackagePurchaseRepository : IPackagePurchaseRepository
         DateTime? toDateUtc = null,
         CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(Items.Where(x => x.RecruiterId == recruiterId).ToList());
+
+    public Task<CampusJob.Application.Common.Models.PaginatedResult<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
+        string recruiterId,
+        PaymentStatus? status,
+        DateTime? fromDateUtc,
+        DateTime? toDateUtc,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var filtered = Items.Where(x => x.RecruiterId == recruiterId).ToList();
+        if (status.HasValue) filtered = filtered.Where(x => x.Status == status.Value).ToList();
+        var paged = filtered.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult(new CampusJob.Application.Common.Models.PaginatedResult<RecruiterPackagePurchase>(paged, filtered.Count, pageNumber, pageSize));
+    }
 
     public Task<bool> ExistsOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default)
         => Task.FromResult(Items.Any(x => x.OrderCode == orderCode));
@@ -83,7 +118,7 @@ public class AuthorizeAndIdorBehaviorTests
         var testUser = new TestCurrentUser { UserId = "recruiter_me" };
         var controller = new RecruitersController(null!, null!, null!, null!, testUser);
 
-        var result = await controller.GetQuotaHistory("recruiter_victim", CancellationToken.None);
+        var result = await controller.GetQuotaHistory("recruiter_victim", 1, 10, CancellationToken.None);
 
         Assert.IsType<ForbidResult>(result.Result);
     }
@@ -94,7 +129,7 @@ public class AuthorizeAndIdorBehaviorTests
         var testUser = new TestCurrentUser { UserId = "recruiter_me" };
         var controller = new RecruitersController(null!, null!, null!, null!, testUser);
 
-        var result = await controller.GetTransactions("recruiter_victim", null, null, null, CancellationToken.None);
+        var result = await controller.GetTransactions("recruiter_victim", null, null, null, 1, 10, CancellationToken.None);
 
         Assert.IsType<ForbidResult>(result.Result);
     }
@@ -105,7 +140,7 @@ public class AuthorizeAndIdorBehaviorTests
         var testUser = new TestCurrentUser { UserId = "recruiter_me" };
         var controller = new RecruitersController(null!, null!, null!, null!, testUser);
 
-        var request = new DeductQuotaRequest(JobId: 100, IsUrgent: false);
+        var request = new DeductPostingQuotaCommand(JobId: 100, IsUrgent: false);
         var result = await controller.DeductQuota("recruiter_victim", request, CancellationToken.None);
 
         Assert.IsType<ForbidResult>(result);
@@ -128,7 +163,7 @@ public class AuthorizeAndIdorBehaviorTests
             HttpContext = new DefaultHttpContext { User = userPrincipal }
         };
 
-        var result = await controller.GetRecruiterPurchases("recruiter_victim", CancellationToken.None);
+        var result = await controller.GetRecruiterPurchases("recruiter_victim", 1, 10, CancellationToken.None);
 
         Assert.IsType<ForbidResult>(result.Result);
     }
@@ -137,7 +172,7 @@ public class AuthorizeAndIdorBehaviorTests
     public async Task PaymentsController_GetTransactionHistory_ShouldReturnForbid_WhenRecruiterAccessesOtherHistory()
     {
         var testUser = new TestCurrentUser { UserId = "recruiter_me" };
-        var controller = new PaymentsController(null!, null!, null!, null!, null!, null!, testUser);
+        var controller = new PaymentsController(null!, null!, null!, null!, null!, testUser);
 
         var userPrincipal = new ClaimsPrincipal(new ClaimsIdentity(
         [
@@ -150,15 +185,15 @@ public class AuthorizeAndIdorBehaviorTests
             HttpContext = new DefaultHttpContext { User = userPrincipal }
         };
 
-        var result = await controller.GetTransactionHistory("recruiter_victim", null, null, null, CancellationToken.None);
+        var result = await controller.GetTransactionHistory("recruiter_victim", null, null, null, 1, 10, CancellationToken.None);
 
         Assert.IsType<ForbidResult>(result.Result);
     }
 
     [Fact]
-    public async Task PaymentsController_CancelPayment_ShouldReturnForbid_WhenCancellingAnotherRecruitersOrder()
+    public async Task PaymentsController_CancelPayment_ShouldThrowOwnershipRequired_WhenCancellingAnotherRecruitersOrder()
     {
-        var testUser = new TestCurrentUser { UserId = "recruiter_me" };
+        var testUser = new TestCurrentUser { UserId = "recruiter_me", Role = "RECRUITER" };
         var repo = new FakePackagePurchaseRepository();
         repo.Items.Add(new RecruiterPackagePurchase
         {
@@ -168,7 +203,8 @@ public class AuthorizeAndIdorBehaviorTests
             Status = PaymentStatus.Pending
         });
 
-        var controller = new PaymentsController(null!, null!, null!, null!, null!, repo, testUser);
+        var cancelHandler = new CancelPaymentHandler(repo, new FakeUnitOfWork(), testUser, new CancelPaymentValidator());
+        var controller = new PaymentsController(null!, null!, cancelHandler, null!, null!, testUser);
 
         var userPrincipal = new ClaimsPrincipal(new ClaimsIdentity(
         [
@@ -181,8 +217,38 @@ public class AuthorizeAndIdorBehaviorTests
             HttpContext = new DefaultHttpContext { User = userPrincipal }
         };
 
-        var result = await controller.CancelPayment(99999, CancellationToken.None);
+        var ex = await Assert.ThrowsAsync<AppException>(() => controller.CancelPayment(99999, CancellationToken.None));
+        Assert.Equal(ErrorCode.PaymentOwnershipRequired, ex.ErrorCode);
+    }
 
-        Assert.IsType<ForbidResult>(result);
+    [Fact]
+    public async Task PaymentsController_GetPaymentStatus_ShouldThrowOwnershipRequired_WhenRecruiterAccessesOtherPaymentStatus()
+    {
+        var testUser = new TestCurrentUser { UserId = "recruiter_me", Role = "RECRUITER" };
+        var repo = new FakePackagePurchaseRepository();
+        repo.Items.Add(new RecruiterPackagePurchase
+        {
+            Id = 2,
+            OrderCode = 88888,
+            RecruiterId = "recruiter_victim",
+            Status = PaymentStatus.Pending
+        });
+
+        var getStatusHandler = new GetPaymentStatusHandler(repo, testUser);
+        var controller = new PaymentsController(null!, getStatusHandler, null!, null!, null!, testUser);
+
+        var userPrincipal = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.NameIdentifier, "recruiter_me"),
+            new Claim(ClaimTypes.Role, "RECRUITER")
+        ], "TestAuth"));
+
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = userPrincipal }
+        };
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => controller.GetPaymentStatus(88888, CancellationToken.None));
+        Assert.Equal(ErrorCode.PaymentOwnershipRequired, ex.ErrorCode);
     }
 }

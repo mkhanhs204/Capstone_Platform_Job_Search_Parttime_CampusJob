@@ -30,19 +30,19 @@ public class ExportTransactionsCsvHandler
         var currentUserId = _currentUser.UserId;
         if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUserId))
         {
-            throw new ForbiddenException("Yêu cầu đăng nhập để xuất báo cáo giao dịch.");
+            throw new AppException(ErrorCode.AuthenticationRequired);
         }
 
         var access = await _userAccountRepository.GetAccessAsync(currentUserId, cancellationToken);
         if (access == null || access.Status != AccountStatus.Active)
         {
-            throw new ForbiddenException("Tài khoản chưa được kích hoạt hoặc không tồn tại.");
+            throw new AppException(ErrorCode.AccountBlockedOrInactive);
         }
 
         var role = access.Role.Trim().ToUpperInvariant();
         if (role != "MANAGER" && role != "ADMIN")
         {
-            throw new ForbiddenException("Chỉ Quản lý (Manager) hoặc Quản trị viên (Admin) mới có quyền xuất báo cáo giao dịch.");
+            throw new AppException(ErrorCode.ManagerAccessRequired);
         }
 
         var items = await _purchaseRepository.GetAllFilteredTransactionsAsync(

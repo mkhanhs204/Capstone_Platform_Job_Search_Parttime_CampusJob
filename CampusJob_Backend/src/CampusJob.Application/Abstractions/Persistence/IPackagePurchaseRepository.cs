@@ -10,12 +10,28 @@ public interface IPackagePurchaseRepository
     Task<RecruiterPackagePurchase?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
     Task<RecruiterPackagePurchase?> GetByOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RecruiterPackagePurchase>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default);
+    Task<PaginatedResult<RecruiterPackagePurchase>> GetByRecruiterIdAsync(
+        string recruiterId,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
         string recruiterId,
         PaymentStatus? status = null,
         DateTime? fromDateUtc = null,
         DateTime? toDateUtc = null,
         CancellationToken cancellationToken = default);
+
+    Task<PaginatedResult<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
+        string recruiterId,
+        PaymentStatus? status,
+        DateTime? fromDateUtc,
+        DateTime? toDateUtc,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
     Task<bool> ExistsOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default);
     Task AddAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default);
     Task UpdateAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default);
