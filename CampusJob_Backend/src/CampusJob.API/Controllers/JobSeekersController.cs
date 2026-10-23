@@ -62,11 +62,11 @@ public class JobSeekersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SelfIntroductionDto>> UpdateMySelfIntroduction(
-        [FromBody] UpdateSelfIntroductionRequest request,
+        [FromBody] UpdateSelfIntroductionCommand command,
         CancellationToken cancellationToken)
     {
         var result = await _updateSelfIntroductionHandler.HandleAsync(
-            new UpdateSelfIntroductionCommand(request.SelfIntroduction),
+            command,
             cancellationToken);
 
         return Ok(result.Value);
@@ -106,11 +106,11 @@ public class JobSeekersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PortfolioMediaDto>> AddPortfolioLink(
-        [FromBody] AddPortfolioLinkRequest request,
+        [FromBody] AddPortfolioLinkCommand command,
         CancellationToken cancellationToken)
     {
         var result = await _addPortfolioLinkHandler.HandleAsync(
-            new AddPortfolioLinkCommand(request.Url, request.Caption),
+            command,
             cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created, result.Value);
@@ -124,11 +124,11 @@ public class JobSeekersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<PortfolioMediaDto>>> ReorderPortfolioMedia(
-        [FromBody] ReorderPortfolioMediaRequest request,
+        [FromBody] ReorderPortfolioMediaCommand command,
         CancellationToken cancellationToken)
     {
         var result = await _reorderPortfolioMediaHandler.HandleAsync(
-            new ReorderPortfolioMediaCommand(request.OrderedMediaIds),
+            command,
             cancellationToken);
 
         return Ok(result.Value);
