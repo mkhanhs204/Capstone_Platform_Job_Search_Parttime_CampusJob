@@ -1,9 +1,8 @@
-﻿namespace CampusJob.Application.Features.Authentication.Commands.Logout
+namespace CampusJob.Application.Features.Authentication.Commands.Logout;
+
+public record LogoutCommand
 {
-    public class LogoutCommand
-    {
-        public string UserId { get; set; } = string.Empty;
-        public string? SessionId { get; set; }
-        public bool LogoutAllDevices { get; set; } = false;
-    }
+    public string? UserId { get; init; }
+    public string? SessionId { get; init; }
+    public bool LogoutAllDevices { get; init; } = false;
 }

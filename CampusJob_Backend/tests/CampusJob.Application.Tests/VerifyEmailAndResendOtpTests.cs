@@ -188,7 +188,9 @@ public class VerifyEmailAndResendOtpTests
         Assert.Equal("student01@campusjob.vn", fakeSession.LastEmailForOtp);
         Assert.Equal(OtpPurpose.EmailVerification, fakeSession.LastOtpPurpose);
         Assert.Equal("student01@campusjob.vn", fakeEmail.LastRecipient);
-        Assert.Contains("654321", fakeEmail.LastBody);
+        Assert.Equal("Nguyen Van A", fakeEmail.LastRecipientName);
+        Assert.Equal("654321", fakeEmail.LastOtpCode);
+        Assert.Equal(OtpPurpose.EmailVerification, fakeEmail.LastOtpPurpose);
     }
 
     [Fact]
@@ -260,6 +262,30 @@ public class VerifyEmailAndResendOtpTests
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.OtpRateLimitExceeded, ex.ErrorCode);
         Assert.Null(fakeEmail.LastRecipient);
+    }
+
+    [Fact]
+    public async Task ResendOtp_ShouldThrowEmailSendingFailed_WhenEmailServiceFails()
+    {
+        // Arrange
+        var pendingUser = new User
+        {
+            Id = "user-001",
+            FullName = "Nguyen Van A",
+            Email = "student01@campusjob.vn",
+            AccountStatus = AccountStatus.PendingVerification
+        };
+
+        var fakeRepo = new FakeUserRepository { ExistingUser = pendingUser };
+        var fakeSession = new FakeAuthSessionService();
+        var fakeEmail = new FakeEmailSender { ThrowEmailFailed = true };
+
+        var handler = new ResendOtpHandler(fakeRepo, fakeSession, fakeEmail);
+        var command = new ResendOtpCommand { Email = "student01@campusjob.vn" };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.EmailSendingFailed, ex.ErrorCode);
     }
 
     // =========================================================================
@@ -380,15 +406,39 @@ public class VerifyEmailAndResendOtpTests
 
     private sealed class FakeEmailSender : IEmailSender
     {
+        public bool ThrowEmailFailed { get; set; }
         public string? LastRecipient { get; private set; }
+        public string? LastRecipientName { get; private set; }
+        public string? LastOtpCode { get; private set; }
+        public OtpPurpose? LastOtpPurpose { get; private set; }
         public string? LastSubject { get; private set; }
         public string? LastBody { get; private set; }
 
         public Task SendEmailAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken = default)
         {
+            if (ThrowEmailFailed)
+                throw new AppException(ErrorCode.EmailSendingFailed);
+
             LastRecipient = to;
             LastSubject = subject;
             LastBody = htmlBody;
+            return Task.CompletedTask;
+        }
+
+        public Task SendOtpEmailAsync(
+            string to,
+            string? recipientName,
+            string otpCode,
+            OtpPurpose purpose,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowEmailFailed)
+                throw new AppException(ErrorCode.EmailSendingFailed);
+
+            LastRecipient = to;
+            LastRecipientName = recipientName;
+            LastOtpCode = otpCode;
+            LastOtpPurpose = purpose;
             return Task.CompletedTask;
         }
     }

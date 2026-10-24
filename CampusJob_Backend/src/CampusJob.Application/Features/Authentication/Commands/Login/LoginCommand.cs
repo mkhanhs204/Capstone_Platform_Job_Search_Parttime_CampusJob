@@ -1,9 +1,8 @@
-﻿namespace CampusJob.Application.Features.Authentication.Commands.Login
+namespace CampusJob.Application.Features.Authentication.Commands.Login;
+
+public record LoginCommand
 {
-    public class LoginCommand
-    {
-        public string Email { get; set; } = string.Empty;
-        public string Password { get; set; } = string.Empty;
-        public string ClientType { get; set; } = "WEB"; // "WEB" hoặc "MOBILE"
-    }
+    public string Email { get; init; } = string.Empty;
+    public string Password { get; init; } = string.Empty;
+    public string ClientType { get; init; } = "WEB";
 }

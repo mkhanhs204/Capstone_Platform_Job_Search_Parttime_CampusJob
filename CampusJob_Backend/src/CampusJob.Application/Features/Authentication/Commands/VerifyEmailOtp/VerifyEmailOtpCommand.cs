@@ -1,8 +1,7 @@
-﻿namespace CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp
+namespace CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
+
+public record VerifyEmailOtpCommand
 {
-    public class VerifyEmailOtpCommand
-    {
-        public string Email { get; set; } = string.Empty;
-        public string OtpCode { get; set; } = string.Empty;
-    }
+    public string Email { get; init; } = string.Empty;
+    public string OtpCode { get; init; } = string.Empty;
 }
