@@ -1,0 +1,46 @@
+﻿using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Security;
+
+namespace CampusJob.Application.Features.Community.Commands.UpdatePost
+{
+    public class UpdatePostHandler
+    {
+        private readonly IPostRepository _postRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly UpdatePostCommandValidator _validator;
+
+        public UpdatePostHandler(
+            IPostRepository postRepository,
+            IUnitOfWork unitOfWork,
+            UpdatePostCommandValidator validator)
+        {
+            _postRepository = postRepository;
+            _unitOfWork = unitOfWork;
+            _validator = validator;
+        }
+        public async Task<Result> HandleAsync(long postId,UpdatePostCommand command, string currentUserId,CancellationToken cancellationToken = default)
+        {
+            AuthenticationRules.RequireUser(currentUserId);
+            _validator.Validate(command);
+
+            var post =  await _postRepository.GetByIdAsync(postId, cancellationToken);
+
+            if (post == null)
+            {
+                throw new AppException(ErrorCode.CommunityPostNotFound);
+            }
+            if (post.UserId!=currentUserId)
+            {
+                throw new AppException(ErrorCode.PostForbidden);
+            }
+            post.Content = command.Content!;
+            post.Type = command.Type!.Value;
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return Result.Success();
+        }
+    }
+}

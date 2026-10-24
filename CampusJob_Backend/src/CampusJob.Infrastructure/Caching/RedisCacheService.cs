@@ -1,50 +1,128 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using CampusJob.Application.Abstractions.Caching;
+using Microsoft.Extensions.Configuration;
+using StackExchange.Redis;
 
 namespace CampusJob.Infrastructure.Caching;
 
 public class RedisCacheService : ICacheService
 {
-    // Placeholder implementation for Redis cache service (in production connects to IDistributedCache / IConnectionMultiplexer)
-    private readonly Dictionary<string, (string Value, DateTime? Expiration)> _memoryStore = new();
+    private readonly IConnectionMultiplexer? _redis;
+    private readonly string _instancePrefix;
+    private readonly ConcurrentDictionary<string, (string Value, DateTime? Expiration)> _fallbackStore = new();
 
-    public Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default)
+    public RedisCacheService(IConnectionMultiplexer? redis = null, IConfiguration? configuration = null)
     {
-        if (_memoryStore.TryGetValue(key, out var entry))
+        _redis = redis;
+        _instancePrefix = configuration?["Redis:InstanceName"] ?? "cjs:dev:";
+    }
+
+    private string BuildKey(string key) =>
+        key.StartsWith(_instancePrefix, StringComparison.Ordinal) ? key : $"{_instancePrefix}{key}";
+
+    public async Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default)
+    {
+        var prefixedKey = BuildKey(key);
+
+        if (_redis is { IsConnected: true })
+        {
+            try
+            {
+                var db = _redis.GetDatabase();
+                var value = await db.StringGetAsync(prefixedKey).ConfigureAwait(false);
+                if (value.HasValue)
+                {
+                    return JsonSerializer.Deserialize<T>(value.ToString());
+                }
+                return default;
+            }
+            catch (RedisException)
+            {
+                // Fall back to in-memory/DB on non-auth cache read failure per SDD III.2.3
+            }
+        }
+
+        if (_fallbackStore.TryGetValue(prefixedKey, out var entry))
         {
             if (entry.Expiration == null || entry.Expiration > DateTime.UtcNow)
             {
-                var deserialized = JsonSerializer.Deserialize<T>(entry.Value);
-                return Task.FromResult(deserialized);
+                return JsonSerializer.Deserialize<T>(entry.Value);
             }
-            _memoryStore.Remove(key);
+            _fallbackStore.TryRemove(prefixedKey, out _);
         }
-        return Task.FromResult<T?>(default);
+
+        return default;
     }
 
-    public Task SetAsync<T>(string key, T value, TimeSpan? expiration = null, CancellationToken cancellationToken = default)
+    public async Task SetAsync<T>(string key, T value, TimeSpan? expiration = null, CancellationToken cancellationToken = default)
     {
+        var prefixedKey = BuildKey(key);
         var serialized = JsonSerializer.Serialize(value);
+
+        if (_redis is { IsConnected: true })
+        {
+            try
+            {
+                var db = _redis.GetDatabase();
+                await db.StringSetAsync(prefixedKey, serialized, expiration).ConfigureAwait(false);
+                return;
+            }
+            catch (RedisException)
+            {
+                // Fall back to in-memory store if Redis is unreachable
+            }
+        }
+
         var expiryDate = expiration.HasValue ? DateTime.UtcNow.Add(expiration.Value) : (DateTime?)null;
-        _memoryStore[key] = (serialized, expiryDate);
-        return Task.CompletedTask;
+        _fallbackStore[prefixedKey] = (serialized, expiryDate);
     }
 
-    public Task RemoveAsync(string key, CancellationToken cancellationToken = default)
+    public async Task RemoveAsync(string key, CancellationToken cancellationToken = default)
     {
-        _memoryStore.Remove(key);
-        return Task.CompletedTask;
+        var prefixedKey = BuildKey(key);
+
+        if (_redis is { IsConnected: true })
+        {
+            try
+            {
+                var db = _redis.GetDatabase();
+                await db.KeyDeleteAsync(prefixedKey).ConfigureAwait(false);
+            }
+            catch (RedisException)
+            {
+                // Ignore and also clear fallback store
+            }
+        }
+
+        _fallbackStore.TryRemove(prefixedKey, out _);
     }
 
-    public Task<bool> ExistsAsync(string key, CancellationToken cancellationToken = default)
+    public async Task<bool> ExistsAsync(string key, CancellationToken cancellationToken = default)
     {
-        if (_memoryStore.TryGetValue(key, out var entry))
+        var prefixedKey = BuildKey(key);
+
+        if (_redis is { IsConnected: true })
+        {
+            try
+            {
+                var db = _redis.GetDatabase();
+                return await db.KeyExistsAsync(prefixedKey).ConfigureAwait(false);
+            }
+            catch (RedisException)
+            {
+                // Fall back to in-memory store
+            }
+        }
+
+        if (_fallbackStore.TryGetValue(prefixedKey, out var entry))
         {
             if (entry.Expiration == null || entry.Expiration > DateTime.UtcNow)
-                return Task.FromResult(true);
+                return true;
 
-            _memoryStore.Remove(key);
+            _fallbackStore.TryRemove(prefixedKey, out _);
         }
-        return Task.FromResult(false);
+
+        return false;
     }
 }

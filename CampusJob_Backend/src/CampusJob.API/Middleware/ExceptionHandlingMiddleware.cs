@@ -24,7 +24,15 @@ public class ExceptionHandlingMiddleware
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
+            if (ex is AppException appEx && appEx.ErrorCode.Type != ErrorType.Unexpected)
+            {
+                _logger.LogWarning("Application error {Code}: {Message}",
+                    appEx.ErrorCode.Code, appEx.Message);
+            }
+            else
+            {
+                _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
+            }
             await HandleExceptionAsync(context, ex);
         }
     }
@@ -56,6 +64,16 @@ public class ExceptionHandlingMiddleware
                 };
                 break;
 
+            case UnauthorizedAccessException unauthorizedEx:
+                statusCode = HttpStatusCode.Unauthorized;
+                response = new
+                {
+                    Title = "Unauthorized",
+                    Status = (int)statusCode,
+                    Detail = unauthorizedEx.Message
+                };
+                break;
+
             case DomainException domainEx:
                 statusCode = HttpStatusCode.UnprocessableEntity;
                 response = new
@@ -63,6 +81,38 @@ public class ExceptionHandlingMiddleware
                     Title = "Business Rule Violation",
                     Status = (int)statusCode,
                     Detail = domainEx.Message
+                };
+                break;
+
+            case AppException appEx:
+                statusCode = appEx.ErrorCode.Type switch
+                {
+                    ErrorType.Validation => HttpStatusCode.BadRequest,
+                    ErrorType.NotFound => HttpStatusCode.NotFound,
+                    ErrorType.Conflict => HttpStatusCode.Conflict,
+                    ErrorType.Unauthenticated => HttpStatusCode.Unauthorized,
+                    ErrorType.Forbidden => HttpStatusCode.Forbidden,
+                    _ => HttpStatusCode.InternalServerError
+                };
+
+                response = new
+                {
+                    Code = appEx.ErrorCode.Code,
+                    Title = "Application Error",
+                    Status = (int)statusCode,
+                    Detail = statusCode == HttpStatusCode.InternalServerError
+                        ? "An unexpected error occurred."
+                        : appEx.Message
+                };
+                break;
+
+            case ForbiddenException forbiddenEx:
+                statusCode = HttpStatusCode.Forbidden;
+                response = new
+                {
+                    Title = "Forbidden",
+                    Status = (int)statusCode,
+                    Detail = forbiddenEx.Message
                 };
                 break;
 
