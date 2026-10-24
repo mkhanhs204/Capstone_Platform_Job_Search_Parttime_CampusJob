@@ -1,0 +1,16 @@
+# Web Framework & API
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+python-multipart>=0.0.9
+pydantic>=2.6.0
+pydantic-settings>=2.2.0
+python-dotenv>=1.0.1
+requests>=2.31.0
+
+# Image & Math Processing (Numpy < 2.0 required for deep learning compatibility)
+numpy>=1.24.0,<2.0.0
+pillow>=10.2.0
+opencv-python-headless>=4.9.0
+
+# Note: Deep Learning packages (torch, vietocr, paddlepaddle, deepface) 
+# will be installed in phased steps to optimize CUDA/CPU wheels.

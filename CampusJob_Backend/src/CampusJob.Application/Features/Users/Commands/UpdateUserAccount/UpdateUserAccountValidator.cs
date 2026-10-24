@@ -1,112 +1,86 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Net.Mail;
-using System.Text;
-using System.Threading.Tasks;
 using CampusJob.Application.Common.Exceptions;
 
+namespace CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 
-namespace CampusJob.Application.Features.Users.Commands.UpdateUserAccount
+public class UpdateUserAccountValidator
 {
-    public class UpdateUserAccountValidator
+    public void Validate(UpdateUserAccountCommand command)
     {
-        public void Validate(UpdateUserAccountCommand command)
+        var errors = new Dictionary<string, string[]>();
+
+        // 1. User ID
+        if (string.IsNullOrWhiteSpace(command.UserId))
         {
-            var errors = new Dictionary<string, string[]>();
+            errors[nameof(command.UserId)] = new[] { "User ID is required." };
+        }
+        else if (command.UserId.Length > 50)
+        {
+            errors[nameof(command.UserId)] = new[] { "User ID must not exceed 50 characters." };
+        }
 
-            // 1. ID tài khoản
-            if (string.IsNullOrWhiteSpace(command.UserId))
-            {
-                errors[nameof(command.UserId)] =
-                    new[] { "ID tài khoản không được để trống." };
-            }
-            else if (command.UserId.Length > 50)
-            {
-                errors[nameof(command.UserId)] =
-                    new[] { "ID tài khoản không được vượt quá 50 ký tự." };
-            }
+        // 2. Username
+        if (string.IsNullOrWhiteSpace(command.Username))
+        {
+            errors[nameof(command.Username)] = new[] { "Username is required." };
+        }
+        else if (command.Username.Trim().Length > 50)
+        {
+            errors[nameof(command.Username)] = new[] { "Username must not exceed 50 characters." };
+        }
 
-            // 2. Tên đăng nhập
-            if (string.IsNullOrWhiteSpace(command.Username))
-            {
-                errors[nameof(command.Username)] =
-                    new[] { "Tên đăng nhập không được để trống." };
-            }
-            else if (command.Username.Trim().Length > 50)
-            {
-                errors[nameof(command.Username)] =
-                    new[] { "Tên đăng nhập không được vượt quá 50 ký tự." };
-            }
+        // 3. Email
+        if (string.IsNullOrWhiteSpace(command.Email))
+        {
+            errors[nameof(command.Email)] = new[] { "Email is required." };
+        }
+        else
+        {
+            var email = command.Email.Trim();
 
-            // 3. Email
-            if (string.IsNullOrWhiteSpace(command.Email))
+            if (email.Length > 100)
             {
-                errors[nameof(command.Email)] =
-                    new[] { "Email không được để trống." };
+                errors[nameof(command.Email)] = new[] { "Email must not exceed 100 characters." };
             }
-            else
+            else if (!MailAddress.TryCreate(email, out var address) || address.Address != email)
             {
-                var email = command.Email.Trim();
+                errors[nameof(command.Email)] = new[] { "Invalid email format." };
+            }
+        }
 
-                if (email.Length > 100)
-                {
-                    errors[nameof(command.Email)] =
-                        new[] { "Email không được vượt quá 100 ký tự." };
-                }
-                else if (!MailAddress.TryCreate(email, out var address) ||
-                         address.Address != email)
-                {
-                    errors[nameof(command.Email)] =
-                        new[] { "Email không đúng định dạng." };
-                }
-            }
+        // 4. Full name
+        if (string.IsNullOrWhiteSpace(command.FullName))
+        {
+            errors[nameof(command.FullName)] = new[] { "Full name is required." };
+        }
+        else if (command.FullName.Trim().Length > 100)
+        {
+            errors[nameof(command.FullName)] = new[] { "Full name must not exceed 100 characters." };
+        }
 
-            // 4. Họ tên
-            if (string.IsNullOrWhiteSpace(command.FullName))
-            {
-                errors[nameof(command.FullName)] =
-                    new[] { "Họ tên không được để trống." };
-            }
-            else if (command.FullName.Trim().Length > 100)
-            {
-                errors[nameof(command.FullName)] =
-                    new[] { "Họ tên không được vượt quá 100 ký tự." };
-            }
+        // 5. Phone number: optional
+        if (command.PhoneNumber?.Trim().Length > 20)
+        {
+            errors[nameof(command.PhoneNumber)] = new[] { "Phone number must not exceed 20 characters." };
+        }
 
-            // 5. Số điện thoại: không bắt buộc
-            if (command.PhoneNumber?.Trim().Length > 20)
-            {
-                errors[nameof(command.PhoneNumber)] =
-                    new[] { "Số điện thoại không được vượt quá 20 ký tự." };
-            }
+        // 6. Date of birth: cannot be in the future
+        var todayInVietnam = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
 
-            // 6. Ngày sinh: không được nằm trong tương lai
-            var todayInVietnam = DateOnly.FromDateTime(
-                DateTime.UtcNow.AddHours(7)
-            );
+        if (command.DateOfBirth.HasValue && command.DateOfBirth.Value > todayInVietnam)
+        {
+            errors[nameof(command.DateOfBirth)] = new[] { "Date of birth cannot be in the future." };
+        }
 
-            if (command.DateOfBirth.HasValue &&
-                command.DateOfBirth.Value > todayInVietnam)
-            {
-                errors[nameof(command.DateOfBirth)] =
-                    new[] { "Ngày sinh không được lớn hơn ngày hiện tại." };
-            }
+        // 7. Gender: if provided, must be a defined enum value
+        if (command.Gender.HasValue && !Enum.IsDefined(typeof(CampusJob.Domain.Enums.Gender), command.Gender.Value))
+        {
+            errors[nameof(command.Gender)] = new[] { "Invalid gender." };
+        }
 
-            // 7. Giới tính: nếu có thì phải thuộc enum đã định nghĩa
-            if (command.Gender.HasValue &&
-                !Enum.IsDefined(
-                    typeof(CampusJob.Domain.Enums.Gender),
-                    command.Gender.Value))
-            {
-                errors[nameof(command.Gender)] =
-                    new[] { "Giới tính không hợp lệ." };
-            }
-
-            if (errors.Count > 0)
-            {
-                throw new ValidationException(errors);
-            }
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
         }
     }
 }

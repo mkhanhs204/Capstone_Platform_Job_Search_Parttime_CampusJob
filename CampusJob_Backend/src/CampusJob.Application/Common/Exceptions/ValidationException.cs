@@ -15,4 +15,13 @@ public class ValidationException : Exception
     {
         Errors = errors;
     }
+
+    public ValidationException(string propertyName, string errorMessage)
+        : base("One or more validation failures have occurred.")
+    {
+        Errors = new Dictionary<string, string[]>
+        {
+            [propertyName] = new[] { errorMessage }
+        };
+    }
 }

@@ -1,3 +1,4 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
@@ -11,23 +12,45 @@ public class ChangePasswordHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IAuthSessionService _authSessionService;
+    private readonly ICurrentUser? _currentUser;
 
     public ChangePasswordHandler(
         IUserRepository userRepository,
         IUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
-        IAuthSessionService authSessionService)
+        IAuthSessionService authSessionService,
+        ICurrentUser? currentUser = null)
     {
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
         _authSessionService = authSessionService;
+        _currentUser = currentUser;
+    }
+
+    public async Task<Result<string>> HandleAsync(
+        ChangePasswordCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var currentUserId = _currentUser?.UserId;
+        if (string.IsNullOrWhiteSpace(currentUserId))
+            throw new AppException(ErrorCode.AuthenticationRequired);
+
+        return await HandleInternalAsync(command, currentUserId, cancellationToken);
     }
 
     public async Task<Result<string>> HandleAsync(
         ChangePasswordCommand command,
         string currentUserId,
         CancellationToken cancellationToken = default)
+    {
+        return await HandleInternalAsync(command, currentUserId, cancellationToken);
+    }
+
+    private async Task<Result<string>> HandleInternalAsync(
+        ChangePasswordCommand command,
+        string currentUserId,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(currentUserId))
             throw new AppException(ErrorCode.AuthenticationRequired);
