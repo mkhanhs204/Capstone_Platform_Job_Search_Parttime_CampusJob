@@ -770,15 +770,23 @@ CREATE TABLE system_logs (
 ) ENGINE=InnoDB;
 
 CREATE TABLE backup_records (
-
-   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-
-   backup_name VARCHAR(255) NOT NULL,
-
-   status ENUM('CREATING','COMPLETED','FAILED','DELETED') NOT NULL DEFAULT 'CREATING',
-
-   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    backup_name VARCHAR(255) NOT NULL,
+    status ENUM('CREATING','COMPLETED','FAILED','DELETED','QUEUED') NOT NULL DEFAULT 'CREATING',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    requested_by_user_id VARCHAR(50) NULL,
+    reason VARCHAR(500) NULL,
+    started_at DATETIME(6) NULL,
+    completed_at DATETIME(6) NULL,
+    storage_key VARCHAR(255) NULL,
+    size_bytes BIGINT NULL,
+    sha256 VARCHAR(64) NULL,
+    error_message VARCHAR(500) NULL,
+    execution_token VARCHAR(32) NULL,
+    lease_until DATETIME(6) NULL,
+    attempt_count INT NOT NULL DEFAULT 0,
+    UNIQUE KEY ux_backup_name (backup_name),
+    INDEX idx_backup_status_id (status, id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE restore_history (

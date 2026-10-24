@@ -59,6 +59,11 @@ using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
 using CampusJob.Domain.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using CampusJob.Application.Features.Analytics;
+using CampusJob.Application.Features.BackupAndRestore;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsDetail;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsHistory;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoreDetail;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoresHistory;
 using CampusJob.Application.Features.Analytics.Services;
 using CampusJob.Application.Features.Analytics.Commands.RebuildDailyAnalytics;
 using CampusJob.Application.Features.Analytics.Queries.GetAnalyticsOverview;
@@ -77,6 +82,13 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddScoped<BackupHistoryAccessGuard>();
+        services.AddScoped<HistoryQueryValidator>();
+        services.AddScoped<GetBackupsHandler>();
+        services.AddScoped<GetBackupDetailHandler>();
+        services.AddScoped<GetRestoreHandler>();
+        services.AddScoped<GetRestoreDetailHandler>();
+
         // Dashboards and operational analytics
         services.AddScoped<AnalyticsAccessGuard>();
         services.AddScoped<AnalyticsQueryValidator>();

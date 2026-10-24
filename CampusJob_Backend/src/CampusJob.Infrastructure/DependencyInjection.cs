@@ -121,6 +121,7 @@ public static class DependencyInjection
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IModerationRepository, ModerationRepository>();
         services.AddScoped<ISystemLogRepository, SystemLogRepository>();
+        services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
         return services;
     }
 }

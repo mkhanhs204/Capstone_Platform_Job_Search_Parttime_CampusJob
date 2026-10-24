@@ -5,7 +5,9 @@ using CampusJob.API.Controllers;
 using CampusJob.API.Extensions;
 using CampusJob.API.Middleware;
 using CampusJob.Application;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
 using Microsoft.AspNetCore.Authentication;
@@ -30,6 +32,7 @@ public class ListFilteringEndpointTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.Services.AddControllers().AddApplicationPart(typeof(CommunityPostsController).Assembly);
         builder.Services.AddApplication();
+        builder.Services.AddSingleton<IAIClient, UnusedAiClient>();
         builder.Services.AddScoped(_ => ListFilteringRepositoryTests.CreateContext(_capture));
         builder.Services.AddScoped<IPostRepository, PostRepository>();
         builder.Services.AddScoped<IReportRepository, ReportRepository>();
@@ -85,6 +88,17 @@ public class ListFilteringEndpointTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal(0, _capture.Executions);
+    }
+
+    private sealed class UnusedAiClient : IAIClient
+    {
+        public Task<AiScreeningResult> ScreenApplicationAsync(
+            string cvText, string jobDescription, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Read endpoints must not invoke AI screening.");
+
+        public Task<AiModerationResult> ModerateContentAsync(
+            string contentType, string text, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Read endpoints must not invoke AI moderation.");
     }
 
     private sealed class TestAuthenticationHandler(

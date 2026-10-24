@@ -716,8 +716,21 @@ public static class SchemaModelConfiguration
             builder.Ignore(e => e.DomainEvents);
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
             builder.Property(e => e.BackupName).HasColumnName("backup_name").HasColumnType("varchar(255)").IsRequired().HasMaxLength(255);
-            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('CREATING','COMPLETED','FAILED','DELETED')").IsRequired().HasConversion(new DatabaseEnumConverter<BackupRecordStatus>()).HasDefaultValue(BackupRecordStatus.Creating);
+            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('CREATING','COMPLETED','FAILED','DELETED','QUEUED')").IsRequired().HasConversion(new DatabaseEnumConverter<BackupRecordStatus>()).HasDefaultValue(BackupRecordStatus.Creating);
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.Property(e => e.RequestedByUserId).HasColumnName("requested_by_user_id").HasColumnType("varchar(50)").HasMaxLength(50);
+            builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.Property(e => e.StartedAtUtc).HasColumnName("started_at").HasColumnType("datetime(6)");
+            builder.Property(e => e.CompletedAtUtc).HasColumnName("completed_at").HasColumnType("datetime(6)");
+            builder.Property(e => e.StorageKey).HasColumnName("storage_key").HasColumnType("varchar(255)").HasMaxLength(255);
+            builder.Property(e => e.SizeBytes).HasColumnName("size_bytes").HasColumnType("bigint");
+            builder.Property(e => e.Sha256).HasColumnName("sha256").HasColumnType("varchar(64)").HasMaxLength(64);
+            builder.Property(e => e.ErrorMessage).HasColumnName("error_message").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.Property(e => e.ExecutionToken).HasColumnName("execution_token").HasColumnType("varchar(32)").HasMaxLength(32);
+            builder.Property(e => e.LeaseUntilUtc).HasColumnName("lease_until").HasColumnType("datetime(6)");
+            builder.Property(e => e.AttemptCount).HasColumnName("attempt_count").HasColumnType("int").IsRequired().HasDefaultValue(0);
+            builder.HasIndex(e => e.BackupName).IsUnique().HasDatabaseName("ux_backup_name");
+            builder.HasIndex(e => new { e.Status, e.Id }).HasDatabaseName("idx_backup_status_id");
         });
 
         modelBuilder.Entity<RestoreHistory>(builder =>

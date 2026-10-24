@@ -1,12 +1,6 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.Analytics;
 using CampusJob.Application.Features.SystemLog.DTOs;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.SystemLog.Query.GetSystemLogs
 {
@@ -17,10 +11,19 @@ namespace CampusJob.Application.Features.SystemLog.Query.GetSystemLogs
         public async Task<Result<SystemLogPageDto>> HandleAsync(GetSystemLogsQuery query, CancellationToken cancellationToken = default)
         {
             validator.Validate(query);
+            var filters = new SystemLogFilters
+            {
+                Search = query.Search?.Trim(),
+                EventType = query.EventType?.Trim(),
+                Category = query.Category,
+                Level = query.Level,
+                FromUtc = query.FromUtc,
+                ToUtcExclusive = query.ToUtc
+            };
             var rows = await repository.GetSystemLogAsync(
             query.AfterId,
             query.Limit + 1,
-            query,
+            filters,
             cancellationToken);
 
             var hasMore = rows.Count > query.Limit;

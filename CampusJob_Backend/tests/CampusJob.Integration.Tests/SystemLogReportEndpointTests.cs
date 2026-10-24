@@ -69,6 +69,45 @@ public sealed class SystemLogReportEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task LogList_PreservesFiltersAndExclusiveToUtcWithDirectQueryBinding()
+    {
+        As("ADMIN", "admin");
+        var page = await _client.GetFromJsonAsync<SystemLogPageDto>(
+            "/api/admin/system-logs?search=%20LOGIN%20&eventType=%20LOGIN_FAILED%20" +
+            "&category=Authentication&level=Warning&fromUtc=2026-10-19T17:00:00Z" +
+            "&toUtc=2026-10-22T17:00:00Z&afterId=9&limit=1");
+
+        Assert.NotNull(page);
+        Assert.Equal(3, Assert.Single(page!.Items).Id);
+        Assert.True(page.HasMore);
+        Assert.Equal(3, page.NextAfterId);
+
+        var nextPage = await _client.GetFromJsonAsync<SystemLogPageDto>(
+            "/api/admin/system-logs?eventType=LOGIN_FAILED&fromUtc=2026-10-19T17:00:00Z" +
+            "&toUtc=2026-10-22T17:00:00Z&afterId=3&limit=1");
+
+        Assert.Equal(2, Assert.Single(nextPage!.Items).Id);
+        Assert.False(nextPage.HasMore);
+        Assert.Null(nextPage.NextAfterId);
+    }
+
+    [Theory]
+    [InlineData("fromUtc=2026-10-22T17:00:00Z&toUtc=2026-10-22T17:00:00Z", "ToUtc")]
+    [InlineData("fromUtc=2026-10-23T17:00:00Z&toUtc=2026-10-22T17:00:00Z", "ToUtc")]
+    [InlineData("limit=0", "Limit")]
+    [InlineData("limit=101", "Limit")]
+    [InlineData("afterId=0", "AfterId")]
+    public async Task LogList_InvalidFiltersReturnValidationErrors(string query, string field)
+    {
+        As("ADMIN", "admin");
+        using var response = await _client.GetAsync("/api/admin/system-logs?" + query);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(json.RootElement.GetProperty("Errors").TryGetProperty(field, out _));
+    }
+
+    [Fact]
     public async Task Access_RequiresAuthenticationAndAdminRole()
     {
         using var unauthenticated = await _client.GetAsync(Route);

@@ -11,9 +11,7 @@ namespace CampusJob.API.Controllers;
 [Route("api/reviews")]
 [Authorize(Roles = "MANAGER")]
 public sealed class ReviewsController(GetReviewsHandler handler) : ControllerBase
-{
-    /// <summary>View all ratings and reviews, including hidden reviews, as a manager.</summary>
-    [HttpGet]
+{    [HttpGet]
     [ProducesResponseType(typeof(ReviewsResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

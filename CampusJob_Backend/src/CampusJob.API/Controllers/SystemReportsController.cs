@@ -1,4 +1,3 @@
-using CampusJob.API.Contracts.SystemReports;
 using CampusJob.API.Filters;
 using CampusJob.Application.Features.SystemLog.Query.GetSystemLogReport;
 using Microsoft.AspNetCore.Authorization;
@@ -15,15 +14,9 @@ public sealed class SystemReportsController(
 {
     [HttpGet("system-logs")]
     public async Task<IActionResult> GetSystemLogReport(
-        [FromQuery] GetSystemLogReportRequest request,
+        [FromQuery] GetSystemLogReportQuery query,
         CancellationToken cancellationToken)
     {
-        var query = new GetSystemLogReportQuery
-        {
-            FromDate = request.FromDate,
-            ToDate = request.ToDate
-        };
-
         var result = await systemLogReportHandler.HandleAsync(
             query, cancellationToken);
 

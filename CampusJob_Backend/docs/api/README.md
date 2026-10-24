@@ -10,6 +10,23 @@ Tài liệu REST API và Webhooks:
 - [Manager/Admin Dashboards và Operational Analytics](Analytics_Implementation_Guide.md)
 - [Hybrid Analytics Aggregator theo ngày Việt Nam (NS-15)](Hybrid_Analytics_Guide.md)
 
+## Quy ước đầu vào Command / Query
+
+Các module Community, Reports, Moderation (bao gồm Gemini), Reviews, Dashboards,
+Analytics, System Logs và System Reports nhận trực tiếp kiểu đầu vào của Application:
+
+- Thao tác ghi nhận `...Command` trong body. Tạo/sửa bài viết dùng `CreatePostCommand`
+  và `UpdatePostCommand`, cùng các trường JSON `content`, `type`.
+- Thao tác đọc nhận `...Query` qua query string; ID tài nguyên vẫn truyền qua route.
+  System Logs dùng `GetSystemLogsQuery`, System Reports dùng `GetSystemLogReportQuery`.
+- Chỉ tạo Request DTO riêng tại API khi đầu vào phụ thuộc HTTP, ví dụ `IFormFile`.
+  Controller mở file stream rồi truyền `Stream` vào Command; Application không tham chiếu ASP.NET Core.
+
+`GET /api/admin/system-logs` giữ các tham số `search`, `eventType`, `category`, `level`,
+`fromUtc`, `toUtc`, `afterId`, `limit` (mặc định 20, tối đa 100). `fromUtc` bao gồm
+mốc bắt đầu; `toUtc` loại trừ mốc kết thúc. Handler chuyển `toUtc` thành
+`SystemLogFilters.ToUtcExclusive` và chuẩn hóa khoảng trắng trước khi truy vấn repository.
+
 ## View System Reports (System Admin)
 
 `GET /api/admin/system-reports/system-logs?fromDate=2026-10-01&toDate=2026-10-22`
