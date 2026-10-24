@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
         services.AddScoped<IJobSeekerSkillRepository, JobSeekerSkillRepository>();
         services.AddScoped<IPackageRepository, PackageRepository>();
@@ -76,6 +77,8 @@ public static class DependencyInjection
         services.AddScoped<IEmailSender, ResendEmailSender>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage, CloudinaryFileStorage>();
+        services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
+        services.AddScoped<IProtectedDocumentStorage, CloudinaryProtectedDocumentStorage>();
         services.AddScoped<ILocationService, GoogleMapsLocationService>();
 
         // Security

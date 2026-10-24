@@ -8,6 +8,8 @@ using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
+using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
+using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCvAccess;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePreview;
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using Microsoft.AspNetCore.Authorization;
@@ -20,6 +22,8 @@ namespace CampusJob.API.Controllers;
 public class JobSeekersController : ControllerBase
 {
     private readonly GetMyProfileWorkspaceHandler _getMyProfileWorkspaceHandler;
+    private readonly GetCurrentCvHandler _getCurrentCvHandler;
+    private readonly GetCurrentCvAccessHandler _getCurrentCvAccessHandler;
     private readonly GetMyPublicProfilePreviewHandler _getMyPublicProfilePreviewHandler;
     private readonly GetProfileSkillOptionsHandler _getProfileSkillOptionsHandler;
     private readonly UpdateProfileSkillsHandler _updateProfileSkillsHandler;
@@ -40,9 +44,13 @@ public class JobSeekersController : ControllerBase
         GetProfileSkillOptionsHandler getProfileSkillOptionsHandler,
         UpdateProfileSkillsHandler updateProfileSkillsHandler,
         GetMyPublicProfilePreviewHandler getMyPublicProfilePreviewHandler,
-        UpdateProfileVisibilityHandler updateProfileVisibilityHandler)
+        UpdateProfileVisibilityHandler updateProfileVisibilityHandler,
+        GetCurrentCvHandler getCurrentCvHandler,
+        GetCurrentCvAccessHandler getCurrentCvAccessHandler)
     {
         _getMyProfileWorkspaceHandler = getMyProfileWorkspaceHandler;
+        _getCurrentCvHandler = getCurrentCvHandler;
+        _getCurrentCvAccessHandler = getCurrentCvAccessHandler;
         _getMyPublicProfilePreviewHandler = getMyPublicProfilePreviewHandler;
         _getProfileSkillOptionsHandler = getProfileSkillOptionsHandler;
         _updateProfileSkillsHandler = updateProfileSkillsHandler;
@@ -67,6 +75,36 @@ public class JobSeekersController : ControllerBase
             new GetMyProfileWorkspaceQuery(),
             cancellationToken);
 
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpGet("me/profile/cv")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(CurrentCvDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CurrentCvDto>> GetCurrentCv(CancellationToken cancellationToken)
+    {
+        var result = await _getCurrentCvHandler.HandleAsync(new GetCurrentCvQuery(), cancellationToken);
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpGet("me/profile/cv/access")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(CvAccessDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<CvAccessDto>> GetCurrentCvAccess(
+        CancellationToken cancellationToken, [FromQuery] bool download = false)
+    {
+        var result = await _getCurrentCvAccessHandler.HandleAsync(new GetCurrentCvAccessQuery(download), cancellationToken);
         return Ok(result.Value);
     }
 

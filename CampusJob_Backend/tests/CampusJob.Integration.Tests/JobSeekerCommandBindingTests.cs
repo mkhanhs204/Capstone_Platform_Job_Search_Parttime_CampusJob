@@ -21,6 +21,8 @@ using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
+using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
+using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCvAccess;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePreview;
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Domain.Entities;
@@ -69,12 +71,16 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
             policy => policy.RequireAuthenticatedUser().RequireRole("JOBSEEKER")));
 
         builder.Services.AddSingleton<IJobSeekerRepository>(_store);
+        builder.Services.AddSingleton<IJobSeekerCvRepository>(_store);
         builder.Services.AddSingleton<IJobSeekerPortfolioMediaRepository>(_store);
         builder.Services.AddSingleton<IJobSeekerSkillRepository>(_store);
         builder.Services.AddSingleton<IUnitOfWork>(_store);
         builder.Services.AddSingleton<IClock>(_visibilityClock);
         builder.Services.AddSingleton<IFileStorage>(_storage);
+        builder.Services.AddSingleton<IProtectedDocumentStorage>(_cvStorage);
         builder.Services.AddScoped<GetMyProfileWorkspaceHandler>();
+        builder.Services.AddScoped<GetCurrentCvHandler>();
+        builder.Services.AddScoped<GetCurrentCvAccessHandler>();
         builder.Services.AddScoped<GetMyPublicProfilePreviewHandler>();
         builder.Services.AddScoped<GetProfileSkillOptionsHandler>();
         builder.Services.AddScoped<UpdateProfileVisibilityHandler>();
@@ -685,7 +691,7 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
     }
 
     private sealed class InMemoryProfileStore :
-        IJobSeekerRepository, IJobSeekerPortfolioMediaRepository, IJobSeekerSkillRepository, IUnitOfWork
+        IJobSeekerRepository, IJobSeekerPortfolioMediaRepository, IJobSeekerSkillRepository, IJobSeekerCvRepository, IUnitOfWork
     {
         public JobSeeker Profile { get; } = new()
         {
@@ -716,6 +722,9 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         public void Remove(JobSeekerSkill skill) => Profile.JobSeekerSkills.Remove(skill);
 
         public Task<JobSeeker?> GetProfileWorkspaceAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
+            GetForUpdateAsync(jobSeekerId, cancellationToken);
+
+        public Task<JobSeeker?> GetForReadAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
             GetForUpdateAsync(jobSeekerId, cancellationToken);
 
         public Task<JobSeeker?> GetForUpdateAsync(string jobSeekerId, CancellationToken cancellationToken = default)

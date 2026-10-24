@@ -121,6 +121,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode ProfileVisibilityInvalid =
         new(2030, "Profile visibility must be Public or Hidden.", ErrorType.Validation);
 
+    public static readonly ErrorCode CvNotFound =
+        new(2031, "Current CV was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode CvStorageReferenceInvalid =
+        new(2032, "The current CV must be migrated to supported protected storage before it can be accessed.", ErrorType.Conflict);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 
@@ -183,4 +189,10 @@ public sealed class ErrorCode
         new(7010, "The moderation action is not supported for this target.", ErrorType.Validation);
     public static readonly ErrorCode ModerationStatusInvalid =
         new(7011, "The requested status is invalid for this moderation action.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProtectedDocumentStorageNotConfigured =
+        new(8101, "Protected document storage is not configured.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode ProtectedDocumentAccessConfigurationInvalid =
+        new(8102, "Protected document access configuration is invalid.", ErrorType.Unexpected);
 }
