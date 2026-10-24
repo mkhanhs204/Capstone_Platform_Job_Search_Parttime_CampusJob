@@ -35,7 +35,7 @@ public class AddPortfolioLinkHandler
 
         var jobSeeker = await _portfolioMediaRepository.GetForUpdateAsync(userId, cancellationToken);
         if (jobSeeker == null)
-            throw new NotFoundException("JobSeeker", userId);
+            throw new AppException(ErrorCode.JobSeekerNotFound);
 
         var media = jobSeeker.AddPortfolioMedia(
             PortfolioMediaType.Link,
@@ -56,7 +56,7 @@ public class AddPortfolioLinkHandler
     {
         var userId = _currentUser.UserId;
         if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
-            throw new UnauthorizedAccessException("An authenticated user is required.");
+            throw new AppException(ErrorCode.AuthenticationRequired);
 
         return userId;
     }

@@ -25,11 +25,11 @@ public class GetMyProfileWorkspaceHandler
     {
         var userId = _currentUser.UserId;
         if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
-            throw new UnauthorizedAccessException("An authenticated user is required.");
+            throw new AppException(ErrorCode.AuthenticationRequired);
 
         var jobSeeker = await _jobSeekerRepository.GetProfileWorkspaceAsync(userId, cancellationToken);
         if (jobSeeker == null)
-            throw new NotFoundException("JobSeeker", userId);
+            throw new AppException(ErrorCode.JobSeekerNotFound);
 
         var skills = jobSeeker.JobSeekerSkills
             .OrderBy(jobSeekerSkill => jobSeekerSkill.Skill.Name)

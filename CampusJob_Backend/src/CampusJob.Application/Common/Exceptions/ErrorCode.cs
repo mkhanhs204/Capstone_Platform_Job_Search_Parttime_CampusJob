@@ -139,6 +139,87 @@ public sealed class ErrorCode
     public static readonly ErrorCode SavedJobNotFound =
         new(3002, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
 
+    public static readonly ErrorCode SelfIntroductionTooLong =
+        new(2010, "Self-introduction cannot exceed 1000 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioMediaNotFound =
+        new(2011, "Portfolio media item was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PortfolioMediaIdInvalid =
+        new(2012, "Media ID must be greater than zero.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioCaptionTooLong =
+        new(2013, "Caption cannot exceed 500 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioUrlRequired =
+        new(2014, "URL is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioUrlTooLong =
+        new(2015, "URL cannot exceed 500 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioUrlInvalid =
+        new(2016, "URL must be an absolute HTTP or HTTPS URL.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioFileRequired =
+        new(2017, "A non-empty readable file is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioFileNameRequired =
+        new(2018, "File name is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioMediaTypeInvalid =
+        new(2019, "Uploaded media must be an image or video.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioContentTypeInvalid =
+        new(2020, "Content type must match the selected image or video media type.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioReorderIdsRequired =
+        new(2021, "Ordered media IDs are required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioReorderDuplicateIds =
+        new(2022, "Ordered media IDs cannot contain duplicates.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioReorderSetMismatch =
+        new(2023, "Ordered media IDs must contain every current portfolio media ID exactly once.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillsRequired =
+        new(2024, "Skills are required. Use an empty list to remove all selected skills.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillIdInvalid =
+        new(2025, "Each skill must have a skill ID greater than zero.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillDuplicateIds =
+        new(2026, "Selected skill IDs cannot contain duplicates.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillProficiencyInvalid =
+        new(2027, "Proficiency level must be Beginner, Intermediate, Advanced, or null.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillNotInCatalogue =
+        new(2028, "Every selected skill must exist in the skill catalogue.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileVisibilityRequired =
+        new(2029, "Profile visibility is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileVisibilityInvalid =
+        new(2030, "Profile visibility must be Public or Hidden.", ErrorType.Validation);
+
+    public static readonly ErrorCode CvNotFound =
+        new(2031, "Current CV was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode CvStorageReferenceInvalid =
+        new(2032, "The current CV must be migrated to supported protected storage before it can be accessed.", ErrorType.Conflict);
+
+    public static readonly ErrorCode CvFileRequired =
+        new(2033, "A non-empty readable CV file is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode CvFileTooLarge =
+        new(2034, "The CV file must not exceed 5 MB (5242880 bytes).", ErrorType.Validation);
+
+    public static readonly ErrorCode CvFileNameInvalid =
+        new(2035, "The CV file name must contain 1 to 255 characters without control characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode CvFileFormatInvalid =
+        new(2036, "The CV must be a PDF with matching file extension, content type, and file content.", ErrorType.Validation);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 
@@ -207,4 +288,16 @@ public sealed class ErrorCode
     // --- AI Moderation Policies (7020 - 7025) ---
     public static readonly ErrorCode AIModerationPolicyNotFound =
         new(7020, "AI moderation policy was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode ProtectedDocumentStorageNotConfigured =
+        new(8101, "Protected document storage is not configured.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode ProtectedDocumentAccessConfigurationInvalid =
+        new(8102, "Protected document access configuration is invalid.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode ProtectedDocumentUploadFailed =
+        new(8103, "The protected document could not be uploaded.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode ProtectedDocumentCleanupFailed =
+        new(8104, "The uncommitted protected document could not be removed.", ErrorType.Unexpected);
 }

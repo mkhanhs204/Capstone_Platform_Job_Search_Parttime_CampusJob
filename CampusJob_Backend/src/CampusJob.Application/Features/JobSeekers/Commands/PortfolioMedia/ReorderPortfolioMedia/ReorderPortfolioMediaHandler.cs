@@ -34,17 +34,13 @@ public class ReorderPortfolioMediaHandler
 
         var jobSeeker = await _portfolioMediaRepository.GetForUpdateAsync(userId, cancellationToken);
         if (jobSeeker == null)
-            throw new NotFoundException("JobSeeker", userId);
+            throw new AppException(ErrorCode.JobSeekerNotFound);
 
         var currentIds = jobSeeker.JobSeekerPortfolioMedia.Select(media => media.Id).ToHashSet();
         if (currentIds.Count != command.OrderedMediaIds.Count ||
             !currentIds.SetEquals(command.OrderedMediaIds))
         {
-            throw new ValidationException(new Dictionary<string, string[]>
-            {
-                [nameof(command.OrderedMediaIds)] =
-                    ["Ordered media IDs must contain every current portfolio media ID exactly once."]
-            });
+            throw new AppException(ErrorCode.PortfolioReorderSetMismatch);
         }
 
         jobSeeker.ReorderPortfolioMedia(command.OrderedMediaIds);
@@ -68,7 +64,7 @@ public class ReorderPortfolioMediaHandler
     {
         var userId = _currentUser.UserId;
         if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
-            throw new UnauthorizedAccessException("An authenticated user is required.");
+            throw new AppException(ErrorCode.AuthenticationRequired);
 
         return userId;
     }

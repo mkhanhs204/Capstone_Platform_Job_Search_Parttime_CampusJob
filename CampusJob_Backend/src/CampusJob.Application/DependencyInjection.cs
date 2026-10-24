@@ -35,7 +35,13 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePo
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
+using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
+using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCvAccess;
+using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePreview;
+using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
 using CampusJob.Application.Features.Matching.Queries;
@@ -79,6 +85,8 @@ using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
 using Microsoft.Extensions.DependencyInjection;
+using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
+using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 
 namespace CampusJob.Application;
 
@@ -95,6 +103,17 @@ public static class DependencyInjection
 
         // Job Seekers
         services.AddScoped<GetMyProfileWorkspaceHandler>();
+        services.AddScoped<GetCurrentCvHandler>();
+        services.AddScoped<UploadCvValidator>();
+        services.AddScoped<UploadCvHandler>();
+        services.AddScoped<DeleteCvHandler>();
+        services.AddScoped<GetCurrentCvAccessHandler>();
+        services.AddScoped<GetMyPublicProfilePreviewHandler>();
+        services.AddScoped<GetProfileSkillOptionsHandler>();
+        services.AddScoped<UpdateProfileVisibilityValidator>();
+        services.AddScoped<UpdateProfileVisibilityHandler>();
+        services.AddScoped<UpdateProfileSkillsValidator>();
+        services.AddScoped<UpdateProfileSkillsHandler>();
         services.AddScoped<UpdateSelfIntroductionValidator>();
         services.AddScoped<UpdateSelfIntroductionHandler>();
         services.AddScoped<UploadPortfolioMediaValidator>();
