@@ -5,6 +5,7 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.JobSeekers.DTOs;
+using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCvAccess;
@@ -37,6 +38,20 @@ public class CurrentCvEndpointContractTests
     }
 
     [Fact]
+    public void DeleteCvAction_ShouldUseProtectedNoStoreRouteAndNoContent()
+    {
+        var method = typeof(JobSeekersController).GetMethod(nameof(JobSeekersController.DeleteMyCv))!;
+        Assert.Equal("me/profile/cv", method.GetCustomAttribute<HttpDeleteAttribute>()?.Template);
+        Assert.Equal("JobSeekerOnly", method.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.Null(method.GetCustomAttribute<AllowAnonymousAttribute>());
+        var cache = method.GetCustomAttribute<ResponseCacheAttribute>()!;
+        Assert.True(cache.NoStore);
+        Assert.Equal(ResponseCacheLocation.None, cache.Location);
+        Assert.Contains(method.GetCustomAttributes<ProducesResponseTypeAttribute>(), attribute => attribute.StatusCode == 204);
+        Assert.DoesNotContain(method.GetParameters(), parameter => parameter.ParameterType == typeof(string));
+    }
+
+    [Fact]
     public void CvDtos_ShouldNotContainOwnerStorageReferenceOrCredentials()
     {
         Assert.Equal(new[] { "Id", "OriginalFileName", "UploadedAtUtc" }, typeof(CurrentCvDto).GetProperties().Select(property => property.Name).Order());
@@ -65,6 +80,7 @@ public class CurrentCvEndpointContractTests
         Assert.NotNull(first.ServiceProvider.GetRequiredService<GetCurrentCvHandler>());
         Assert.NotNull(first.ServiceProvider.GetRequiredService<GetCurrentCvAccessHandler>());
         Assert.NotNull(first.ServiceProvider.GetRequiredService<UploadCvHandler>());
+        Assert.NotNull(first.ServiceProvider.GetRequiredService<DeleteCvHandler>());
         // Existing portfolio storage registration stays unchanged.
         Assert.IsType<CloudinaryFileStorage>(first.ServiceProvider.GetRequiredService<IFileStorage>());
     }

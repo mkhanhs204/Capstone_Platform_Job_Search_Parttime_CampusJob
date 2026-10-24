@@ -149,6 +149,7 @@ public class CurrentCvHandlerTests
     private sealed class FakeRepository : IJobSeekerCvRepository
     {
         public Task<JobSeeker?> GetForUpdateAsync(string jobSeekerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void Remove(JobSeekerCv cv) => Profile!.JobSeekerCv = null;
         public JobSeeker? Profile { get; set; } = new()
         {
             Id = "owner", JobSeekerCv = new JobSeekerCv

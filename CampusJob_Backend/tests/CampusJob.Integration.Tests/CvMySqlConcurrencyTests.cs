@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Domain.Entities;
 using CampusJob.Infrastructure.Persistence;
@@ -84,10 +85,32 @@ public class CvMySqlConcurrencyTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => new JobSeekerCvRepository(context).GetForUpdateAsync("owner"));
     }
 
+    [CvMySqlFact]
+    public async Task DeleteAndCommit_ShouldRemoveRowFromDatabase()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using (var seed = database.Context())
+        {
+            seed.JobSeekerCvs.Add(new JobSeekerCv { JobSeekerId = "owner", FileUrl = "existing-file", OriginalFileName = "resume.pdf" });
+            await seed.SaveChangesAsync();
+        }
+        await using var context = database.Context();
+        var uow = new EfUnitOfWork(context);
+        var handler = DeleteHandler(new JobSeekerCvRepository(context), uow);
+        var result = await handler.HandleAsync(new DeleteCvCommand());
+        Assert.True(result.IsSuccess);
+
+        await using var verification = database.Context();
+        var cv = await verification.JobSeekerCvs.AsNoTracking().FirstOrDefaultAsync(c => c.JobSeekerId == "owner");
+        Assert.Null(cv);
+    }
+
     private static MemoryStream File() => new(Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"));
     private static UploadCvCommand Command(MemoryStream file) => new(file, "cv.pdf", "application/pdf", file.Length);
     private static UploadCvHandler Handler(IJobSeekerCvRepository repository, IUnitOfWork uow, IProtectedDocumentStorage storage) =>
         new(new User(), repository, storage, uow, new Clock(), new UploadCvValidator(), NullLogger<UploadCvHandler>.Instance);
+    private static DeleteCvHandler DeleteHandler(IJobSeekerCvRepository repository, IUnitOfWork uow) =>
+        new(new User(), repository, uow, NullLogger<DeleteCvHandler>.Instance);
     private sealed class User : ICurrentUser
     {
         public string? UserId => "owner";
@@ -120,6 +143,7 @@ public class CvMySqlConcurrencyTests
             LockEntered.TrySetResult();
             return pending;
         }
+        public void Remove(JobSeekerCv cv) => inner.Remove(cv);
     }
     private sealed class TestUnitOfWork(IUnitOfWork inner) : IUnitOfWork
     {

@@ -27,4 +27,29 @@ public class JobSeekerCvTests
         Assert.Equal(ProfileVisibility.Hidden, profile.ProfileVisibility);
         Assert.Null(profile.PublishedAtUtc);
     }
+
+    [Fact]
+    public void RemoveCurrentCv_WhenCvExists_ShouldDetachAndReturnCvAndPreserveApplicationsAndVisibility()
+    {
+        var application = new CampusJob.Domain.Entities.Application { CvSnapshotUrl = "historical-file" };
+        var profile = new JobSeeker { Id = "owner", ProfileVisibility = ProfileVisibility.Public };
+        profile.Applications.Add(application);
+        var cv = profile.SetCurrentCv("reference", "resume.pdf", DateTime.UtcNow);
+
+        var removed = profile.RemoveCurrentCv();
+
+        Assert.Same(cv, removed);
+        Assert.Null(profile.JobSeekerCv);
+        Assert.Equal("historical-file", application.CvSnapshotUrl);
+        Assert.Equal(ProfileVisibility.Public, profile.ProfileVisibility);
+    }
+
+    [Fact]
+    public void RemoveCurrentCv_WhenCvDoesNotExist_ShouldReturnNull()
+    {
+        var profile = new JobSeeker { Id = "owner" };
+        var removed = profile.RemoveCurrentCv();
+        Assert.Null(removed);
+        Assert.Null(profile.JobSeekerCv);
+    }
 }

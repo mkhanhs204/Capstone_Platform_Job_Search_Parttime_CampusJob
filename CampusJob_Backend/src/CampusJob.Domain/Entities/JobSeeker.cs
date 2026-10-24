@@ -39,6 +39,15 @@ public class JobSeeker : BaseEntity<string>
         return JobSeekerCv;
     }
 
+    public JobSeekerCv? RemoveCurrentCv()
+    {
+        // Detach only the current CV from the profile. Application snapshots keep their own reference
+        // and the stored document is intentionally not touched here.
+        var currentCv = JobSeekerCv;
+        JobSeekerCv = null;
+        return currentCv;
+    }
+
     public void UpdateSelfIntroduction(string? selfIntroduction)
     {
         var normalizedIntroduction = selfIntroduction?.Trim();

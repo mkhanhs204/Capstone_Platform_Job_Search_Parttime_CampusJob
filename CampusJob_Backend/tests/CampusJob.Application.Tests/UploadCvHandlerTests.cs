@@ -223,6 +223,7 @@ public class UploadCvHandlerTests
         }
         public Task<JobSeeker?> GetForReadAsync(string id, CancellationToken cancellationToken = default)
         { Events.Add("read:" + id); return Task.FromResult(Profile); }
+        public void Remove(JobSeekerCv cv) => Profile!.JobSeekerCv = null;
         public Task<JobSeeker?> GetForUpdateAsync(string id, CancellationToken cancellationToken = default)
         { Fail("lock"); Events[^1] = "lock:" + id; return Task.FromResult(Profile); }
         public async Task<string> UploadPdfAsync(Stream content, string ownerId, CancellationToken cancellationToken = default)

@@ -17,6 +17,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePo
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
@@ -83,6 +84,7 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         builder.Services.AddScoped<GetCurrentCvHandler>();
         builder.Services.AddScoped<UploadCvHandler>();
         builder.Services.AddScoped<UploadCvValidator>();
+        builder.Services.AddScoped<DeleteCvHandler>();
         builder.Services.AddScoped<GetCurrentCvAccessHandler>();
         builder.Services.AddScoped<GetMyPublicProfilePreviewHandler>();
         builder.Services.AddScoped<GetProfileSkillOptionsHandler>();
@@ -737,6 +739,7 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         }
 
         public void Remove(JobSeekerPortfolioMedia portfolioMedia) => Profile.JobSeekerPortfolioMedia.Remove(portfolioMedia);
+        public void Remove(JobSeekerCv cv) => Profile.JobSeekerCv = null;
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {

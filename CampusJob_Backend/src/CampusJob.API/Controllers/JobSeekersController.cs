@@ -1,4 +1,5 @@
 using CampusJob.API.Contracts.JobSeekers;
+using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortfolioLink;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePortfolioMedia;
@@ -25,6 +26,7 @@ public class JobSeekersController : ControllerBase
     private readonly GetMyProfileWorkspaceHandler _getMyProfileWorkspaceHandler;
     private readonly GetCurrentCvHandler _getCurrentCvHandler;
     private readonly UploadCvHandler _uploadCvHandler;
+    private readonly DeleteCvHandler _deleteCvHandler;
     private readonly GetCurrentCvAccessHandler _getCurrentCvAccessHandler;
     private readonly GetMyPublicProfilePreviewHandler _getMyPublicProfilePreviewHandler;
     private readonly GetProfileSkillOptionsHandler _getProfileSkillOptionsHandler;
@@ -49,11 +51,13 @@ public class JobSeekersController : ControllerBase
         UpdateProfileVisibilityHandler updateProfileVisibilityHandler,
         GetCurrentCvHandler getCurrentCvHandler,
         GetCurrentCvAccessHandler getCurrentCvAccessHandler,
-        UploadCvHandler uploadCvHandler)
+        UploadCvHandler uploadCvHandler,
+        DeleteCvHandler deleteCvHandler)
     {
         _getMyProfileWorkspaceHandler = getMyProfileWorkspaceHandler;
         _getCurrentCvHandler = getCurrentCvHandler;
         _uploadCvHandler = uploadCvHandler;
+        _deleteCvHandler = deleteCvHandler;
         _getCurrentCvAccessHandler = getCurrentCvAccessHandler;
         _getMyPublicProfilePreviewHandler = getMyPublicProfilePreviewHandler;
         _getProfileSkillOptionsHandler = getProfileSkillOptionsHandler;
@@ -134,6 +138,20 @@ public class JobSeekersController : ControllerBase
     {
         var result = await _getCurrentCvAccessHandler.HandleAsync(new GetCurrentCvAccessQuery(download), cancellationToken);
         return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpDelete("me/profile/cv")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> DeleteMyCv(CancellationToken cancellationToken)
+    {
+        await _deleteCvHandler.HandleAsync(new DeleteCvCommand(), cancellationToken);
+        return NoContent();
     }
 
     [Authorize(Policy = "JobSeekerOnly")]

@@ -58,6 +58,7 @@ using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
 using Microsoft.Extensions.DependencyInjection;
+using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 
 namespace CampusJob.Application;
@@ -78,6 +79,7 @@ public static class DependencyInjection
         services.AddScoped<GetCurrentCvHandler>();
         services.AddScoped<UploadCvValidator>();
         services.AddScoped<UploadCvHandler>();
+        services.AddScoped<DeleteCvHandler>();
         services.AddScoped<GetCurrentCvAccessHandler>();
         services.AddScoped<GetMyPublicProfilePreviewHandler>();
         services.AddScoped<GetProfileSkillOptionsHandler>();

@@ -36,4 +36,6 @@ public class JobSeekerCvRepository : IJobSeekerCvRepository
         profile.JobSeekerCv = cvs.SingleOrDefault();
         return profile;
     }
+
+    public void Remove(JobSeekerCv cv) => _dbContext.JobSeekerCvs.Remove(cv);
 }
