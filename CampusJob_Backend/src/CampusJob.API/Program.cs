@@ -7,7 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options => options.SchemaFilter<JobSeekerCommandSchemaFilter>());
 
 // Add Clean Architecture services (Application, Infrastructure, Auth, SignalR, CORS)
 builder.Services.AddCampusJobServices(builder.Configuration);

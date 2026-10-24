@@ -8,6 +8,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderP
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CampusJob.Application.Tests;
@@ -44,17 +45,26 @@ public class PortfolioMediaHandlerTests
         Assert.Empty(storage.DeletedUrls);
     }
 
-    [Fact]
-    public async Task Upload_ShouldRejectInvalidCommandBeforeRepositoryOrStorage()
+    [Theory]
+    [InlineData("null")]
+    [InlineData("closed")]
+    [InlineData("empty")]
+    public async Task Upload_ShouldRejectInvalidFileBeforeOtherValidationOrDependencies(string fileState)
     {
         var repository = new FakePortfolioRepository(JobSeekerWith());
         var storage = new FakeFileStorage();
         var unitOfWork = new FakeUnitOfWork();
 
-        await Assert.ThrowsAsync<ValidationException>(() => UploadHandler(repository, storage, unitOfWork)
-            .HandleAsync(new UploadPortfolioMediaCommand(
-                Stream.Null, "", "text/plain", 0, PortfolioMediaType.Link, null)));
+        using var stream = new MemoryStream([1]);
+        if (fileState == "closed")
+            stream.Dispose();
 
+        var exception = await Assert.ThrowsAsync<AppException>(() => UploadHandler(repository, storage, unitOfWork)
+            .HandleAsync(new UploadPortfolioMediaCommand(
+                fileState == "null" ? null! : stream, "", "text/plain",
+                fileState == "empty" ? 0 : 1, PortfolioMediaType.Link, null)));
+
+        AssertValidationError(exception, 2017);
         Assert.Equal(0, repository.GetCalls);
         Assert.Equal(0, storage.UploadCalls);
         Assert.Equal(0, unitOfWork.SaveCalls);
@@ -66,31 +76,40 @@ public class PortfolioMediaHandlerTests
         var repository = new FakePortfolioRepository(JobSeekerWith());
         var storage = new FakeFileStorage();
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
             UploadHandler(repository, storage, new FakeUnitOfWork(), authenticated: false)
                 .HandleAsync(new UploadPortfolioMediaCommand(
                     Stream.Null, "", "", 0, PortfolioMediaType.Link, null)));
 
+        Assert.Same(ErrorCode.AuthenticationRequired, exception.ErrorCode);
         Assert.Equal(0, repository.GetCalls);
         Assert.Equal(0, storage.UploadCalls);
     }
 
-    [Fact]
-    public async Task Upload_ShouldDeleteUploadedFileWhenPersistenceFails()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Upload_ShouldPreservePersistenceErrorAndTryCleanup(bool cleanupFails)
     {
         var repository = new FakePortfolioRepository(JobSeekerWith());
-        var storage = new FakeFileStorage { UploadedUrl = "  https://cdn.example/orphan.mp4  " };
+        var storage = new FakeFileStorage
+        {
+            UploadedUrl = "  https://cdn.example/orphan.mp4  ",
+            DeleteException = cleanupFails ? new InvalidOperationException("Cleanup failed") : null
+        };
         var unitOfWork = new FakeUnitOfWork { SaveException = new InvalidOperationException("DB failed") };
+        var logger = new RecordingLogger<UploadPortfolioMediaHandler>();
         using var stream = new MemoryStream([1]);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            UploadHandler(repository, storage, unitOfWork).HandleAsync(
+            UploadHandler(repository, storage, unitOfWork, logger: logger).HandleAsync(
                 new UploadPortfolioMediaCommand(
                     stream, "clip.mp4", "video/mp4", 1, PortfolioMediaType.Video, null)));
 
-        Assert.Equal("DB failed", exception.Message);
+        Assert.Same(unitOfWork.SaveException, exception);
         Assert.Equal(["https://cdn.example/orphan.mp4"], storage.DeletedUrls);
         Assert.Equal(CancellationToken.None, storage.DeleteToken);
+        Assert.Equal(cleanupFails ? 1 : 0, logger.Warnings.Count);
     }
 
     [Fact]
@@ -110,33 +129,31 @@ public class PortfolioMediaHandlerTests
     }
 
     [Theory]
-    [InlineData("ftp://example.com/file")]
-    [InlineData("relative/path")]
-    [InlineData("   ")]
-    public async Task AddLink_ShouldRejectNonHttpUrlBeforeRepository(string url)
+    [MemberData(nameof(InvalidLinks))]
+    public async Task AddLink_ShouldReturnFirstValidationErrorBeforeRepository(
+        string? url, string? caption, int expectedCode)
     {
         var repository = new FakePortfolioRepository(JobSeekerWith());
+        var unitOfWork = new FakeUnitOfWork();
 
-        await Assert.ThrowsAsync<ValidationException>(() =>
-            LinkHandler(repository, new FakeUnitOfWork())
-                .HandleAsync(new AddPortfolioLinkCommand(url, null)));
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
+            LinkHandler(repository, unitOfWork)
+                .HandleAsync(new AddPortfolioLinkCommand(url!, caption)));
 
+        AssertValidationError(exception, expectedCode);
         Assert.Equal(0, repository.GetCalls);
+        Assert.Equal(0, unitOfWork.SaveCalls);
     }
 
-    [Fact]
-    public void AddLinkValidator_ShouldRejectUrlAndCaptionOverMaximumLength()
+    public static IEnumerable<object[]> InvalidLinks()
     {
-        var validator = new AddPortfolioLinkValidator();
-        var longUrl = $"https://example.com/{new string('a', JobSeekerPortfolioMedia.MediaUrlMaxLength)}";
-
-        var exception = Assert.Throws<ValidationException>(() => validator.Validate(
-            new AddPortfolioLinkCommand(
-                longUrl,
-                new string('c', JobSeekerPortfolioMedia.CaptionMaxLength + 1))));
-
-        Assert.Contains(nameof(AddPortfolioLinkCommand.Url), exception.Errors.Keys);
-        Assert.Contains(nameof(AddPortfolioLinkCommand.Caption), exception.Errors.Keys);
+        var longCaption = new string('c', 501);
+        yield return [null!, longCaption, 2014];
+        yield return ["   ", longCaption, 2014];
+        yield return [new string('a', 501), longCaption, 2015];
+        yield return ["ftp://example.com/file", longCaption, 2016];
+        yield return ["relative/path", null!, 2016];
+        yield return ["https://example.com", longCaption, 2013];
     }
 
     [Fact]
@@ -156,16 +173,29 @@ public class PortfolioMediaHandlerTests
         Assert.Equal(1, unitOfWork.SaveCalls);
     }
 
-    [Fact]
-    public async Task Reorder_ShouldRejectDuplicateIdsBeforeRepository()
+    [Theory]
+    [MemberData(nameof(InvalidReorderIds))]
+    public async Task Reorder_ShouldReturnFirstValidationErrorBeforeRepository(
+        IReadOnlyList<long>? ids, int expectedCode)
     {
         var repository = new FakePortfolioRepository(JobSeekerWith(Media(1)));
 
-        await Assert.ThrowsAsync<ValidationException>(() =>
-            ReorderHandler(repository, new FakeUnitOfWork())
-                .HandleAsync(new ReorderPortfolioMediaCommand([1, 1])));
+        var unitOfWork = new FakeUnitOfWork();
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
+            ReorderHandler(repository, unitOfWork)
+                .HandleAsync(new ReorderPortfolioMediaCommand(ids!)));
 
+        AssertValidationError(exception, expectedCode);
         Assert.Equal(0, repository.GetCalls);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+    }
+
+    public static IEnumerable<object[]> InvalidReorderIds()
+    {
+        yield return [null!, 2021];
+        yield return [new long[] { -1, -1 }, 2012];
+        yield return [new long[] { 0 }, 2012];
+        yield return [new long[] { 1, 1 }, 2022];
     }
 
     [Theory]
@@ -175,10 +205,11 @@ public class PortfolioMediaHandlerTests
         var repository = new FakePortfolioRepository(JobSeekerWith(Media(1), Media(2)));
         var unitOfWork = new FakeUnitOfWork();
 
-        await Assert.ThrowsAsync<ValidationException>(() =>
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
             ReorderHandler(repository, unitOfWork)
                 .HandleAsync(new ReorderPortfolioMediaCommand(ids)));
 
+        AssertValidationError(exception, 2023);
         Assert.Equal(0, unitOfWork.SaveCalls);
     }
 
@@ -186,6 +217,7 @@ public class PortfolioMediaHandlerTests
     {
         yield return [new long[] { 1 }];
         yield return [new long[] { 1, 99 }];
+        yield return [Array.Empty<long>()];
     }
 
     [Fact]
@@ -251,13 +283,15 @@ public class PortfolioMediaHandlerTests
             DeleteException = new InvalidOperationException("Storage unavailable")
         };
         var unitOfWork = new FakeUnitOfWork();
+        var logger = new RecordingLogger<DeletePortfolioMediaHandler>();
 
-        var result = await DeleteHandler(repository, storage, unitOfWork)
+        var result = await DeleteHandler(repository, storage, unitOfWork, logger: logger)
             .HandleAsync(new DeletePortfolioMediaCommand(7));
 
         Assert.True(result.IsSuccess);
         Assert.Equal(1, unitOfWork.SaveCalls);
         Assert.Equal([image.MediaUrl], storage.DeletedUrls);
+        Assert.Same(storage.DeleteException, Assert.Single(logger.Warnings));
     }
 
     [Fact]
@@ -267,43 +301,227 @@ public class PortfolioMediaHandlerTests
         var storage = new FakeFileStorage();
         var unitOfWork = new FakeUnitOfWork();
 
-        await Assert.ThrowsAsync<NotFoundException>(() =>
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
             DeleteHandler(repository, storage, unitOfWork)
                 .HandleAsync(new DeletePortfolioMediaCommand(99)));
 
+        Assert.Same(ErrorCode.PortfolioMediaNotFound, exception.ErrorCode);
+        Assert.Equal("jobseeker-1", repository.RequestedJobSeekerId);
         Assert.Empty(storage.DeletedUrls);
         Assert.Null(repository.Removed);
         Assert.Equal(0, unitOfWork.SaveCalls);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("jobseeker-1", false)]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("   ", true)]
+    public async Task AllOperations_ShouldRequireIdentityBeforeValidationOrDependencies(
+        string? userId, bool isAuthenticated)
+    {
+        var currentUser = new FakeCurrentUser(userId, isAuthenticated);
+        var repository = new FakePortfolioRepository(null);
+        var storage = new FakeFileStorage();
+        var unitOfWork = new FakeUnitOfWork();
+        Func<Task>[] operations =
+        [
+            () => LinkHandler(repository, unitOfWork, currentUser)
+                .HandleAsync(new AddPortfolioLinkCommand("", null)),
+            () => UploadHandler(repository, storage, unitOfWork, currentUser: currentUser)
+                .HandleAsync(new UploadPortfolioMediaCommand(Stream.Null, "", "", 0, PortfolioMediaType.Link, null)),
+            () => ReorderHandler(repository, unitOfWork, currentUser)
+                .HandleAsync(new ReorderPortfolioMediaCommand(null!)),
+            () => DeleteHandler(repository, storage, unitOfWork, currentUser)
+                .HandleAsync(new DeletePortfolioMediaCommand(0))
+        ];
+
+        foreach (var operation in operations)
+        {
+            var exception = await Assert.ThrowsAsync<AppException>(operation);
+            Assert.Same(ErrorCode.AuthenticationRequired, exception.ErrorCode);
+        }
+
+        Assert.Equal(0, repository.GetCalls);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+        Assert.Equal(0, storage.UploadCalls);
+        Assert.Empty(storage.DeletedUrls);
+    }
+
+    [Theory]
+    [InlineData("link")]
+    [InlineData("upload")]
+    [InlineData("reorder")]
+    [InlineData("delete")]
+    public async Task Operation_ShouldReturnSharedProfileNotFoundBeforeStorageOrSave(string operation)
+    {
+        var repository = new FakePortfolioRepository(null);
+        var storage = new FakeFileStorage();
+        var unitOfWork = new FakeUnitOfWork();
+        using var stream = new MemoryStream([1]);
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => operation switch
+        {
+            "link" => LinkHandler(repository, unitOfWork).HandleAsync(new AddPortfolioLinkCommand("https://example.com", null)),
+            "upload" => UploadHandler(repository, storage, unitOfWork).HandleAsync(
+                new UploadPortfolioMediaCommand(stream, "image.jpg", "image/jpeg", 1, PortfolioMediaType.Image, null)),
+            "reorder" => ReorderHandler(repository, unitOfWork).HandleAsync(new ReorderPortfolioMediaCommand([1])),
+            _ => DeleteHandler(repository, storage, unitOfWork).HandleAsync(new DeletePortfolioMediaCommand(1))
+        });
+
+        Assert.Same(ErrorCode.JobSeekerNotFound, exception.ErrorCode);
+        Assert.Equal(1, repository.GetCalls);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+        Assert.Equal(0, storage.UploadCalls);
+        Assert.Empty(storage.DeletedUrls);
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidUploadMetadata))]
+    public async Task Upload_ShouldValidateMetadataInFixedOrderBeforeRepository(
+        string? fileName, PortfolioMediaType mediaType, string? contentType, string? caption, int expectedCode)
+    {
+        var repository = new FakePortfolioRepository(null);
+        var storage = new FakeFileStorage();
+        var unitOfWork = new FakeUnitOfWork();
+        using var stream = new MemoryStream([1]);
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => UploadHandler(repository, storage, unitOfWork)
+            .HandleAsync(new UploadPortfolioMediaCommand(stream, fileName!, contentType!, 1, mediaType, caption)));
+
+        AssertValidationError(exception, expectedCode);
+        Assert.Equal(0, repository.GetCalls);
+        Assert.Equal(0, storage.UploadCalls);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+    }
+
+    public static IEnumerable<object[]> InvalidUploadMetadata()
+    {
+        var longCaption = new string('c', 501);
+        yield return [null!, PortfolioMediaType.Link, null!, longCaption, 2018];
+        yield return ["   ", PortfolioMediaType.Link, "text/plain", longCaption, 2018];
+        yield return ["file", PortfolioMediaType.Link, "text/plain", longCaption, 2019];
+        yield return ["file", (PortfolioMediaType)999, "image/jpeg", longCaption, 2019];
+        yield return ["file", PortfolioMediaType.Image, null!, longCaption, 2020];
+        yield return ["file", PortfolioMediaType.Image, "   ", longCaption, 2020];
+        yield return ["file", PortfolioMediaType.Image, "video/mp4", longCaption, 2020];
+        yield return ["file", PortfolioMediaType.Video, "image/jpeg", longCaption, 2020];
+        yield return ["file", PortfolioMediaType.Image, "image/jpeg", longCaption, 2013];
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData("too-long", false)]
+    [InlineData("too-long", true)]
+    public async Task Upload_ShouldRejectInvalidStoredUrlAndTryCleanup(string? storedUrl, bool cleanupFails)
+    {
+        var uploadedUrl = storedUrl == "too-long" ? "https://cdn.example/" + new string('a', 501) : storedUrl;
+        var profile = JobSeekerWith();
+        var repository = new FakePortfolioRepository(profile);
+        var storage = new FakeFileStorage
+        {
+            UploadedUrl = uploadedUrl!,
+            DeleteException = cleanupFails ? new InvalidOperationException("Cleanup failed") : null
+        };
+        var logger = new RecordingLogger<UploadPortfolioMediaHandler>();
+        var unitOfWork = new FakeUnitOfWork();
+        using var stream = new MemoryStream([1]);
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => UploadHandler(repository, storage, unitOfWork, logger: logger)
+            .HandleAsync(new UploadPortfolioMediaCommand(stream, "image.jpg", "image/jpeg", 1, PortfolioMediaType.Image, null)));
+
+        AssertValidationError(exception, 2015);
+        Assert.Equal(1, storage.UploadCalls);
+        Assert.Equal([uploadedUrl?.Trim() ?? string.Empty], storage.DeletedUrls);
+        Assert.Equal(CancellationToken.None, storage.DeleteToken);
+        Assert.Equal(cleanupFails ? 1 : 0, logger.Warnings.Count);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+        Assert.Empty(profile.JobSeekerPortfolioMedia);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Delete_ShouldRejectInvalidIdBeforeProfileLookup(long mediaId)
+    {
+        var repository = new FakePortfolioRepository(null);
+        var storage = new FakeFileStorage();
+        var unitOfWork = new FakeUnitOfWork();
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => DeleteHandler(repository, storage, unitOfWork)
+            .HandleAsync(new DeletePortfolioMediaCommand(mediaId)));
+
+        AssertValidationError(exception, 2012);
+        Assert.Equal(0, repository.GetCalls);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+        Assert.Empty(storage.DeletedUrls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddMedia_ShouldAcceptUrlAndCaptionAtMaximumLengthAfterTrimming(bool upload)
+    {
+        const string prefix = "https://example.com/";
+        var url = prefix + new string('a', 500 - prefix.Length);
+        var caption = new string('c', 500);
+        var repository = new FakePortfolioRepository(JobSeekerWith());
+        var unitOfWork = new FakeUnitOfWork();
+        using var stream = new MemoryStream([1]);
+
+        var result = upload
+            ? await UploadHandler(repository, new FakeFileStorage { UploadedUrl = "  " + url + "  " }, unitOfWork)
+                .HandleAsync(new UploadPortfolioMediaCommand(stream, "image.jpg", "image/jpeg", 1, PortfolioMediaType.Image, "  " + caption + "  "))
+            : await LinkHandler(repository, unitOfWork).HandleAsync(new AddPortfolioLinkCommand("  " + url + "  ", "  " + caption + "  "));
+
+        Assert.Equal(url, result.Value.MediaUrl);
+        Assert.Equal(caption, result.Value.Caption);
+        Assert.Equal(1, unitOfWork.SaveCalls);
+    }
+
+    private static void AssertValidationError(AppException exception, int expectedCode)
+    {
+        Assert.Equal(expectedCode, exception.ErrorCode.Code);
+        Assert.Equal(ErrorType.Validation, exception.ErrorCode.Type);
     }
 
     private static UploadPortfolioMediaHandler UploadHandler(
         IJobSeekerPortfolioMediaRepository repository,
         IFileStorage storage,
         IUnitOfWork unitOfWork,
-        bool authenticated = true) =>
-        new(new FakeCurrentUser(authenticated ? "jobseeker-1" : null, authenticated), repository,
+        bool authenticated = true,
+        ICurrentUser? currentUser = null,
+        ILogger<UploadPortfolioMediaHandler>? logger = null) =>
+        new(currentUser ?? new FakeCurrentUser(authenticated ? "jobseeker-1" : null, authenticated), repository,
             storage, unitOfWork, new UploadPortfolioMediaValidator(),
-            NullLogger<UploadPortfolioMediaHandler>.Instance);
+            logger ?? NullLogger<UploadPortfolioMediaHandler>.Instance);
 
     private static AddPortfolioLinkHandler LinkHandler(
         IJobSeekerPortfolioMediaRepository repository,
-        IUnitOfWork unitOfWork) =>
-        new(new FakeCurrentUser("jobseeker-1", true), repository,
+        IUnitOfWork unitOfWork,
+        ICurrentUser? currentUser = null) =>
+        new(currentUser ?? new FakeCurrentUser("jobseeker-1", true), repository,
             unitOfWork, new AddPortfolioLinkValidator());
 
     private static ReorderPortfolioMediaHandler ReorderHandler(
         IJobSeekerPortfolioMediaRepository repository,
-        IUnitOfWork unitOfWork) =>
-        new(new FakeCurrentUser("jobseeker-1", true), repository,
+        IUnitOfWork unitOfWork,
+        ICurrentUser? currentUser = null) =>
+        new(currentUser ?? new FakeCurrentUser("jobseeker-1", true), repository,
             unitOfWork, new ReorderPortfolioMediaValidator());
 
     private static DeletePortfolioMediaHandler DeleteHandler(
         IJobSeekerPortfolioMediaRepository repository,
         IFileStorage storage,
-        IUnitOfWork unitOfWork) =>
-        new(new FakeCurrentUser("jobseeker-1", true), repository,
+        IUnitOfWork unitOfWork,
+        ICurrentUser? currentUser = null,
+        ILogger<DeletePortfolioMediaHandler>? logger = null) =>
+        new(currentUser ?? new FakeCurrentUser("jobseeker-1", true), repository,
             storage, unitOfWork, new DeletePortfolioMediaValidator(),
-            NullLogger<DeletePortfolioMediaHandler>.Instance);
+            logger ?? NullLogger<DeletePortfolioMediaHandler>.Instance);
 
     private static JobSeeker JobSeekerWith(params JobSeekerPortfolioMedia[] media) =>
         new() { Id = "jobseeker-1", JobSeekerPortfolioMedia = media.ToList() };
@@ -405,5 +623,19 @@ public class PortfolioMediaHandlerTests
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<Exception?> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+                Warnings.Add(exception);
+        }
     }
 }

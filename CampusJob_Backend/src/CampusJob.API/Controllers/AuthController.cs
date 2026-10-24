@@ -10,7 +10,9 @@ using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+
 namespace CampusJob.API.Controllers;
+
 [ApiController]
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
@@ -136,12 +138,10 @@ public class AuthController : ControllerBase
     [Authorize]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
         var sessionId = User.FindFirstValue("sid");
 
         var result = await _logoutHandler.HandleAsync(new LogoutCommand
         {
-            UserId = userId,
             SessionId = sessionId,
             LogoutAllDevices = false
         }, cancellationToken);
@@ -154,11 +154,8 @@ public class AuthController : ControllerBase
     [Authorize]
     public async Task<IActionResult> LogoutAll(CancellationToken cancellationToken)
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
-
         var result = await _logoutHandler.HandleAsync(new LogoutCommand
         {
-            UserId = userId,
             LogoutAllDevices = true
         }, cancellationToken);
 
@@ -187,8 +184,7 @@ public class AuthController : ControllerBase
     [Authorize]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordCommand command, CancellationToken cancellationToken)
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? string.Empty;
-        var result = await _changePasswordHandler.HandleAsync(command, userId, cancellationToken);
+        var result = await _changePasswordHandler.HandleAsync(command, cancellationToken);
         Response.Cookies.Delete(RefreshTokenCookieName);
         return Ok(new { Message = result.Value });
     }

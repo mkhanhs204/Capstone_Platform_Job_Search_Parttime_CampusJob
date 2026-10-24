@@ -1,5 +1,7 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Packages.DTOs;
 using CampusJob.Domain.Entities;
@@ -15,6 +17,7 @@ public class PurchasePackageHandler
     private readonly IRecruiterRepository _recruiterRepository;
     private readonly IPaymentGateway _paymentGateway;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ICurrentUser _currentUser;
     private readonly PurchasePackageValidator _validator;
 
     public PurchasePackageHandler(
@@ -23,6 +26,7 @@ public class PurchasePackageHandler
         IRecruiterRepository recruiterRepository,
         IPaymentGateway paymentGateway,
         IUnitOfWork unitOfWork,
+        ICurrentUser currentUser,
         PurchasePackageValidator validator)
     {
         _packageRepository = packageRepository;
@@ -30,6 +34,7 @@ public class PurchasePackageHandler
         _recruiterRepository = recruiterRepository;
         _paymentGateway = paymentGateway;
         _unitOfWork = unitOfWork;
+        _currentUser = currentUser;
         _validator = validator;
     }
 
@@ -37,15 +42,29 @@ public class PurchasePackageHandler
         PurchasePackageCommand command,
         CancellationToken cancellationToken = default)
     {
+        var currentUserId = _currentUser.UserId;
+        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUserId))
+        {
+            throw new AppException(ErrorCode.AuthenticationRequired);
+        }
+
         _validator.Validate(command);
 
-        var recruiterExists = await _recruiterRepository.ExistsAsync(command.RecruiterId, cancellationToken);
+        var recruiterExists = await _recruiterRepository.ExistsAsync(currentUserId, cancellationToken);
         if (!recruiterExists)
-            return Result<PurchasePackageResponseDto>.Failure($"Recruiter '{command.RecruiterId}' was not found.");
+        {
+            throw new AppException(ErrorCode.RecruiterNotFound);
+        }
 
         var package = await _packageRepository.GetByIdAsync(command.PackageId, cancellationToken);
-        if (package is null || !package.IsActive)
-            return Result<PurchasePackageResponseDto>.Failure($"Package '{command.PackageId}' is not active or does not exist.");
+        if (package is null)
+        {
+            throw new AppException(ErrorCode.PackageNotFound);
+        }
+        if (!package.IsActive)
+        {
+            throw new AppException(ErrorCode.PackageInactive);
+        }
 
         // Generate unique OrderCode (safe timestamp based code)
         long orderCode;
@@ -71,7 +90,7 @@ public class PurchasePackageHandler
 
         var purchase = new RecruiterPackagePurchase
         {
-            RecruiterId = command.RecruiterId,
+            RecruiterId = currentUserId,
             PackageId = package.Id,
             OrderCode = orderCode,
             Status = PaymentStatus.Pending,

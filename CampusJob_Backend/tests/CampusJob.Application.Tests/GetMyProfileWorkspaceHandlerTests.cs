@@ -87,31 +87,46 @@ public class GetMyProfileWorkspaceHandlerTests
         Assert.Null(result.Value.CurrentCv);
     }
 
-    [Fact]
-    public async Task HandleAsync_ShouldThrowUnauthorizedAccessException_WhenIdentityIsMissing()
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("jobseeker-1", false)]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("   ", true)]
+    public async Task HandleAsync_ShouldRequireAuthenticatedIdentity_BeforeRepositoryAccess(
+        string? userId, bool isAuthenticated)
     {
         var repository = new FakeJobSeekerRepository(CreateJobSeeker());
         var handler = new GetMyProfileWorkspaceHandler(
-            new FakeCurrentUser(null, false),
+            new FakeCurrentUser(userId, isAuthenticated),
             repository);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetMyProfileWorkspaceQuery()));
+
+        Assert.Same(ErrorCode.AuthenticationRequired, exception.ErrorCode);
+        Assert.Equal(1001, exception.ErrorCode.Code);
+        Assert.Equal(ErrorType.Unauthenticated, exception.ErrorCode.Type);
         Assert.Null(repository.RequestedJobSeekerId);
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldThrowNotFoundException_WhenProfileDoesNotExist()
+    public async Task HandleAsync_ShouldUseSharedNotFoundCode_WhenProfileDoesNotExist()
     {
         const string userId = "jobseeker-missing";
+        var repository = new FakeJobSeekerRepository(null);
         var handler = new GetMyProfileWorkspaceHandler(
             new FakeCurrentUser(userId, true),
-            new FakeJobSeekerRepository(null));
+            repository);
 
-        var exception = await Assert.ThrowsAsync<NotFoundException>(() =>
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetMyProfileWorkspaceQuery()));
 
-        Assert.Contains(userId, exception.Message);
+        Assert.Same(ErrorCode.JobSeekerNotFound, exception.ErrorCode);
+        Assert.Equal(2001, exception.ErrorCode.Code);
+        Assert.Equal(ErrorType.NotFound, exception.ErrorCode.Type);
+        Assert.Equal("Job Seeker profile was not found.", exception.Message);
+        Assert.Equal(userId, repository.RequestedJobSeekerId);
     }
 
     private static JobSeeker CreateJobSeeker()
@@ -176,5 +191,49 @@ public class GetMyProfileWorkspaceHandlerTests
         {
             return Task.FromResult(_jobSeeker);
         }
+
+        public Task<bool> ExistsAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_jobSeeker != null);
+
+        public Task<JobSeekerPreference?> GetPreferencesAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<JobSeekerPreference?>(null);
+
+        public Task<IReadOnlyList<JobSeekerPreferredCategory>> GetPreferredCategoriesWithDetailAsync(string jobSeeekId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<JobSeekerPreferredCategory>>(Array.Empty<JobSeekerPreferredCategory>());
+
+        public Task<IReadOnlyList<Category>> GetAllCategoriesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Category>>(Array.Empty<Category>());
+
+        public Task<IReadOnlyList<Category>> GetCategoriesByIdsAsync(IReadOnlyCollection<int> categoryIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Category>>(Array.Empty<Category>());
+
+        public Task UpsertPreferencesAsync(JobSeekerPreference preference, IReadOnlyCollection<int> preferredCategoryIds, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<IReadOnlyList<TimeSlot>> GetHourlyGridTimeSlotsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<TimeSlot>>(Array.Empty<TimeSlot>());
+
+        public Task<IReadOnlyList<JobSeekerSchedule>> GetWeeklySchedulesWithSlotsAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<JobSeekerSchedule>>(Array.Empty<JobSeekerSchedule>());
+
+        public Task<IReadOnlyList<JobSeekerSpecificBusyDate>> GetUpComingSpecificBusyDateAsync(string jobSeekerId, DateOnly fromDate, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<JobSeekerSpecificBusyDate>>(Array.Empty<JobSeekerSpecificBusyDate>());
+
+        public Task ReplaceWeeklyScheduleAsync(string jobSeekerId, IReadOnlyDictionary<ScheduleDay, IReadOnlyList<long>> busySlotsByDay, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<TimeSlot> GetOrCreateTimeSlotAsync(TimeSpan startTime, TimeSpan endTime, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new TimeSlot { Id = 1, StartTime = startTime, EndTime = endTime });
+
+        public Task<bool> SpecificBusyDateExistsAsync(string jobSeekerId, DateOnly busyDate, long timeSlotId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+
+        public Task AddSpecificBusyDateAsync(JobSeekerSpecificBusyDate entity, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<JobSeekerSpecificBusyDate?> GetSpecificBusyDateByIdAsync(long id, string jobSeekerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<JobSeekerSpecificBusyDate?>(null);
+
+        public void RemoveSpecificBusyDate(JobSeekerSpecificBusyDate entity) { }
     }
 }

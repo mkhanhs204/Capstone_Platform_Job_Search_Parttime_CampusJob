@@ -125,7 +125,8 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.JobSeekerId).HasColumnName("jobseeker_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
             builder.Property(e => e.FileUrl).HasColumnName("file_url").HasColumnType("varchar(500)").IsRequired().HasMaxLength(500);
             builder.Property(e => e.OriginalFileName).HasColumnName("original_file_name").HasColumnType("varchar(255)").HasMaxLength(255);
-            builder.Property(e => e.UploadedAtUtc).HasColumnName("uploaded_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.Property(e => e.UploadedAtUtc).HasColumnName("uploaded_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
             builder.HasIndex(e => e.JobSeekerId).IsUnique();
             builder.HasOne(e => e.JobSeeker).WithOne(e => e.JobSeekerCv)
                 .HasForeignKey<JobSeekerCv>(e => e.JobSeekerId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_cv_jobseeker");

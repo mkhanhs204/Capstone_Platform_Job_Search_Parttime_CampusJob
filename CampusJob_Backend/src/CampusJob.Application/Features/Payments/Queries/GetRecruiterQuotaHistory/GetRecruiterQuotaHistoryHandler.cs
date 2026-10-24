@@ -1,4 +1,7 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Payments.DTOs;
 
@@ -7,23 +10,39 @@ namespace CampusJob.Application.Features.Payments.Queries.GetRecruiterQuotaHisto
 public class GetRecruiterQuotaHistoryHandler
 {
     private readonly IRecruiterRepository _recruiterRepository;
+    private readonly ICurrentUser _currentUser;
 
-    public GetRecruiterQuotaHistoryHandler(IRecruiterRepository recruiterRepository)
+    public GetRecruiterQuotaHistoryHandler(
+        IRecruiterRepository recruiterRepository,
+        ICurrentUser currentUser)
     {
         _recruiterRepository = recruiterRepository;
+        _currentUser = currentUser;
     }
 
-    public async Task<Result<IReadOnlyList<RecruiterQuotaLedgerDto>>> HandleAsync(
+    public async Task<Result<PaginatedResult<RecruiterQuotaLedgerDto>>> HandleAsync(
         GetRecruiterQuotaHistoryQuery query,
         CancellationToken cancellationToken = default)
     {
-        var exists = await _recruiterRepository.ExistsAsync(query.RecruiterId, cancellationToken);
+        var currentUserId = _currentUser.UserId;
+        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUserId))
+        {
+            throw new AppException(ErrorCode.AuthenticationRequired);
+        }
+
+        var exists = await _recruiterRepository.ExistsAsync(currentUserId, cancellationToken);
         if (!exists)
-            return Result<IReadOnlyList<RecruiterQuotaLedgerDto>>.Failure($"Recruiter '{query.RecruiterId}' was not found.");
+        {
+            throw new AppException(ErrorCode.RecruiterNotFound);
+        }
 
-        var ledgers = await _recruiterRepository.GetQuotaLedgersByRecruiterIdAsync(query.RecruiterId, cancellationToken);
+        var ledgers = await _recruiterRepository.GetQuotaLedgersByRecruiterIdAsync(
+            currentUserId,
+            query.PageNumber,
+            query.PageSize,
+            cancellationToken);
 
-        var dtos = ledgers.Select(l => new RecruiterQuotaLedgerDto(
+        var dtos = ledgers.Items.Select(l => new RecruiterQuotaLedgerDto(
             l.Id,
             l.RecruiterId,
             l.PurchaseId,
@@ -34,6 +53,12 @@ public class GetRecruiterQuotaHistoryHandler
             l.CreatedAtUtc
         )).ToList();
 
-        return Result<IReadOnlyList<RecruiterQuotaLedgerDto>>.Success(dtos);
+        var paginatedResult = new PaginatedResult<RecruiterQuotaLedgerDto>(
+            dtos,
+            ledgers.TotalCount,
+            ledgers.PageNumber,
+            ledgers.PageSize);
+
+        return Result<PaginatedResult<RecruiterQuotaLedgerDto>>.Success(paginatedResult);
     }
 }

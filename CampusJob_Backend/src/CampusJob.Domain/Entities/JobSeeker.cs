@@ -25,12 +25,85 @@ public class JobSeeker : BaseEntity<string>
     public ICollection<Application> Applications { get; set; } = new List<Application>();
     public ICollection<SavedJob> SavedJobs { get; set; } = new List<SavedJob>();
 
+    public JobSeekerCv SetCurrentCv(string resourceReference, string originalFileName, DateTime uploadedAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceReference);
+        ArgumentException.ThrowIfNullOrWhiteSpace(originalFileName);
+        JobSeekerCv ??= new JobSeekerCv { JobSeekerId = Id, JobSeeker = this };
+        JobSeekerCv.FileUrl = resourceReference;
+        JobSeekerCv.OriginalFileName = originalFileName;
+        // Match the existing MySQL DATETIME (whole-second) precision in both PUT and later GET responses.
+        JobSeekerCv.UploadedAtUtc = new DateTime(
+            uploadedAtUtc.Ticks - uploadedAtUtc.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        // Historical applications retain their own immutable resource reference.
+        return JobSeekerCv;
+    }
+
+    public JobSeekerCv? RemoveCurrentCv()
+    {
+        // Detach only the current CV from the profile. Application snapshots keep their own reference
+        // and the stored document is intentionally not touched here.
+        var currentCv = JobSeekerCv;
+        JobSeekerCv = null;
+        return currentCv;
+    }
+
     public void UpdateSelfIntroduction(string? selfIntroduction)
     {
         var normalizedIntroduction = selfIntroduction?.Trim();
         SelfIntroduction = string.IsNullOrEmpty(normalizedIntroduction)
             ? null
             : normalizedIntroduction;
+    }
+
+    public bool SetProfileVisibility(ProfileVisibility visibility, DateTime utcNow)
+    {
+        if (!Enum.IsDefined(visibility))
+            throw new ArgumentOutOfRangeException(nameof(visibility));
+
+        if (ProfileVisibility == visibility)
+            return false;
+
+        ProfileVisibility = visibility;
+        // Preserve the last publication time when hiding; repeated requests are no-ops.
+        if (visibility == ProfileVisibility.Public)
+            PublishedAtUtc = utcNow;
+
+        return true;
+    }
+
+    public void SetSkill(Skill skill, ProficiencyLevel? proficiencyLevel)
+    {
+        ArgumentNullException.ThrowIfNull(skill);
+        if (skill.Id <= 0)
+            throw new ArgumentOutOfRangeException(nameof(skill), "Skill ID must be greater than zero.");
+        if (proficiencyLevel.HasValue && !Enum.IsDefined(proficiencyLevel.Value))
+            throw new ArgumentOutOfRangeException(nameof(proficiencyLevel));
+
+        var selection = JobSeekerSkills.SingleOrDefault(selected => selected.SkillId == skill.Id);
+        if (selection is not null)
+        {
+            selection.ProficiencyLevel = proficiencyLevel;
+            return;
+        }
+
+        JobSeekerSkills.Add(new JobSeekerSkill
+        {
+            JobSeekerId = Id,
+            JobSeeker = this,
+            SkillId = skill.Id,
+            Skill = skill,
+            ProficiencyLevel = proficiencyLevel
+        });
+    }
+
+    public JobSeekerSkill? RemoveSkill(long skillId)
+    {
+        var selection = JobSeekerSkills.SingleOrDefault(selected => selected.SkillId == skillId);
+        if (selection is not null)
+            JobSeekerSkills.Remove(selection);
+
+        return selection;
     }
 
     public JobSeekerPortfolioMedia AddPortfolioMedia(

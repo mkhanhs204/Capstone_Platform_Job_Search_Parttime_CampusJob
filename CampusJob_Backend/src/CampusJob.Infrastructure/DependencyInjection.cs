@@ -1,9 +1,11 @@
 using CampusJob.Application.Abstractions.Caching;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Infrastructure.BackgroundJobs;
 using CampusJob.Infrastructure.Caching;
+using CampusJob.Infrastructure.Common;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
 using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
@@ -17,6 +19,9 @@ using CampusJob.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ResendSdk = global::Resend;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CampusJob.Infrastructure;
 
@@ -39,11 +44,14 @@ public static class DependencyInjection
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
+        services.AddScoped<IJobSeekerSkillRepository, JobSeekerSkillRepository>();
         services.AddScoped<IPackageRepository, PackageRepository>();
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+        services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
         var redisConnectionString = configuration["Redis:ConnectionString"]
@@ -66,19 +74,46 @@ public static class DependencyInjection
 
         services.AddSingleton<ICacheService, RedisCacheService>();
 
-        // Integrations
+        // Integrations - Resend Email
+        services.AddOptions();
+        services.Configure<ResendSettings>(options =>
+        {
+            options.ApiKey = configuration["Resend:ApiKey"] ?? string.Empty;
+            options.FromEmail = configuration["Resend:FromEmail"] ?? "noreply@unihire.online";
+            options.FromName = configuration["Resend:FromName"] ?? "CampusJob";
+        });
+        services.AddHttpClient<ResendSdk.ResendClient>();
+        services.Configure<ResendSdk.ResendClientOptions>(options =>
+        {
+            options.ApiToken = configuration["Resend:ApiKey"] ?? string.Empty;
+        });
+        services.AddTransient<ResendSdk.IResend, ResendSdk.ResendClient>();
+        services.AddScoped<IEmailSender, ResendEmailSender>();
+
+        // Other Integrations
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
         services.AddScoped<IAIClient, GeminiAIClient>();
-        services.AddScoped<IEmailSender, ResendEmailSender>();
         services.AddScoped<IPushSender, FirebasePushSender>();
+        services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.AddScoped<IFileStorage, CloudinaryFileStorage>();
+        services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
+        services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
+            provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient("ProtectedCv"),
+            provider.GetRequiredService<ILogger<CloudinaryProtectedDocumentStorage>>()));
         services.AddScoped<ILocationService, GoogleMapsLocationService>();
+
+        // eKYC AI Microservice Integration
+        services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));
+        services.AddHttpClient<IEkycService, CampusJob.Infrastructure.Integrations.Ekyc.EkycService>();
 
         // Security
         services.AddSingleton<ITokenService, TokenService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
+        services.AddScoped<IAIModerationPolicyRepository,AIModerationPolicyRepository>();
 
         // Background Workers
         services.AddHostedService<AIScreeningWorker>();
@@ -90,6 +125,7 @@ public static class DependencyInjection
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
+        services.AddScoped<ISavedJobRepository, SavedJobRepository>();
         return services;
     }
 }
