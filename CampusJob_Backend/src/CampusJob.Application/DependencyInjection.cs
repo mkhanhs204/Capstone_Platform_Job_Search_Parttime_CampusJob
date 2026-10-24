@@ -1,3 +1,9 @@
+using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
+using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 using CampusJob.Application.Features.AIModerationPolicies.Commands.CreateAIModerationPolicy;
 using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicy;
 using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicyStatus;
@@ -245,6 +251,17 @@ public static class DependencyInjection
         services.AddScoped<GetMyProfileHandler>();
         services.AddScoped<UpdateMyProfileHandler>();
         services.AddScoped<UploadAvatarHandler>();
+
+
+        // Jobs 
+        services.AddScoped<ExpireOverdueJobsHandler>();
+        services.AddScoped<UpdateJobVisibilityHandler>();
+        services.AddScoped<UpdateJobPostingValidator>();
+        services.AddScoped<UpdateJobPostingHandler>();
+        services.AddScoped<CreateJobPostingValidator>();
+        services.AddScoped<CreateJobPostingHandler>();
+        services.AddScoped<GetRecruiterJobsHandler>();
+        services.AddScoped<GetRecruiterJobDetailHandler>();
 
         return services;
     }

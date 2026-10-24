@@ -133,11 +133,7 @@ public sealed class ErrorCode
     public static readonly ErrorCode SpecificBusyDateNotFound =
         new(2005, "The specified busy date entry was not found.", ErrorType.NotFound);
 
-    public static readonly ErrorCode JobNotFound =
-        new(3001, "Job posting was not found or is no longer available.", ErrorType.NotFound);
 
-    public static readonly ErrorCode SavedJobNotFound =
-        new(3002, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
 
     public static readonly ErrorCode SelfIntroductionTooLong =
         new(2010, "Self-introduction cannot exceed 1000 characters.", ErrorType.Validation);
@@ -220,6 +216,53 @@ public sealed class ErrorCode
     public static readonly ErrorCode CvFileFormatInvalid =
         new(2036, "The CV must be a PDF with matching file extension, content type, and file content.", ErrorType.Validation);
 
+    // --- 4000–4999: Jobs Discovery & Management ---
+    public static readonly ErrorCode JobNotFound =
+        new(4001, "The job posting was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode JobForbidden =
+        new(4002, "You do not have permission to modify this job posting.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode JobShiftNotFound =
+        new(4003, "The specified work shift does not belong to this job posting.", ErrorType.NotFound);
+
+    public static readonly ErrorCode CategoryNotFound =
+        new(4004, "The selected category does not exist.", ErrorType.Validation);
+
+    public static readonly ErrorCode SkillNotFound =
+        new(4005, "One or more selected skills do not exist.", ErrorType.Validation);
+
+    public static readonly ErrorCode JobStatusNotEditable =
+        new(4006, "Closed or expired job postings cannot be edited.", ErrorType.Validation);
+
+    public static readonly ErrorCode AppliedShiftCannotBeDeleted =
+        new(4007, "Cannot delete a work shift that already has candidate applications.", ErrorType.Conflict);
+
+    public static readonly ErrorCode AppliedShiftTimeCannotBeChanged =
+        new(4008, "Cannot change the work date, start time, or end time of a shift that already has candidate applications.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ShiftVacanciesBelowReservedCount =
+        new(4009, "Shift vacancies cannot be reduced below the number of confirmed or active offered candidates.", ErrorType.Conflict);
+
+    public static readonly ErrorCode AppliedJobCriteriaCannotBeModified =
+        new(4010, "Custom AI screening criteria cannot be altered or removed once applications have been submitted.", ErrorType.Conflict);
+
+    public static readonly ErrorCode CannotUnhideRejectedJob =
+        new(4011, "Cannot unhide a job posting that was rejected by AI or Manager moderation.", ErrorType.Validation);
+
+    public static readonly ErrorCode SavedJobNotFound =
+        new(4012, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
+
+    // --- 5000–5999: Payments, Packages & Posting Quota ---
+    public static readonly ErrorCode RecruiterProfileNotFound =
+        new(5001, "Recruiter profile not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode InsufficientNormalQuota =
+        new(5002, "You do not have enough NORMAL posting quota. Please purchase a posting package or save as draft.", ErrorType.Validation);
+
+    public static readonly ErrorCode InsufficientUrgentQuota =
+        new(5003, "You do not have enough Urgent posting quota. Please purchase a posting package or save as draft.", ErrorType.Validation);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 
@@ -300,4 +343,8 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode ProtectedDocumentCleanupFailed =
         new(8104, "The uncommitted protected document could not be removed.", ErrorType.Unexpected);
+
+    // --- 8000–8999: Locations, Geocoding & External Services ---
+    public static readonly ErrorCode GeocodingFailed =
+        new(8001, "Could not determine the location coordinates for the provided address.", ErrorType.Validation);
 }
