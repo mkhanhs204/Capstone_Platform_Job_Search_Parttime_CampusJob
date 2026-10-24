@@ -1,3 +1,5 @@
+using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
@@ -154,6 +156,8 @@ public static class DependencyInjection
         services.AddScoped<UpdateReportStatusHandler>();
 
         // Jobs 
+        services.AddScoped<ExpireOverdueJobsHandler>();
+        services.AddScoped<UpdateJobVisibilityHandler>();
         services.AddScoped<UpdateJobPostingValidator>();
         services.AddScoped<UpdateJobPostingHandler>();
         services.AddScoped<CreateJobPostingValidator>();

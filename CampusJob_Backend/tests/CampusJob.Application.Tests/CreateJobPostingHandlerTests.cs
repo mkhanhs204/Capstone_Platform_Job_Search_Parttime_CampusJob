@@ -87,6 +87,8 @@ public class CreateJobPostingHandlerTests
             var list = query.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
             return Task.FromResult< (IReadOnlyList<Job> Items, int TotalCount) >((list, query.Count()));
         }
+
+        public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
     }
 
     private class FakeRecruiterRepository : IRecruiterRepository

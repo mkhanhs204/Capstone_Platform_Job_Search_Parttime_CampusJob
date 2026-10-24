@@ -893,6 +893,7 @@ public class UpdateJobPostingHandlerTests
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(ExistingCategoryIds.Contains(categoryId));
         public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(skillIds.All(id => ExistingSkillIds.Contains(id)));
+        public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
             string recruiterId,

@@ -4,6 +4,7 @@ using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
 using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,13 +19,17 @@ public class JobsController : ControllerBase
     private readonly GetRecruiterJobsHandler _getRecruiterJobsHandler;
     private readonly GetRecruiterJobDetailHandler _getRecruiterJobDetailHandler;
     private readonly UpdateJobPostingHandler _updateJobPostingHandler;
+    private readonly UpdateJobVisibilityHandler _updateJobVisibilityHandler;
 
-    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler, GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler)
+
+    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler, 
+        GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler, UpdateJobVisibilityHandler updateJobVisibilityHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
         _getRecruiterJobDetailHandler = getRecruiterJobDetailHandler;
         _updateJobPostingHandler = updateJobPostingHandler;
+        _updateJobVisibilityHandler = updateJobVisibilityHandler;
     }
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -102,6 +107,24 @@ public class JobsController : ControllerBase
     {
         command.JobId = id;
         var result = await _updateJobPostingHandler.HandleAsync(command, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    // PATCH /api/jobs/{id:long}/visibility
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPatch("{id:long}/visibility")]
+    [ProducesResponseType(typeof(JobVisibilityResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<JobVisibilityResultDto>> UpdateVisibility(
+        [FromRoute] long id,
+        [FromBody] UpdateJobVisibilityCommand command,
+        CancellationToken cancellationToken)
+    {
+        var finalCommand = command with { JobId = id };
+        var result = await _updateJobVisibilityHandler.HandleAsync(finalCommand, cancellationToken);
         return Ok(result.Value);
     }
 }

@@ -14,4 +14,5 @@ public interface IJobRepository
     Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default);
     Task<(IReadOnlyList<Job>Items, int TotalCount)> GetRecruiterJobsPagedAsync(string recruiterId,string? keyword,JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default);
     Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default);
 }
