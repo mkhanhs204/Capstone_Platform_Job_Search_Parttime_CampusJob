@@ -12,12 +12,6 @@ public class UpdateSelfIntroductionValidator
             normalizedIntroduction.Length <= JobSeeker.SelfIntroductionMaxLength)
             return;
 
-        throw new ValidationException(new Dictionary<string, string[]>
-        {
-            [nameof(command.SelfIntroduction)] =
-            [
-                $"Self-introduction cannot exceed {JobSeeker.SelfIntroductionMaxLength} characters."
-            ]
-        });
+        throw new AppException(ErrorCode.SelfIntroductionTooLong);
     }
 }

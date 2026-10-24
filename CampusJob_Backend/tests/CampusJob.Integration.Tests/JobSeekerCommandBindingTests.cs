@@ -205,6 +205,73 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("jobseeker-1", 1001, 400, 2010, "Self-introduction cannot exceed 1000 characters.", 0)]
+    [InlineData("jobseeker-missing", 1001, 400, 2010, "Self-introduction cannot exceed 1000 characters.", 0)]
+    [InlineData("jobseeker-missing", 10, 404, 2001, "Job Seeker profile was not found.", 1)]
+    [InlineData("none", 1001, 401, 1001, "Authentication is required to access this resource.", 0)]
+    public async Task SelfIntroduction_ShouldReturnFirstApplicableErrorWithoutSaving(
+        string userId, int contentLength, int expectedStatus, int expectedCode,
+        string expectedMessage, int expectedReadCalls)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, ProfilePath + "/self-introduction")
+        {
+            Content = JsonContent.Create(new { selfIntroduction = new string('a', contentLength) })
+        };
+        request.Headers.Add(TestUserIdHeader, userId);
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(expectedStatus, (int)response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var error = document.RootElement;
+        Assert.Equal(expectedCode, error.GetProperty("Code").GetInt32());
+        Assert.Equal(expectedStatus, error.GetProperty("Status").GetInt32());
+        Assert.Equal("Application Error", error.GetProperty("Title").GetString());
+        Assert.Equal(expectedMessage, error.GetProperty("Detail").GetString());
+        Assert.Equal(expectedReadCalls, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+        Assert.Equal("Existing introduction", _store.Profile.SelfIntroduction);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task SelfIntroduction_ShouldAccept1000CharactersAfterTrimming(string padding)
+    {
+        var content = new string('a', JobSeeker.SelfIntroductionMaxLength);
+        var json = JsonSerializer.Serialize(new { selfIntroduction = padding + content + padding });
+
+        using var response = await SendJsonAsync("PUT", "/self-introduction", json);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<SelfIntroductionDto>();
+        Assert.NotNull(result);
+        Assert.Equal(content, result.SelfIntroduction);
+        Assert.Equal(content, _store.Profile.SelfIntroduction);
+        Assert.Equal(1, _store.SaveCalls);
+    }
+
+    [Theory]
+    [InlineData(TestAnonymousHeader, "true", 401)]
+    [InlineData(TestRoleHeader, "RECRUITER", 403)]
+    public async Task SelfIntroduction_ShouldEnforceAuthorizationBeforeReadingOrSaving(
+        string header, string value, int expectedStatus)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, ProfilePath + "/self-introduction")
+        {
+            Content = JsonContent.Create(new { selfIntroduction = "New introduction" })
+        };
+        request.Headers.Add(header, value);
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(expectedStatus, (int)response.StatusCode);
+        Assert.Equal(0, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+        Assert.Equal("Existing introduction", _store.Profile.SelfIntroduction);
+    }
+
+    [Theory]
     [InlineData("{\"url\":\"https://example.com/work\"}", null)]
     [InlineData("{\"url\":\"  https://example.com/work  \",\"caption\":\"  My work  \"}", "My work")]
     public async Task Link_ShouldBindCommandWithOptionalCaption(string json, string? expectedCaption)

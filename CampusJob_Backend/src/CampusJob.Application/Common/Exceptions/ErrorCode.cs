@@ -58,6 +58,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode JobSeekerNotFound =
         new(2001, "Job Seeker profile was not found.", ErrorType.NotFound);
 
+    public static readonly ErrorCode SelfIntroductionTooLong =
+        new(2010, "Self-introduction cannot exceed 1000 characters.", ErrorType.Validation);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 
