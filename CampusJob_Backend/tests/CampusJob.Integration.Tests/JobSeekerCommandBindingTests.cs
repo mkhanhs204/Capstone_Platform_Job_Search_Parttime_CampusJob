@@ -20,6 +20,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
+using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePreview;
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -72,6 +73,7 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         builder.Services.AddSingleton<IUnitOfWork>(_store);
         builder.Services.AddSingleton<IFileStorage>(_storage);
         builder.Services.AddScoped<GetMyProfileWorkspaceHandler>();
+        builder.Services.AddScoped<GetMyPublicProfilePreviewHandler>();
         builder.Services.AddScoped<GetProfileSkillOptionsHandler>();
         builder.Services.AddScoped<UpdateProfileSkillsHandler>();
         builder.Services.AddScoped<UpdateProfileSkillsValidator>();
