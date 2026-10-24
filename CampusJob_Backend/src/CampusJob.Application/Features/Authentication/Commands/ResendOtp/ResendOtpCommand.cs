@@ -1,7 +1,6 @@
-﻿namespace CampusJob.Application.Features.Authentication.Commands.ResendOtp
+namespace CampusJob.Application.Features.Authentication.Commands.ResendOtp;
+
+public record ResendOtpCommand
 {
-    public class ResendOtpCommand
-    {
-        public string Email { get; set; } = string.Empty;
-    }
+    public string Email { get; init; } = string.Empty;
 }

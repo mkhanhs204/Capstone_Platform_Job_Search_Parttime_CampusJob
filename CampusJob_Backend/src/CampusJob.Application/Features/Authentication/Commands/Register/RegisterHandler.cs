@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
@@ -100,10 +100,11 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
                 OtpPurpose.EmailVerification,
                 cancellationToken);
 
-            await _emailSender.SendEmailAsync(
+            await _emailSender.SendOtpEmailAsync(
                 normalizedEmail,
-                "[CampusJob] Mã xác thực tài khoản (OTP)",
-                $"Xin chào {user.FullName}, mã OTP kích hoạt tài khoản của bạn là: {otpCode} (hiệu lực 5 phút).",
+                user.FullName,
+                otpCode,
+                OtpPurpose.EmailVerification,
                 cancellationToken);
 
             return Result<RegisterResultDto>.Success(new RegisterResultDto(
@@ -113,5 +114,4 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
                 "Registration successful. Please check your email for the 6-digit OTP."));
         }
     }
-
 }

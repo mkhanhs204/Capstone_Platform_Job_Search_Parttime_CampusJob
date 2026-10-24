@@ -1,9 +1,9 @@
 namespace CampusJob.Application.Features.Authentication.Commands.ResetPassword;
 
-public class ResetPasswordCommand
+public record ResetPasswordCommand
 {
-    public string Email { get; set; } = string.Empty;
-    public string OtpCode { get; set; } = string.Empty;
-    public string NewPassword { get; set; } = string.Empty;
-    public string ConfirmNewPassword { get; set; } = string.Empty;
+    public string Email { get; init; } = string.Empty;
+    public string OtpCode { get; init; } = string.Empty;
+    public string NewPassword { get; init; } = string.Empty;
+    public string ConfirmNewPassword { get; init; } = string.Empty;
 }

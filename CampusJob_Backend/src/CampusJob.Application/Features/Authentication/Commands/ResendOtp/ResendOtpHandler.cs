@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Results;
@@ -31,14 +31,14 @@ namespace CampusJob.Application.Features.Authentication.Commands.ResendOtp
             {
                 var otp = await _authSessionService.GenerateAndStoreOtpAsync(normalizedEmail, OtpPurpose.EmailVerification, cancellationToken);
 
-                await _emailSender.SendEmailAsync(
-                normalizedEmail,
-                "[CampusJob] Mã xác thực tài khoản mới (OTP)",
-                $"Mã OTP mới của bạn là: {otp} (hiệu lực 5 phút).",
-                cancellationToken);
-
-
+                await _emailSender.SendOtpEmailAsync(
+                    normalizedEmail,
+                    user.FullName,
+                    otp,
+                    OtpPurpose.EmailVerification,
+                    cancellationToken);
             }
+
             return Result<string>.Success("If your account is pending verification, a new OTP has been sent.");
         }
     }

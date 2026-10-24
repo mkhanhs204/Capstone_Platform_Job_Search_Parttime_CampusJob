@@ -263,12 +263,14 @@ public class RegisterTests
         Assert.Equal(4326, fakeRepo.AddedJobSeeker.Location.SRID);
         Assert.Null(fakeRepo.AddedRecruiter);
 
-        // Kiểm tra đã gọi SaveChanges, tạo OTP và gửi Email
+        // Kiểm tra đã gọi SaveChanges, tạo OTP và gửi Email qua SendOtpEmailAsync
         Assert.Equal(1, fakeUow.SaveChangesCount);
         Assert.Equal("student01@campusjob.vn", fakeSession.LastEmailForOtp);
         Assert.Equal(OtpPurpose.EmailVerification, fakeSession.LastOtpPurpose);
         Assert.Equal("student01@campusjob.vn", fakeEmail.LastRecipient);
-        Assert.Contains("654321", fakeEmail.LastBody);
+        Assert.Equal("Nguyen Van A", fakeEmail.LastRecipientName);
+        Assert.Equal("654321", fakeEmail.LastOtpCode);
+        Assert.Equal(OtpPurpose.EmailVerification, fakeEmail.LastOtpPurpose);
     }
 
     [Fact]
@@ -362,6 +364,24 @@ public class RegisterTests
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.InvalidRegistrationRole, ex.ErrorCode);
         Assert.Equal(0, fakeUow.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowEmailSendingFailed_WhenEmailServiceFails()
+    {
+        // Arrange
+        var fakeRepo = new FakeUserRepository();
+        var fakeUow = new FakeUnitOfWork();
+        var fakeHasher = new FakePasswordHasher();
+        var fakeSession = new FakeAuthSessionService();
+        var fakeEmail = new FakeEmailSender { ThrowEmailFailed = true };
+
+        var handler = new RegisterHandler(fakeRepo, fakeUow, fakeHasher, fakeSession, fakeEmail);
+        var command = CreateValidJobSeekerCommand();
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.EmailSendingFailed, ex.ErrorCode);
     }
 
     // =========================================================================
@@ -491,15 +511,39 @@ public class RegisterTests
 
     private sealed class FakeEmailSender : IEmailSender
     {
+        public bool ThrowEmailFailed { get; set; }
         public string? LastRecipient { get; private set; }
+        public string? LastRecipientName { get; private set; }
+        public string? LastOtpCode { get; private set; }
+        public OtpPurpose? LastOtpPurpose { get; private set; }
         public string? LastSubject { get; private set; }
         public string? LastBody { get; private set; }
 
         public Task SendEmailAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken = default)
         {
+            if (ThrowEmailFailed)
+                throw new AppException(ErrorCode.EmailSendingFailed);
+
             LastRecipient = to;
             LastSubject = subject;
             LastBody = htmlBody;
+            return Task.CompletedTask;
+        }
+
+        public Task SendOtpEmailAsync(
+            string to,
+            string? recipientName,
+            string otpCode,
+            OtpPurpose purpose,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowEmailFailed)
+                throw new AppException(ErrorCode.EmailSendingFailed);
+
+            LastRecipient = to;
+            LastRecipientName = recipientName;
+            LastOtpCode = otpCode;
+            LastOtpPurpose = purpose;
             return Task.CompletedTask;
         }
     }
