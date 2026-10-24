@@ -1,4 +1,6 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Packages.DTOs;
 
@@ -7,10 +9,14 @@ namespace CampusJob.Application.Features.Packages.Queries.GetPackagePurchaseDeta
 public class GetPackagePurchaseDetailHandler
 {
     private readonly IPackagePurchaseRepository _purchaseRepository;
+    private readonly ICurrentUser _currentUser;
 
-    public GetPackagePurchaseDetailHandler(IPackagePurchaseRepository purchaseRepository)
+    public GetPackagePurchaseDetailHandler(
+        IPackagePurchaseRepository purchaseRepository,
+        ICurrentUser currentUser)
     {
         _purchaseRepository = purchaseRepository;
+        _currentUser = currentUser;
     }
 
     public async Task<Result<PackagePurchaseDetailDto>> HandleAsync(
@@ -19,7 +25,16 @@ public class GetPackagePurchaseDetailHandler
     {
         var purchase = await _purchaseRepository.GetByIdAsync(query.PurchaseId, cancellationToken);
         if (purchase is null)
-            return Result<PackagePurchaseDetailDto>.Failure($"Package purchase with ID {query.PurchaseId} was not found.");
+        {
+            throw new AppException(ErrorCode.PackagePurchaseNotFound);
+        }
+
+        var currentUserId = _currentUser.UserId;
+        var role = _currentUser.Role?.Trim().ToUpperInvariant();
+        if (role == "RECRUITER" && purchase.RecruiterId != currentUserId)
+        {
+            throw new AppException(ErrorCode.PaymentOwnershipRequired);
+        }
 
         var dto = new PackagePurchaseDetailDto(
             purchase.Id,

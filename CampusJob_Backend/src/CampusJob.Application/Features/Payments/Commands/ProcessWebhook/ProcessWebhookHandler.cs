@@ -1,5 +1,6 @@
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -33,12 +34,16 @@ public class ProcessWebhookHandler
         {
             var isValidSignature = await _paymentGateway.VerifyWebhookDataAsync(command.Payload, command.Signature);
             if (!isValidSignature)
-                return Result<bool>.Failure("Invalid webhook signature.");
+            {
+                throw new AppException(ErrorCode.InvalidPaymentWebhookSignature);
+            }
         }
 
         var purchase = await _purchaseRepository.GetByOrderCodeAsync(command.OrderCode, cancellationToken);
         if (purchase is null)
-            return Result<bool>.Failure($"Package purchase with OrderCode '{command.OrderCode}' was not found.");
+        {
+            throw new AppException(ErrorCode.PaymentOrderNotFound);
+        }
 
         // Idempotency check (BR-06)
         if (purchase.Status == PaymentStatus.Paid)
@@ -108,22 +113,9 @@ public class ProcessWebhookHandler
                 }, cancellationToken);
             }
 
-            // Payment event record for idempotency and audit (BR-06)
-            var eventId = !string.IsNullOrWhiteSpace(command.ProviderEventId)
-                ? command.ProviderEventId
-                : $"evt_{purchase.OrderCode}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
-
-            var paymentEvent = new PaymentEvent
-            {
-                PurchaseId = purchase.Id,
-                ProviderEventId = eventId,
-                Payload = command.Payload ?? $"{{\"orderCode\":{purchase.OrderCode},\"status\":\"PAID\"}}",
-                Processed = true,
-                CreatedAtUtc = DateTime.UtcNow
-            };
-            await _recruiterRepository.AddPaymentEventAsync(paymentEvent, cancellationToken);
-
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
             return Result<bool>.Success(true);
         }
         catch

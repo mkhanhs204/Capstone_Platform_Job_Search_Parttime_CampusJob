@@ -55,6 +55,66 @@ public sealed class ErrorCode
     public static readonly ErrorCode LoginRateLimitExceeded =
         new(1014, "Too many failed login attempts. Please try again in 15 minutes.", ErrorType.Forbidden);
 
+    // --- Users & Admin Access (1020 - 1029) ---
+    public static readonly ErrorCode AdminAccessRequired =
+        new(1020, "Only active administrators can perform this action.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode UserAccountNotFound =
+        new(1021, "User account was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode RoleNotFound =
+        new(1022, "Role was not found.", ErrorType.Validation);
+
+    public static readonly ErrorCode CannotModifyAdminAccount =
+        new(1023, "Cannot modify an administrator account.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode CannotChangeOwnStatus =
+        new(1024, "You cannot change the status of your own account.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode UserAccountAlreadyHasStatus =
+        new(1025, "The account already has this status.", ErrorType.Validation);
+
+    // --- Packages, Payments & Posting Quota (5001 - 5025) ---
+    public static readonly ErrorCode ManagerAccessRequired =
+        new(5001, "Only active managers or administrators can perform this action.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode PackageNotFound =
+        new(5002, "Service package was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PackageInactive =
+        new(5003, "Service package is inactive and cannot be purchased.", ErrorType.Validation);
+
+    public static readonly ErrorCode PackageNameDuplicate =
+        new(5004, "A service package with this name already exists.", ErrorType.Conflict);
+
+    public static readonly ErrorCode PackageHasPurchasesCannotDelete =
+        new(5005, "Cannot delete package because purchase transactions exist. Consider deactivating it instead.", ErrorType.Conflict);
+
+    public static readonly ErrorCode PackagePurchaseNotFound =
+        new(5006, "Package purchase transaction was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PaymentOrderNotFound =
+        new(5010, "Payment order was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PaymentAlreadyCompleted =
+        new(5011, "Payment order is already completed.", ErrorType.Validation);
+
+    public static readonly ErrorCode InvalidPaymentWebhookSignature =
+        new(5012, "Invalid payment webhook signature.", ErrorType.Validation);
+
+    public static readonly ErrorCode InsufficientPostingQuota =
+        new(5013, "Insufficient posting quota. Please purchase a posting package.", ErrorType.Validation);
+
+    public static readonly ErrorCode RecruiterNotFound =
+        new(5014, "Recruiter profile was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PaymentOwnershipRequired =
+        new(5015, "You do not have permission to access or modify this payment transaction.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode TransactionDateRangeInvalid =
+        new(5020, "FromDate must be less than or equal to ToDate.", ErrorType.Validation);
+
+    // --- Community (6004 - 6023) ---
     public static readonly ErrorCode EmailSendingFailed =
         new(1015, "Failed to send verification email. Please try again later.", ErrorType.Unexpected);
 
@@ -103,6 +163,7 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode CommunityPostTypeInvalid =
         new(6014, "Post type must be Experience, Tip, or Warning.", ErrorType.Validation);
+
     public static readonly ErrorCode CommentContentRequired =
         new(6020, "Comment content is required and must not be blank.", ErrorType.Validation);
 
@@ -119,6 +180,7 @@ public sealed class ErrorCode
     public static readonly ErrorCode PostIsHidden =
         new(6015, "Post is hidden.", ErrorType.Validation);
 
+    // --- Reports & Content Moderation (7001 - 7011) ---
     public static readonly ErrorCode ReportTargetTypeInvalid =
         new(7001, "A valid report target type is required.", ErrorType.Validation);
     public static readonly ErrorCode ReportTargetIdInvalid =
@@ -141,4 +203,8 @@ public sealed class ErrorCode
         new(7010, "The moderation action is not supported for this target.", ErrorType.Validation);
     public static readonly ErrorCode ModerationStatusInvalid =
         new(7011, "The requested status is invalid for this moderation action.", ErrorType.Validation);
+
+    // --- AI Moderation Policies (7020 - 7025) ---
+    public static readonly ErrorCode AIModerationPolicyNotFound =
+        new(7020, "AI moderation policy was not found.", ErrorType.NotFound);
 }

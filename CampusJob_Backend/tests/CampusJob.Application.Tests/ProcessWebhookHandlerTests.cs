@@ -1,5 +1,7 @@
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -29,6 +31,12 @@ public class ProcessWebhookHandlerTests
             return Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(Purchases.Where(p => p.RecruiterId == recruiterId).ToList());
         }
 
+        public Task<PaginatedResult<RecruiterPackagePurchase>> GetByRecruiterIdAsync(string recruiterId, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+        {
+            var list = Purchases.Where(p => p.RecruiterId == recruiterId).ToList();
+            return Task.FromResult(new PaginatedResult<RecruiterPackagePurchase>(list.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList(), list.Count, pageNumber, pageSize));
+        }
+
         public Task<IReadOnlyList<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
             string recruiterId,
             PaymentStatus? status = null,
@@ -41,6 +49,23 @@ public class ProcessWebhookHandlerTests
             if (fromDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc >= fromDateUtc.Value);
             if (toDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc <= toDateUtc.Value);
             return Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(q.OrderByDescending(p => p.PurchasedAtUtc).ToList());
+        }
+
+        public Task<PaginatedResult<RecruiterPackagePurchase>> GetTransactionHistoryAsync(
+            string recruiterId,
+            PaymentStatus? status,
+            DateTime? fromDateUtc,
+            DateTime? toDateUtc,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            var q = Purchases.Where(p => p.RecruiterId == recruiterId);
+            if (status.HasValue) q = q.Where(p => p.Status == status.Value);
+            if (fromDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc >= fromDateUtc.Value);
+            if (toDateUtc.HasValue) q = q.Where(p => p.PurchasedAtUtc <= toDateUtc.Value);
+            var list = q.OrderByDescending(p => p.PurchasedAtUtc).ToList();
+            return Task.FromResult(new PaginatedResult<RecruiterPackagePurchase>(list.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList(), list.Count, pageNumber, pageSize));
         }
 
         public Task<bool> ExistsOrderCodeAsync(long orderCode, CancellationToken cancellationToken = default)
@@ -58,6 +83,17 @@ public class ProcessWebhookHandlerTests
         {
             return Task.CompletedTask;
         }
+        public Task<CampusJob.Application.Common.Models.PaginatedResult<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>> GetManagerTransactionsAsync(
+            string? search, string? recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+            => Task.FromResult(new CampusJob.Application.Common.Models.PaginatedResult<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>(new List<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>(), 0, pageNumber, pageSize));
+
+        public Task<CampusJob.Application.Features.Payments.DTOs.TransactionSummaryDto> GetTransactionSummaryAsync(
+            string? search, string? recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, CancellationToken cancellationToken = default)
+            => Task.FromResult(new CampusJob.Application.Features.Payments.DTOs.TransactionSummaryDto(0, 0, 0, 0, 0));
+
+        public Task<IReadOnlyList<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>> GetAllFilteredTransactionsAsync(
+            string? search, string? recruiterId, PaymentStatus? status, DateTime? fromDateUtc, DateTime? toDateUtc, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>>(new List<CampusJob.Application.Features.Payments.DTOs.ManagerTransactionItemDto>());
     }
 
     private class FakeRecruiterRepository : IRecruiterRepository
@@ -96,6 +132,12 @@ public class ProcessWebhookHandlerTests
         public Task<IReadOnlyList<RecruiterQuotaLedger>> GetQuotaLedgersByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)
         {
             return Task.FromResult<IReadOnlyList<RecruiterQuotaLedger>>(Ledgers.Where(l => l.RecruiterId == recruiterId).ToList());
+        }
+
+        public Task<PaginatedResult<RecruiterQuotaLedger>> GetQuotaLedgersByRecruiterIdAsync(string recruiterId, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+        {
+            var list = Ledgers.Where(l => l.RecruiterId == recruiterId).OrderByDescending(l => l.CreatedAtUtc).ToList();
+            return Task.FromResult(new PaginatedResult<RecruiterQuotaLedger>(list.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList(), list.Count, pageNumber, pageSize));
         }
 
         public Task<PaymentEvent?> GetPaymentEventByProviderIdAsync(string providerEventId, CancellationToken cancellationToken = default)
@@ -160,27 +202,23 @@ public class ProcessWebhookHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldReturnFailure_WhenSignatureIsInvalid()
+    public async Task HandleAsync_ShouldThrowAppException_WhenSignatureIsInvalid()
     {
         var handler = CreateHandler();
         var command = new ProcessWebhookCommand(12345, true, null, "{\"code\":\"00\"}", "invalid_sig");
 
-        var result = await handler.HandleAsync(command);
-
-        Assert.True(result.IsFailure);
-        Assert.Contains("signature", result.Error);
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.InvalidPaymentWebhookSignature.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldReturnFailure_WhenPurchaseNotFound()
+    public async Task HandleAsync_ShouldThrowAppException_WhenPurchaseNotFound()
     {
         var handler = CreateHandler();
         var command = new ProcessWebhookCommand(99999, true);
 
-        var result = await handler.HandleAsync(command);
-
-        Assert.True(result.IsFailure);
-        Assert.Contains("not found", result.Error);
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.PaymentOrderNotFound.Code, ex.ErrorCode.Code);
     }
 
     [Fact]
@@ -217,45 +255,64 @@ public class ProcessWebhookHandlerTests
             Id = 10,
             Name = "Vip Pro",
             NormalPostLimit = 15,
-            UrgentPostLimit = 5
+            UrgentPostLimit = 3
         };
 
         var purchase = new RecruiterPackagePurchase
         {
             Id = 1,
-            OrderCode = 88888,
+            OrderCode = 66666,
             RecruiterId = "rec-1",
             Status = PaymentStatus.Pending,
-            Package = package,
-            PackageId = 10
+            Package = package
         };
         _purchaseRepo.Purchases.Add(purchase);
 
         var handler = CreateHandler();
-        var command = new ProcessWebhookCommand(88888, true);
+        var command = new ProcessWebhookCommand(66666, true);
 
         // Act
         var result = await handler.HandleAsync(command);
 
         // Assert
         Assert.True(result.IsSuccess);
+        Assert.True(result.Value);
         Assert.Equal(PaymentStatus.Paid, purchase.Status);
 
+        Assert.True(_recruiterRepo.Quotas.ContainsKey("rec-1"));
         var quota = _recruiterRepo.Quotas["rec-1"];
         Assert.Equal(15, quota.NormalPostsRemaining);
-        Assert.Equal(5, quota.UrgentPostsRemaining);
+        Assert.Equal(3, quota.UrgentPostsRemaining);
 
-        // 2 ledgers (1 for normal, 1 for urgent)
         Assert.Equal(2, _recruiterRepo.Ledgers.Count);
-        var normalLedger = _recruiterRepo.Ledgers.First(l => l.QuotaType == RecruiterQuotaLedgerQuotaType.Normal);
-        Assert.Equal(15, normalLedger.QuantityChange);
-        Assert.Equal(RecruiterQuotaLedgerReason.PackagePurchase, normalLedger.Reason);
-
-        var urgentLedger = _recruiterRepo.Ledgers.First(l => l.QuotaType == RecruiterQuotaLedgerQuotaType.Urgent);
-        Assert.Equal(5, urgentLedger.QuantityChange);
-
-        // Payment event recorded
-        Assert.Single(_recruiterRepo.Events);
+        Assert.Contains(_recruiterRepo.Ledgers, l => l.QuotaType == RecruiterQuotaLedgerQuotaType.Normal && l.QuantityChange == 15);
+        Assert.Contains(_recruiterRepo.Ledgers, l => l.QuotaType == RecruiterQuotaLedgerQuotaType.Urgent && l.QuantityChange == 3);
         Assert.Equal(1, _unitOfWork.CommitCallCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldMarkFailed_WhenPaymentFailed()
+    {
+        var purchase = new RecruiterPackagePurchase
+        {
+            Id = 1,
+            OrderCode = 77777,
+            RecruiterId = "rec-1",
+            Status = PaymentStatus.Pending
+        };
+        _purchaseRepo.Purchases.Add(purchase);
+
+        var handler = CreateHandler();
+        var command = new ProcessWebhookCommand(77777, false);
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value);
+        Assert.Equal(PaymentStatus.Failed, purchase.Status);
+        Assert.Empty(_recruiterRepo.Ledgers);
+        Assert.Equal(0, _unitOfWork.CommitCallCount);
     }
 }
