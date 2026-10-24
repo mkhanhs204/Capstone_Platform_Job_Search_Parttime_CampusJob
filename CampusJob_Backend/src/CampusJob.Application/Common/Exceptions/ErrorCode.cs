@@ -73,6 +73,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode SpecificBusyDateNotFound =
         new(2005, "The specified busy date entry was not found.", ErrorType.NotFound);
 
+    public static readonly ErrorCode JobNotFound =
+        new(3001, "Job posting was not found or is no longer available.", ErrorType.NotFound);
+
+    public static readonly ErrorCode SavedJobNotFound =
+        new(3002, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 

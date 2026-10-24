@@ -87,8 +87,12 @@ public static class DependencyInjection
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
         services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
-        services.AddScoped<IFileStorage, CloudinaryFileStorage>();
+        services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.AddScoped<ILocationService, GoogleMapsLocationService>();
+
+        // eKYC AI Microservice Integration
+        services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));
+        services.AddHttpClient<IEkycService, CampusJob.Infrastructure.Integrations.Ekyc.EkycService>();
 
         // Security
         services.AddSingleton<ITokenService, TokenService>();
@@ -106,6 +110,7 @@ public static class DependencyInjection
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
+        services.AddScoped<ISavedJobRepository, SavedJobRepository>();
         return services;
     }
 }
