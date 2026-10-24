@@ -5,6 +5,7 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.JobSeekers.DTOs;
+using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCvAccess;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
@@ -63,6 +64,7 @@ public class CurrentCvEndpointContractTests
         Assert.NotSame(storage, second.ServiceProvider.GetRequiredService<IProtectedDocumentStorage>());
         Assert.NotNull(first.ServiceProvider.GetRequiredService<GetCurrentCvHandler>());
         Assert.NotNull(first.ServiceProvider.GetRequiredService<GetCurrentCvAccessHandler>());
+        Assert.NotNull(first.ServiceProvider.GetRequiredService<UploadCvHandler>());
         // Existing portfolio storage registration stays unchanged.
         Assert.IsType<CloudinaryFileStorage>(first.ServiceProvider.GetRequiredService<IFileStorage>());
     }

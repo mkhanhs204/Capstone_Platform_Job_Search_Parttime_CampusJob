@@ -1,4 +1,5 @@
 using CampusJob.API.Contracts.JobSeekers;
+using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortfolioLink;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
@@ -23,6 +24,7 @@ public class JobSeekersController : ControllerBase
 {
     private readonly GetMyProfileWorkspaceHandler _getMyProfileWorkspaceHandler;
     private readonly GetCurrentCvHandler _getCurrentCvHandler;
+    private readonly UploadCvHandler _uploadCvHandler;
     private readonly GetCurrentCvAccessHandler _getCurrentCvAccessHandler;
     private readonly GetMyPublicProfilePreviewHandler _getMyPublicProfilePreviewHandler;
     private readonly GetProfileSkillOptionsHandler _getProfileSkillOptionsHandler;
@@ -46,10 +48,12 @@ public class JobSeekersController : ControllerBase
         GetMyPublicProfilePreviewHandler getMyPublicProfilePreviewHandler,
         UpdateProfileVisibilityHandler updateProfileVisibilityHandler,
         GetCurrentCvHandler getCurrentCvHandler,
-        GetCurrentCvAccessHandler getCurrentCvAccessHandler)
+        GetCurrentCvAccessHandler getCurrentCvAccessHandler,
+        UploadCvHandler uploadCvHandler)
     {
         _getMyProfileWorkspaceHandler = getMyProfileWorkspaceHandler;
         _getCurrentCvHandler = getCurrentCvHandler;
+        _uploadCvHandler = uploadCvHandler;
         _getCurrentCvAccessHandler = getCurrentCvAccessHandler;
         _getMyPublicProfilePreviewHandler = getMyPublicProfilePreviewHandler;
         _getProfileSkillOptionsHandler = getProfileSkillOptionsHandler;
@@ -89,6 +93,30 @@ public class JobSeekersController : ControllerBase
     {
         var result = await _getCurrentCvHandler.HandleAsync(new GetCurrentCvQuery(), cancellationToken);
         return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpPut("me/profile/cv")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(UploadCvValidator.MaxFileBytes + 64 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = UploadCvValidator.MaxFileBytes + 64 * 1024)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(CurrentCvDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(CurrentCvDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<CurrentCvDto>> UploadMyCv([FromForm] UploadCvRequest? request, CancellationToken cancellationToken)
+    {
+        await using var stream = request?.File?.OpenReadStream();
+        var result = await _uploadCvHandler.HandleAsync(
+            new UploadCvCommand(stream, request?.File?.FileName, request?.File?.ContentType, request?.File?.Length ?? 0), cancellationToken);
+        return result.Value!.IsCreated
+            ? CreatedAtAction(nameof(GetCurrentCv), result.Value.Cv)
+            : Ok(result.Value.Cv);
     }
 
     [Authorize(Policy = "JobSeekerOnly")]

@@ -17,6 +17,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePo
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.DTOs;
@@ -80,6 +81,8 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         builder.Services.AddSingleton<IProtectedDocumentStorage>(_cvStorage);
         builder.Services.AddScoped<GetMyProfileWorkspaceHandler>();
         builder.Services.AddScoped<GetCurrentCvHandler>();
+        builder.Services.AddScoped<UploadCvHandler>();
+        builder.Services.AddScoped<UploadCvValidator>();
         builder.Services.AddScoped<GetCurrentCvAccessHandler>();
         builder.Services.AddScoped<GetMyPublicProfilePreviewHandler>();
         builder.Services.AddScoped<GetProfileSkillOptionsHandler>();
@@ -738,6 +741,7 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
             SaveCalls++;
+            if (SaveException is null && Profile.JobSeekerCv is { Id: 0 } cv) cv.Id = 100;
             return SaveException is null ? Task.FromResult(1) : Task.FromException<int>(SaveException);
         }
 

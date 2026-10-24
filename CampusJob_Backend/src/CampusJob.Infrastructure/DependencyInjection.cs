@@ -19,6 +19,8 @@ using CampusJob.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CampusJob.Infrastructure;
 
@@ -78,7 +80,11 @@ public static class DependencyInjection
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage, CloudinaryFileStorage>();
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
-        services.AddScoped<IProtectedDocumentStorage, CloudinaryProtectedDocumentStorage>();
+        services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
+            provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient("ProtectedCv"),
+            provider.GetRequiredService<ILogger<CloudinaryProtectedDocumentStorage>>()));
         services.AddScoped<ILocationService, GoogleMapsLocationService>();
 
         // Security

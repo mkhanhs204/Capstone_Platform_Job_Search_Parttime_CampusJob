@@ -127,6 +127,18 @@ public sealed class ErrorCode
     public static readonly ErrorCode CvStorageReferenceInvalid =
         new(2032, "The current CV must be migrated to supported protected storage before it can be accessed.", ErrorType.Conflict);
 
+    public static readonly ErrorCode CvFileRequired =
+        new(2033, "A non-empty readable CV file is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode CvFileTooLarge =
+        new(2034, "The CV file must not exceed 5 MB (5242880 bytes).", ErrorType.Validation);
+
+    public static readonly ErrorCode CvFileNameInvalid =
+        new(2035, "The CV file name must contain 1 to 255 characters without control characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode CvFileFormatInvalid =
+        new(2036, "The CV must be a PDF with matching file extension, content type, and file content.", ErrorType.Validation);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 
@@ -195,4 +207,10 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode ProtectedDocumentAccessConfigurationInvalid =
         new(8102, "Protected document access configuration is invalid.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode ProtectedDocumentUploadFailed =
+        new(8103, "The protected document could not be uploaded.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode ProtectedDocumentCleanupFailed =
+        new(8104, "The uncommitted protected document could not be removed.", ErrorType.Unexpected);
 }

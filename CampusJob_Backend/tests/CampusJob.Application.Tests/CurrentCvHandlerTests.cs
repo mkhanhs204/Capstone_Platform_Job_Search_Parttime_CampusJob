@@ -148,6 +148,7 @@ public class CurrentCvHandlerTests
 
     private sealed class FakeRepository : IJobSeekerCvRepository
     {
+        public Task<JobSeeker?> GetForUpdateAsync(string jobSeekerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public JobSeeker? Profile { get; set; } = new()
         {
             Id = "owner", JobSeekerCv = new JobSeekerCv
@@ -171,6 +172,8 @@ public class CurrentCvHandlerTests
 
     private sealed class FakeStorage : IProtectedDocumentStorage
     {
+        public Task<string> UploadPdfAsync(Stream content, string ownerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task DeleteUncommittedAsync(string resourceReference, string ownerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ProtectedDocumentAccess Access { get; } = new("https://protected.example/temporary", new DateTime(2026, 10, 24, 10, 5, 0, DateTimeKind.Utc));
         public string? Reference { get; private set; }
         public string? Owner { get; private set; }

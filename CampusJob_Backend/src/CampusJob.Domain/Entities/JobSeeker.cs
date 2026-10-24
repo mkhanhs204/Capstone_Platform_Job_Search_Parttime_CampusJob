@@ -25,6 +25,20 @@ public class JobSeeker : BaseEntity<string>
     public ICollection<Application> Applications { get; set; } = new List<Application>();
     public ICollection<SavedJob> SavedJobs { get; set; } = new List<SavedJob>();
 
+    public JobSeekerCv SetCurrentCv(string resourceReference, string originalFileName, DateTime uploadedAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceReference);
+        ArgumentException.ThrowIfNullOrWhiteSpace(originalFileName);
+        JobSeekerCv ??= new JobSeekerCv { JobSeekerId = Id, JobSeeker = this };
+        JobSeekerCv.FileUrl = resourceReference;
+        JobSeekerCv.OriginalFileName = originalFileName;
+        // Match the existing MySQL DATETIME (whole-second) precision in both PUT and later GET responses.
+        JobSeekerCv.UploadedAtUtc = new DateTime(
+            uploadedAtUtc.Ticks - uploadedAtUtc.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        // Historical applications retain their own immutable resource reference.
+        return JobSeekerCv;
+    }
+
     public void UpdateSelfIntroduction(string? selfIntroduction)
     {
         var normalizedIntroduction = selfIntroduction?.Trim();

@@ -170,6 +170,25 @@ public partial class JobSeekerCommandBindingTests
 
     private sealed class CvTestStorage : IProtectedDocumentStorage
     {
+        public int UploadCalls { get; private set; }
+        public string UploadedReference { get; } = "https://protected.example/new-immutable-cv.pdf";
+        public List<string> DeletedReferences { get; } = [];
+        public byte[]? UploadedBytes { get; private set; }
+        public async Task<string> UploadPdfAsync(Stream content, string ownerId, CancellationToken cancellationToken = default)
+        {
+            UploadCalls++;
+            Owner = ownerId;
+            if (Error is not null) throw Error;
+            using var buffer = new MemoryStream();
+            await content.CopyToAsync(buffer, cancellationToken);
+            UploadedBytes = buffer.ToArray();
+            return UploadedReference;
+        }
+        public Task DeleteUncommittedAsync(string resourceReference, string ownerId, CancellationToken cancellationToken = default)
+        {
+            DeletedReferences.Add(resourceReference);
+            return Task.CompletedTask;
+        }
         public ProtectedDocumentAccess Access { get; } = new("https://protected.example/short-lived-cv", new DateTime(2026, 10, 24, 10, 5, 0, DateTimeKind.Utc));
         public int Calls { get; private set; }
         public string? Reference { get; private set; }
