@@ -61,6 +61,45 @@ public sealed class ErrorCode
     public static readonly ErrorCode SelfIntroductionTooLong =
         new(2010, "Self-introduction cannot exceed 1000 characters.", ErrorType.Validation);
 
+    public static readonly ErrorCode PortfolioMediaNotFound =
+        new(2011, "Portfolio media item was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PortfolioMediaIdInvalid =
+        new(2012, "Media ID must be greater than zero.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioCaptionTooLong =
+        new(2013, "Caption cannot exceed 500 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioUrlRequired =
+        new(2014, "URL is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioUrlTooLong =
+        new(2015, "URL cannot exceed 500 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioUrlInvalid =
+        new(2016, "URL must be an absolute HTTP or HTTPS URL.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioFileRequired =
+        new(2017, "A non-empty readable file is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioFileNameRequired =
+        new(2018, "File name is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioMediaTypeInvalid =
+        new(2019, "Uploaded media must be an image or video.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioContentTypeInvalid =
+        new(2020, "Content type must match the selected image or video media type.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioReorderIdsRequired =
+        new(2021, "Ordered media IDs are required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioReorderDuplicateIds =
+        new(2022, "Ordered media IDs cannot contain duplicates.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioReorderSetMismatch =
+        new(2023, "Ordered media IDs must contain every current portfolio media ID exactly once.", ErrorType.Validation);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 

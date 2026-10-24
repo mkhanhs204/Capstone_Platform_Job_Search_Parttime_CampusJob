@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -40,6 +41,7 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
     private const string TestRoleHeader = "X-Test-Role";
     private const string TestAnonymousHeader = "X-Test-Anonymous";
     private readonly InMemoryProfileStore _store = new();
+    private readonly InMemoryFileStorage _storage = new();
     private WebApplication _app = null!;
     private HttpClient _client = null!;
 
@@ -65,7 +67,7 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
         builder.Services.AddSingleton<IJobSeekerRepository>(_store);
         builder.Services.AddSingleton<IJobSeekerPortfolioMediaRepository>(_store);
         builder.Services.AddSingleton<IUnitOfWork>(_store);
-        builder.Services.AddSingleton<IFileStorage, UnusedFileStorage>();
+        builder.Services.AddSingleton<IFileStorage>(_storage);
         builder.Services.AddScoped<GetMyProfileWorkspaceHandler>();
         builder.Services.AddScoped<UpdateSelfIntroductionHandler>();
         builder.Services.AddScoped<UpdateSelfIntroductionValidator>();
@@ -337,6 +339,218 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
         Assert.DoesNotContain("caption", required);
     }
 
+    [Theory]
+    [MemberData(nameof(PortfolioErrorCases))]
+    public async Task Portfolio_ShouldReturnApplicationErrorWithoutChangingData(
+        string verb, string path, string? json, string userId, int expectedStatus, int expectedCode, int expectedReadCalls)
+    {
+        using var request = new HttpRequestMessage(new HttpMethod(verb), ProfilePath + path);
+        request.Headers.Add(TestUserIdHeader, userId);
+        if (json is not null)
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        using var response = await _client.SendAsync(request);
+
+        await AssertPortfolioErrorAsync(response, expectedStatus, expectedCode);
+        Assert.Equal(expectedReadCalls, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+        Assert.Equal(0, _storage.UploadCalls);
+        Assert.Empty(_storage.DeletedUrls);
+        Assert.Equal(new long[] { 1, 2 }, _store.Profile.JobSeekerPortfolioMedia.Select(media => media.Id));
+        Assert.Equal(new[] { 0, 1 }, _store.Profile.JobSeekerPortfolioMedia.Select(media => media.DisplayOrder));
+    }
+
+    public static IEnumerable<object[]> PortfolioErrorCases()
+    {
+        const string links = "/portfolio-media/links";
+        const string order = "/portfolio-media/order";
+        var longCaption = new string('c', 501);
+        yield return ["POST", links, JsonSerializer.Serialize(new { url = "   ", caption = longCaption }), "jobseeker-1", 400, 2014, 0];
+        yield return ["POST", links, JsonSerializer.Serialize(new { url = new string('a', 501), caption = longCaption }), "jobseeker-1", 400, 2015, 0];
+        yield return ["POST", links, JsonSerializer.Serialize(new { url = "ftp://example.com", caption = longCaption }), "jobseeker-1", 400, 2016, 0];
+        yield return ["POST", links, JsonSerializer.Serialize(new { url = "https://example.com", caption = longCaption }), "jobseeker-1", 400, 2013, 0];
+        yield return ["POST", links, "{\"url\":\"https://example.com\"}", "jobseeker-missing", 404, 2001, 1];
+        yield return ["POST", links, "{\"url\":\"   \"}", "none", 401, 1001, 0];
+        yield return ["PUT", order, "{\"orderedMediaIds\":[0,0]}", "jobseeker-1", 400, 2012, 0];
+        yield return ["PUT", order, "{\"orderedMediaIds\":[1,1]}", "jobseeker-1", 400, 2022, 0];
+        yield return ["PUT", order, "{\"orderedMediaIds\":[1,99]}", "jobseeker-1", 400, 2023, 1];
+        yield return ["PUT", order, "{\"orderedMediaIds\":[]}", "jobseeker-1", 400, 2023, 1];
+        yield return ["PUT", order, "{\"orderedMediaIds\":[2,1]}", "jobseeker-missing", 404, 2001, 1];
+        yield return ["PUT", order, "{\"orderedMediaIds\":[0]}", "none", 401, 1001, 0];
+        yield return ["DELETE", "/portfolio-media/0", null!, "jobseeker-1", 400, 2012, 0];
+        yield return ["DELETE", "/portfolio-media/99", null!, "jobseeker-1", 404, 2011, 1];
+        yield return ["DELETE", "/portfolio-media/1", null!, "jobseeker-missing", 404, 2001, 1];
+        yield return ["DELETE", "/portfolio-media/0", null!, "none", 401, 1001, 0];
+    }
+
+    [Theory]
+    [InlineData(0, 2, "text/plain", false, 2017)]
+    [InlineData(1, 2, "text/plain", false, 2019)]
+    [InlineData(1, 0, null, false, 2020)]
+    [InlineData(1, 0, "video/mp4", true, 2020)]
+    [InlineData(1, 0, "image/jpeg", true, 2013)]
+    public async Task Upload_ShouldValidateMultipartBeforeReadingProfileOrCallingStorage(
+        int fileLength, int mediaType, string? contentType, bool longCaption, int expectedCode)
+    {
+        using var form = PortfolioUploadContent(fileLength, mediaType, contentType,
+            longCaption ? new string('c', 501) : null);
+
+        using var response = await _client.PostAsync(ProfilePath + "/portfolio-media/files", form);
+
+        await AssertPortfolioErrorAsync(response, 400, expectedCode);
+        Assert.Equal(0, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+        Assert.Equal(0, _storage.UploadCalls);
+        Assert.Empty(_storage.DeletedUrls);
+    }
+
+    [Theory]
+    [InlineData("jobseeker-missing", 1, 404, 2001, 1)]
+    [InlineData("none", 0, 401, 1001, 0)]
+    public async Task Upload_ShouldRequireCurrentProfileBeforeStorage(
+        string userId, int fileLength, int expectedStatus, int expectedCode, int expectedReadCalls)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, ProfilePath + "/portfolio-media/files")
+        {
+            Content = PortfolioUploadContent(fileLength, 0, "image/jpeg")
+        };
+        request.Headers.Add(TestUserIdHeader, userId);
+
+        using var response = await _client.SendAsync(request);
+
+        await AssertPortfolioErrorAsync(response, expectedStatus, expectedCode);
+        Assert.Equal(expectedReadCalls, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+        Assert.Equal(0, _storage.UploadCalls);
+    }
+
+    [Theory]
+    [InlineData(0, "image/jpeg")]
+    [InlineData(1, "video/mp4")]
+    public async Task Upload_ShouldBindMultipartAppendMediaAndSave(int mediaType, string contentType)
+    {
+        using var form = PortfolioUploadContent(1, mediaType, contentType, "  My portfolio  ");
+
+        using var response = await _client.PostAsync(ProfilePath + "/portfolio-media/files", form);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var media = await response.Content.ReadFromJsonAsync<PortfolioMediaDto>();
+        Assert.NotNull(media);
+        Assert.Equal((PortfolioMediaType)mediaType, media.MediaType);
+        Assert.Equal("My portfolio", media.Caption);
+        Assert.Equal(_storage.UploadedUrl, media.MediaUrl);
+        Assert.Equal(2, media.DisplayOrder);
+        Assert.Equal(contentType, _storage.UploadedContentType);
+        Assert.StartsWith("portfolio/jobseeker-1/", _storage.UploadedFileName);
+        Assert.Equal(3, _store.Profile.JobSeekerPortfolioMedia.Count);
+        Assert.Equal(1, _storage.UploadCalls);
+        Assert.Equal(1, _store.SaveCalls);
+        Assert.Empty(_storage.DeletedUrls);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("too-long")]
+    public async Task Upload_ShouldReturn2015AndCleanupInvalidStorageUrl(string storedUrl)
+    {
+        _storage.UploadedUrl = storedUrl == "too-long" ? "https://cdn.example/" + new string('a', 501) : storedUrl;
+        using var form = PortfolioUploadContent(1, 0, "image/jpeg");
+
+        using var response = await _client.PostAsync(ProfilePath + "/portfolio-media/files", form);
+
+        await AssertPortfolioErrorAsync(response, 400, 2015);
+        Assert.Equal([_storage.UploadedUrl], _storage.DeletedUrls);
+        Assert.Equal(0, _store.SaveCalls);
+        Assert.Equal(2, _store.Profile.JobSeekerPortfolioMedia.Count);
+    }
+
+    [Fact]
+    public async Task Upload_ShouldCleanupStoredFileWhenSaveFails()
+    {
+        _store.SaveException = new InvalidOperationException("Database unavailable");
+        using var form = PortfolioUploadContent(1, 0, "image/jpeg");
+
+        using var response = await _client.PostAsync(ProfilePath + "/portfolio-media/files", form);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal(1, _storage.UploadCalls);
+        Assert.Equal(1, _store.SaveCalls);
+        Assert.Equal([_storage.UploadedUrl], _storage.DeletedUrls);
+    }
+
+    [Theory]
+    [InlineData(PortfolioMediaType.Image, true)]
+    [InlineData(PortfolioMediaType.Video, true)]
+    [InlineData(PortfolioMediaType.Link, false)]
+    public async Task Delete_ShouldRemoveOwnedMediaAndNormalizeRemainingOrder(
+        PortfolioMediaType mediaType, bool deleteStoredFile)
+    {
+        var media = _store.Profile.JobSeekerPortfolioMedia.First();
+        media.MediaType = mediaType;
+
+        using var response = await _client.DeleteAsync(ProfilePath + "/portfolio-media/1");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(string.Empty, await response.Content.ReadAsStringAsync());
+        var remaining = Assert.Single(_store.Profile.JobSeekerPortfolioMedia);
+        Assert.Equal(2, remaining.Id);
+        Assert.Equal(0, remaining.DisplayOrder);
+        Assert.Equal(1, _store.SaveCalls);
+        Assert.Equal(deleteStoredFile ? new[] { media.MediaUrl } : [], _storage.DeletedUrls);
+    }
+
+    [Theory]
+    [InlineData(TestAnonymousHeader, "true", 401)]
+    [InlineData(TestRoleHeader, "RECRUITER", 403)]
+    public async Task Portfolio_ShouldAuthorizeAllOperationsBeforeBindingOrDependencies(
+        string header, string value, int expectedStatus)
+    {
+        (HttpMethod Verb, string Path)[] operations =
+        [
+            (HttpMethod.Post, "/portfolio-media/links"),
+            (HttpMethod.Post, "/portfolio-media/files"),
+            (HttpMethod.Put, "/portfolio-media/order"),
+            (HttpMethod.Delete, "/portfolio-media/1")
+        ];
+        foreach (var operation in operations)
+        {
+            using var request = new HttpRequestMessage(operation.Verb, ProfilePath + operation.Path);
+            request.Headers.Add(header, value);
+            using var response = await _client.SendAsync(request);
+            Assert.Equal(expectedStatus, (int)response.StatusCode);
+        }
+
+        Assert.Equal(0, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+        Assert.Equal(0, _storage.UploadCalls);
+        Assert.Empty(_storage.DeletedUrls);
+    }
+
+    private static async Task AssertPortfolioErrorAsync(HttpResponseMessage response, int expectedStatus, int expectedCode)
+    {
+        Assert.Equal(expectedStatus, (int)response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var error = document.RootElement;
+        Assert.Equal(expectedCode, error.GetProperty("Code").GetInt32());
+        Assert.Equal(expectedStatus, error.GetProperty("Status").GetInt32());
+        Assert.Equal("Application Error", error.GetProperty("Title").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(error.GetProperty("Detail").GetString()));
+    }
+
+    private static MultipartFormDataContent PortfolioUploadContent(
+        int fileLength, int mediaType, string? contentType, string? caption = null)
+    {
+        var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(new byte[fileLength]);
+        if (contentType is not null)
+            file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        form.Add(file, "file", mediaType == 1 ? "work.mp4" : "work.jpg");
+        form.Add(new StringContent(mediaType.ToString()), "mediaType");
+        if (caption is not null)
+            form.Add(new StringContent(caption), "caption");
+        return form;
+    }
+
     private async Task<HttpResponseMessage> SendJsonAsync(string verb, string path, string json)
     {
         using var request = new HttpRequestMessage(new HttpMethod(verb), ProfilePath + path)
@@ -390,6 +604,7 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
         };
         public int ReadCalls { get; private set; }
         public int SaveCalls { get; private set; }
+        public Exception? SaveException { get; set; }
 
         public Task<JobSeeker?> GetProfileWorkspaceAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
             GetForUpdateAsync(jobSeekerId, cancellationToken);
@@ -405,7 +620,7 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
             SaveCalls++;
-            return Task.FromResult(1);
+            return SaveException is null ? Task.FromResult(1) : Task.FromException<int>(SaveException);
         }
 
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -413,12 +628,27 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
         public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
-    private sealed class UnusedFileStorage : IFileStorage
+    private sealed class InMemoryFileStorage : IFileStorage
     {
-        public Task<string> UploadFileAsync(Stream fileStream, string fileName, string contentType,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public string UploadedUrl { get; set; } = "https://cdn.example/uploaded";
+        public int UploadCalls { get; private set; }
+        public string? UploadedContentType { get; private set; }
+        public string? UploadedFileName { get; private set; }
+        public List<string> DeletedUrls { get; } = [];
 
-        public Task DeleteFileAsync(string fileUrl, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        public Task<string> UploadFileAsync(Stream fileStream, string fileName, string contentType,
+            CancellationToken cancellationToken = default)
+        {
+            UploadCalls++;
+            UploadedFileName = fileName;
+            UploadedContentType = contentType;
+            return Task.FromResult(UploadedUrl);
+        }
+
+        public Task DeleteFileAsync(string fileUrl, CancellationToken cancellationToken = default)
+        {
+            DeletedUrls.Add(fileUrl);
+            return Task.CompletedTask;
+        }
     }
 }
