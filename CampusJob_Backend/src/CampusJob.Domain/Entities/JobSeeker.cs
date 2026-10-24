@@ -33,6 +33,22 @@ public class JobSeeker : BaseEntity<string>
             : normalizedIntroduction;
     }
 
+    public bool SetProfileVisibility(ProfileVisibility visibility, DateTime utcNow)
+    {
+        if (!Enum.IsDefined(visibility))
+            throw new ArgumentOutOfRangeException(nameof(visibility));
+
+        if (ProfileVisibility == visibility)
+            return false;
+
+        ProfileVisibility = visibility;
+        // Preserve the last publication time when hiding; repeated requests are no-ops.
+        if (visibility == ProfileVisibility.Public)
+            PublishedAtUtc = utcNow;
+
+        return true;
+    }
+
     public void SetSkill(Skill skill, ProficiencyLevel? proficiencyLevel)
     {
         ArgumentNullException.ThrowIfNull(skill);

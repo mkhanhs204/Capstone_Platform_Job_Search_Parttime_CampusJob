@@ -1,9 +1,11 @@
 using CampusJob.Application.Abstractions.Caching;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Infrastructure.BackgroundJobs;
 using CampusJob.Infrastructure.Caching;
+using CampusJob.Infrastructure.Common;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
 using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
@@ -45,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+        services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
         var redisConnectionString = configuration["Redis:ConnectionString"]

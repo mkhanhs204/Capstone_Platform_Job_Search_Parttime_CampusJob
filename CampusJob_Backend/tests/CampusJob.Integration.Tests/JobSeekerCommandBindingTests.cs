@@ -18,6 +18,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderP
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePreview;
@@ -71,10 +72,13 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         builder.Services.AddSingleton<IJobSeekerPortfolioMediaRepository>(_store);
         builder.Services.AddSingleton<IJobSeekerSkillRepository>(_store);
         builder.Services.AddSingleton<IUnitOfWork>(_store);
+        builder.Services.AddSingleton<IClock>(_visibilityClock);
         builder.Services.AddSingleton<IFileStorage>(_storage);
         builder.Services.AddScoped<GetMyProfileWorkspaceHandler>();
         builder.Services.AddScoped<GetMyPublicProfilePreviewHandler>();
         builder.Services.AddScoped<GetProfileSkillOptionsHandler>();
+        builder.Services.AddScoped<UpdateProfileVisibilityHandler>();
+        builder.Services.AddScoped<UpdateProfileVisibilityValidator>();
         builder.Services.AddScoped<UpdateProfileSkillsHandler>();
         builder.Services.AddScoped<UpdateProfileSkillsValidator>();
         builder.Services.AddScoped<UpdateSelfIntroductionHandler>();

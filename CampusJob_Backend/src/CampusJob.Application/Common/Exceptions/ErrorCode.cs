@@ -115,6 +115,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode ProfileSkillNotInCatalogue =
         new(2028, "Every selected skill must exist in the skill catalogue.", ErrorType.Validation);
 
+    public static readonly ErrorCode ProfileVisibilityRequired =
+        new(2029, "Profile visibility is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileVisibilityInvalid =
+        new(2030, "Profile visibility must be Public or Hidden.", ErrorType.Validation);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 
