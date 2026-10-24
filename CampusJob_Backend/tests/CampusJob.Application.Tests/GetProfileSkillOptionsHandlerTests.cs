@@ -89,5 +89,14 @@ public class GetProfileSkillOptionsHandlerTests
             CancellationToken = cancellationToken;
             return Task.FromResult(_skills);
         }
+
+        public Task<JobSeeker?> GetForUpdateAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Skill>> GetByIdsAsync(
+            IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public void Remove(JobSeekerSkill skill) => throw new NotSupportedException();
     }
 }

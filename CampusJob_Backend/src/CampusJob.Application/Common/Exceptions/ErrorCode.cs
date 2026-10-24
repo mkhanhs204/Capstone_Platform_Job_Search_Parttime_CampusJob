@@ -100,6 +100,21 @@ public sealed class ErrorCode
     public static readonly ErrorCode PortfolioReorderSetMismatch =
         new(2023, "Ordered media IDs must contain every current portfolio media ID exactly once.", ErrorType.Validation);
 
+    public static readonly ErrorCode ProfileSkillsRequired =
+        new(2024, "Skills are required. Use an empty list to remove all selected skills.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillIdInvalid =
+        new(2025, "Each skill must have a skill ID greater than zero.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillDuplicateIds =
+        new(2026, "Selected skill IDs cannot contain duplicates.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillProficiencyInvalid =
+        new(2027, "Proficiency level must be Beginner, Intermediate, Advanced, or null.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillNotInCatalogue =
+        new(2028, "Every selected skill must exist in the skill catalogue.", ErrorType.Validation);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 

@@ -3,6 +3,7 @@ using CampusJob.API.Controllers;
 using CampusJob.API.Extensions;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.JobSeekers.DTOs;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using Microsoft.AspNetCore.Authorization;
@@ -52,5 +53,7 @@ public class SkillOptionsEndpointContractTests
         Assert.Same(firstRepository, firstScope.ServiceProvider.GetRequiredService<IJobSeekerSkillRepository>());
         Assert.NotSame(firstRepository, secondScope.ServiceProvider.GetRequiredService<IJobSeekerSkillRepository>());
         Assert.NotNull(firstScope.ServiceProvider.GetRequiredService<GetProfileSkillOptionsHandler>());
+        Assert.NotNull(firstScope.ServiceProvider.GetRequiredService<UpdateProfileSkillsHandler>());
+        Assert.NotNull(firstScope.ServiceProvider.GetRequiredService<UpdateProfileSkillsValidator>());
     }
 }

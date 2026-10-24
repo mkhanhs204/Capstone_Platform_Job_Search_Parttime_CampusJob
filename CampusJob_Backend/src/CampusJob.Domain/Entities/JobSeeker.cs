@@ -33,6 +33,40 @@ public class JobSeeker : BaseEntity<string>
             : normalizedIntroduction;
     }
 
+    public void SetSkill(Skill skill, ProficiencyLevel? proficiencyLevel)
+    {
+        ArgumentNullException.ThrowIfNull(skill);
+        if (skill.Id <= 0)
+            throw new ArgumentOutOfRangeException(nameof(skill), "Skill ID must be greater than zero.");
+        if (proficiencyLevel.HasValue && !Enum.IsDefined(proficiencyLevel.Value))
+            throw new ArgumentOutOfRangeException(nameof(proficiencyLevel));
+
+        var selection = JobSeekerSkills.SingleOrDefault(selected => selected.SkillId == skill.Id);
+        if (selection is not null)
+        {
+            selection.ProficiencyLevel = proficiencyLevel;
+            return;
+        }
+
+        JobSeekerSkills.Add(new JobSeekerSkill
+        {
+            JobSeekerId = Id,
+            JobSeeker = this,
+            SkillId = skill.Id,
+            Skill = skill,
+            ProficiencyLevel = proficiencyLevel
+        });
+    }
+
+    public JobSeekerSkill? RemoveSkill(long skillId)
+    {
+        var selection = JobSeekerSkills.SingleOrDefault(selected => selected.SkillId == skillId);
+        if (selection is not null)
+            JobSeekerSkills.Remove(selection);
+
+        return selection;
+    }
+
     public JobSeekerPortfolioMedia AddPortfolioMedia(
         PortfolioMediaType mediaType,
         string mediaUrl,

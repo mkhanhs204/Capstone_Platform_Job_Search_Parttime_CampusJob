@@ -4,6 +4,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePo
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
@@ -18,6 +19,7 @@ public class JobSeekersController : ControllerBase
 {
     private readonly GetMyProfileWorkspaceHandler _getMyProfileWorkspaceHandler;
     private readonly GetProfileSkillOptionsHandler _getProfileSkillOptionsHandler;
+    private readonly UpdateProfileSkillsHandler _updateProfileSkillsHandler;
     private readonly UpdateSelfIntroductionHandler _updateSelfIntroductionHandler;
     private readonly UploadPortfolioMediaHandler _uploadPortfolioMediaHandler;
     private readonly AddPortfolioLinkHandler _addPortfolioLinkHandler;
@@ -31,10 +33,12 @@ public class JobSeekersController : ControllerBase
         AddPortfolioLinkHandler addPortfolioLinkHandler,
         ReorderPortfolioMediaHandler reorderPortfolioMediaHandler,
         DeletePortfolioMediaHandler deletePortfolioMediaHandler,
-        GetProfileSkillOptionsHandler getProfileSkillOptionsHandler)
+        GetProfileSkillOptionsHandler getProfileSkillOptionsHandler,
+        UpdateProfileSkillsHandler updateProfileSkillsHandler)
     {
         _getMyProfileWorkspaceHandler = getMyProfileWorkspaceHandler;
         _getProfileSkillOptionsHandler = getProfileSkillOptionsHandler;
+        _updateProfileSkillsHandler = updateProfileSkillsHandler;
         _updateSelfIntroductionHandler = updateSelfIntroductionHandler;
         _uploadPortfolioMediaHandler = uploadPortfolioMediaHandler;
         _addPortfolioLinkHandler = addPortfolioLinkHandler;
@@ -70,6 +74,21 @@ public class JobSeekersController : ControllerBase
             new GetProfileSkillOptionsQuery(),
             cancellationToken);
 
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpPut("me/profile/skills")]
+    [ProducesResponseType(typeof(IReadOnlyList<ProfileSkillDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<ProfileSkillDto>>> UpdateMySkills(
+        [FromBody] UpdateProfileSkillsCommand command,
+        CancellationToken cancellationToken)
+    {
+        var result = await _updateProfileSkillsHandler.HandleAsync(command, cancellationToken);
         return Ok(result.Value);
     }
 

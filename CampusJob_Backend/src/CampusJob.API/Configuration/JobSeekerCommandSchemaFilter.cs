@@ -1,6 +1,7 @@
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortfolioLink;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -17,9 +18,16 @@ public sealed class JobSeekerCommandSchemaFilter : ISchemaFilter
                 ? "url"
                 : context.Type == typeof(ReorderPortfolioMediaCommand)
                     ? "orderedMediaIds"
-                    : null;
+                    : context.Type == typeof(UpdateProfileSkillsCommand)
+                        ? "skills"
+                        : context.Type == typeof(UpdateProfileSkillItem)
+                            ? "skillId"
+                            : null;
 
         if (requiredProperty is not null)
             schema.Required.Add(requiredProperty);
+
+        if (context.Type == typeof(UpdateProfileSkillsCommand) && schema.Properties.TryGetValue("skills", out var skills))
+            skills.Nullable = false;
     }
 }

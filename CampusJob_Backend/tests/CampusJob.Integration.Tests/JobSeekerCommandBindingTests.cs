@@ -17,6 +17,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePo
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
@@ -35,7 +36,7 @@ using NetTopologySuite.Geometries;
 namespace CampusJob.Integration.Tests;
 
 // Runs the real controller, JSON formatter, authorization and handlers with isolated persistence.
-public class JobSeekerCommandBindingTests : IAsyncLifetime
+public partial class JobSeekerCommandBindingTests : IAsyncLifetime
 {
     private const string ProfilePath = "/api/job-seekers/me/profile";
     private const string TestUserIdHeader = "X-Test-UserId";
@@ -72,6 +73,8 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
         builder.Services.AddSingleton<IFileStorage>(_storage);
         builder.Services.AddScoped<GetMyProfileWorkspaceHandler>();
         builder.Services.AddScoped<GetProfileSkillOptionsHandler>();
+        builder.Services.AddScoped<UpdateProfileSkillsHandler>();
+        builder.Services.AddScoped<UpdateProfileSkillsValidator>();
         builder.Services.AddScoped<UpdateSelfIntroductionHandler>();
         builder.Services.AddScoped<UpdateSelfIntroductionValidator>();
         builder.Services.AddScoped<AddPortfolioLinkHandler>();
@@ -699,6 +702,12 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
             SkillOptionReadCalls++;
             return Task.FromResult<IReadOnlyList<Skill>>(AvailableSkills);
         }
+
+        public Task<IReadOnlyList<Skill>> GetByIdsAsync(
+            IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Skill>>(AvailableSkills.Where(skill => skillIds.Contains(skill.Id)).ToList());
+
+        public void Remove(JobSeekerSkill skill) => Profile.JobSeekerSkills.Remove(skill);
 
         public Task<JobSeeker?> GetProfileWorkspaceAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
             GetForUpdateAsync(jobSeekerId, cancellationToken);
