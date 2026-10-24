@@ -87,31 +87,46 @@ public class GetMyProfileWorkspaceHandlerTests
         Assert.Null(result.Value.CurrentCv);
     }
 
-    [Fact]
-    public async Task HandleAsync_ShouldThrowUnauthorizedAccessException_WhenIdentityIsMissing()
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("jobseeker-1", false)]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("   ", true)]
+    public async Task HandleAsync_ShouldRequireAuthenticatedIdentity_BeforeRepositoryAccess(
+        string? userId, bool isAuthenticated)
     {
         var repository = new FakeJobSeekerRepository(CreateJobSeeker());
         var handler = new GetMyProfileWorkspaceHandler(
-            new FakeCurrentUser(null, false),
+            new FakeCurrentUser(userId, isAuthenticated),
             repository);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetMyProfileWorkspaceQuery()));
+
+        Assert.Same(ErrorCode.AuthenticationRequired, exception.ErrorCode);
+        Assert.Equal(1001, exception.ErrorCode.Code);
+        Assert.Equal(ErrorType.Unauthenticated, exception.ErrorCode.Type);
         Assert.Null(repository.RequestedJobSeekerId);
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldThrowNotFoundException_WhenProfileDoesNotExist()
+    public async Task HandleAsync_ShouldUseSharedNotFoundCode_WhenProfileDoesNotExist()
     {
         const string userId = "jobseeker-missing";
+        var repository = new FakeJobSeekerRepository(null);
         var handler = new GetMyProfileWorkspaceHandler(
             new FakeCurrentUser(userId, true),
-            new FakeJobSeekerRepository(null));
+            repository);
 
-        var exception = await Assert.ThrowsAsync<NotFoundException>(() =>
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(new GetMyProfileWorkspaceQuery()));
 
-        Assert.Contains(userId, exception.Message);
+        Assert.Same(ErrorCode.JobSeekerNotFound, exception.ErrorCode);
+        Assert.Equal(2001, exception.ErrorCode.Code);
+        Assert.Equal(ErrorType.NotFound, exception.ErrorCode.Type);
+        Assert.Equal("Job Seeker profile was not found.", exception.Message);
+        Assert.Equal(userId, repository.RequestedJobSeekerId);
     }
 
     private static JobSeeker CreateJobSeeker()

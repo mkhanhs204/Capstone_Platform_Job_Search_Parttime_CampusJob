@@ -55,6 +55,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode LoginRateLimitExceeded =
         new(1014, "Too many failed login attempts. Please try again in 15 minutes.", ErrorType.Forbidden);
 
+    public static readonly ErrorCode JobSeekerNotFound =
+        new(2001, "Job Seeker profile was not found.", ErrorType.NotFound);
+
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
 

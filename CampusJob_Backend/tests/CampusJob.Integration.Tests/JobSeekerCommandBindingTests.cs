@@ -28,6 +28,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetTopologySuite.Geometries;
 
 namespace CampusJob.Integration.Tests;
 
@@ -35,6 +36,9 @@ namespace CampusJob.Integration.Tests;
 public class JobSeekerCommandBindingTests : IAsyncLifetime
 {
     private const string ProfilePath = "/api/job-seekers/me/profile";
+    private const string TestUserIdHeader = "X-Test-UserId";
+    private const string TestRoleHeader = "X-Test-Role";
+    private const string TestAnonymousHeader = "X-Test-Anonymous";
     private readonly InMemoryProfileStore _store = new();
     private WebApplication _app = null!;
     private HttpClient _client = null!;
@@ -92,6 +96,70 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
         _client?.Dispose();
         if (_app is not null)
             await _app.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Profile_ShouldReturnWorkspaceForCurrentUserWithoutSaving()
+    {
+        _store.Profile.User = new User { FullName = "Student Name", AvatarUrl = "avatar-url" };
+        _store.Profile.Location = new Point(105.8123, 21.0123) { SRID = 4326 };
+        _store.Profile.Address = "Hanoi";
+
+        using var response = await _client.GetAsync(ProfilePath + "?userId=another-user");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var workspace = await response.Content.ReadFromJsonAsync<ProfileWorkspaceDto>();
+        Assert.NotNull(workspace);
+        Assert.Equal("jobseeker-1", workspace.JobSeekerId);
+        Assert.Equal("Student Name", workspace.DisplayName);
+        Assert.Equal("avatar-url", workspace.AvatarUrl);
+        Assert.Equal("Hanoi", workspace.Address);
+        Assert.Equal(21.0123, workspace.Location.Latitude, 4);
+        Assert.Equal(105.8123, workspace.Location.Longitude, 4);
+        Assert.Equal("Existing introduction", workspace.SelfIntroduction);
+        Assert.Equal(new long[] { 1, 2 }, workspace.PortfolioMedia.Select(media => media.Id));
+        Assert.Empty(workspace.Skills);
+        Assert.Null(workspace.CurrentCv);
+        Assert.Equal(1, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+    }
+
+    [Theory]
+    [InlineData("jobseeker-missing", 404, 2001, "Job Seeker profile was not found.", 1)]
+    [InlineData("none", 401, 1001, "Authentication is required to access this resource.", 0)]
+    public async Task Profile_ShouldReturnSharedApplicationErrorThroughMiddleware(
+        string userId, int expectedStatus, int expectedCode, string expectedMessage, int expectedReadCalls)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, ProfilePath);
+        request.Headers.Add(TestUserIdHeader, userId);
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(expectedStatus, (int)response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var error = document.RootElement;
+        Assert.Equal(expectedCode, error.GetProperty("Code").GetInt32());
+        Assert.Equal(expectedStatus, error.GetProperty("Status").GetInt32());
+        Assert.Equal("Application Error", error.GetProperty("Title").GetString());
+        Assert.Equal(expectedMessage, error.GetProperty("Detail").GetString());
+        Assert.Equal(expectedReadCalls, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+    }
+
+    [Theory]
+    [InlineData(TestAnonymousHeader, "true", 401)]
+    [InlineData(TestRoleHeader, "RECRUITER", 403)]
+    public async Task Profile_ShouldEnforceAuthorizationBeforeRepositoryAccess(
+        string header, string value, int expectedStatus)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, ProfilePath);
+        request.Headers.Add(header, value);
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(expectedStatus, (int)response.StatusCode);
+        Assert.Equal(0, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
     }
 
     [Theory]
@@ -218,11 +286,23 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            var identity = new ClaimsIdentity(
+            if (Request.Headers.ContainsKey(TestAnonymousHeader))
+                return Task.FromResult(AuthenticateResult.NoResult());
+
+            var userId = Request.Headers.TryGetValue(TestUserIdHeader, out var requestedUserId)
+                ? requestedUserId.ToString()
+                : "jobseeker-1";
+            var role = Request.Headers.TryGetValue(TestRoleHeader, out var requestedRole)
+                ? requestedRole.ToString()
+                : "JOBSEEKER";
+            List<Claim> claims =
             [
-                new Claim(ClaimTypes.NameIdentifier, "jobseeker-1"),
-                new Claim(ClaimTypes.Role, "JOBSEEKER")
-            ], Scheme.Name);
+                new Claim(ClaimTypes.Role, role)
+            ];
+            if (userId != "none")
+                claims.Add(new Claim(ClaimTypes.NameIdentifier, userId));
+
+            var identity = new ClaimsIdentity(claims, Scheme.Name);
             return Task.FromResult(AuthenticateResult.Success(
                 new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
         }
