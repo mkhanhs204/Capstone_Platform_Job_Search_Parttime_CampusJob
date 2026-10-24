@@ -28,6 +28,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderP
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
+using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Application.Features.Matching.Queries;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
@@ -68,6 +69,7 @@ public static class DependencyInjection
 
         // Job Seekers
         services.AddScoped<GetMyProfileWorkspaceHandler>();
+        services.AddScoped<GetProfileSkillOptionsHandler>();
         services.AddScoped<UpdateSelfIntroductionValidator>();
         services.AddScoped<UpdateSelfIntroductionHandler>();
         services.AddScoped<UploadPortfolioMediaValidator>();

@@ -6,6 +6,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPo
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
+using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,6 +17,7 @@ namespace CampusJob.API.Controllers;
 public class JobSeekersController : ControllerBase
 {
     private readonly GetMyProfileWorkspaceHandler _getMyProfileWorkspaceHandler;
+    private readonly GetProfileSkillOptionsHandler _getProfileSkillOptionsHandler;
     private readonly UpdateSelfIntroductionHandler _updateSelfIntroductionHandler;
     private readonly UploadPortfolioMediaHandler _uploadPortfolioMediaHandler;
     private readonly AddPortfolioLinkHandler _addPortfolioLinkHandler;
@@ -28,9 +30,11 @@ public class JobSeekersController : ControllerBase
         UploadPortfolioMediaHandler uploadPortfolioMediaHandler,
         AddPortfolioLinkHandler addPortfolioLinkHandler,
         ReorderPortfolioMediaHandler reorderPortfolioMediaHandler,
-        DeletePortfolioMediaHandler deletePortfolioMediaHandler)
+        DeletePortfolioMediaHandler deletePortfolioMediaHandler,
+        GetProfileSkillOptionsHandler getProfileSkillOptionsHandler)
     {
         _getMyProfileWorkspaceHandler = getMyProfileWorkspaceHandler;
+        _getProfileSkillOptionsHandler = getProfileSkillOptionsHandler;
         _updateSelfIntroductionHandler = updateSelfIntroductionHandler;
         _uploadPortfolioMediaHandler = uploadPortfolioMediaHandler;
         _addPortfolioLinkHandler = addPortfolioLinkHandler;
@@ -49,6 +53,21 @@ public class JobSeekersController : ControllerBase
     {
         var result = await _getMyProfileWorkspaceHandler.HandleAsync(
             new GetMyProfileWorkspaceQuery(),
+            cancellationToken);
+
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpGet("me/profile/skills/options")]
+    [ProducesResponseType(typeof(IReadOnlyList<SkillOptionDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<SkillOptionDto>>> GetProfileSkillOptions(
+        CancellationToken cancellationToken)
+    {
+        var result = await _getProfileSkillOptionsHandler.HandleAsync(
+            new GetProfileSkillOptionsQuery(),
             cancellationToken);
 
         return Ok(result.Value);

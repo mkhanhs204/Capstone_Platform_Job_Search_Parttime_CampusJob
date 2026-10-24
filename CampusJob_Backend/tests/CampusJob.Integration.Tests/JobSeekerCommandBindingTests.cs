@@ -19,6 +19,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPo
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
+using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Authentication;
@@ -66,9 +67,11 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
 
         builder.Services.AddSingleton<IJobSeekerRepository>(_store);
         builder.Services.AddSingleton<IJobSeekerPortfolioMediaRepository>(_store);
+        builder.Services.AddSingleton<IJobSeekerSkillRepository>(_store);
         builder.Services.AddSingleton<IUnitOfWork>(_store);
         builder.Services.AddSingleton<IFileStorage>(_storage);
         builder.Services.AddScoped<GetMyProfileWorkspaceHandler>();
+        builder.Services.AddScoped<GetProfileSkillOptionsHandler>();
         builder.Services.AddScoped<UpdateSelfIntroductionHandler>();
         builder.Services.AddScoped<UpdateSelfIntroductionValidator>();
         builder.Services.AddScoped<AddPortfolioLinkHandler>();
@@ -98,6 +101,89 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
         _client?.Dispose();
         if (_app is not null)
             await _app.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SkillOptions_ShouldReturnFullOrderedCatalogueWithoutChangingProfile()
+    {
+        _store.AvailableSkills.AddRange(
+        [
+            new Skill { Id = 2, Name = "Teamwork", Description = null },
+            new Skill { Id = 1, Name = "Communication", Description = "Communicate clearly" }
+        ]);
+        _store.Profile.JobSeekerSkills.Add(new JobSeekerSkill { JobSeekerId = "jobseeker-1", SkillId = 2 });
+
+        using var response = await _client.GetAsync(ProfilePath + "/skills/options");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var options = await response.Content.ReadFromJsonAsync<SkillOptionDto[]>();
+        Assert.NotNull(options);
+        Assert.Equal(new[]
+        {
+            new SkillOptionDto(1, "Communication", "Communicate clearly"),
+            new SkillOptionDto(2, "Teamwork", null)
+        }, options);
+        Assert.Equal(1, _store.SkillOptionReadCalls);
+        Assert.Equal(0, _store.ReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+        Assert.Equal(2, Assert.Single(_store.Profile.JobSeekerSkills).SkillId);
+        Assert.Equal("Existing introduction", _store.Profile.SelfIntroduction);
+    }
+
+    [Fact]
+    public async Task SkillOptions_ShouldReturn200AndEmptyArray_WhenCatalogueIsEmpty()
+    {
+        using var response = await _client.GetAsync(ProfilePath + "/skills/options");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("[]", await response.Content.ReadAsStringAsync());
+        Assert.Equal(1, _store.SkillOptionReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+    }
+
+    [Theory]
+    [InlineData(TestAnonymousHeader, "true", 401)]
+    [InlineData(TestRoleHeader, "RECRUITER", 403)]
+    [InlineData(TestRoleHeader, "MANAGER", 403)]
+    public async Task SkillOptions_ShouldAuthorizeBeforeReadingCatalogue(
+        string header, string value, int expectedStatus)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, ProfilePath + "/skills/options");
+        request.Headers.Add(header, value);
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(expectedStatus, (int)response.StatusCode);
+        Assert.Equal(0, _store.SkillOptionReadCalls);
+        Assert.Equal(0, _store.SaveCalls);
+    }
+
+    [Fact]
+    public async Task SkillOptions_ShouldReturn1001_WhenAuthenticatedIdentityHasNoUserId()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, ProfilePath + "/skills/options");
+        request.Headers.Add(TestUserIdHeader, "none");
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(1001, document.RootElement.GetProperty("Code").GetInt32());
+        Assert.Equal(0, _store.SkillOptionReadCalls);
+    }
+
+    [Fact]
+    public async Task Swagger_ShouldDescribeSkillOptionsAsArrayOfSkillOptionDto()
+    {
+        using var response = await _client.GetAsync("/swagger/v1/swagger.json");
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var schema = document.RootElement.GetProperty("paths").GetProperty(ProfilePath + "/skills/options")
+            .GetProperty("get").GetProperty("responses").GetProperty("200")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema");
+
+        Assert.Equal("array", schema.GetProperty("type").GetString());
+        Assert.Equal("#/components/schemas/SkillOptionDto", schema.GetProperty("items").GetProperty("$ref").GetString());
     }
 
     [Fact]
@@ -590,7 +676,7 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
     }
 
     private sealed class InMemoryProfileStore :
-        IJobSeekerRepository, IJobSeekerPortfolioMediaRepository, IUnitOfWork
+        IJobSeekerRepository, IJobSeekerPortfolioMediaRepository, IJobSeekerSkillRepository, IUnitOfWork
     {
         public JobSeeker Profile { get; } = new()
         {
@@ -605,6 +691,14 @@ public class JobSeekerCommandBindingTests : IAsyncLifetime
         public int ReadCalls { get; private set; }
         public int SaveCalls { get; private set; }
         public Exception? SaveException { get; set; }
+        public List<Skill> AvailableSkills { get; } = [];
+        public int SkillOptionReadCalls { get; private set; }
+
+        public Task<IReadOnlyList<Skill>> GetAvailableSkillsAsync(CancellationToken cancellationToken = default)
+        {
+            SkillOptionReadCalls++;
+            return Task.FromResult<IReadOnlyList<Skill>>(AvailableSkills);
+        }
 
         public Task<JobSeeker?> GetProfileWorkspaceAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
             GetForUpdateAsync(jobSeekerId, cancellationToken);
