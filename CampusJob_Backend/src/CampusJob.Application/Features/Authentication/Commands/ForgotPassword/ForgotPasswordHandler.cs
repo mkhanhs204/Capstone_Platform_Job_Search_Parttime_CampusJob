@@ -37,10 +37,11 @@ public class ForgotPasswordHandler
                 OtpPurpose.PasswordReset,
                 cancellationToken);
 
-            await _emailSender.SendEmailAsync(
+            await _emailSender.SendOtpEmailAsync(
                 normalizedEmail,
-                "[CampusJob] Mã khôi phục mật khẩu (OTP)",
-                $"Xin chào {user.FullName}, mã OTP để đặt lại mật khẩu của bạn là: {otpCode} (hiệu lực 5 phút).",
+                user.FullName,
+                otpCode,
+                OtpPurpose.PasswordReset,
                 cancellationToken);
         }
 

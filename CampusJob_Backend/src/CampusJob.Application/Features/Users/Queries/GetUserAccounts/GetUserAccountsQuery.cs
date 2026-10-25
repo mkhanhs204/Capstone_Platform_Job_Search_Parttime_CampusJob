@@ -1,14 +1,9 @@
 namespace CampusJob.Application.Features.Users.Queries.GetUserAccounts;
 
-public class GetUserAccountsQuery
-{
-    public string? Search { get; set; }
-
-    public string? Role { get; set; }
-
-    public string? Status { get; set; }
-
-    public int PageNumber { get; set; } = 1;
-
-    public int PageSize { get; set; } = 20;
-}
+public record GetUserAccountsQuery(
+    string? Search = null,
+    string? Role = null,
+    string? Status = null,
+    int PageNumber = 1,
+    int PageSize = 20
+);

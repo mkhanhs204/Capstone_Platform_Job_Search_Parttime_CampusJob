@@ -1,0 +1,78 @@
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
+
+public record GetFeaturedJobsQuery(int Limit = 6);
+
+public class GetFeaturedJobsHandler
+{
+    private readonly IJobRepository _jobRepository;
+    private readonly ICurrentUser _currentUser;
+
+    public GetFeaturedJobsHandler(IJobRepository jobRepository, ICurrentUser currentUser)
+    {
+        _jobRepository = jobRepository;
+        _currentUser = currentUser;
+    }
+
+    public async Task<Result<IReadOnlyList<JobSummaryDto>>> HandleAsync(
+        GetFeaturedJobsQuery query, 
+        CancellationToken cancellationToken = default)
+    {
+        var limit = query.Limit <= 0 ? 6 : Math.Min(query.Limit, 20);
+        var jobs = await _jobRepository.GetFeaturedJobsAsync(limit, cancellationToken);
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+
+        var dtos = new List<JobSummaryDto>(jobs.Count);
+        foreach (var job in jobs)
+        {
+            bool isSaved = false;
+            if (_currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(_currentUser.UserId))
+            {
+                isSaved = await _jobRepository.IsJobSavedBySeekerAsync(job.Id, _currentUser.UserId, cancellationToken);
+            }
+
+            var nextShift = job.JobTimeSlots
+                .Where(s => s.WorkDate >= today)
+                .OrderBy(s => s.WorkDate)
+                .ThenBy(s => s.StartTime)
+                .FirstOrDefault();
+
+            var availableShiftsCount = job.JobTimeSlots.Count(s =>
+            {
+                var occupied = s.Applications.Count(a => a.Status == ApplicationStatus.Confirmed 
+                    || (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now));
+                return s.Vacancies > occupied;
+            });
+
+            dtos.Add(new JobSummaryDto(
+                job.Id,
+                job.Title,
+                job.Recruiter.CompanyName,
+                job.Recruiter.LogoUrl ?? job.Recruiter.User?.AvatarUrl,
+                job.CategoryId,
+                job.Category?.Name ?? string.Empty,
+                job.Address,
+                job.Location.Y,
+                job.Location.X,
+                job.Salary,
+                job.Urgent,
+                DistanceKm: null,
+                nextShift?.WorkDate,
+                nextShift?.StartTime,
+                nextShift?.EndTime,
+                availableShiftsCount,
+                MatchScore: null,
+                isSaved,
+                job.CreatedAtUtc
+            ));
+        }
+
+        return Result<IReadOnlyList<JobSummaryDto>>.Success(dtos);
+    }
+}

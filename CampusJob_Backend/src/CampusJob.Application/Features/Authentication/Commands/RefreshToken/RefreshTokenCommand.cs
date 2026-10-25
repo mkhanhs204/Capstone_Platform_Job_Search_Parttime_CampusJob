@@ -1,7 +1,6 @@
-﻿namespace CampusJob.Application.Features.Authentication.Commands.RefreshToken
+namespace CampusJob.Application.Features.Authentication.Commands.RefreshToken;
+
+public record RefreshTokenCommand
 {
-    public class RefreshTokenCommand
-    {
-        public string RefreshToken { get; set; } = string.Empty;
-    }
+    public string RefreshToken { get; init; } = string.Empty;
 }

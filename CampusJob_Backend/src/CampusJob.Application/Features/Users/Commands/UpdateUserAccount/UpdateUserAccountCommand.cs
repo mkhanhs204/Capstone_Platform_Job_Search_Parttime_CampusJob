@@ -1,26 +1,13 @@
-﻿using CampusJob.Domain.Enums;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using CampusJob.Domain.Enums;
 
-namespace CampusJob.Application.Features.Users.Commands.UpdateUserAccount
-{
-    public class UpdateUserAccountCommand
-    {
-        public string UserId { get; set; } = string.Empty;
+namespace CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 
-        public string Username { get; set; } = string.Empty;
-
-        public string Email { get; set; } = string.Empty;
-
-        public string FullName { get; set; } = string.Empty;
-
-        public string? PhoneNumber { get; set; }
-
-        public DateOnly? DateOfBirth { get; set; }
-
-        public Gender? Gender { get; set; }
-    }
-}
+public record UpdateUserAccountCommand(
+    string UserId,
+    string Username,
+    string Email,
+    string FullName,
+    string? PhoneNumber = null,
+    DateOnly? DateOfBirth = null,
+    Gender? Gender = null
+);

@@ -1,6 +1,6 @@
 namespace CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
 
-public class ForgotPasswordCommand
+public record ForgotPasswordCommand
 {
-    public string Email { get; set; } = string.Empty;
+    public string Email { get; init; } = string.Empty;
 }

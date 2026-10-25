@@ -1,4 +1,6 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Payments.DTOs;
 
@@ -7,24 +9,36 @@ namespace CampusJob.Application.Features.Payments.Queries.GetRecruiterQuota;
 public class GetRecruiterQuotaHandler
 {
     private readonly IRecruiterRepository _recruiterRepository;
+    private readonly ICurrentUser _currentUser;
 
-    public GetRecruiterQuotaHandler(IRecruiterRepository recruiterRepository)
+    public GetRecruiterQuotaHandler(
+        IRecruiterRepository recruiterRepository,
+        ICurrentUser currentUser)
     {
         _recruiterRepository = recruiterRepository;
+        _currentUser = currentUser;
     }
 
     public async Task<Result<RecruiterQuotaDto>> HandleAsync(
         GetRecruiterQuotaQuery query,
         CancellationToken cancellationToken = default)
     {
-        var exists = await _recruiterRepository.ExistsAsync(query.RecruiterId, cancellationToken);
-        if (!exists)
-            return Result<RecruiterQuotaDto>.Failure($"Recruiter '{query.RecruiterId}' was not found.");
+        var currentUserId = _currentUser.UserId;
+        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUserId))
+        {
+            throw new AppException(ErrorCode.AuthenticationRequired);
+        }
 
-        var quota = await _recruiterRepository.GetQuotaByRecruiterIdAsync(query.RecruiterId, cancellationToken);
+        var exists = await _recruiterRepository.ExistsAsync(currentUserId, cancellationToken);
+        if (!exists)
+        {
+            throw new AppException(ErrorCode.RecruiterNotFound);
+        }
+
+        var quota = await _recruiterRepository.GetQuotaByRecruiterIdAsync(currentUserId, cancellationToken);
 
         var dto = new RecruiterQuotaDto(
-            query.RecruiterId,
+            currentUserId,
             quota?.NormalPostsRemaining ?? 0,
             quota?.UrgentPostsRemaining ?? 0
         );
