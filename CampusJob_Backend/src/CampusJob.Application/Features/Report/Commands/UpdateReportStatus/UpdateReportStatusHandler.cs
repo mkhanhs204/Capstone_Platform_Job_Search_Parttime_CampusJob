@@ -5,7 +5,8 @@ using CampusJob.Application.Common.Security;
 
 namespace CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
 
-public sealed class UpdateReportStatusHandler(IReportRepository reports, IUnitOfWork unitOfWork)
+public sealed class UpdateReportStatusHandler(
+    IReportRepository reports, IUnitOfWork unitOfWork, UpdateReportStatusValidator validator)
 {
     public async Task<Result> HandleAsync(long reportId, UpdateReportStatusCommand command,
         string currentUserId, bool canManage, CancellationToken cancellationToken = default)
@@ -13,11 +14,10 @@ public sealed class UpdateReportStatusHandler(IReportRepository reports, IUnitOf
         AuthenticationRules.RequireUser(currentUserId);
         if (!canManage)
             throw new AppException(ErrorCode.ReportForbidden);
-        if (!command.Status.HasValue || !Enum.IsDefined(command.Status.Value))
-            throw new AppException(ErrorCode.ReportStatusInvalid);
+        var status = validator.Validate(command);
         var report = await reports.GetByIdAsync(reportId, cancellationToken)
             ?? throw new AppException(ErrorCode.ReportNotFound);
-        report.Status = command.Status.Value;
+        report.Status = status;
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

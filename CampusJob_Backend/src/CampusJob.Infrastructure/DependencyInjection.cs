@@ -22,6 +22,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ResendSdk = global::Resend;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 
 namespace CampusJob.Infrastructure;
 
@@ -51,6 +52,9 @@ public static class DependencyInjection
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+        services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
@@ -92,6 +96,30 @@ public static class DependencyInjection
 
         // Other Integrations
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
+        services.AddOptions<GeminiOptions>()
+    .Bind(configuration.GetSection("Gemini"))
+    .Validate(
+        options =>
+            !string.IsNullOrWhiteSpace(options.ApiKey)
+            && !string.IsNullOrWhiteSpace(options.Model)
+            && options.TimeoutSeconds > 0,
+        "Gemini configuration is invalid.")
+    .ValidateOnStart();
+
+        services.AddHttpClient<IAIClient, GeminiAIClient>(
+            (serviceProvider, client) =>
+            {
+                var settings = serviceProvider
+                    .GetRequiredService<IOptions<GeminiOptions>>()
+                    .Value;
+
+                client.BaseAddress = new Uri(
+                    "https://generativelanguage.googleapis.com/v1beta/");
+
+                client.Timeout = TimeSpan.FromSeconds(
+                    settings.TimeoutSeconds);
+            });
+        services.AddScoped<IEmailSender, ResendEmailSender>();
         services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
@@ -122,9 +150,13 @@ public static class DependencyInjection
         services.AddHostedService<JobExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
+        services.AddHostedService<AnalyticsAggregationWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
+        services.AddScoped<IModerationRepository, ModerationRepository>();
+        services.AddScoped<ISystemLogRepository, SystemLogRepository>();
+        services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();
         return services;
     }

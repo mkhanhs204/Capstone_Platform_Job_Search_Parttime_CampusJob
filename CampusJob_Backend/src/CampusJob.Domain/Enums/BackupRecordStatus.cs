@@ -11,5 +11,7 @@ public enum BackupRecordStatus
     [EnumMember(Value = "FAILED")]
     Failed = 2,
     [EnumMember(Value = "DELETED")]
-    Deleted = 3
+    Deleted = 3,
+    [EnumMember(Value = "QUEUED")]
+    Queued = 4
 }

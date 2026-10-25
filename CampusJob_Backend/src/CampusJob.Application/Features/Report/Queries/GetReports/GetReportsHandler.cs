@@ -6,7 +6,7 @@ using CampusJob.Application.Features.Report.DTOs;
 
 namespace CampusJob.Application.Features.Report.Queries.GetReports;
 
-public sealed class GetReportsHandler(IReportRepository reports)
+public sealed class GetReportsHandler(IReportRepository reports, GetReportsValidator validator)
 {
     public async Task<Result<ReportsResponseDto>> HandleAsync(GetReportsQuery query,
         string currentUserId, bool canManage, bool mine = false, CancellationToken cancellationToken = default)
@@ -14,13 +14,10 @@ public sealed class GetReportsHandler(IReportRepository reports)
         AuthenticationRules.RequireUser(currentUserId);
         if (!mine && !canManage)
             throw new AppException(ErrorCode.ReportForbidden);
-        if (query.Limit < 1 || query.Limit > 50 || query.AfterId is <= 0)
-            throw new AppException(ErrorCode.ReportPaginationInvalid);
-        if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))
-            throw new AppException(ErrorCode.ReportStatusInvalid);
+        validator.Validate(query);
 
-        var rows = await reports.GetReportsAsync(query.AfterId, query.Limit + 1, query.Status,
-            mine ? currentUserId : null, cancellationToken);
+        var rows = await reports.GetReportsAsync(query.AfterId, query.Limit + 1, query,
+            mine ? currentUserId : query.ReporterId?.Trim(), cancellationToken);
         var items = rows.Take(query.Limit).ToList();
         var hasMore = rows.Count > query.Limit;
         return Result<ReportsResponseDto>.Success(new()
