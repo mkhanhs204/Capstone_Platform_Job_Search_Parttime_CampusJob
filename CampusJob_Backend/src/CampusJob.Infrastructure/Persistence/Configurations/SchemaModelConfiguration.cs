@@ -98,6 +98,15 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.LogoUrl).HasColumnName("logo_url").HasColumnType("varchar(500)").HasMaxLength(500);
             builder.Property(e => e.WebsiteUrl).HasColumnName("website_url").HasColumnType("varchar(500)").HasMaxLength(500);
             builder.Property(e => e.IsVerified).HasColumnName("is_verified").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
+            builder.Property(e => e.CitizenIdHash).HasColumnName("citizen_id_hash").HasColumnType("varchar(64)").HasMaxLength(64);
+            builder.Property(e => e.CitizenIdMasked).HasColumnName("citizen_id_masked").HasColumnType("varchar(20)").HasMaxLength(20);
+            builder.Property(e => e.CitizenIdEncrypted).HasColumnName("citizen_id_encrypted").HasColumnType("varchar(255)").HasMaxLength(255);
+            builder.Property(e => e.VerifiedFullName).HasColumnName("verified_full_name").HasColumnType("varchar(100)").HasMaxLength(100);
+            builder.Property(e => e.CccdExpiryDate).HasColumnName("cccd_expiry_date").HasColumnType("date");
+            builder.Property(e => e.FaceMatchScore).HasColumnName("face_match_score").HasColumnType("decimal(5,2)");
+            builder.Property(e => e.VerifiedAtUtc).HasColumnName("verified_at").HasColumnType("datetime");
+            builder.Property(e => e.PrivacyConsentAtUtc).HasColumnName("privacy_consent_at").HasColumnType("datetime");
+            builder.HasIndex(e => e.CitizenIdHash).IsUnique().HasDatabaseName("uq_recruiter_citizen_id_hash");
             builder.HasIndex(e => e.Location).HasDatabaseName("idx_recruiter_location");
             builder.HasOne(e => e.User).WithOne(e => e.Recruiter)
                 .HasForeignKey<Recruiter>(e => e.Id).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_recruiter_user");

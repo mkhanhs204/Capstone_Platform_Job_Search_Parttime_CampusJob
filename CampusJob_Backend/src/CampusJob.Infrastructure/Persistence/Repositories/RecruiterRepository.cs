@@ -20,9 +20,38 @@ public class RecruiterRepository : IRecruiterRepository
             .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
     }
 
+    public async Task<Recruiter?> GetByIdWithUserAsync(string id, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Recruiters
+            .Include(r => r.User)
+            .Include(r => r.RecruiterQuota)
+            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+    }
+
     public async Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Recruiters.AnyAsync(r => r.Id == id, cancellationToken);
+    }
+
+    public async Task<bool> IsCitizenIdHashUsedByAnotherRecruiterAsync(
+        string citizenIdHash,
+        string currentRecruiterId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Recruiters.AnyAsync(
+            r => r.CitizenIdHash == citizenIdHash && r.Id != currentRecruiterId,
+            cancellationToken);
+    }
+
+    public async Task AddAsync(Recruiter recruiter, CancellationToken cancellationToken = default)
+    {
+        await _dbContext.Recruiters.AddAsync(recruiter, cancellationToken);
+    }
+
+    public Task UpdateAsync(Recruiter recruiter, CancellationToken cancellationToken = default)
+    {
+        _dbContext.Recruiters.Update(recruiter);
+        return Task.CompletedTask;
     }
 
     public async Task<RecruiterQuota?> GetQuotaByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)

@@ -49,6 +49,9 @@ using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuotaHistory;
 using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
 using CampusJob.Application.Features.Preferences.Commands.UpdatePreferences;
 using CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
+using CampusJob.Application.Features.Recruiters.Commands.UpdateMyRecruiterProfile;
+using CampusJob.Application.Features.Recruiters.Commands.VerifyRecruiterEkyc;
+using CampusJob.Application.Features.Recruiters.Queries.GetMyRecruiterProfile;
 using CampusJob.Application.Features.Report.Commands.CreateReport;
 using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
@@ -188,6 +191,11 @@ public static class DependencyInjection
         services.AddScoped<GetMyProfileHandler>();
         services.AddScoped<UpdateMyProfileHandler>();
         services.AddScoped<UploadAvatarHandler>();
+
+        // Recruiter Profile & eKYC Verification
+        services.AddScoped<GetMyRecruiterProfileHandler>();
+        services.AddScoped<UpdateMyRecruiterProfileHandler>();
+        services.AddScoped<VerifyRecruiterEkycHandler>();
 
         return services;
     }

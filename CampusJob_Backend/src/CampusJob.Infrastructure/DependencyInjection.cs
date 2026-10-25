@@ -90,9 +90,10 @@ public static class DependencyInjection
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.AddScoped<ILocationService, GoogleMapsLocationService>();
 
-        // eKYC AI Microservice Integration
+        // eKYC AI Microservice Integration & CCCD Cryptographic Security
         services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));
         services.AddHttpClient<IEkycService, CampusJob.Infrastructure.Integrations.Ekyc.EkycService>();
+        services.AddSingleton<ICccdSecurityService, CccdSecurityService>();
 
         // Security
         services.AddSingleton<ITokenService, TokenService>();
