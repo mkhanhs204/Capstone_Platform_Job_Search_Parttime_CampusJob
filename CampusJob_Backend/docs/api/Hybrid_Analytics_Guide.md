@@ -52,6 +52,10 @@ dotnet ef database update --project src/CampusJob.Infrastructure --startup-proje
 
 Kết nối dùng `ConnectionStrings__MyCnn` theo factory hiện tại. Migration chưa được áp dụng tự động vào database. Sau deploy, worker sẽ backfill; API vẫn tính trực tiếp những ngày chưa hoàn tất backfill.
 
+Nếu gặp `Table 'campusjob.daily_analytics_snapshots' doesn't exist`, database chưa được cập nhật migration này. Chạy lệnh trên trước khi khởi động lại API. Máy dùng EF CLI cần cài `dotnet-ef` phiên bản 8.x.
+
+Nếu cập nhật bằng MySQL Workbench hoặc MySQL client, có thể chạy [script AddDailyAnalyticsSnapshots](../database/migrations/20261022033546_AddDailyAnalyticsSnapshots.sql) trên database đã áp dụng `20261022032617_ExpandSystemLogs`. Script tạo bảng, hai index và ghi nhận migration vào `__EFMigrationsHistory`; chỉ chạy một lần khi migration chưa được áp dụng. Không import lại toàn bộ `schema.sql` vào database đang có dữ liệu.
+
 ## Kiểm thử
 
 ```powershell
