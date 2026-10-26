@@ -5,7 +5,7 @@ using ApplicationEntity = CampusJob.Domain.Entities.Application;
 
 namespace CampusJob.Infrastructure.Persistence;
 
-public class CampusJobDbContext : DbContext
+public partial class CampusJobDbContext : DbContext
 {
     public CampusJobDbContext(DbContextOptions<CampusJobDbContext> options) : base(options) { }
 
@@ -43,6 +43,7 @@ public class CampusJobDbContext : DbContext
     public DbSet<PostComment> PostComments => Set<PostComment>();
     public DbSet<PostLike> PostLikes => Set<PostLike>();
     public DbSet<Report> Reports => Set<Report>();
+    public DbSet<DailyAnalyticsSnapshot> DailyAnalyticsSnapshots => Set<DailyAnalyticsSnapshot>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationOutbox> NotificationOutboxes => Set<NotificationOutbox>();
     public DbSet<ModerationRule> ModerationRules => Set<ModerationRule>();
@@ -55,5 +56,6 @@ public class CampusJobDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
         SchemaModelConfiguration.Configure(modelBuilder);
+        modelBuilder.ApplyConfiguration(new DailyAnalyticsSnapshotConfiguration());
     }
 }

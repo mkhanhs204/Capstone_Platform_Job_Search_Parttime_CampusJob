@@ -1,8 +1,15 @@
+using CampusJob.Application.Common.Models;
+using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 using CampusJob.Application.Features.Jobs.DTOs;
-using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
-using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
+using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
 
 namespace CampusJob.API.Controllers;
 
@@ -10,22 +17,129 @@ namespace CampusJob.API.Controllers;
 [Route("api/[controller]")]
 public class JobsController : ControllerBase
 {
+    private readonly CreateJobPostingHandler _createJobPostingHandler;
+    private readonly GetRecruiterJobsHandler _getRecruiterJobsHandler;
+    private readonly GetRecruiterJobDetailHandler _getRecruiterJobDetailHandler;
+    private readonly UpdateJobPostingHandler _updateJobPostingHandler;
+    private readonly UpdateJobVisibilityHandler _updateJobVisibilityHandler;
     private readonly GetJobDetailHandler _getJobDetailHandler;
     private readonly GetFeaturedJobsHandler _getFeaturedJobsHandler;
 
-    public JobsController(
-        GetJobDetailHandler getJobDetailHandler,
+
+    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler, 
+        GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler, UpdateJobVisibilityHandler updateJobVisibilityHandler, GetJobDetailHandler getJobDetailHandler,
         GetFeaturedJobsHandler getFeaturedJobsHandler)
     {
+        _createJobPostingHandler = createJobPostingHandler;
+        _getRecruiterJobsHandler = getRecruiterJobsHandler;
+        _getRecruiterJobDetailHandler = getRecruiterJobDetailHandler;
+        _updateJobPostingHandler = updateJobPostingHandler;
+        _updateJobVisibilityHandler = updateJobVisibilityHandler;
         _getJobDetailHandler = getJobDetailHandler;
         _getFeaturedJobsHandler = getFeaturedJobsHandler;
+    }
+    //[HttpGet]
+    //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
+    //{
+    //    return Ok(new { Page = page, PageSize = pageSize, Items = Array.Empty<object>() });
+    //}
+
+    //[HttpGet("{id:long}")]
+    //public IActionResult GetJob(long id)
+    //{
+    //    return Ok(new { Id = id, Title = "Sample Job" });
+    //}
+
+    // POST /api/jobs
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPost]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> CreateJob([FromBody] CreateJobPostingCommand command, CancellationToken cancellationToken)
+    {
+        var result = await _createJobPostingHandler.HandleAsync(command, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, new { 
+            JobId = result.Value,
+            Status = command.PublishNow ? "OPEN" : "DRAFT",
+            AiModerationStatus = "PENDING",
+            Message = command.PublishNow ? "Job posting created and submitted for AI moderation. 1 posting quota was deducted." : "Job posting save as draft. No posting quota was consumed."
+        });
+    }
+
+    // GET /api/jobs/my-jobs
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpGet("my-jobs")]
+    [ProducesResponseType(typeof(PaginatedResult<RecruiterJobSummaryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PaginatedResult<RecruiterJobSummaryDto>>> GetMyJobs([FromQuery] GetRecruiterJobsQuery query, CancellationToken cancellationToken = default)
+    {
+        var result = await _getRecruiterJobsHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    // GET /api/jobs/{id:long}/manage 
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpGet("{id:long}/manage")]
+    [ProducesResponseType(typeof(RecruiterJobDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<RecruiterJobDetailDto>>GetMyJobDetail(long id, CancellationToken cancellationToken)
+    {
+        var query = new GetRecruiterJobDetailQuery
+        {
+            JobId = id
+        };
+
+        var result = await _getRecruiterJobDetailHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    // Put /api/jobs/{id:long}
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPut("{id:long}")]
+    [ProducesResponseType(typeof(RecruiterJobDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RecruiterJobDetailDto>> UpdateJob(
+        [FromRoute] long id,
+        [FromBody] UpdateJobPostingCommand command,
+        CancellationToken cancellationToken)
+    {
+        command.JobId = id;
+        var result = await _updateJobPostingHandler.HandleAsync(command, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    // PATCH /api/jobs/{id:long}/visibility
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPatch("{id:long}/visibility")]
+    [ProducesResponseType(typeof(JobVisibilityResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<JobVisibilityResultDto>> UpdateVisibility(
+        [FromRoute] long id,
+        [FromBody] UpdateJobVisibilityCommand command,
+        CancellationToken cancellationToken)
+    {
+        var finalCommand = command with { JobId = id };
+        var result = await _updateJobVisibilityHandler.HandleAsync(finalCommand, cancellationToken);
+        return Ok(result.Value);
     }
 
     [HttpGet("featured")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(IReadOnlyList<JobSummaryDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<JobSummaryDto>>> GetFeaturedJobs(
-        [FromQuery] int limit = 6, 
+        [FromQuery] int limit = 6,
         CancellationToken cancellationToken = default)
     {
         var result = await _getFeaturedJobsHandler.HandleAsync(new GetFeaturedJobsQuery(limit), cancellationToken);
@@ -37,22 +151,10 @@ public class JobsController : ControllerBase
     [ProducesResponseType(typeof(JobDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<JobDetailDto>> GetJobDetail(
-        long id, 
+        long id,
         CancellationToken cancellationToken = default)
     {
         var result = await _getJobDetailHandler.HandleAsync(new GetJobDetailQuery(id), cancellationToken);
         return Ok(result.Value);
-    }
-
-    [HttpGet]
-    public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
-    {
-        return Ok(new { Page = page, PageSize = pageSize, Items = Array.Empty<object>() });
-    }
-
-    [HttpPost]
-    public IActionResult CreateJob([FromBody] object request)
-    {
-        return Created("", new { Message = "Job created placeholder" });
     }
 }

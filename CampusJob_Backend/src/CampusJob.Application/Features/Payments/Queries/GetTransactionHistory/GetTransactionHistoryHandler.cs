@@ -1,4 +1,7 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Payments.DTOs;
 
@@ -8,31 +11,44 @@ public class GetTransactionHistoryHandler
 {
     private readonly IPackagePurchaseRepository _purchaseRepository;
     private readonly IRecruiterRepository _recruiterRepository;
+    private readonly ICurrentUser _currentUser;
 
     public GetTransactionHistoryHandler(
         IPackagePurchaseRepository purchaseRepository,
-        IRecruiterRepository recruiterRepository)
+        IRecruiterRepository recruiterRepository,
+        ICurrentUser currentUser)
     {
         _purchaseRepository = purchaseRepository;
         _recruiterRepository = recruiterRepository;
+        _currentUser = currentUser;
     }
 
-    public async Task<Result<IReadOnlyList<TransactionHistoryItemDto>>> HandleAsync(
+    public async Task<Result<PaginatedResult<TransactionHistoryItemDto>>> HandleAsync(
         GetTransactionHistoryQuery query,
         CancellationToken cancellationToken = default)
     {
-        var exists = await _recruiterRepository.ExistsAsync(query.RecruiterId, cancellationToken);
+        var currentUserId = _currentUser.UserId;
+        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUserId))
+        {
+            throw new AppException(ErrorCode.AuthenticationRequired);
+        }
+
+        var exists = await _recruiterRepository.ExistsAsync(currentUserId, cancellationToken);
         if (!exists)
-            return Result<IReadOnlyList<TransactionHistoryItemDto>>.Failure($"Recruiter '{query.RecruiterId}' was not found.");
+        {
+            throw new AppException(ErrorCode.RecruiterNotFound);
+        }
 
         var purchases = await _purchaseRepository.GetTransactionHistoryAsync(
-            query.RecruiterId,
+            currentUserId,
             query.Status,
             query.FromDateUtc,
             query.ToDateUtc,
+            query.PageNumber,
+            query.PageSize,
             cancellationToken);
 
-        var dtos = purchases.Select(p => new TransactionHistoryItemDto(
+        var dtos = purchases.Items.Select(p => new TransactionHistoryItemDto(
             p.Id,
             p.OrderCode,
             p.RecruiterId,
@@ -46,6 +62,12 @@ public class GetTransactionHistoryHandler
             p.PurchasedAtUtc
         )).ToList();
 
-        return Result<IReadOnlyList<TransactionHistoryItemDto>>.Success(dtos);
+        var paginatedResult = new PaginatedResult<TransactionHistoryItemDto>(
+            dtos,
+            purchases.TotalCount,
+            purchases.PageNumber,
+            purchases.PageSize);
+
+        return Result<PaginatedResult<TransactionHistoryItemDto>>.Success(paginatedResult);
     }
 }

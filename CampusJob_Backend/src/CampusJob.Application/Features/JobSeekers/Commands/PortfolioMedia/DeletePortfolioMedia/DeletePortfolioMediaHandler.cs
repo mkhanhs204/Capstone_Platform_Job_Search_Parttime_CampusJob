@@ -42,14 +42,14 @@ public class DeletePortfolioMediaHandler
 
         var jobSeeker = await _portfolioMediaRepository.GetForUpdateAsync(userId, cancellationToken);
         if (jobSeeker == null)
-            throw new NotFoundException("JobSeeker", userId);
+            throw new AppException(ErrorCode.JobSeekerNotFound);
 
         var media = jobSeeker.JobSeekerPortfolioMedia.SingleOrDefault(item => item.Id == command.MediaId);
         if (media == null)
-            throw new NotFoundException("JobSeekerPortfolioMedia", command.MediaId);
+            throw new AppException(ErrorCode.PortfolioMediaNotFound);
 
         var removedMedia = jobSeeker.RemovePortfolioMedia(command.MediaId)
-            ?? throw new NotFoundException("JobSeekerPortfolioMedia", command.MediaId);
+            ?? throw new AppException(ErrorCode.PortfolioMediaNotFound);
         _portfolioMediaRepository.Remove(removedMedia);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -78,7 +78,7 @@ public class DeletePortfolioMediaHandler
     {
         var userId = _currentUser.UserId;
         if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
-            throw new UnauthorizedAccessException("An authenticated user is required.");
+            throw new AppException(ErrorCode.AuthenticationRequired);
 
         return userId;
     }

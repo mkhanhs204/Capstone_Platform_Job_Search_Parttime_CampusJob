@@ -1,3 +1,13 @@
+using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
+using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
+using CampusJob.Application.Features.AIModerationPolicies.Commands.CreateAIModerationPolicy;
+using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicy;
+using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicyStatus;
+using CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationPolicies;
 using CampusJob.Application.Features.Account.Commands.UpdateProfile;
 using CampusJob.Application.Features.Account.Commands.UploadAvatar;
 using CampusJob.Application.Features.Account.Queries.GetMyProfile;
@@ -31,12 +41,28 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePo
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
+using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
+using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCvAccess;
+using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePreview;
+using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
 using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
 using CampusJob.Application.Features.Matching.Queries;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
+using CampusJob.Application.Features.Moderation.Queries.GetHistoryJobs;
+using CampusJob.Application.Features.Moderation.Queries.GetPendingJobs;
+using CampusJob.Application.Features.Packages.Commands.CreatePackage;
+using CampusJob.Application.Features.Packages.Commands.DeletePackage;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
+using CampusJob.Application.Features.Packages.Commands.TogglePackageVisibility;
+using CampusJob.Application.Features.Packages.Commands.UpdatePackage;
+using CampusJob.Application.Features.Packages.Queries.GetManagerPackageDetail;
+using CampusJob.Application.Features.Packages.Queries.GetManagerPackages;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackagePurchaseDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackages;
@@ -44,6 +70,8 @@ using CampusJob.Application.Features.Packages.Queries.GetRecruiterPurchases;
 using CampusJob.Application.Features.Payments.Commands.CancelPayment;
 using CampusJob.Application.Features.Payments.Commands.DeductPostingQuota;
 using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
+using CampusJob.Application.Features.Payments.Queries.ExportTransactionsCsv;
+using CampusJob.Application.Features.Payments.Queries.GetManagerTransactions;
 using CampusJob.Application.Features.Payments.Queries.GetPaymentStatus;
 using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuota;
 using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuotaHistory;
@@ -58,6 +86,7 @@ using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
 using CampusJob.Application.Features.Report.Queries.GetReportDetail;
 using CampusJob.Application.Features.Report.Queries.GetReports;
+using CampusJob.Application.Features.Reviews.Queries.GetReviews;
 using CampusJob.Application.Features.SavedJobs.Commands.RemoveSavedJob;
 using CampusJob.Application.Features.SavedJobs.Commands.SaveJob;
 using CampusJob.Application.Features.SavedJobs.Queries.GetMySavedJobs;
@@ -70,7 +99,27 @@ using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
+using CampusJob.Domain.Entities;
 using Microsoft.Extensions.DependencyInjection;
+using CampusJob.Application.Features.Analytics;
+using CampusJob.Application.Features.BackupAndRestore;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsDetail;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsHistory;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoreDetail;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoresHistory;
+using CampusJob.Application.Features.Analytics.Services;
+using CampusJob.Application.Features.Analytics.Commands.RebuildDailyAnalytics;
+using CampusJob.Application.Features.Analytics.Queries.GetAnalyticsOverview;
+using CampusJob.Application.Features.Analytics.Queries.GetManagerDashboard;
+using CampusJob.Application.Features.Analytics.Queries.GetSystemAdminDashboard;
+using CampusJob.Application.Features.Analytics.Queries.GetOperationalStatistics;
+using CampusJob.Application.Features.Analytics.Queries.GetJobPostingPerformance;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
+using CampusJob.Application.Features.SystemLog.Query.GetSystemLogs;
+using CampusJob.Application.Features.SystemLog.Query.GetSystemLogDetail;
+using CampusJob.Application.Features.SystemLog.Query.GetSystemLogReport;
+using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
+using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 
 namespace CampusJob.Application;
 
@@ -78,6 +127,33 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddScoped<BackupHistoryAccessGuard>();
+        services.AddScoped<HistoryQueryValidator>();
+        services.AddScoped<GetBackupsHandler>();
+        services.AddScoped<GetBackupDetailHandler>();
+        services.AddScoped<GetRestoreHandler>();
+        services.AddScoped<GetRestoreDetailHandler>();
+
+        // Dashboards and operational analytics
+        services.AddScoped<AnalyticsAccessGuard>();
+        services.AddScoped<AnalyticsQueryValidator>();
+        services.AddScoped<IAnalyticsAggregator, AnalyticsAggregator>();
+        services.AddScoped<HybridAnalyticsAggregator>();
+        services.AddScoped<RebuildDailyAnalyticsHandler>();
+        services.AddScoped<GetAnalyticsOverviewHandler>();
+        services.AddScoped<GetManagerDashboardHandler>();
+        services.AddScoped<GetSystemAdminDashboardHandler>();
+        services.AddScoped<GetOperationalStatisticsHandler>();
+        services.AddScoped<GetJobPostingPerformanceHandler>();
+
+        // System logs
+        services.AddScoped<GetSystemLogsValidator>();
+        services.AddScoped<GetSystemLogsHandler>();
+        services.AddScoped<GetSystemLogDetailValidator>();
+        services.AddScoped<GetSystemLogDetailHandler>();
+        services.AddScoped<GetSystemLogReportValidator>();
+        services.AddScoped<GetSystemLogReportHandler>();
+
         // Applications
         services.AddScoped<ApplyForShiftValidator>();
         services.AddScoped<ApplyForShiftHandler>();
@@ -87,6 +163,17 @@ public static class DependencyInjection
 
         // Job Seekers
         services.AddScoped<GetMyProfileWorkspaceHandler>();
+        services.AddScoped<GetCurrentCvHandler>();
+        services.AddScoped<UploadCvValidator>();
+        services.AddScoped<UploadCvHandler>();
+        services.AddScoped<DeleteCvHandler>();
+        services.AddScoped<GetCurrentCvAccessHandler>();
+        services.AddScoped<GetMyPublicProfilePreviewHandler>();
+        services.AddScoped<GetProfileSkillOptionsHandler>();
+        services.AddScoped<UpdateProfileVisibilityValidator>();
+        services.AddScoped<UpdateProfileVisibilityHandler>();
+        services.AddScoped<UpdateProfileSkillsValidator>();
+        services.AddScoped<UpdateProfileSkillsHandler>();
         services.AddScoped<UpdateSelfIntroductionValidator>();
         services.AddScoped<UpdateSelfIntroductionHandler>();
         services.AddScoped<UploadPortfolioMediaValidator>();
@@ -98,7 +185,7 @@ public static class DependencyInjection
         services.AddScoped<DeletePortfolioMediaValidator>();
         services.AddScoped<DeletePortfolioMediaHandler>();
 
-        //Job Preferences
+        // Job Preferences
         services.AddScoped<GetMyPreferencesHandler>();
         services.AddScoped<UpdateJobSeekerPreferencesHandler>();
 
@@ -119,6 +206,16 @@ public static class DependencyInjection
         services.AddScoped<PurchasePackageHandler>();
         services.AddScoped<GetPackagePurchaseDetailHandler>();
         services.AddScoped<GetRecruiterPurchasesHandler>();
+        services.AddScoped<CreatePackageValidator>();
+        services.AddScoped<CreatePackageHandler>();
+        services.AddScoped<UpdatePackageValidator>();
+        services.AddScoped<UpdatePackageHandler>();
+        services.AddScoped<DeletePackageValidator>();
+        services.AddScoped<DeletePackageHandler>();
+        services.AddScoped<TogglePackageVisibilityValidator>();
+        services.AddScoped<TogglePackageVisibilityHandler>();
+        services.AddScoped<GetManagerPackagesHandler>();
+        services.AddScoped<GetManagerPackageDetailHandler>();
 
         // Payments
         services.AddScoped<GetPaymentStatusHandler>();
@@ -126,8 +223,13 @@ public static class DependencyInjection
         services.AddScoped<GetRecruiterQuotaHistoryHandler>();
         services.AddScoped<GetTransactionHistoryHandler>();
         services.AddScoped<ProcessWebhookHandler>();
+        services.AddScoped<CancelPaymentValidator>();
         services.AddScoped<CancelPaymentHandler>();
+        services.AddScoped<DeductPostingQuotaValidator>();
         services.AddScoped<DeductPostingQuotaHandler>();
+        services.AddScoped<GetManagerTransactionsValidator>();
+        services.AddScoped<GetManagerTransactionsHandler>();
+        services.AddScoped<ExportTransactionsCsvHandler>();
 
         // User Accounts
         services.AddScoped<GetUserAccountsValidator>();
@@ -169,14 +271,29 @@ public static class DependencyInjection
         services.AddScoped<DetailJobHandler>();
         services.AddScoped<GetPostCommentsHandler>();
 
+        // Reviews
+        services.AddScoped<GetReviewsHandler>();
+
         // Reports
         services.AddScoped<CreateReportCommandValidator>();
         services.AddScoped<CreateReportHandler>();
         services.AddScoped<CreateModerationActionValidate>();
         services.AddScoped<CreateModerationActionHandler>();
+        services.AddScoped<GetReportsValidator>();
         services.AddScoped<GetReportsHandler>();
         services.AddScoped<GetReportDetailHandler>();
+        services.AddScoped<UpdateReportStatusValidator>();
         services.AddScoped<UpdateReportStatusHandler>();
+
+        // AI Moderation Policies
+        services.AddScoped<GetAIModerationPoliciesValidator>();
+        services.AddScoped<GetAIModerationPoliciesHandler>();
+        services.AddScoped<CreateAIModerationPolicyValidator>();
+        services.AddScoped<CreateAIModerationPolicyHandler>();
+        services.AddScoped<UpdateAIModerationPolicyValidator>();
+        services.AddScoped<UpdateAIModerationPolicyHandler>();
+        services.AddScoped<UpdateAIModerationPolicyStatusValidator>();
+        services.AddScoped<UpdateAIModerationPolicyStatusHandler>();
 
         // Categories, Locations & Jobs Discovery
         services.AddScoped<GeocodeAddressHandler>();
@@ -198,6 +315,24 @@ public static class DependencyInjection
         services.AddScoped<GetMyRecruiterProfileHandler>();
         services.AddScoped<UpdateMyRecruiterProfileHandler>();
         services.AddScoped<VerifyRecruiterEkycHandler>();
+
+        // Jobs
+        services.AddScoped<ExpireOverdueJobsHandler>();
+        services.AddScoped<UpdateJobVisibilityHandler>();
+        services.AddScoped<UpdateJobPostingValidator>();
+        services.AddScoped<UpdateJobPostingHandler>();
+        services.AddScoped<CreateJobPostingValidator>();
+        services.AddScoped<CreateJobPostingHandler>();
+        services.AddScoped<GetRecruiterJobsHandler>();
+        services.AddScoped<GetRecruiterJobDetailHandler>();
+
+        services.AddScoped<ModerationJobContentValidator>();
+        services.AddScoped<ModerationJobContentHandler>();
+        services.AddScoped<AnalyzeContentCommandValidator>();
+        services.AddScoped<AnalyzeContentHandler>();
+        services.AddScoped<GetPendingJobsHandler>();
+        services.AddScoped<GetHistoryJobsHandler>();
+        services.AddScoped<AnalyzeContentPostHandler>();
 
         return services;
     }

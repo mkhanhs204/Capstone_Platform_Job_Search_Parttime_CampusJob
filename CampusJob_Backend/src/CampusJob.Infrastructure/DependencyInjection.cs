@@ -1,9 +1,11 @@
 using CampusJob.Application.Abstractions.Caching;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Infrastructure.BackgroundJobs;
 using CampusJob.Infrastructure.Caching;
+using CampusJob.Infrastructure.Common;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
 using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
@@ -18,6 +20,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ResendSdk = global::Resend;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CampusJob.Infrastructure;
 
@@ -40,11 +44,16 @@ public static class DependencyInjection
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
+        services.AddScoped<IJobSeekerSkillRepository, JobSeekerSkillRepository>();
         services.AddScoped<IPackageRepository, PackageRepository>();
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+        services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
         var redisConnectionString = configuration["Redis:ConnectionString"]
@@ -85,9 +94,37 @@ public static class DependencyInjection
 
         // Other Integrations
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
-        services.AddScoped<IAIClient, GeminiAIClient>();
+        services.AddOptions<GeminiOptions>()
+            .Bind(configuration.GetSection("Gemini"))
+            .Validate(
+                options =>
+                    !string.IsNullOrWhiteSpace(options.ApiKey)
+                    && !string.IsNullOrWhiteSpace(options.Model)
+                    && options.TimeoutSeconds > 0,
+                "Gemini configuration is invalid.")
+            .ValidateOnStart();
+
+        services.AddHttpClient<IAIClient, GeminiAIClient>(
+            (serviceProvider, client) =>
+            {
+                var settings = serviceProvider
+                    .GetRequiredService<IOptions<GeminiOptions>>()
+                    .Value;
+
+                client.BaseAddress = new Uri(
+                    "https://generativelanguage.googleapis.com/v1beta/");
+
+                client.Timeout = TimeSpan.FromSeconds(
+                    settings.TimeoutSeconds);
+            });
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
+        services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
+        services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
+            provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient("ProtectedCv"),
+            provider.GetRequiredService<ILogger<CloudinaryProtectedDocumentStorage>>()));
         services.AddHttpClient<ILocationService, GoogleMapsLocationService>();
 
         // eKYC AI Microservice Integration & CCCD Cryptographic Security
@@ -100,6 +137,7 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
+        services.AddScoped<IAIModerationPolicyRepository, AIModerationPolicyRepository>();
 
         // Background Workers
         services.AddHostedService<AIScreeningWorker>();
@@ -108,9 +146,13 @@ public static class DependencyInjection
         services.AddHostedService<JobExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
+        services.AddHostedService<AnalyticsAggregationWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
+        services.AddScoped<IModerationRepository, ModerationRepository>();
+        services.AddScoped<ISystemLogRepository, SystemLogRepository>();
+        services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();
         return services;
     }

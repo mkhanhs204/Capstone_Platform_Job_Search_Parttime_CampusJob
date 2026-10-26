@@ -1,4 +1,5 @@
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Models;
 using CampusJob.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -82,6 +83,25 @@ public class RecruiterRepository : IRecruiterRepository
             .Where(l => l.RecruiterId == recruiterId)
             .OrderByDescending(l => l.CreatedAtUtc)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<PaginatedResult<RecruiterQuotaLedger>> GetQuotaLedgersByRecruiterIdAsync(
+        string recruiterId,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.RecruiterQuotaLedgers
+            .Where(l => l.RecruiterId == recruiterId);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(l => l.CreatedAtUtc)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PaginatedResult<RecruiterQuotaLedger>(items, total, pageNumber, pageSize);
     }
 
     public async Task<PaymentEvent?> GetPaymentEventByProviderIdAsync(string providerEventId, CancellationToken cancellationToken = default)

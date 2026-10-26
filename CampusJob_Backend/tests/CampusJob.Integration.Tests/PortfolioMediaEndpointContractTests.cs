@@ -87,6 +87,10 @@ public class PortfolioMediaEndpointContractTests
         var consumes = method!.GetCustomAttribute<ConsumesAttribute>();
         Assert.NotNull(consumes);
         Assert.Contains("multipart/form-data", consumes!.ContentTypes);
+
+        var requestParameter = Assert.Single(method.GetParameters(),
+            parameter => parameter.ParameterType == typeof(UploadPortfolioMediaRequest));
+        Assert.NotNull(requestParameter.GetCustomAttribute<FromFormAttribute>());
         Assert.NotNull(typeof(UploadPortfolioMediaRequest)
             .GetProperty(nameof(UploadPortfolioMediaRequest.File))?
             .GetCustomAttribute<RequiredAttribute>());
@@ -95,35 +99,49 @@ public class PortfolioMediaEndpointContractTests
             .GetCustomAttribute<RequiredAttribute>());
     }
 
+    [Theory]
+    [InlineData(nameof(JobSeekersController.AddPortfolioLink), typeof(AddPortfolioLinkCommand))]
+    [InlineData(nameof(JobSeekersController.ReorderPortfolioMedia), typeof(ReorderPortfolioMediaCommand))]
+    public void JsonEndpoint_ShouldAcceptCommandFromBody(string methodName, Type commandType)
+    {
+        var method = typeof(JobSeekersController).GetMethod(methodName);
+
+        Assert.NotNull(method);
+        var commandParameter = Assert.Single(method!.GetParameters(),
+            parameter => parameter.ParameterType == commandType);
+        Assert.NotNull(commandParameter.GetCustomAttribute<FromBodyAttribute>());
+    }
+
     [Fact]
-    public void LinkRequest_ShouldRejectMissingUrl()
+    public void LinkCommand_ShouldRejectMissingUrl()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
         Assert.Throws<JsonException>(() =>
-            JsonSerializer.Deserialize<AddPortfolioLinkRequest>("{}", options));
+            JsonSerializer.Deserialize<AddPortfolioLinkCommand>("{}", options));
 
-        var request = JsonSerializer.Deserialize<AddPortfolioLinkRequest>(
+        var command = JsonSerializer.Deserialize<AddPortfolioLinkCommand>(
             "{\"url\":\"https://example.com\"}", options);
-        Assert.Equal("https://example.com", request?.Url);
-        Assert.NotNull(typeof(AddPortfolioLinkRequest)
-            .GetProperty(nameof(AddPortfolioLinkRequest.Url))?
+        Assert.Equal("https://example.com", command?.Url);
+        Assert.Null(command?.Caption);
+        Assert.NotNull(typeof(AddPortfolioLinkCommand)
+            .GetProperty(nameof(AddPortfolioLinkCommand.Url))?
             .GetCustomAttribute<JsonRequiredAttribute>());
     }
 
     [Fact]
-    public void ReorderRequest_ShouldRejectMissingOrderedMediaIds()
+    public void ReorderCommand_ShouldRejectMissingOrderedMediaIds()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
         Assert.Throws<JsonException>(() =>
-            JsonSerializer.Deserialize<ReorderPortfolioMediaRequest>("{}", options));
+            JsonSerializer.Deserialize<ReorderPortfolioMediaCommand>("{}", options));
 
-        var request = JsonSerializer.Deserialize<ReorderPortfolioMediaRequest>(
+        var command = JsonSerializer.Deserialize<ReorderPortfolioMediaCommand>(
             "{\"orderedMediaIds\":[3,1,2]}", options);
-        Assert.Equal(new long[] { 3, 1, 2 }, request?.OrderedMediaIds);
-        Assert.NotNull(typeof(ReorderPortfolioMediaRequest)
-            .GetProperty(nameof(ReorderPortfolioMediaRequest.OrderedMediaIds))?
+        Assert.Equal(new long[] { 3, 1, 2 }, command?.OrderedMediaIds);
+        Assert.NotNull(typeof(ReorderPortfolioMediaCommand)
+            .GetProperty(nameof(ReorderPortfolioMediaCommand.OrderedMediaIds))?
             .GetCustomAttribute<JsonRequiredAttribute>());
     }
 

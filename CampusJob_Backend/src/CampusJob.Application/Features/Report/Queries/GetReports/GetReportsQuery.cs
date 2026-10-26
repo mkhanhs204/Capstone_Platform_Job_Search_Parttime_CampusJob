@@ -1,9 +1,11 @@
 using CampusJob.Domain.Enums;
 namespace CampusJob.Application.Features.Report.Queries.GetReports;
 
-public sealed class GetReportsQuery
+using CampusJob.Application.Features.Report.DTOs;
+
+public sealed class GetReportsQuery : ReportFilters
 {
     public long? AfterId { get; set; }
     public int Limit { get; set; } = 10;
-    public ReportStatus? Status { get; set; }
+    public string? ReporterId { get; set; }
 }

@@ -9,9 +9,6 @@ public class DeletePortfolioMediaValidator
         if (command.MediaId > 0)
             return;
 
-        throw new ValidationException(new Dictionary<string, string[]>
-        {
-            [nameof(command.MediaId)] = ["Media ID must be greater than zero."]
-        });
+        throw new AppException(ErrorCode.PortfolioMediaIdInvalid);
     }
 }

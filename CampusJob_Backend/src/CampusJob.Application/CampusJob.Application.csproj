@@ -12,6 +12,8 @@
   <ItemGroup>
     <Folder Include="Features\Report\Commands\" />
     <Folder Include="Features\Report\Queries\" />
+    <Folder Include="Features\Authentication\Queries\" />
+    <Folder Include="Features\SystemLog\Commands\" />
   </ItemGroup>
 
   <PropertyGroup>

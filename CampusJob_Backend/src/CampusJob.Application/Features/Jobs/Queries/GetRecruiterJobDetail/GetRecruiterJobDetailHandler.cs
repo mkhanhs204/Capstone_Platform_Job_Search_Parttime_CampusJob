@@ -1,0 +1,120 @@
+﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
+{
+    public class GetRecruiterJobDetailHandler
+    {
+        private readonly ICurrentUser _currentUser;
+        private readonly IJobRepository _jobRepository;
+
+
+        public GetRecruiterJobDetailHandler(
+            ICurrentUser currentUser,
+            IJobRepository jobRepository)
+        {
+            _currentUser = currentUser;
+            _jobRepository = jobRepository;
+        }
+
+        public async Task<Result<RecruiterJobDetailDto>>HandleAsync (GetRecruiterJobDetailQuery query, CancellationToken cancellationToken = default)
+        {
+            var recruiterId = _currentUser.UserId;
+            if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
+                throw new AppException(ErrorCode.AuthenticationRequired); 
+
+            var job = await _jobRepository.GetWithDetailsByIdAsync(query.JobId, cancellationToken);
+            if(job is null)
+                throw new AppException(ErrorCode.JobNotFound);
+
+            // Kiem tra quyen so huu
+            if(!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
+                throw new AppException(ErrorCode.JobForbidden);
+
+            return Result<RecruiterJobDetailDto>.Success(MapToDetailDto(job));
+        }
+
+        public static RecruiterJobDetailDto MapToDetailDto(Job job)
+        {
+            var nowUtc = DateTime.UtcNow;
+
+            var shifts = job.JobTimeSlots
+                .OrderBy(s => s.WorkDate)
+                .ThenBy(s => s.StartTime)
+                .Select(s =>
+                {
+                var totalApps = s.Applications.Count;
+                var confirmedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Confirmed);
+                var activeOfferedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Offered &&(!a.OfferExpiresAtUtc.HasValue||a.OfferExpiresAtUtc.Value > nowUtc));
+
+                    return new JobTimeSlotDetailDto
+                    {
+                        Id = s.Id,
+                        WorkDate = s.WorkDate,
+                        StartTime = s.StartTime,
+                        EndTime = s.EndTime,
+                        Vacancies = s.Vacancies,
+                        TotalApplications = totalApps,
+                        ConfirmedCount = confirmedCount,
+                        ActiveOfferedCount = activeOfferedCount,
+                        HasApplications = totalApps > 0
+                    };
+                }).ToList();
+
+            var skills = job.JobRequiredSkills
+                .OrderBy(jr => jr.SkillId)
+                .Select(jr => new JobRequiredSkillDetailDto
+                {
+                    SkillId = jr.SkillId,
+                    SkillName = jr.Skill?.Name ?? String.Empty,
+                    MinimumLevel = jr.MinimumLevel,
+                }).ToList();
+
+            var criteria = job.JobCandidateCriteria
+                .OrderBy(c => c.Id)
+                .Select(c=>new JobCandidateCriterionDetailDto
+                {
+                    Id = c.Id,
+                    CriterionName = c.CriterionName,
+                    CriterionValue = c.CriterionValue,
+                    IsRequired = c.IsRequired
+                }).ToList();
+
+            return new RecruiterJobDetailDto
+            {
+                Id = job.Id,
+                RecruiterId = job.RecruiterId,
+                CategoryId = job.CategoryId,
+                CategoryName = job.Category?.Name ?? String.Empty,
+                Title = job.Title,
+                Description = job.Description,
+                Requirements = job.Requirements,
+                Urgent = job.Urgent,
+                Address = job.Address,
+                Latitude = job.Location?.Y ?? 0,
+                Longitude = job.Location?.X ?? 0,
+                Salary = job.Salary,
+                Status = job.Status,
+                IsHidden = job.IsHidden,
+                AiModerationStatus = job.AiModerationStatus,
+                AiConfidenceScore = job.AiConfidenceScore,
+                ManagerModerationStatus = job.ManagerModerationStatus,
+                CreatedAtUtc = job.CreatedAtUtc,
+                ExpiredAtUtc = job.ExpiredAtUtc,
+                Shifts = shifts,
+                RequiredSkills = skills,
+                CandidateCriteria = criteria
+            };
+        }
+    }
+}
