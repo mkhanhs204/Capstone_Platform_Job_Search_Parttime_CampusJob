@@ -338,7 +338,12 @@ public sealed class ErrorCode
         new(7012, "Search must not exceed 200 characters, IDs must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
     public static readonly ErrorCode ModerationForbidden =
        new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
-    public static readonly ErrorCode JobNotFound =new(7101, "The job was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode BackupNameAlreadyExists =
+        new(7501, "A backup with this name already exists.", ErrorType.Conflict);
+
+    public static readonly ErrorCode BackupUnavailable =
+        new(7502, "Database backup is disabled or has not been configured.", ErrorType.Unavailable);
 
     public static readonly ErrorCode ModerationVersionRequired =new(7102, "The expected version is required.", ErrorType.Validation);
 
@@ -421,4 +426,15 @@ public sealed class ErrorCode
     // --- 8000–8999: Locations, Geocoding & External Services ---
     public static readonly ErrorCode GeocodingFailed =
         new(8001, "Could not determine the location coordinates for the provided address.", ErrorType.Validation);
+    public static readonly ErrorCode RestoreUnavailable =
+new(
+    7503,
+    "Database restore is disabled or has not been configured.",
+    ErrorType.Unavailable);
+
+    public static readonly ErrorCode BackupNotRestorable =
+        new(
+            7504,
+            "The selected backup is not ready for restoration.",
+            ErrorType.Conflict);
 }

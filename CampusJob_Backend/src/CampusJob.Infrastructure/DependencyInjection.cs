@@ -4,6 +4,8 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Infrastructure.BackgroundJobs;
+using CampusJob.Infrastructure.Backup;
+using CampusJob.Infrastructure.Restore;
 using CampusJob.Infrastructure.Caching;
 using CampusJob.Infrastructure.Common;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
@@ -22,7 +24,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ResendSdk = global::Resend;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.Extensions.Options;
+using System.Text.RegularExpressions;
 
 namespace CampusJob.Infrastructure;
 
@@ -144,12 +146,50 @@ public static class DependencyInjection
         services.AddScoped<IAIModerationPolicyRepository,AIModerationPolicyRepository>();
 
         // Background Workers
+        services.AddOptions<BackupOption>()
+            .Bind(configuration.GetSection("Backup"))
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.MySqlDumpPath) && File.Exists(x.MySqlDumpPath)),
+                "Backup:MySqlDumpPath must point to mysqldump.")
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.CredentialsFile) && File.Exists(x.CredentialsFile)),
+                "Backup:CredentialsFile must point to a readable MySQL option file.")
+            .Validate(x => !x.Enabled || Regex.IsMatch(x.DatabaseName, "^[A-Za-z0-9_]{1,64}$"),
+                "Backup:DatabaseName must contain 1..64 letters, digits or underscores.")
+            .Validate(x => !x.Enabled || Path.IsPathFullyQualified(x.StorageDirectory),
+                "Backup:StorageDirectory must be an absolute path.")
+            .Validate(x => !x.Enabled ||
+                (x.TimeoutMinutes is >= 1 and <= 120 &&
+                 x.LeaseMinutes >= x.TimeoutMinutes + 5 && x.LeaseMinutes <= 180),
+                "Backup timeout must be 1..120 minutes; lease must exceed it by at least 5 minutes and be <=180.")
+            .Validate(x => !x.Enabled || x.DailyHourVietnam is >= 0 and <= 23,
+                "Backup:DailyHourVietnam must be 0..23.")
+            .ValidateOnStart();
+        services.AddScoped<IDatabaseBackupEngine, MySqlDatabaseBackupEngine>();
+
+        services.AddOptions<RestoreOption>()
+            .Bind(configuration.GetSection("Restore"))
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.MySqlClientPath) && File.Exists(x.MySqlClientPath)),
+                "Restore:MySqlClientPath must point to mysql.")
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.CredentialsFile) && File.Exists(x.CredentialsFile)),
+                "Restore:CredentialsFile must point to a MySQL option file.")
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.BackupDirectory) && Directory.Exists(x.BackupDirectory)),
+                "Restore:BackupDirectory must point to the backup directory.")
+            .Validate(x => !x.Enabled || x.TimeoutMinutes is >= 1 and <= 180,
+                "Restore:TimeoutMinutes must be between 1 and 180.")
+            .ValidateOnStart();
+        services.AddScoped<IDatabaseRestoreEngine, MySqlDatabaseRestoreEngine>();
+
         services.AddHostedService<AIScreeningWorker>();
         services.AddHostedService<AIModerationWorker>();
         services.AddHostedService<OfferExpirationWorker>();
         services.AddHostedService<JobExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
+        services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();

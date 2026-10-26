@@ -8,6 +8,8 @@ namespace CampusJob.Infrastructure.Backup
 {
     public sealed class BackupOption
     {
+        public bool Enabled { get; set; }
+
         public string MySqlDumpPath { get; set; } = string.Empty;
         public string CredentialsFile { get; set; } = string.Empty;
         public string DatabaseName { get; set; } = string.Empty;

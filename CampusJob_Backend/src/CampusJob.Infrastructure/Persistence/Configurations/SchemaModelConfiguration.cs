@@ -741,8 +741,15 @@ public static class SchemaModelConfiguration
             builder.Ignore(e => e.DomainEvents);
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
             builder.Property(e => e.BackupId).HasColumnName("backup_id").HasColumnType("bigint").IsRequired();
-            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('RUNNING','COMPLETED','FAILED')").IsRequired().HasConversion(new DatabaseEnumConverter<RestoreHistoryStatus>()).HasDefaultValue(RestoreHistoryStatus.Running);
-            builder.Property(e => e.StartedAtUtc).HasColumnName("started_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('RUNNING','COMPLETED','FAILED','QUEUED')").IsRequired().HasConversion(new DatabaseEnumConverter<RestoreHistoryStatus>()).HasDefaultValue(RestoreHistoryStatus.Queued).HasSentinel(RestoreHistoryStatus.Queued);
+            builder.Property(e => e.RequestedByUserId).HasColumnName("requested_by_user_id").HasColumnType("varchar(50)").HasMaxLength(50);
+            builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.Property(e => e.RequestedAtUtc).HasColumnName("requested_at").HasColumnType("datetime(6)").IsRequired();
+            builder.Property(e => e.StartedAtUtc).HasColumnName("started_at").HasColumnType("datetime(6)");
+            builder.Property(e => e.CompletedAtUtc).HasColumnName("completed_at").HasColumnType("datetime(6)");
+            builder.Property(e => e.TargetDatabase).HasColumnName("target_database").HasColumnType("varchar(64)").HasMaxLength(64);
+            builder.Property(e => e.ErrorMessage).HasColumnName("error_message").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.HasIndex(e => new { e.Status, e.Id }).HasDatabaseName("idx_restore_status_id");
             builder.HasOne(e => e.Backup).WithMany(e => e.RestoreHistorys)
                 .HasForeignKey(e => e.BackupId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_restore_backup");
         });

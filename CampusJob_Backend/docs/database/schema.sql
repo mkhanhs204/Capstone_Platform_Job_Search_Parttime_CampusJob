@@ -790,17 +790,18 @@ CREATE TABLE backup_records (
 ) ENGINE=InnoDB;
 
 CREATE TABLE restore_history (
-
-   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-
-   backup_id BIGINT NOT NULL,
-
-   status ENUM('RUNNING','COMPLETED','FAILED') NOT NULL DEFAULT 'RUNNING',
-
-   started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-   CONSTRAINT fk_restore_backup FOREIGN KEY (backup_id) REFERENCES backup_records(id) ON DELETE RESTRICT
-
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    backup_id BIGINT NOT NULL,
+    status ENUM('RUNNING','COMPLETED','FAILED','QUEUED') NOT NULL DEFAULT 'QUEUED',
+    requested_by_user_id VARCHAR(50) NULL,
+    reason VARCHAR(500) NULL,
+    requested_at DATETIME(6) NOT NULL,
+    started_at DATETIME(6) NULL,
+    completed_at DATETIME(6) NULL,
+    target_database VARCHAR(64) NULL,
+    error_message VARCHAR(500) NULL,
+    INDEX idx_restore_status_id (status, id),
+    CONSTRAINT fk_restore_backup FOREIGN KEY (backup_id) REFERENCES backup_records(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- ============================================================================  

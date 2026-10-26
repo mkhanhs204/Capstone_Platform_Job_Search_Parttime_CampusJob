@@ -92,6 +92,7 @@ public class ExceptionHandlingMiddleware
                     ErrorType.Conflict => HttpStatusCode.Conflict,
                     ErrorType.Unauthenticated => HttpStatusCode.Unauthorized,
                     ErrorType.Forbidden => HttpStatusCode.Forbidden,
+                    ErrorType.Unavailable => HttpStatusCode.ServiceUnavailable,
                     _ => HttpStatusCode.InternalServerError
                 };
 
