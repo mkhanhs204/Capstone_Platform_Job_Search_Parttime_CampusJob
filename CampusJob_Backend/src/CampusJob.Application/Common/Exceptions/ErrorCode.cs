@@ -95,20 +95,19 @@ public sealed class ErrorCode
         new(6011, "Post content is required and must not be blank.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityContentTooLong =
-        new(6012, "Post content must not exceed 1000 characters.",
-            ErrorType.Validation);
+        new(6012, "Post content must not exceed 1000 characters.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityPostTypeRequired =
         new(6013, "Post type is required.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityPostTypeInvalid =
         new(6014, "Post type must be Experience, Tip, or Warning.", ErrorType.Validation);
+
     public static readonly ErrorCode CommentContentRequired =
         new(6020, "Comment content is required and must not be blank.", ErrorType.Validation);
 
     public static readonly ErrorCode CommentContentTooLong =
-        new(6021, "Comment content must not exceed 200 characters.",
-            ErrorType.Validation);
+        new(6021, "Comment content must not exceed 200 characters.", ErrorType.Validation);
 
     public static readonly ErrorCode CommentNotFound =
         new(6022, "The comment was not found.", ErrorType.NotFound);
@@ -141,4 +140,10 @@ public sealed class ErrorCode
         new(7010, "The moderation action is not supported for this target.", ErrorType.Validation);
     public static readonly ErrorCode ModerationStatusInvalid =
         new(7011, "The requested status is invalid for this moderation action.", ErrorType.Validation);
+
+    public static readonly ErrorCode AddressRequired =
+        new(8001, "Address is required and cannot be blank.", ErrorType.Validation);
+
+    public static readonly ErrorCode GeocodingFailed =
+        new(8002, "Could not resolve coordinates for the provided address.", ErrorType.Validation);
 }

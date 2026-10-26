@@ -88,7 +88,7 @@ public static class DependencyInjection
         services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
-        services.AddScoped<ILocationService, GoogleMapsLocationService>();
+        services.AddHttpClient<ILocationService, GoogleMapsLocationService>();
 
         // eKYC AI Microservice Integration & CCCD Cryptographic Security
         services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));

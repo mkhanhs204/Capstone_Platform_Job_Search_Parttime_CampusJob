@@ -34,6 +34,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
+using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
 using CampusJob.Application.Features.Matching.Queries;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
@@ -177,7 +178,8 @@ public static class DependencyInjection
         services.AddScoped<GetReportDetailHandler>();
         services.AddScoped<UpdateReportStatusHandler>();
 
-        // Categories & Jobs Discovery
+        // Categories, Locations & Jobs Discovery
+        services.AddScoped<GeocodeAddressHandler>();
         services.AddScoped<GetCategoriesHandler>();
         services.AddScoped<GetJobDetailHandler>();
         services.AddScoped<GetFeaturedJobsHandler>();

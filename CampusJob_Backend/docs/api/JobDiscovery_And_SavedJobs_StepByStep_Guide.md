@@ -13,11 +13,13 @@
 > - `06.09 Remove Saved Job` (Bỏ lưu việc làm)
 > - `06.10 Google Maps / Geocoding Integration` (Tích hợp tọa độ địa lý & bản đồ)
 >
-> **Nguyên tắc học & làm:**
-> Mỗi **Chặng** tương ứng với một cụm tính năng hoàn chỉnh. Trong mỗi chặng bạn sẽ:
-> 1. **Nắm vững kịch bản nghiệp vụ & luồng dữ liệu** chuẩn hóa theo tài liệu `SRS.md` và `SDD.md`.
-> 2. **Viết code chuẩn Clean Architecture** đi từ `Domain/Rules` -> `Application (DTOs, Commands/Queries, Handlers)` -> `Infrastructure (EF Core, Spatial, Google Maps)` -> `API Controllers`.
-> 3. **Bật Swagger kiểm thử ngay lập tức** trước khi bước sang chặng tiếp theo.
+> **Nguyên tắc kiến trúc bắt buộc (Clean Architecture của `CampusJob_Backend`):**
+> 1. **Tầng `Domain` (`CampusJob.Domain`):** Chứa Entities (`Job`, `SavedJob`, `Category`...), Enums, Domain Rules (`MatchingScoreCalculator`) và Value Objects (`GeoLocation`). Không phụ thuộc bất kỳ thư viện ngoài nào (trừ NetTopologySuite cho kiểu hình học `Point`).
+> 2. **Tầng `Application` (`CampusJob.Application`):** Chứa DTOs, Queries/Commands, Handlers và các Interfaces (`IJobRepository`, `ISavedJobRepository`, `ILocationService`, `IUnitOfWork`).
+>    - ⚠️ **Quy tắc vàng:** Tầng `Application` **TUYỆT ĐỐI KHÔNG** tham chiếu tới `CampusJob.Infrastructure` hay `Microsoft.EntityFrameworkCore`. Mọi truy vấn dữ liệu phải gọi qua Repository Interface (`IJobRepository`, `ISavedJobRepository`).
+>    - ⚠️ **Xử lý ngoại lệ thống nhất:** Sử dụng `throw new AppException(ErrorCode.X)` thay vì tạo các class Exception rời rạc. Middleware toàn cục của API sẽ tự động ánh xạ `ErrorCode.Type` sang HTTP Status Code chuẩn (`400`, `401`, `403`, `404`, `409`).
+> 3. **Tầng `Infrastructure` (`CampusJob.Infrastructure`):** Chứa `CampusJobDbContext`, EF Core Repositories (`JobRepository`, `SavedJobRepository`) và tích hợp dịch vụ ngoài (`GoogleMapsLocationService`).
+> 4. **Tầng `API` (`CampusJob.API`):** Chứa Controllers (`LocationsController`, `CategoriesController`, `JobsController`, `SavedJobsController`) nhận HTTP Request, gọi Handler và trả về HTTP Response.
 
 ---
 
@@ -26,10 +28,10 @@
 ```mermaid
 flowchart TD
     S0["Chặng 0: Chuẩn bị CSDL & Dữ liệu mẫu (Categories, Recruiter, Jobs có Point SRID 4326, Shifts) (5 phút)"] --> S1
-    S1["Chặng 1: Tích hợp Google Maps Geocoding & Vị trí (WBS 06.10)\nPOST /api/locations/geocode & Tính khoảng cách Haversine / Spatial"] --> S2
-    S2["Chặng 2: API Khám Phá Trang Chủ & Chi Tiết Công Việc (WBS 06.01, 06.05)\nGET /api/categories | GET /api/jobs/featured | GET /api/jobs/{id}"] --> S3
-    S3["Chặng 3: API Tìm Kiếm & Lọc Việc Làm Đa Tiêu Chí + Gợi Ý (WBS 06.02, 06.03, 06.04)\nGET /api/jobs (Search + Filter + Spatial Radius) | GET /api/jobs/recommendations (Match Score)"] --> S4
-    S4["Chặng 4: Nhóm API Quản Lý Việc Làm Đã Lưu (WBS 06.06, 06.07, 06.08, 06.09)\nPOST /api/job-seekers/me/saved-jobs/{jobId} | GET .../saved-jobs | DELETE .../{jobId}"] --> S5
+    S1["Chặng 1: Tích hợp Google Maps Geocoding & Vị trí (WBS 06.10) [ĐÃ HOÀN THÀNH]\nPOST /api/locations/geocode & Tính khoảng cách Haversine / Spatial"] --> S2
+    S2["Chặng 2: API Khám Phá Trang Chủ & Chi Tiết Công Việc (WBS 06.01, 06.05) [ĐÃ HOÀN THÀNH]\nGET /api/categories | GET /api/jobs/featured | GET /api/jobs/{id}"] --> S3
+    S3["Chặng 3: API Tìm Kiếm & Lọc Việc Làm Đa Tiêu Chí + Gợi Ý (WBS 06.02, 06.03, 06.04) [BẠN TỰ THỰC HÀNH]\nGET /api/jobs (Search + Filter + Spatial Radius) | GET /api/matching/jobs/{jobSeekerId}"] --> S4
+    S4["Chặng 4: Nhóm API Quản Lý Việc Làm Đã Lưu (WBS 06.06, 06.07, 06.08, 06.09) [ĐÃ HOÀN THÀNH]\nPOST /api/job-seekers/me/saved-jobs/{jobId} | GET .../saved-jobs | DELETE .../{jobId}"] --> S5
     S5["Chặng 5: Đăng Ký Dependency Injection, Bật Swagger & Viết Unit Tests (xUnit)\nKiểm thử tự động các quy tắc nghiệp vụ Hard Filtering Rules"]
 ```
 
@@ -45,11 +47,14 @@ Hệ thống của bạn đã có sẵn cấu trúc **41 bảng chuẩn** (Datab
 3. Bài đăng việc làm mẫu (`jobs`), ca làm việc (`job_time_slots`), kỹ năng (`skills`, `job_required_skills`) và tiêu chí tuyển chọn (`job_candidate_criteria`).
 
 > [!IMPORTANT]
-> **Quy ước hệ tọa độ WGS84 trong MySQL:**
-> Cột `location POINT SRID 4326` bắt buộc phải nạp theo cú pháp hàm:
-> `ST_GeomFromText('POINT(longitude latitude)', 4326)`.
-> Chú ý: **Kinh độ (Longitude - X) đứng trước**, **Vĩ độ (Latitude - Y) đứng sau**.
-> Ví dụ: Tọa độ Quận 3, TP.HCM (Lat: 10.7721, Lng: 106.6800) -> `POINT(106.6800 10.7721)`.
+> **Quy ước hệ tọa độ WGS84 trong MySQL & NetTopologySuite (`Point`):**
+> - Trong chuẩn không gian OGC (`POINT(X Y)` với `SRID 4326`):
+>   - **`X` là Kinh độ (`Longitude`)** — đứng trước.
+>   - **`Y` là Vĩ độ (`Latitude`)** — đứng sau.
+> - Do đó trong MySQL: `ST_GeomFromText('POINT(106.6800 10.7721)', 4326)`.
+> - Và trong C# khi đọc từ thuộc tính `job.Location` (kiểu `NetTopologySuite.Geometries.Point`):
+>   - `job.Location.Y` chính là **`Latitude` (Vĩ độ)**.
+>   - `job.Location.X` chính là **`Longitude` (Kinh độ)**.
 
 Chạy đoạn mã SQL sau vào MySQL:
 
@@ -145,654 +150,162 @@ INSERT IGNORE INTO job_candidate_criteria (id, job_id, criterion_name, criterion
 (1, 101, 'Độ tuổi', 'Từ 18 đến 25 tuổi', 1),
 (2, 101, 'Kinh nghiệm', 'Ưu tiên từng làm quán cà phê hoặc dịch vụ ăn uống', 0);
 ```
-```
 
 ---
 
-## 🌐 CHẶNG 1: Tích Hợp Google Maps Geocoding & Dịch Vụ Vị Trí (WBS 06.10)
+## 🌐 CHẶNG 1: Tích Hợp Google Maps Geocoding & Dịch Vụ Vị Trí (WBS 06.10) — *(Đã chuẩn hóa Clean Architecture)*
 
 ### 🧠 1. Hiểu kịch bản nghiệp vụ (SRS III.6.3 & SDD IV.1.3)
 - **Bài toán:** Khi Nhà tuyển dụng đăng tin tuyển dụng hoặc Ứng viên cập nhật vị trí, họ nhập một chuỗi địa chỉ văn bản (ví dụ: *"86 Cao Thắng, Quận 3, TP.HCM"*). Hệ thống cần chuyển chuỗi này thành tọa độ địa lý `(Latitude, Longitude)` để lưu trữ vào MySQL dưới dạng kiểu không gian `POINT SRID 4326`.
 - **Ràng buộc hiệu năng từ SDD:** 
   > *"Initial distance-based filter is calculated in the .NET backend (Haversine/Spatial) rather than calling Google Maps Route API for every single comparison."*
   - Chỉ gọi Google Geocoding API khi cần **chuyển đổi địa chỉ sang tọa độ** (1 lần lúc tạo/sửa).
-  - Khi tìm kiếm việc làm xung quanh hoặc tính điểm tương thích, backend tự tính toán khoảng cách nội bộ bằng công thức Haversine hoặc hàm không gian `ST_Distance_Sphere` của MySQL, tuyệt đối không spam API của Google!
+  - Khi tìm kiếm việc làm xung quanh hoặc tính điểm tương thích, backend tự tính toán khoảng cách nội bộ bằng công thức Haversine (`GeoLocation.CalculateDistanceKm`), tuyệt đối không spam API của Google!
 
 ```mermaid
 sequenceDiagram
     participant Client
-    participant Controller as LocationsController
-    participant Handler as GeocodeAddressHandler
-    participant Service as GoogleMapsLocationService
+    participant Controller as LocationsController (API)
+    participant Handler as GeocodeAddressHandler (Application)
+    participant Service as GoogleMapsLocationService (Infrastructure)
     participant Google as Google Geocoding API
 
     Client->>Controller: POST /api/locations/geocode { "address": "86 Cao Thắng, Quận 3, TP.HCM" }
     Controller->>Handler: HandleAsync(command)
-    Handler->>Service: GeocodeAddressAsync(address)
+    Handler->>Service: ILocationService.GeocodeAddressAsync(address)
     Service->>Google: GET https://maps.googleapis.com/maps/api/geocode/json?address=...&key=...
-    Google-->>Service: 200 OK { lat: 10.7721, lng: 106.6800, formattedAddress: "..." }
+    Google-->>Service: 200 OK { lat: 10.7721, lng: 106.6800 }
     Service-->>Handler: (10.7721, 106.6800)
-    Handler-->>Controller: GeocodedLocationDto
-    Controller-->>Client: 200 OK { latitude, longitude, formattedAddress }
+    Handler-->>Controller: Result<GeocodeResultDto>
+    Controller-->>Client: 200 OK { latitude, longitude, inputAddress }
 ```
 
 ---
 
-### 💻 2. Các bước code cho Chặng 1
+### 💻 2. Cấu trúc code Chặng 1 (Chuẩn Clean Architecture)
 
-#### Bước 1.1: Bổ sung mã lỗi vào `ErrorCode.cs`
-Mở `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`, thêm các mã lỗi sau:
+#### Bước 1.1: Mã lỗi trong `ErrorCode.cs` (`CampusJob.Application`)
+Trong `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`:
 
 ```csharp
-// --- Thêm vào cho Job Discovery & Locations ---
+public static readonly ErrorCode JobNotFound =
+    new(3001, "Job posting was not found or is no longer available.", ErrorType.NotFound);
+
+public static readonly ErrorCode SavedJobNotFound =
+    new(3002, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
+
 public static readonly ErrorCode AddressRequired =
     new(8001, "Address is required and cannot be blank.", ErrorType.Validation);
 
 public static readonly ErrorCode GeocodingFailed =
     new(8002, "Could not resolve coordinates for the provided address.", ErrorType.Validation);
-
-public static readonly ErrorCode JobNotFound =
-    new(8003, "Job posting was not found or is no longer available.", ErrorType.NotFound);
-
-public static readonly ErrorCode JobAlreadySaved =
-    new(8004, "This job has already been saved to your favorites.", ErrorType.Conflict);
-
-public static readonly ErrorCode SavedJobNotFound =
-    new(8005, "Saved job record was not found.", ErrorType.NotFound);
 ```
 
-#### Bước 1.2: Hoàn thiện `GoogleMapsLocationService.cs` trong Infrastructure
-Mở `src/CampusJob.Infrastructure/Integrations/GoogleMaps/GoogleMapsLocationService.cs`. Thay thế phần code placeholder bằng lời gọi `HttpClient` thực tế đến Google Geocoding API:
+#### Bước 1.2: Dịch vụ `GoogleMapsLocationService.cs` (`CampusJob.Infrastructure`)
+File `src/CampusJob.Infrastructure/Integrations/GoogleMaps/GoogleMapsLocationService.cs` thực thi interface `ILocationService` của tầng `Application` và được đăng ký qua `services.AddHttpClient<ILocationService, GoogleMapsLocationService>()`.
 
-```csharp
-// File: src/CampusJob.Infrastructure/Integrations/GoogleMaps/GoogleMapsLocationService.cs
-using System.Net.Http.Json;
-using System.Text.Json.Serialization;
-using CampusJob.Application.Abstractions.ExternalServices;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+#### Bước 1.3: DTO & Handler `GeocodeAddressHandler.cs` (`CampusJob.Application`)
+- File `src/CampusJob.Application/Features/Locations/DTOs/GeocodeResultDto.cs`
+- File `src/CampusJob.Application/Features/Locations/Commands/GeocodeAddress/GeocodeAddressHandler.cs`:
+  Sử dụng `throw new AppException(ErrorCode.AddressRequired)` và `throw new AppException(ErrorCode.GeocodingFailed)` theo đúng chuẩn Exception Handling của dự án.
 
-namespace CampusJob.Infrastructure.Integrations.GoogleMaps;
-
-public class GoogleMapsLocationService : ILocationService
-{
-    private readonly HttpClient _httpClient;
-    private readonly string? _apiKey;
-    private readonly ILogger<GoogleMapsLocationService> _logger;
-
-    public GoogleMapsLocationService(
-        HttpClient httpClient,
-        IConfiguration configuration,
-        ILogger<GoogleMapsLocationService> logger)
-    {
-        _httpClient = httpClient;
-        _apiKey = configuration["GoogleMaps:ApiKey"];
-        _logger = logger;
-    }
-
-    public async Task<(double Latitude, double Longitude)?> GeocodeAddressAsync(
-        string address, 
-        CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(address))
-            return null;
-
-        // Nếu chưa cấu hình API key, trả về tọa độ trung tâm TP.HCM làm fallback kiểm thử
-        if (string.IsNullOrWhiteSpace(_apiKey) || _apiKey == "YOUR_GOOGLE_MAPS_API_KEY")
-        {
-            _logger.LogWarning("Google Maps API key is not configured. Falling back to default HCMC coordinates.");
-            return (10.7721, 106.6800); // 86 Cao Thắng, Q3
-        }
-
-        try
-        {
-            var url = $"https://maps.googleapis.com/maps/api/geocode/json?address={Uri.EscapeDataString(address)}&key={_apiKey}";
-            var response = await _httpClient.GetFromJsonAsync<GoogleGeocodeResponse>(url, cancellationToken);
-
-            if (response?.Status == "OK" && response.Results.Count > 0)
-            {
-                var loc = response.Results[0].Geometry.Location;
-                return (loc.Lat, loc.Lng);
-            }
-
-            _logger.LogWarning("Geocoding failed for address: '{Address}', status: {Status}", address, response?.Status);
-            return null;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error occurred while calling Google Geocoding API for address '{Address}'", address);
-            return null;
-        }
-    }
-
-    public Task<double> CalculateDistanceKmAsync(
-        double lat1, double lon1, double lat2, double lon2, 
-        CancellationToken cancellationToken = default)
-    {
-        // Công thức Haversine chuẩn quốc tế (R = 6371 km)
-        const double earthRadiusKm = 6371.0;
-        var dLat = DegreesToRadians(lat2 - lat1);
-        var dLon = DegreesToRadians(lon2 - lon1);
-
-        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
-                Math.Cos(DegreesToRadians(lat1)) * Math.Cos(DegreesToRadians(lat2)) *
-                Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
-
-        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
-        return Task.FromResult(earthRadiusKm * c);
-    }
-
-    private static double DegreesToRadians(double deg) => deg * (Math.PI / 180.0);
-
-    private sealed class GoogleGeocodeResponse
-    {
-        [JsonPropertyName("status")] public string Status { get; set; } = string.Empty;
-        [JsonPropertyName("results")] public List<GeocodeResult> Results { get; set; } = new();
-    }
-
-    private sealed class GeocodeResult
-    {
-        [JsonPropertyName("geometry")] public GeocodeGeometry Geometry { get; set; } = new();
-        [JsonPropertyName("formatted_address")] public string FormattedAddress { get; set; } = string.Empty;
-    }
-
-    private sealed class GeocodeGeometry
-    {
-        [JsonPropertyName("location")] public GeocodeLatLng Location { get; set; } = new();
-    }
-
-    private sealed class GeocodeLatLng
-    {
-        [JsonPropertyName("lat")] public double Lat { get; set; }
-        [JsonPropertyName("lng")] public double Lng { get; set; }
-    }
-}
-```
-
-#### Bước 1.3: Tạo Command, DTO và Handler cho Geocoding
-1. Tạo file DTO `src/CampusJob.Application/Features/Locations/DTOs/GeocodeResultDto.cs`:
-
-```csharp
-// File: src/CampusJob.Application/Features/Locations/DTOs/GeocodeResultDto.cs
-namespace CampusJob.Application.Features.Locations.DTOs;
-
-public record GeocodeResultDto(
-    double Latitude,
-    double Longitude,
-    string InputAddress
-);
-```
-
-2. Tạo file Command & Handler `src/CampusJob.Application/Features/Locations/Commands/GeocodeAddress/GeocodeAddressHandler.cs`:
-
-```csharp
-// File: src/CampusJob.Application/Features/Locations/Commands/GeocodeAddress/GeocodeAddressHandler.cs
-using CampusJob.Application.Abstractions.ExternalServices;
-using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.Locations.DTOs;
-
-namespace CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
-
-public record GeocodeAddressCommand(string Address);
-
-public class GeocodeAddressHandler
-{
-    private readonly ILocationService _locationService;
-
-    public GeocodeAddressHandler(ILocationService locationService)
-    {
-        _locationService = locationService;
-    }
-
-    public async Task<Result<GeocodeResultDto>> HandleAsync(
-        GeocodeAddressCommand command, 
-        CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(command.Address))
-            throw new ValidationException(ErrorCode.AddressRequired);
-
-        var coords = await _locationService.GeocodeAddressAsync(command.Address.Trim(), cancellationToken);
-        if (coords is null)
-            throw new ValidationException(ErrorCode.GeocodingFailed);
-
-        var dto = new GeocodeResultDto(coords.Value.Latitude, coords.Value.Longitude, command.Address.Trim());
-        return Result<GeocodeResultDto>.Success(dto);
-    }
-}
-```
-
-#### Bước 1.4: Tạo `LocationsController.cs`
-Tạo file `src/CampusJob.API/Controllers/LocationsController.cs`:
-
-```csharp
-// File: src/CampusJob.API/Controllers/LocationsController.cs
-using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
-using CampusJob.Application.Features.Locations.DTOs;
-using Microsoft.AspNetCore.Mvc;
-
-namespace CampusJob.API.Controllers;
-
-[ApiController]
-[Route("api/locations")]
-public class LocationsController : ControllerBase
-{
-    private readonly GeocodeAddressHandler _geocodeAddressHandler;
-
-    public LocationsController(GeocodeAddressHandler geocodeAddressHandler)
-    {
-        _geocodeAddressHandler = geocodeAddressHandler;
-    }
-
-    [HttpPost("geocode")]
-    [ProducesResponseType(typeof(GeocodeResultDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<GeocodeResultDto>> GeocodeAddress(
-        [FromBody] GeocodeAddressCommand command,
-        CancellationToken cancellationToken)
-    {
-        var result = await _geocodeAddressHandler.HandleAsync(command, cancellationToken);
-        return Ok(result.Value);
-    }
-}
-```
+#### Bước 1.4: Controller `LocationsController.cs` (`CampusJob.API`)
+- File `src/CampusJob.API/Controllers/LocationsController.cs` cung cấp endpoint `POST /api/locations/geocode`.
 
 ---
 
-## 🏠 CHẶNG 2: API Khám Phá Trang Chủ & Chi Tiết Công Việc (WBS 06.01, 06.05)
+## 🏠 CHẶNG 2: API Khám Phá Trang Chủ & Chi Tiết Công Việc (WBS 06.01, 06.05) — *(Đã chuẩn hóa Clean Architecture)*
 
 ### 🧠 1. Hiểu kịch bản nghiệp vụ (SRS III.5.1, III.5.5)
 - **06.01 View Homepage:** Trang chủ cần 2 nguồn dữ liệu chính:
-  1. Danh sách nhóm ngành công việc (`GET /api/categories`) để vẽ các thẻ danh mục nhanh.
-  2. Danh sách việc làm tiêu biểu / việc tuyển gấp (`GET /api/jobs/featured` hoặc lấy top 6 job `urgent = true`).
-- **06.05 View Job Details:** Màn hình chi tiết bài đăng tải toàn bộ thông tin công khai:
-  - Chi tiết công việc: Tên, mô tả, yêu cầu, mức lương (VND/giờ), địa chỉ, tọa độ WGS84 (`latitude`, `longitude`).
-  - Nhà tuyển dụng: Tên công ty, địa chỉ, số điện thoại, avatar/logo.
-  - Các ca làm việc (`job_time_slots`): Ngày làm việc, giờ bắt đầu, giờ kết thúc, số lượng tuyển (`vacancies`), số chỗ còn nhận (`remainingVacancies = vacancies - count(confirmed + unexpired offered)`).
-  - Trạng thái người dùng hiện tại (nếu đã đăng nhập): đã bookmark bài này chưa (`isSaved`), đã nộp đơn vào ca nào chưa (`hasApplied`).
+  1. Danh sách nhóm ngành công việc (`GET /api/categories`) kèm tổng số lượng việc làm đang mở (`TotalActiveJobs`).
+  2. Danh sách việc làm tiêu biểu / việc tuyển gấp (`GET /api/jobs/featured?limit=6`).
+- **06.05 View Job Details (`GET /api/jobs/{id}`):** Màn hình chi tiết bài đăng tải toàn bộ thông tin công khai:
+  - Chi tiết công việc: Tên, mô tả, yêu cầu, mức lương, địa chỉ, tọa độ WGS84 (`Latitude = job.Location.Y`, `Longitude = job.Location.X`).
+  - Nhà tuyển dụng (`RecruiterSummaryDto`): Tên công ty, địa chỉ, logo/avatar.
+  - Các ca làm việc (`JobShiftDetailDto`): Ngày làm việc, giờ bắt đầu, giờ kết thúc, số lượng tuyển (`Vacancies`), số chỗ còn nhận (`RemainingVacancies = Vacancies - count(Confirmed + Unexpired Offered)`).
+  - Trạng thái người dùng hiện tại (nếu đã đăng nhập): đã bookmark bài này chưa (`IsSaved`), đã nộp đơn vào ca nào chưa (`HasApplied`).
 
 ---
 
-### 💻 2. Các bước code cho Chặng 2
+### 💻 2. Cấu trúc code Chặng 2 (Chuẩn Clean Architecture)
 
-#### Bước 2.1: Tạo DTOs cho Categories & Job Details
-1. Tạo `src/CampusJob.Application/Features/Categories/DTOs/CategoryDto.cs`:
+Toàn bộ các file của Chặng 2 đã được triển khai đúng chuẩn Clean Architecture:
+1. **DTOs (`CampusJob.Application`):**
+   - `src/CampusJob.Application/Features/Categories/DTOs/CategoryDto.cs`
+   - `src/CampusJob.Application/Features/Jobs/DTOs/JobDetailsDto.cs`
+   - `src/CampusJob.Application/Features/Jobs/DTOs/JobSummaryDto.cs`
+2. **Repository Abstraction & Implementation:**
+   - `src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs`
+   - `src/CampusJob.Infrastructure/Persistence/Repositories/JobRepository.cs`
+3. **Use Case Handlers (`CampusJob.Application`):**
+   - `src/CampusJob.Application/Features/Categories/Queries/GetCategories/GetCategoriesHandler.cs`
+   - `src/CampusJob.Application/Features/Jobs/Queries/GetFeaturedJobs/GetFeaturedJobsHandler.cs`
+   - `src/CampusJob.Application/Features/Jobs/Queries/GetJobDetail/GetJobDetailHandler.cs`
+4. **Controllers (`CampusJob.API`):**
+   - `src/CampusJob.API/Controllers/CategoriesController.cs` (`GET /api/categories`)
+   - `src/CampusJob.API/Controllers/JobsController.cs` (`GET /api/jobs/featured` và `GET /api/jobs/{id:long}`)
 
-```csharp
-// File: src/CampusJob.Application/Features/Categories/DTOs/CategoryDto.cs
-namespace CampusJob.Application.Features.Categories.DTOs;
+---
 
-public record CategoryDto(
-    int Id,
-    string Name,
-    string? Description,
-    int TotalActiveJobs
-);
-```
+## 🔍 CHẶNG 3: API Tìm Kiếm, Lọc Đa Tiêu Chí & Gợi Ý Việc Làm (WBS 06.02, 06.03, 06.04) — *(Hướng Dẫn Chi Tiết Để Bạn Tự Thực Hành)*
 
-2. Tạo `src/CampusJob.Application/Features/Jobs/DTOs/JobDetailsDto.cs`:
+> [!IMPORTANT]
+> **Tại sao Chặng 3 cần thiết kế lại theo đúng Clean Architecture?**
+> Trong mô hình Clean Architecture của `CampusJob_Backend`:
+> - Project `CampusJob.Application` **không có reference** tới `CampusJob.Infrastructure` và cũng **không cài đặt** gói `Microsoft.EntityFrameworkCore`.
+> - Nếu bạn tiêm trực tiếp `CampusJobDbContext` vào `GetJobsListHandler` (như cách viết tắt trong các project Monolith thông thường), trình biên dịch C# sẽ báo lỗi ngay lập tức vì `GetJobsListHandler` nằm ở tầng `Application`.
+> - **Cách làm chuẩn:**
+>   1. Tầng **`Application`** định nghĩa bộ tham số lọc (`JobSearchCriteria`) và phương thức `SearchActiveJobsAsync(...)` + `GetSavedJobIdsBySeekerAsync(...)` trên interface `IJobRepository`.
+>   2. Tầng **`Infrastructure`** (`JobRepository.cs`) sử dụng `CampusJobDbContext` và `EF Core` (`AsNoTracking`, `Include`, `Where`) để truy vấn cơ sở dữ liệu MySQL.
+>   3. Tầng **`Application`** (`GetJobsListHandler.cs`) gọi `_jobRepository`, thực hiện tính toán khoảng cách địa lý qua Domain ValueObject `GeoLocation`, lọc theo bán kính `RadiusKm`, tính số ca còn trống, sắp xếp (`SortBy`) và phân trang (`PaginatedResult<JobSummaryDto>`).
 
-```csharp
-// File: src/CampusJob.Application/Features/Jobs/DTOs/JobDetailsDto.cs
-namespace CampusJob.Application.Features.Jobs.DTOs;
+---
 
-public record RecruiterSummaryDto(
-    string Id,
-    string CompanyName,
-    string CompanyAddress,
-    string? AvatarUrl
-);
+### 🧠 1. Nắm Vững Luồng Hoạt Động Toàn Diện Của Chặng 3
 
-public record JobShiftDetailDto(
-    long Id,
-    DateOnly WorkDate,
-    TimeSpan StartTime,
-    TimeSpan EndTime,
-    int Vacancies,
-    int RemainingVacancies
-);
+Hãy quan sát sơ đồ tuần tự dưới đây để hiểu rõ trách nhiệm của từng tầng khi người dùng tìm kiếm & lọc việc làm:
 
-public record JobSkillDto(
-    long SkillId,
-    string SkillName,
-    string? MinimumLevel
-);
+```mermaid
+sequenceDiagram
+    actor User as Ứng viên / Khách (Client)
+    participant API as JobsController (API)
+    participant Handler as GetJobsListHandler (Application)
+    participant Repo as JobRepository (Infrastructure - EF Core)
+    participant Geo as GeoLocation (Domain)
+    participant DB as MySQL (campusjob)
 
-public record JobCriterionDto(
-    long Id,
-    string CriterionName,
-    string CriterionValue
-);
+    User->>API: 1. GET /api/jobs?keyword=pha+che&categoryId=2&latitude=10.76&longitude=106.68&radiusKm=5
+    API->>Handler: 2. HandleAsync(GetJobsListQuery)
+    Handler->>Repo: 3. SearchActiveJobsAsync(criteria)
+    Note over Repo,DB: Lọc tại Database (SQL WHERE):<br/>- Hard Rules (OPEN, !IsHidden, Approved, Chưa hết hạn)<br/>- Keyword (Title, Desc, Address, CompanyName)<br/>- CategoryId, MinSalary, MaxSalary, Urgent<br/>- WorkDate, StartTime, EndTime
+    Repo->>DB: 4. SELECT ... FROM jobs INCLUDE Category, Recruiter, JobTimeSlots.Applications
+    DB-->>Repo: 5. Danh sách Entities (IReadOnlyList<Job>)
+    Repo-->>Handler: 6. Trả về danh sách Job thỏa điều kiện SQL
 
-public record JobDetailDto(
-    long Id,
-    string Title,
-    string Description,
-    string? Requirements,
-    bool Urgent,
-    string Address,
-    double Latitude,
-    double Longitude,
-    decimal? SalaryPerHour,
-    DateTime CreatedAtUtc,
-    DateTime? ExpiredAtUtc,
-    int CategoryId,
-    string CategoryName,
-    RecruiterSummaryDto Recruiter,
-    IReadOnlyList<JobShiftDetailDto> Shifts,
-    IReadOnlyList<JobSkillDto> RequiredSkills,
-    IReadOnlyList<JobCriterionDto> CandidateCriteria,
-    bool IsSaved,
-    bool HasApplied
-);
-```
+    opt Nếu người dùng đã đăng nhập (IsAuthenticated)
+        Handler->>Repo: 7. GetSavedJobIdsBySeekerAsync(userId)
+        Repo->>DB: 8. SELECT job_id FROM saved_job WHERE jobseeker_id = @userId
+        DB-->>Handler: 9. HashSet<long> savedJobIds (Tra cứu O(1), chống lỗi N+1 query!)
+    end
 
-#### Bước 2.2: Bổ sung interface `IJobRepository` và implement trong `JobRepository`
-1. Mở `src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs`, bổ sung các hàm đọc chi tiết:
+    loop 10. Duyệt từng Job trong bộ nhớ
+        Handler->>Geo: Tính khoảng cách Haversine từ (userLat, userLng) tới (job.Location.Y, job.Location.X)
+        Geo-->>Handler: distanceKm
+        Note over Handler: - Nếu distanceKm > RadiusKm -> Bỏ qua (continue)<br/>- Đếm số ca còn chỗ (AvailableShiftsCount)<br/>- Tìm ca làm việc gần nhất từ hôm nay (NextShift)<br/>- Ánh xạ sang JobSummaryDto
+    end
 
-```csharp
-// File: src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs
-using CampusJob.Domain.Entities;
-
-namespace CampusJob.Application.Abstractions.Persistence;
-
-public interface IJobRepository
-{
-    Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
-    Task<Job?> GetJobDetailAsync(long id, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit = 6, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<Category>> GetAllCategoriesAsync(CancellationToken cancellationToken = default);
-    Task<bool> IsJobSavedBySeekerAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default);
-    Task<bool> HasSeekerAppliedAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default);
-}
-```
-
-2. Mở `src/CampusJob.Infrastructure/Persistence/Repositories/JobRepository.cs`, implement các hàm trên:
-
-```csharp
-// File: src/CampusJob.Infrastructure/Persistence/Repositories/JobRepository.cs
-using CampusJob.Application.Abstractions.Persistence;
-using CampusJob.Domain.Entities;
-using CampusJob.Domain.Enums;
-using Microsoft.EntityFrameworkCore;
-
-namespace CampusJob.Infrastructure.Persistence.Repositories;
-
-public class JobRepository : IJobRepository
-{
-    private readonly CampusJobDbContext _context;
-
-    public JobRepository(CampusJobDbContext context)
-    {
-        _context = context;
-    }
-
-    public async Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
-    {
-        return await _context.Jobs
-            .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
-    }
-
-    public async Task<Job?> GetJobDetailAsync(long id, CancellationToken cancellationToken = default)
-    {
-        return await _context.Jobs
-            .Include(j => j.Category)
-            .Include(j => j.Recruiter)
-                .ThenInclude(r => r.User)
-            .Include(j => j.JobTimeSlots)
-                .ThenInclude(s => s.Applications)
-            .Include(j => j.JobRequiredSkills)
-                .ThenInclude(rs => rs.Skill)
-            .Include(j => j.JobCandidateCriteria)
-            .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit = 6, CancellationToken cancellationToken = default)
-    {
-        var now = DateTime.UtcNow;
-        return await _context.Jobs
-            .Include(j => j.Category)
-            .Include(j => j.Recruiter)
-            .Include(j => j.JobTimeSlots)
-            .Where(j => j.Status == JobStatus.Open 
-                     && !j.IsHidden 
-                     && j.AiModerationStatus == JobAiModerationStatus.Approved
-                     && (j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired || j.ManagerModerationStatus == JobManagerModerationStatus.Approved)
-                     && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > now))
-            .OrderByDescending(j => j.Urgent)
-            .ThenByDescending(j => j.CreatedAtUtc)
-            .Take(limit)
-            .ToListAsync(cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<Category>> GetAllCategoriesAsync(CancellationToken cancellationToken = default)
-    {
-        return await _context.Categories
-            .Include(c => c.Jobs)
-            .OrderBy(c => c.Id)
-            .ToListAsync(cancellationToken);
-    }
-
-    public async Task<bool> IsJobSavedBySeekerAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default)
-    {
-        return await _context.SavedJobs
-            .AnyAsync(s => s.JobId == jobId && s.JobSeekerId == jobSeekerId, cancellationToken);
-    }
-
-    public async Task<bool> HasSeekerAppliedAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default)
-    {
-        return await _context.Applications
-            .AnyAsync(a => a.JobId == jobId && a.JobSeekerId == jobSeekerId, cancellationToken);
-    }
-}
-```
-
-#### Bước 2.3: Tạo Handlers cho Categories, Featured Jobs & Job Details
-1. Tạo `src/CampusJob.Application/Features/Categories/Queries/GetCategories/GetCategoriesHandler.cs`:
-
-```csharp
-// File: src/CampusJob.Application/Features/Categories/Queries/GetCategories/GetCategoriesHandler.cs
-using CampusJob.Application.Abstractions.Persistence;
-using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.Categories.DTOs;
-using CampusJob.Domain.Enums;
-
-namespace CampusJob.Application.Features.Categories.Queries.GetCategories;
-
-public record GetCategoriesQuery;
-
-public class GetCategoriesHandler
-{
-    private readonly IJobRepository _jobRepository;
-
-    public GetCategoriesHandler(IJobRepository jobRepository)
-    {
-        _jobRepository = jobRepository;
-    }
-
-    public async Task<Result<IReadOnlyList<CategoryDto>>> HandleAsync(
-        GetCategoriesQuery query, 
-        CancellationToken cancellationToken = default)
-    {
-        var categories = await _jobRepository.GetAllCategoriesAsync(cancellationToken);
-        var dtos = categories.Select(c => new CategoryDto(
-            c.Id,
-            c.Name,
-            c.Description,
-            c.Jobs.Count(j => j.Status == JobStatus.Open && !j.IsHidden)
-        )).ToList();
-
-        return Result<IReadOnlyList<CategoryDto>>.Success(dtos);
-    }
-}
-```
-
-2. Tạo `src/CampusJob.Application/Features/Jobs/Queries/GetJobDetail/GetJobDetailHandler.cs`:
-
-```csharp
-// File: src/CampusJob.Application/Features/Jobs/Queries/GetJobDetail/GetJobDetailHandler.cs
-using CampusJob.Application.Abstractions.Common;
-using CampusJob.Application.Abstractions.Persistence;
-using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.Jobs.DTOs;
-using CampusJob.Domain.Enums;
-
-namespace CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
-
-public record GetJobDetailQuery(long JobId);
-
-public class GetJobDetailHandler
-{
-    private readonly IJobRepository _jobRepository;
-    private readonly ICurrentUser _currentUser;
-
-    public GetJobDetailHandler(IJobRepository jobRepository, ICurrentUser currentUser)
-    {
-        _jobRepository = jobRepository;
-        _currentUser = currentUser;
-    }
-
-    public async Task<Result<JobDetailDto>> HandleAsync(
-        GetJobDetailQuery query, 
-        CancellationToken cancellationToken = default)
-    {
-        var job = await _jobRepository.GetJobDetailAsync(query.JobId, cancellationToken);
-        if (job is null || job.IsHidden || job.Status != JobStatus.Open)
-            throw new NotFoundException(ErrorCode.JobNotFound);
-
-        // Kiểm tra xem user hiện tại đã bookmark hoặc nộp đơn chưa
-        bool isSaved = false;
-        bool hasApplied = false;
-        if (_currentUser.IsAuthenticated && !string.IsNullOrEmpty(_currentUser.UserId))
-        {
-            isSaved = await _jobRepository.IsJobSavedBySeekerAsync(job.Id, _currentUser.UserId, cancellationToken);
-            hasApplied = await _jobRepository.HasSeekerAppliedAsync(job.Id, _currentUser.UserId, cancellationToken);
-        }
-
-        var shifts = job.JobTimeSlots
-            .OrderBy(s => s.WorkDate)
-            .ThenBy(s => s.StartTime)
-            .Select(s => {
-                var occupied = s.Applications.Count(a => a.Status == ApplicationStatus.Confirmed 
-                    || (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > DateTime.UtcNow));
-                var remaining = Math.Max(0, s.Vacancies - occupied);
-                return new JobShiftDetailDto(s.Id, s.WorkDate, s.StartTime, s.EndTime, s.Vacancies, remaining);
-            })
-            .ToList();
-
-        var skills = job.JobRequiredSkills
-            .Select(s => new JobSkillDto(s.SkillId, s.Skill.Name, s.MinimumLevel?.ToString()))
-            .ToList();
-
-        var criteria = job.JobCandidateCriteria
-            .Select(c => new JobCriterionDto(c.Id, c.CriterionName, c.CriterionValue))
-            .ToList();
-
-        var recruiterDto = new RecruiterSummaryDto(
-            job.RecruiterId,
-            job.Recruiter.CompanyName,
-            job.Recruiter.CompanyAddress,
-            job.Recruiter.User?.AvatarUrl
-        );
-
-        var dto = new JobDetailDto(
-            job.Id,
-            job.Title,
-            job.Description,
-            job.Requirements,
-            job.Urgent,
-            job.Address,
-            job.Location.Y, // Latitude trong SRID 4326 (Y)
-            job.Location.X, // Longitude trong SRID 4326 (X)
-            job.Salary,
-            job.CreatedAtUtc,
-            job.ExpiredAtUtc,
-            job.CategoryId,
-            job.Category.Name,
-            recruiterDto,
-            shifts,
-            skills,
-            criteria,
-            isSaved,
-            hasApplied
-        );
-
-        return Result<JobDetailDto>.Success(dto);
-    }
-}
-```
-
-#### Bước 2.4: Tạo `CategoriesController.cs` và cập nhật `JobsController.cs`
-1. Tạo `src/CampusJob.API/Controllers/CategoriesController.cs`:
-
-```csharp
-// File: src/CampusJob.API/Controllers/CategoriesController.cs
-using CampusJob.Application.Features.Categories.DTOs;
-using CampusJob.Application.Features.Categories.Queries.GetCategories;
-using Microsoft.AspNetCore.Mvc;
-
-namespace CampusJob.API.Controllers;
-
-[ApiController]
-[Route("api/categories")]
-public class CategoriesController : ControllerBase
-{
-    private readonly GetCategoriesHandler _getCategoriesHandler;
-
-    public CategoriesController(GetCategoriesHandler getCategoriesHandler)
-    {
-        _getCategoriesHandler = getCategoriesHandler;
-    }
-
-    [HttpGet("")]
-    [ProducesResponseType(typeof(IReadOnlyList<CategoryDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<CategoryDto>>> GetCategories(CancellationToken cancellationToken)
-    {
-        var result = await _getCategoriesHandler.HandleAsync(new GetCategoriesQuery(), cancellationToken);
-        return Ok(result.Value);
-    }
-}
-```
-
-2. Mở `src/CampusJob.API/Controllers/JobsController.cs`, thêm endpoint xem chi tiết công việc:
-
-```csharp
-    [HttpGet("{id:long}")]
-    [ProducesResponseType(typeof(JobDetailDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<JobDetailDto>> GetJobDetail(
-        long id, 
-        [FromServices] GetJobDetailHandler handler, 
-        CancellationToken cancellationToken)
-    {
-        var result = await handler.HandleAsync(new GetJobDetailQuery(id), cancellationToken);
-        return Ok(result.Value);
-    }
+    Note over Handler: 11. Sắp xếp (SortBy: salary / distance / createdAt)<br/>12. Phân trang (Skip & Take -> PaginatedResult)
+    Handler-->>API: 13. Result<PaginatedResult<JobSummaryDto>>
+    API-->>User: 14. 200 OK (JSON PaginatedResult)
 ```
 
 ---
 
-## 🔍 CHẶNG 3: API Tìm Kiếm, Lọc Đa Tiêu Chí & Gợi Ý Việc Làm (WBS 06.02, 06.03, 06.04)
+### 💻 2. Hướng Dẫn Code Từng Bước Cho Chặng 3 (Step-by-Step)
 
-### 🧠 1. Hiểu kịch bản nghiệp vụ (SRS III.5.2 -> III.5.4, SDD IV.1)
-- **View Jobs (06.02), Search (06.03), Filter (06.04)** hội tụ thành **1 API lọc mạnh mẽ**:
-  - Tìm theo từ khóa `keyword` (so khớp `title`, `description`, `address`).
-  - Lọc theo ngành `categoryId`, khoảng lương `minSalary` đến `maxSalary`.
-  - Lọc theo thời gian ca làm việc (`workDate`, `startTime`, `endTime`).
-  - Lọc theo bán kính vị trí người dùng (`lat`, `lng`, `radiusKm`): Tính khoảng cách bằng `GeoLocation.CalculateDistanceKm` hoặc hàm không gian.
-  - Phân trang `PaginatedResult<JobSummaryDto>`.
-- **Gợi ý việc làm (Job Recommendations - UC-24, SDD IV.1):**
-  - Dành cho sinh viên đã đăng nhập.
-  - Tự động lấy `expected_salary_min`, `max_distance_km`, các trọng số và lịch bận của ứng viên.
-  - Tính điểm **Match Score (0 - 100)** = `100 * (wd*D + ws*S + wc*C) / (wd + ws + wc)` (được triển khai sẵn trong `MatchingScoreCalculator.cs`).
-
----
-
-### 💻 2. Các bước code cho Chặng 3
-
-#### Bước 3.1: Tạo DTOs cho Danh sách tóm tắt việc làm
-Tạo `src/CampusJob.Application/Features/Jobs/DTOs/JobSummaryDto.cs`:
+#### Bước 3.1: Kiểm tra `JobSummaryDto.cs` (Đã có sẵn từ Chặng 2)
+Mở file `src/CampusJob.Application/Features/Jobs/DTOs/JobSummaryDto.cs` và kiểm tra xem đã có đủ 19 thuộc tính sau chưa:
 
 ```csharp
 // File: src/CampusJob.Application/Features/Jobs/DTOs/JobSummaryDto.cs
@@ -821,8 +334,166 @@ public record JobSummaryDto(
 );
 ```
 
-#### Bước 3.2: Viết Query & Handler tìm kiếm lọc việc làm
-1. Tạo file Query `src/CampusJob.Application/Features/Jobs/Queries/GetJobsList/GetJobsListQuery.cs`:
+**🔍 Giải thích ý nghĩa các trường quan trọng trong `JobSummaryDto`:**
+- `Latitude` & `Longitude`: Tọa độ địa lý của nơi làm việc để Frontend hiển thị chấm (Pin) trên bản đồ hoặc tính khoảng cách.
+- `DistanceKm`: Khoảng cách đường chim bay (km) từ vị trí hiện tại của sinh viên đến nơi làm việc. Có giá trị `null` nếu sinh viên không truyền `Latitude`/`Longitude` lên khi tìm kiếm.
+- `NextWorkDate`, `NextStartTime`, `NextEndTime`: Thông tin của **ca làm việc sắp tới gần nhất** (tính từ ngày hôm nay trở đi) để hiển thị ngay trên thẻ Job Card ngoài danh sách.
+- `AvailableShiftsCount`: Số lượng ca làm việc của bài đăng này **vẫn còn chỗ trống** (`Vacancies > số người đã Confirmed + số người đang được Offered còn hạn`).
+- `IsSaved`: Cho biết sinh viên đang đăng nhập đã thả tim (lưu) công việc này hay chưa để tô sáng icon Bookmark trên giao diện.
+
+---
+
+#### Bước 3.2: Mở rộng `IJobRepository.cs` và triển khai trong `JobRepository.cs`
+
+##### 3.2.1. Tạo model `JobSearchCriteria` và khai báo hàm trong `IJobRepository.cs`
+Mở file `src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs` và cập nhật như sau:
+
+```csharp
+// File: src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs
+using CampusJob.Domain.Entities;
+
+namespace CampusJob.Application.Abstractions.Persistence;
+
+/// <summary>
+/// Bộ tiêu chí lọc việc làm tại tầng Database (SQL Query).
+/// </summary>
+public record JobSearchCriteria(
+    string? Keyword = null,
+    int? CategoryId = null,
+    decimal? MinSalary = null,
+    decimal? MaxSalary = null,
+    bool? Urgent = null,
+    DateOnly? WorkDate = null,
+    TimeSpan? StartTime = null,
+    TimeSpan? EndTime = null
+);
+
+public interface IJobRepository
+{
+    Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
+    Task<Job?> GetJobDetailAsync(long id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit = 6, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Category>> GetAllCategoriesAsync(CancellationToken cancellationToken = default);
+    Task<bool> IsJobSavedBySeekerAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default);
+    Task<bool> HasSeekerAppliedAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default);
+
+    // --- Bổ sung cho Chặng 3 (Search & Filter Jobs) ---
+    Task<IReadOnlyList<Job>> SearchActiveJobsAsync(
+        JobSearchCriteria criteria,
+        CancellationToken cancellationToken = default);
+
+    Task<HashSet<long>> GetSavedJobIdsBySeekerAsync(
+        string jobSeekerId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default);
+    Task AddAsync(Job job, CancellationToken cancellationToken = default);
+    Task UpdateAsync(Job job, CancellationToken cancellationToken = default);
+}
+```
+
+##### 3.2.2. Cài đặt `SearchActiveJobsAsync` và `GetSavedJobIdsBySeekerAsync` trong `JobRepository.cs`
+Mở file `src/CampusJob.Infrastructure/Persistence/Repositories/JobRepository.cs` và thêm 2 phương thức sau vào trong class `JobRepository`:
+
+```csharp
+    public async Task<IReadOnlyList<Job>> SearchActiveJobsAsync(
+        JobSearchCriteria criteria,
+        CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+
+        // 1. Áp dụng 5 Quy tắc lọc cứng (Hard Filtering Rules - SDD mục IV.1.2):
+        // Chỉ lấy các bài đăng đang mở (OPEN), không bị ẩn (!IsHidden), đã được AI duyệt (Approved),
+        // không bị Manager chặn, và chưa hết hạn (ExpiredAtUtc == null || ExpiredAtUtc > now).
+        var jobsQuery = _dbContext.Jobs
+            .AsNoTracking()
+            .Include(j => j.Category)
+            .Include(j => j.Recruiter)
+                .ThenInclude(r => r.User)
+            .Include(j => j.JobTimeSlots)
+                .ThenInclude(s => s.Applications)
+            .Where(j => j.Status == JobStatus.Open
+                     && !j.IsHidden
+                     && j.AiModerationStatus == JobAiModerationStatus.Approved
+                     && (j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
+                         || j.ManagerModerationStatus == JobManagerModerationStatus.Approved)
+                     && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > now));
+
+        // 2. Lọc theo từ khóa (Keyword): tìm trong Tiêu đề, Mô tả, Địa chỉ hoặc Tên công ty
+        if (!string.IsNullOrWhiteSpace(criteria.Keyword))
+        {
+            var kw = criteria.Keyword.Trim().ToLower();
+            jobsQuery = jobsQuery.Where(j =>
+                j.Title.ToLower().Contains(kw) ||
+                j.Description.ToLower().Contains(kw) ||
+                j.Address.ToLower().Contains(kw) ||
+                j.Recruiter.CompanyName.ToLower().Contains(kw));
+        }
+
+        // 3. Lọc theo nhóm ngành (CategoryId)
+        if (criteria.CategoryId.HasValue && criteria.CategoryId.Value > 0)
+        {
+            jobsQuery = jobsQuery.Where(j => j.CategoryId == criteria.CategoryId.Value);
+        }
+
+        // 4. Lọc theo khoảng lương (MinSalary / MaxSalary)
+        if (criteria.MinSalary.HasValue && criteria.MinSalary.Value > 0)
+        {
+            jobsQuery = jobsQuery.Where(j => j.Salary >= criteria.MinSalary.Value);
+        }
+
+        if (criteria.MaxSalary.HasValue && criteria.MaxSalary.Value > 0)
+        {
+            jobsQuery = jobsQuery.Where(j => j.Salary <= criteria.MaxSalary.Value);
+        }
+
+        // 5. Lọc theo cờ Tuyển gấp (Urgent)
+        if (criteria.Urgent.HasValue)
+        {
+            jobsQuery = jobsQuery.Where(j => j.Urgent == criteria.Urgent.Value);
+        }
+
+        // 6. Lọc theo ngày làm việc và khung giờ ca làm việc (WorkDate, StartTime, EndTime)
+        if (criteria.WorkDate.HasValue || criteria.StartTime.HasValue || criteria.EndTime.HasValue)
+        {
+            jobsQuery = jobsQuery.Where(j => j.JobTimeSlots.Any(s =>
+                (!criteria.WorkDate.HasValue || s.WorkDate == criteria.WorkDate.Value) &&
+                (!criteria.StartTime.HasValue || s.StartTime >= criteria.StartTime.Value) &&
+                (!criteria.EndTime.HasValue || s.EndTime <= criteria.EndTime.Value)));
+        }
+
+        return await jobsQuery.ToListAsync(cancellationToken);
+    }
+
+    public async Task<HashSet<long>> GetSavedJobIdsBySeekerAsync(
+        string jobSeekerId,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = await _dbContext.SavedJobs
+            .AsNoTracking()
+            .Where(s => s.JobSeekerId == jobSeekerId)
+            .Select(s => s.JobId)
+            .ToListAsync(cancellationToken);
+
+        return ids.ToHashSet();
+    }
+```
+
+**🔍 Giải thích chi tiết kỹ thuật ở Bước 3.2:**
+1. **Tại sao phải dùng `.AsNoTracking()`?**
+   - Đây là truy vấn chỉ đọc (`Read-Only Query`). Khi bật `.AsNoTracking()`, EF Core không tạo Snapshot theo dõi thay đổi cho hàng trăm đối tượng `Job`, `JobTimeSlot`, `Application` trong bộ nhớ, giúp tốc độ truy vấn nhanh hơn 30–40% và giảm đáng kể RAM.
+2. **Tại sao phải gộp điều kiện `WorkDate`, `StartTime`, `EndTime` vào chung một `.Any(s => ...)`?**
+   - Một công việc (`Job`) có nhiều ca làm việc (`JobTimeSlots`). Nếu bạn tách thành 3 câu `.Where(j => j.JobTimeSlots.Any(...))` rời nhau, SQL sẽ hiểu nhầm là: *"Ca 1 thỏa mãn ngày làm việc, còn Ca 2 ở một ngày khác thỏa mãn giờ bắt đầu"*. Gộp chung vào **1 mệnh đề `.Any(...)` duy nhất** đảm bảo phải có **ít nhất một ca làm việc cụ thể** thỏa mãn đồng thời cả ngày lẫn khung giờ mà sinh viên tìm kiếm!
+3. **Tại sao dùng `GetSavedJobIdsBySeekerAsync` trả về `HashSet<long>` thay vì gọi `IsJobSavedBySeekerAsync` trong vòng lặp?**
+   - Nếu danh sách có 50 việc làm mà bạn gọi `IsJobSavedBySeekerAsync` trong vòng lặp `foreach`, hệ thống sẽ bắn 50 câu lệnh `SELECT` xuống MySQL (lỗi kinh điển **N+1 Query Problem**).
+   - Thay vào đó, lấy toàn bộ `JobId` mà sinh viên đã lưu trong **1 câu lệnh SQL duy nhất** và đưa vào `HashSet<long>`. Khi lặp qua 50 hay 1.000 việc làm, phép kiểm tra `savedJobIds.Contains(job.Id)` trên RAM chỉ tốn độ phức tạp $O(1)$!
+
+---
+
+#### Bước 3.3: Tạo `GetJobsListQuery.cs` và `GetJobsListHandler.cs` (Tầng `Application`)
+
+##### 3.3.1. Tạo file `src/CampusJob.Application/Features/Jobs/Queries/GetJobsList/GetJobsListQuery.cs`
 
 ```csharp
 // File: src/CampusJob.Application/Features/Jobs/Queries/GetJobsList/GetJobsListQuery.cs
@@ -847,500 +518,292 @@ public record GetJobsListQuery(
 );
 ```
 
-2. Tạo Handler `src/CampusJob.Application/Features/Jobs/Queries/GetJobsList/GetJobsListHandler.cs`:
+##### 3.3.2. Tạo file `src/CampusJob.Application/Features/Jobs/Queries/GetJobsList/GetJobsListHandler.cs`
 
 ```csharp
 // File: src/CampusJob.Application/Features/Jobs/Queries/GetJobsList/GetJobsListHandler.cs
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.ValueObjects;
-using CampusJob.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Application.Features.Jobs.Queries.GetJobsList;
 
 public class GetJobsListHandler
 {
-    private readonly CampusJobDbContext _context;
+    private readonly IJobRepository _jobRepository;
     private readonly ICurrentUser _currentUser;
 
-    public GetJobsListHandler(CampusJobDbContext context, ICurrentUser currentUser)
+    public GetJobsListHandler(IJobRepository jobRepository, ICurrentUser currentUser)
     {
-        _context = context;
+        _jobRepository = jobRepository;
         _currentUser = currentUser;
     }
 
     public async Task<Result<PaginatedResult<JobSummaryDto>>> HandleAsync(
-        GetJobsListQuery query, 
+        GetJobsListQuery query,
         CancellationToken cancellationToken = default)
     {
-        var now = DateTime.UtcNow;
+        // 1. Chuẩn hóa tham số phân trang an toàn (tránh Page <= 0 hoặc PageSize quá lớn gây quá tải)
+        var page = query.Page <= 0 ? 1 : query.Page;
+        var pageSize = query.PageSize <= 0 ? 10 : Math.Min(query.PageSize, 50);
 
-        // 1. Áp dụng các Hard Rules của hệ thống (SDD mục 1.2)
-        var jobsQuery = _context.Jobs
-            .AsNoTracking()
-            .Include(j => j.Category)
-            .Include(j => j.Recruiter)
-                .ThenInclude(r => r.User)
-            .Include(j => j.JobTimeSlots)
-            .Where(j => j.Status == JobStatus.Open
-                     && !j.IsHidden
-                     && j.AiModerationStatus == JobAiModerationStatus.Approved
-                     && (j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired || j.ManagerModerationStatus == JobManagerModerationStatus.Approved)
-                     && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > now));
+        // 2. Truy vấn danh sách Job thỏa mãn các điều kiện SQL thông qua IJobRepository
+        var criteria = new JobSearchCriteria(
+            Keyword: query.Keyword,
+            CategoryId: query.CategoryId,
+            MinSalary: query.MinSalary,
+            MaxSalary: query.MaxSalary,
+            Urgent: query.Urgent,
+            WorkDate: query.WorkDate,
+            StartTime: query.StartTime,
+            EndTime: query.EndTime
+        );
 
-        // 2. Lọc theo từ khóa tìm kiếm (Keyword)
-        if (!string.IsNullOrWhiteSpace(query.Keyword))
+        var jobList = await _jobRepository.SearchActiveJobsAsync(criteria, cancellationToken);
+
+        // 3. Nếu người dùng đã đăng nhập, lấy tập hợp các JobId đã lưu (1 query duy nhất -> O(1) lookup)
+        var savedJobIds = new HashSet<long>();
+        if (_currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(_currentUser.UserId))
         {
-            var kw = query.Keyword.Trim().ToLower();
-            jobsQuery = jobsQuery.Where(j => j.Title.ToLower().Contains(kw) 
-                                          || j.Description.ToLower().Contains(kw)
-                                          || j.Address.ToLower().Contains(kw)
-                                          || j.Recruiter.CompanyName.ToLower().Contains(kw));
+            savedJobIds = await _jobRepository.GetSavedJobIdsBySeekerAsync(_currentUser.UserId, cancellationToken);
         }
 
-        // 3. Lọc theo ngành nghề
-        if (query.CategoryId.HasValue && query.CategoryId > 0)
-        {
-            jobsQuery = jobsQuery.Where(j => j.CategoryId == query.CategoryId.Value);
-        }
-
-        // 4. Lọc theo mức lương (VND/giờ)
-        if (query.MinSalary.HasValue && query.MinSalary > 0)
-        {
-            jobsQuery = jobsQuery.Where(j => j.Salary >= query.MinSalary.Value);
-        }
-        if (query.MaxSalary.HasValue && query.MaxSalary > 0)
-        {
-            jobsQuery = jobsQuery.Where(j => j.Salary <= query.MaxSalary.Value);
-        }
-
-        // 5. Lọc tuyển gấp
-        if (query.Urgent.HasValue)
-        {
-            jobsQuery = jobsQuery.Where(j => j.Urgent == query.Urgent.Value);
-        }
-
-        // 6. Lọc theo ngày/khung giờ ca làm việc
-        if (query.WorkDate.HasValue)
-        {
-            jobsQuery = jobsQuery.Where(j => j.JobTimeSlots.Any(s => s.WorkDate == query.WorkDate.Value));
-        }
-
-        var jobList = await jobsQuery.ToListAsync(cancellationToken);
-
-        // 7. Lọc theo bán kính khoảng cách (Spatial / Haversine) nếu người dùng truyền tọa độ
+        // 4. Khởi tạo đối tượng tọa độ người dùng (nếu Client có gửi kèm Latitude & Longitude)
         GeoLocation? userLoc = null;
         if (query.Latitude.HasValue && query.Longitude.HasValue)
         {
             userLoc = new GeoLocation(query.Latitude.Value, query.Longitude.Value);
         }
 
-        // Tập hợp danh sách JobId người dùng đã lưu
-        var savedJobIds = new HashSet<long>();
-        if (_currentUser.IsAuthenticated && !string.IsNullOrEmpty(_currentUser.UserId))
-        {
-            savedJobIds = (await _context.SavedJobs
-                .Where(s => s.JobSeekerId == _currentUser.UserId)
-                .Select(s => s.JobId)
-                .ToListAsync(cancellationToken)).ToHashSet();
-        }
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+        var items = new List<JobSummaryDto>(jobList.Count);
 
-        var items = new List<JobSummaryDto>();
+        // 5. Duyệt qua từng Job để tính khoảng cách địa lý, lọc bán kính và tổng hợp thông tin ca làm
         foreach (var job in jobList)
         {
             double? distanceKm = null;
-            if (userLoc != null && job.Location != null)
+            if (userLoc is not null && job.Location is not null)
             {
+                // Lưu ý: Trong SRID 4326, Location.Y là Vĩ độ (Latitude), Location.X là Kinh độ (Longitude)
                 var jobLoc = new GeoLocation(job.Location.Y, job.Location.X);
                 distanceKm = Math.Round(userLoc.CalculateDistanceKm(jobLoc), 2);
 
-                // Nếu truyền bán kính mà khoảng cách vượt quá bán kính -> bỏ qua
-                if (query.RadiusKm.HasValue && distanceKm > query.RadiusKm.Value)
+                // Nếu người dùng lọc theo bán kính (RadiusKm) mà khoảng cách vượt quá -> loại bỏ
+                if (query.RadiusKm.HasValue && query.RadiusKm.Value > 0 && distanceKm > query.RadiusKm.Value)
+                {
                     continue;
+                }
             }
 
+            // Tìm ca làm việc gần nhất tính từ hôm nay trở đi
             var nextShift = job.JobTimeSlots
+                .Where(s => s.WorkDate >= today)
                 .OrderBy(s => s.WorkDate)
                 .ThenBy(s => s.StartTime)
-                .FirstOrDefault();
+                .FirstOrDefault()
+                ?? job.JobTimeSlots
+                    .OrderBy(s => s.WorkDate)
+                    .ThenBy(s => s.StartTime)
+                    .FirstOrDefault();
+
+            // Đếm số lượng ca làm việc vẫn còn chỉ tiêu tuyển (Vacancies > Occupied)
+            var availableShiftsCount = job.JobTimeSlots.Count(s =>
+            {
+                var occupied = s.Applications.Count(a =>
+                    a.Status == ApplicationStatus.Confirmed ||
+                    (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now));
+                return s.Vacancies > occupied;
+            });
 
             items.Add(new JobSummaryDto(
-                job.Id,
-                job.Title,
-                job.Recruiter.CompanyName,
-                job.Recruiter.User?.AvatarUrl,
-                job.CategoryId,
-                job.Category.Name,
-                job.Address,
-                job.Location.Y,
-                job.Location.X,
-                job.Salary,
-                job.Urgent,
-                distanceKm,
-                nextShift?.WorkDate,
-                nextShift?.StartTime,
-                nextShift?.EndTime,
-                job.JobTimeSlots.Count,
-                null,
-                savedJobIds.Contains(job.Id),
-                job.CreatedAtUtc
+                Id: job.Id,
+                Title: job.Title,
+                CompanyName: job.Recruiter?.CompanyName ?? string.Empty,
+                CompanyAvatarUrl: job.Recruiter?.LogoUrl ?? job.Recruiter?.User?.AvatarUrl,
+                CategoryId: job.CategoryId,
+                CategoryName: job.Category?.Name ?? string.Empty,
+                Address: job.Address,
+                Latitude: job.Location?.Y ?? 0,
+                Longitude: job.Location?.X ?? 0,
+                SalaryPerHour: job.Salary,
+                Urgent: job.Urgent,
+                DistanceKm: distanceKm,
+                NextWorkDate: nextShift?.WorkDate,
+                NextStartTime: nextShift?.StartTime,
+                NextEndTime: nextShift?.EndTime,
+                AvailableShiftsCount: availableShiftsCount,
+                MatchScore: null,
+                IsSaved: savedJobIds.Contains(job.Id),
+                CreatedAtUtc: job.CreatedAtUtc
             ));
         }
 
-        // 8. Sắp xếp
-        items = query.SortBy?.ToLower() switch
+        // 6. Sắp xếp kết quả theo tiêu chí (SortBy & SortOrder)
+        var isAsc = string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);
+        items = (query.SortBy?.Trim().ToLowerInvariant()) switch
         {
-            "salary" => query.SortOrder == "asc" ? items.OrderBy(x => x.SalaryPerHour).ToList() : items.OrderByDescending(x => x.SalaryPerHour).ToList(),
-            "distance" when userLoc != null => items.OrderBy(x => x.DistanceKm ?? double.MaxValue).ToList(),
-            _ => query.SortOrder == "asc" ? items.OrderBy(x => x.CreatedAtUtc).ToList() : items.OrderByDescending(x => x.CreatedAtUtc).ToList()
+            "salary" => isAsc
+                ? items.OrderBy(x => x.SalaryPerHour ?? 0m).ToList()
+                : items.OrderByDescending(x => x.SalaryPerHour ?? 0m).ToList(),
+
+            "distance" when userLoc is not null => isAsc
+                ? items.OrderBy(x => x.DistanceKm ?? double.MaxValue).ToList()
+                : items.OrderByDescending(x => x.DistanceKm ?? 0d).ToList(),
+
+            _ => isAsc
+                ? items.OrderBy(x => x.CreatedAtUtc).ToList()
+                : items.OrderByDescending(x => x.Urgent).ThenByDescending(x => x.CreatedAtUtc).ToList()
         };
 
-        // 9. Phân trang
+        // 7. Cắt trang (Skip / Take) và đóng gói vào PaginatedResult
         var totalCount = items.Count;
         var pagedItems = items
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToList();
 
-        var paginatedResult = new PaginatedResult<JobSummaryDto>(pagedItems, totalCount, query.Page, query.PageSize);
+        var paginatedResult = new PaginatedResult<JobSummaryDto>(pagedItems, totalCount, page, pageSize);
         return Result<PaginatedResult<JobSummaryDto>>.Success(paginatedResult);
     }
 }
 ```
 
-#### Bước 3.3: Bổ sung endpoint vào `JobsController.cs`
-Mở `src/CampusJob.API/Controllers/JobsController.cs`, cập nhật action `GetJobs`:
+**🔍 Giải thích chi tiết luồng xử lý bên trong `GetJobsListHandler`:**
+1. **Không còn bất kỳ phụ thuộc nào vào `Infrastructure`:**
+   - Bạn có thể thấy ở phần `using` đầu file `GetJobsListHandler.cs` chỉ dùng `CampusJob.Application.*` và `CampusJob.Domain.*`. Điều này giúp Handler tuân thủ 100% nguyên lý **Dependency Inversion (SOLID)** và rất dễ viết Unit Test bằng Mock `IJobRepository`.
+2. **Tại sao bước lọc bán kính (`RadiusKm`) và phân trang (`Skip/Take`) lại thực hiện sau khi gọi `SearchActiveJobsAsync`?**
+   - Vì khoảng cách `DistanceKm` được tính động theo tọa độ `(Latitude, Longitude)` của từng người dùng tại thời điểm gửi request bằng công thức lượng giác cầu Haversine (`GeoLocation.CalculateDistanceKm`).
+   - Sau khi loại bỏ các công việc nằm ngoài bán kính `RadiusKm`, tổng số lượng bản ghi thực tế (`totalCount = items.Count`) mới được xác định chính xác, từ đó sắp xếp theo khoảng cách (`SortBy = "distance"`) và phân trang (`Skip` / `Take`) mới không bị lệch trang!
+3. **Cách tính `availableShiftsCount` đúng chuẩn nghiệp vụ ca làm việc (Shift Capacity):**
+   - Trong CampusJob, một chỗ làm việc trong ca được coi là **đã bị chiếm (`occupied`)** khi:
+     - Ứng viên đã xác nhận đi làm (`ApplicationStatus.Confirmed`), **HOẶC**
+     - Nhà tuyển dụng vừa gửi lời mời nhận việc và lời mời đó vẫn còn trong thời hạn phản hồi 12 tiếng (`ApplicationStatus.Offered && OfferExpiresAtUtc > now`).
+   - Do đó số chỗ trống còn lại của ca là `s.Vacancies - occupied`. Ca nào có `s.Vacancies > occupied` thì được tính là 1 ca còn nhận người (`availableShiftsCount`).
+4. **Sắp xếp mặc định ưu tiên tin Tuyển gấp (`Urgent`):**
+   - Khi người dùng không chọn sắp xếp theo lương hay khoảng cách, mặc định hệ thống ưu tiên đẩy các bài đăng `Urgent == true` lên đầu (`OrderByDescending(x => x.Urgent).ThenByDescending(x => x.CreatedAtUtc)`), đúng với quyền lợi gói đăng tin khẩn của Nhà tuyển dụng.
+
+---
+
+#### Bước 3.4: Cập nhật `JobsController.cs` và Đăng ký Dependency Injection
+
+##### 3.4.1. Cập nhật `src/CampusJob.API/Controllers/JobsController.cs`
+Mở file `src/CampusJob.API/Controllers/JobsController.cs`:
+1. Thêm `using CampusJob.Application.Common.Models;` và `using CampusJob.Application.Features.Jobs.Queries.GetJobsList;` ở đầu file.
+2. Tiêm `GetJobsListHandler _getJobsListHandler` vào constructor của `JobsController`.
+3. Thay thế hàm `[HttpGet] GetJobs` đang là placeholder bằng đoạn code sau:
 
 ```csharp
-    [HttpGet("")]
+    /// <summary>Tìm kiếm và lọc danh sách việc làm đa tiêu chí (WBS 06.02, 06.03, 06.04).</summary>
+    [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(PaginatedResult<JobSummaryDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PaginatedResult<JobSummaryDto>>> GetJobs(
         [FromQuery] GetJobsListQuery query,
-        [FromServices] GetJobsListHandler handler,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
-        var result = await handler.HandleAsync(query, cancellationToken);
+        var result = await _getJobsListHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
     }
 ```
 
+##### 3.4.2. Đăng ký `GetJobsListHandler` vào `src/CampusJob.Application/DependencyInjection.cs`
+Mở `src/CampusJob.Application/DependencyInjection.cs`:
+1. Thêm `using CampusJob.Application.Features.Jobs.Queries.GetJobsList;` ở đầu file.
+2. Trong phương thức `AddApplication`, bổ sung dòng đăng ký:
+
+```csharp
+        // Categories, Locations & Jobs Discovery
+        services.AddScoped<GeocodeAddressHandler>();
+        services.AddScoped<GetCategoriesHandler>();
+        services.AddScoped<GetJobDetailHandler>();
+        services.AddScoped<GetFeaturedJobsHandler>();
+        services.AddScoped<GetJobsListHandler>(); // <-- Bổ sung dòng này cho Chặng 3
+```
+
 ---
 
-## 🔖 CHẶNG 4: Nhóm API Quản Lý Việc Làm Đã Lưu (Saved Jobs - WBS 06.06 -> 06.09)
+#### Bước 3.5: Hiểu rõ Luồng Gợi Ý Việc Làm Thông Minh (`Matching` - Đã có sẵn trong hệ thống)
+Ngoài API tìm kiếm chủ động `GET /api/jobs`, Chặng 3 còn có tính năng **Gợi ý việc làm thông minh theo hồ sơ & lịch rảnh của sinh viên** đã được cài đặt tại:
+- **Controller:** `src/CampusJob.API/Controllers/MatchingController.cs` (`GET /api/matching/jobs/{jobSeekerId}`)
+- **Query & Handler:** `src/CampusJob.Application/Features/Matching/Queries/GetMatchingJobsQuery.cs`
+- **Service điều phối:** `src/CampusJob.Application/Features/Matching/Services/MatchingCoordinator.cs`
+- **Thuật toán tính điểm (Domain Rule):** `src/CampusJob.Domain/Rules/MatchingScoreCalculator.cs`
+
+**Công thức tính điểm tương thích (`MatchScore` từ `0` đến `100`):**
+$$\text{MatchScore} = 100 \times \frac{w_d \cdot D + w_s \cdot S + w_c \cdot C}{w_d + w_s + w_c}$$
+Trong đó:
+- $D \in [0, 1]$: Điểm khoảng cách địa lý (càng gần vị trí của sinh viên so với `MaxDistanceKm` thì $D$ càng tiến về $1$).
+- $S \in [0, 1]$: Điểm mức lương (nếu lương công việc $\ge$ `ExpectedSalaryMin` của sinh viên thì $S = 1$).
+- $C \in \{0, 1\}$: Điểm ngành nghề yêu thích ($C = 1$ nếu `CategoryId` của công việc nằm trong danh sách ngành nghề ưa thích của sinh viên).
+- $w_d, w_s, w_c$: Trọng số ưu tiên cá nhân hóa do sinh viên thiết lập trong bảng `jobseeker_preferences`.
+
+---
+
+## 🔖 CHẶNG 4: Nhóm API Quản Lý Việc Làm Đã Lưu (Saved Jobs - WBS 06.06 -> 06.09) — *(Đã chuẩn hóa Clean Architecture)*
 
 ### 🧠 1. Hiểu kịch bản nghiệp vụ (SRS III.5.7, SDD III.3.22)
 - Bảng trong CSDL: `saved_job` `(jobseeker_id, job_id, saved_at)`.
-- **06.06 Save Job:** Khi sinh viên bấm bookmark, lưu bản ghi. Nếu đã lưu rồi thì xử lý **Idempotent** (không làm crash hệ thống, trả về 200 OK).
-- **06.07 View Saved Jobs:** Xem danh sách việc đã lưu, hiển thị rõ việc làm đó còn hạn hay đã hết hạn/đóng tuyển (`job_status`).
-- **06.08 View Saved Job Details:** Xem chi tiết công việc đã bookmark kèm ngày lưu.
-- **06.09 Remove Saved Job:** Xóa bản ghi trong `saved_job` khi sinh viên bỏ thích.
+- **06.06 Save Job (`POST /api/job-seekers/me/saved-jobs/{jobId}`):** Khi sinh viên bấm bookmark, lưu bản ghi thông qua `ISavedJobRepository` và `IUnitOfWork`. Nếu đã lưu rồi thì xử lý **Idempotent** (không báo lỗi trùng lặp, trả về `200 OK`).
+- **06.07 & 06.08 View Saved Jobs (`GET /api/job-seekers/me/saved-jobs`):** Xem danh sách việc đã lưu có phân trang, hiển thị rõ trạng thái việc làm (`JobStatus`) và cờ hết hạn (`IsExpired`).
+- **06.09 Remove Saved Job (`DELETE /api/job-seekers/me/saved-jobs/{jobId}`):** Xóa bản ghi trong `saved_job` khi sinh viên bỏ lưu.
 
 ```mermaid
 sequenceDiagram
     participant Seeker as Sinh viên (Job Seeker)
-    participant Controller as SavedJobsController
-    participant Handler as SaveJobHandler
+    participant Controller as SavedJobsController (API)
+    participant Handler as SaveJobHandler (Application)
+    participant Repo as SavedJobRepository (Infrastructure)
+    participant UoW as EfUnitOfWork (Infrastructure)
     participant DB as MySQL (saved_job)
 
     Seeker->>Controller: POST /api/job-seekers/me/saved-jobs/{jobId} (Bearer Token)
-    Controller->>Handler: HandleAsync(command)
-    Handler->>Handler: Kiểm tra token có phải role JobSeeker?
-    Handler->>DB: Kiểm tra Job có tồn tại không?
-    Handler->>DB: Đã lưu job này chưa? (Idempotent Check)
+    Controller->>Handler: HandleAsync(SaveJobCommand)
+    Handler->>Repo: IJobRepository.GetByIdAsync(jobId)
+    Handler->>Repo: ISavedJobRepository.ExistsAsync(jobId, jobSeekerId)
     alt Chưa lưu
-        Handler->>DB: INSERT INTO saved_job (jobseeker_id, job_id, saved_at)
+        Handler->>Repo: ISavedJobRepository.AddAsync(savedJob)
+        Handler->>UoW: IUnitOfWork.SaveChangesAsync()
+        UoW->>DB: INSERT INTO saved_job (jobseeker_id, job_id, saved_at)
     end
-    Handler-->>Controller: Success("Job saved successfully")
+    Handler-->>Controller: Result<string>.Success("Job saved successfully.")
     Controller-->>Seeker: 200 OK
 ```
 
 ---
 
-### 💻 2. Các bước code cho Chặng 4
+### 💻 2. Cấu trúc code Chặng 4 (Chuẩn Clean Architecture đã có trong dự án)
 
-#### Bước 4.1: Tạo DTO cho Việc đã lưu (`SavedJobDto.cs`)
-Tạo `src/CampusJob.Application/Features/SavedJobs/DTOs/SavedJobDto.cs`:
-
-```csharp
-// File: src/CampusJob.Application/Features/SavedJobs/DTOs/SavedJobDto.cs
-namespace CampusJob.Application.Features.SavedJobs.DTOs;
-
-public record SavedJobDto(
-    long JobId,
-    string Title,
-    string CompanyName,
-    string? CompanyAvatarUrl,
-    string Address,
-    decimal? SalaryPerHour,
-    bool Urgent,
-    string JobStatus,
-    bool IsExpired,
-    DateTime SavedAtUtc
-);
-```
-
-#### Bước 4.2: Tạo Handlers cho Save, Get và Remove
-1. Tạo `src/CampusJob.Application/Features/SavedJobs/Commands/SaveJob/SaveJobHandler.cs`:
-
-```csharp
-// File: src/CampusJob.Application/Features/SavedJobs/Commands/SaveJob/SaveJobHandler.cs
-using CampusJob.Application.Abstractions.Common;
-using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Common.Results;
-using CampusJob.Domain.Entities;
-using CampusJob.Domain.Enums;
-using CampusJob.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
-
-namespace CampusJob.Application.Features.SavedJobs.Commands.SaveJob;
-
-public record SaveJobCommand(long JobId);
-
-public class SaveJobHandler
-{
-    private readonly CampusJobDbContext _context;
-    private readonly ICurrentUser _currentUser;
-
-    public SaveJobHandler(CampusJobDbContext context, ICurrentUser currentUser)
-    {
-        _context = context;
-        _currentUser = currentUser;
-    }
-
-    public async Task<Result> HandleAsync(SaveJobCommand command, CancellationToken cancellationToken = default)
-    {
-        var jobSeekerId = _currentUser.UserId;
-        if (string.IsNullOrEmpty(jobSeekerId))
-            throw new ForbiddenException(ErrorCode.JobSeekerNotFound);
-
-        var jobExists = await _context.Jobs.AnyAsync(j => j.Id == command.JobId, cancellationToken);
-        if (!jobExists)
-            throw new NotFoundException(ErrorCode.JobNotFound);
-
-        // Kiểm tra Idempotent: nếu đã lưu rồi thì trả về thành công luôn
-        var alreadySaved = await _context.SavedJobs
-            .AnyAsync(s => s.JobId == command.JobId && s.JobSeekerId == jobSeekerId, cancellationToken);
-
-        if (!alreadySaved)
-        {
-            var savedJob = new SavedJob
-            {
-                JobSeekerId = jobSeekerId,
-                JobId = command.JobId,
-                SavedAtUtc = DateTime.UtcNow
-            };
-
-            _context.SavedJobs.Add(savedJob);
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-
-        return Result.Success();
-    }
-}
-```
-
-2. Tạo `src/CampusJob.Application/Features/SavedJobs/Commands/RemoveSavedJob/RemoveSavedJobHandler.cs`:
-
-```csharp
-// File: src/CampusJob.Application/Features/SavedJobs/Commands/RemoveSavedJob/RemoveSavedJobHandler.cs
-using CampusJob.Application.Abstractions.Common;
-using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Common.Results;
-using CampusJob.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
-
-namespace CampusJob.Application.Features.SavedJobs.Commands.RemoveSavedJob;
-
-public record RemoveSavedJobCommand(long JobId);
-
-public class RemoveSavedJobHandler
-{
-    private readonly CampusJobDbContext _context;
-    private readonly ICurrentUser _currentUser;
-
-    public RemoveSavedJobHandler(CampusJobDbContext context, ICurrentUser currentUser)
-    {
-        _context = context;
-        _currentUser = currentUser;
-    }
-
-    public async Task<Result> HandleAsync(RemoveSavedJobCommand command, CancellationToken cancellationToken = default)
-    {
-        var jobSeekerId = _currentUser.UserId;
-        if (string.IsNullOrEmpty(jobSeekerId))
-            throw new ForbiddenException(ErrorCode.JobSeekerNotFound);
-
-        var record = await _context.SavedJobs
-            .FirstOrDefaultAsync(s => s.JobId == command.JobId && s.JobSeekerId == jobSeekerId, cancellationToken);
-
-        if (record is null)
-            throw new NotFoundException(ErrorCode.SavedJobNotFound);
-
-        _context.SavedJobs.Remove(record);
-        await _context.SaveChangesAsync(cancellationToken);
-
-        return Result.Success();
-    }
-}
-```
-
-3. Tạo `src/CampusJob.Application/Features/SavedJobs/Queries/GetMySavedJobs/GetMySavedJobsHandler.cs`:
-
-```csharp
-// File: src/CampusJob.Application/Features/SavedJobs/Queries/GetMySavedJobs/GetMySavedJobsHandler.cs
-using CampusJob.Application.Abstractions.Common;
-using CampusJob.Application.Common.Exceptions;
-using CampusJob.Application.Common.Models;
-using CampusJob.Application.Common.Results;
-using CampusJob.Application.Features.SavedJobs.DTOs;
-using CampusJob.Domain.Enums;
-using CampusJob.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
-
-namespace CampusJob.Application.Features.SavedJobs.Queries.GetMySavedJobs;
-
-public record GetMySavedJobsQuery(int Page = 1, int PageSize = 10);
-
-public class GetMySavedJobsHandler
-{
-    private readonly CampusJobDbContext _context;
-    private readonly ICurrentUser _currentUser;
-
-    public GetMySavedJobsHandler(CampusJobDbContext context, ICurrentUser currentUser)
-    {
-        _context = context;
-        _currentUser = currentUser;
-    }
-
-    public async Task<Result<PaginatedResult<SavedJobDto>>> HandleAsync(
-        GetMySavedJobsQuery query, 
-        CancellationToken cancellationToken = default)
-    {
-        var jobSeekerId = _currentUser.UserId;
-        if (string.IsNullOrEmpty(jobSeekerId))
-            throw new ForbiddenException(ErrorCode.JobSeekerNotFound);
-
-        var now = DateTime.UtcNow;
-
-        var baseQuery = _context.SavedJobs
-            .AsNoTracking()
-            .Include(s => s.Job)
-                .ThenInclude(j => j.Recruiter)
-                    .ThenInclude(r => r.User)
-            .Where(s => s.JobSeekerId == jobSeekerId)
-            .OrderByDescending(s => s.SavedAtUtc);
-
-        var totalCount = await baseQuery.CountAsync(cancellationToken);
-
-        var items = await baseQuery
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
-            .Select(s => new SavedJobDto(
-                s.JobId,
-                s.Job.Title,
-                s.Job.Recruiter.CompanyName,
-                s.Job.Recruiter.User != null ? s.Job.Recruiter.User.AvatarUrl : null,
-                s.Job.Address,
-                s.Job.Salary,
-                s.Job.Urgent,
-                s.Job.Status.ToString(),
-                s.Job.ExpiredAtUtc != null && s.Job.ExpiredAtUtc <= now,
-                s.SavedAtUtc
-            ))
-            .ToListAsync(cancellationToken);
-
-        var paginated = new PaginatedResult<SavedJobDto>(items, totalCount, query.Page, query.PageSize);
-        return Result<PaginatedResult<SavedJobDto>>.Success(paginated);
-    }
-}
-```
-
-#### Bước 4.3: Tạo `SavedJobsController.cs`
-Tạo file `src/CampusJob.API/Controllers/SavedJobsController.cs`:
-
-```csharp
-// File: src/CampusJob.API/Controllers/SavedJobsController.cs
-using CampusJob.Application.Common.Models;
-using CampusJob.Application.Features.SavedJobs.Commands.RemoveSavedJob;
-using CampusJob.Application.Features.SavedJobs.Commands.SaveJob;
-using CampusJob.Application.Features.SavedJobs.DTOs;
-using CampusJob.Application.Features.SavedJobs.Queries.GetMySavedJobs;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-
-namespace CampusJob.API.Controllers;
-
-[ApiController]
-[Route("api/job-seekers/me/saved-jobs")]
-[Authorize(Policy = "JobSeekerOnly")]
-public class SavedJobsController : ControllerBase
-{
-    private readonly SaveJobHandler _saveJobHandler;
-    private readonly RemoveSavedJobHandler _removeSavedJobHandler;
-    private readonly GetMySavedJobsHandler _getMySavedJobsHandler;
-
-    public SavedJobsController(
-        SaveJobHandler saveJobHandler,
-        RemoveSavedJobHandler removeSavedJobHandler,
-        GetMySavedJobsHandler getMySavedJobsHandler)
-    {
-        _saveJobHandler = saveJobHandler;
-        _removeSavedJobHandler = removeSavedJobHandler;
-        _getMySavedJobsHandler = getMySavedJobsHandler;
-    }
-
-    [HttpGet("")]
-    [ProducesResponseType(typeof(PaginatedResult<SavedJobDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult<PaginatedResult<SavedJobDto>>> GetMySavedJobs(
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 10,
-        CancellationToken cancellationToken = default)
-    {
-        var result = await _getMySavedJobsHandler.HandleAsync(new GetMySavedJobsQuery(page, pageSize), cancellationToken);
-        return Ok(result.Value);
-    }
-
-    [HttpPost("{jobId:long}")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> SaveJob(long jobId, CancellationToken cancellationToken)
-    {
-        await _saveJobHandler.HandleAsync(new SaveJobCommand(jobId), cancellationToken);
-        return Ok(new { message = "Job saved successfully." });
-    }
-
-    [HttpDelete("{jobId:long}")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> RemoveSavedJob(long jobId, CancellationToken cancellationToken)
-    {
-        await _removeSavedJobHandler.HandleAsync(new RemoveSavedJobCommand(jobId), cancellationToken);
-        return Ok(new { message = "Job removed from saved list." });
-    }
-}
-```
+1. **DTO (`CampusJob.Application`):**
+   - `src/CampusJob.Application/Features/SavedJobs/DTOs/SavedJobDto.cs`
+2. **Repository Interface & Implementation:**
+   - `src/CampusJob.Application/Abstractions/Persistence/ISavedJobRepository.cs`
+   - `src/CampusJob.Infrastructure/Persistence/Repositories/SavedJobRepository.cs`
+3. **Handlers (`CampusJob.Application` - dùng `ISavedJobRepository`, `IUnitOfWork` và `AppException`):**
+   - `src/CampusJob.Application/Features/SavedJobs/Commands/SaveJob/SaveJobHandler.cs`
+   - `src/CampusJob.Application/Features/SavedJobs/Commands/RemoveSavedJob/RemoveSavedJobHandler.cs`
+   - `src/CampusJob.Application/Features/SavedJobs/Queries/GetMySavedJobs/GetMySavedJobsHandler.cs`
+4. **Controller (`CampusJob.API`):**
+   - `src/CampusJob.API/Controllers/SavedJobsController.cs`
 
 ---
 
 ## ⚙️ CHẶNG 5: Đăng Ký DI, Chạy Swagger & Viết Unit Tests (xUnit)
 
-### 1. Đăng ký các Handler vào `DependencyInjection.cs`
-Mở `src/CampusJob.Application/DependencyInjection.cs`, thêm các service vừa tạo vào cuối phương thức `AddApplication`:
+### 1. Kiểm tra đăng ký trong `DependencyInjection.cs`
+Trong `src/CampusJob.Application/DependencyInjection.cs`:
 
 ```csharp
-        // Job Discovery & Locations
+        // Categories, Locations & Jobs Discovery
         services.AddScoped<GeocodeAddressHandler>();
         services.AddScoped<GetCategoriesHandler>();
         services.AddScoped<GetJobDetailHandler>();
-        services.AddScoped<GetJobsListHandler>();
+        services.AddScoped<GetFeaturedJobsHandler>();
+        services.AddScoped<GetJobsListHandler>(); // Sau khi bạn hoàn thành Chặng 3
 
         // Saved Jobs
         services.AddScoped<SaveJobHandler>();
@@ -1348,9 +811,11 @@ Mở `src/CampusJob.Application/DependencyInjection.cs`, thêm các service vừ
         services.AddScoped<GetMySavedJobsHandler>();
 ```
 
-Đồng thời, đảm bảo `IJobRepository` được đăng ký trong `src/CampusJob.Infrastructure/DependencyInjection.cs`:
+Và trong `src/CampusJob.Infrastructure/DependencyInjection.cs`:
 ```csharp
-services.AddScoped<IJobRepository, JobRepository>();
+        services.AddScoped<IJobRepository, JobRepository>();
+        services.AddScoped<ISavedJobRepository, SavedJobRepository>();
+        services.AddHttpClient<ILocationService, GoogleMapsLocationService>();
 ```
 
 ---
@@ -1361,70 +826,21 @@ Chạy lệnh khởi động Backend:
 ```bash
 dotnet run --project src/CampusJob.API/CampusJob.API.csproj
 ```
-Truy cập `https://localhost:7000/swagger` và thực hiện kiểm thử theo kịch bản:
+Truy cập `http://localhost:5042/swagger` và thực hiện kiểm thử theo kịch bản:
 
-1. **Test `POST /api/locations/geocode` (06.10):**
+1. **Test `POST /api/locations/geocode` (Chặng 1 - 06.10):**
    - Body: `{ "address": "86 Cao Thắng, Phường 4, Quận 3, TP.HCM" }`
-   - Kết quả mong đợi: `200 OK` kèm `latitude` (~10.7721) và `longitude` (~106.6800).
-2. **Test `GET /api/categories` (06.01):**
-   - Kết quả: Trả về danh sách nhóm ngành kèm số lượng bài đăng còn hoạt động `totalActiveJobs`.
-3. **Test `GET /api/jobs` (06.02, 06.03, 06.04):**
+   - Kết quả mong đợi: `200 OK` kèm `latitude` (`10.7721`) và `longitude` (`106.6800`).
+2. **Test `GET /api/categories` & `GET /api/jobs/featured` (Chặng 2 - 06.01):**
+   - Kết quả: Trả về danh sách nhóm ngành kèm số lượng bài đăng còn hoạt động `totalActiveJobs` và danh sách việc làm nổi bật.
+3. **Test `GET /api/jobs` (Chặng 3 - 06.02, 06.03, 06.04 - Sau khi bạn code xong Chặng 3):**
    - Thử truyền `keyword=Pha chế` -> Chỉ trả về bài đăng phù hợp.
-   - Thử truyền `latitude=10.7721&longitude=106.6800&radiusKm=5` -> Trả về bài đăng kèm trường `distanceKm`.
-4. **Test `GET /api/jobs/101` (06.05):**
+   - Thử truyền `latitude=10.7721&longitude=106.6800&radiusKm=5&sortBy=distance&sortOrder=asc` -> Trả về bài đăng kèm trường `distanceKm` được sắp xếp từ gần đến xa.
+4. **Test `GET /api/jobs/101` (Chặng 2 - 06.05):**
    - Trả về toàn bộ thông tin chi tiết bài đăng, danh sách ca làm việc và số chỗ còn lại (`remainingVacancies`).
-5. **Test Lưu & Bỏ Lưu Việc Làm (06.06 -> 06.09):**
-   - Đăng nhập tài khoản sinh viên (JobSeeker), lấy AccessToken dán vào nút `Authorize` trên Swagger.
+5. **Test Lưu & Bỏ Lưu Việc Làm (Chặng 4 - 06.06 -> 06.09):**
+   - Đăng nhập tài khoản sinh viên (`JOBSEEKER`), lấy `accessToken` dán vào nút `Authorize` trên Swagger.
    - Gọi `POST /api/job-seekers/me/saved-jobs/101` -> Trả về `200 OK`.
-   - Gọi `GET /api/job-seekers/me/saved-jobs` -> Thấy bài đăng 101 xuất hiện trong danh sách.
+   - Gọi `GET /api/job-seekers/me/saved-jobs` -> Thấy bài đăng `101` xuất hiện trong danh sách.
    - Gọi `DELETE /api/job-seekers/me/saved-jobs/101` -> Trả về `200 OK`.
    - Gọi lại `GET` -> Danh sách trống.
-
----
-
-### 3. Viết Unit Test Kiểm Thử Tự Động (xUnit)
-
-Tạo file `tests/CampusJob.Application.Tests/Jobs/JobDiscoveryAndSavedJobTests.cs` để kiểm chứng các quy tắc nghiệp vụ:
-
-```csharp
-// File: tests/CampusJob.Application.Tests/Jobs/JobDiscoveryAndSavedJobTests.cs
-using CampusJob.Domain.ValueObjects;
-using Xunit;
-
-namespace CampusJob.Application.Tests.Jobs;
-
-public class JobDiscoveryAndSavedJobTests
-{
-    [Fact]
-    public void CalculateDistanceKm_SameLocation_ShouldReturnZero()
-    {
-        // Arrange
-        var loc1 = new GeoLocation(10.7721, 106.6800);
-        var loc2 = new GeoLocation(10.7721, 106.6800);
-
-        // Act
-        var distance = loc1.CalculateDistanceKm(loc2);
-
-        // Assert
-        Assert.Equal(0.0, distance, precision: 2);
-    }
-
-    [Fact]
-    public void CalculateDistanceKm_KnownPoints_ShouldBeWithinExpectedRange()
-    {
-        // Tọa độ Chợ Bến Thành (10.7726, 106.6980) và Landmark 81 (10.7950, 106.7218) ~ 3.5 - 4.0 km đường chim bay
-        var benThanh = new GeoLocation(10.7726, 106.6980);
-        var landmark81 = new GeoLocation(10.7950, 106.7218);
-
-        var distance = benThanh.CalculateDistanceKm(landmark81);
-
-        Assert.InRange(distance, 3.0, 4.5);
-    }
-}
-```
-
-Chạy toàn bộ bài test:
-```bash
-dotnet test CampusJob.sln
-```
-Nếu tất cả bài test đều **Passed**, bạn đã hoàn thành xuất sắc toàn bộ 10 chức năng thuộc nhóm **WBS 06: Job Discovery & Saved Jobs**! 🎉
