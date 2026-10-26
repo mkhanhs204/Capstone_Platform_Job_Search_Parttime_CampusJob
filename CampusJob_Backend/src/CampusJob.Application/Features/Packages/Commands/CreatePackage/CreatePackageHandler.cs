@@ -67,7 +67,6 @@ public class CreatePackageHandler
             Price = command.Price,
             NormalPostLimit = command.NormalPostLimit,
             UrgentPostLimit = command.UrgentPostLimit,
-            DurationDays = command.DurationDays,
             IsActive = command.IsActive
         };
 
@@ -80,7 +79,6 @@ public class CreatePackageHandler
             package.Price,
             package.NormalPostLimit,
             package.UrgentPostLimit,
-            package.DurationDays,
             package.IsActive,
             TotalPurchases: 0);
 

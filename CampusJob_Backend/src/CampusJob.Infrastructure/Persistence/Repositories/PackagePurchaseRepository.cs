@@ -135,6 +135,15 @@ public class PackagePurchaseRepository : IPackagePurchaseRepository
         return Task.CompletedTask;
     }
 
+    public async Task<IReadOnlyList<RecruiterPackagePurchase>> GetExpiredPendingPurchasesAsync(
+        DateTime cutoffUtc,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.RecruiterPackagePurchases
+            .Where(p => p.Status == PaymentStatus.Pending && p.PurchasedAtUtc <= cutoffUtc)
+            .ToListAsync(cancellationToken);
+    }
+
     private IQueryable<RecruiterPackagePurchase> BuildFilteredQuery(
         string? search,
         string? recruiterId,
@@ -213,7 +222,6 @@ public class PackagePurchaseRepository : IPackagePurchaseRepository
                 p.Status.ToString().ToUpperInvariant(),
                 p.Package != null ? p.Package.NormalPostLimit : null,
                 p.Package != null ? p.Package.UrgentPostLimit : null,
-                p.Package != null ? p.Package.DurationDays : null,
                 p.PurchasedAtUtc
             ))
             .ToListAsync(cancellationToken);
@@ -277,7 +285,6 @@ public class PackagePurchaseRepository : IPackagePurchaseRepository
                 p.Status.ToString().ToUpperInvariant(),
                 p.Package != null ? p.Package.NormalPostLimit : null,
                 p.Package != null ? p.Package.UrgentPostLimit : null,
-                p.Package != null ? p.Package.DurationDays : null,
                 p.PurchasedAtUtc
             ))
             .ToListAsync(cancellationToken);

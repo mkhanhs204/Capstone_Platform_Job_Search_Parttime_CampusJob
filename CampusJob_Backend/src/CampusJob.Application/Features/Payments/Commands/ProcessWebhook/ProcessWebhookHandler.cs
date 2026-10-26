@@ -45,10 +45,38 @@ public class ProcessWebhookHandler
             throw new AppException(ErrorCode.PaymentOrderNotFound);
         }
 
-        // Idempotency check (BR-06)
+        // Case 4: Idempotency check (BR-06)
+        if (!string.IsNullOrWhiteSpace(command.ProviderEventId))
+        {
+            var existingEvent = await _recruiterRepository.GetPaymentEventByProviderIdAsync(command.ProviderEventId, cancellationToken);
+            if (existingEvent != null && existingEvent.Processed)
+            {
+                return Result<bool>.Success(true);
+            }
+        }
+
         if (purchase.Status == PaymentStatus.Paid)
         {
             return Result<bool>.Success(true);
+        }
+
+        // Case 9: Payment received after order was already cancelled
+        if (purchase.Status == PaymentStatus.Cancelled)
+        {
+            if (!string.IsNullOrWhiteSpace(command.ProviderEventId))
+            {
+                await _recruiterRepository.AddPaymentEventAsync(new PaymentEvent
+                {
+                    PurchaseId = purchase.Id,
+                    ProviderEventId = command.ProviderEventId,
+                    Payload = !string.IsNullOrWhiteSpace(command.Payload) ? command.Payload : "{}",
+                    Processed = false,
+                    CreatedAtUtc = DateTime.UtcNow
+                }, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+
+            return Result<bool>.Failure($"Payment received for already cancelled order {command.OrderCode}. Manual reconciliation required.");
         }
 
         if (!command.IsSuccess)
@@ -59,6 +87,26 @@ public class ProcessWebhookHandler
             return Result<bool>.Success(false);
         }
 
+        // Case 6: Verify transferred amount matches package price
+        if (command.AmountPaid.HasValue && command.AmountPaid.Value < purchase.PricePaid)
+        {
+            if (!string.IsNullOrWhiteSpace(command.ProviderEventId))
+            {
+                await _recruiterRepository.AddPaymentEventAsync(new PaymentEvent
+                {
+                    PurchaseId = purchase.Id,
+                    ProviderEventId = command.ProviderEventId,
+                    Payload = !string.IsNullOrWhiteSpace(command.Payload) ? command.Payload : "{}",
+                    Processed = false,
+                    CreatedAtUtc = DateTime.UtcNow
+                }, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+
+            return Result<bool>.Failure($"Payment amount mismatch for order {command.OrderCode}: expected {purchase.PricePaid}, received {command.AmountPaid.Value}.");
+        }
+
+        // Case 1 & Case 8: ACID Transaction for crediting quota and writing ledger
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
@@ -109,6 +157,18 @@ public class ProcessWebhookHandler
                     QuotaType = RecruiterQuotaLedgerQuotaType.Urgent,
                     QuantityChange = urgentLimit,
                     Reason = RecruiterQuotaLedgerReason.PackagePurchase,
+                    CreatedAtUtc = DateTime.UtcNow
+                }, cancellationToken);
+            }
+
+            if (!string.IsNullOrWhiteSpace(command.ProviderEventId))
+            {
+                await _recruiterRepository.AddPaymentEventAsync(new PaymentEvent
+                {
+                    PurchaseId = purchase.Id,
+                    ProviderEventId = command.ProviderEventId,
+                    Payload = !string.IsNullOrWhiteSpace(command.Payload) ? command.Payload : "{}",
+                    Processed = true,
                     CreatedAtUtc = DateTime.UtcNow
                 }, cancellationToken);
             }

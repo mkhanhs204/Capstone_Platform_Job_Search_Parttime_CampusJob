@@ -263,13 +263,14 @@ public class ProcessWebhookHandlerTests
             Id = 1,
             OrderCode = 66666,
             RecruiterId = "rec-1",
+            PricePaid = 500000,
             Status = PaymentStatus.Pending,
             Package = package
         };
         _purchaseRepo.Purchases.Add(purchase);
 
         var handler = CreateHandler();
-        var command = new ProcessWebhookCommand(66666, true);
+        var command = new ProcessWebhookCommand(66666, true, AmountPaid: 500000);
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -314,5 +315,57 @@ public class ProcessWebhookHandlerTests
         Assert.Equal(PaymentStatus.Failed, purchase.Status);
         Assert.Empty(_recruiterRepo.Ledgers);
         Assert.Equal(0, _unitOfWork.CommitCallCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldReturnFailureAndNotCreditQuota_WhenOrderAlreadyCancelled()
+    {
+        // Case 9: Payment received after order was already cancelled
+        var purchase = new RecruiterPackagePurchase
+        {
+            Id = 2,
+            OrderCode = 88888,
+            RecruiterId = "rec-1",
+            PricePaid = 300000,
+            Status = PaymentStatus.Cancelled
+        };
+        _purchaseRepo.Purchases.Add(purchase);
+
+        var handler = CreateHandler();
+        var command = new ProcessWebhookCommand(88888, true, ProviderEventId: "TF999", Payload: "{\"code\":\"00\"}");
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentStatus.Cancelled, purchase.Status);
+        Assert.Empty(_recruiterRepo.Ledgers);
+        Assert.Single(_recruiterRepo.Events);
+        Assert.False(_recruiterRepo.Events[0].Processed);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldReturnFailureAndNotCreditQuota_WhenAmountPaidIsLessThanPricePaid()
+    {
+        // Case 6: Customer transferred less than package price
+        var purchase = new RecruiterPackagePurchase
+        {
+            Id = 3,
+            OrderCode = 99991,
+            RecruiterId = "rec-1",
+            PricePaid = 500000,
+            Status = PaymentStatus.Pending
+        };
+        _purchaseRepo.Purchases.Add(purchase);
+
+        var handler = CreateHandler();
+        var command = new ProcessWebhookCommand(99991, true, ProviderEventId: "TF998", Payload: "{\"code\":\"00\"}", AmountPaid: 499000);
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentStatus.Pending, purchase.Status);
+        Assert.Empty(_recruiterRepo.Ledgers);
+        Assert.Single(_recruiterRepo.Events);
+        Assert.False(_recruiterRepo.Events[0].Processed);
     }
 }

@@ -58,7 +58,6 @@ public class GetTransactionHistoryHandler
             p.Status.ToString().ToUpperInvariant(),
             p.Package?.NormalPostLimit,
             p.Package?.UrgentPostLimit,
-            p.Package?.DurationDays,
             p.PurchasedAtUtc
         )).ToList();
 

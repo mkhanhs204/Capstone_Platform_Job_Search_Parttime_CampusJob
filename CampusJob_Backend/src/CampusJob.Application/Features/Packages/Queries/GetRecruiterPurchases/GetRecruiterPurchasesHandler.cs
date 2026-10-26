@@ -46,8 +46,7 @@ public class GetRecruiterPurchasesHandler
             p.PricePaid,
             p.PurchasedAtUtc,
             p.Package?.NormalPostLimit,
-            p.Package?.UrgentPostLimit,
-            p.Package?.DurationDays
+            p.Package?.UrgentPostLimit
         )).ToList();
 
         var paginatedResult = new PaginatedResult<PackagePurchaseDetailDto>(
