@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Locations.Commands.ConvertAddress;
 using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
 using CampusJob.Application.Features.Locations.DTOs;
 using Microsoft.AspNetCore.Authorization;
@@ -10,12 +11,20 @@ namespace CampusJob.API.Controllers;
 public class LocationsController : ControllerBase
 {
     private readonly GeocodeAddressHandler _geocodeAddressHandler;
+    private readonly ConvertAddressHandler _convertAddressHandler;
 
-    public LocationsController(GeocodeAddressHandler geocodeAddressHandler)
+    public LocationsController(
+        GeocodeAddressHandler geocodeAddressHandler,
+        ConvertAddressHandler convertAddressHandler = null!)
     {
         _geocodeAddressHandler = geocodeAddressHandler;
+        _convertAddressHandler = convertAddressHandler;
     }
 
+    /// <summary>
+    /// Chuyển đổi địa chỉ văn bản sang tọa độ địa lý (Latitude, Longitude) qua TrackAsia API v2.
+    /// Hỗ trợ song song địa giới hành chính mới 34 tỉnh (new_admin=true) và địa giới cũ 64 tỉnh (include_old_admin=true).
+    /// </summary>
     [HttpPost("geocode")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(GeocodeResultDto), StatusCodes.Status200OK)]
@@ -25,6 +34,21 @@ public class LocationsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _geocodeAddressHandler.HandleAsync(command, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Chuyển đổi địa chỉ hành chính cũ (64 tỉnh) sang địa giới hành chính mới (34 tỉnh) và ngược lại qua TrackAsia Convert API v2.
+    /// </summary>
+    [HttpPost("convert-admin")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ConvertAddressResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ConvertAddressResultDto>> ConvertAdminAddress(
+        [FromBody] ConvertAddressCommand command,
+        CancellationToken cancellationToken)
+    {
+        var result = await _convertAddressHandler.HandleAsync(command, cancellationToken);
         return Ok(result.Value);
     }
 }

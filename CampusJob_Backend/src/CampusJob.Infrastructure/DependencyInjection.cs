@@ -9,9 +9,9 @@ using CampusJob.Infrastructure.Common;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
 using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
-using CampusJob.Infrastructure.Integrations.GoogleMaps;
 using CampusJob.Infrastructure.Integrations.PayOS;
 using CampusJob.Infrastructure.Integrations.Resend;
+using CampusJob.Infrastructure.Integrations.TrackAsia;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
@@ -125,7 +125,14 @@ public static class DependencyInjection
             provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
             provider.GetRequiredService<IHttpClientFactory>().CreateClient("ProtectedCv"),
             provider.GetRequiredService<ILogger<CloudinaryProtectedDocumentStorage>>()));
-        services.AddHttpClient<ILocationService, GoogleMapsLocationService>();
+
+        // TrackAsia Maps & Geocoding v2 Integration (New Administrative Boundaries 34 Provinces)
+        services.Configure<TrackAsiaSettings>(configuration.GetSection(TrackAsiaSettings.SectionName));
+        services.AddHttpClient<ILocationService, TrackAsiaLocationService>((serviceProvider, client) =>
+        {
+            var settings = serviceProvider.GetRequiredService<IOptions<TrackAsiaSettings>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 15);
+        });
 
         // eKYC AI Microservice Integration & CCCD Cryptographic Security
         services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));

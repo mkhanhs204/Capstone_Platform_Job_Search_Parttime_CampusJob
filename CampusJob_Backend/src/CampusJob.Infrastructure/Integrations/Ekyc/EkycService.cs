@@ -178,7 +178,9 @@ public class EkycService : IEkycService
 
     private class FastApiFullVerifyData
     {
+        [JsonPropertyName("ocr")]
         public FastApiCccdData? Ocr { get; set; }
+        [JsonPropertyName("face_match")]
         public FastApiFaceData? FaceMatch { get; set; }
         [JsonPropertyName("is_verified")]
         public bool IsVerified { get; set; }

@@ -23,11 +23,10 @@ public class GeocodeAddressHandler
         if (string.IsNullOrWhiteSpace(command.Address))
             throw new AppException(ErrorCode.AddressRequired);
 
-        var coords = await _locationService.GeocodeAddressAsync(command.Address.Trim(), cancellationToken);
-        if (coords is null)
+        var detailedResult = await _locationService.GeocodeAddressDetailedAsync(command.Address.Trim(), cancellationToken);
+        if (detailedResult is null)
             throw new AppException(ErrorCode.GeocodingFailed);
 
-        var dto = new GeocodeResultDto(coords.Value.Latitude, coords.Value.Longitude, command.Address.Trim());
-        return Result<GeocodeResultDto>.Success(dto);
+        return Result<GeocodeResultDto>.Success(detailedResult);
     }
 }

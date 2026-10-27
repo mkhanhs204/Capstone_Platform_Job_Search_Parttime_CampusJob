@@ -11,14 +11,14 @@
 > - `06.07 View Saved Jobs` (Xem danh sách việc đã lưu)
 > - `06.08 View Saved Job Details` (Xem chi tiết việc đã lưu & chuyển sang Apply)
 > - `06.09 Remove Saved Job` (Bỏ lưu việc làm)
-> - `06.10 Google Maps / Geocoding Integration` (Tích hợp tọa độ địa lý & bản đồ)
+> - `06.10 TrackAsia Maps / Geocoding Integration` (Tích hợp tọa độ địa lý, bản đồ & địa giới hành chính mới 34 tỉnh/thành)
 >
 > **Nguyên tắc kiến trúc bắt buộc (Clean Architecture của `CampusJob_Backend`):**
 > 1. **Tầng `Domain` (`CampusJob.Domain`):** Chứa Entities (`Job`, `SavedJob`, `Category`...), Enums, Domain Rules (`MatchingScoreCalculator`) và Value Objects (`GeoLocation`). Không phụ thuộc bất kỳ thư viện ngoài nào (trừ NetTopologySuite cho kiểu hình học `Point`).
 > 2. **Tầng `Application` (`CampusJob.Application`):** Chứa DTOs, Queries/Commands, Handlers và các Interfaces (`IJobRepository`, `ISavedJobRepository`, `ILocationService`, `IUnitOfWork`).
 >    - ⚠️ **Quy tắc vàng:** Tầng `Application` **TUYỆT ĐỐI KHÔNG** tham chiếu tới `CampusJob.Infrastructure` hay `Microsoft.EntityFrameworkCore`. Mọi truy vấn dữ liệu phải gọi qua Repository Interface (`IJobRepository`, `ISavedJobRepository`).
 >    - ⚠️ **Xử lý ngoại lệ thống nhất:** Sử dụng `throw new AppException(ErrorCode.X)` thay vì tạo các class Exception rời rạc. Middleware toàn cục của API sẽ tự động ánh xạ `ErrorCode.Type` sang HTTP Status Code chuẩn (`400`, `401`, `403`, `404`, `409`).
-> 3. **Tầng `Infrastructure` (`CampusJob.Infrastructure`):** Chứa `CampusJobDbContext`, EF Core Repositories (`JobRepository`, `SavedJobRepository`) và tích hợp dịch vụ ngoài (`GoogleMapsLocationService`).
+> 3. **Tầng `Infrastructure` (`CampusJob.Infrastructure`):** Chứa `CampusJobDbContext`, EF Core Repositories (`JobRepository`, `SavedJobRepository`) và tích hợp dịch vụ ngoài (`TrackAsiaLocationService`).
 > 4. **Tầng `API` (`CampusJob.API`):** Chứa Controllers (`LocationsController`, `CategoriesController`, `JobsController`, `SavedJobsController`) nhận HTTP Request, gọi Handler và trả về HTTP Response.
 
 ---
@@ -28,7 +28,7 @@
 ```mermaid
 flowchart TD
     S0["Chặng 0: Chuẩn bị CSDL & Dữ liệu mẫu (Categories, Recruiter, Jobs có Point SRID 4326, Shifts) (5 phút)"] --> S1
-    S1["Chặng 1: Tích hợp Google Maps Geocoding & Vị trí (WBS 06.10) [ĐÃ HOÀN THÀNH]\nPOST /api/locations/geocode & Tính khoảng cách Haversine / Spatial"] --> S2
+    S1["Chặng 1: Tích hợp TrackAsia Maps Geocoding v2 & Địa giới 34 tỉnh mới (WBS 06.10) [ĐÃ HOÀN THÀNH]\nPOST /api/locations/geocode | POST /api/locations/convert-admin & Tính khoảng cách Haversine"] --> S2
     S2["Chặng 2: API Khám Phá Trang Chủ & Chi Tiết Công Việc (WBS 06.01, 06.05) [ĐÃ HOÀN THÀNH]\nGET /api/categories | GET /api/jobs/featured | GET /api/jobs/{id}"] --> S3
     S3["Chặng 3: API Tìm Kiếm & Lọc Việc Làm Đa Tiêu Chí + Gợi Ý (WBS 06.02, 06.03, 06.04) [BẠN TỰ THỰC HÀNH]\nGET /api/jobs (Search + Filter + Spatial Radius) | GET /api/matching/jobs/{jobSeekerId}"] --> S4
     S4["Chặng 4: Nhóm API Quản Lý Việc Làm Đã Lưu (WBS 06.06, 06.07, 06.08, 06.09) [ĐÃ HOÀN THÀNH]\nPOST /api/job-seekers/me/saved-jobs/{jobId} | GET .../saved-jobs | DELETE .../{jobId}"] --> S5
@@ -153,31 +153,32 @@ INSERT IGNORE INTO job_candidate_criteria (id, job_id, criterion_name, criterion
 
 ---
 
-## 🌐 CHẶNG 1: Tích Hợp Google Maps Geocoding & Dịch Vụ Vị Trí (WBS 06.10) — *(Đã chuẩn hóa Clean Architecture)*
+## 🌐 CHẶNG 1: Tích Hợp TrackAsia Maps Geocoding v2 & Địa Giới Hành Chính Mới 34 Tỉnh/Thành (WBS 06.10) — *(Đã chuẩn hóa Clean Architecture)*
 
-### 🧠 1. Hiểu kịch bản nghiệp vụ (SRS III.6.3 & SDD IV.1.3)
-- **Bài toán:** Khi Nhà tuyển dụng đăng tin tuyển dụng hoặc Ứng viên cập nhật vị trí, họ nhập một chuỗi địa chỉ văn bản (ví dụ: *"86 Cao Thắng, Quận 3, TP.HCM"*). Hệ thống cần chuyển chuỗi này thành tọa độ địa lý `(Latitude, Longitude)` để lưu trữ vào MySQL dưới dạng kiểu không gian `POINT SRID 4326`.
+### 🧠 1. Hiểu kịch bản nghiệp vụ (SRS III.6.3, SDD IV.1.3 & TrackAsia Maps API v2)
+- **Bài toán:** Khi Nhà tuyển dụng đăng tin tuyển dụng hoặc Ứng viên cập nhật vị trí tại Việt Nam, họ nhập một chuỗi địa chỉ văn bản (ví dụ: *"86 Cao Thắng, Quận 3, TP.HCM"*). Hệ thống sử dụng **TrackAsia Maps API v2** (`https://maps.track-asia.com/api/v2/geocode/json`) để phân giải địa chỉ thành tọa độ địa lý `(Latitude, Longitude)` lưu vào MySQL dưới dạng `POINT SRID 4326`, đồng thời trả về song song cả **địa giới hành chính mới 34 tỉnh/thành** (áp dụng từ 10.7.2025, `new_admin=true`) và **địa giới hành chính cũ 64 tỉnh/thành** (`include_old_admin=true`).
+- **Chuyển đổi địa chỉ hành chính cũ ↔ mới:** Cung cấp thêm endpoint `POST /api/locations/convert-admin` tích hợp với TrackAsia Place Convert API v2 (`/api/v2/place/convert/json`) hỗ trợ chuyển đổi `old_to_new` (64 tỉnh -> 34 tỉnh) và `new_to_old` (34 tỉnh -> 64 tỉnh).
 - **Ràng buộc hiệu năng từ SDD:** 
-  > *"Initial distance-based filter is calculated in the .NET backend (Haversine/Spatial) rather than calling Google Maps Route API for every single comparison."*
-  - Chỉ gọi Google Geocoding API khi cần **chuyển đổi địa chỉ sang tọa độ** (1 lần lúc tạo/sửa).
-  - Khi tìm kiếm việc làm xung quanh hoặc tính điểm tương thích, backend tự tính toán khoảng cách nội bộ bằng công thức Haversine (`GeoLocation.CalculateDistanceKm`), tuyệt đối không spam API của Google!
+  > *"Initial distance-based filter is calculated in the .NET backend (Haversine/Spatial) rather than calling external Route API for every single comparison."*
+  - Chỉ gọi TrackAsia Geocoding API khi cần **chuyển đổi địa chỉ sang tọa độ** (1 lần lúc tạo/sửa hoặc preview địa chỉ).
+  - Khi tìm kiếm việc làm xung quanh hoặc tính điểm tương thích, backend tự tính toán khoảng cách nội bộ bằng công thức Haversine (`GeoLocation.CalculateDistanceKm`), tuyệt đối không spam API ngoài!
 
 ```mermaid
 sequenceDiagram
     participant Client
     participant Controller as LocationsController (API)
     participant Handler as GeocodeAddressHandler (Application)
-    participant Service as GoogleMapsLocationService (Infrastructure)
-    participant Google as Google Geocoding API
+    participant Service as TrackAsiaLocationService (Infrastructure)
+    participant TrackAsia as TrackAsia Geocoding API v2
 
     Client->>Controller: POST /api/locations/geocode { "address": "86 Cao Thắng, Quận 3, TP.HCM" }
     Controller->>Handler: HandleAsync(command)
-    Handler->>Service: ILocationService.GeocodeAddressAsync(address)
-    Service->>Google: GET https://maps.googleapis.com/maps/api/geocode/json?address=...&key=...
-    Google-->>Service: 200 OK { lat: 10.7721, lng: 106.6800 }
-    Service-->>Handler: (10.7721, 106.6800)
+    Handler->>Service: ILocationService.GeocodeAddressDetailedAsync(address)
+    Service->>TrackAsia: GET /api/v2/geocode/json?address=...&key=...&new_admin=true&include_old_admin=true
+    TrackAsia-->>Service: 200 OK { lat: 10.77099, lng: 106.68111, formatted_address (34 tỉnh), old_formatted_address (64 tỉnh) }
+    Service-->>Handler: GeocodeResultDto
     Handler-->>Controller: Result<GeocodeResultDto>
-    Controller-->>Client: 200 OK { latitude, longitude, inputAddress }
+    Controller-->>Client: 200 OK { latitude, longitude, inputAddress, formattedAddress, oldFormattedAddress }
 ```
 
 ---
@@ -189,10 +190,10 @@ Trong `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`:
 
 ```csharp
 public static readonly ErrorCode JobNotFound =
-    new(3001, "Job posting was not found or is no longer available.", ErrorType.NotFound);
+    new(4001, "The job posting was not found.", ErrorType.NotFound);
 
 public static readonly ErrorCode SavedJobNotFound =
-    new(3002, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
+    new(4012, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
 
 public static readonly ErrorCode AddressRequired =
     new(8001, "Address is required and cannot be blank.", ErrorType.Validation);
@@ -201,16 +202,19 @@ public static readonly ErrorCode GeocodingFailed =
     new(8002, "Could not resolve coordinates for the provided address.", ErrorType.Validation);
 ```
 
-#### Bước 1.2: Dịch vụ `GoogleMapsLocationService.cs` (`CampusJob.Infrastructure`)
-File `src/CampusJob.Infrastructure/Integrations/GoogleMaps/GoogleMapsLocationService.cs` thực thi interface `ILocationService` của tầng `Application` và được đăng ký qua `services.AddHttpClient<ILocationService, GoogleMapsLocationService>()`.
+#### Bước 1.2: Cấu hình `TrackAsiaSettings.cs` & Dịch vụ `TrackAsiaLocationService.cs` (`CampusJob.Infrastructure`)
+- File `src/CampusJob.Infrastructure/Integrations/TrackAsia/TrackAsiaSettings.cs`: Ánh xạ section `"TrackAsia"` từ `appsettings.json` (`BaseUrl`, `ApiKey`, `NewAdmin = true`, `IncludeOldAdmin = true`, `TimeoutSeconds = 15`).
+- File `src/CampusJob.Infrastructure/Integrations/TrackAsia/TrackAsiaLocationService.cs`: Thực thi interface `ILocationService` của tầng `Application` (gồm `GeocodeAddressAsync`, `GeocodeAddressDetailedAsync` và `ConvertAdminAddressAsync`) và được đăng ký qua `services.AddHttpClient<ILocationService, TrackAsiaLocationService>()`.
 
-#### Bước 1.3: DTO & Handler `GeocodeAddressHandler.cs` (`CampusJob.Application`)
-- File `src/CampusJob.Application/Features/Locations/DTOs/GeocodeResultDto.cs`
-- File `src/CampusJob.Application/Features/Locations/Commands/GeocodeAddress/GeocodeAddressHandler.cs`:
-  Sử dụng `throw new AppException(ErrorCode.AddressRequired)` và `throw new AppException(ErrorCode.GeocodingFailed)` theo đúng chuẩn Exception Handling của dự án.
+#### Bước 1.3: DTOs & Handlers (`CampusJob.Application`)
+- File `src/CampusJob.Application/Features/Locations/DTOs/GeocodeResultDto.cs` (gồm `Latitude`, `Longitude`, `InputAddress`, `FormattedAddress` 34 tỉnh mới, `OldFormattedAddress` 64 tỉnh cũ).
+- File `src/CampusJob.Application/Features/Locations/DTOs/ConvertAddressResultDto.cs`.
+- File `src/CampusJob.Application/Features/Locations/Commands/GeocodeAddress/GeocodeAddressHandler.cs` và `src/CampusJob.Application/Features/Locations/Commands/ConvertAddress/ConvertAddressHandler.cs`.
 
 #### Bước 1.4: Controller `LocationsController.cs` (`CampusJob.API`)
-- File `src/CampusJob.API/Controllers/LocationsController.cs` cung cấp endpoint `POST /api/locations/geocode`.
+- File `src/CampusJob.API/Controllers/LocationsController.cs` cung cấp 2 endpoints:
+  - `POST /api/locations/geocode`: Phân giải tọa độ kèm địa chỉ hành chính mới (34 tỉnh) & cũ (64 tỉnh).
+  - `POST /api/locations/convert-admin`: Chuyển đổi qua lại địa chỉ hành chính cũ ↔ mới (`old_to_new` hoặc `new_to_old`).
 
 ---
 
@@ -256,7 +260,7 @@ Toàn bộ các file của Chặng 2 đã được triển khai đúng chuẩn C
 > - Project `CampusJob.Application` **không có reference** tới `CampusJob.Infrastructure` và cũng **không cài đặt** gói `Microsoft.EntityFrameworkCore`.
 > - Nếu bạn tiêm trực tiếp `CampusJobDbContext` vào `GetJobsListHandler` (như cách viết tắt trong các project Monolith thông thường), trình biên dịch C# sẽ báo lỗi ngay lập tức vì `GetJobsListHandler` nằm ở tầng `Application`.
 > - **Cách làm chuẩn:**
->   1. Tầng **`Application`** định nghĩa bộ tham số lọc (`JobSearchCriteria`) và phương thức `SearchActiveJobsAsync(...)` + `GetSavedJobIdsBySeekerAsync(...)` trên interface `IJobRepository`.
+>   1. Tầng **`Application`** tạo DTO bộ lọc `JobSearchCriteria` tại `Features/Jobs/DTOs/JobSearchCriteria.cs` (đồng bộ với convention `ModerationJobFilters`, `CommunityPostFilters` của dự án) và khai báo phương thức `SearchActiveJobsAsync(...)` + `GetSavedJobIdsBySeekerAsync(...)` trên interface `IJobRepository`.
 >   2. Tầng **`Infrastructure`** (`JobRepository.cs`) sử dụng `CampusJobDbContext` và `EF Core` (`AsNoTracking`, `Include`, `Where`) để truy vấn cơ sở dữ liệu MySQL.
 >   3. Tầng **`Application`** (`GetJobsListHandler.cs`) gọi `_jobRepository`, thực hiện tính toán khoảng cách địa lý qua Domain ValueObject `GeoLocation`, lọc theo bán kính `RadiusKm`, tính số ca còn trống, sắp xếp (`SortBy`) và phân trang (`PaginatedResult<JobSummaryDto>`).
 
@@ -343,19 +347,18 @@ public record JobSummaryDto(
 
 ---
 
-#### Bước 3.2: Mở rộng `IJobRepository.cs` và triển khai trong `JobRepository.cs`
+#### Bước 3.2: Tạo `JobSearchCriteria.cs`, mở rộng `IJobRepository.cs` và triển khai trong `JobRepository.cs`
 
-##### 3.2.1. Tạo model `JobSearchCriteria` và khai báo hàm trong `IJobRepository.cs`
-Mở file `src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs` và cập nhật như sau:
+##### 3.2.1. Tạo file `src/CampusJob.Application/Features/Jobs/DTOs/JobSearchCriteria.cs`
+Để đồng bộ với convention tổ chức code của dự án (như `ModerationJobFilters` trong `Features/Moderation/DTOs` hay `CommunityPostFilters` trong `Features/Community/DTOs`), bạn tạo một file mới `JobSearchCriteria.cs` trong thư mục `src/CampusJob.Application/Features/Jobs/DTOs/`:
 
 ```csharp
-// File: src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs
-using CampusJob.Domain.Entities;
-
-namespace CampusJob.Application.Abstractions.Persistence;
+// File: src/CampusJob.Application/Features/Jobs/DTOs/JobSearchCriteria.cs
+namespace CampusJob.Application.Features.Jobs.DTOs;
 
 /// <summary>
 /// Bộ tiêu chí lọc việc làm tại tầng Database (SQL Query).
+/// Tách riêng khỏi GetJobsListQuery để IJobRepository không phụ thuộc ngược vào một Use Case cụ thể.
 /// </summary>
 public record JobSearchCriteria(
     string? Keyword = null,
@@ -367,34 +370,53 @@ public record JobSearchCriteria(
     TimeSpan? StartTime = null,
     TimeSpan? EndTime = null
 );
+```
+
+##### 3.2.2. Khai báo hàm trong `src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs`
+Mở file `src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs`, thêm `using CampusJob.Application.Features.Jobs.DTOs;` ở đầu file và bổ sung 2 phương thức `SearchActiveJobsAsync` & `GetSavedJobIdsBySeekerAsync` (kèm default implementation `=> Task.FromResult(...)` để các class `FakeJobRepository` trong project Unit Test không bị lỗi biên dịch):
+
+```csharp
+// File: src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Abstractions.Persistence;
 
 public interface IJobRepository
 {
     Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
-    Task<Job?> GetJobDetailAsync(long id, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit = 6, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<Category>> GetAllCategoriesAsync(CancellationToken cancellationToken = default);
-    Task<bool> IsJobSavedBySeekerAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default);
-    Task<bool> HasSeekerAppliedAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default);
+    Task<Job?> GetJobDetailAsync(long id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
+    Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit = 6, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(Array.Empty<Job>());
+    Task<IReadOnlyList<Category>> GetAllCategoriesAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Category>>(Array.Empty<Category>());
+    Task<bool> IsJobSavedBySeekerAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+    Task<bool> HasSeekerAppliedAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default) => Task.FromResult(false);
 
     // --- Bổ sung cho Chặng 3 (Search & Filter Jobs) ---
     Task<IReadOnlyList<Job>> SearchActiveJobsAsync(
         JobSearchCriteria criteria,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Job>>(Array.Empty<Job>());
 
     Task<HashSet<long>> GetSavedJobIdsBySeekerAsync(
         string jobSeekerId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new HashSet<long>());
 
     Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default);
     Task AddAsync(Job job, CancellationToken cancellationToken = default);
     Task UpdateAsync(Job job, CancellationToken cancellationToken = default);
+    Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string recruiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default) => Task.FromResult<(IReadOnlyList<Job> Items, int TotalCount)>((Array.Empty<Job>(), 0));
+    Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
+    Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(Array.Empty<Job>());
 }
 ```
 
-##### 3.2.2. Cài đặt `SearchActiveJobsAsync` và `GetSavedJobIdsBySeekerAsync` trong `JobRepository.cs`
-Mở file `src/CampusJob.Infrastructure/Persistence/Repositories/JobRepository.cs` và thêm 2 phương thức sau vào trong class `JobRepository`:
+##### 3.2.3. Cài đặt `SearchActiveJobsAsync` và `GetSavedJobIdsBySeekerAsync` trong `JobRepository.cs`
+Mở file `src/CampusJob.Infrastructure/Persistence/Repositories/JobRepository.cs`, thêm `using CampusJob.Application.Features.Jobs.DTOs;` ở đầu file và thêm 2 phương thức sau vào trong class `JobRepository`:
 
 ```csharp
     public async Task<IReadOnlyList<Job>> SearchActiveJobsAsync(
@@ -800,6 +822,7 @@ Trong `src/CampusJob.Application/DependencyInjection.cs`:
 ```csharp
         // Categories, Locations & Jobs Discovery
         services.AddScoped<GeocodeAddressHandler>();
+        services.AddScoped<ConvertAddressHandler>();
         services.AddScoped<GetCategoriesHandler>();
         services.AddScoped<GetJobDetailHandler>();
         services.AddScoped<GetFeaturedJobsHandler>();
@@ -815,7 +838,8 @@ Và trong `src/CampusJob.Infrastructure/DependencyInjection.cs`:
 ```csharp
         services.AddScoped<IJobRepository, JobRepository>();
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();
-        services.AddHttpClient<ILocationService, GoogleMapsLocationService>();
+        services.Configure<TrackAsiaSettings>(configuration.GetSection(TrackAsiaSettings.SectionName));
+        services.AddHttpClient<ILocationService, TrackAsiaLocationService>();
 ```
 
 ---
@@ -828,9 +852,11 @@ dotnet run --project src/CampusJob.API/CampusJob.API.csproj
 ```
 Truy cập `http://localhost:5042/swagger` và thực hiện kiểm thử theo kịch bản:
 
-1. **Test `POST /api/locations/geocode` (Chặng 1 - 06.10):**
-   - Body: `{ "address": "86 Cao Thắng, Phường 4, Quận 3, TP.HCM" }`
-   - Kết quả mong đợi: `200 OK` kèm `latitude` (`10.7721`) và `longitude` (`106.6800`).
+1. **Test `POST /api/locations/geocode` & `POST /api/locations/convert-admin` (Chặng 1 - 06.10):**
+   - Body `/api/locations/geocode`: `{ "address": "86 Cao Thắng, Phường 4, Quận 3, TP.HCM" }`
+   - Kết quả mong đợi: `200 OK` kèm `latitude`, `longitude`, `formattedAddress` (địa giới mới 34 tỉnh/thành) và `oldFormattedAddress` (địa giới cũ 64 tỉnh/thành).
+   - Body `/api/locations/convert-admin`: `{ "address": "Phường 4, Quận 3, Thành phố Hồ Chí Minh", "migrateType": "old_to_new" }`
+   - Kết quả mong đợi: `200 OK` kèm địa chỉ hành chính mới sau sáp nhập (`formattedAddress: "Phường Bàn Cờ, Thành phố Hồ Chí Minh"`).
 2. **Test `GET /api/categories` & `GET /api/jobs/featured` (Chặng 2 - 06.01):**
    - Kết quả: Trả về danh sách nhóm ngành kèm số lượng bài đăng còn hoạt động `totalActiveJobs` và danh sách việc làm nổi bật.
 3. **Test `GET /api/jobs` (Chặng 3 - 06.02, 06.03, 06.04 - Sau khi bạn code xong Chặng 3):**
