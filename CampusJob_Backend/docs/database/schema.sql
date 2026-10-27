@@ -319,6 +319,7 @@ CREATE TABLE jobs (
     is_hidden BOOLEAN NOT NULL DEFAULT FALSE,  
     ai_moderation_status ENUM('PENDING','APPROVED','FLAGGED','REJECTED') NOT NULL DEFAULT 'PENDING',  
     ai_confidence_score DECIMAL(5,2) NULL,  
+    ai_moderation_result_json JSON NULL,
     manager_moderation_status ENUM('NOT_REQUIRED','PENDING','APPROVED','REJECTED','CHANGES_REQUESTED') NOT NULL DEFAULT 'NOT_REQUIRED',  
     version CHAR(36) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  

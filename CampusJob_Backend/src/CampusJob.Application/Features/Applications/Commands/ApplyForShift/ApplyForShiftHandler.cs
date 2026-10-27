@@ -1,6 +1,7 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 
@@ -30,6 +31,9 @@ public class ApplyForShiftHandler
         var shift = await _shiftRepository.GetByIdAsync(command.JobTimeSlotId, cancellationToken);
         if (shift == null)
             throw new NotFoundException("JobTimeSlot", command.JobTimeSlotId);
+
+        if (shift.Job is null || !JobPublicationRules.IsPublic(shift.Job, DateTime.UtcNow))
+            throw new AppException(ErrorCode.JobNotFound);
 
         var alreadyApplied = await _applicationRepository.HasAlreadyAppliedAsync(command.JobSeekerId, command.JobTimeSlotId, cancellationToken);
         if (alreadyApplied)

@@ -59,7 +59,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              AuthorId = p.UserId,
                              AuthorName = p.User.FullName ?? p.User.Username,
                              LikeCount =  p.PostLikes.Count(),
-                             CommentCount = p.PostComments.Count(),
+                             CommentCount = p.PostComments.Count(comment => !comment.IsDeleted),
         })
                          .ToListAsync(cancellationToken);
         }
@@ -75,6 +75,26 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 .FirstOrDefaultAsync(
                     p => p.Id == id,
                     cancellationToken);
+        }
+
+        public Task<PostItemDto?> GetPostDetailAsync(long id, bool canManage, CancellationToken cancellationToken = default)
+        {
+            return _context.Posts
+                .AsNoTracking()
+                .Where(post => post.Id == id && (canManage || !post.IsHidden))
+                .Select(post => new PostItemDto
+                {
+                    Id = post.Id,
+                    Content = post.Content,
+                    Type = post.Type,
+                    IsHidden = post.IsHidden,
+                    CreatedAtUtc = post.CreatedAtUtc,
+                    AuthorId = post.UserId,
+                    AuthorName = post.User.FullName ?? post.User.Username,
+                    LikeCount = post.PostLikes.Count(),
+                    CommentCount = post.PostComments.Count(comment => !comment.IsDeleted)
+                })
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
         public void DeletePost(Post post)

@@ -294,7 +294,7 @@ public static class DependencyInjection
         services.AddScoped<UpdateCommentCommandValidator>();
         services.AddScoped<UpdateCommentHandler>();
         services.AddScoped<DeleteCommentHandler>();
-        services.AddScoped<DetailJobHandler>();
+        services.AddScoped<DetailPostHandler>();
         services.AddScoped<GetPostCommentsHandler>();
 
         // Reviews
@@ -356,8 +356,8 @@ public static class DependencyInjection
 
         services.AddScoped<ModerationJobContentValidator>();
         services.AddScoped<ModerationJobContentHandler>();
-        services.AddScoped<AnalyzeContentCommandValidator>();
-        services.AddScoped<AnalyzeContentHandler>();
+        services.AddScoped<AnalyzeJobValidator>();
+        services.AddScoped<AnalyzeJobHandler>();
         services.AddScoped<GetPendingJobsHandler>();
         services.AddScoped<GetHistoryJobsHandler>();
         services.AddScoped<AnalyzeContentPostHandler>();

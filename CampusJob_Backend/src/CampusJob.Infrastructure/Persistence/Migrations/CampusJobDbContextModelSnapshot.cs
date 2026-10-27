@@ -468,6 +468,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(5,2)")
                         .HasColumnName("ai_confidence_score");
 
+                    b.Property<string>("AiModerationResultJson")
+                        .HasColumnType("json")
+                        .HasColumnName("ai_moderation_result_json");
+
                     b.Property<string>("AiModerationStatus")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

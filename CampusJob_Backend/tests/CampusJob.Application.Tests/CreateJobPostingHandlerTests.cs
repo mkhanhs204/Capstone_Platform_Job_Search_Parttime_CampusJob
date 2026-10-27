@@ -4,6 +4,9 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.DTOs;
+using System.Text.Json;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Xunit;
@@ -197,6 +200,7 @@ public class CreateJobPostingHandlerTests
     private readonly FakeLocationService _locationService = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly CreateJobPostingValidator _validator = new();
+    private readonly JobAiClientStub _aiClient = new();
 
     public CreateJobPostingHandlerTests()
     {
@@ -221,7 +225,8 @@ public class CreateJobPostingHandlerTests
             _recruiterRepo,
             _locationService,
             _unitOfWork,
-            _validator);
+            _validator,
+            new AnalyzeJobHandler(_aiClient, new()));
     }
 
     private static CreateJobPostingCommand CreateValidCommand()
@@ -463,7 +468,7 @@ public class CreateJobPostingHandlerTests
 
         var ledger = _recruiterRepo.Ledgers.First();
         Assert.Equal("recruiter_test_1", ledger.RecruiterId);
-        Assert.Equal(result.Value, ledger.JobId);
+        Assert.Equal(result.Value.JobId, ledger.JobId);
         Assert.Equal(RecruiterQuotaLedgerQuotaType.Normal, ledger.QuotaType);
         Assert.Equal(-1, ledger.QuantityChange);
         Assert.Equal(RecruiterQuotaLedgerReason.JobPosted, ledger.Reason);
@@ -508,7 +513,7 @@ public class CreateJobPostingHandlerTests
 
         var ledger = _recruiterRepo.Ledgers.First();
         Assert.Equal("recruiter_test_1", ledger.RecruiterId);
-        Assert.Equal(result.Value, ledger.JobId);
+        Assert.Equal(result.Value.JobId, ledger.JobId);
         Assert.Equal(RecruiterQuotaLedgerQuotaType.Urgent, ledger.QuotaType);
         Assert.Equal(-1, ledger.QuantityChange);
         Assert.Equal(RecruiterQuotaLedgerReason.JobPosted, ledger.Reason);
@@ -526,7 +531,7 @@ public class CreateJobPostingHandlerTests
         var job = _jobRepo.AddedJobs.First();
         Assert.Equal(JobStatus.Open, job.Status);
         Assert.False(job.IsHidden);
-        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
         Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
         Assert.Equal("recruiter_test_1", job.RecruiterId);
         Assert.Equal(command.CategoryId, job.CategoryId);
@@ -582,5 +587,96 @@ public class CreateJobPostingHandlerTests
 
         Assert.True(_unitOfWork.TransactionRolledBack);
         Assert.False(_unitOfWork.TransactionCommitted);
+    }
+
+    [Fact]
+    public async Task DraftDoesNotCallAiOrConsumeQuota()
+    {
+        var result = await CreateHandler().HandleAsync(CreateValidCommand());
+
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(0, _aiClient.Calls);
+        Assert.Null(job.AiModerationResultJson);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Equal("DRAFT", result.Value.Status);
+        Assert.False(result.Value.QuotaConsumed);
+        Assert.Equal(5, _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining);
+        Assert.Empty(_recruiterRepo.Ledgers);
+    }
+
+    [Fact]
+    public async Task PublishAnalyzesAllContentBeforeOpeningTransaction()
+    {
+        _aiClient.OnModerate = () => Assert.False(_unitOfWork.InTransaction);
+        var command = CreateValidCommand() with { PublishNow = true };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        using var input = JsonDocument.Parse(_aiClient.LastText!);
+        Assert.Equal(command.Salary, input.RootElement.GetProperty("salary").GetDecimal());
+        Assert.Equal(command.CandidateCriteria[0].CriterionValue,
+            input.RootElement.GetProperty("candidateCriteria")[0].GetProperty("criterionValue").GetString());
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        var analysis = JsonSerializer.Deserialize<AiModerationResult>(job.AiModerationResultJson!);
+        Assert.Equal(_aiClient.Response.Summary, analysis!.Summary);
+        Assert.Equal("APPROVED", result.Value.AiModerationStatus);
+        Assert.Equal("NOT_REQUIRED", result.Value.ManagerModerationStatus);
+        Assert.True(result.Value.QuotaConsumed);
+        Assert.Equal(4, _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining);
+        Assert.Single(_recruiterRepo.Ledgers);
+    }
+
+    [Fact]
+    public async Task FindingsRequireManagerReviewAndPreserveEvidence()
+    {
+        const string evidence = "Đặt cọc trước khi nhận việc.";
+        _aiClient.Response = new(AiAnalysisStatus.Success,
+            [new("SCAM_DEPOSIT", 97m, evidence)], "Yêu cầu đặt cọc.");
+        var command = CreateValidCommand() with { PublishNow = true, Description = evidence };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(JobAiModerationStatus.Flagged, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.Equal(97m, job.AiConfidenceScore);
+        var saved = JsonSerializer.Deserialize<AiModerationResult>(job.AiModerationResultJson!);
+        Assert.Equal(evidence, Assert.Single(saved!.Findings).Evidence);
+        Assert.Equal("FLAGGED", result.Value.AiModerationStatus);
+        Assert.Equal("PENDING", result.Value.ManagerModerationStatus);
+    }
+
+    [Theory]
+    [InlineData(AiAnalysisStatus.Blocked)]
+    [InlineData(AiAnalysisStatus.Failed)]
+    public async Task UnavailableAnalysisStopsBeforeTransactionAndQuotaChanges(AiAnalysisStatus status)
+    {
+        _aiClient.Response = new(status, [], "Analysis unavailable.");
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(
+            CreateValidCommand() with { PublishNow = true }));
+
+        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
+        Assert.Empty(_jobRepo.AddedJobs);
+        Assert.Empty(_recruiterRepo.Ledgers);
+        Assert.Equal(5, _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining);
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+        Assert.False(_unitOfWork.TransactionCommitted);
+        Assert.False(_unitOfWork.TransactionRolledBack);
+    }
+
+    [Fact]
+    public async Task ProviderFailureDoesNotCreateJobOrConsumeQuota()
+    {
+        _aiClient.Failure = new HttpRequestException("Provider unavailable.");
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(
+            CreateValidCommand() with { PublishNow = true }));
+
+        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
+        Assert.Empty(_jobRepo.AddedJobs);
+        Assert.Empty(_recruiterRepo.Ledgers);
+        Assert.Equal(5, _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining);
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
     }
 }

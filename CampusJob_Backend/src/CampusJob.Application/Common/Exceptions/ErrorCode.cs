@@ -404,7 +404,7 @@ public sealed class ErrorCode
         new(
             7406,
             "Content moderation is currently unavailable. Please try again later.",
-            ErrorType.Unexpected);
+            ErrorType.Unavailable);
 
     // --- AI Moderation Policies (7020 - 7025) ---
     public static readonly ErrorCode AIModerationPolicyNotFound =

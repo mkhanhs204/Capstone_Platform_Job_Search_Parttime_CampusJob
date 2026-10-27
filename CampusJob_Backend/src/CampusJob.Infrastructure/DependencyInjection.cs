@@ -21,6 +21,7 @@ using CampusJob.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using ResendSdk = global::Resend;
 using Microsoft.Extensions.Logging;
 using System.Text.RegularExpressions;
