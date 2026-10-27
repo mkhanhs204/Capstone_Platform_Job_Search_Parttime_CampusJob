@@ -2,13 +2,14 @@ namespace CampusJob.Application.Abstractions.ExternalServices;
 
 public record CccdOcrResult(
     string? IdNumber,
+    string? IdNumberMasked,
     string? FullName,
     string? DateOfBirth,
     string? Gender,
     string? Nationality,
-    string? PlaceOfOrigin,
-    string? PlaceOfResidence,
+    string? ProvinceName,
     string? ExpiryDate,
+    bool IsExpired,
     bool IsValidId
 );
 

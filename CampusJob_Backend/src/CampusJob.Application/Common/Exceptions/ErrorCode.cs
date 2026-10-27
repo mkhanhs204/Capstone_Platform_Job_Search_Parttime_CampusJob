@@ -133,8 +133,6 @@ public sealed class ErrorCode
     public static readonly ErrorCode SpecificBusyDateNotFound =
         new(2005, "The specified busy date entry was not found.", ErrorType.NotFound);
 
-
-
     public static readonly ErrorCode SelfIntroductionTooLong =
         new(2010, "Self-introduction cannot exceed 1000 characters.", ErrorType.Validation);
 
@@ -279,8 +277,7 @@ public sealed class ErrorCode
         new(6011, "Post content is required and must not be blank.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityContentTooLong =
-        new(6012, "Post content must not exceed 1000 characters.",
-            ErrorType.Validation);
+        new(6012, "Post content must not exceed 1000 characters.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityPostTypeRequired =
         new(6013, "Post type is required.", ErrorType.Validation);
@@ -292,8 +289,7 @@ public sealed class ErrorCode
         new(6020, "Comment content is required and must not be blank.", ErrorType.Validation);
 
     public static readonly ErrorCode CommentContentTooLong =
-        new(6021, "Comment content must not exceed 200 characters.",
-            ErrorType.Validation);
+        new(6021, "Comment content must not exceed 200 characters.", ErrorType.Validation);
 
     public static readonly ErrorCode CommentNotFound =
         new(6022, "The comment was not found.", ErrorType.NotFound);
@@ -337,14 +333,16 @@ public sealed class ErrorCode
     public static readonly ErrorCode ReportFilterInvalid =
         new(7012, "Search must not exceed 200 characters, IDs must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
     public static readonly ErrorCode ModerationForbidden =
-       new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
-    public static readonly ErrorCode JobNotFound =new(7101, "The job was not found.", ErrorType.NotFound);
+        new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
 
-    public static readonly ErrorCode ModerationVersionRequired =new(7102, "The expected version is required.", ErrorType.Validation);
+    public static readonly ErrorCode ModerationVersionRequired =
+        new(7102, "The expected version is required.", ErrorType.Validation);
 
-    public static readonly ErrorCode ConcurrencyConflict =new(7103,"The job has changed. Reload it before moderating.",ErrorType.Conflict);
+    public static readonly ErrorCode ConcurrencyConflict =
+        new(7103, "The job has changed. Reload it before moderating.", ErrorType.Conflict);
 
-    public static readonly ErrorCode ModerationReasonRequired = new(7104,"A reason is required when rejecting a job.",ErrorType.Validation);
+    public static readonly ErrorCode ModerationReasonRequired =
+        new(7104, "A reason is required when rejecting a job.", ErrorType.Validation);
     public static readonly ErrorCode ModerationPaginationInvalid =
         new(7105, "Limit must be between 1 and 50, and afterId must be positive.", ErrorType.Validation);
     public static readonly ErrorCode ModerationFilterInvalid =
@@ -419,6 +417,9 @@ public sealed class ErrorCode
         new(8104, "The uncommitted protected document could not be removed.", ErrorType.Unexpected);
 
     // --- 8000–8999: Locations, Geocoding & External Services ---
+    public static readonly ErrorCode AddressRequired =
+        new(8001, "Address is required and cannot be blank.", ErrorType.Validation);
+
     public static readonly ErrorCode GeocodingFailed =
-        new(8001, "Could not determine the location coordinates for the provided address.", ErrorType.Validation);
+        new(8002, "Could not resolve coordinates for the provided address.", ErrorType.Validation);
 }

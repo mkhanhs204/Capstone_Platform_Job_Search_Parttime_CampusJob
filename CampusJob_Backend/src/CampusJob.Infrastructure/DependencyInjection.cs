@@ -9,9 +9,9 @@ using CampusJob.Infrastructure.Common;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
 using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
-using CampusJob.Infrastructure.Integrations.GoogleMaps;
 using CampusJob.Infrastructure.Integrations.PayOS;
 using CampusJob.Infrastructure.Integrations.Resend;
+using CampusJob.Infrastructure.Integrations.TrackAsia;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
@@ -21,7 +21,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ResendSdk = global::Resend;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Options;
 
 namespace CampusJob.Infrastructure;
@@ -54,7 +53,6 @@ public static class DependencyInjection
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
-        services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
@@ -97,14 +95,14 @@ public static class DependencyInjection
         // Other Integrations
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
         services.AddOptions<GeminiOptions>()
-    .Bind(configuration.GetSection("Gemini"))
-    .Validate(
-        options =>
-            !string.IsNullOrWhiteSpace(options.ApiKey)
-            && !string.IsNullOrWhiteSpace(options.Model)
-            && options.TimeoutSeconds > 0,
-        "Gemini configuration is invalid.")
-    .ValidateOnStart();
+            .Bind(configuration.GetSection("Gemini"))
+            .Validate(
+                options =>
+                    !string.IsNullOrWhiteSpace(options.ApiKey)
+                    && !string.IsNullOrWhiteSpace(options.Model)
+                    && options.TimeoutSeconds > 0,
+                "Gemini configuration is invalid.")
+            .ValidateOnStart();
 
         services.AddHttpClient<IAIClient, GeminiAIClient>(
             (serviceProvider, client) =>
@@ -119,29 +117,34 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(
                     settings.TimeoutSeconds);
             });
-        services.AddScoped<IEmailSender, ResendEmailSender>();
-        services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
-        services.AddScoped<IFileStorage, CloudinaryFileStorage>();
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
         services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
         services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
             provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
             provider.GetRequiredService<IHttpClientFactory>().CreateClient("ProtectedCv"),
             provider.GetRequiredService<ILogger<CloudinaryProtectedDocumentStorage>>()));
-        services.AddScoped<ILocationService, GoogleMapsLocationService>();
 
-        // eKYC AI Microservice Integration
+        // TrackAsia Maps & Geocoding v2 Integration (New Administrative Boundaries 34 Provinces)
+        services.Configure<TrackAsiaSettings>(configuration.GetSection(TrackAsiaSettings.SectionName));
+        services.AddHttpClient<ILocationService, TrackAsiaLocationService>((serviceProvider, client) =>
+        {
+            var settings = serviceProvider.GetRequiredService<IOptions<TrackAsiaSettings>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 15);
+        });
+
+        // eKYC AI Microservice Integration & CCCD Cryptographic Security
         services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));
         services.AddHttpClient<IEkycService, CampusJob.Infrastructure.Integrations.Ekyc.EkycService>();
+        services.AddSingleton<ICccdSecurityService, CccdSecurityService>();
 
         // Security
         services.AddSingleton<ITokenService, TokenService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
-        services.AddScoped<IAIModerationPolicyRepository,AIModerationPolicyRepository>();
+        services.AddScoped<IAIModerationPolicyRepository, AIModerationPolicyRepository>();
 
         // Background Workers
         services.AddHostedService<AIScreeningWorker>();

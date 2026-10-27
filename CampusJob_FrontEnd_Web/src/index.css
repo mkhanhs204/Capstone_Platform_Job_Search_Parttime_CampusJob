@@ -1,0 +1,81 @@
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lexend:wght@600;700;800&family=Pangolin&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --color-snow: #f6f9ff;
+  --color-mist: #e9f0fd;
+  --color-ink: #0b1a4a;
+  --color-ink-soft: #4b5a85;
+  --color-brand: #1d4ed8;
+  --color-navy: #0a1a4a;
+  --color-sky: #dfeaff;
+  --color-sun: #ffd426;
+  --color-sun-deep: #b88a00;
+  --color-rule: #d9e3f7;
+  --color-danger: #d92d20;
+  --color-aqua: #19e0c0;
+  --color-pink: #ffd3e0;
+  --color-butter: #fff0a8;
+  --color-ice: #c8e6ff;
+  --color-mint: #c9f5d0;
+  --color-lilac: #e1d4ff;
+  --color-peach: #ffd9bd;
+  --font-display: 'Lexend', 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-sans: 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-hand: 'Pangolin', 'Be Vietnam Pro', cursive;
+}
+
+html {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: #fff;
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-sun);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.wash {
+  background:
+    radial-gradient(40rem 26rem at 8% 10%, #ffd3e0 0%, transparent 60%),
+    radial-gradient(36rem 24rem at 30% 90%, #e1d4ff 0%, transparent 60%),
+    radial-gradient(34rem 26rem at 55% 0%, #c9f5d0 0%, transparent 60%),
+    radial-gradient(40rem 30rem at 100% 40%, #c8e6ff 0%, transparent 60%),
+    #fff;
+}
+
+.marker {
+  background: linear-gradient(transparent 62%, var(--color-sun) 62% 92%, transparent 92%);
+}
+
+.grad-text {
+  background: linear-gradient(90deg, #1d4ed8 0%, #19c8e0 55%, #19e0a0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes floaty {
+  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+  50% { transform: translateY(-8px) rotate(var(--r, 0deg)); }
+}
+.floaty {
+  animation: floaty 5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .floaty { animation: none; }
+}
