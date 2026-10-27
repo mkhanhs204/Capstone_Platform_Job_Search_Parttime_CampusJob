@@ -635,7 +635,22 @@ public class GetJobCandidatesHandler
     }
 ```
 
-### 🧪 3. Chạy thử ngay Chặng 1 trên Swagger!
+#### Bước 1.5: Viết Unit Test cho Chặng 1 (`GetJobCandidatesHandlerTests.cs`)
+Tạo file [`tests/CampusJob.Application.Tests/GetJobCandidatesHandlerTests.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/tests/CampusJob.Application.Tests/GetJobCandidatesHandlerTests.cs) kiểm thử toàn diện 24 kịch bản cho `GetJobCandidatesHandler`:
+1. **Xác thực:** Chưa đăng nhập hoặc `UserId` rỗng (`ErrorCode.AuthenticationRequired`).
+2. **Chuẩn hóa phân trang:** `PageNumber < 1 => 1`, `PageSize < 1 => 10`, `PageSize > 50 => 50`.
+3. **Tồn tại & Sở hữu Job:** Job không tồn tại (`404 JobNotFound`), Job của Recruiter khác (`403 JobForbidden`), khớp RecruiterId không phân biệt hoa thường.
+4. **Xác thực ca làm:** Ca lọc không thuộc Job (`JobShiftNotFound`), ca thuộc Job hoặc `JobTimeSlotId = null`.
+5. **Danh sách rỗng:** Trả về `PaginatedResult` rỗng nhưng bảo toàn tham số phân trang.
+6. **Mapping & Tính toán chỉ số:** 
+   - Sĩ số ca: `ShiftConfirmedCount` tính cả `Confirmed` + `Completed`, `ShiftActiveOfferedCount` chỉ tính các offer còn hạn.
+   - Điểm uy tín: `AverageRating`, `TotalReviewsCount`, `CompletedShiftsCount`, `NoShowCount`.
+   - Kết quả AI: `AiScreeningStatus` (`COMPLETED`/`PENDING`/`NOT_REQUIRED`), `MatchedCriteriaCount`, `TotalCriteriaCount`.
+   - Fallback `Username` khi `FullName` là null.
+7. **Chuyển tiếp tham số:** Chuyển tiếp đầy đủ bộ lọc và `CancellationToken` tới Repository.
+
+### 🧪 3. Chạy thử ngay Chặng 1 trên Swagger & Unit Test!
+- Chạy Unit Test: `dotnet test tests/CampusJob.Application.Tests/CampusJob.Application.Tests.csproj --filter "FullyQualifiedName~GetJobCandidatesHandlerTests"` -> **24/24 Passed!**
 - Đăng nhập bằng tài khoản `RECRUITER`.
 - Gọi `GET /api/jobs/{jobId}/candidates?pageNumber=1&pageSize=10`.
 - Kiểm tra JSON trả về: bạn sẽ thấy danh sách ứng viên kèm `shiftVacancies`, `shiftConfirmedCount`, `shiftActiveOfferedCount`, `averageRating`, `completedShiftsCount`, `noShowCount` và `aiScreeningStatus`!

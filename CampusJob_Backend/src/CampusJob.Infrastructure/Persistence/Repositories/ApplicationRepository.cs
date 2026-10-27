@@ -100,7 +100,7 @@ public class ApplicationRepository : IApplicationRepository
         return (items, totalCount);
     }
 
-    public async Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStasAsync(
+    public async Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(
         IReadOnlyCollection<string> jobSeekerIds, CancellationToken cancellationToken = default)
     {
         if (jobSeekerIds.Count == 0)
