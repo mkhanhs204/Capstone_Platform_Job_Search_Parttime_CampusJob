@@ -1,0 +1,234 @@
+import { actions, useStore } from "../store"
+import { initials } from "./seeker"
+import { useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react"
+
+export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
+  return (
+    <a href="#/home" className="inline-flex items-center gap-2" aria-label="CampusJob">
+      <svg viewBox="0 0 40 32" className="h-7 w-9" aria-hidden>
+        <path d="M20 2 2 10l18 8 18-8z" fill="#1d4ed8" />
+        <path d="M9 15v8c0 3 5 6 11 6s11-3 11-6v-8l-11 5z" fill={light ? "#7aa2ff" : "#2f6bff"} />
+        <path d="M36 11v11" stroke="#ffd426" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+      <span className={`font-display text-[22px] font-bold tracking-tight ${light ? "text-white" : "text-navy"}`}>
+        Campus<span className={light ? "text-sun" : "text-brand"}>Job</span>
+      </span>
+    </a>
+  )
+}
+
+const btnBase =
+  "inline-flex whitespace-nowrap items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.98]"
+
+const variants = {
+  primary: "bg-brand text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,.7)] hover:-translate-y-0.5 hover:bg-[#1741b8]",
+  accent: "bg-sun text-navy shadow-[0_8px_20px_-8px_rgba(255,212,38,.9)] hover:-translate-y-0.5 hover:bg-[#ffdd4d]",
+  ghost: "border-2 border-navy/15 bg-white text-navy hover:border-brand hover:text-brand",
+}
+
+export function Button({
+  variant = "primary",
+  className = "",
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "accent" }) {
+  return <button {...props} className={`${btnBase} ${variants[variant]} ${className}`} />
+}
+
+export const linkBtn = (variant: "primary" | "ghost" | "accent" = "primary") => `${btnBase} ${variants[variant]}`
+
+const inputCls =
+  "w-full rounded-xl border-2 bg-snow px-4 py-3 text-[15px] text-ink transition-colors placeholder:text-ink-soft/55 focus:border-brand focus:bg-white focus:outline-none"
+
+export function Field({
+  label,
+  error,
+  hint,
+  right,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string; right?: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 flex items-center justify-between text-sm font-semibold">
+        <span>{label}</span>
+        {right}
+      </span>
+      <input {...props} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`} />
+      {error ? <span className="mt-1 block text-xs text-danger">{error}</span> : hint ? <span className="mt-1 block text-xs text-ink-soft">{hint}</span> : null}
+    </label>
+  )
+}
+
+export function PasswordField(props: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string; extra?: ReactNode }) {
+  const [show, setShow] = useState(false)
+  return (
+    <Field
+      {...props}
+      type={show ? "text" : "password"}
+      right={
+        <button type="button" onClick={() => setShow(!show)} className="text-xs font-semibold text-brand hover:underline">
+          {show ? "Ẩn" : "Hiện"}
+        </button>
+      }
+    />
+  )
+}
+
+export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm font-semibold">{label}</span>
+      <select {...props} className={`${inputCls} border-rule`}>
+        {children}
+      </select>
+    </label>
+  )
+}
+
+const nav = [
+  { label: "Khám phá", href: "#/home", match: ["home", "jobs", "job"] },
+  { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"] },
+  { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"] },
+  { label: "Cộng đồng", href: "#/community", match: ["community"] },
+]
+
+export function Header({ route }: { route: string }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState("")
+  const [menu, setMenu] = useState(false)
+  const { user, notifs } = useStore()
+  const unread = notifs.filter((n) => !n.read).length
+  const search = (e: React.FormEvent) => {
+    e.preventDefault()
+    window.location.hash = `#/jobs?q=${encodeURIComponent(q)}`
+  }
+  return (
+    <header className="sticky top-0 z-30 border-b border-rule/70 bg-white/85 backdrop-blur-xl">
+      <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-6 px-5">
+        <Logo />
+        <nav className="ml-2 hidden items-center gap-0.5 text-sm xl:flex">
+          {nav.map((n) => (
+            <a
+              key={n.label}
+              href={n.href}
+              className={`whitespace-nowrap rounded-full px-4 py-2 font-medium transition-colors ${n.match.includes(route) ? "bg-sky text-brand" : "text-ink-soft hover:bg-mist hover:text-navy"}`}
+            >
+              {n.label}
+            </a>
+          ))}
+        </nav>
+        <form onSubmit={search} className="ml-auto hidden md:block xl:ml-auto">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Tìm ca làm nhanh…"
+            aria-label="Tìm ca làm nhanh"
+            className="w-48 rounded-full border-2 border-rule bg-snow px-4 py-2 text-sm placeholder:text-ink-soft/60 focus:border-brand focus:bg-white focus:outline-none"
+          />
+        </form>
+        {user ? (
+          <div className="relative hidden md:block">
+            <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu tài khoản" className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold hover:border-brand">
+              <span className="relative grid size-8 place-items-center rounded-full bg-sun font-display text-xs font-bold text-navy">
+                {initials(user.name)}
+                {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
+              </span>
+              {user.name.split(" ").pop()}
+            </button>
+            {menu && (
+              <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
+                {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? [["Tổng quan", "#/a"], ["Người dùng", "#/a/users"], ["Nhật ký hệ thống", "#/a/logs"], ["Sao lưu & khôi phục", "#/a/backups"], ["Tài khoản", "#/a/account"]] : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
+                  <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist">{l}</a>
+                ))}
+                <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist">Đăng xuất</button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="hidden items-center gap-2 md:flex">
+            <a href="#/login" className={`${btnBase} !px-5 !py-2 ${variants.ghost} ${route === "login" ? "!border-brand !text-brand" : ""}`}>
+              Đăng nhập
+            </a>
+            <a href="#/register" className={`${btnBase} !px-5 !py-2 ${variants.primary}`}>
+              Đăng ký
+            </a>
+          </div>
+        )}
+        <button className="ml-auto rounded-full border-2 border-rule px-4 py-1.5 text-sm font-semibold xl:hidden" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? "Đóng" : "Menu"}
+        </button>
+      </div>
+      {open && (
+        <div className="space-y-1 border-t border-rule bg-white px-5 pb-4 pt-2 text-sm font-medium xl:hidden" onClick={() => setOpen(false)}>
+          {[...nav, ...(user ? (user.role === "manager" ? [{ label: "Tổng quan", href: "#/m" }, { label: "Kiểm duyệt tin", href: "#/m/jobs" }, { label: "Báo cáo vi phạm", href: "#/m/reports" }, { label: "Tài khoản", href: "#/m/account" }] : user.role === "admin" ? [{ label: "Tổng quan", href: "#/a" }, { label: "Người dùng", href: "#/a/users" }, { label: "Tài khoản", href: "#/a/account" }] : user.role === "recruiter" ? [{ label: "Bảng điều khiển", href: "#/r" }, { label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: "Gói đăng tin", href: "#/r/packages" }, { label: "Tài khoản", href: "#/r/account" }] : [{ label: "Hồ sơ của tôi", href: "#/me" }, { label: "Thông báo", href: "#/notifications" }, { label: "Tài khoản", href: "#/account" }]) : [{ label: "Đăng nhập", href: "#/login" }, { label: "Đăng ký", href: "#/register" }])].map((l) => (
+            <a key={l.label} href={l.href} className="block py-2.5">
+              {l.label}
+            </a>
+          ))}
+        </div>
+      )}
+    </header>
+  )
+}
+
+export function Footer() {
+  const cols = [
+    { t: "Khám phá việc làm", l: [["Việc làm mới", "#/jobs"], ["Việc làm theo quận", "#/jobs"], ["Việc làm gia sư", "#/jobs?q=gia+s%C6%B0"], ["Việc làm F&B", "#/jobs?q=ph%E1%BB%A5c+v%E1%BB%A5"]] },
+    { t: "Dành cho sinh viên", l: [["Hướng dẫn viết hồ sơ", "#/info/cv"], ["Quy định an toàn lao động", "#/info/safety"], ["Cộng đồng", "#/community"], ["Đăng ký tài khoản", "#/register"]] },
+    { t: "Hỗ trợ & pháp lý", l: [["Trung tâm trợ giúp", "#/info/help"], ["Điều khoản sử dụng", "#/info/terms"], ["Chính sách bảo mật", "#/info/privacy"], ["Khiếu nại & Báo cáo", "#/info/complaint"]] },
+  ]
+  return (
+    <footer className="mt-auto bg-navy text-white/75">
+      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <div>
+          <Logo light />
+          <p className="mt-4 font-hand text-lg text-white/60">Việc làm hôm nay,<br />tương lai tươi sáng.</p>
+          <p className="mt-5 text-sm leading-7">
+            hotro@campusjob.vn
+            <br />
+            Hotline 1900 6820 (8:00 – 18:00)
+          </p>
+        </div>
+        {cols.map((c) => (
+          <div key={c.t}>
+            <h4 className="mb-4 text-sm font-bold text-white">{c.t}</h4>
+            <ul className="space-y-2.5 text-sm">
+              {c.l.map(([x, h]) => (
+                <li key={x}>
+                  <a href={h} className="transition-colors hover:text-sun">
+                    {x}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="border-t border-white/10">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-5 text-xs text-white/45">
+          <span>© 2026 CampusJob. Bản quyền thuộc về Hệ thống Hỗ trợ Việc làm Sinh viên.</span>
+          <span>Phiên bản v2.4</span>
+        </div>
+      </div>
+    </footer>
+  )
+}
+
+export function AuthLayout({ left, children }: { left: ReactNode; children: ReactNode }) {
+  return (
+    <div className="wash relative flex-1 overflow-hidden">
+      <div className="mx-auto grid w-full max-w-6xl items-start gap-12 px-5 py-14 lg:grid-cols-[1.05fr_1fr] lg:py-20">
+        <section className="[&_h1]:font-extrabold [&_h1]:text-navy">{left}</section>
+        <section className="relative rounded-[28px] border border-white bg-white p-7 shadow-[0_30px_80px_-30px_rgba(29,78,216,.45)] sm:p-9">
+          <span className="floaty absolute -right-3 -top-5 hidden rotate-6 rounded-lg bg-sun px-3 py-1.5 font-hand text-sm text-navy shadow-md sm:block" style={{ ["--r" as string]: "6deg" }}>
+            Cùng lớp, cơ hội lớn hơn
+          </span>
+          {children}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+export function NoteBar({ children }: { children: ReactNode }) {
+  return <p className="rounded-2xl bg-sky px-4 py-3 text-sm leading-relaxed text-ink-soft">{children}</p>
+}

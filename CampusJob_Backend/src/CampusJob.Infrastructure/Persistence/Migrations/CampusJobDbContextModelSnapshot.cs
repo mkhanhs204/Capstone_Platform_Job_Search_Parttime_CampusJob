@@ -1442,6 +1442,25 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(50)")
                         .HasColumnName("id");
 
+                    b.Property<DateOnly?>("CccdExpiryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("cccd_expiry_date");
+
+                    b.Property<string>("CitizenIdEncrypted")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("citizen_id_encrypted");
+
+                    b.Property<string>("CitizenIdHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("citizen_id_hash");
+
+                    b.Property<string>("CitizenIdMasked")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("citizen_id_masked");
+
                     b.Property<string>("CompanyAddress")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)")
@@ -1456,6 +1475,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description");
+
+                    b.Property<decimal?>("FaceMatchScore")
+                        .HasColumnType("decimal(5,2)")
+                        .HasColumnName("face_match_score");
 
                     b.Property<bool>("IsVerified")
                         .ValueGeneratedOnAdd()
@@ -1474,12 +1497,29 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(500)")
                         .HasColumnName("logo_url");
 
+                    b.Property<DateTime?>("PrivacyConsentAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("privacy_consent_at");
+
+                    b.Property<DateTime?>("VerifiedAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("verified_at");
+
+                    b.Property<string>("VerifiedFullName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("verified_full_name");
+
                     b.Property<string>("WebsiteUrl")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)")
                         .HasColumnName("website_url");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CitizenIdHash")
+                        .IsUnique()
+                        .HasDatabaseName("uq_recruiter_citizen_id_hash");
 
                     b.HasIndex("Location")
                         .HasDatabaseName("idx_recruiter_location")

@@ -1,0 +1,10 @@
+{
+  "description": "Extract and read images embedded in Word documents quickly and accurately, enabling users to access visual content without manual searching.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

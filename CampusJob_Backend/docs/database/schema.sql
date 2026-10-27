@@ -133,6 +133,22 @@ CREATE TABLE recruiter (
 
    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
 
+   citizen_id_hash VARCHAR(64) NULL,
+
+   citizen_id_masked VARCHAR(20) NULL,
+
+   citizen_id_encrypted VARCHAR(255) NULL,
+
+   verified_full_name VARCHAR(100) NULL,
+
+   cccd_expiry_date DATE NULL,
+
+   face_match_score DECIMAL(5,2) NULL,
+
+   verified_at DATETIME NULL,
+
+   privacy_consent_at DATETIME NULL,
+
    CONSTRAINT fk_recruiter_user FOREIGN KEY (id) REFERENCES users(id) ON DELETE CASCADE,
 
    SPATIAL INDEX idx_recruiter_location (location)

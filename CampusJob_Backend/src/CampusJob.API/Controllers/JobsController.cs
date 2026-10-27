@@ -1,15 +1,15 @@
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
-using CampusJob.Application.Features.Jobs.DTOs;
-using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
-using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
-using CampusJob.Domain.Enums;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
+using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetJobsList;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace CampusJob.API.Controllers;
 
@@ -24,11 +24,12 @@ public class JobsController : ControllerBase
     private readonly UpdateJobVisibilityHandler _updateJobVisibilityHandler;
     private readonly GetJobDetailHandler _getJobDetailHandler;
     private readonly GetFeaturedJobsHandler _getFeaturedJobsHandler;
+    private readonly GetJobsListHandler _getJobsListHandler;
 
 
-    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler, 
+    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler,
         GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler, UpdateJobVisibilityHandler updateJobVisibilityHandler, GetJobDetailHandler getJobDetailHandler,
-        GetFeaturedJobsHandler getFeaturedJobsHandler)
+        GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobsListHandler getJobsListHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
@@ -37,6 +38,7 @@ public class JobsController : ControllerBase
         _updateJobVisibilityHandler = updateJobVisibilityHandler;
         _getJobDetailHandler = getJobDetailHandler;
         _getFeaturedJobsHandler = getFeaturedJobsHandler;
+        _getJobsListHandler = getJobsListHandler;
     }
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -60,7 +62,8 @@ public class JobsController : ControllerBase
     public async Task<IActionResult> CreateJob([FromBody] CreateJobPostingCommand command, CancellationToken cancellationToken)
     {
         var result = await _createJobPostingHandler.HandleAsync(command, cancellationToken);
-        return StatusCode(StatusCodes.Status201Created, new { 
+        return StatusCode(StatusCodes.Status201Created, new
+        {
             JobId = result.Value,
             Status = command.PublishNow ? "OPEN" : "DRAFT",
             AiModerationStatus = "PENDING",
@@ -87,7 +90,7 @@ public class JobsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<RecruiterJobDetailDto>>GetMyJobDetail(long id, CancellationToken cancellationToken)
+    public async Task<ActionResult<RecruiterJobDetailDto>> GetMyJobDetail(long id, CancellationToken cancellationToken)
     {
         var query = new GetRecruiterJobDetailQuery
         {
@@ -155,6 +158,18 @@ public class JobsController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var result = await _getJobDetailHandler.HandleAsync(new GetJobDetailQuery(id), cancellationToken);
+        return Ok(result.Value);
+    }
+
+
+    [HttpGet]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(PaginatedResult<JobSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PaginatedResult<JobSummaryDto>>> GetJobs(
+        [FromQuery] GetJobsListQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _getJobsListHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
     }
 }

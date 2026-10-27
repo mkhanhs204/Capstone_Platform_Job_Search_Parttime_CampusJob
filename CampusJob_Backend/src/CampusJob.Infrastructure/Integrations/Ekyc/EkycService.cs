@@ -66,7 +66,7 @@ public class EkycService : IEkycService
 
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogError("EKYC full verification failed with status {StatusCode}: {Response}", response.StatusCode, responseString);
+                _logger.LogError("EKYC full verification failed with status {StatusCode}", response.StatusCode);
                 return new EkycVerificationResult(false, $"Lỗi từ dịch vụ eKYC ({response.StatusCode})", false, null, null);
             }
 
@@ -78,13 +78,14 @@ public class EkycService : IEkycService
 
             var ocr = apiResult.Data.Ocr != null ? new CccdOcrResult(
                 apiResult.Data.Ocr.IdNumber,
+                apiResult.Data.Ocr.IdNumberMasked,
                 apiResult.Data.Ocr.FullName,
                 apiResult.Data.Ocr.DateOfBirth,
                 apiResult.Data.Ocr.Gender,
                 apiResult.Data.Ocr.Nationality,
-                apiResult.Data.Ocr.PlaceOfOrigin,
-                apiResult.Data.Ocr.PlaceOfResidence,
+                apiResult.Data.Ocr.ProvinceName,
                 apiResult.Data.Ocr.ExpiryDate,
+                apiResult.Data.Ocr.IsExpired,
                 apiResult.Data.Ocr.IsValidId
             ) : null;
 
@@ -134,7 +135,7 @@ public class EkycService : IEkycService
 
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogError("EKYC OCR failed with status {StatusCode}: {Response}", response.StatusCode, responseString);
+                _logger.LogError("EKYC OCR failed with status {StatusCode}", response.StatusCode);
                 return null;
             }
 
@@ -143,13 +144,14 @@ public class EkycService : IEkycService
 
             return new CccdOcrResult(
                 apiResult.Data.IdNumber,
+                apiResult.Data.IdNumberMasked,
                 apiResult.Data.FullName,
                 apiResult.Data.DateOfBirth,
                 apiResult.Data.Gender,
                 apiResult.Data.Nationality,
-                apiResult.Data.PlaceOfOrigin,
-                apiResult.Data.PlaceOfResidence,
+                apiResult.Data.ProvinceName,
                 apiResult.Data.ExpiryDate,
+                apiResult.Data.IsExpired,
                 apiResult.Data.IsValidId
             );
         }
@@ -176,8 +178,11 @@ public class EkycService : IEkycService
 
     private class FastApiFullVerifyData
     {
+        [JsonPropertyName("ocr")]
         public FastApiCccdData? Ocr { get; set; }
+        [JsonPropertyName("face_match")]
         public FastApiFaceData? FaceMatch { get; set; }
+        [JsonPropertyName("is_verified")]
         public bool IsVerified { get; set; }
     }
 
@@ -185,6 +190,8 @@ public class EkycService : IEkycService
     {
         [JsonPropertyName("id_number")]
         public string? IdNumber { get; set; }
+        [JsonPropertyName("id_number_masked")]
+        public string? IdNumberMasked { get; set; }
         [JsonPropertyName("full_name")]
         public string? FullName { get; set; }
         [JsonPropertyName("date_of_birth")]
@@ -193,12 +200,12 @@ public class EkycService : IEkycService
         public string? Gender { get; set; }
         [JsonPropertyName("nationality")]
         public string? Nationality { get; set; }
-        [JsonPropertyName("place_of_origin")]
-        public string? PlaceOfOrigin { get; set; }
-        [JsonPropertyName("place_of_residence")]
-        public string? PlaceOfResidence { get; set; }
+        [JsonPropertyName("province_name")]
+        public string? ProvinceName { get; set; }
         [JsonPropertyName("expiry_date")]
         public string? ExpiryDate { get; set; }
+        [JsonPropertyName("is_expired")]
+        public bool IsExpired { get; set; }
         [JsonPropertyName("is_valid_id")]
         public bool IsValidId { get; set; }
     }
