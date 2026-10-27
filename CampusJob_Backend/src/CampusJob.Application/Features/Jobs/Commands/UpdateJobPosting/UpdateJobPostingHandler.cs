@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -116,8 +116,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                             throw new AppException(ErrorCode.AppliedShiftTimeCannotBeChanged);
                         }
                         // Khong giam Vacancies xuong thap hon so vi tri CONFIRMED + OFFERED
-                        var reservedCount = existingShift.Applications.Count(a =>
-                            a.Status == ApplicationStatus.Confirmed ||
+                        var reservedCount = existingShift.Applications.Count(a =>a.Status == ApplicationStatus.Confirmed ||a.Status == ApplicationStatus.Completed ||
                             (a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc)));
                         if (shiftInput.Vacancies < reservedCount)
                             throw new AppException(ErrorCode.ShiftVacanciesBelowReservedCount);

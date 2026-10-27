@@ -64,7 +64,7 @@ public class JobsController : ControllerBase
             JobId = result.Value,
             Status = command.PublishNow ? "OPEN" : "DRAFT",
             AiModerationStatus = "PENDING",
-            Message = command.PublishNow ? "Job posting created and submitted for AI moderation. 1 posting quota was deducted." : "Job posting save as draft. No posting quota was consumed."
+            Message = command.PublishNow ? "Job posting created and submitted for AI moderation. 1 posting quota was deducted." : "Job posting saved as draft. No posting quota was consumed."
         });
     }
 
@@ -112,8 +112,8 @@ public class JobsController : ControllerBase
         [FromBody] UpdateJobPostingCommand command,
         CancellationToken cancellationToken)
     {
-        command.JobId = id;
-        var result = await _updateJobPostingHandler.HandleAsync(command, cancellationToken);
+        var finalCommand = command with { JobId = id };
+        var result = await _updateJobPostingHandler.HandleAsync(finalCommand, cancellationToken);
         return Ok(result.Value);
     }
 

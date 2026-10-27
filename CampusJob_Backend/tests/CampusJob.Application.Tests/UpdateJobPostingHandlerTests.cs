@@ -1,4 +1,4 @@
-using ApplicationEntity = CampusJob.Domain.Entities.Application;
+﻿using ApplicationEntity = CampusJob.Domain.Entities.Application;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
@@ -400,17 +400,18 @@ public class UpdateJobPostingHandlerTests
     [Fact]
     public async Task HandleAsync_ShouldThrowAppException_WhenVacanciesReducedBelowReservedCount()
     {
-        // Arrange: Ca có 1 Confirmed và 1 Offered còn hạn (ReservedCount = 2)
+        // Arrange: Ca có 1 Confirmed, 1 Completed và 1 Offered còn hạn (ReservedCount = 3)
         var job = CreateSampleJob();
         var shift = job.JobTimeSlots.First();
         shift.Applications.Add(CreateApplication(1, ApplicationStatus.Confirmed));
-        shift.Applications.Add(CreateApplication(2, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(5)));
+        shift.Applications.Add(CreateApplication(2, ApplicationStatus.Completed));
+        shift.Applications.Add(CreateApplication(3, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(5)));
         shift.Vacancies = 5;
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
         var command = CreateValidCommand();
-        command.Shifts[0] = command.Shifts[0] with { Vacancies = 1 }; // Giảm xuống 1 < 2
+        command.Shifts[0] = command.Shifts[0] with { Vacancies = 2 }; // Giảm xuống 2 < 3 (ReservedCount)
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -420,24 +421,25 @@ public class UpdateJobPostingHandlerTests
     [Fact]
     public async Task HandleAsync_ShouldAllowVacanciesUpdate_WhenVacanciesGreaterThanOrEqualToReservedCount()
     {
-        // Arrange: ReservedCount = 2, cho phép giảm từ 5 xuống 2
+        // Arrange: Ca có 1 Confirmed, 1 Completed và 1 Offered còn hạn (ReservedCount = 3), cho phép giảm từ 5 xuống 3
         var job = CreateSampleJob();
         var shift = job.JobTimeSlots.First();
         shift.Applications.Add(CreateApplication(1, ApplicationStatus.Confirmed));
-        shift.Applications.Add(CreateApplication(2, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(5)));
+        shift.Applications.Add(CreateApplication(2, ApplicationStatus.Completed));
+        shift.Applications.Add(CreateApplication(3, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(5)));
         shift.Vacancies = 5;
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
         var command = CreateValidCommand();
-        command.Shifts[0] = command.Shifts[0] with { Vacancies = 2 }; // Hợp lệ vì >= ReservedCount (2)
+        command.Shifts[0] = command.Shifts[0] with { Vacancies = 3 }; // Hợp lệ vì >= ReservedCount (3)
 
         // Act
         var result = await handler.HandleAsync(command);
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Equal(2, shift.Vacancies);
+        Assert.Equal(3, shift.Vacancies);
     }
 
     [Fact]

@@ -115,6 +115,7 @@ using CampusJob.Application.Features.SystemLog.Query.GetSystemLogDetail;
 using CampusJob.Application.Features.SystemLog.Query.GetSystemLogReport;
 using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
+using CampusJob.Application.Features.Reviews.Queries.GetReviews;
 
 namespace CampusJob.Application;
 

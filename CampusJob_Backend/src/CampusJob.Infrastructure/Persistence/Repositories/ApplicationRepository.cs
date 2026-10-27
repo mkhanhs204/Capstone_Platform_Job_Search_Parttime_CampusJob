@@ -1,7 +1,12 @@
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Models;
+using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using CampusJob.Domain.Enums;
+using System.Linq;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
@@ -58,5 +63,88 @@ public class ApplicationRepository : IApplicationRepository
     {
         return await _dbContext.Applications
             .AnyAsync(a => a.JobSeekerId == seekerId && a.JobTimeSlotId == timeSlotId, cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+        long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Applications.AsNoTracking().Where(a => a.JobId == jobId);
+        if (jobTimeSlotId.HasValue)
+        {
+            query = query.Where(a => a.JobTimeSlotId == jobTimeSlotId.Value);
+        }
+        if (status.HasValue)
+        {
+            query = query.Where(a => a.Status == status.Value);
+        }
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var normalizedKeyword = keyword.Trim().ToLower();
+            query = query.Where(a =>(a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName.ToLower().Contains(normalizedKeyword)) ||
+                a.JobSeeker.User.Username.ToLower().Contains(normalizedKeyword) ||a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword));
+        }
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Include(a => a.JobSeeker).ThenInclude(js => js.User)
+            .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerSkills).ThenInclude(jss => jss.Skill)
+            .Include(a => a.JobTimeSlot).ThenInclude(ts => ts.Applications)
+            .Include(a => a.AiScreeningTask)
+            .Include(a => a.ApplicationCriteriaResults)
+            .Include(a => a.Review)
+            .OrderByDescending(a => a.AppliedAtUtc)
+            .ThenByDescending(a => a.Id)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public async Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStasAsync(
+        IReadOnlyCollection<string> jobSeekerIds, CancellationToken cancellationToken = default)
+    {
+        if (jobSeekerIds.Count == 0)
+        {
+            return new Dictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>();
+        }
+        var distinctIds = jobSeekerIds.Distinct().ToList();
+        var appStats = await _dbContext.Applications
+            .AsNoTracking()
+            .Where(a => distinctIds.Contains(a.JobSeekerId) && (a.Status == ApplicationStatus.Completed || a.Status == ApplicationStatus.NoShow))
+            .GroupBy(a => a.JobSeekerId)
+            .Select(g => new
+            {
+                JobSeekerId = g.Key,
+                CompletedCount = g.Count(x => x.Status == ApplicationStatus.Completed),
+                NoShowCount = g.Count(x => x.Status == ApplicationStatus.NoShow)
+            })
+            .ToDictionaryAsync(x => x.JobSeekerId, cancellationToken);
+
+        var reviewStats = await _dbContext.Reviews
+            .AsNoTracking()
+            .Where(r => distinctIds.Contains(r.JobSeekerId) && !r.IsHidden)
+            .GroupBy(r => r.JobSeekerId)
+            .Select(g => new
+            {
+                JobSeekerId = g.Key,
+                AverageRating = g.Average(r => (double)r.Rating),
+                TotalReviews = g.Count()
+            })
+            .ToDictionaryAsync(x => x.JobSeekerId, cancellationToken);
+
+        var result = new Dictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>();
+        foreach (var seekerId in distinctIds)
+        {
+            appStats.TryGetValue(seekerId, out var aStat);
+            reviewStats.TryGetValue(seekerId, out var rStat);
+
+            double? avgRating = rStat != null ? Math.Round(rStat.AverageRating, 2) : null;
+            result[seekerId] = (
+                avgRating,
+                rStat?.TotalReviews ?? 0,
+                aStat?.CompletedCount ?? 0,
+                aStat?.NoShowCount ?? 0);
+        }
+        return result;
     }
 }

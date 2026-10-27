@@ -9,11 +9,8 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using NetTopologySuite.Geometries;
-using System.ComponentModel.Design;
-using RTools_NTS.Util;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
-using System.Linq.Expressions;
 
 namespace CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 

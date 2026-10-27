@@ -216,6 +216,46 @@ public sealed class ErrorCode
     public static readonly ErrorCode CvFileFormatInvalid =
         new(2036, "The CV must be a PDF with matching file extension, content type, and file content.", ErrorType.Validation);
 
+    // 03 — Candidate Evaluation, Applications, Offers & Reviews (3000 - 3099)
+    public static readonly ErrorCode ApplicationNotFound =
+        new(3001, "The application was not found for this job posting.", ErrorType.NotFound);
+
+    public static readonly ErrorCode ApplicationInvalidStateTransition =
+        new(3002, "The application cannot be transitioned from its current status.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ShiftAlreadyStartedCannotOffer =
+        new(3003, "Cannot send a job offer because the work shift has already started or passed.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ShiftVacanciesFull =
+        new(3004, "Cannot send a job offer because all vacancies for this shift are currently confirmed or reserved by active offers.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ShiftNotStartedCannotMarkOutcome =
+        new(3005, "Cannot confirm completion or report no-show before the scheduled work shift has started.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ShiftNotEndedCannotComplete =
+        new(3006, "Cannot confirm job completion before the scheduled work shift has ended.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode NoShowReasonRequired =
+        new(3007, "A reason or explanation is required when reporting a candidate no-show.", ErrorType.Validation);
+    
+    public static readonly ErrorCode NoShowReasonTooLong =
+        new(3008, "The no-show reason cannot exceed 500 characters.", ErrorType.Validation);
+    
+    public static readonly ErrorCode RejectionReasonTooLong =
+        new(3009, "The rejection reason cannot exceed 500 characters.", ErrorType.Validation);
+    
+    public static readonly ErrorCode ReviewRequiresCompletedApplication =
+        new(3010, "A rating and review can only be submitted after the application reaches COMPLETED status.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ReviewAlreadySubmitted =
+        new(3011, "A review has already been submitted for this application.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ReviewCommentTooLong =
+        new(3012, "The review comment cannot exceed 1000 characters.", ErrorType.Validation);
+    
+    public static readonly ErrorCode CandidateFilterPaginationInvalid =
+        new(3013, "PageNumber must be at least 1 and PageSize must be between 1 and 50.", ErrorType.Validation);
+
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
         new(4001, "The job posting was not found.", ErrorType.NotFound);
@@ -338,7 +378,7 @@ public sealed class ErrorCode
         new(7012, "Search must not exceed 200 characters, IDs must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
     public static readonly ErrorCode ModerationForbidden =
        new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
-    public static readonly ErrorCode JobNotFound =new(7101, "The job was not found.", ErrorType.NotFound);
+    //public static readonly ErrorCode JobNotFound = new(7101, "The job was not found.", ErrorType.NotFound);
 
     public static readonly ErrorCode ModerationVersionRequired =new(7102, "The expected version is required.", ErrorType.Validation);
 
