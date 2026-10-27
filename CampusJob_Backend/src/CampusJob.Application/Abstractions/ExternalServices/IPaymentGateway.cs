@@ -4,6 +4,12 @@ namespace CampusJob.Application.Abstractions.ExternalServices;
 
 public record PaymentLinkResult(string CheckoutUrl, string OrderCode, string QrCode);
 
+public record ProviderPaymentStatusResult(
+    string Status,
+    decimal AmountPaid,
+    string? ReferenceId = null,
+    string? RawPayload = null);
+
 public interface IPaymentGateway
 {
     Task<PaymentLinkResult> CreatePaymentLinkAsync(
@@ -20,4 +26,8 @@ public interface IPaymentGateway
         long orderCode,
         string? cancellationReason = null,
         CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+    Task<ProviderPaymentStatusResult?> GetPaymentLinkStatusAsync(
+        long orderCode,
+        CancellationToken cancellationToken = default) => Task.FromResult<ProviderPaymentStatusResult?>(null);
 }

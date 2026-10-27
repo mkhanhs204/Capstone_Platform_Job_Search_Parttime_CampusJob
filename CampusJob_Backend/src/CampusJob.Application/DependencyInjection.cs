@@ -49,7 +49,7 @@ using CampusJob.Application.Features.Packages.Queries.GetManagerPackages;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackagePurchaseDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackages;
-using CampusJob.Application.Features.Packages.Queries.GetRecruiterPurchases;
+
 using CampusJob.Application.Features.Payments.Commands.CancelPayment;
 using CampusJob.Application.Features.Payments.Commands.DeductPostingQuota;
 using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
@@ -126,7 +126,7 @@ public static class DependencyInjection
         services.AddScoped<PurchasePackageValidator>();
         services.AddScoped<PurchasePackageHandler>();
         services.AddScoped<GetPackagePurchaseDetailHandler>();
-        services.AddScoped<GetRecruiterPurchasesHandler>();
+
         services.AddScoped<CreatePackageValidator>();
         services.AddScoped<CreatePackageHandler>();
         services.AddScoped<UpdatePackageValidator>();

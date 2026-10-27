@@ -135,6 +135,15 @@ public class PackagePurchaseRepository : IPackagePurchaseRepository
         return Task.CompletedTask;
     }
 
+    public async Task<IReadOnlyList<RecruiterPackagePurchase>> GetPendingPurchasesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.RecruiterPackagePurchases
+            .Include(p => p.Package)
+            .Where(p => p.Status == PaymentStatus.Pending)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<RecruiterPackagePurchase>> GetExpiredPendingPurchasesAsync(
         DateTime cutoffUtc,
         CancellationToken cancellationToken = default)
