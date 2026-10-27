@@ -1,4 +1,6 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -9,40 +11,54 @@ public class DeductPostingQuotaHandler
 {
     private readonly IRecruiterRepository _recruiterRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ICurrentUser _currentUser;
+    private readonly DeductPostingQuotaValidator _validator;
 
     public DeductPostingQuotaHandler(
         IRecruiterRepository recruiterRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ICurrentUser currentUser,
+        DeductPostingQuotaValidator validator)
     {
         _recruiterRepository = recruiterRepository;
         _unitOfWork = unitOfWork;
+        _currentUser = currentUser;
+        _validator = validator;
     }
 
     public async Task<Result<bool>> HandleAsync(
         DeductPostingQuotaCommand command,
         CancellationToken cancellationToken = default)
     {
-        var exists = await _recruiterRepository.ExistsAsync(command.RecruiterId, cancellationToken);
-        if (!exists)
-            return Result<bool>.Failure($"Recruiter '{command.RecruiterId}' was not found.");
+        var currentUserId = _currentUser.UserId;
+        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUserId))
+        {
+            throw new AppException(ErrorCode.AuthenticationRequired);
+        }
 
-        var quota = await _recruiterRepository.GetQuotaByRecruiterIdAsync(command.RecruiterId, cancellationToken);
+        _validator.Validate(command);
+
+        var exists = await _recruiterRepository.ExistsAsync(currentUserId, cancellationToken);
+        if (!exists)
+        {
+            throw new AppException(ErrorCode.RecruiterNotFound);
+        }
+
+        var quota = await _recruiterRepository.GetQuotaByRecruiterIdAsync(currentUserId, cancellationToken);
 
         if (command.IsUrgent)
         {
             if (quota is null || quota.UrgentPostsRemaining < 1)
             {
-                // BR-02
-                return Result<bool>.Failure("Recruiter does not have enough URGENT posting quota. Please purchase a posting package.");
+                throw new AppException(ErrorCode.InsufficientPostingQuota);
             }
 
             quota.UrgentPostsRemaining -= 1;
             await _recruiterRepository.UpdateQuotaAsync(quota, cancellationToken);
 
-            // BR-03
             await _recruiterRepository.AddQuotaLedgerAsync(new RecruiterQuotaLedger
             {
-                RecruiterId = command.RecruiterId,
+                RecruiterId = currentUserId,
                 JobId = command.JobId,
                 QuotaType = RecruiterQuotaLedgerQuotaType.Urgent,
                 QuantityChange = -1,
@@ -54,17 +70,15 @@ public class DeductPostingQuotaHandler
         {
             if (quota is null || quota.NormalPostsRemaining < 1)
             {
-                // BR-02
-                return Result<bool>.Failure("Recruiter does not have enough NORMAL posting quota. Please purchase a posting package.");
+                throw new AppException(ErrorCode.InsufficientPostingQuota);
             }
 
             quota.NormalPostsRemaining -= 1;
             await _recruiterRepository.UpdateQuotaAsync(quota, cancellationToken);
 
-            // BR-03
             await _recruiterRepository.AddQuotaLedgerAsync(new RecruiterQuotaLedger
             {
-                RecruiterId = command.RecruiterId,
+                RecruiterId = currentUserId,
                 JobId = command.JobId,
                 QuotaType = RecruiterQuotaLedgerQuotaType.Normal,
                 QuantityChange = -1,

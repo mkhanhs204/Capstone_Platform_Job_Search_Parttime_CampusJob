@@ -1,0 +1,156 @@
+using System.Data;
+using System.Data.Common;
+using CampusJob.Application.Features.Community.DTOs;
+using CampusJob.Domain.Enums;
+using CampusJob.Infrastructure.Persistence;
+using CampusJob.Infrastructure.Persistence.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace CampusJob.Integration.Tests;
+
+public class ListFilteringRepositoryTests
+{
+    private static readonly DateTime From = new(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime To = new(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(false, true)]
+    [InlineData(true, null)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Community_EnforcesVisibilityAndCombinesFilters(bool canManage, bool? isHidden)
+    {
+        var capture = new CaptureCommand();
+        await using var context = CreateContext(capture);
+
+        await new PostRepository(context).GetCommunityPostsAsync(100, 11, new CommunityPostFilters
+        {
+            Search = " tips ", Type = PostType.Tip, AuthorId = " author ", IsHidden = isHidden,
+            FromDateUtc = From, ToDateUtc = To
+        }, canManage);
+
+        AssertBoundedQuery(capture);
+        AssertParameter(capture, "TIP");
+        AssertParameter(capture, "author");
+        AssertDateRange(capture);
+        Assert.Contains(capture.Parameters, value => value is string text && text.Contains("tips") && !text.Contains(" tips "));
+        var where = capture.Sql[capture.Sql.IndexOf("WHERE", StringComparison.Ordinal)..];
+        if (!canManage)
+        {
+            Assert.Contains("NOT", where);
+            Assert.Contains("is_hidden", where);
+        }
+        else if (isHidden.HasValue)
+        {
+            Assert.Contains("is_hidden", where);
+            AssertParameter(capture, isHidden.Value);
+        }
+        else
+        {
+            Assert.DoesNotContain("is_hidden", where);
+        }
+    }
+
+    [Fact]
+    public async Task Reports_CombinesTargetReporterStatusSearchDatesAndCursorBeforePaging()
+    {
+        var capture = new CaptureCommand();
+        await using var context = CreateContext(capture);
+
+        await new ReportRepository(context).GetReportsAsync(100, 11, new()
+        {
+            Status = ReportStatus.Pending, TargetType = ReportTargetType.Post, TargetId = " 42 ",
+            Search = " spam ", FromDateUtc = From, ToDateUtc = To
+        }, "reporter");
+
+        AssertBoundedQuery(capture);
+        AssertParameter(capture, "PENDING");
+        AssertParameter(capture, "POST");
+        AssertParameter(capture, "42");
+        AssertParameter(capture, "reporter");
+        AssertDateRange(capture);
+        Assert.Contains(capture.Parameters, value => value is string text && text.Contains("spam") && !text.Contains(" spam "));
+        Assert.True(capture.Sql.IndexOf("WHERE", StringComparison.Ordinal) < capture.Sql.IndexOf("LIMIT", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PendingJobs_AlwaysScopesQueueAndAppliesAllFilters()
+    {
+        var capture = new CaptureCommand();
+        await using var context = CreateContext(capture);
+
+        await new ModerationRepository(context).GetPendingJobsAsync(100, 11, new()
+        {
+            RecruiterId = " recruiter ", CategoryId = 3, Status = JobStatus.Draft,
+            AiModerationStatus = JobAiModerationStatus.Flagged, IsHidden = false, Urgent = true,
+            Search = " barista ", FromDateUtc = From, ToDateUtc = To
+        });
+
+        AssertBoundedQuery(capture);
+        Assert.Contains("manager_moderation_status", capture.Sql);
+        Assert.Contains("PENDING", capture.Sql);
+        AssertParameter(capture, "recruiter");
+        AssertParameter(capture, 3);
+        AssertParameter(capture, "DRAFT");
+        AssertParameter(capture, "FLAGGED");
+        AssertParameter(capture, false);
+        AssertParameter(capture, true);
+        AssertDateRange(capture);
+        Assert.Contains(capture.Parameters, value => value is string text && text.Contains("barista") && !text.Contains(" barista "));
+    }
+
+    private static void AssertBoundedQuery(CaptureCommand capture)
+    {
+        Assert.Equal(1, capture.Executions);
+        Assert.Contains("ORDER BY", capture.Sql);
+        Assert.Contains("DESC", capture.Sql);
+        Assert.Contains("LIMIT", capture.Sql);
+        AssertParameter(capture, 100L);
+        AssertParameter(capture, 11);
+    }
+
+    private static void AssertDateRange(CaptureCommand capture)
+    {
+        Assert.Contains(">=", capture.Sql);
+        Assert.Contains("<=", capture.Sql);
+        AssertParameter(capture, From);
+        AssertParameter(capture, To);
+    }
+
+    private static void AssertParameter(CaptureCommand capture, object expected) =>
+        Assert.Contains(capture.Parameters, value => Equals(value, expected));
+
+    internal static CampusJobDbContext CreateContext(CaptureCommand capture) => new(
+        new DbContextOptionsBuilder<CampusJobDbContext>()
+            .UseMySql("Server=localhost;Database=unused;User=test;",
+                new MySqlServerVersion(new Version(8, 0, 21)), mysql => mysql.UseNetTopologySuite())
+            .AddInterceptors(new OfflineConnection(), capture)
+            .Options);
+
+    private sealed class OfflineConnection : DbConnectionInterceptor
+    {
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection,
+            ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(InterceptionResult.Suppress());
+    }
+
+    internal sealed class CaptureCommand : DbCommandInterceptor
+    {
+        public string Sql { get; private set; } = string.Empty;
+        public List<object?> Parameters { get; private set; } = [];
+        public int Executions { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Executions++;
+            Sql = command.CommandText;
+            Parameters = command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).ToList();
+            return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(
+                new DataTable().CreateDataReader()));
+        }
+    }
+}

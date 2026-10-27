@@ -83,16 +83,15 @@ public class UserAccountHandlerTests
             }
 
             var total = query.Count();
-            var items = query.Skip((pageNumber - 1) * pageSize).Take(pageSize).Select(u => new UserAccountDto
-            {
-                Id = u.Id,
-                Username = u.Username,
-                FullName = u.FullName,
-                Email = u.Email,
-                Role = Roles.FirstOrDefault(r => r.Id == u.RoleId)?.Name ?? "",
-                AccountStatus = u.AccountStatus.ToString().ToUpperInvariant(),
-                CreatedAtUtc = u.CreatedAtUtc
-            }).ToList();
+            var items = query.Skip((pageNumber - 1) * pageSize).Take(pageSize).Select(u => new UserAccountDto(
+                u.Id,
+                u.Username,
+                u.FullName,
+                u.Email,
+                Roles.FirstOrDefault(r => r.Id == u.RoleId)?.Name ?? "",
+                u.AccountStatus.ToString().ToUpperInvariant(),
+                u.CreatedAtUtc
+            )).ToList();
 
             return Task.FromResult(new PaginatedResult<UserAccountDto>(items, total, pageNumber, pageSize));
         }
@@ -125,15 +124,21 @@ public class UserAccountHandlerTests
             var roleName = Roles.FirstOrDefault(r => r.Id == u.RoleId)?.Name ?? "";
             if (!allowedRoles.Contains(roleName)) return Task.FromResult<UserAccountDetailDto?>(null);
 
-            return Task.FromResult<UserAccountDetailDto?>(new UserAccountDetailDto
-            {
-                Id = u.Id,
-                Username = u.Username,
-                Email = u.Email,
-                FullName = u.FullName,
-                Role = roleName,
-                AccountStatus = u.AccountStatus.ToString().ToUpperInvariant()
-            });
+            return Task.FromResult<UserAccountDetailDto?>(new UserAccountDetailDto(
+                u.Id,
+                u.Username,
+                u.Email,
+                u.FullName,
+                null,
+                null,
+                null,
+                null,
+                roleName,
+                u.AccountStatus.ToString().ToUpperInvariant(),
+                null,
+                u.CreatedAtUtc,
+                u.UpdatedAtUtc
+            ));
         }
 
         public Task<User?> GetForUpdateAsync(string userId, string[] allowedRoles, CancellationToken cancellationToken = default)
@@ -203,7 +208,7 @@ public class UserAccountHandlerTests
         var (repo, currentUser, _) = SetupContext();
         var handler = new GetUserAccountsHandler(repo, currentUser, new GetUserAccountsValidator());
 
-        var query = new GetUserAccountsQuery { PageNumber = 1, PageSize = 10 };
+        var query = new GetUserAccountsQuery(PageNumber: 1, PageSize: 10);
         var result = await handler.HandleAsync(query);
 
         Assert.True(result.IsSuccess);
@@ -220,8 +225,8 @@ public class UserAccountHandlerTests
 
         var handler = new GetUserAccountsHandler(repo, currentUser, new GetUserAccountsValidator());
 
-        await Assert.ThrowsAsync<ForbiddenException>(() =>
-            handler.HandleAsync(new GetUserAccountsQuery { PageNumber = 1, PageSize = 10 }));
+        await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new GetUserAccountsQuery(PageNumber: 1, PageSize: 10)));
     }
 
     [Fact]
@@ -230,14 +235,13 @@ public class UserAccountHandlerTests
         var (repo, currentUser, uow) = SetupContext();
         var handler = new CreateUserAccountHandler(repo, uow, currentUser, new FakePasswordHasher(), new CreateUserAccountValidator());
 
-        var command = new CreateUserAccountCommand
-        {
-            Username = "student_new",
-            Email = "student@gmail.com",
-            FullName = "Nguyễn Văn A",
-            Password = "Password123!",
-            Role = "JOBSEEKER"
-        };
+        var command = new CreateUserAccountCommand(
+            Username: "student_new",
+            Email: "student@gmail.com",
+            FullName: "Nguyễn Văn A",
+            Password: "Password123!",
+            Role: "JOBSEEKER"
+        );
 
         var result = await handler.HandleAsync(command);
 
@@ -253,37 +257,33 @@ public class UserAccountHandlerTests
         var (repo, currentUser, uow) = SetupContext();
         var handler = new CreateUserAccountHandler(repo, uow, currentUser, new FakePasswordHasher(), new CreateUserAccountValidator());
 
-        var command = new CreateUserAccountCommand
-        {
-            Username = "admin_evil",
-            Email = "evil@gmail.com",
-            FullName = "Evil Admin",
-            Password = "Password123!",
-            Role = "ADMIN"
-        };
+        var command = new CreateUserAccountCommand(
+            Username: "admin_evil",
+            Email: "evil@gmail.com",
+            FullName: "Evil Admin",
+            Password: "Password123!",
+            Role: "ADMIN"
+        );
 
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command));
     }
 
     [Fact]
-    public async Task CreateUserAccount_DuplicateUsername_ReturnsFailure()
+    public async Task CreateUserAccount_DuplicateUsername_ThrowsAppException()
     {
         var (repo, currentUser, uow) = SetupContext();
         var handler = new CreateUserAccountHandler(repo, uow, currentUser, new FakePasswordHasher(), new CreateUserAccountValidator());
 
-        var command = new CreateUserAccountCommand
-        {
-            Username = "recruiter1", // already exists
-            Email = "new_recruiter@gmail.com",
-            FullName = "Tên Mới",
-            Password = "Password123!",
-            Role = "RECRUITER"
-        };
+        var command = new CreateUserAccountCommand(
+            Username: "recruiter1", // already exists
+            Email: "new_recruiter@gmail.com",
+            FullName: "Tên Mới",
+            Password: "Password123!",
+            Role: "RECRUITER"
+        );
 
-        var result = await handler.HandleAsync(command);
-
-        Assert.False(result.IsSuccess);
-        Assert.Contains("đã được sử dụng", result.Error);
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.UsernameAlreadyExists.Code, ex.ErrorCode.Code);
         Assert.Equal(0, uow.SaveChangesCalls);
     }
 
@@ -293,14 +293,13 @@ public class UserAccountHandlerTests
         var (repo, currentUser, uow) = SetupContext();
         var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new UpdateUserAccountValidator());
 
-        var command = new UpdateUserAccountCommand
-        {
-            UserId = "target_recruiter_id",
-            Username = "recruiter1_updated",
-            Email = "recruiter1_new@gmail.com",
-            FullName = "Tên cập nhật",
-            PhoneNumber = "0912345678"
-        };
+        var command = new UpdateUserAccountCommand(
+            UserId: "target_recruiter_id",
+            Username: "recruiter1_updated",
+            Email: "recruiter1_new@gmail.com",
+            FullName: "Tên cập nhật",
+            PhoneNumber: "0912345678"
+        );
 
         var result = await handler.HandleAsync(command);
 
@@ -317,12 +316,11 @@ public class UserAccountHandlerTests
         var (repo, currentUser, uow) = SetupContext();
         var handler = new UpdateUserAccountStatusHandler(repo, uow, currentUser, new UpdateUserAccountStatusValidator());
 
-        var command = new UpdateUserAccountStatusCommand
-        {
-            UserId = "target_recruiter_id",
-            Status = "BLOCKED",
-            Reason = "Vi phạm chính sách nền tảng đăng tin spam."
-        };
+        var command = new UpdateUserAccountStatusCommand(
+            UserId: "target_recruiter_id",
+            Status: "BLOCKED",
+            Reason: "Vi phạm chính sách nền tảng đăng tin spam."
+        );
 
         var result = await handler.HandleAsync(command);
 
@@ -346,17 +344,15 @@ public class UserAccountHandlerTests
         var (repo, currentUser, uow) = SetupContext();
         var handler = new UpdateUserAccountStatusHandler(repo, uow, currentUser, new UpdateUserAccountStatusValidator());
 
-        var command = new UpdateUserAccountStatusCommand
-        {
-            UserId = "target_recruiter_id",
-            Status = "ACTIVE", // Target is already ACTIVE
-            Reason = "Không thay đổi gì cả"
-        };
+        var command = new UpdateUserAccountStatusCommand(
+            UserId: "target_recruiter_id",
+            Status: "ACTIVE", // Target is already ACTIVE
+            Reason: "Không thay đổi gì cả"
+        );
 
-        var result = await handler.HandleAsync(command);
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
 
-        Assert.False(result.IsSuccess);
-        Assert.Contains("đang ở trạng thái này", result.Error);
+        Assert.Equal(ErrorCode.UserAccountAlreadyHasStatus, ex.ErrorCode);
         Assert.Equal(0, uow.SaveChangesCalls);
     }
 }

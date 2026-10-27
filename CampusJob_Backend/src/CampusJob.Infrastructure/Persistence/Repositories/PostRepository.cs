@@ -17,13 +17,35 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             _context = context;
         }
 
-        public async Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take, CancellationToken cancellationToken = default)
+        public async Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take,
+            CommunityPostFilters filters, bool canManage, CancellationToken cancellationToken = default)
         {
-            var query = _context.Posts.AsNoTracking().Where(p => !p.IsHidden);
+            var query = _context.Posts.AsNoTracking();
+            if (!canManage)
+                query = query.Where(p => !p.IsHidden);
+            else if (filters.IsHidden.HasValue)
+                query = query.Where(p => p.IsHidden == filters.IsHidden.Value);
             if (afterId.HasValue)
             {
                 query = query.Where(p => p.Id<afterId.Value);
             }
+            if (filters.Type.HasValue)
+                query = query.Where(p => p.Type == filters.Type.Value);
+            if (filters.AuthorId is not null)
+            {
+                var authorId = filters.AuthorId.Trim();
+                query = query.Where(p => p.UserId == authorId);
+            }
+            if (!string.IsNullOrWhiteSpace(filters.Search))
+            {
+                var search = filters.Search.Trim();
+                query = query.Where(p => p.Content.Contains(search) || p.User.Username.Contains(search) ||
+                    (p.User.FullName != null && p.User.FullName.Contains(search)));
+            }
+            if (filters.FromDateUtc.HasValue)
+                query = query.Where(p => p.CreatedAtUtc >= filters.FromDateUtc.Value);
+            if (filters.ToDateUtc.HasValue)
+                query = query.Where(p => p.CreatedAtUtc <= filters.ToDateUtc.Value);
             return await query
                          .OrderByDescending(p => p.Id)
                          .Take(take)
@@ -32,6 +54,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              Id = p.Id,
                              Content = p.Content,
                              Type = p.Type,
+                             IsHidden = p.IsHidden,
                              CreatedAtUtc = p.CreatedAtUtc,
                              AuthorId = p.UserId,
                              AuthorName = p.User.FullName ?? p.User.Username,

@@ -4,6 +4,7 @@ using CampusJob.Application.Features.Report.Commands.CreateReport;
 using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
 using CampusJob.Application.Features.Report.DTOs;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Application.Features.Report.Queries.GetReportDetail;
 using CampusJob.Application.Features.Report.Queries.GetReports;
 using CampusJob.Domain.Enums;
@@ -122,7 +123,7 @@ public class ReportHandlerTests
     public async Task List_MineIsScopedToCurrentUserEvenForManager()
     {
         var store = new Store();
-        var handler = new GetReportsHandler(store);
+        var handler = new GetReportsHandler(store, new());
         var response = await handler.HandleAsync(new() { Limit = 1 }, "reporter", canManage: true, mine: true);
         Assert.Equal("reporter", store.LastReporterFilter);
         Assert.Single(response.Value.Items);
@@ -136,7 +137,7 @@ public class ReportHandlerTests
     public async Task List_OnlyManagersCanReadAllAndSupportsCursorAndStatus()
     {
         var store = new Store();
-        var handler = new GetReportsHandler(store);
+        var handler = new GetReportsHandler(store, new());
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new(), "reporter", false));
         Assert.Same(ErrorCode.ReportForbidden, ex.ErrorCode);
         var response = await handler.HandleAsync(new() { AfterId = 3, Status = ReportStatus.Pending },
@@ -156,7 +157,7 @@ public class ReportHandlerTests
     {
         var store = new Store();
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new GetReportsHandler(store).HandleAsync(new() { Limit = limit, AfterId = afterId }, "manager", true));
+            new GetReportsHandler(store, new()).HandleAsync(new() { Limit = limit, AfterId = afterId }, "manager", true));
         Assert.Same(ErrorCode.ReportPaginationInvalid, ex.ErrorCode);
     }
 
@@ -165,7 +166,7 @@ public class ReportHandlerTests
     {
         var store = new Store();
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new GetReportsHandler(store).HandleAsync(new() { Status = (ReportStatus)99 }, "manager", true));
+            new GetReportsHandler(store, new()).HandleAsync(new() { Status = (ReportStatus)99 }, "manager", true));
         Assert.Same(ErrorCode.ReportStatusInvalid, ex.ErrorCode);
     }
 
@@ -195,7 +196,7 @@ public class ReportHandlerTests
     public async Task UpdateStatus_RequiresManagerAndDefinedStatus()
     {
         var store = new Store();
-        var handler = new UpdateReportStatusHandler(store, store);
+        var handler = new UpdateReportStatusHandler(store, store, new());
         var forbidden = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(1, new() { Status = ReportStatus.Accepted }, "reporter", false));
         Assert.Same(ErrorCode.ReportForbidden, forbidden.ErrorCode);
@@ -212,7 +213,7 @@ public class ReportHandlerTests
     public async Task UpdateStatus_SavesExistingReportAndRejectsMissingReport()
     {
         var store = new Store();
-        var handler = new UpdateReportStatusHandler(store, store);
+        var handler = new UpdateReportStatusHandler(store, store, new());
         var missing = await Assert.ThrowsAsync<AppException>(() =>
             handler.HandleAsync(999, new() { Status = ReportStatus.InReview }, "manager", true));
         Assert.Same(ErrorCode.ReportNotFound, missing.ErrorCode);
@@ -238,7 +239,7 @@ public class ReportHandlerTests
         store.Rows[0].Status = ReportStatus.InReview;
         using var source = new CancellationTokenSource();
         var before = DateTime.UtcNow;
-        var result = await new CreateModerationActionHandler(store, store, new()).HandleAsync(1, new()
+        var result = await new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1, new()
         {
             Action = action,
             CreatedAtUtc = DateTime.UnixEpoch
@@ -275,7 +276,7 @@ public class ReportHandlerTests
     {
         var store = new Store();
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new CreateModerationActionHandler(store, store, new()).HandleAsync(1, new(), userId));
+            new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1, new(), userId));
 
         Assert.Same(ErrorCode.AuthenticationRequired, ex.ErrorCode);
         Assert.Null(store.AddedModeration);
@@ -287,7 +288,7 @@ public class ReportHandlerTests
     {
         var store = new Store();
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new CreateModerationActionHandler(store, store, new()).HandleAsync(999, new(), "manager"));
+            new CreateModerationActionHandler(store, store, new(), store).HandleAsync(999, new(), "manager"));
 
         Assert.Same(ErrorCode.ReportNotFound, ex.ErrorCode);
         Assert.Null(store.AddedModeration);
@@ -302,7 +303,7 @@ public class ReportHandlerTests
         var store = new Store();
         store.Rows[0].TargetType = targetType;
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new CreateModerationActionHandler(store, store, new()).HandleAsync(1, new(), "manager"));
+            new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1, new(), "manager"));
 
         Assert.Same(ErrorCode.ReportTargetTypeInvalid, ex.ErrorCode);
         Assert.Null(store.AddedModeration);
@@ -323,7 +324,7 @@ public class ReportHandlerTests
         store.Job.IsHidden = store.Post.IsHidden = store.Review.IsHidden = store.Comment.IsDeleted = true;
         store.TargetUser.AccountStatus = AccountStatus.Blocked;
 
-        await new CreateModerationActionHandler(store, store, new()).HandleAsync(1, new() { Action = action }, "manager");
+        await new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1, new() { Action = action }, "manager");
 
         Assert.Equal(previousStatus, store.AddedModeration!.PreviousStatus);
         Assert.Equal(newStatus, store.AddedModeration.NewStatus);
@@ -348,7 +349,7 @@ public class ReportHandlerTests
         var store = new Store();
         store.Rows[0].TargetType = ReportTargetType.Job;
 
-        await new CreateModerationActionHandler(store, store, new()).HandleAsync(1, new() { Action = action }, "manager");
+        await new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1, new() { Action = action }, "manager");
 
         Assert.Equal(JobManagerModerationStatus.Pending.ToString(), store.AddedModeration!.PreviousStatus);
         Assert.Equal(expectedStatus.ToString(), store.AddedModeration.NewStatus);
@@ -368,7 +369,7 @@ public class ReportHandlerTests
         store.Rows[0].TargetType = ReportTargetType.User;
         var before = DateTime.UtcNow;
 
-        await new CreateModerationActionHandler(store, store, new()).HandleAsync(1,
+        await new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1,
             new() { Action = ModerationActionAction.ChangeAccountStatus, NewStatus = newStatus }, "manager");
 
         Assert.Equal(AccountStatus.Active.ToString(), store.AddedModeration!.PreviousStatus);
@@ -390,7 +391,7 @@ public class ReportHandlerTests
         store.Rows[0].TargetType = ReportTargetType.User;
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new CreateModerationActionHandler(store, store, new()).HandleAsync(1,
+            new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1,
                 new() { Action = ModerationActionAction.ChangeAccountStatus, NewStatus = newStatus }, "manager"));
 
         Assert.Same(ErrorCode.ModerationStatusInvalid, ex.ErrorCode);
@@ -413,7 +414,7 @@ public class ReportHandlerTests
         store.Rows[0].TargetType = targetType;
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new CreateModerationActionHandler(store, store, new()).HandleAsync(1, new() { Action = action }, "manager"));
+            new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1, new() { Action = action }, "manager"));
 
         Assert.Same(ErrorCode.ModerationActionInvalid, ex.ErrorCode);
         Assert.False(store.Job.IsHidden || store.Post.IsHidden || store.Review.IsHidden || store.Comment.IsDeleted);
@@ -430,7 +431,7 @@ public class ReportHandlerTests
         store.Rows[0].TargetType = ReportTargetType.Post;
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new CreateModerationActionHandler(store, store, new()).HandleAsync(1,
+            new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1,
                 new() { Action = ModerationActionAction.Hide, NewStatus = "Resolved" }, "manager"));
 
         Assert.Same(ErrorCode.ModerationStatusInvalid, ex.ErrorCode);
@@ -451,14 +452,14 @@ public class ReportHandlerTests
         store.Rows[0].TargetType = targetType;
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            new CreateModerationActionHandler(store, store, new()).HandleAsync(1, new(), "manager"));
+            new CreateModerationActionHandler(store, store, new(), store).HandleAsync(1, new(), "manager"));
 
         Assert.Same(ErrorCode.ReportTargetNotFound, ex.ErrorCode);
         Assert.Null(store.AddedModeration);
         Assert.Equal(0, store.Saves);
     }
 
-    private sealed class Store : IReportRepository, IUnitOfWork
+    private sealed class Store : IReportRepository, IModerationRepository, IUnitOfWork
     {
         public Job Job { get; } = new() { Id = 1, ManagerModerationStatus = JobManagerModerationStatus.Pending };
         public Post Post { get; } = new() { Id = 1 };
@@ -472,6 +473,9 @@ public class ReportHandlerTests
             new() { Id = 3, ReporterId = "reporter", TargetId = "3", Reason = "Spam" }
         ];
         public bool TargetExists { get; set; } = true;
+        public Task<IReadOnlyList<ModerationDto>> GetPendingJobsAsync(
+            long? afterId, int take, ModerationJobFilters filters, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ModerationDto>>(Array.Empty<ModerationDto>());
         public ReportEntity? Added { get; private set; }
         public ModerationAction? AddedModeration { get; private set; }
         public int Saves { get; private set; }
@@ -497,6 +501,9 @@ public class ReportHandlerTests
             Added = report;
             return Task.CompletedTask;
         }
+
+        public Task<IReadOnlyList<ModerationDto>> GetHistoryJobsAsync(long? afterId, int take,
+            ModerationJobFilters filters, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task CreateModerationActionAsync(ModerationAction moderation, CancellationToken cancellationToken = default)
         {
             AddedModeration = moderation;
@@ -506,15 +513,15 @@ public class ReportHandlerTests
         public Task<ReportEntity?> GetByIdAsync(long reportId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Rows.FirstOrDefault(r => r.Id == reportId));
         public Task<IReadOnlyList<ReportDto>> GetReportAsync(CancellationToken cancellationToken = default) =>
-            GetReportsAsync(null, int.MaxValue, null, null, cancellationToken);
+            GetReportsAsync(null, int.MaxValue, new(), null, cancellationToken);
         public Task<IReadOnlyList<ReportDto>> GetReportsAsync(long? afterId, int take,
-            ReportStatus? status, string? reporterId, CancellationToken cancellationToken = default)
+            ReportFilters filters, string? reporterId, CancellationToken cancellationToken = default)
         {
             LastTake = take;
             LastReporterFilter = reporterId;
             return Task.FromResult<IReadOnlyList<ReportDto>>(Rows
                 .Where(r => (!afterId.HasValue || r.Id < afterId) &&
-                    (!status.HasValue || r.Status == status) && (reporterId == null || r.ReporterId == reporterId))
+                    (!filters.Status.HasValue || r.Status == filters.Status) && (reporterId == null || r.ReporterId == reporterId))
                 .OrderByDescending(r => r.Id).Take(take)
                 .Select(r => new ReportDto
                 {

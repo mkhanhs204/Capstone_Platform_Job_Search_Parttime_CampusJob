@@ -3,8 +3,9 @@ using CampusJob.Domain.Enums;
 namespace CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
 
 public record GetTransactionHistoryQuery(
-    string RecruiterId,
     PaymentStatus? Status = null,
     DateTime? FromDateUtc = null,
-    DateTime? ToDateUtc = null
+    DateTime? ToDateUtc = null,
+    int PageNumber = 1,
+    int PageSize = 10
 );

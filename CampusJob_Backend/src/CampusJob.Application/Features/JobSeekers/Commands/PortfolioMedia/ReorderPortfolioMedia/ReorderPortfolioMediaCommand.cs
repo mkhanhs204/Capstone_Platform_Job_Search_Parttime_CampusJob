@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
+
 namespace CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 
 public sealed record ReorderPortfolioMediaCommand(
-    IReadOnlyList<long> OrderedMediaIds);
+    [property: JsonRequired] IReadOnlyList<long> OrderedMediaIds);

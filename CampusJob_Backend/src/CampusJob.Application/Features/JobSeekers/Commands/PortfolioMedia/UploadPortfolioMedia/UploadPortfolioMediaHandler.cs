@@ -43,7 +43,7 @@ public class UploadPortfolioMediaHandler
 
         var jobSeeker = await _portfolioMediaRepository.GetForUpdateAsync(userId, cancellationToken);
         if (jobSeeker == null)
-            throw new NotFoundException("JobSeeker", userId);
+            throw new AppException(ErrorCode.JobSeekerNotFound);
 
         var storageFileName = BuildStorageFileName(userId, command.FileName);
         var uploadedMediaUrl = await _fileStorage.UploadFileAsync(
@@ -51,18 +51,14 @@ public class UploadPortfolioMediaHandler
             storageFileName,
             command.ContentType.Trim(),
             cancellationToken);
-        var mediaUrl = uploadedMediaUrl.Trim();
+        var mediaUrl = uploadedMediaUrl?.Trim() ?? string.Empty;
 
         try
         {
             if (string.IsNullOrWhiteSpace(mediaUrl) ||
                 mediaUrl.Length > JobSeekerPortfolioMedia.MediaUrlMaxLength)
             {
-                throw new ValidationException(new Dictionary<string, string[]>
-                {
-                    [nameof(mediaUrl)] =
-                        [$"Uploaded media URL cannot exceed {JobSeekerPortfolioMedia.MediaUrlMaxLength} characters."]
-                });
+                throw new AppException(ErrorCode.PortfolioUrlTooLong);
             }
 
             var media = jobSeeker.AddPortfolioMedia(
@@ -84,7 +80,7 @@ public class UploadPortfolioMediaHandler
     {
         var userId = _currentUser.UserId;
         if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
-            throw new UnauthorizedAccessException("An authenticated user is required.");
+            throw new AppException(ErrorCode.AuthenticationRequired);
 
         return userId;
     }

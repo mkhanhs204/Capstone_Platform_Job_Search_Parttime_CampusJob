@@ -1,0 +1,41 @@
+using CampusJob.Application.Common.Exceptions;
+
+namespace CampusJob.Application.Features.SystemLog.Query.GetSystemLogs;
+
+public sealed class GetSystemLogsValidator
+{
+    public void Validate(GetSystemLogsQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var errors = new Dictionary<string, string[]>();
+
+        if (query.Limit is < 1 or > 100)
+            errors[nameof(query.Limit)] = ["Limit must be between 1 and 100."];
+
+        if (query.AfterId is <= 0)
+            errors[nameof(query.AfterId)] = ["AfterId must be greater than zero."];
+
+        if (query.FromUtc.HasValue && query.ToUtc.HasValue &&
+            query.FromUtc.Value >= query.ToUtc.Value)
+        {
+            errors[nameof(query.ToUtc)] =
+                ["ToUtc must be later than FromUtc."];
+        }
+
+        if (query.Search?.Trim().Length > 255)
+            errors[nameof(query.Search)] = ["Search must not exceed 255 characters."];
+
+        if (query.EventType?.Trim().Length > 100)
+            errors[nameof(query.EventType)] = ["EventType must not exceed 100 characters."];
+
+        if (query.Category.HasValue && !Enum.IsDefined(query.Category.Value))
+            errors[nameof(query.Category)] = ["Category is invalid."];
+
+        if (query.Level.HasValue && !Enum.IsDefined(query.Level.Value))
+            errors[nameof(query.Level)] = ["Level is invalid."];
+
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
+    }
+}

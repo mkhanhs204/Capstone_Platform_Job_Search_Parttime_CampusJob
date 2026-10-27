@@ -2,6 +2,7 @@
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Security;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 
 namespace CampusJob.Application.Features.Community.Commands.UpdatePost
 {
@@ -10,15 +11,17 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
         private readonly IPostRepository _postRepository;
         private readonly IUnitOfWork _unitOfWork;
         private readonly UpdatePostCommandValidator _validator;
-
+        private readonly AnalyzeContentPostHandler _analyzeContentPostHandler;
         public UpdatePostHandler(
             IPostRepository postRepository,
             IUnitOfWork unitOfWork,
-            UpdatePostCommandValidator validator)
+            UpdatePostCommandValidator validator,
+            AnalyzeContentPostHandler analyzeContentPostHandler)
         {
             _postRepository = postRepository;
             _unitOfWork = unitOfWork;
             _validator = validator;
+            _analyzeContentPostHandler = analyzeContentPostHandler;
         }
         public async Task<Result> HandleAsync(long postId,UpdatePostCommand command, string currentUserId,CancellationToken cancellationToken = default)
         {
@@ -35,6 +38,10 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
             {
                 throw new AppException(ErrorCode.PostForbidden);
             }
+            await _analyzeContentPostHandler.HandleAsync(
+                command.Type!.Value,
+                command.Content!,
+                cancellationToken);
             post.Content = command.Content!;
             post.Type = command.Type!.Value;
 

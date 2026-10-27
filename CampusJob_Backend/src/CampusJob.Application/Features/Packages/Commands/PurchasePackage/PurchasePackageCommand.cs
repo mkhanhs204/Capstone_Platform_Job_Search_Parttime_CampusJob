@@ -1,8 +1,7 @@
 namespace CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 
 public record PurchasePackageCommand(
-    string RecruiterId,
-    long PackageId,
+    long PackageId = 0,
     string? ReturnUrl = null,
     string? CancelUrl = null
 );

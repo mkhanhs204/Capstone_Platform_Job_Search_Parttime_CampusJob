@@ -55,6 +55,66 @@ public sealed class ErrorCode
     public static readonly ErrorCode LoginRateLimitExceeded =
         new(1014, "Too many failed login attempts. Please try again in 15 minutes.", ErrorType.Forbidden);
 
+    // --- Users & Admin Access (1020 - 1029) ---
+    public static readonly ErrorCode AdminAccessRequired =
+        new(1020, "Only active administrators can perform this action.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode UserAccountNotFound =
+        new(1021, "User account was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode RoleNotFound =
+        new(1022, "Role was not found.", ErrorType.Validation);
+
+    public static readonly ErrorCode CannotModifyAdminAccount =
+        new(1023, "Cannot modify an administrator account.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode CannotChangeOwnStatus =
+        new(1024, "You cannot change the status of your own account.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode UserAccountAlreadyHasStatus =
+        new(1025, "The account already has this status.", ErrorType.Validation);
+
+    // --- Packages, Payments & Posting Quota (5001 - 5025) ---
+    public static readonly ErrorCode ManagerAccessRequired =
+        new(5001, "Only active managers or administrators can perform this action.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode PackageNotFound =
+        new(5002, "Service package was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PackageInactive =
+        new(5003, "Service package is inactive and cannot be purchased.", ErrorType.Validation);
+
+    public static readonly ErrorCode PackageNameDuplicate =
+        new(5004, "A service package with this name already exists.", ErrorType.Conflict);
+
+    public static readonly ErrorCode PackageHasPurchasesCannotDelete =
+        new(5005, "Cannot delete package because purchase transactions exist. Consider deactivating it instead.", ErrorType.Conflict);
+
+    public static readonly ErrorCode PackagePurchaseNotFound =
+        new(5006, "Package purchase transaction was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PaymentOrderNotFound =
+        new(5010, "Payment order was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PaymentAlreadyCompleted =
+        new(5011, "Payment order is already completed.", ErrorType.Validation);
+
+    public static readonly ErrorCode InvalidPaymentWebhookSignature =
+        new(5012, "Invalid payment webhook signature.", ErrorType.Validation);
+
+    public static readonly ErrorCode InsufficientPostingQuota =
+        new(5013, "Insufficient posting quota. Please purchase a posting package.", ErrorType.Validation);
+
+    public static readonly ErrorCode RecruiterNotFound =
+        new(5014, "Recruiter profile was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PaymentOwnershipRequired =
+        new(5015, "You do not have permission to access or modify this payment transaction.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode TransactionDateRangeInvalid =
+        new(5020, "FromDate must be less than or equal to ToDate.", ErrorType.Validation);
+
+    // --- Community (6004 - 6023) ---
     public static readonly ErrorCode EmailSendingFailed =
         new(1015, "Failed to send verification email. Please try again later.", ErrorType.Unexpected);
 
@@ -73,11 +133,133 @@ public sealed class ErrorCode
     public static readonly ErrorCode SpecificBusyDateNotFound =
         new(2005, "The specified busy date entry was not found.", ErrorType.NotFound);
 
+    public static readonly ErrorCode SelfIntroductionTooLong =
+        new(2010, "Self-introduction cannot exceed 1000 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioMediaNotFound =
+        new(2011, "Portfolio media item was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode PortfolioMediaIdInvalid =
+        new(2012, "Media ID must be greater than zero.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioCaptionTooLong =
+        new(2013, "Caption cannot exceed 500 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioUrlRequired =
+        new(2014, "URL is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioUrlTooLong =
+        new(2015, "URL cannot exceed 500 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioUrlInvalid =
+        new(2016, "URL must be an absolute HTTP or HTTPS URL.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioFileRequired =
+        new(2017, "A non-empty readable file is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioFileNameRequired =
+        new(2018, "File name is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioMediaTypeInvalid =
+        new(2019, "Uploaded media must be an image or video.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioContentTypeInvalid =
+        new(2020, "Content type must match the selected image or video media type.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioReorderIdsRequired =
+        new(2021, "Ordered media IDs are required.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioReorderDuplicateIds =
+        new(2022, "Ordered media IDs cannot contain duplicates.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioReorderSetMismatch =
+        new(2023, "Ordered media IDs must contain every current portfolio media ID exactly once.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillsRequired =
+        new(2024, "Skills are required. Use an empty list to remove all selected skills.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillIdInvalid =
+        new(2025, "Each skill must have a skill ID greater than zero.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillDuplicateIds =
+        new(2026, "Selected skill IDs cannot contain duplicates.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillProficiencyInvalid =
+        new(2027, "Proficiency level must be Beginner, Intermediate, Advanced, or null.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileSkillNotInCatalogue =
+        new(2028, "Every selected skill must exist in the skill catalogue.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileVisibilityRequired =
+        new(2029, "Profile visibility is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode ProfileVisibilityInvalid =
+        new(2030, "Profile visibility must be Public or Hidden.", ErrorType.Validation);
+
+    public static readonly ErrorCode CvNotFound =
+        new(2031, "Current CV was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode CvStorageReferenceInvalid =
+        new(2032, "The current CV must be migrated to supported protected storage before it can be accessed.", ErrorType.Conflict);
+
+    public static readonly ErrorCode CvFileRequired =
+        new(2033, "A non-empty readable CV file is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode CvFileTooLarge =
+        new(2034, "The CV file must not exceed 5 MB (5242880 bytes).", ErrorType.Validation);
+
+    public static readonly ErrorCode CvFileNameInvalid =
+        new(2035, "The CV file name must contain 1 to 255 characters without control characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode CvFileFormatInvalid =
+        new(2036, "The CV must be a PDF with matching file extension, content type, and file content.", ErrorType.Validation);
+
+    // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
-        new(3001, "Job posting was not found or is no longer available.", ErrorType.NotFound);
+        new(4001, "The job posting was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode JobForbidden =
+        new(4002, "You do not have permission to modify this job posting.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode JobShiftNotFound =
+        new(4003, "The specified work shift does not belong to this job posting.", ErrorType.NotFound);
+
+    public static readonly ErrorCode CategoryNotFound =
+        new(4004, "The selected category does not exist.", ErrorType.Validation);
+
+    public static readonly ErrorCode SkillNotFound =
+        new(4005, "One or more selected skills do not exist.", ErrorType.Validation);
+
+    public static readonly ErrorCode JobStatusNotEditable =
+        new(4006, "Closed or expired job postings cannot be edited.", ErrorType.Validation);
+
+    public static readonly ErrorCode AppliedShiftCannotBeDeleted =
+        new(4007, "Cannot delete a work shift that already has candidate applications.", ErrorType.Conflict);
+
+    public static readonly ErrorCode AppliedShiftTimeCannotBeChanged =
+        new(4008, "Cannot change the work date, start time, or end time of a shift that already has candidate applications.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ShiftVacanciesBelowReservedCount =
+        new(4009, "Shift vacancies cannot be reduced below the number of confirmed or active offered candidates.", ErrorType.Conflict);
+
+    public static readonly ErrorCode AppliedJobCriteriaCannotBeModified =
+        new(4010, "Custom AI screening criteria cannot be altered or removed once applications have been submitted.", ErrorType.Conflict);
+
+    public static readonly ErrorCode CannotUnhideRejectedJob =
+        new(4011, "Cannot unhide a job posting that was rejected by AI or Manager moderation.", ErrorType.Validation);
 
     public static readonly ErrorCode SavedJobNotFound =
-        new(3002, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
+        new(4012, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
+
+    // --- 5000–5999: Payments, Packages & Posting Quota ---
+    public static readonly ErrorCode RecruiterProfileNotFound =
+        new(5001, "Recruiter profile not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode InsufficientNormalQuota =
+        new(5002, "You do not have enough NORMAL posting quota. Please purchase a posting package or save as draft.", ErrorType.Validation);
+
+    public static readonly ErrorCode InsufficientUrgentQuota =
+        new(5003, "You do not have enough Urgent posting quota. Please purchase a posting package or save as draft.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityPostNotFound =
         new(6004, "The post was not found.", ErrorType.NotFound);
@@ -95,20 +277,19 @@ public sealed class ErrorCode
         new(6011, "Post content is required and must not be blank.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityContentTooLong =
-        new(6012, "Post content must not exceed 1000 characters.",
-            ErrorType.Validation);
+        new(6012, "Post content must not exceed 1000 characters.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityPostTypeRequired =
         new(6013, "Post type is required.", ErrorType.Validation);
 
     public static readonly ErrorCode CommunityPostTypeInvalid =
         new(6014, "Post type must be Experience, Tip, or Warning.", ErrorType.Validation);
+
     public static readonly ErrorCode CommentContentRequired =
         new(6020, "Comment content is required and must not be blank.", ErrorType.Validation);
 
     public static readonly ErrorCode CommentContentTooLong =
-        new(6021, "Comment content must not exceed 200 characters.",
-            ErrorType.Validation);
+        new(6021, "Comment content must not exceed 200 characters.", ErrorType.Validation);
 
     public static readonly ErrorCode CommentNotFound =
         new(6022, "The comment was not found.", ErrorType.NotFound);
@@ -119,6 +300,14 @@ public sealed class ErrorCode
     public static readonly ErrorCode PostIsHidden =
         new(6015, "Post is hidden.", ErrorType.Validation);
 
+    public static readonly ErrorCode CommunityHiddenPostsForbidden =
+        new(6024, "Only managers and admins can view hidden community posts.", ErrorType.Forbidden);
+    public static readonly ErrorCode CommunityFilterInvalid =
+        new(6025, "Search must not exceed 200 characters, author ID must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
+    public static readonly ErrorCode CommunityPaginationInvalid =
+        new(6026, "AfterId must be positive.", ErrorType.Validation);
+
+    // --- Reports & Content Moderation (7001 - 7011) ---
     public static readonly ErrorCode ReportTargetTypeInvalid =
         new(7001, "A valid report target type is required.", ErrorType.Validation);
     public static readonly ErrorCode ReportTargetIdInvalid =
@@ -141,4 +330,96 @@ public sealed class ErrorCode
         new(7010, "The moderation action is not supported for this target.", ErrorType.Validation);
     public static readonly ErrorCode ModerationStatusInvalid =
         new(7011, "The requested status is invalid for this moderation action.", ErrorType.Validation);
+    public static readonly ErrorCode ReportFilterInvalid =
+        new(7012, "Search must not exceed 200 characters, IDs must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
+    public static readonly ErrorCode ModerationForbidden =
+        new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode ModerationVersionRequired =
+        new(7102, "The expected version is required.", ErrorType.Validation);
+
+    public static readonly ErrorCode ConcurrencyConflict =
+        new(7103, "The job has changed. Reload it before moderating.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ModerationReasonRequired =
+        new(7104, "A reason is required when rejecting a job.", ErrorType.Validation);
+    public static readonly ErrorCode ModerationPaginationInvalid =
+        new(7105, "Limit must be between 1 and 50, and afterId must be positive.", ErrorType.Validation);
+    public static readonly ErrorCode ModerationFilterInvalid =
+        new(7106, "Search must not exceed 200 characters, recruiter ID must contain 1 to 50 characters, category ID must be positive, and statuses and the date range must be valid.", ErrorType.Validation);
+
+    public static readonly ErrorCode ReviewForbidden =
+        new(7201, "Only managers can view all ratings and reviews.", ErrorType.Forbidden);
+    public static readonly ErrorCode ReviewPaginationInvalid =
+        new(7202, "Limit must be between 1 and 50, and afterId must be positive.", ErrorType.Validation);
+    public static readonly ErrorCode ReviewRatingInvalid =
+        new(7203, "Rating must be between 1 and 5.", ErrorType.Validation);
+    public static readonly ErrorCode ReviewFilterInvalid =
+        new(7204, "JobId must be positive, and user IDs must contain 1 to 50 characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode AnalyticsForbidden =
+        new(7301, "You do not have permission to access this dashboard or analytics report.", ErrorType.Forbidden);
+    public static readonly ErrorCode AnalyticsDateRangeInvalid =
+        new(7302, "Dates must use yyyy-MM-dd, the start must not exceed the end, and the range must not exceed 366 days.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsFutureDateInvalid =
+        new(7303, "The end date must not be in the future in the endpoint's reporting time zone.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsRoleInvalid =
+        new(7304, "Role must be JOBSEEKER or RECRUITER.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsPaginationInvalid =
+        new(7305, "PageNumber must be positive, PageSize must be between 1 and 100, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsCategoryInvalid =
+        new(7306, "CategoryId must be a positive integer.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsRecruiterInvalid =
+        new(7307, "RecruiterId must contain 1 to 50 characters.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsJobStatusInvalid =
+        new(7308, "Job status must be Draft, Open, Closed, or Expired.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsSortInvalid =
+        new(7309, "SortBy must be Applications, Hired, or Newest.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsExportLimitExceeded =
+        new(7310, "The report exceeds 10,000 jobs. Narrow the filters before exporting.", ErrorType.Validation);
+    public static readonly ErrorCode AnalyticsQueryInvalid =
+        new(7311, "The analytics query contains an invalid value.", ErrorType.Validation);
+
+    public static readonly ErrorCode AiModerationInputRequired =
+        new(7401, "Analysis input is required.", ErrorType.Validation);
+    public static readonly ErrorCode AiModerationContentTypeInvalid =
+        new(7402, "Content type must be JOB, POST, COMMENT, or REVIEW.", ErrorType.Validation);
+    public static readonly ErrorCode AiModerationTextRequired =
+        new(7403, "Content to analyze is required.", ErrorType.Validation);
+    public static readonly ErrorCode AiModerationTextTooLong =
+        new(7404, "Content to analyze must not exceed 20,000 characters.", ErrorType.Validation);
+    public static readonly ErrorCode CommunityAiContentFlagged =
+        new(
+            7405,
+            "The content may violate community guidelines. Please review and revise it.",
+            ErrorType.Validation);
+
+    public static readonly ErrorCode AiModerationUnavailable =
+        new(
+            7406,
+            "Content moderation is currently unavailable. Please try again later.",
+            ErrorType.Unexpected);
+
+    // --- AI Moderation Policies (7020 - 7025) ---
+    public static readonly ErrorCode AIModerationPolicyNotFound =
+        new(7020, "AI moderation policy was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode ProtectedDocumentStorageNotConfigured =
+        new(8101, "Protected document storage is not configured.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode ProtectedDocumentAccessConfigurationInvalid =
+        new(8102, "Protected document access configuration is invalid.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode ProtectedDocumentUploadFailed =
+        new(8103, "The protected document could not be uploaded.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode ProtectedDocumentCleanupFailed =
+        new(8104, "The uncommitted protected document could not be removed.", ErrorType.Unexpected);
+
+    // --- 8000–8999: Locations, Geocoding & External Services ---
+    public static readonly ErrorCode AddressRequired =
+        new(8001, "Address is required and cannot be blank.", ErrorType.Validation);
+
+    public static readonly ErrorCode GeocodingFailed =
+        new(8002, "Could not resolve coordinates for the provided address.", ErrorType.Validation);
 }

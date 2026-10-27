@@ -1,0 +1,15 @@
+﻿namespace CampusJob.Application.Features.Jobs.DTOs
+{
+    public record JobSearchCriteriaDto(
+        string? Keyword = null,
+        int? CategoryId = null,
+        decimal? MinSalary = null,
+        decimal? MaxSalary = null,
+        bool? Urgent = null,
+        DateOnly? WorkDate = null,
+        TimeSpan? StartTime = null,
+        TimeSpan? EndTime = null
+        );
+
+
+}
