@@ -13,17 +13,23 @@ public class ProcessWebhookHandler
     private readonly IRecruiterRepository _recruiterRepository;
     private readonly IPaymentGateway _paymentGateway;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IEmailSender? _emailSender;
+    private readonly IUserRepository? _userRepository;
 
     public ProcessWebhookHandler(
         IPackagePurchaseRepository purchaseRepository,
         IRecruiterRepository recruiterRepository,
         IPaymentGateway paymentGateway,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IEmailSender? emailSender = null,
+        IUserRepository? userRepository = null)
     {
         _purchaseRepository = purchaseRepository;
         _recruiterRepository = recruiterRepository;
         _paymentGateway = paymentGateway;
         _unitOfWork = unitOfWork;
+        _emailSender = emailSender;
+        _userRepository = userRepository;
     }
 
     public async Task<Result<bool>> HandleAsync(
@@ -176,12 +182,79 @@ public class ProcessWebhookHandler
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
+            // Gửi email hóa đơn thanh toán cho người mua sau khi giao dịch thành công
+            await TrySendPaymentBillEmailAsync(
+                purchase,
+                recruiterQuota,
+                normalLimit,
+                urgentLimit,
+                command.AmountPaid ?? purchase.PricePaid,
+                command.ProviderEventId,
+                cancellationToken);
+
             return Result<bool>.Success(true);
         }
         catch
         {
             await _unitOfWork.RollbackTransactionAsync(cancellationToken);
             throw;
+        }
+    }
+
+    private async Task TrySendPaymentBillEmailAsync(
+        RecruiterPackagePurchase purchase,
+        RecruiterQuota recruiterQuota,
+        int normalPostsAdded,
+        int urgentPostsAdded,
+        decimal amountPaid,
+        string? transactionReference,
+        CancellationToken cancellationToken)
+    {
+        if (_emailSender is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var user = purchase.Recruiter?.User;
+            if (user is null && _userRepository is not null && !string.IsNullOrWhiteSpace(purchase.RecruiterId))
+            {
+                user = await _userRepository.GetByIdWithRoleAsync(purchase.RecruiterId, cancellationToken);
+            }
+
+            var recipientEmail = user?.Email;
+            if (string.IsNullOrWhiteSpace(recipientEmail))
+            {
+                return;
+            }
+
+            var recipientName = !string.IsNullOrWhiteSpace(user?.FullName)
+                ? user.FullName
+                : (!string.IsNullOrWhiteSpace(purchase.Recruiter?.CompanyName)
+                    ? purchase.Recruiter.CompanyName
+                    : user?.Username);
+
+            var bill = new PaymentBillEmailModel(
+                ToEmail: recipientEmail.Trim(),
+                RecipientName: recipientName,
+                CompanyName: purchase.Recruiter?.CompanyName,
+                OrderCode: purchase.OrderCode,
+                PackageName: purchase.Package?.Name ?? $"Gói dịch vụ #{purchase.PackageId}",
+                AmountPaid: amountPaid,
+                NormalPostsAdded: normalPostsAdded,
+                UrgentPostsAdded: urgentPostsAdded,
+                TotalNormalPostsRemaining: recruiterQuota.NormalPostsRemaining,
+                TotalUrgentPostsRemaining: recruiterQuota.UrgentPostsRemaining,
+                PaidAtUtc: DateTime.UtcNow,
+                TransactionReference: transactionReference
+            );
+
+            await _emailSender.SendPaymentBillEmailAsync(bill, cancellationToken);
+        }
+        catch
+        {
+            // Không làm gián đoạn hoặc rollback giao dịch thanh toán đã thành công nếu gửi email hóa đơn gặp sự cố.
         }
     }
 }

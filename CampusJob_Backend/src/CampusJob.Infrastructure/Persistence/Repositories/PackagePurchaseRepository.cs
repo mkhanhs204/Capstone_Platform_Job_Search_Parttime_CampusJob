@@ -21,6 +21,7 @@ public class PackagePurchaseRepository : IPackagePurchaseRepository
         return await _dbContext.RecruiterPackagePurchases
             .Include(p => p.Package)
             .Include(p => p.Recruiter)
+                .ThenInclude(r => r.User)
             .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
     }
 
@@ -29,6 +30,7 @@ public class PackagePurchaseRepository : IPackagePurchaseRepository
         return await _dbContext.RecruiterPackagePurchases
             .Include(p => p.Package)
             .Include(p => p.Recruiter)
+                .ThenInclude(r => r.User)
             .FirstOrDefaultAsync(p => p.OrderCode == orderCode, cancellationToken);
     }
 
@@ -140,6 +142,8 @@ public class PackagePurchaseRepository : IPackagePurchaseRepository
     {
         return await _dbContext.RecruiterPackagePurchases
             .Include(p => p.Package)
+            .Include(p => p.Recruiter)
+                .ThenInclude(r => r.User)
             .Where(p => p.Status == PaymentStatus.Pending)
             .ToListAsync(cancellationToken);
     }
