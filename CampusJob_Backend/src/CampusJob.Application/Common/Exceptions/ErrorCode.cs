@@ -74,6 +74,22 @@ public sealed class ErrorCode
     public static readonly ErrorCode UserAccountAlreadyHasStatus =
         new(1025, "The account already has this status.", ErrorType.Validation);
 
+    // --- Google Authentication (1030 - 1034) ---
+    public static readonly ErrorCode GoogleTokenInvalid =
+        new(1030, "Google authentication is invalid or has expired. Please try again.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode GoogleAuthUnavailable =
+        new(1031, "Google authentication is temporarily unavailable. Please try again later.", ErrorType.Unavailable);
+
+    public static readonly ErrorCode GoogleTicketInvalid =
+        new(1032, "Google sign-in has expired. Please select your Google account again.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode GoogleAccountAlreadyLinked =
+        new(1033, "This account is already linked to a Google identity. Please sign in again.", ErrorType.Conflict);
+
+    public static readonly ErrorCode GoogleAuthNotConfigured =
+        new(1034, "Google sign-in has not been configured. Please contact the administrator.", ErrorType.Unavailable);
+
     // --- Packages, Payments & Posting Quota (5001 - 5025) ---
     public static readonly ErrorCode ManagerAccessRequired =
         new(5001, "Only active managers or administrators can perform this action.", ErrorType.Forbidden);

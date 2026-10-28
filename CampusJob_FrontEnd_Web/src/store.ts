@@ -74,7 +74,8 @@ export type Role = "seeker" | "recruiter" | "admin" | "manager"
 export type AcctStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "BLOCKED" | "DEACTIVATED"
 export type SysUser = { id: number; username: string; name: string; email: string; phone: string; role: "JOBSEEKER" | "RECRUITER" | "MANAGER"; status: AcctStatus; created: string; detail: string; reason?: string }
 export type Scope = "JOB" | "POST" | "COMMENT" | "REVIEW" | "ALL"
-export type Rule = { id: number; scope: Scope; pattern: string; active: boolean; created: string }
+export type RuleAction = "FLAG" | "HIDE" | "REVIEW"
+export type Rule = { id: number; scope: Scope; pattern: string; active: boolean; created: string; name?: string; desc?: string; threshold?: number; action?: RuleAction }
 export type SysLog = { id: number; at: string; actor: string; event: string; type: "USER" | "ADMIN" | "LOGIN" | "DATA" | "ERROR"; detail: string }
 export type Backup = { id: number; name: string; status: "CREATING" | "COMPLETED" | "FAILED" | "DELETED"; at: string; size: string }
 export type Restore = { id: number; backup: string; status: "RUNNING" | "COMPLETED" | "FAILED"; at: string }
@@ -140,10 +141,10 @@ const adminSeed: AdminState = {
     U(10, "oldshop", "Ngô Văn Sơn", "RECRUITER", "DEACTIVATED", "12/12/2025", "Cửa hàng Sơn Hà · Hà Đông", "0977 888 232"),
   ],
   rules: [
-    { id: 1, scope: "ALL", pattern: "lừa đảo|đa cấp|cờ bạc", active: true, created: "02/01/2026" },
-    { id: 2, scope: "JOB", pattern: "đặt cọc|nộp phí|phí giữ chỗ", active: true, created: "03/01/2026" },
-    { id: 3, scope: "COMMENT", pattern: "spam|link kiếm tiền", active: true, created: "10/01/2026" },
-    { id: 4, scope: "REVIEW", pattern: "xúc phạm", active: false, created: "15/01/2026" },
+    { id: 1, scope: "JOB", pattern: "đặt cọc|nộp phí|phí giữ chỗ|lừa đảo", active: true, created: "02/01/2026", name: "Phát hiện nội dung lừa đảo", desc: "Nhận diện dấu hiệu chuyển tiền, cọc phí, lừa đảo tuyển dụng", threshold: 85, action: "FLAG" },
+    { id: 2, scope: "POST", pattern: "thù địch|quấy rối|xúc phạm", active: true, created: "03/01/2026", name: "Phát hiện nội dung độc hại", desc: "Lọc ngôn từ thù địch, quấy rối và phát ngôn xúc phạm", threshold: 90, action: "HIDE" },
+    { id: 3, scope: "ALL", pattern: "spam|link kiếm tiền|đa cấp", active: false, created: "10/01/2026", name: "Phát hiện nội dung spam", desc: "Tin đăng lặp lại liên tục, quảng cáo không đúng mục đích", threshold: 80, action: "REVIEW" },
+    { id: 4, scope: "REVIEW", pattern: "cờ bạc|đồi trụy", active: true, created: "15/01/2026", name: "Phát hiện nội dung không phù hợp", desc: "Nội dung lệch chuẩn văn hóa học đường, đồi trụy hoặc vi phạm thuần phong mỹ tục", threshold: 90, action: "FLAG" },
   ],
   logs: [
     { id: 8, at: "17/02/2026 09:12", actor: "admin", event: "Chặn tài khoản", type: "ADMIN", detail: "Tài khoản tuandm chuyển sang BLOCKED. Lý do: gian lận hồ sơ." },
@@ -156,11 +157,15 @@ const adminSeed: AdminState = {
     { id: 1, at: "14/02/2026 14:12", actor: "quocbao", event: "Đăng ký tài khoản", type: "USER", detail: "Tài khoản mới ở trạng thái PENDING_VERIFICATION." },
   ],
   backups: [
-    { id: 3, name: "backup_20260215", status: "COMPLETED", at: "15/02/2026 20:00", size: "412 MB" },
-    { id: 2, name: "backup_20260208", status: "COMPLETED", at: "08/02/2026 20:00", size: "398 MB" },
-    { id: 1, name: "backup_20260201", status: "FAILED", at: "01/02/2026 20:00", size: "—" },
+    { id: 4, name: "backup-2026-10-01-0900", status: "COMPLETED", at: "01/10/2026 09:00", size: "4,82 GB" },
+    { id: 3, name: "backup-2026-10-01-0000", status: "COMPLETED", at: "01/10/2026 00:00", size: "4,80 GB" },
+    { id: 2, name: "backup-2026-09-30-2100", status: "COMPLETED", at: "30/09/2026 21:00", size: "4,79 GB" },
+    { id: 1, name: "backup-2026-09-30-1200", status: "FAILED", at: "30/09/2026 12:00", size: "—" },
   ],
-  restores: [{ id: 1, backup: "backup_20260208", status: "COMPLETED", at: "09/02/2026 10:15" }],
+  restores: [
+    { id: 2, backup: "backup-2026-09-30-0000", status: "COMPLETED", at: "30/09/2026 14:15" },
+    { id: 1, backup: "backup-2026-09-28-0900", status: "COMPLETED", at: "28/09/2026 10:40" },
+  ],
 }
 
 const managerSeed: ManagerState = {
@@ -530,6 +535,8 @@ const adm = (fn: (a: AdminState) => AdminState) => update((s) => ({ ...s, admin:
 const stamp = () => { const d = new Date(); return `${d.toLocaleDateString("vi-VN")} ${d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` }
 const log = (a: AdminState, event: string, detail: string, type: SysLog["type"] = "ADMIN", actor = "admin"): AdminState => ({ ...a, logs: [{ id: Math.max(0, ...a.logs.map((l) => l.id)) + 1, at: stamp(), actor, event, type, detail }, ...a.logs] })
 
+export const backupName = (d = new Date(), kind = "manual") => `backup-${kind}-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`
+
 export const aactions = {
   createUser(u: Omit<SysUser, "id" | "created" | "detail">): string | null {
     const a = state.admin
@@ -548,18 +555,23 @@ export const aactions = {
     adm((a) => log({ ...a, users: a.users.map((x) => (x.id === id ? { ...x, status, reason } : x)) }, "Đổi trạng thái tài khoản", `${a.users.find((x) => x.id === id)?.username} → ${status}${reason ? `. Lý do: ${reason}` : ""}.`))
   },
   saveRule(r: Omit<Rule, "id" | "created"> & { id?: number }) {
-    adm((a) => log({ ...a, rules: r.id ? a.rules.map((x) => (x.id === r.id ? { ...x, ...r, id: x.id } : x)) : [{ ...r, id: Math.max(0, ...a.rules.map((x) => x.id)) + 1, created: new Date().toLocaleDateString("vi-VN") }, ...a.rules] }, r.id ? "Cập nhật quy tắc kiểm duyệt" : "Thêm quy tắc kiểm duyệt", `Phạm vi ${r.scope}, mẫu “${r.pattern}”.`))
+    adm((a) => log({ ...a, rules: r.id ? a.rules.map((x) => (x.id === r.id ? { ...x, ...r, id: x.id } : x)) : [{ ...r, id: Math.max(0, ...a.rules.map((x) => x.id)) + 1, created: new Date().toLocaleDateString("vi-VN") }, ...a.rules] }, r.id ? "Cập nhật quy tắc kiểm duyệt" : "Thêm quy tắc kiểm duyệt", `${r.name ? `${r.name} · ` : ""}Phạm vi ${r.scope}, mẫu “${r.pattern}”.`))
+  },
+  deleteRule(id: number) {
+    adm((a) => log({ ...a, rules: a.rules.filter((x) => x.id !== id) }, "Xóa quy tắc kiểm duyệt", `Xóa quy tắc #${id}.`))
   },
   toggleRule(id: number) {
     adm((a) => { const r = a.rules.find((x) => x.id === id)!; return log({ ...a, rules: a.rules.map((x) => (x.id === id ? { ...x, active: !x.active } : x)) }, "Cập nhật quy tắc kiểm duyệt", `${r.active ? "Tắt" : "Bật"} quy tắc #${id}.`) })
   },
-  backup(): number {
+  backup(custom?: string): number {
     const id = Math.max(0, ...state.admin.backups.map((b) => b.id)) + 1
-    const d = new Date()
-    const name = `backup_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}_${id}`
+    const name = custom || backupName()
     adm((a) => log({ ...a, backups: [{ id, name, status: "CREATING", at: stamp(), size: "—" }, ...a.backups] }, "Tạo bản sao lưu", `Bắt đầu ${name}.`, "DATA"))
-    setTimeout(() => adm((a) => log({ ...a, backups: a.backups.map((b) => (b.id === id ? { ...b, status: "COMPLETED", size: `${410 + id} MB` } : b)) }, "Sao lưu hoàn tất", `${name} hoàn tất.`, "DATA")), 2500)
+    setTimeout(() => adm((a) => log({ ...a, backups: a.backups.map((b) => (b.id === id ? { ...b, status: "COMPLETED", size: "4,83 GB" } : b)) }, "Sao lưu hoàn tất", `${name} hoàn tất.`, "DATA")), 2500)
     return id
+  },
+  deleteBackup(id: number) {
+    adm((a) => log({ ...a, backups: a.backups.map((b) => (b.id === id ? { ...b, status: "DELETED" } : b)) }, "Xóa bản sao lưu", `Xóa ${a.backups.find((b) => b.id === id)?.name}.`, "DATA"))
   },
   restore(backupId: number) {
     const b = state.admin.backups.find((x) => x.id === backupId)

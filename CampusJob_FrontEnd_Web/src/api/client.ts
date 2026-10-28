@@ -50,7 +50,8 @@ apiClient.interceptors.response.use(
     // If 401 and request was not already retried
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       // Don't loop refresh on auth routes like login or refresh-token itself
-      if (originalRequest.url?.includes("/Auth/login") || originalRequest.url?.includes("/Auth/refresh-token")) {
+      const authPath = String(originalRequest.url || "").toLowerCase()
+      if (authPath.includes("/auth/login") || authPath.includes("/auth/refresh-token") || authPath.includes("/auth/google/")) {
         return Promise.reject(error)
       }
 
@@ -108,7 +109,6 @@ export function getErrorMessage(error: unknown): string {
     if (data?.Detail) return data.Detail
     if (data?.message) return data.message
     if (data?.Message) return data.Message
-    if (data?.title) return data.title
 
     // Handle ASP.NET ModelState validation dictionary { Errors: { Field: ["error"] } }
     if (data?.errors || data?.Errors) {
@@ -116,6 +116,8 @@ export function getErrorMessage(error: unknown): string {
       const messages = Object.values(errMap).flat()
       if (messages.length > 0) return String(messages[0])
     }
+
+    if (data?.title || data?.Title) return data.title || data.Title
 
     if (error.response?.status === 401) return "Phiên đăng nhập hết hạn hoặc thông tin không chính xác."
     if (error.response?.status === 403) return "Bạn không có quyền thực hiện thao tác này."

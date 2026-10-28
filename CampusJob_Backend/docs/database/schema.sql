@@ -35,6 +35,9 @@ CREATE TABLE roles (
 
 ) ENGINE=InnoDB;
 
+-- Required reference data for registration and role-based authentication.
+INSERT INTO roles (name) VALUES ('ADMIN'), ('MANAGER'), ('JOBSEEKER'), ('RECRUITER');
+
 CREATE TABLE users (
 
    id VARCHAR(50) PRIMARY KEY,
@@ -43,7 +46,9 @@ CREATE TABLE users (
 
    email VARCHAR(100) NOT NULL UNIQUE,
 
-   password_hash VARCHAR(255) NOT NULL,
+   google_subject VARCHAR(255) NULL UNIQUE,
+
+   password_hash VARCHAR(255) NULL,
 
    full_name VARCHAR(100) COMMENT 'Họ và tên đầy đủ',
 

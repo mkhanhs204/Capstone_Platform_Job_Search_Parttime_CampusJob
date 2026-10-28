@@ -2104,8 +2104,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("enum('MALE','FEMALE','OTHER')")
                         .HasColumnName("gender");
 
+                    b.Property<string>("GoogleSubject")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("google_subject");
+
                     b.Property<string>("PasswordHash")
-                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)")
                         .HasColumnName("password_hash");
@@ -2136,6 +2140,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("GoogleSubject")
                         .IsUnique();
 
                     b.HasIndex("RoleId");

@@ -20,6 +20,7 @@ using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
 using CampusJob.Application.Features.Authentication.Commands.ChangePassword;
 using CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
 using CampusJob.Application.Features.Authentication.Commands.Login;
+using CampusJob.Application.Features.Authentication.Commands.GoogleLogin;
 using CampusJob.Application.Features.Authentication.Commands.Logout;
 using CampusJob.Application.Features.Authentication.Commands.RefreshToken;
 using CampusJob.Application.Features.Authentication.Commands.Register;
@@ -274,6 +275,8 @@ public static class DependencyInjection
         services.AddScoped<VerifyEmailOtpHandler>();
         services.AddScoped<ResendOtpHandler>();
         services.AddScoped<LoginHandler>();
+        services.AddScoped<GoogleLoginHandler>();
+        services.AddScoped<CompleteGoogleLoginHandler>();
         services.AddScoped<LogoutHandler>();
         services.AddScoped<RefreshTokenHandler>();
         services.AddScoped<ForgotPasswordHandler>();

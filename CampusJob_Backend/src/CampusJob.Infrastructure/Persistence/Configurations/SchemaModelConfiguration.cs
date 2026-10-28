@@ -28,7 +28,8 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50).ValueGeneratedNever();
             builder.Property(e => e.Username).HasColumnName("username").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
             builder.Property(e => e.Email).HasColumnName("email").HasColumnType("varchar(100)").IsRequired().HasMaxLength(100);
-            builder.Property(e => e.PasswordHash).HasColumnName("password_hash").HasColumnType("varchar(255)").IsRequired().HasMaxLength(255);
+            builder.Property(e => e.GoogleSubject).HasColumnName("google_subject").HasColumnType("varchar(255)").HasMaxLength(255);
+            builder.Property(e => e.PasswordHash).HasColumnName("password_hash").HasColumnType("varchar(255)").HasMaxLength(255).IsRequired(false);
             builder.Property(e => e.FullName).HasColumnName("full_name").HasColumnType("varchar(100)").HasMaxLength(100);
             builder.Property(e => e.DateOfBirth).HasColumnName("date_of_birth").HasColumnType("date");
             builder.Property(e => e.PhoneNumber).HasColumnName("phone_number").HasColumnType("varchar(20)").HasMaxLength(20);
@@ -41,6 +42,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();
             builder.HasIndex(e => e.Username).IsUnique();
             builder.HasIndex(e => e.Email).IsUnique();
+            builder.HasIndex(e => e.GoogleSubject).IsUnique();
             builder.HasOne(e => e.Role).WithMany(e => e.Users)
                 .HasForeignKey(e => e.RoleId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_users_role");
         });

@@ -37,6 +37,18 @@ public class EfUnitOfWork : IUnitOfWork
             throw new AppException(ErrorCode.ConcurrencyConflict);
         }
         catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1062 } duplicate &&
+            duplicate.Message.Contains("IX_users_google_subject", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AppException(ErrorCode.GoogleAccountAlreadyLinked);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1062 } duplicate &&
+            duplicate.Message.Contains("IX_users_email", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AppException(ErrorCode.EmailAlreadyExists);
+        }
+        catch (DbUpdateException ex) when (
             ex.InnerException is MySqlException { Number: 1062 } mysql &&
             mysql.Message.Contains("ux_backup_name", StringComparison.OrdinalIgnoreCase))
         {

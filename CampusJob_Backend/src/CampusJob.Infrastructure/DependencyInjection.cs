@@ -25,7 +25,7 @@ using Microsoft.Extensions.Options;
 using ResendSdk = global::Resend;
 using Microsoft.Extensions.Logging;
 using System.Text.RegularExpressions;
-
+using CampusJob.Infrastructure.Integrations.Google;
 namespace CampusJob.Infrastructure;
 
 public static class DependencyInjection
@@ -149,6 +149,19 @@ public static class DependencyInjection
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
         services.AddScoped<IAIModerationPolicyRepository, AIModerationPolicyRepository>();
 
+        services.AddOptions<GoogleAuthOptions>()
+                                        .Bind(configuration.GetSection(GoogleAuthOptions.SectionName))
+                                        .Validate(
+                                        options => !string.IsNullOrWhiteSpace(options.ClientId)
+                                        &&options.ClientId.EndsWith(
+                                         ".apps.googleusercontent.com",
+                                             StringComparison.Ordinal
+                                            )&& options.TimeoutSeconds > 0 && options.TimeoutSeconds <= 60, "Google authentication configuration is invalid.")
+                                              .ValidateOnStart();
+        services.AddScoped<IGoogleTokenVerifier, GoogleTokenVerifier>();
+        services.AddScoped<IGoogleSignInTicketStore, RedisGoogleSignInTicketStore>();
+        services.AddScoped<IGoogleAccountRepository, GoogleAccountRepository>();
+
         // Background Workers
         services.AddOptions<BackupOption>()
             .Bind(configuration.GetSection("Backup"))
@@ -202,6 +215,7 @@ public static class DependencyInjection
         services.AddScoped<ISystemLogRepository, SystemLogRepository>();
         services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();
+        services.AddScoped<IGoogleLoginChallengeService,RedisGoogleLoginChallengeService>();
         return services;
     }
 }
