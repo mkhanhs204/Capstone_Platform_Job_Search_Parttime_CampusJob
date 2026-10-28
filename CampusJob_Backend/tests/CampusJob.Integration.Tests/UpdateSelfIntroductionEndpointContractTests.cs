@@ -1,8 +1,8 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using CampusJob.API.Contracts.JobSeekers;
 using CampusJob.API.Controllers;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -27,6 +27,10 @@ public class UpdateSelfIntroductionEndpointContractTests
         Assert.DoesNotContain(
             method.GetParameters(),
             parameter => parameter.ParameterType == typeof(string));
+
+        var commandParameter = Assert.Single(method.GetParameters(),
+            parameter => parameter.ParameterType == typeof(UpdateSelfIntroductionCommand));
+        Assert.NotNull(commandParameter.GetCustomAttribute<FromBodyAttribute>());
     }
 
     [Fact]
@@ -49,21 +53,21 @@ public class UpdateSelfIntroductionEndpointContractTests
     }
 
     [Fact]
-    public void Request_ShouldRejectMissingProperty_ButAllowExplicitNull()
+    public void Command_ShouldRejectMissingProperty_ButAllowExplicitNull()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
         Assert.Throws<JsonException>(() =>
-            JsonSerializer.Deserialize<UpdateSelfIntroductionRequest>("{}", options));
+            JsonSerializer.Deserialize<UpdateSelfIntroductionCommand>("{}", options));
 
-        var request = JsonSerializer.Deserialize<UpdateSelfIntroductionRequest>(
+        var command = JsonSerializer.Deserialize<UpdateSelfIntroductionCommand>(
             "{\"selfIntroduction\":null}",
             options);
 
-        Assert.NotNull(request);
-        Assert.Null(request.SelfIntroduction);
-        Assert.NotNull(typeof(UpdateSelfIntroductionRequest)
-            .GetProperty(nameof(UpdateSelfIntroductionRequest.SelfIntroduction))?
+        Assert.NotNull(command);
+        Assert.Null(command.SelfIntroduction);
+        Assert.NotNull(typeof(UpdateSelfIntroductionCommand)
+            .GetProperty(nameof(UpdateSelfIntroductionCommand.SelfIntroduction))?
             .GetCustomAttribute<JsonRequiredAttribute>());
     }
 }

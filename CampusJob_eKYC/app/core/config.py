@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     # Cosine distance threshold: <= 0.68 typically considered a match for ArcFace
     FACE_MATCH_THRESHOLD: float = 0.68
     
+    # Privacy & Upload Limits (Zero-Retention In-Memory Policy)
+    MAX_IMAGE_SIZE_MB: int = 10
+    
     # Device
     USE_GPU: bool = True
     

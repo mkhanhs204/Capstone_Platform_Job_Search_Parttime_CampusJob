@@ -1,15 +1,17 @@
 using CampusJob.Application.Abstractions.Caching;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Infrastructure.BackgroundJobs;
 using CampusJob.Infrastructure.Caching;
+using CampusJob.Infrastructure.Common;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
 using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
-using CampusJob.Infrastructure.Integrations.GoogleMaps;
 using CampusJob.Infrastructure.Integrations.PayOS;
 using CampusJob.Infrastructure.Integrations.Resend;
+using CampusJob.Infrastructure.Integrations.TrackAsia;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
@@ -18,6 +20,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ResendSdk = global::Resend;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CampusJob.Infrastructure;
 
@@ -40,11 +44,16 @@ public static class DependencyInjection
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
+        services.AddScoped<IJobSeekerSkillRepository, JobSeekerSkillRepository>();
         services.AddScoped<IPackageRepository, PackageRepository>();
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+        services.AddScoped<IReviewRepository, ReviewRepository>();
+        services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
         var redisConnectionString = configuration["Redis:ConnectionString"]
@@ -97,14 +106,52 @@ public static class DependencyInjection
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
 
         // Other Integrations
+        services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
+        services.AddOptions<GeminiOptions>()
+            .Bind(configuration.GetSection("Gemini"))
+            .Validate(
+                options =>
+                    !string.IsNullOrWhiteSpace(options.ApiKey)
+                    && !string.IsNullOrWhiteSpace(options.Model)
+                    && options.TimeoutSeconds > 0,
+                "Gemini configuration is invalid.")
+            .ValidateOnStart();
+
+        services.AddHttpClient<IAIClient, GeminiAIClient>(
+            (serviceProvider, client) =>
+            {
+                var settings = serviceProvider
+                    .GetRequiredService<IOptions<GeminiOptions>>()
+                    .Value;
+
+                client.BaseAddress = new Uri(
+                    "https://generativelanguage.googleapis.com/v1beta/");
+
+                client.Timeout = TimeSpan.FromSeconds(
+                    settings.TimeoutSeconds);
+            });
         services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
-        services.AddScoped<ILocationService, GoogleMapsLocationService>();
+        services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
+        services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
+            provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient("ProtectedCv"),
+            provider.GetRequiredService<ILogger<CloudinaryProtectedDocumentStorage>>()));
 
-        // eKYC AI Microservice Integration
+        // TrackAsia Maps & Geocoding v2 Integration (New Administrative Boundaries 34 Provinces)
+        services.Configure<TrackAsiaSettings>(configuration.GetSection(TrackAsiaSettings.SectionName));
+        services.AddHttpClient<ILocationService, TrackAsiaLocationService>((serviceProvider, client) =>
+        {
+            var settings = serviceProvider.GetRequiredService<IOptions<TrackAsiaSettings>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 15);
+        });
+
+        // eKYC AI Microservice Integration & CCCD Cryptographic Security
         services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));
         services.AddHttpClient<IEkycService, CampusJob.Infrastructure.Integrations.Ekyc.EkycService>();
+        services.AddSingleton<ICccdSecurityService, CccdSecurityService>();
 
         // Security
         services.AddSingleton<ITokenService, TokenService>();
@@ -121,9 +168,13 @@ public static class DependencyInjection
         services.AddHostedService<PaymentExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
+        services.AddHostedService<AnalyticsAggregationWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
+        services.AddScoped<IModerationRepository, ModerationRepository>();
+        services.AddScoped<ISystemLogRepository, SystemLogRepository>();
+        services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();
         return services;
     }

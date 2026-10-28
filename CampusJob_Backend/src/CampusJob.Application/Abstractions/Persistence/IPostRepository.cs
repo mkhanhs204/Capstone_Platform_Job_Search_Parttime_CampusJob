@@ -10,7 +10,8 @@ namespace CampusJob.Application.Abstractions.Persistence
 {
     public interface IPostRepository
     {
-        Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take, CancellationToken cancellationToken=default);
+        Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take,
+            CommunityPostFilters filters, bool canManage, CancellationToken cancellationToken = default);
         Task AddAsync(Post post,CancellationToken cancellationToken = default);
 
         Task<Post?> GetByIdAsync( long id, CancellationToken cancellationToken = default);

@@ -7,6 +7,7 @@ Cấu trúc 12 số CCCD chuẩn theo quy định Bộ Công An:
 - 6 số cuối: Dãy số ngẫu nhiên
 """
 import re
+from datetime import datetime, date
 from typing import Optional, Tuple
 
 PROVINCE_CODES = {
@@ -69,3 +70,53 @@ def validate_cccd_number(cccd: str, dob: Optional[str] = None, gender: Optional[
             return False, f"Giới tính ({gender}) không khớp với số định danh ({expected_gender})."
             
     return True, f"Số CCCD hợp lệ (Nơi cấp: {PROVINCE_CODES[province_code]}, Năm sinh: {birth_year}, Giới tính: {expected_gender})"
+
+
+def mask_cccd_number(cccd: Optional[str]) -> Optional[str]:
+    """
+    Che số CCCD theo chuẩn bảo mật hiển thị (giữ 3 số mã tỉnh đầu và 4 số cuối).
+    Ví dụ: '001202012345' -> '001*****2345'
+    """
+    if not cccd:
+        return None
+    cleaned = cccd.strip()
+    if len(cleaned) != 12 or not cleaned.isdigit():
+        return "********"
+    return f"{cleaned[:3]}*****{cleaned[-4:]}"
+
+
+def get_province_name(cccd: Optional[str]) -> Optional[str]:
+    """
+    Lấy tên Tỉnh/Thành phố đăng ký khai sinh từ 3 chữ số đầu của CCCD
+    (Thay thế cho việc lưu địa chỉ thường trú chi tiết nhằm tuân thủ Data Minimization).
+    """
+    if not cccd:
+        return None
+    cleaned = cccd.strip()
+    if len(cleaned) >= 3:
+        return PROVINCE_CODES.get(cleaned[:3])
+    return None
+
+
+def is_cccd_expired(expiry_date_str: Optional[str], reference_date: Optional[date] = None) -> bool:
+    """
+    Kiểm tra thẻ CCCD đã hết hạn hay chưa.
+    Hỗ trợ định dạng 'dd/mm/yyyy' hoặc 'Không thời hạn'.
+    """
+    if not expiry_date_str:
+        return False
+    normalized = expiry_date_str.strip().lower()
+    if "không thời hạn" in normalized:
+        return False
+
+    match = re.search(r"(\d{2})[/-](\d{2})[/-](\d{4})", normalized)
+    if not match:
+        return False
+
+    try:
+        day, month, year = int(match.group(1)), int(match.group(2)), int(match.group(3))
+        exp_date = date(year, month, day)
+        today = reference_date or datetime.utcnow().date()
+        return exp_date < today
+    except ValueError:
+        return False

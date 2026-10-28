@@ -1,5 +1,7 @@
+using System.Text.Json.Serialization;
+
 namespace CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortfolioLink;
 
 public sealed record AddPortfolioLinkCommand(
-    string Url,
+    [property: JsonRequired] string Url,
     string? Caption);

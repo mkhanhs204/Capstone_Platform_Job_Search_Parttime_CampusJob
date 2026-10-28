@@ -1,7 +1,7 @@
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
-using CampusJob.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
@@ -48,8 +48,8 @@ public class JobRepository : IJobRepository
                 .ThenInclude(r => r.User)
             .Include(j => j.JobTimeSlots)
                 .ThenInclude(s => s.Applications)
-            .Where(j => j.Status == JobStatus.Open 
-                     && !j.IsHidden 
+            .Where(j => j.Status == JobStatus.Open
+                     && !j.IsHidden
                      && j.AiModerationStatus == JobAiModerationStatus.Approved
                      && (j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired || j.ManagerModerationStatus == JobManagerModerationStatus.Approved)
                      && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > now))
@@ -106,5 +106,156 @@ public class JobRepository : IJobRepository
     {
         _dbContext.Jobs.Update(job);
         return Task.CompletedTask;
+    }
+
+    public async Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Categories.AnyAsync(c => c.Id == categoryId, cancellationToken);
+    }
+
+    public async Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default)
+    {
+        if (skillIds.Count == 0)
+        {
+            return true;
+        }
+        var distinctIds = skillIds.Distinct().ToList();
+        var existingCount = await _dbContext.Skills.CountAsync(s => distinctIds.Contains(s.Id), cancellationToken);
+
+        return existingCount == distinctIds.Count;
+    }
+
+    public async Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string rectuiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Jobs
+            .AsNoTracking()
+            .Include(j => j.Category)
+            .Include(j => j.JobTimeSlots)
+            .Include(j => j.Applications)
+            .Where(j => j.RecruiterId == rectuiterId);
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var normalizedKeyword = keyword.Trim();
+            query = query.Where(j => j.Title.Contains(normalizedKeyword));
+        }
+
+        if (status.HasValue)
+        {
+            query = query.Where(j => j.Status == status.Value);
+        }
+
+        if (isHidden.HasValue)
+        {
+            query = query.Where(j => j.IsHidden == isHidden.Value);
+        }
+
+        if (aiModerationStatus.HasValue)
+        {
+            query = query.Where(j => j.AiModerationStatus == aiModerationStatus.Value);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await query.OrderByDescending(j => j.CreatedAtUtc)
+            .ThenByDescending(j => j.Id)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+        return (items, totalCount);
+    }
+
+    public async Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Jobs
+            .Include(j => j.Category)
+            .Include(j => j.JobTimeSlots)
+            .ThenInclude(s => s.Applications)
+            .Include(j => j.JobRequiredSkills)
+            .ThenInclude(rs => rs.Skill)
+            .Include(j => j.JobCandidateCriteria)
+            .Include(j => j.Applications)
+            .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        var todayDate = DateOnly.FromDateTime(nowUtc);
+        var currentTime = nowUtc.TimeOfDay;
+        // Lay cac tin OPEN ma da qua han ExpiredAtUtc hoac co ca lam viec va tat ca cac ca lam viec deu ket thuc
+        return await _dbContext.Jobs
+            .Where(j => j.Status == JobStatus.Open &&
+                ((j.ExpiredAtUtc.HasValue && j.ExpiredAtUtc.Value <= nowUtc) ||
+                 (j.JobTimeSlots.Any() && j.JobTimeSlots.All(s =>
+                     s.WorkDate < todayDate ||
+                     (s.WorkDate == todayDate && s.EndTime <= currentTime)))))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Job>> SearchActiveJobsAsync(JobSearchCriteriaDto criteria, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+
+        // Chỉ lấy các bài đăng đang mở (OPEN), không bị ẩn (!IsHidden), đã được AI duyệt (Approved),
+        // không bị Manager chặn, và chưa hết hạn (ExpiredAtUtc == null || ExpiredAtUtc > now).
+        var jobsQuery = _dbContext.Jobs.AsNoTracking().Include(j => j.Category)
+                                                      .Include(j => j.Recruiter)
+                                                        .ThenInclude(r => r.User)
+                                                      .Include(j => j.JobTimeSlots)
+                                                        .ThenInclude(s => s.Applications)
+                                                      .Where(j => j.Status == JobStatus.Open
+                                                      && !j.IsHidden
+                                                      && j.AiModerationStatus == JobAiModerationStatus.Approved
+                                                      && (j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired || j.ManagerModerationStatus == JobManagerModerationStatus.Approved)
+                                                      && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > now));
+
+        if (!string.IsNullOrWhiteSpace(criteria.Keyword))
+        {
+            var kw = criteria.Keyword.Trim().ToLower();
+            jobsQuery = jobsQuery.Where(j => j.Title.ToLower().Contains(kw) ||
+                                             j.Description.ToLower().Contains(kw) ||
+                                             j.Address.ToLower().Contains(kw) ||
+                                             j.Recruiter.CompanyName.ToLower().Contains(kw));
+        }
+        if (criteria.CategoryId.HasValue && criteria.CategoryId.Value > 0)
+        {
+            jobsQuery = jobsQuery.Where(j => j.CategoryId == criteria.CategoryId.Value);
+        }
+
+        if (criteria.MinSalary.HasValue && criteria.MinSalary.Value > 0)
+        {
+            jobsQuery = jobsQuery.Where(j => j.Salary >= criteria.MinSalary.Value);
+        }
+
+        if (criteria.MaxSalary.HasValue && criteria.MaxSalary.Value > 0)
+        {
+            jobsQuery = jobsQuery.Where(j => j.Salary <= criteria.MaxSalary.Value);
+        }
+
+        if (criteria.Urgent.HasValue)
+        {
+            jobsQuery = jobsQuery.Where(j => j.Urgent == criteria.Urgent.Value);
+        }
+
+        if (criteria.WorkDate.HasValue || criteria.StartTime.HasValue || criteria.EndTime.HasValue)
+        {
+            jobsQuery = jobsQuery.Where(j => j.JobTimeSlots.Any(s =>
+                (!criteria.WorkDate.HasValue || s.WorkDate == criteria.WorkDate.Value) &&
+                (!criteria.StartTime.HasValue || s.StartTime >= criteria.StartTime.Value) &&
+                (!criteria.EndTime.HasValue || s.EndTime <= criteria.EndTime.Value)));
+        }
+        return await jobsQuery.ToListAsync(cancellationToken);
+    }
+
+    public async Task<HashSet<long>> GetSavedJobIdsBySeekerAsync(
+        string jobSeekerId,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = await _dbContext.SavedJobs
+            .AsNoTracking()
+            .Where(s => s.JobSeekerId == jobSeekerId)
+            .Select(s => s.JobId)
+            .ToListAsync(cancellationToken);
+        return ids.ToHashSet();
     }
 }

@@ -1,5 +1,8 @@
 using CampusJob.Application.Abstractions.Persistence;
 using Microsoft.EntityFrameworkCore.Storage;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Infrastructure.Persistence.Transactions;
 
@@ -15,7 +18,23 @@ public class EfUnitOfWork : IUnitOfWork
 
     public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return await _dbContext.SaveChangesAsync(cancellationToken);
+        var modifiedJobs = _dbContext.ChangeTracker.Entries<Job>()
+            .Where(entry => entry.State == EntityState.Modified)
+            .ToList();
+
+        foreach (var entry in modifiedJobs)
+        {
+            entry.Property(job => job.Version).CurrentValue = Guid.NewGuid();
+        }
+
+        try
+        {
+            return await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new AppException(ErrorCode.ConcurrencyConflict);
+        }
     }
 
     public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
@@ -28,7 +47,7 @@ public class EfUnitOfWork : IUnitOfWork
     {
         try
         {
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await SaveChangesAsync(cancellationToken);
             if (_currentTransaction != null)
             {
                 await _currentTransaction.CommitAsync(cancellationToken);

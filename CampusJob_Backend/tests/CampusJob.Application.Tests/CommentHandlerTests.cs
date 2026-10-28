@@ -146,7 +146,8 @@ public class CommentHandlerTests
             Saves++;
             return Task.FromResult(1);
         }
-        public Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take,
+            CommunityPostFilters filters, bool canManage, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<PostCommentDto>> GetPostCommentsAsync(long postId, long? afterId, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task AddAsync(Post post, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public void DeletePost(Post post) => throw new NotSupportedException();

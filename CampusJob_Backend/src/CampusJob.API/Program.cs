@@ -42,6 +42,7 @@ builder.Services.AddSwaggerGen(options =>
         }
     });
 });
+builder.Services.AddSwaggerGen(options => options.SchemaFilter<JobSeekerCommandSchemaFilter>());
 
 // Add Clean Architecture services (Application, Infrastructure, Auth, SignalR, CORS)
 builder.Services.AddCampusJobServices(builder.Configuration);

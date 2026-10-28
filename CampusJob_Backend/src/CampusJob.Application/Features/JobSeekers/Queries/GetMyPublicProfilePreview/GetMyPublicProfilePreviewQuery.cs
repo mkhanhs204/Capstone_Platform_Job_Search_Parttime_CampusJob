@@ -1,0 +1,3 @@
+namespace CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePreview;
+
+public sealed record GetMyPublicProfilePreviewQuery;
