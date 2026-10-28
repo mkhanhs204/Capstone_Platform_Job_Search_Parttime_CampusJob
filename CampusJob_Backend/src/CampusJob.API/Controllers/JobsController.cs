@@ -1,11 +1,13 @@
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
+using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
 using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
 using CampusJob.Domain.Enums;
@@ -26,11 +28,13 @@ public class JobsController : ControllerBase
     private readonly GetJobDetailHandler _getJobDetailHandler;
     private readonly GetFeaturedJobsHandler _getFeaturedJobsHandler;
     private readonly GetJobCandidatesHandler _getJobCandidatesHandler;
+    private readonly GetRecruiterCandidateDetailHandler _getRecruiterCandidateDetailHandler;
+    private readonly SendJobOfferHandler _sendJobOfferHandler;
 
 
-    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler, 
+    public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler,
         GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler, UpdateJobVisibilityHandler updateJobVisibilityHandler, GetJobDetailHandler getJobDetailHandler,
-        GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobCandidatesHandler getJobCandidatesHandler)
+        GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobCandidatesHandler getJobCandidatesHandler, GetRecruiterCandidateDetailHandler getRecruiterCandidateDetailHandler, SendJobOfferHandler sendJobOfferHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
@@ -40,6 +44,8 @@ public class JobsController : ControllerBase
         _getJobDetailHandler = getJobDetailHandler;
         _getFeaturedJobsHandler = getFeaturedJobsHandler;
         _getJobCandidatesHandler = getJobCandidatesHandler;
+        _getRecruiterCandidateDetailHandler = getRecruiterCandidateDetailHandler;
+        _sendJobOfferHandler = sendJobOfferHandler;
     }
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -63,7 +69,8 @@ public class JobsController : ControllerBase
     public async Task<IActionResult> CreateJob([FromBody] CreateJobPostingCommand command, CancellationToken cancellationToken)
     {
         var result = await _createJobPostingHandler.HandleAsync(command, cancellationToken);
-        return StatusCode(StatusCodes.Status201Created, new { 
+        return StatusCode(StatusCodes.Status201Created, new
+        {
             JobId = result.Value,
             Status = command.PublishNow ? "OPEN" : "DRAFT",
             AiModerationStatus = "PENDING",
@@ -90,7 +97,7 @@ public class JobsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<RecruiterJobDetailDto>>GetMyJobDetail(long id, CancellationToken cancellationToken)
+    public async Task<ActionResult<RecruiterJobDetailDto>> GetMyJobDetail(long id, CancellationToken cancellationToken)
     {
         var query = new GetRecruiterJobDetailQuery
         {
@@ -175,6 +182,39 @@ public class JobsController : ControllerBase
     {
         var finalQuery = query with { JobId = jobId };
         var result = await _getJobCandidatesHandler.HandleAsync(finalQuery, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpGet("{jobId:long}/applications/{applicationId:long}")]
+    [ProducesResponseType(typeof(RecruiterCandidateDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<RecruiterCandidateDetailDto>> GetCandidateApplicationDetail(
+        [FromRoute] long jobId,
+        [FromRoute] long applicationId,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new GetRecruiterCandidateDetailQuery(jobId, applicationId);
+        var result = await _getRecruiterCandidateDetailHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPost("{jobId:long}/applications/{applicationId:long}/offer")]
+    [ProducesResponseType(typeof(CandidateDecisionResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<CandidateDecisionResultDto>> SendJobOffer(
+        [FromRoute] long jobId,
+        [FromRoute] long applicationId,
+        CancellationToken cancellationToken = default)
+    {
+        var command = new SendJobOfferCommand(jobId, applicationId);
+        var result = await _sendJobOfferHandler.HandleAsync(command, cancellationToken);
         return Ok(result.Value);
     }
 }

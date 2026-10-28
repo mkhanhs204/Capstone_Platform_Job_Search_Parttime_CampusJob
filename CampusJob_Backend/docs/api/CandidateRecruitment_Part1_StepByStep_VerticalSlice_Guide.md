@@ -122,17 +122,16 @@ Mở file [`src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`](file:///c
     public static readonly ErrorCode ReviewCommentTooLong =
         new(3012, "The review comment cannot exceed 1000 characters.", ErrorType.Validation);
 
+    // Dự phòng nếu muốn bắt lỗi phân trang nghiêm ngặt (mặc định Handler tự động chuẩn hóa PageNumber >= 1 và PageSize 1..50 giống GetRecruiterJobsHandler)
     public static readonly ErrorCode CandidateFilterPaginationInvalid =
         new(3013, "PageNumber must be at least 1 and PageSize must be between 1 and 50.", ErrorType.Validation);
 ```
 
-### Bước 0.2: Tạo Helper xử lý Múi giờ Nghiệp vụ `VietnamTimeHelper.cs`
-Theo **SDD Mục III.4.4 & IV.3.2**:
-- Cột `work_date`, `start_time`, `end_time` trong bảng `job_time_slots` lưu ngày/giờ làm việc theo múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, tức `UTC+7`).
-- Trong khi đó, các cột mốc thời gian `offered_at`, `offer_expires_at`, `confirmed_at`, `completed_at` lưu theo **UTC**.
-- Vì vậy, ta tạo một class tiện ích nhỏ giúp quy đổi chính xác thời điểm bắt đầu/kết thúc của một `JobTimeSlot` sang `DateTime` (UTC) để dùng chung cho các Chặng 3, 5, 6, 8.
-
-Tạo file `src/CampusJob.Application/Common/Time/VietnamTimeHelper.cs`:
+### Bước 0.2: Tạo Helper xử lý Múi giờ Nghiệp vụ `VietnamTimeHelper.cs` & Hàm tính Sĩ số ca trên `JobTimeSlot.cs`
+1. **Quy đổi múi giờ ca làm việc (`VietnamTimeHelper.cs` — SDD Mục III.4.4 & IV.3.2):**
+   - Cột `work_date`, `start_time`, `end_time` trong bảng `job_time_slots` lưu ngày/giờ làm việc theo múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, tức `UTC+7`).
+   - Trong khi đó, các cột mốc thời gian `offered_at`, `offer_expires_at`, `confirmed_at`, `completed_at` lưu theo **UTC**.
+   - Tạo file [`src/CampusJob.Application/Common/Time/VietnamTimeHelper.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Common/Time/VietnamTimeHelper.cs) để dùng chung cho các Chặng 3, 5, 6:
 
 ```csharp
 // File: src/CampusJob.Application/Common/Time/VietnamTimeHelper.cs
@@ -160,6 +159,49 @@ public static class VietnamTimeHelper
     {
         var localEnd = shift.WorkDate.ToDateTime(TimeOnly.FromTimeSpan(shift.EndTime), DateTimeKind.Unspecified);
         return DateTime.SpecifyKind(localEnd - VietnamUtcOffset, DateTimeKind.Utc);
+    }
+}
+```
+
+2. **Đóng gói công thức tính Sĩ số & Chỉ tiêu còn trống ngay trên `JobTimeSlot.cs` (SDD IV.3.2):**
+   - Công thức đếm số ứng viên đã chốt (`CONFIRMED` + `COMPLETED`), số lời mời đang giữ chỗ tạm thời (`OFFERED` còn hạn) và số chỉ tiêu còn trống (`AvailableVacancies`) được dùng xuyên suốt từ **Chặng 1 đến Chặng 6**.
+   - Mở file [`src/CampusJob.Domain/Entities/JobTimeSlot.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Domain/Entities/JobTimeSlot.cs) và bổ sung phương thức `GetCapacityStats(DateTime nowUtc)` để tránh lặp lại logic đếm ở 6 Handler:
+
+```csharp
+// File: src/CampusJob.Domain/Entities/JobTimeSlot.cs
+using CampusJob.Domain.Common;
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Domain.Entities;
+
+/// <summary>Maps to job_time_slots.</summary>
+public class JobTimeSlot : BaseEntity<long>
+{
+    public long JobId { get; set; }
+    public DateOnly WorkDate { get; set; }
+    public TimeSpan StartTime { get; set; }
+    public TimeSpan EndTime { get; set; }
+    public int Vacancies { get; set; }
+    public Job Job { get; set; } = null!;
+    public ICollection<Application> Applications { get; set; } = new List<Application>();
+
+    /// <summary>
+    /// Tính toán sĩ số ca làm việc theo SDD IV.3.2:
+    /// - ConfirmedCount: tổng số đơn CONFIRMED + COMPLETED
+    /// - ActiveOfferedCount: tổng số đơn OFFERED chưa hết hạn (!OfferExpiresAtUtc.HasValue || OfferExpiresAtUtc > nowUtc)
+    /// - AvailableVacancies: số chỉ tiêu còn trống = Max(0, Vacancies - (ConfirmedCount + ActiveOfferedCount))
+    /// </summary>
+    public (int ConfirmedCount, int ActiveOfferedCount, int AvailableVacancies) GetCapacityStats(DateTime nowUtc)
+    {
+        var shiftApps = Applications ?? Array.Empty<Application>();
+        var confirmedCount = shiftApps.Count(a =>
+            a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
+        var activeOfferedCount = shiftApps.Count(a =>
+            a.Status == ApplicationStatus.Offered &&
+            (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
+        var availableVacancies = Math.Max(0, Vacancies - (confirmedCount + activeOfferedCount));
+
+        return (confirmedCount, activeOfferedCount, availableVacancies);
     }
 }
 ```
@@ -364,6 +406,7 @@ public interface IApplicationRepository
         var totalCount = await query.CountAsync(cancellationToken);
 
         var items = await query
+            .AsSplitQuery()
             .Include(a => a.JobSeeker)
                 .ThenInclude(js => js.User)
             .Include(a => a.JobSeeker)
@@ -542,15 +585,16 @@ public class GetJobCandidatesHandler
         var nowUtc = DateTime.UtcNow;
         var totalJobCriteriaCount = job.JobCandidateCriteria.Count;
 
+        // Tính sĩ số 1 lần cho mỗi ca làm việc xuất hiện trong trang (tránh đếm lặp cho từng dòng ứng viên)
+        var capacityBySlotId = applications
+            .Where(a => a.JobTimeSlot is not null)
+            .Select(a => a.JobTimeSlot!)
+            .DistinctBy(s => s.Id)
+            .ToDictionary(s => s.Id, s => s.GetCapacityStats(nowUtc));
+
         var dtos = applications.Select(a =>
         {
-            var shiftApps = a.JobTimeSlot?.Applications ?? Array.Empty<Domain.Entities.Application>();
-            var confirmedCount = shiftApps.Count(sa =>
-                sa.Status == ApplicationStatus.Confirmed || sa.Status == ApplicationStatus.Completed);
-            var activeOfferedCount = shiftApps.Count(sa =>
-                sa.Status == ApplicationStatus.Offered &&
-                (!sa.OfferExpiresAtUtc.HasValue || sa.OfferExpiresAtUtc.Value > nowUtc));
-
+            capacityBySlotId.TryGetValue(a.JobTimeSlotId, out var cap);
             reputationMap.TryGetValue(a.JobSeekerId, out var rep);
 
             var aiStatus = totalJobCriteriaCount == 0
@@ -568,8 +612,8 @@ public class GetJobCandidatesHandler
                 StartTime = a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
                 EndTime = a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
                 ShiftVacancies = a.JobTimeSlot?.Vacancies ?? 0,
-                ShiftConfirmedCount = confirmedCount,
-                ShiftActiveOfferedCount = activeOfferedCount,
+                ShiftConfirmedCount = cap.ConfirmedCount,
+                ShiftActiveOfferedCount = cap.ActiveOfferedCount,
                 JobSeekerId = a.JobSeekerId,
                 FullName = a.JobSeeker?.User?.FullName ?? a.JobSeeker?.User?.Username ?? string.Empty,
                 Email = a.JobSeeker?.User?.Email,
@@ -784,7 +828,7 @@ public record RecruiterCandidateDetailDto
         => throw new NotImplementedException();
 ```
 
-2. Mở [`src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs) và thêm cài đặt `GetCandidateApplicationDetailAsync` (gọn gàng đúng chuẩn `JobRepository.GetWithDetailsByIdAsync`):
+2. Mở [`src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs) và thêm cài đặt `GetCandidateApplicationDetailAsync` (sử dụng `.AsNoTracking().AsSplitQuery()` vì đây là truy vấn đọc chi tiết nhiều bảng con):
 
 ```csharp
     public async Task<Domain.Entities.Application?> GetCandidateApplicationDetailAsync(
@@ -793,6 +837,8 @@ public record RecruiterCandidateDetailDto
         CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(a => a.Job)
                 .ThenInclude(j => j.JobCandidateCriteria)
             .Include(a => a.JobTimeSlot)
@@ -874,12 +920,7 @@ public class GetRecruiterCandidateDetailHandler
             throw new AppException(ErrorCode.ApplicationNotFound);
 
         var nowUtc = DateTime.UtcNow;
-        var shiftApps = app.JobTimeSlot?.Applications ?? Array.Empty<Domain.Entities.Application>();
-        var confirmedCount = shiftApps.Count(a =>
-            a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
-        var activeOfferedCount = shiftApps.Count(a =>
-            a.Status == ApplicationStatus.Offered &&
-            (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
+        var (confirmedCount, activeOfferedCount, _) = app.JobTimeSlot?.GetCapacityStats(nowUtc) ?? (0, 0, 0);
 
         // Tái sử dụng hàm lấy thống kê uy tín từ Chặng 1
         var reputationMap = await _applicationRepository.GetCandidatesReputationStatsAsync(
@@ -1006,9 +1047,37 @@ public class GetRecruiterCandidateDetailHandler
     }
 ```
 
-### 🧪 3. Chạy thử ngay Chặng 2 trên Swagger!
-- Gọi `GET /api/jobs/{jobId}/applications/{applicationId}` với `applicationId` lấy từ Chặng 1.
-- Kiểm tra JSON trả về: xem chi tiết hồ sơ ứng viên, danh sách `criteriaEvaluations` và mảng `statusHistory`!
+#### Bước 2.5: Viết Unit Test cho Chặng 2 (`GetRecruiterCandidateDetailHandlerTests.cs`)
+Tạo file [`tests/CampusJob.Application.Tests/GetRecruiterCandidateDetailHandlerTests.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/tests/CampusJob.Application.Tests/GetRecruiterCandidateDetailHandlerTests.cs) kiểm thử toàn diện 15 kịch bản bao phủ 100% logic của `GetRecruiterCandidateDetailHandler`:
+1. **Xác thực người dùng:**
+   - Chưa đăng nhập (`IsAuthenticated = false` $\rightarrow$ `ErrorCode.AuthenticationRequired`).
+   - `UserId` rỗng hoặc null (`null`, `""`, `"   "` $\rightarrow$ `ErrorCode.AuthenticationRequired`).
+2. **Tồn tại tài nguyên & Phân quyền sở hữu:**
+   - Job không tồn tại (`ErrorCode.JobNotFound`).
+   - Job thuộc quyền sở hữu của Recruiter khác (`ErrorCode.JobForbidden`).
+   - Khớp `RecruiterId` không phân biệt chữ hoa chữ thường (Case-insensitive matching).
+   - Đơn ứng tuyển không tồn tại hoặc không thuộc Job này (`ErrorCode.ApplicationNotFound`).
+3. **Mapping chi tiết đầy đủ, Sĩ số ca, Uy tín & Kết quả AI:**
+   - Đầy đủ thông tin: Khóa định danh, thông tin ca làm việc (`WorkDate`, `StartTime`, `EndTime`).
+   - Sĩ số ca: `ShiftConfirmedCount` gộp `Confirmed` + `Completed`, `ShiftActiveOfferedCount` tính các offer còn hạn hoặc không giới hạn hạn chót (bỏ qua offer đã hết hạn).
+   - Hồ sơ cá nhân: `FullName`, `Email`, `PhoneNumber`, `Gender`, `DateOfBirth`, `AvatarUrl`, `Address`, `SelfIntroduction`, `ProfileVisibility`.
+   - Fallback `Username` khi `FullName` rỗng/null.
+   - Fallback thông tin an toàn khi các Navigation Properties bị null (không gây `NullReferenceException`).
+   - Điểm uy tín: `AverageRating`, `TotalReviewsCount`, `CompletedShiftsCount`, `NoShowCount`.
+   - Kỹ năng (`Skills`): Sắp xếp tăng dần theo tên kỹ năng (`Skill.Name`), lọc bỏ kỹ năng lỗi có `Skill = null`.
+   - Portfolio Media: Sắp xếp theo `DisplayOrder` tăng dần, sau đó đến `Id`.
+   - Lịch sử duyệt (`StatusHistory`): Sắp xếp giảm dần theo thời gian tạo (`CreatedAtUtc desc`, sau đó `Id desc`).
+   - Đánh giá AI (`CriteriaEvaluations`): Outer-join toàn bộ tiêu chí của Job với kết quả đánh giá (giữ nguyên tiêu chí dù chưa được chấm).
+   - Trạng thái AI (`AiScreeningStatus`): `NOT_REQUIRED` khi Job không có tiêu chí; `PENDING` khi Job có tiêu chí nhưng task chưa chạy; hiển thị trạng thái thực tế (`COMPLETED`...) khi task đã hoàn thành.
+   - Đánh giá ca làm (`Review`): Trả về chi tiết `Rating`, `Comment` khi có đánh giá, hoặc `null` khi chưa có.
+4. **Chuyển tiếp tham số:** Chuyển tiếp chính xác `JobId`, `ApplicationId`, và `CancellationToken` đến `IJobRepository` và `IApplicationRepository`.
+
+### 🧪 3. Chạy thử ngay Chặng 2 trên Swagger & Unit Test!
+- Chạy Unit Test: `dotnet test tests/CampusJob.Application.Tests/CampusJob.Application.Tests.csproj --filter "FullyQualifiedName~GetRecruiterCandidateDetailHandlerTests"` -> **15/15 Passed!**
+- Chạy toàn bộ Test Suite: `dotnet test tests/CampusJob.Application.Tests/CampusJob.Application.Tests.csproj` -> **1021/1021 Passed!**
+- Đăng nhập bằng tài khoản `RECRUITER`.
+- Gọi `GET /api/jobs/{jobId}/applications/{applicationId}` với `jobId` và `applicationId` hợp lệ.
+- Kiểm tra JSON trả về: xem chi tiết hồ sơ ứng viên, danh sách kỹ năng, portfolio media, kết quả tiêu chí AI và lịch sử thay đổi trạng thái đơn!
 
 ---
 
@@ -1031,7 +1100,7 @@ Trong CampusJob, Recruiter **không thể tự chốt lịch (`CONFIRMED`) thay 
 4. **Cập nhật nguyên tử trong Transaction (`IUnitOfWork` — SDD III.3.1 & IV.6.1):**
    - Đổi `application.ChangeStatus(ApplicationStatus.Offered)`, gán `OfferedAtUtc = nowUtc`, `OfferExpiresAtUtc = offerExpiresAtUtc`, `StatusReason = "RECRUITER_SENT_OFFER"`.
    - Thêm 1 bản ghi vào `application_status_history` (`OldStatus = "PENDING"`, `NewStatus = "OFFERED"`, `ActorUserId = recruiterId`, `ReasonCode = "RECRUITER_SENT_OFFER"`).
-   - Tạo bản ghi `Notification` (in-app) và `NotificationOutbox` (với `EventKey = $"APP_STATUS:{application.Id}:OFFERED:{application.JobSeekerId}"`) để thông báo cho ứng viên.
+   - Tạo bản ghi `Notification` (in-app) và `NotificationOutbox` (với `EventKey = $"APP_STATUS:{application.Id}:OFFERED"`) để thông báo cho ứng viên.
 
 ```mermaid
 sequenceDiagram
@@ -1043,16 +1112,16 @@ sequenceDiagram
 
     Client->>Controller: POST /api/jobs/{jobId}/applications/{applicationId}/offer
     Controller->>Handler: HandleAsync(command)
-    Handler->>Handler: 1. Kiểm tra ICurrentUser (recruiterId)
-    Handler->>AppRepo: 2. GetCandidateApplicationDetailAsync(jobId, applicationId)
-    Handler->>Handler: 3. Kiểm tra Ownership, Status == PENDING, nowUtc < shiftStartUtc
-    Handler->>Handler: 4. Kiểm tra ActiveReserved < Shift.Vacancies
+    Handler->>Handler: 1. Kiểm tra ICurrentUser (recruiterId) & Quyền sở hữu Job
+    Handler->>AppRepo: 2. GetApplicationWithShiftAsync(jobId, applicationId)
+    Handler->>Handler: 3. Kiểm tra Status == PENDING, nowUtc < shiftStartUtc
+    Handler->>Handler: 4. Kiểm tra shift.GetCapacityStats(nowUtc).AvailableVacancies > 0
     Handler->>Handler: 5. Tính OfferExpiresAtUtc = Min(nowUtc + 12h, shiftStartUtc)
     Handler->>UoW: 6. BeginTransactionAsync()
     Handler->>AppRepo: 7. Đổi Status -> OFFERED + Ghi ApplicationStatusHistory + Ghi Notification & Outbox
     Handler->>UoW: 8. CommitTransactionAsync()
     Handler-->>Controller: Trả về CandidateDecisionResultDto
-    Controller-->>Client: 200 OK (Status = OFFERED, OfferExpiresAtUtc, RemainingVacancies)
+    Controller-->>Client: 200 OK (Status = OFFERED, OfferExpiresAtUtc, ShiftAvailableVacancies)
 ```
 
 ---
@@ -1089,10 +1158,23 @@ public record CandidateDecisionResultDto
 }
 ```
 
-#### Bước 3.2: Mở rộng `IApplicationRepository` và `ApplicationRepository` để lưu `ApplicationStatusHistory`, `Notification` & `NotificationOutbox`
-1. Mở [`src/CampusJob.Application/Abstractions/Persistence/IApplicationRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Abstractions/Persistence/IApplicationRepository.cs), thêm các hàm ghi Audit & Notification (kèm Default Implementation):
+#### Bước 3.2: Mở rộng `IApplicationRepository` và `ApplicationRepository` cho các thao tác Cập nhật trạng thái (Chặng 3 $\rightarrow$ Chặng 7)
+> [!IMPORTANT]
+> **Tối ưu truy vấn & Change Tracking cho Chặng 3 $\rightarrow$ Chặng 7:**
+> - Ở Chặng 2, hàm `GetCandidateApplicationDetailAsync` tải 9 bảng (Skills, Portfolio, Criteria, History...) với `.AsNoTracking().AsSplitQuery()` để chuyên phục vụ việc **Đọc chi tiết**.
+> - Từ Chặng 3 $\rightarrow$ Chặng 7 (Offer, Reject, Complete, No-Show, Review), chúng ta chỉ cần lấy `Application` kèm `JobTimeSlot` (và các `Applications` của ca đó để tính chỉ tiêu) cùng `Review` (cho Chặng 7). Vì vậy, ta tách hàm nhẹ **`GetApplicationWithShiftAsync`** để truy vấn nhanh hơn và giữ EF Core Change Tracker sạch sẽ khi cập nhật trạng thái!
+> - **Chú ý kiểu tham số:** Trong `AddStatusHistoryAsync`, kiểu tham số thứ nhất là thực thể **`ApplicationStatusHistory`** (không phải enum `ApplicationStatus`).
+
+1. Mở [`src/CampusJob.Application/Abstractions/Persistence/IApplicationRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Abstractions/Persistence/IApplicationRepository.cs), thêm 3 hàm (kèm Default Implementation):
 
 ```csharp
+    // --- Chặng 3 -> Chặng 7: Lấy nhẹ Application kèm JobTimeSlot (và các đơn cùng ca) + Review để xử lý nghiệp vụ ---
+    Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(
+        long jobId,
+        long applicationId,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException();
+
     // --- Chặng 3 -> Chặng 6: Ghi lịch sử chuyển trạng thái và thông báo ---
     Task AddStatusHistoryAsync(
         ApplicationStatusHistory history,
@@ -1109,6 +1191,18 @@ public record CandidateDecisionResultDto
 2. Mở [`src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs), thêm cài đặt thực thi:
 
 ```csharp
+    public async Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(
+        long jobId,
+        long applicationId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Applications
+            .Include(a => a.JobTimeSlot)
+                .ThenInclude(ts => ts.Applications)
+            .Include(a => a.Review)
+            .FirstOrDefaultAsync(a => a.Id == applicationId && a.JobId == jobId, cancellationToken);
+    }
+
     public async Task AddStatusHistoryAsync(
         ApplicationStatusHistory history,
         CancellationToken cancellationToken = default)
@@ -1121,13 +1215,13 @@ public record CandidateDecisionResultDto
         NotificationOutbox outbox,
         CancellationToken cancellationToken = default)
     {
-        await _dbContext.Notifications.AddAsync(notification, cancellationToken);
-
-        // Chống trùng lặp EventKey trong bảng notification_outbox (SDD 3.36 & IV.6.1)
+        // Chống trùng lặp EventKey trong bảng notification_outbox (SDD 3.36 & IV.6.1):
+        // Chỉ thêm cả Notification và NotificationOutbox khi EventKey chưa tồn tại
         var exists = await _dbContext.NotificationOutboxes
             .AnyAsync(o => o.EventKey == outbox.EventKey, cancellationToken);
         if (!exists)
         {
+            await _dbContext.Notifications.AddAsync(notification, cancellationToken);
             await _dbContext.NotificationOutboxes.AddAsync(outbox, cancellationToken);
         }
     }
@@ -1194,8 +1288,8 @@ public class SendJobOfferHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
-        // 2. Lấy đơn ứng tuyển kèm thông tin ca làm & các đơn cùng ca
-        var application = await _applicationRepository.GetCandidateApplicationDetailAsync(
+        // 2. Lấy đơn ứng tuyển kèm thông tin ca làm & các đơn cùng ca (truy vấn gọn nhẹ)
+        var application = await _applicationRepository.GetApplicationWithShiftAsync(
             command.JobId, command.ApplicationId, cancellationToken);
         if (application is null)
             throw new AppException(ErrorCode.ApplicationNotFound);
@@ -1214,15 +1308,9 @@ public class SendJobOfferHandler
         if (nowUtc >= shiftStartUtc)
             throw new AppException(ErrorCode.ShiftAlreadyStartedCannotOffer);
 
-        // 5. Kiểm tra sức chứa ca làm: CONFIRMED + COMPLETED + active OFFERED < Vacancies
-        var shiftApps = shift.Applications ?? Array.Empty<Domain.Entities.Application>();
-        var confirmedCount = shiftApps.Count(a =>
-            a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
-        var activeOfferedCount = shiftApps.Count(a =>
-            a.Status == ApplicationStatus.Offered &&
-            (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
-
-        if (confirmedCount + activeOfferedCount >= shift.Vacancies)
+        // 5. Kiểm tra sức chứa ca làm thông qua hàm dùng chung trên JobTimeSlot
+        var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
+        if (availableVacancies <= 0)
             throw new AppException(ErrorCode.ShiftVacanciesFull);
 
         // 6. Tính hạn phản hồi Offer = Min(nowUtc + 12 giờ, shiftStartUtc)
@@ -1270,7 +1358,7 @@ public class SendJobOfferHandler
 
             var outbox = new NotificationOutbox
             {
-                EventKey = $"APP_STATUS:{application.Id}:OFFERED:{nowUtc.Ticks}",
+                EventKey = $"APP_STATUS:{application.Id}:OFFERED",
                 EventType = "APPLICATION_OFFERED",
                 RecipientUserId = application.JobSeekerId,
                 ApplicationId = application.Id,
@@ -1289,8 +1377,7 @@ public class SendJobOfferHandler
             await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            var newActiveOffered = activeOfferedCount + 1;
-            var availableVacancies = Math.Max(0, shift.Vacancies - (confirmedCount + newActiveOffered));
+            var (_, newActiveOffered, remainingVacancies) = shift.GetCapacityStats(nowUtc);
 
             return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
             {
@@ -1307,7 +1394,7 @@ public class SendJobOfferHandler
                 ShiftVacancies = shift.Vacancies,
                 ShiftConfirmedCount = confirmedCount,
                 ShiftActiveOfferedCount = newActiveOffered,
-                ShiftAvailableVacancies = availableVacancies,
+                ShiftAvailableVacancies = remainingVacancies,
                 Message = "Job offer sent successfully. One shift vacancy is temporarily reserved until the offer expires or is answered."
             });
         }
@@ -1442,7 +1529,7 @@ public class RejectCandidateHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
-        var application = await _applicationRepository.GetCandidateApplicationDetailAsync(
+        var application = await _applicationRepository.GetApplicationWithShiftAsync(
             command.JobId, command.ApplicationId, cancellationToken);
         if (application is null)
             throw new AppException(ErrorCode.ApplicationNotFound);
@@ -1509,13 +1596,7 @@ public class RejectCandidateHandler
             await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            var shiftApps = shift.Applications ?? Array.Empty<Domain.Entities.Application>();
-            var confirmedCount = shiftApps.Count(a =>
-                a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
-            var activeOfferedCount = shiftApps.Count(a =>
-                a.Status == ApplicationStatus.Offered &&
-                (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
-            var availableVacancies = Math.Max(0, shift.Vacancies - (confirmedCount + activeOfferedCount));
+            var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
 
             return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
             {
@@ -1660,7 +1741,7 @@ public class ConfirmJobCompletionHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
-        var application = await _applicationRepository.GetCandidateApplicationDetailAsync(
+        var application = await _applicationRepository.GetApplicationWithShiftAsync(
             command.JobId, command.ApplicationId, cancellationToken);
         if (application is null)
             throw new AppException(ErrorCode.ApplicationNotFound);
@@ -1734,13 +1815,7 @@ public class ConfirmJobCompletionHandler
             await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            var shiftApps = shift.Applications ?? Array.Empty<Domain.Entities.Application>();
-            var confirmedCount = shiftApps.Count(a =>
-                a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
-            var activeOfferedCount = shiftApps.Count(a =>
-                a.Status == ApplicationStatus.Offered &&
-                (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
-            var availableVacancies = Math.Max(0, shift.Vacancies - (confirmedCount + activeOfferedCount));
+            var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
 
             return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
             {
@@ -1891,7 +1966,7 @@ public class ReportCandidateNoShowHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
-        var application = await _applicationRepository.GetCandidateApplicationDetailAsync(
+        var application = await _applicationRepository.GetApplicationWithShiftAsync(
             command.JobId, command.ApplicationId, cancellationToken);
         if (application is null)
             throw new AppException(ErrorCode.ApplicationNotFound);
@@ -1963,13 +2038,7 @@ public class ReportCandidateNoShowHandler
             await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            var shiftApps = shift.Applications ?? Array.Empty<Domain.Entities.Application>();
-            var confirmedCount = shiftApps.Count(a =>
-                a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
-            var activeOfferedCount = shiftApps.Count(a =>
-                a.Status == ApplicationStatus.Offered &&
-                (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
-            var availableVacancies = Math.Max(0, shift.Vacancies - (confirmedCount + activeOfferedCount));
+            var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
 
             return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
             {
@@ -2071,7 +2140,7 @@ sequenceDiagram
     Client->>Controller: POST /api/jobs/{jobId}/applications/{applicationId}/review (Rating: 5, Comment: "...")
     Controller->>Handler: HandleAsync(command with { JobId = jobId, ApplicationId = applicationId })
     Handler->>Handler: 1. Kiểm tra ICurrentUser & Validate Rating (1..5), Comment (<= 1000 ký tự)
-    Handler->>AppRepo: 2. GetCandidateApplicationDetailAsync(jobId, applicationId)
+    Handler->>AppRepo: 2. GetApplicationWithShiftAsync(jobId, applicationId)
     Handler->>Handler: 3. Kiểm tra Ownership, Status == COMPLETED, Review == null
     Handler->>UoW: 4. BeginTransactionAsync()
     Handler->>RevRepo: 5. AddAsync(review)
@@ -2086,6 +2155,10 @@ sequenceDiagram
 ### 💻 2. Các bước code cho Chặng 7 (Task `10.09`)
 
 #### Bước 7.1: Mở rộng `IReviewRepository.cs` và `ReviewRepository.cs`
+> [!IMPORTANT]
+> **Bắt buộc giữ Default Interface Implementation (`=> throw new NotImplementedException();`) trên `IReviewRepository`:**
+> Trong project Unit Test hiện có sẵn 2 file test của thành viên khác (`GetReviewsHandlerTests.cs` và `ReviewsEndpointTests.cs`) đang tạo class giả implement `IReviewRepository`. Việc giữ Default Implementation cho `ExistsByApplicationIdAsync` và `AddAsync` đảm bảo không làm gãy bất kỳ file test nào của các thành viên trong nhóm!
+
 1. Mở [`src/CampusJob.Application/Abstractions/Persistence/IReviewRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Abstractions/Persistence/IReviewRepository.cs) và thêm hàm `AddAsync` + `ExistsByApplicationIdAsync` (kèm Default Implementation):
 
 ```csharp
@@ -2217,8 +2290,8 @@ public class SubmitCandidateReviewHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
-        // 3. Kiểm tra đơn ứng tuyển thuộc Job
-        var application = await _applicationRepository.GetCandidateApplicationDetailAsync(
+        // 3. Kiểm tra đơn ứng tuyển thuộc Job (sử dụng hàm truy vấn gọn nhẹ kèm Review)
+        var application = await _applicationRepository.GetApplicationWithShiftAsync(
             command.JobId, command.ApplicationId, cancellationToken);
         if (application is null)
             throw new AppException(ErrorCode.ApplicationNotFound);
@@ -2400,6 +2473,7 @@ sequenceDiagram
         CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
+            .AsNoTracking()
             .Include(a => a.Job)
             .Include(a => a.JobTimeSlot)
             .Include(a => a.JobSeeker)

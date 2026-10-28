@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
@@ -8,7 +8,6 @@ using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
@@ -18,6 +17,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
         private readonly IApplicationRepository _applicationRepository;
+
         public GetJobCandidatesHandler(
             ICurrentUser currentUser,
             IJobRepository jobRepository,
@@ -28,11 +28,12 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             _applicationRepository = applicationRepository;
         }
 
-        public async Task<Result<PaginatedResult<RecruiterCandidateSummaryDto>>>HandleAsync(GetJobCandidatesQuery query, CancellationToken cancellationToken = default)
+        public async Task<Result<PaginatedResult<RecruiterCandidateSummaryDto>>> HandleAsync(GetJobCandidatesQuery query, CancellationToken cancellationToken = default)
         {
             var recruiterId = _currentUser.UserId;
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
+
             var pageNumber = query.PageNumber < 1 ? 1 : query.PageNumber;
             var pageSize = query.PageSize switch
             {
@@ -40,6 +41,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 > 50 => 50,
                 _ => query.PageSize,
             };
+
             var job = await _jobRepository.GetWithDetailsByIdAsync(query.JobId, cancellationToken);
             if (job is null)
                 throw new AppException(ErrorCode.JobNotFound);
@@ -48,8 +50,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 throw new AppException(ErrorCode.JobForbidden);
 
             // Kiem tra ca loc co thuoc ve Job ko
-            if(query.JobTimeSlotId.HasValue && !job.JobTimeSlots.Any(s=> s.Id == query.JobTimeSlotId.Value))
+            if (query.JobTimeSlotId.HasValue && !job.JobTimeSlots.Any(s => s.Id == query.JobTimeSlotId.Value))
                 throw new AppException(ErrorCode.JobShiftNotFound);
+
             var (applications, totalCount) = await _applicationRepository.GetJobCandidatesPagedAsync(
                 query.JobId,
                 query.JobTimeSlotId,
@@ -59,24 +62,28 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 pageSize,
                 cancellationToken);
 
-            if(applications.Count == 0)
+            if (applications.Count == 0)
             {
                 var emptyPaginated = new PaginatedResult<RecruiterCandidateSummaryDto>(
-                Array.Empty<RecruiterCandidateSummaryDto>(), totalCount, pageNumber, pageSize);
+                    Array.Empty<RecruiterCandidateSummaryDto>(), totalCount, pageNumber, pageSize);
                 return Result<PaginatedResult<RecruiterCandidateSummaryDto>>.Success(emptyPaginated);
             }
 
-            var seekerIds = applications.Select(a=>a.JobSeekerId).Distinct().ToList();
+            var seekerIds = applications.Select(a => a.JobSeekerId).Distinct().ToList();
             var reputationMap = await _applicationRepository.GetCandidatesReputationStatsAsync(seekerIds, cancellationToken);
             
             var nowUtc = DateTime.UtcNow;
             var totalJobCriteriaCount = job.JobCandidateCriteria.Count;
-            
+
+            var capacityBySlotId = applications
+                .Where(a => a.JobTimeSlot is not null)
+                .Select(a => a.JobTimeSlot!)
+                .DistinctBy(s => s.Id)
+                .ToDictionary(s => s.Id, s => s.GetCapacityStats(nowUtc));
+
             var dtos = applications.Select(a =>
             {
-                var shiftApps = a.JobTimeSlot?.Applications ?? Array.Empty<Domain.Entities.Application>();
-                var confirmedCount = shiftApps.Count(sa => sa.Status == ApplicationStatus.Confirmed || sa.Status == ApplicationStatus.Completed);
-                var activeOfferedCount = shiftApps.Count(sa => sa.Status == ApplicationStatus.Offered && (!sa.OfferExpiresAtUtc.HasValue||sa.OfferExpiresAtUtc.Value > nowUtc));
+                capacityBySlotId.TryGetValue(a.JobTimeSlotId, out var cap);
                 reputationMap.TryGetValue(a.JobSeekerId, out var rep);
 
                 var aiStatus = totalJobCriteriaCount == 0 ? "NOT_REQUIRED" : a.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
@@ -93,8 +100,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
 
                     // Thong ke suc chua ca lam
                     ShiftVacancies = a.JobTimeSlot?.Vacancies ?? 0,
-                    ShiftConfirmedCount = confirmedCount,
-                    ShiftActiveOfferedCount = activeOfferedCount,
+                    ShiftConfirmedCount = cap.ConfirmedCount,
+                    ShiftActiveOfferedCount = cap.ActiveOfferedCount,
 
                     // Thong tin ung vien
                     JobSeekerId = a.JobSeekerId,
@@ -103,10 +110,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     PhoneNumber = a.JobSeeker?.User?.PhoneNumber,
                     AvatarUrl = a.JobSeeker?.User?.AvatarUrl,
                     Skills = a.JobSeeker?.JobSeekerSkills
-                    .Where(s => s.Skill != null)
-                    .Select(s => s.Skill.Name)
-                    .OrderBy(n => n)
-                    .ToList() ?? new List<string>(),
+                        .Where(s => s.Skill != null)
+                        .Select(s => s.Skill.Name)
+                        .OrderBy(n => n)
+                        .ToList() ?? new List<string>(),
 
                     // Lich su lam viec va uy tin
                     AverageRating = rep.AverageRating,
@@ -134,7 +141,6 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
 
             var paginated = new PaginatedResult<RecruiterCandidateSummaryDto>(dtos, totalCount, pageNumber, pageSize);
             return Result<PaginatedResult<RecruiterCandidateSummaryDto>>.Success(paginated);
-
         }
     }
 }

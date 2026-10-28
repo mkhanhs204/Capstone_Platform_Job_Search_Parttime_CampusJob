@@ -13,4 +13,8 @@ public interface IApplicationRepository
     Task<bool> HasAlreadyAppliedAsync(string seekerId, long timeSlotId, CancellationToken cancellationToken = default);
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId,long? jobTimeSlotId,ApplicationStatus? status,string? keyword,int pageNumber,int pageSize,CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds,CancellationToken cancellationToken = default);
+    Task<Domain.Entities.Application?> GetCandidateApplicationDetailAsync(long jobId, long applicationId, CancellationToken cancellationToken = default);
+    Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(long jobId,long applicationId,CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task AddStatusHistoryAsync(ApplicationStatusHistory history, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 }

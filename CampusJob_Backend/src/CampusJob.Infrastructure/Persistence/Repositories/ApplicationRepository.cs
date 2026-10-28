@@ -65,8 +65,7 @@ public class ApplicationRepository : IApplicationRepository
             .AnyAsync(a => a.JobSeekerId == seekerId && a.JobTimeSlotId == timeSlotId, cancellationToken);
     }
 
-    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
-        long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
     {
         var query = _dbContext.Applications.AsNoTracking().Where(a => a.JobId == jobId);
         if (jobTimeSlotId.HasValue)
@@ -80,14 +79,21 @@ public class ApplicationRepository : IApplicationRepository
         if (!string.IsNullOrWhiteSpace(keyword))
         {
             var normalizedKeyword = keyword.Trim().ToLower();
-            query = query.Where(a =>(a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName.ToLower().Contains(normalizedKeyword)) ||
-                a.JobSeeker.User.Username.ToLower().Contains(normalizedKeyword) ||a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword));
+            query = query.Where(a =>
+                (a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName.ToLower().Contains(normalizedKeyword)) ||
+                a.JobSeeker.User.Username.ToLower().Contains(normalizedKeyword) ||
+                a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword));
         }
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
-            .Include(a => a.JobSeeker).ThenInclude(js => js.User)
-            .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerSkills).ThenInclude(jss => jss.Skill)
-            .Include(a => a.JobTimeSlot).ThenInclude(ts => ts.Applications)
+            .AsSplitQuery()
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.User)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.JobSeekerSkills)
+                    .ThenInclude(jss => jss.Skill)
+            .Include(a => a.JobTimeSlot)
+                .ThenInclude(ts => ts.Applications)
             .Include(a => a.AiScreeningTask)
             .Include(a => a.ApplicationCriteriaResults)
             .Include(a => a.Review)
@@ -96,12 +102,10 @@ public class ApplicationRepository : IApplicationRepository
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
-
         return (items, totalCount);
     }
 
-    public async Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(
-        IReadOnlyCollection<string> jobSeekerIds, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds, CancellationToken cancellationToken = default)
     {
         if (jobSeekerIds.Count == 0)
         {
@@ -119,7 +123,6 @@ public class ApplicationRepository : IApplicationRepository
                 NoShowCount = g.Count(x => x.Status == ApplicationStatus.NoShow)
             })
             .ToDictionaryAsync(x => x.JobSeekerId, cancellationToken);
-
         var reviewStats = await _dbContext.Reviews
             .AsNoTracking()
             .Where(r => distinctIds.Contains(r.JobSeekerId) && !r.IsHidden)
@@ -131,13 +134,11 @@ public class ApplicationRepository : IApplicationRepository
                 TotalReviews = g.Count()
             })
             .ToDictionaryAsync(x => x.JobSeekerId, cancellationToken);
-
         var result = new Dictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>();
         foreach (var seekerId in distinctIds)
         {
             appStats.TryGetValue(seekerId, out var aStat);
             reviewStats.TryGetValue(seekerId, out var rStat);
-
             double? avgRating = rStat != null ? Math.Round(rStat.AverageRating, 2) : null;
             result[seekerId] = (
                 avgRating,
@@ -146,5 +147,48 @@ public class ApplicationRepository : IApplicationRepository
                 aStat?.NoShowCount ?? 0);
         }
         return result;
+    }
+
+    public async Task<Domain.Entities.Application?> GetCandidateApplicationDetailAsync(long jobId, long applicationId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Applications
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(a => a.Job).ThenInclude(j => j.JobCandidateCriteria)
+            .Include(a => a.JobTimeSlot).ThenInclude(ts => ts.Applications)
+            .Include(a => a.JobSeeker).ThenInclude(js => js.User)
+            .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerSkills).ThenInclude(jss => jss.Skill)
+            .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerPortfolioMedia)
+            .Include(a => a.AiScreeningTask)
+            .Include(a => a.ApplicationCriteriaResults)
+            .Include(a => a.ApplicationStatusHistories)
+            .Include(a => a.Review)
+            .FirstOrDefaultAsync(a => a.Id == applicationId && a.JobId == jobId, cancellationToken);
+    }
+
+    public async Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(long jobId, long applicationId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Applications
+            .Include(a => a.JobTimeSlot)
+                .ThenInclude(ts => ts.Applications)
+            .Include(a => a.Review)
+            .FirstOrDefaultAsync(a => a.Id == applicationId && a.JobId == jobId, cancellationToken);
+    }
+
+    public async Task AddStatusHistoryAsync(ApplicationStatusHistory history, CancellationToken cancellationToken = default)
+    {
+        await _dbContext.ApplicationStatusHistories.AddAsync(history, cancellationToken);
+    }
+
+    public async Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
+    {
+        // Chong lap EventKey trong notification_outbox
+        var exists = await _dbContext.NotificationOutboxes
+            .AnyAsync(o => o.EventKey == outbox.EventKey, cancellationToken);
+        if (!exists)
+        {
+            await _dbContext.Notifications.AddAsync(notification, cancellationToken);
+            await _dbContext.NotificationOutboxes.AddAsync(outbox, cancellationToken);
+        }
     }
 }
