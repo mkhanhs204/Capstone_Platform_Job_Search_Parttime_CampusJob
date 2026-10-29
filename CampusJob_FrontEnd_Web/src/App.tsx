@@ -210,13 +210,13 @@ export default function App() {
       page = <Home />
   }
 
-  const adminConsole = isA && !!user
+  const dashboardConsole = (isA || isM || isR) && !!user
 
   return (
     <div className="flex min-h-screen flex-col">
-      {!adminConsole && <Header route={s.route} />}
+      {!dashboardConsole && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">{blocked || wrongRole ? null : page}</div>
-      {!adminConsole && <Footer />}
+      {!dashboardConsole && <Footer />}
     </div>
   )
 }
