@@ -360,7 +360,7 @@ public class PurchasePackageHandlerTests
             Price = 299000,
             NormalPostLimit = 10,
             UrgentPostLimit = 2,
-            DurationDays = 30,
+
             IsActive = true
         });
 
@@ -385,7 +385,7 @@ public class PurchasePackageHandlerTests
         Assert.Contains(dto.OrderCode.ToString(), dto.CheckoutUrl);
         Assert.Equal(10, dto.NormalPostLimit);
         Assert.Equal(2, dto.UrgentPostLimit);
-        Assert.Equal(30, dto.DurationDays);
+
 
         // Check persistence
         Assert.Single(_purchaseRepo.Purchases);

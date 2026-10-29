@@ -1,80 +1,469 @@
-import { useState } from "react"
-import { CandidateModal, Pill, RecruiterShell, candLabel, modLabel } from "../../components/recruiter"
-import { Card, Empty } from "../../components/seeker"
-import { linkBtn } from "../../components/ui"
+import { useState, type ReactNode } from "react"
+import {
+  CandidateModal,
+  Pill,
+  RecruiterShell,
+  candLabel,
+  modLabel,
+} from "../../components/recruiter"
+import { Empty } from "../../components/seeker"
 import { useStore } from "../../store"
+
+type Range = "today" | "7d" | "30d"
+
+function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <section className={`rounded-[28px] bg-white p-6 shadow-[0_20px_50px_-30px_rgba(29,78,216,.45)] ${className}`}>
+      {children}
+    </section>
+  )
+}
+
+function PanelHead({ title, intro, aside }: { title: string; intro?: string; aside?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="font-display text-lg font-bold text-navy">{title}</h2>
+        {intro && <p className="mt-1 text-sm text-ink-soft">{intro}</p>}
+      </div>
+      {aside}
+    </div>
+  )
+}
+
+const Badge = ({
+  children,
+  color = "bg-mint text-[#12793a]",
+}: {
+  children: ReactNode
+  color?: string
+}) => (
+  <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${color}`}>
+    {children}
+  </span>
+)
+
+const MoreLink = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a href={href} className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline">
+    {children}
+    <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12h14m-5-5 5 5-5 5" />
+    </svg>
+  </a>
+)
+
+function Kpi({
+  title,
+  value,
+  sub,
+  icon,
+  tone,
+  badge,
+  children,
+}: {
+  title: string
+  value: string | number
+  sub: string
+  icon: ReactNode
+  tone: string
+  badge?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className={`flex min-h-44 flex-col rounded-[28px] p-5 ${tone}`}>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm font-semibold text-navy">{title}</p>
+        <span className="grid size-9 place-items-center rounded-2xl bg-white/70 text-brand">
+          {icon}
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <p className="font-display text-4xl font-extrabold text-navy">{value}</p>
+        {badge}
+      </div>
+      <p className="mt-1 text-xs text-ink-soft">{sub}</p>
+      <div className="mt-auto pt-4">{children}</div>
+    </div>
+  )
+}
+
+function LineChart({ values }: { values: number[] }) {
+  const min = Math.min(...values) - 1
+  const max = Math.max(...values) + 1
+  const points = values.map((v, i) => [24 + i * 92, 220 - ((v - min) / (max - min)) * 175])
+  const line = points.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ")
+  return (
+    <svg viewBox="0 0 600 250" className="h-full w-full overflow-visible" role="img" aria-label="Biểu đồ hồ sơ ứng tuyển">
+      <defs>
+        <linearGradient id="recruiterTrendFill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#1d4ed8" stopOpacity=".22" />
+          <stop offset="1" stopColor="#1d4ed8" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {[45, 95, 145, 195].map((y) => (
+        <line key={y} x1="20" x2="580" y1={y} y2={y} stroke="#d9e3f7" strokeDasharray="4 6" />
+      ))}
+      <path d={`${line} L576,230 L24,230 Z`} fill="url(#recruiterTrendFill)" />
+      <path d={line} fill="none" stroke="#1d4ed8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      {points.map(([x, y], i) => (
+        <circle
+          key={i}
+          cx={x}
+          cy={y}
+          r={i === points.length - 1 ? 7 : 4}
+          fill={i === points.length - 1 ? "#ffd426" : "white"}
+          stroke={i === points.length - 1 ? "#0a1a4a" : "#1d4ed8"}
+          strokeWidth="2.5"
+        />
+      ))}
+      {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((d, i) => (
+        <text key={d} x={24 + i * 92} y="248" textAnchor="middle" className="fill-[#4b5a85] text-[12px] font-semibold">
+          {d}
+        </text>
+      ))}
+    </svg>
+  )
+}
 
 export default function Dashboard() {
   const { recruiter: r, user } = useStore()
-  const [open, setOpen] = useState<number | null>(null)
+  const [openCandId, setOpenCandId] = useState<number | null>(null)
+  const [range, setRange] = useState<Range>("7d")
+
   const openJobs = r.postings.filter((p) => p.status === "OPEN")
-  const pending = r.cands.filter((c) => c.status === "PENDING")
-  const stats = [
-    ["Tin đang tuyển", openJobs.length, "bg-sky text-brand"],
-    ["Hồ sơ chờ xử lý", pending.length, "bg-butter text-[#8a6a00]"],
-    ["Lượt đăng tin thường", r.quota.normal, "bg-mint text-[#12793a]"],
-    ["Lượt đăng tin khẩn", r.quota.urgent, "bg-pink text-[#b4235a]"],
-  ] as const
+  const pendingCands = r.cands.filter((c) => c.status === "PENDING")
   const lowQuota = r.quota.normal < 2
 
-  return (
-    <RecruiterShell active="dash" title={`Chào ${user?.name.split(" ").pop()}`} intro="Tổng quan hoạt động tuyển dụng của cửa hàng bạn." action={<a href="#/r/new" className={linkBtn("accent")}>Đăng tin mới</a>}>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {stats.map(([l, v, c]) => (
-          <div key={l} className={`rounded-[28px] p-5 ${c}`}>
-            <p className="font-display text-4xl font-extrabold">{v}</p>
-            <p className="mt-1 text-sm font-medium">{l}</p>
-          </div>
+  // Trend data
+  const trendData =
+    range === "today"
+      ? [2, 3, 5, 4, 6, 7, 8]
+      : range === "7d"
+      ? [4, 6, 5, 8, 7, 10, 12]
+      : [3, 5, 8, 9, 12, 14, 16]
+
+  // Status breakdown of candidates
+  const totalCands = r.cands.length || 1
+  const cPending = r.cands.filter((c) => c.status === "PENDING").length
+  const cOffered = r.cands.filter((c) => c.status === "OFFERED").length
+  const cAccepted = r.cands.filter((c) => c.status === "ACCEPTED" || c.status === "COMPLETED").length
+  const cRejected = r.cands.filter((c) => c.status === "REJECTED" || c.status === "NO_SHOW").length
+
+  const candStats = [
+    { label: "Chờ xử lý", count: cPending, pct: Math.round((cPending / totalCands) * 100), color: "#3b82f6" },
+    { label: "Đã mời PV", count: cOffered, pct: Math.round((cOffered / totalCands) * 100), color: "#f59e0b" },
+    { label: "Đã nhận việc", count: cAccepted, pct: Math.round((cAccepted / totalCands) * 100), color: "#10b981" },
+    { label: "Từ chối", count: cRejected, pct: Math.round((cRejected / totalCands) * 100), color: "#ef4444" },
+  ]
+  let offset = 0
+
+  const headerActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <div
+        role="radiogroup"
+        aria-label="Khoảng thời gian"
+        className="flex gap-1 rounded-full bg-white p-1 text-sm font-semibold shadow-[0_10px_30px_-20px_rgba(29,78,216,.6)]"
+      >
+        {(
+          [
+            { key: "today", label: "Hôm nay" },
+            { key: "7d", label: "7 ngày qua" },
+            { key: "30d", label: "30 ngày qua" },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="radio"
+            aria-checked={range === item.key}
+            onClick={() => setRange(item.key)}
+            className={`whitespace-nowrap rounded-full px-4 py-2 transition-colors ${
+              range === item.key ? "bg-brand text-white" : "text-ink-soft hover:text-navy"
+            }`}
+          >
+            {item.label}
+          </button>
         ))}
       </div>
+      <a
+        href="#/r/new"
+        className="rounded-full bg-sun px-5 py-2.5 text-sm font-bold text-navy shadow-sm transition hover:bg-sun/90"
+      >
+        + Đăng tin mới
+      </a>
+    </div>
+  )
 
+  return (
+    <RecruiterShell
+      active="dash"
+      title={`Chào ${user?.name.split(" ").pop() ?? "bạn"}`}
+      intro="Theo dõi tình hình đăng tin, hồ sơ ứng viên và số dư lượt đăng của doanh nghiệp bạn."
+      action={headerActions}
+    >
+      {/* 4 Modern KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi
+          title="Tin đang tuyển"
+          value={openJobs.length}
+          sub="Đang mở nhận hồ sơ ứng viên"
+          tone="bg-sky"
+          icon={
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <rect x="2" y="7" width="20" height="14" rx="2" />
+              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+            </svg>
+          }
+          badge={<Badge color="bg-mint text-[#12793a]">Đang hoạt động</Badge>}
+        >
+          <svg viewBox="0 0 220 34" className="h-9 w-full">
+            <path
+              d="M2 30 C30 27 42 24 62 25 S96 20 118 17 S150 15 172 8 S200 9 218 5"
+              fill="none"
+              stroke="#1d4ed8"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+          </svg>
+        </Kpi>
+
+        <Kpi
+          title="Hồ sơ chờ xử lý"
+          value={pendingCands.length}
+          sub="Ứng viên mới nộp gần đây"
+          tone="bg-butter"
+          icon={
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+            </svg>
+          }
+          badge={
+            pendingCands.length > 0 ? (
+              <Badge color="bg-butter text-[#8a6a00]">Cần xem xét</Badge>
+            ) : (
+              <Badge>0 hồ sơ</Badge>
+            )
+          }
+        >
+          <div className="flex justify-between text-xs text-ink-soft">
+            <span>Tỷ lệ duyệt</span>
+            <b className="text-navy">88%</b>
+          </div>
+          <div className="mt-2 h-2 rounded-full bg-white/80">
+            <div className="h-full w-[88%] rounded-full bg-[#8a6a00]" />
+          </div>
+        </Kpi>
+
+        <Kpi
+          title="Lượt tin thường"
+          value={r.quota.normal}
+          sub="Dùng cho tin đăng tiêu chuẩn"
+          tone="bg-mint"
+          icon={
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          }
+          badge={<Badge color="bg-mint text-[#12793a]">Số dư</Badge>}
+        >
+          <div className="flex justify-between rounded-2xl bg-white/70 px-3 py-2 text-xs text-ink-soft">
+            <span>Hiệu lực</span>
+            <b className="text-navy">Không thời hạn</b>
+          </div>
+        </Kpi>
+
+        <Kpi
+          title="Lượt tin khẩn"
+          value={r.quota.urgent}
+          sub="Ưu tiên tuyển gấp hàng đầu"
+          tone="bg-pink/20"
+          icon={
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+          }
+          badge={<Badge color="bg-pink text-[#b4235a]">Ưu tiên cao</Badge>}
+        >
+          <div className="flex justify-between rounded-2xl bg-white/70 px-3 py-2 text-xs text-ink-soft">
+            <span>Hiển thị</span>
+            <b className="text-navy">Gắn nhãn Tuyển gấp</b>
+          </div>
+        </Kpi>
+      </div>
+
+      {/* Quota Warning Alert */}
       {lowQuota && (
-        <p className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-sun/40 px-5 py-3 text-sm font-semibold text-navy">
-          Bạn sắp hết lượt đăng tin thường.
-          <a href="#/r/packages" className="text-brand underline underline-offset-4">Xem gói đăng tin →</a>
-        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sun bg-sun/30 px-5 py-4 text-sm font-semibold text-navy shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-7 place-items-center rounded-full bg-sun text-navy font-bold">
+              !
+            </span>
+            <span>
+              Số lượt đăng tin thường của bạn sắp hết (còn {r.quota.normal} lượt). Hãy mua thêm gói để tin tuyển dụng không bị gián đoạn.
+            </span>
+          </div>
+          <a
+            href="#/r/packages"
+            className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white transition hover:bg-brand"
+          >
+            Mua thêm gói đăng tin →
+          </a>
+        </div>
       )}
 
+      {/* Row 2: Charts */}
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_320px]">
+        <Panel>
+          <PanelHead
+            title="Xu hướng ứng tuyển tuần qua"
+            intro={`Lượng ứng viên nộp hồ sơ theo ${range === "today" ? "hôm nay" : range === "7d" ? "7 ngày qua" : "30 ngày qua"}`}
+            aside={
+              <span className="flex items-center gap-2 text-xs font-semibold text-ink-soft">
+                <i className="h-1 w-4 rounded-full bg-brand" />
+                Hồ sơ ứng tuyển
+              </span>
+            }
+          />
+          <div className="mt-5 h-64">
+            <LineChart values={trendData} />
+          </div>
+          <div className="mt-4 rounded-2xl bg-snow px-4 py-3 text-sm text-ink-soft">
+            <p className="flex items-center gap-2 font-medium text-navy">
+              <svg viewBox="0 0 24 24" className="size-4 text-brand" fill="none" stroke="currentColor" strokeWidth="2">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+              Cao điểm ứng tuyển nhiều nhất vào <b>Thứ 7 & Chủ nhật</b>
+            </p>
+            <p className="ml-6 mt-1 text-xs">
+              Mẹo: Đăng tin trước cuối tuần giúp tiếp cận được nhiều sinh viên đang tìm ca làm thêm.
+            </p>
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHead
+            title="Trạng thái ứng viên"
+            intro="Tỷ lệ phân bổ hồ sơ"
+            aside={<MoreLink href="#/r/candidates">Chi tiết</MoreLink>}
+          />
+          <div className="relative mx-auto my-6 size-44">
+            <svg viewBox="0 0 120 120" className="-rotate-90">
+              {candStats.map((item) => {
+                const dash = item.pct * 2.827
+                const el = (
+                  <circle
+                    key={item.label}
+                    cx="60"
+                    cy="60"
+                    r="45"
+                    fill="none"
+                    stroke={item.color}
+                    strokeWidth="14"
+                    strokeDasharray={`${dash} 282.7`}
+                    strokeDashoffset={-offset}
+                  />
+                )
+                offset += dash
+                return el
+              })}
+            </svg>
+            <div className="absolute inset-0 grid place-content-center text-center">
+              <small className="text-xs font-semibold text-ink-soft">Tổng số</small>
+              <b className="font-display text-2xl font-extrabold text-navy">
+                {r.cands.length}
+              </b>
+              <small className="text-xs text-ink-soft">ứng viên</small>
+            </div>
+          </div>
+          <ul className="space-y-3 text-sm">
+            {candStats.map((item) => (
+              <li key={item.label} className="flex items-center gap-2">
+                <span className="size-2.5 rounded-full" style={{ background: item.color }} />
+                <span className="flex-1 text-navy">{item.label}</span>
+                <span className="text-ink-soft">{item.count}</span>
+                <b className="w-12 text-right text-navy">{item.pct}%</b>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+
+      {/* Row 3: Candidates queue & Active postings */}
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <Card title="Hồ sơ cần xử lý" aside={<a href="#/r/candidates" className="text-sm font-semibold text-brand hover:underline">Tất cả</a>}>
-          {pending.length ? (
-            <ul className="divide-y divide-rule">
-              {pending.slice(0, 5).map((c) => (
+        <Panel>
+          <PanelHead
+            title="Hồ sơ ứng viên cần xử lý"
+            intro="Các ứng viên đang chờ phản hồi phỏng vấn hoặc quyết định tuyển dụng"
+            aside={<MoreLink href="#/r/candidates">Xem tất cả</MoreLink>}
+          />
+          {pendingCands.length ? (
+            <ul className="mt-4 divide-y divide-rule">
+              {pendingCands.slice(0, 5).map((c) => (
                 <li key={c.id}>
-                  <button onClick={() => setOpen(c.id)} className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-brand">
-                    <span className="min-w-0">
-                      <span className="block truncate font-semibold">{c.name}</span>
-                      <span className="block truncate text-xs text-ink-soft">{r.postings.find((p) => p.id === c.jobId)?.title} · {c.applied}</span>
-                    </span>
+                  <button
+                    onClick={() => setOpenCandId(c.id)}
+                    className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition hover:text-brand"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-sm font-bold text-navy">
+                        {c.name}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-ink-soft">
+                        {r.postings.find((p) => p.id === c.jobId)?.title} · Ứng tuyển: {c.applied}
+                      </p>
+                    </div>
                     <Pill t={candLabel[c.status]} />
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-ink-soft">Không có hồ sơ nào đang chờ.</p>
+            <div className="py-12 text-center text-sm text-ink-soft">
+              Hiện tại không có hồ sơ nào đang chờ duyệt.
+            </div>
           )}
-        </Card>
+        </Panel>
 
-        <Card title="Tin tuyển dụng" aside={<a href="#/r/jobs" className="text-sm font-semibold text-brand hover:underline">Quản lý</a>}>
-          {r.postings.length ? (
-            <ul className="divide-y divide-rule">
-              {r.postings.slice(0, 5).map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 py-3">
+        <Panel>
+          <PanelHead
+            title="Tin tuyển dụng đang mở"
+            intro="Các vị trí đang hoạt động trên cổng tìm việc"
+            aside={<MoreLink href="#/r/jobs">Quản lý tin</MoreLink>}
+          />
+          {openJobs.length ? (
+            <ul className="mt-4 divide-y divide-rule">
+              {openJobs.slice(0, 5).map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">
                   <a href={`#/r/job/${p.id}`} className="min-w-0 hover:text-brand">
-                    <span className="block truncate font-semibold">{p.title}</span>
-                    <span className="block text-xs text-ink-soft">{r.cands.filter((c) => c.jobId === p.id).length} ứng viên</span>
+                    <p className="truncate font-display text-sm font-bold text-navy">
+                      {p.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-ink-soft">
+                      {r.cands.filter((c) => c.jobId === p.id).length} ứng viên đã nộp · Hạn: {p.deadline}
+                    </p>
                   </a>
-                  {p.status === "OPEN" ? <Pill t={modLabel[p.mod]} /> : <span className="text-xs font-semibold text-ink-soft">{p.status === "DRAFT" ? "Bản nháp" : "Đã đóng"}</span>}
+                  <Pill t={modLabel[p.mod]} />
                 </li>
               ))}
             </ul>
           ) : (
-            <Empty title="Chưa có tin nào" text="Đăng tin đầu tiên để bắt đầu nhận hồ sơ." href="#/r/new" cta="Đăng tin →" />
+            <div className="py-8">
+              <Empty
+                title="Chưa có tin tuyển dụng nào đang mở"
+                text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn sinh viên năng động."
+                href="#/r/new"
+                cta="Đăng tin ngay →"
+              />
+            </div>
           )}
-        </Card>
+        </Panel>
       </div>
-      {open !== null && <CandidateModal id={open} onClose={() => setOpen(null)} />}
+
+      {/* Candidate Modal */}
+      {openCandId !== null && (
+        <CandidateModal id={openCandId} onClose={() => setOpenCandId(null)} />
+      )}
     </RecruiterShell>
   )
 }

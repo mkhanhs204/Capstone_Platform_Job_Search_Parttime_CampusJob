@@ -532,7 +532,7 @@ CREATE TABLE package (
 
    urgent_post_limit INT NULL,
 
-   duration_days INT NULL,
+
 
    is_active BOOLEAN NOT NULL DEFAULT TRUE
 

@@ -71,7 +71,6 @@ public class TogglePackageVisibilityHandler
             package.Price,
             package.NormalPostLimit,
             package.UrgentPostLimit,
-            package.DurationDays,
             package.IsActive,
             TotalPurchases: 0);
 

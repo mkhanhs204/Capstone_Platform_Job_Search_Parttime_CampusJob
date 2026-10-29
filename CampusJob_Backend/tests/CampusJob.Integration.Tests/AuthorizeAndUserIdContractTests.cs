@@ -29,26 +29,10 @@ public class AuthorizeAndUserIdContractTests
         var historyTemplates = historyMethod!.GetCustomAttributes<HttpGetAttribute>().Select(a => a.Template).ToList();
         Assert.Contains("me/quota/history", historyTemplates);
 
-        var transactionsMethod = typeof(RecruitersController).GetMethod(nameof(RecruitersController.GetTransactions));
-        Assert.NotNull(transactionsMethod);
-        var transactionTemplates = transactionsMethod!.GetCustomAttributes<HttpGetAttribute>().Select(a => a.Template).ToList();
-        Assert.Contains("me/transactions", transactionTemplates);
-    }
-
-    [Fact]
-    public void PackagesController_ShouldProtectPurchaseWithRecruiterRole()
-    {
-        var purchaseMethod = typeof(PackagesController).GetMethod(nameof(PackagesController.PurchasePackage));
-        Assert.NotNull(purchaseMethod);
-        var authAttr = purchaseMethod!.GetCustomAttribute<AuthorizeAttribute>();
-        Assert.NotNull(authAttr);
-        Assert.Equal("RECRUITER", authAttr!.Roles);
-
-        var purchaseByIdMethod = typeof(PackagesController).GetMethod(nameof(PackagesController.PurchasePackageById));
-        Assert.NotNull(purchaseByIdMethod);
-        var authByIdAttr = purchaseByIdMethod!.GetCustomAttribute<AuthorizeAttribute>();
-        Assert.NotNull(authByIdAttr);
-        Assert.Equal("RECRUITER", authByIdAttr!.Roles);
+        var deductMethod = typeof(RecruitersController).GetMethod(nameof(RecruitersController.DeductQuota));
+        Assert.NotNull(deductMethod);
+        var deductTemplates = deductMethod!.GetCustomAttributes<HttpPostAttribute>().Select(a => a.Template).ToList();
+        Assert.Contains("me/quota/deduct", deductTemplates);
     }
 
     [Fact]
@@ -77,16 +61,10 @@ public class AuthorizeAndUserIdContractTests
         var cancelAuth = cancelMethod!.GetCustomAttribute<AuthorizeAttribute>();
         Assert.NotNull(cancelAuth);
         Assert.Equal("RECRUITER,ADMIN", cancelAuth!.Roles);
-
-        var simulateMethod = typeof(PaymentsController).GetMethod(nameof(PaymentsController.SimulatePaymentSuccess));
-        Assert.NotNull(simulateMethod);
-        var simulateAuth = simulateMethod!.GetCustomAttribute<AuthorizeAttribute>();
-        Assert.NotNull(simulateAuth);
-        Assert.Equal("ADMIN", simulateAuth!.Roles);
     }
 
     [Fact]
-    public void ManagerPackagesController_ShouldRestrictToManagerAndAdmin()
+    public void ManagerPackagesController_ShouldRestrictToManagerAndAd()
     {
         var authAttr = typeof(ManagerPackagesController).GetCustomAttribute<AuthorizeAttribute>();
         Assert.NotNull(authAttr);

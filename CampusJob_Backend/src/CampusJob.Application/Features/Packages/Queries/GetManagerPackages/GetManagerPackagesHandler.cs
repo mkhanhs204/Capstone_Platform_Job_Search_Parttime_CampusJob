@@ -52,7 +52,6 @@ public class GetManagerPackagesHandler
             p.Price,
             p.NormalPostLimit,
             p.UrgentPostLimit,
-            p.DurationDays,
             p.IsActive)).ToList();
 
         return Result<IReadOnlyList<ManagerPackageDto>>.Success(dtos);
