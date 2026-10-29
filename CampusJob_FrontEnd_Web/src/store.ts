@@ -11,6 +11,9 @@ import {
   mapBackendToBusyKeys,
   mapBusyKeysToBackend,
   recruitersApi,
+  preferencesApi,
+  type JobSeekerPreferencesDto,
+  type UpdateJobSeekerPreferencesCommand,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -90,6 +93,7 @@ export type State = {
   apps: Application[]
   busy: string[]
   scheduleOverview: JobSeekerScheduleOverviewDto | null
+  seekerPreferences: JobSeekerPreferencesDto | null
   prefs: { cats: string[]; districts: string[]; minPay: number; shiftType: string; alert: boolean }
   profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null; published: boolean }
   notifs: Notif[]
@@ -208,6 +212,7 @@ const initial: State = {
   ],
   busy: ["T2-Sáng", "T2-Chiều", "T3-Sáng", "T4-Sáng", "T4-Chiều", "T5-Sáng", "T5-Chiều", "T6-Sáng"],
   scheduleOverview: null,
+  seekerPreferences: null,
   prefs: { cats: ["Phục vụ", "Gia sư"], districts: ["Cầu Giấy"], minPay: 25000, shiftType: "Tất cả", alert: true },
   profile: {
     intro: "Sinh viên năm hai, hướng ngoại và đúng giờ. Mình muốn tìm ca tối gần trường để vừa đi học vừa tích lũy kinh nghiệm phục vụ và giao tiếp với khách hàng.",
@@ -375,6 +380,40 @@ export const actions = {
     } catch {
       // Keep local mock if API fails
     }
+  },
+  async fetchPreferences() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return null
+      const prefs = await preferencesApi.getMyPreferences()
+      update((s) => ({
+        ...s,
+        seekerPreferences: prefs,
+        prefs: {
+          ...s.prefs,
+          cats: prefs.preferredCategories.map((c) => c.categoryName),
+          minPay: prefs.expectedSalaryMin ? Number(prefs.expectedSalaryMin) : s.prefs.minPay,
+        },
+      }))
+      return prefs
+    } catch {
+      return null
+    }
+  },
+  async updatePreferences(cmd: UpdateJobSeekerPreferencesCommand) {
+    const token = localStorage.getItem("cjs_access_token")
+    if (!token) return null
+    const updated = await preferencesApi.updateMyPreferences(cmd)
+    update((s) => ({
+      ...s,
+      seekerPreferences: updated,
+      prefs: {
+        ...s.prefs,
+        cats: updated.preferredCategories.map((c) => c.categoryName),
+        minPay: updated.expectedSalaryMin ? Number(updated.expectedSalaryMin) : s.prefs.minPay,
+      },
+    }))
+    return updated
   },
   toggleBusy: (k: string) => {
     const nextBusy = state.busy.includes(k) ? state.busy.filter((x) => x !== k) : [...state.busy, k]

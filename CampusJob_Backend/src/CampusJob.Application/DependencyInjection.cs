@@ -26,6 +26,8 @@ using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
 using CampusJob.Application.Features.Authentication.Commands.ResetPassword;
 using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
+using CampusJob.Application.Features.Authentication.Commands.SendPhoneOtp;
+using CampusJob.Application.Features.Authentication.Commands.VerifyPhoneOtp;
 using CampusJob.Application.Features.BackupAndRestore;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsDetail;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsHistory;
@@ -68,7 +70,7 @@ using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePrevie
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Application.Features.Locations.Commands.ConvertAddress;
 using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
-using CampusJob.Application.Features.Matching.Queries;
+using CampusJob.Application.Features.Matching.Queries.GetMatchingJobs;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
 using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
@@ -247,6 +249,8 @@ public static class DependencyInjection
         // Authentication
         services.AddScoped<RegisterHandler>();
         services.AddScoped<VerifyEmailOtpHandler>();
+        services.AddScoped<SendPhoneOtpHandler>();
+        services.AddScoped<VerifyPhoneOtpHandler>();
         services.AddScoped<ResendOtpHandler>();
         services.AddScoped<LoginHandler>();
         services.AddScoped<LogoutHandler>();

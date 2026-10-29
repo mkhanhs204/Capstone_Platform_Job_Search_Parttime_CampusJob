@@ -36,6 +36,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.AvatarUrl).HasColumnName("avatar_url").HasColumnType("varchar(500)").HasMaxLength(500);
             builder.Property(e => e.AccountStatus).HasColumnName("account_status").HasColumnType("enum('PENDING_VERIFICATION','ACTIVE','SUSPENDED','BLOCKED','DEACTIVATED')").IsRequired().HasConversion(new DatabaseEnumConverter<AccountStatus>()).HasDefaultValue(AccountStatus.PendingVerification);
             builder.Property(e => e.EmailVerifiedAtUtc).HasColumnName("email_verified_at").HasColumnType("datetime");
+            builder.Property(e => e.PhoneVerifiedAtUtc).HasColumnName("phone_verified_at").HasColumnType("datetime");
             builder.Property(e => e.RoleId).HasColumnName("role_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();

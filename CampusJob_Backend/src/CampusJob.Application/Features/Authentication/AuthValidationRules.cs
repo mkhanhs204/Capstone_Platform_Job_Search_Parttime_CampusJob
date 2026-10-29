@@ -5,6 +5,7 @@ using CampusJob.Application.Features.Authentication.Commands.Login;
 using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
 using CampusJob.Application.Features.Authentication.Commands.ResetPassword;
+using CampusJob.Application.Features.Authentication.Commands.SendPhoneOtp;
 using System.Text.RegularExpressions;
 
 namespace CampusJob.Application.Features.Authentication;
@@ -29,6 +30,21 @@ public static class AuthValidationRules
         && phone.Trim().Length <= MaxPhoneLength
         && PhoneRegex.IsMatch(phone.Trim());
 
+    public static string NormalizeVietnamPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return string.Empty;
+
+        var trimmed = phone.Trim().Replace(" ", string.Empty);
+        if (trimmed.StartsWith("+84") && trimmed.Length >= 11)
+            return "0" + trimmed.Substring(3);
+
+        if (trimmed.StartsWith("84") && trimmed.Length >= 11)
+            return "0" + trimmed.Substring(2);
+
+        return trimmed;
+    }
+
     public static bool IsStrongPassword(string? password) =>
         !string.IsNullOrWhiteSpace(password)
         && password.Length >= MinPasswordLength
@@ -49,8 +65,16 @@ public static class AuthValidationRules
             errors[nameof(command.Username)] = new[] { $"The input exceeds the maximum length of {MaxUsernameLength} characters." };
         if (!IsValidEmail(command.Email))
             errors[nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." };
-        if (!string.IsNullOrWhiteSpace(command.PhoneNumber) && !IsValidPhone(command.PhoneNumber))
+
+        var otpChannel = string.IsNullOrWhiteSpace(command.OtpChannel) ? "EMAIL" : command.OtpChannel.Trim().ToUpperInvariant();
+        if (otpChannel != "EMAIL" && otpChannel != "SMS")
+            errors[nameof(command.OtpChannel)] = new[] { "OTP channel must be EMAIL or SMS." };
+
+        if (otpChannel == "SMS" && string.IsNullOrWhiteSpace(command.PhoneNumber))
+            errors[nameof(command.PhoneNumber)] = new[] { "Phone number is required when using SMS verification." };
+        else if (!string.IsNullOrWhiteSpace(command.PhoneNumber) && !IsValidPhone(command.PhoneNumber))
             errors[nameof(command.PhoneNumber)] = new[] { "Invalid phone number format. Please enter 9-15 digits." };
+
         if (!IsStrongPassword(command.Password))
             errors[nameof(command.Password)] = new[] { "Password must be at least 8 characters long and include a number and a special character." };
         if (command.Password != command.ConfirmPassword)
@@ -68,11 +92,29 @@ public static class AuthValidationRules
 
     public static void ValidateResendOtp(ResendOtpCommand command)
     {
+        var errors = new Dictionary<string, string[]>();
         if (!IsValidEmail(command.Email))
+        {
+            errors[nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." };
+        }
+
+        var otpChannel = string.IsNullOrWhiteSpace(command.OtpChannel) ? "EMAIL" : command.OtpChannel.Trim().ToUpperInvariant();
+        if (otpChannel != "EMAIL" && otpChannel != "SMS")
+        {
+            errors[nameof(command.OtpChannel)] = new[] { "OTP channel must be EMAIL or SMS." };
+        }
+
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
+    }
+
+    public static void ValidateSendPhoneOtp(SendPhoneOtpCommand command)
+    {
+        if (!IsValidPhone(command.PhoneNumber))
         {
             throw new ValidationException(new Dictionary<string, string[]>
             {
-                [nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." }
+                [nameof(command.PhoneNumber)] = new[] { "Invalid phone number format. Please enter 9-15 digits." }
             });
         }
     }

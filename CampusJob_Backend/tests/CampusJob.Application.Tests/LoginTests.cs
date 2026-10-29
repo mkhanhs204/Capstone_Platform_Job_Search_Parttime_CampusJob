@@ -267,6 +267,12 @@ public class LoginTests
     {
         public User? ExistingUser { get; set; }
 
+        public Task<User?> GetByPhoneNumberWithRoleAsync(string phoneNumber, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ExistingUser);
+
+        public Task<bool> ExistsByPhoneNumberAsync(string phoneNumber, string? excludeUserId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult(ExistingUser);
 

@@ -392,6 +392,13 @@ public class RegisterTests
     {
         public bool EmailExists { get; set; }
         public bool UsernameExists { get; set; }
+        public bool PhoneExists { get; set; }
+
+        public Task<User?> GetByPhoneNumberWithRoleAsync(string phoneNumber, CancellationToken cancellationToken = default) =>
+            Task.FromResult<User?>(null);
+
+        public Task<bool> ExistsByPhoneNumberAsync(string phoneNumber, string? excludeUserId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(PhoneExists);
         public bool ReturnNullRole { get; set; }
 
         public User? AddedUser { get; private set; }

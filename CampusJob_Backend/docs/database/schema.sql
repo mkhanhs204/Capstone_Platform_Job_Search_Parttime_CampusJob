@@ -61,6 +61,8 @@ CREATE TABLE users (
 
    email_verified_at DATETIME NULL,
 
+   phone_verified_at DATETIME NULL,
+
    role_id BIGINT NOT NULL,
 
    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

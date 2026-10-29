@@ -118,6 +118,18 @@ public sealed class ErrorCode
     public static readonly ErrorCode EmailSendingFailed =
         new(1015, "Failed to send verification email. Please try again later.", ErrorType.Unexpected);
 
+    public static readonly ErrorCode SmsSendingFailed =
+        new(1016, "Failed to send verification SMS. Please try again later.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode PhoneAlreadyExists =
+        new(1017, "An account with this phone number already exists.", ErrorType.Conflict);
+
+    public static readonly ErrorCode PhoneNumberRequiredForSmsOtp =
+        new(1018, "A valid phone number is required to send SMS verification code.", ErrorType.Validation);
+
+    public static readonly ErrorCode PhoneAlreadyVerified =
+        new(1019, "This phone number has already been verified.", ErrorType.Validation);
+
     public static readonly ErrorCode JobSeekerNotFound =
         new(2001, "Job Seeker profile was not found.", ErrorType.NotFound);
 
