@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Infrastructure.Integrations.Gemini;
 using Microsoft.Extensions.Options;
@@ -14,10 +15,12 @@ public class GeminiAIModerationIntegrationTests
     {
         HttpRequestMessage? capturedRequest = null;
         string? capturedApiKey = null;
+        string? capturedBody = null;
 
         var handler = new StubHttpMessageHandler(req =>
         {
             capturedRequest = req;
+            capturedBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
             capturedApiKey = req.Headers.TryGetValues("x-goog-api-key", out var vals)
                 ? vals.FirstOrDefault()
                 : null;
@@ -65,6 +68,12 @@ public class GeminiAIModerationIntegrationTests
         Assert.Equal(HttpMethod.Post, capturedRequest!.Method);
         Assert.EndsWith("models/gemini-2.5-flash:generateContent", capturedRequest.RequestUri!.AbsolutePath);
         Assert.Equal("gemini-test-key-2026", capturedApiKey);
+
+        using var payload = JsonDocument.Parse(capturedBody!);
+        var output = payload.RootElement.GetProperty("generationConfig")
+            .GetProperty("responseFormat").GetProperty("text");
+        Assert.Equal("APPLICATION_JSON", output.GetProperty("mimeType").GetString());
+        Assert.True(output.GetProperty("schema").GetProperty("properties").TryGetProperty("findings", out _));
 
         Assert.Equal(AiAnalysisStatus.Success, result.Status);
         Assert.Equal("Phát hiện dấu hiệu thu phí đặt cọc trái phép.", result.Summary);

@@ -1,4 +1,5 @@
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.BackupAndRestore.DTOs;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsHistory;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoresHistory;
@@ -42,35 +43,21 @@ public sealed class BackupRestoreHistoryRepository(CampusJobDbContext context): 
         var rows = await query
             .OrderByDescending(x => x.Id)
             .Take(request.Limit + 1)
-            .Select(x => new { x.Id, x.BackupName, x.Status, x.CreatedAtUtc })
             .ToListAsync(cancellationToken);
 
-        return rows.Select(row => new BackupHistoryDto
-        {
-            Id = row.Id,
-            BackupName = row.BackupName,
-            Status = row.Status.ToString().ToUpperInvariant(),
-            CreatedAtUtc = AsUtc(row.CreatedAtUtc)
-        }).ToArray();
+        return rows.Select(ToBackupDto).ToArray();
     }
 
-    public async Task<BackupHistoryDto?> GetBackupAsync(
+    public async Task<BackupRecord?> GetBackupAsync(
         long id,
         CancellationToken cancellationToken = default)
     {
         var row = await context.BackupRecords
             .AsNoTracking()
             .Where(x => x.Id == id)
-            .Select(x => new { x.Id, x.BackupName, x.Status, x.CreatedAtUtc })
             .SingleOrDefaultAsync(cancellationToken);
 
-        return row is null ? null : new BackupHistoryDto
-        {
-            Id = row.Id,
-            BackupName = row.BackupName,
-            Status = row.Status.ToString().ToUpperInvariant(),
-            CreatedAtUtc = AsUtc(row.CreatedAtUtc)
-        };
+        return row;
     }
 
     public async Task<IReadOnlyList<RestoreHistoryDto>> GetRestoresAsync(
@@ -91,19 +78,24 @@ public sealed class BackupRestoreHistoryRepository(CampusJobDbContext context): 
         if (request.FromUtc.HasValue)
         {
             var from = request.FromUtc.Value.UtcDateTime;
-            query = query.Where(x => x.StartedAtUtc >= from);
+            query = query.Where(x => x.RequestedAtUtc >= from);
         }
 
         if (request.ToUtc.HasValue)
         {
             var to = request.ToUtc.Value.UtcDateTime;
-            query = query.Where(x => x.StartedAtUtc < to);
+            query = query.Where(x => x.RequestedAtUtc < to);
         }
 
         var rows = await query
             .OrderByDescending(x => x.Id)
             .Take(request.Limit + 1)
-            .Select(x => new { x.Id, x.BackupId, x.Backup.BackupName, x.Status, x.StartedAtUtc })
+            .Select(x => new
+            {
+                x.Id, x.BackupId, x.Backup.BackupName, x.Status,
+                x.RequestedByUserId, x.Reason, x.RequestedAtUtc,
+                x.StartedAtUtc, x.CompletedAtUtc, x.TargetDatabase, x.ErrorMessage
+            })
             .ToListAsync(cancellationToken);
 
         return rows.Select(row => new RestoreHistoryDto
@@ -112,44 +104,67 @@ public sealed class BackupRestoreHistoryRepository(CampusJobDbContext context): 
             BackupId = row.BackupId,
             BackupName = row.BackupName,
             Status = row.Status.ToString().ToUpperInvariant(),
-            StartedAtUtc = AsUtc(row.StartedAtUtc)
+            RequestedByUserId = row.RequestedByUserId,
+            Reason = row.Reason,
+            RequestedAtUtc = AsUtc(row.RequestedAtUtc),
+            StartedAtUtc = AsUtc(row.StartedAtUtc),
+            CompletedAtUtc = AsUtc(row.CompletedAtUtc),
+            TargetDatabase = row.TargetDatabase,
+            ErrorMessage = row.ErrorMessage
         }).ToArray();
     }
 
-    public async Task<RestoreHistoryDto?> GetRestoreAsync(
+    public async Task<RestoreHistory?> GetRestoreAsync(
         long id,
         CancellationToken cancellationToken = default)
     {
-        var row = await context.RestoreHistories
+         var row =await context.RestoreHistories
             .AsNoTracking()
-            .Where(x => x.Id == id)
-            .Select(x => new { x.Id, x.BackupId, x.Backup.BackupName, x.Status, x.StartedAtUtc })
+            .Include(x => x.Backup)
+             .Where(x => x.Id == id)
             .SingleOrDefaultAsync(cancellationToken);
-
-        return row is null ? null : new RestoreHistoryDto
-        {
-            Id = row.Id,
-            BackupId = row.BackupId,
-            BackupName = row.BackupName,
-            Status = row.Status.ToString().ToUpperInvariant(),
-            StartedAtUtc = AsUtc(row.StartedAtUtc)
-        };
+        return row;
     }
     private static DateTimeOffset AsUtc(DateTime value) =>
         new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
+    private static DateTimeOffset? AsUtc(DateTime? value) =>
+        value.HasValue ? AsUtc(value.Value) : null;
+
     public async Task CreateBackup(BackupRecord record, CancellationToken cancellationToken = default)
     {
 
-        var existing =await context.BackupRecords.AsNoTracking()
-            .SingleOrDefaultAsync(x=> x.BackupName== record.BackupName,cancellationToken);
- 
-        if (existing is not null){
-            throw new Exception();
+        var exists = await context.BackupRecords.AnyAsync(
+            x => x.BackupName == record.BackupName, cancellationToken);
+
+        if (exists)
+        {
+            throw new AppException(
+                ErrorCode.BackupNameAlreadyExists);
         }
-           
 
         context.BackupRecords.Add(record);
+
     }
 
+    private static BackupHistoryDto ToBackupDto(BackupRecord row) => new()
+    {
+        Id = row.Id,
+        BackupName = row.BackupName,
+        Status = row.Status.ToString().ToUpperInvariant(),
+        RequestedByUserId = row.RequestedByUserId,
+        Reason = row.Reason,
+        CreatedAtUtc = AsUtc(row.CreatedAtUtc),
+        StartedAtUtc = row.StartedAtUtc.HasValue ? AsUtc(row.StartedAtUtc.Value) : null,
+        CompletedAtUtc = row.CompletedAtUtc.HasValue ? AsUtc(row.CompletedAtUtc.Value) : null,
+        SizeBytes = row.SizeBytes,
+        Sha256 = row.Sha256,
+        ErrorMessage = row.ErrorMessage,
+        AttemptCount = row.AttemptCount
+    };
+
+    public void AddRestore(RestoreHistory restore)
+    {
+        context.RestoreHistories.Add(restore);
+    }
 }

@@ -169,6 +169,7 @@ public class ListFilteringHandlerTests
 
     private sealed class Store : IPostRepository, IReportRepository, IModerationRepository
     {
+        public Task<PostItemDto?> GetPostDetailAsync(long id, bool canManage, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public CommunityPostFilters? PostFilters { get; private set; }
         public ReportFilters? ReportFilters { get; private set; }
         public ModerationJobFilters? JobFilters { get; private set; }

@@ -263,6 +263,33 @@ public class LoginTests
     // TEST DOUBLES (FAKES)
     // =========================================================================
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task GoogleOnlyAccountCannotSignInWithPassword(string? passwordHash)
+    {
+        var user = CreateActiveUser();
+        user.GoogleSubject = "google-user-100";
+        user.PasswordHash = passwordHash;
+        var hasher = new FakePasswordHasher();
+        var sessions = new FakeAuthSessionService();
+        var handler = new LoginHandler(
+            new FakeUserRepository { ExistingUser = user }, hasher, new FakeTokenService(), sessions);
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new LoginCommand
+        {
+            Email = user.Email,
+            Password = "Password@123"
+        }));
+
+        Assert.Same(ErrorCode.InvalidCredentials, exception.ErrorCode);
+        Assert.Equal(0, hasher.VerifyCalls);
+        Assert.Equal(user.Email, sessions.RecordedFailedLoginEmail);
+        Assert.Null(sessions.ClearedFailedLoginEmail);
+        Assert.Null(sessions.CreatedSession);
+    }
+
     private sealed class FakeUserRepository : IUserRepository
     {
         public User? ExistingUser { get; set; }
@@ -294,8 +321,13 @@ public class LoginTests
 
     private sealed class FakePasswordHasher : IPasswordHasher
     {
+        public int VerifyCalls { get; private set; }
         public string HashPassword(string password) => $"HASHED_{password}";
-        public bool VerifyPassword(string password, string passwordHash) => passwordHash == $"HASHED_{password}";
+        public bool VerifyPassword(string password, string passwordHash)
+        {
+            VerifyCalls++;
+            return passwordHash == $"HASHED_{password}";
+        }
     }
 
     private sealed class FakeTokenService : ITokenService
