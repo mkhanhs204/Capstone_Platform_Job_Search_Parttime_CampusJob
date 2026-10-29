@@ -1,14 +1,15 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { JobCard } from "../components/JobCard"
 import { Modal, areaCls } from "../components/seeker"
 import { Button, linkBtn } from "../components/ui"
-import { jobs, payText } from "../data"
+import { jobs as mockJobs, payText } from "../data"
 import { actions, useStore } from "../store"
+import { jobsApi, type JobDetailDto } from "../api"
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-rule py-8">
-      <h2 className="mb-4 font-display text-2xl font-bold">{title}</h2>
+      <h2 className="mb-4 font-display text-2xl font-bold text-navy">{title}</h2>
       {children}
     </section>
   )
@@ -17,10 +18,10 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
 function Bullets({ items }: { items: string[] }) {
   return (
     <ul className="space-y-3">
-      {items.map((t) => (
-        <li key={t} className="flex gap-3 leading-relaxed">
+      {items.map((t, idx) => (
+        <li key={idx} className="flex gap-3 leading-relaxed">
           <span className="mt-2.5 h-px w-4 shrink-0 bg-brand" />
-          <span>{t}</span>
+          <span className="text-ink">{t}</span>
         </li>
       ))}
     </ul>
@@ -28,7 +29,8 @@ function Bullets({ items }: { items: string[] }) {
 }
 
 export default function JobDetail({ id }: { id: number }) {
-  const j = jobs.find((x) => x.id === id)
+  const [jobDetail, setJobDetail] = useState<JobDetailDto | null>(null)
+  const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)
   const { user, saved, apps, profile } = useStore()
   const [modal, setModal] = useState<null | "apply" | "report">(null)
@@ -39,184 +41,326 @@ export default function JobDetail({ id }: { id: number }) {
   const [err, setErr] = useState("")
   const [done, setDone] = useState("")
 
-  if (!j)
+  // Fetch real job detail from API
+  useEffect(() => {
+    let isMounted = true
+    setLoading(true)
+
+    jobsApi.getJobDetail(id)
+      .then((data) => {
+        if (isMounted) setJobDetail(data)
+      })
+      .catch((error) => {
+        console.warn(`Job ${id} not found in backend or API error, checking local mock:`, error)
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false)
+      })
+
+    return () => { isMounted = false }
+  }, [id])
+
+  // Fallback to local mock data if backend doesn't have it
+  const mockJ = mockJobs.find((x) => x.id === id)
+
+  if (loading) {
     return (
-      <div className="mx-auto max-w-xl px-5 py-24 text-center">
-        <h1 className="font-display text-3xl">Không tìm thấy tin tuyển dụng</h1>
-        <p className="mt-3 text-ink-soft">Tin này có thể đã hết hạn hoặc bị gỡ.</p>
-        <a href="#/jobs" className={`${linkBtn()} mt-6`}>Quay lại danh sách</a>
+      <div className="mx-auto max-w-6xl px-5 py-16">
+        <div className="h-6 w-48 animate-pulse rounded bg-mist" />
+        <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
+          <div className="h-96 animate-pulse rounded-3xl border border-rule bg-white p-7" />
+          <div className="h-80 animate-pulse rounded-[28px] bg-mist/60 p-6" />
+        </div>
       </div>
     )
+  }
 
-  const similar = jobs.filter((x) => x.id !== j.id && (x.district === j.district || x.cat === j.cat)).slice(0, 3)
+  if (!jobDetail && !mockJ) {
+    return (
+      <div className="mx-auto max-w-xl px-5 py-24 text-center">
+        <h1 className="font-display text-3xl font-bold">Không tìm thấy tin tuyển dụng</h1>
+        <p className="mt-3 text-ink-soft">Tin này có thể đã hết hạn hoặc bị tạm gỡ bởi nhà tuyển dụng.</p>
+        <a href="#/jobs" className={`${linkBtn()} mt-6 inline-block`}>Quay lại danh sách việc làm</a>
+      </div>
+    )
+  }
+
+  // Unified properties
+  const title = jobDetail?.title ?? mockJ!.title
+  const company = jobDetail?.recruiter.companyName ?? mockJ!.company
+  const category = jobDetail?.categoryName ?? mockJ!.cat
+  const address = jobDetail?.address ?? `${mockJ!.district}, Hà Nội`
+  const isUrgent = jobDetail ? jobDetail.urgent : mockJ!.urgent
+  const salaryText = jobDetail?.salaryPerHour
+    ? `${Number(jobDetail.salaryPerHour).toLocaleString("vi-VN")}đ/giờ`
+    : mockJ ? payText(mockJ) : "Lương thỏa thuận"
+  const deadline = jobDetail?.expiredAtUtc
+    ? new Date(jobDetail.expiredAtUtc).toLocaleDateString("vi-VN")
+    : mockJ ? mockJ.deadline : "Đang tuyển dụng"
+  const descItems = jobDetail
+    ? jobDetail.description.split("\n").map(s => s.trim()).filter(Boolean)
+    : mockJ!.desc
+  const reqItems = jobDetail?.requirements
+    ? jobDetail.requirements.split("\n").map(s => s.trim()).filter(Boolean)
+    : mockJ ? mockJ.req : ["Có tinh thần trách nhiệm", "Đúng giờ, trung thực", "Chủ động trong công việc"]
+
+  const isSaved = saved.includes(id) || (jobDetail?.isSaved ?? false)
+  const applied = apps.find((a) => a.jobId === id && a.status !== "Đã rút") || (jobDetail?.hasApplied ? { status: "Đã nộp hồ sơ" } : null)
+  const gate = `#/login?next=job/${id}`
+
   const share = () => {
     navigator.clipboard?.writeText(window.location.href).catch(() => {})
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }
-  const gate = `#/login?next=job/${j.id}`
-  const isSaved = saved.includes(j.id)
-  const applied = apps.find((a) => a.jobId === j.id && a.status !== "Đã rút")
+
   const cvName = cv || profile.cvs.find((c) => c.id === profile.defaultCv)?.name || ""
   const close = () => {
     setModal(null)
     setErr("")
   }
+
   const submitApply = () => {
     if (!cvName) return setErr("Vui lòng tải CV trong hồ sơ trước khi ứng tuyển.")
-    actions.apply(j.id, cvName, note, j.title)
+    actions.apply(id, cvName, note, title)
     close()
-    setDone("Đã gửi hồ sơ ứng tuyển.")
+    setDone("Đã gửi hồ sơ ứng tuyển thành công.")
   }
+
   const submitReport = () => {
     if (!reason) return setErr("Vui lòng chọn lý do báo cáo.")
-    actions.report(j.id, reason)
+    actions.report(id, reason)
     close()
     setDone("Cảm ơn bạn, báo cáo đã được gửi tới quản trị viên.")
   }
 
   const facts = [
-    ["Địa điểm", `${j.district}, Hà Nội`, "Gần các trường đại học trong khu vực"],
-    ["Mức lương", payText(j), "Lương tuần · Hỗ trợ ứng trước"],
-    ["Thời gian làm việc", j.shift, j.days],
-    ["Hạn nộp hồ sơ", j.deadline, "Cập nhật nhanh nhất 2 giờ trước"],
+    ["Địa điểm làm việc", address, "Thuận tiện di chuyển cho sinh viên"],
+    ["Mức lương", salaryText, "Thanh toán theo tuần / linh hoạt"],
+    ["Ca làm việc", jobDetail?.shifts.length ? `${jobDetail.shifts.length} ca có sẵn` : (mockJ?.shift ?? "Linh hoạt"), "Được đổi ca khi trùng lịch thi"],
+    ["Hạn nộp hồ sơ", deadline, "Ưu tiên ứng viên nộp sớm"],
   ]
+
+  const similar = mockJobs.filter((x) => x.id !== id).slice(0, 3)
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-10">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
         <nav>
-          <a href="#/home" className="hover:text-ink">Trang chủ</a> / <a href="#/jobs" className="hover:text-ink">Việc làm</a> / {j.district} / <span className="text-ink">{j.title}</span>
+          <a href="#/home" className="hover:text-ink">Trang chủ</a> / <a href="#/jobs" className="hover:text-ink">Việc làm</a> / <span className="text-ink">{category}</span> / <span className="text-ink">{title}</span>
         </nav>
-        <a href="#/jobs" className="font-medium text-ink hover:text-brand">← Quay lại danh sách việc làm</a>
+        <a href="#/jobs" className="font-semibold text-brand hover:underline">← Quay lại danh sách việc làm</a>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="rounded-3xl border border-rule bg-white p-7">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
-              <span className="rounded-full bg-sky px-3 py-1 font-semibold text-brand">Part-time</span>
-              <span className="rounded-full bg-mint px-3 py-1 font-semibold text-[#12793a]">Đang tuyển</span>
-              <span className="font-mono text-ink-soft">Mã tin: CJS-JOB-{j.id}</span>
+              <span className="rounded-full bg-sky px-3 py-1 font-semibold text-brand">Part-time sinh viên</span>
+              {isUrgent ? (
+                <span className="rounded-full bg-red-100 px-3 py-1 font-semibold text-red-600">Tuyển gấp</span>
+              ) : (
+                <span className="rounded-full bg-mint px-3 py-1 font-semibold text-[#12793a]">Đang tiếp nhận</span>
+              )}
+              <span className="font-mono text-ink-soft">Mã tin: CJS-JOB-{id}</span>
             </div>
-            <span className="text-brand">Đã xác thực pháp lý & minh bạch bảng lương</span>
+            <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+              ✓ Đã xác thực nhà tuyển dụng
+            </span>
           </div>
-          <h1 className="mt-5 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{j.title}</h1>
+
+          <h1 className="mt-5 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl text-navy">{title}</h1>
           <p className="mt-2 text-ink-soft">
-            <span className="font-semibold text-ink">{j.company}</span> · {j.tagline}
+            <span className="font-semibold text-ink">{company}</span> · {address}
           </p>
+
           <dl className="mt-6 grid gap-px overflow-hidden rounded-2xl bg-rule sm:grid-cols-2">
             {facts.map(([k, v, s]) => (
               <div key={k} className="bg-snow p-4">
                 <dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft">{k}</dt>
-                <dd className="mt-1 font-semibold">{v}</dd>
+                <dd className="mt-1 font-bold text-navy">{v}</dd>
                 <dd className="text-xs text-ink-soft">{s}</dd>
               </div>
             ))}
           </dl>
         </div>
 
-        <aside className="h-fit rounded-[28px] bg-gradient-to-br from-brand to-[#2a63ff] p-6 text-white">
+        {/* Sidebar Hành động */}
+        <aside className="h-fit rounded-[28px] bg-gradient-to-br from-brand to-[#2a63ff] p-6 text-white shadow-lg">
           {applied ? (
-            <a href="#/applications" className={`${linkBtn("accent")} w-full`}>Đã ứng tuyển · {applied.status}</a>
+            <a href="#/applications" className={`${linkBtn("accent")} w-full text-center block`}>
+              Đã ứng tuyển · {applied.status}
+            </a>
           ) : user ? (
-            <button onClick={() => setModal("apply")} className={`${linkBtn("accent")} w-full`}>Ứng tuyển ngay →</button>
+            <button onClick={() => setModal("apply")} className={`${linkBtn("accent")} w-full`}>
+              Ứng tuyển ca làm ngay →
+            </button>
           ) : (
-            <a href={gate} className={`${linkBtn("accent")} w-full`}>Ứng tuyển ngay →</a>
+            <a href={gate} className={`${linkBtn("accent")} w-full text-center block`}>
+              Đăng nhập để ứng tuyển →
+            </a>
           )}
-          <p className="mt-3 text-center text-xs text-snow/70">{user ? "Hồ sơ và CV mặc định của bạn sẽ được gửi kèm" : "Đăng nhập để ứng tuyển và theo dõi trạng thái"}</p>
+          <p className="mt-3 text-center text-xs text-snow/80">
+            {user ? "Hồ sơ và CV mặc định của bạn sẽ được gửi tới nhà tuyển dụng" : "Đăng nhập để nộp hồ sơ và khớp lịch làm tự động"}
+          </p>
+
           <div className="mt-5 grid grid-cols-2 gap-2">
             {user ? (
               <button
-                onClick={() => actions.toggleSave(j.id)}
+                onClick={() => actions.toggleSave(id)}
                 aria-pressed={isSaved}
                 className={`rounded-full px-3 py-2.5 text-sm font-medium transition-all ${
                   isSaved
-                    ? "bg-white text-navy font-semibold shadow-sm"
+                    ? "bg-white text-navy font-bold shadow-sm"
                     : "border border-white/40 text-white hover:bg-white/15"
                 }`}
               >
                 {isSaved ? "✓ Đã lưu" : "Lưu tin"}
               </button>
             ) : (
-              <a href={gate} className="rounded-full border border-white/40 px-3 py-2.5 text-center text-sm font-medium hover:bg-white/15">Lưu tin</a>
+              <a href={gate} className="rounded-full border border-white/40 px-3 py-2.5 text-center text-sm font-medium hover:bg-white/15">
+                Lưu tin
+              </a>
             )}
-            <button onClick={share} className="rounded-full border border-white/40 px-3 py-2.5 text-sm font-medium hover:bg-white/15">{copied ? "Đã sao chép" : "Chia sẻ"}</button>
+            <button
+              onClick={share}
+              className="rounded-full border border-white/40 px-3 py-2.5 text-sm font-medium hover:bg-white/15 transition-colors"
+            >
+              {copied ? "Đã sao chép" : "Chia sẻ"}
+            </button>
           </div>
+
           {user ? (
-            <button onClick={() => setModal("report")} className="mt-4 block w-full text-center text-xs text-snow/70 underline underline-offset-4 hover:text-snow">Báo cáo tin tuyển dụng này</button>
+            <button
+              onClick={() => setModal("report")}
+              className="mt-4 block w-full text-center text-xs text-snow/70 underline underline-offset-4 hover:text-snow"
+            >
+              Báo cáo tin tuyển dụng này
+            </button>
           ) : (
-            <a href={gate} className="mt-4 block text-center text-xs text-snow/70 underline underline-offset-4 hover:text-snow">Báo cáo tin tuyển dụng này</a>
+            <a
+              href={gate}
+              className="mt-4 block text-center text-xs text-snow/70 underline underline-offset-4 hover:text-snow"
+            >
+              Báo cáo tin tuyển dụng này
+            </a>
           )}
-          {done && <p role="status" className="mt-4 rounded-2xl bg-white/15 px-3 py-2 text-center text-xs font-semibold">{done}</p>}
+          {done && (
+            <p role="status" className="mt-4 rounded-2xl bg-white/20 px-3 py-2 text-center text-xs font-semibold">
+              {done}
+            </p>
+          )}
         </aside>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="rounded-3xl border border-rule bg-white px-7">
-          <Block title="Mô tả công việc"><Bullets items={j.desc} /></Block>
-          <Block title="Yêu cầu công việc"><Bullets items={j.req} /></Block>
+          {/* Danh sách ca làm việc chi tiết từ backend */}
+          {jobDetail?.shifts && jobDetail.shifts.length > 0 && (
+            <Block title="Các ca làm việc đang mở">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {jobDetail.shifts.map((s) => (
+                  <div key={s.id} className="rounded-2xl border border-rule bg-snow p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-ink">
+                        {new Date(s.workDate).toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })}
+                      </span>
+                      <span className="rounded-full bg-mint px-2 py-0.5 text-xs font-bold text-[#12793a]">
+                        Còn {s.remainingVacancies}/{s.vacancies} chỗ
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm font-mono text-ink-soft">
+                      ⏰ {s.startTime.slice(0, 5)} - {s.endTime.slice(0, 5)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </Block>
+          )}
+
+          <Block title="Mô tả công việc">
+            <Bullets items={descItems} />
+          </Block>
+
+          <Block title="Yêu cầu công việc">
+            <Bullets items={reqItems} />
+          </Block>
+
+          {/* Kỹ năng yêu cầu */}
+          {jobDetail?.requiredSkills && jobDetail.requiredSkills.length > 0 && (
+            <Block title="Kỹ năng ưu tiên">
+              <div className="flex flex-wrap gap-2">
+                {jobDetail.requiredSkills.map((sk) => (
+                  <span key={sk.skillId} className="rounded-full bg-sky px-3 py-1.5 text-xs font-semibold text-brand">
+                    {sk.skillName} {sk.minimumLevel ? `(${sk.minimumLevel})` : ""}
+                  </span>
+                ))}
+              </div>
+            </Block>
+          )}
+
           <Block title="Quyền lợi & Đãi ngộ">
             <div className="grid gap-px overflow-hidden rounded-2xl bg-rule sm:grid-cols-2">
               {[
-                ["Lương thưởng minh bạch", `${payText(j)} căn cứ năng lực và kỹ năng; thưởng theo hiệu suất được phân chia minh bạch.`],
-                ["Xoay ca linh hoạt", "Được ưu tiên đổi ca, hoán đổi ca giữa sinh viên khi trùng lịch thi cử, thực tập hoặc đồ án."],
-                ["Đào tạo & chứng nhận", "Cấp chứng nhận kinh nghiệm làm việc sau 6 tháng, tạo lợi thế lớn cho CV sinh viên."],
-                ["Chính sách nội bộ", "Hỗ trợ ăn ca, đồng phục và ưu đãi nội bộ hằng tháng."],
+                ["Lương thưởng minh bạch", `${salaryText} căn cứ năng lực và hiệu suất làm việc; thanh toán rõ ràng, đúng hạn.`],
+                ["Xoay ca linh hoạt", "Được đăng ký và đổi ca làm việc linh hoạt giữa các bạn sinh viên khi trùng lịch thi cử, thực tập."],
+                ["Đào tạo & chứng nhận", "Được hướng dẫn nghiệp vụ bài bản từ ngày đầu; cấp chứng nhận kinh nghiệm làm việc."],
+                ["Ưu đãi nội bộ", "Hỗ trợ ăn ca, đồng phục và các chính sách ưu đãi thành viên hàng tháng."],
               ].map(([t, d]) => (
                 <div key={t} className="bg-snow p-4">
-                  <h3 className="font-semibold">{t}</h3>
+                  <h3 className="font-semibold text-navy">{t}</h3>
                   <p className="mt-1 text-sm leading-relaxed text-ink-soft">{d}</p>
                 </div>
               ))}
             </div>
           </Block>
-          <Block title="Thời gian & Lịch làm việc chi tiết">
-            <dl className="grid gap-4 sm:grid-cols-3">
-              {[["Khung giờ", j.shift], ["Tần suất làm việc", j.days], ["Hình thức thanh toán", "Theo tuần / Tháng"]].map(([k, v]) => (
-                <div key={k} className="border-l-2 border-sun pl-3">
-                  <dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft">{k}</dt>
-                  <dd className="mt-1 font-semibold">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-5 rounded-2xl bg-sky px-4 py-3 text-sm text-ink-soft">Sinh viên cập nhật lịch rảnh hằng tuần trên giao diện CJS trước 20:00 thứ Sáu. Quản lý cửa hàng sẽ đối soát và gửi bảng phân ca hoàn chỉnh vào 12:00 Chủ nhật.</p>
-          </Block>
-          <Block title="Địa điểm làm việc & Bản đồ">
-            <p className="font-medium">{j.company} · {j.district}, Hà Nội</p>
-            <p className="mt-1 text-sm text-ink-soft">Khoảng cách đi bộ: ĐH Quốc gia HN (5 phút), ĐH Sư phạm Hà Nội (7 phút).</p>
-            <svg viewBox="0 0 600 220" className="mt-4 w-full rounded-2xl border border-rule bg-sky" role="img" aria-label="Sơ đồ khu vực làm việc">
-              <g fill="none" stroke="#fff" strokeWidth="10"><path d="M0 150 C150 120 250 190 600 90" /><path d="M120 0 L200 220" /><path d="M380 0 C400 80 360 140 420 220" /></g>
-              <g fill="none" stroke="#c6d5ca" strokeWidth="3"><path d="M0 60 L600 40" /><path d="M0 200 L600 170" /><path d="M290 0 L270 220" /></g>
-              <path d="M470 220 C500 170 560 160 600 120 L600 220Z" fill="#b9d0d8" />
-              <circle cx="300" cy="105" r="22" fill="#e9a620" fillOpacity=".3" />
-              <circle cx="300" cy="105" r="9" fill="#174c3c" stroke="#fff" strokeWidth="3" />
-            </svg>
-            <p className="mt-2 text-xs text-ink-soft">Sơ đồ minh họa; vị trí chính xác hiển thị sau khi hồ sơ được chấp nhận.</p>
+
+          <Block title="Địa điểm làm việc">
+            <p className="font-semibold text-navy">{company}</p>
+            <p className="mt-0.5 text-sm text-ink-soft">{address}</p>
+            <div className="mt-4 rounded-2xl border border-rule bg-sky/50 p-4 text-sm text-brand">
+              📍 Vị trí địa lý đã được chuẩn hóa qua TrackAsia Geocoding v2.
+            </div>
           </Block>
         </div>
 
         <aside className="space-y-6">
           <div className="rounded-3xl border border-rule bg-white p-6">
-            <h2 className="font-display text-lg">Tóm tắt công việc</h2>
+            <h2 className="font-display text-lg font-bold text-navy">Tóm tắt công việc</h2>
             <dl className="mt-4 divide-y divide-rule text-sm">
-              {[["Mức lương", payText(j)], ["Hình thức làm việc", "Part-time sinh viên"], ["Khung giờ ca", j.shift], ["Số lượng tuyển", `${String(j.slots).padStart(2, "0")} nhân sự`], ["Yêu cầu giới tính", "Không yêu cầu"], ["Hạn nộp hồ sơ", j.deadline], ["Tình trạng nhận", "Đang tiếp nhận CV"]].map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 py-2.5"><dt className="text-ink-soft">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
+              {[
+                ["Mức lương", salaryText],
+                ["Hình thức làm việc", "Part-time sinh viên"],
+                ["Địa điểm", address],
+                ["Hạn nộp hồ sơ", deadline],
+                ["Tình trạng tuyển", "Đang mở tiếp nhận"],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 py-2.5">
+                  <dt className="text-ink-soft">{k}</dt>
+                  <dd className="text-right font-medium text-ink">{v}</dd>
+                </div>
               ))}
             </dl>
           </div>
+
           <div className="rounded-3xl border border-rule bg-white p-6">
             <div className="flex items-center gap-3">
-              <span className="grid size-11 place-items-center rounded-2xl bg-sky font-display text-sm font-bold text-brand">{j.company.split(" ").map((w) => w[0]).join("").slice(0, 3).toUpperCase()}</span>
-              <div><p className="font-semibold">{j.company}</p><p className="text-xs text-ink-soft">{j.tagline}</p></div>
+              {jobDetail?.recruiter.avatarUrl ? (
+                <img src={jobDetail.recruiter.avatarUrl} alt={company} className="size-12 rounded-2xl object-cover border border-rule" />
+              ) : (
+                <span className="grid size-12 place-items-center rounded-2xl bg-sky font-display text-base font-bold text-brand">
+                  {company.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-navy truncate">{company}</p>
+                <p className="text-xs text-ink-soft truncate">{jobDetail?.recruiter.companyAddress ?? "Hà Nội"}</p>
+              </div>
             </div>
-            <ul className="mt-4 space-y-1.5 text-sm text-ink-soft">
-              <li>Quy mô: 50 – 100 nhân viên (5 cơ sở)</li>
-              <li>Đang mở trên CJS: 04 vị trí part-time</li>
-            </ul>
           </div>
-          <p className="rounded-2xl border-l-2 border-sun bg-mist/70 p-4 text-sm leading-relaxed text-ink-soft">
-            <strong className="text-ink">Lưu ý an toàn lao động CJS.</strong> Tuyệt đối KHÔNG nộp bất kỳ khoản phí đặt cọc, giữ chỗ hoặc phí đào tạo nào. Nếu phát hiện vi phạm, vui lòng nhấn Báo cáo tin ngay lập tức.
+
+          <p className="rounded-2xl border-l-2 border-sun bg-mist/70 p-4 text-xs leading-relaxed text-ink-soft">
+            <strong className="text-ink">Lưu ý an toàn lao động CJS:</strong> Tuyệt đối KHÔNG nộp bất kỳ khoản phí đặt cọc, giữ chân hoặc tiền đồng phục nào trước khi nhận việc. Nếu phát hiện vi phạm, vui lòng báo cáo ngay cho ban quản trị.
           </p>
         </aside>
       </div>
@@ -225,51 +369,94 @@ export default function JobDetail({ id }: { id: number }) {
         <section className="mt-14">
           <div className="mb-5 flex items-end justify-between">
             <div>
-              <h2 className="font-display text-2xl font-bold">Việc làm tương tự tại {j.district}</h2>
-              <p className="text-sm text-ink-soft">Các cơ hội part-time phù hợp với lịch học đại học.</p>
+              <h2 className="font-display text-2xl font-bold text-navy">Việc làm tương tự</h2>
+              <p className="text-sm text-ink-soft">Các cơ hội việc làm thêm part-time phù hợp cho sinh viên.</p>
             </div>
-            <a href="#/jobs" className="text-sm font-semibold text-brand underline-offset-4 hover:underline">Xem thêm việc làm khác →</a>
+            <a href="#/jobs" className="text-sm font-semibold text-brand hover:underline">
+              Xem thêm việc làm khác →
+            </a>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">{similar.map((s) => <JobCard key={s.id} j={s} />)}</div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {similar.map((s) => (
+              <JobCard key={s.id} j={s} />
+            ))}
+          </div>
         </section>
       )}
 
+      {/* Modal Ứng tuyển */}
       {modal === "apply" && (
-        <Modal title="Ứng tuyển vị trí này" onClose={close}>
-          <p className="text-sm text-ink-soft">{j.title} · {j.company}</p>
+        <Modal title="Ứng tuyển công việc này" onClose={close}>
+          <p className="text-sm font-semibold text-navy">{title}</p>
+          <p className="text-xs text-ink-soft">{company}</p>
+
           <label className="mt-5 block text-sm font-semibold">
             CV gửi kèm
-            <select value={cvName} onChange={(e) => setCv(e.target.value)} className={`${areaCls} mt-1.5`}>
-              {profile.cvs.map((c) => <option key={c.id}>{c.name}</option>)}
-              {!profile.cvs.length && <option value="">Chưa có CV</option>}
+            <select
+              value={cvName}
+              onChange={(e) => setCv(e.target.value)}
+              className={`${areaCls} mt-1.5`}
+            >
+              {profile.cvs.map((c) => (
+                <option key={c.id} value={c.name}>{c.name}</option>
+              ))}
+              {!profile.cvs.length && <option value="">Chưa có CV trong hồ sơ</option>}
             </select>
           </label>
+
           <label className="mt-4 block text-sm font-semibold">
             Lời nhắn cho nhà tuyển dụng (không bắt buộc)
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} maxLength={300} className={`${areaCls} mt-1.5`} placeholder="Giới thiệu ngắn và khung giờ bạn có thể làm." />
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={4}
+              maxLength={300}
+              className={`${areaCls} mt-1.5`}
+              placeholder="Giới thiệu ngắn gọn kinh nghiệm và các khung giờ bạn có thể nhận ca."
+            />
           </label>
-          {err && <p role="alert" className="mt-3 text-sm text-danger">{err} <a href="#/me" className="font-semibold underline">Mở hồ sơ</a></p>}
+
+          {err && (
+            <p role="alert" className="mt-3 text-sm text-danger">
+              {err} <a href="#/me" className="font-semibold underline">Mở trang hồ sơ để tải CV</a>
+            </p>
+          )}
+
           <div className="mt-6 flex justify-end gap-3">
             <Button variant="ghost" onClick={close}>Hủy</Button>
-            <Button onClick={submitApply}>Gửi hồ sơ</Button>
+            <Button onClick={submitApply}>Gửi hồ sơ ứng tuyển</Button>
           </div>
         </Modal>
       )}
 
+      {/* Modal Báo cáo */}
       {modal === "report" && (
         <Modal title="Báo cáo tin tuyển dụng" onClose={close}>
           <fieldset>
-            <legend className="text-sm font-semibold">Lý do</legend>
+            <legend className="text-sm font-semibold">Lý do báo cáo</legend>
             <div className="mt-2 space-y-2">
               {["Yêu cầu đặt cọc hoặc thu phí", "Thông tin sai lệch hoặc lừa đảo", "Nội dung không phù hợp", "Khác"].map((r) => (
                 <label key={r} className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-rule px-4 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-sky">
-                  <input type="radio" name="reason" checked={reason === r} onChange={() => setReason(r)} className="accent-[var(--color-brand)]" />
+                  <input
+                    type="radio"
+                    name="reason"
+                    checked={reason === r}
+                    onChange={() => setReason(r)}
+                    className="accent-[var(--color-brand)]"
+                  />
                   {r}
                 </label>
               ))}
             </div>
           </fieldset>
-          <textarea value={detail} onChange={(e) => setDetail(e.target.value)} rows={3} className={`${areaCls} mt-4`} placeholder="Mô tả thêm (không bắt buộc)" aria-label="Mô tả thêm" />
+          <textarea
+            value={detail}
+            onChange={(e) => setDetail(e.target.value)}
+            rows={3}
+            className={`${areaCls} mt-4`}
+            placeholder="Mô tả thêm chi tiết sai phạm (không bắt buộc)"
+            aria-label="Mô tả thêm"
+          />
           {err && <p role="alert" className="mt-3 text-sm text-danger">{err}</p>}
           <div className="mt-6 flex justify-end gap-3">
             <Button variant="ghost" onClick={close}>Hủy</Button>

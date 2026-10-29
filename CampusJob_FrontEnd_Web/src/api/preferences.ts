@@ -49,4 +49,14 @@ export const preferencesApi = {
     const res = await apiClient.put<JobSeekerPreferencesDto>("/job-seekers/me/preferences", command)
     return res.data
   },
+
+  /**
+   * Lấy danh sách việc làm phù hợp nhất (Matching Jobs) cho sinh viên theo Preferences và Lịch rảnh
+   */
+  async getMatchingJobs(limit: number = 10) {
+    const res = await apiClient.get("/job-seekers/me/matching-jobs", {
+      params: { limit },
+    })
+    return res.data
+  },
 }

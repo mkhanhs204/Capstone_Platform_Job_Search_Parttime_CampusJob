@@ -23,6 +23,77 @@ export interface JobSummaryDto {
   createdAtUtc: string
 }
 
+export interface RecruiterSummaryDto {
+  id: string
+  companyName: string
+  companyAddress?: string | null
+  avatarUrl?: string | null
+}
+
+export interface JobShiftDetailDto {
+  id: number
+  workDate: string
+  startTime: string
+  endTime: string
+  vacancies: number
+  remainingVacancies: number
+}
+
+export interface JobSkillDto {
+  skillId: number
+  skillName: string
+  minimumLevel?: string | null
+}
+
+export interface JobCriterionDto {
+  id: number
+  criterionName: string
+  criterionValue: string
+  isRequired: boolean
+}
+
+export interface JobDetailDto {
+  id: number
+  title: string
+  description: string
+  requirements?: string | null
+  urgent: boolean
+  address: string
+  latitude: number
+  longitude: number
+  salaryPerHour?: number | null
+  createdAtUtc: string
+  expiredAtUtc?: string | null
+  categoryId: number
+  categoryName: string
+  recruiter: RecruiterSummaryDto
+  shifts: JobShiftDetailDto[]
+  requiredSkills: JobSkillDto[]
+  candidateCriteria: JobCriterionDto[]
+  isSaved: boolean
+  hasApplied: boolean
+}
+
+export interface ScoreExplanationDto {
+  totalScore: number
+  distanceScore: number
+  salaryScore: number
+  categoryScore: number
+  scheduleScore: number
+  highlights: string[]
+}
+
+export interface MatchingJobDto {
+  jobId: number
+  title: string
+  companyName: string
+  category: string
+  salaryPerHour: number
+  distanceKm: number
+  matchScore: number
+  explanation?: ScoreExplanationDto | null
+}
+
 export interface JobSearchQuery {
   keyword?: string
   categoryId?: number
@@ -58,6 +129,24 @@ export const jobsApi = {
   async getJobs(query?: JobSearchQuery): Promise<PaginatedResult<JobSummaryDto>> {
     const res = await apiClient.get<PaginatedResult<JobSummaryDto>>("/jobs", {
       params: query,
+    })
+    return res.data
+  },
+
+  /**
+   * Lấy chi tiết việc làm theo ID (AllowAnonymous)
+   */
+  async getJobDetail(id: number): Promise<JobDetailDto> {
+    const res = await apiClient.get<JobDetailDto>(`/jobs/${id}`)
+    return res.data
+  },
+
+  /**
+   * Lấy danh sách việc làm phù hợp nhất cho sinh viên hiện tại theo Preferences và Lịch rảnh (Feature 07)
+   */
+  async getMatchingJobs(limit: number = 10): Promise<MatchingJobDto[]> {
+    const res = await apiClient.get<MatchingJobDto[]>("/job-seekers/me/matching-jobs", {
+      params: { limit },
     })
     return res.data
   },
