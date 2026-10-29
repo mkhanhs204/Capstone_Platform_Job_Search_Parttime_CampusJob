@@ -4,6 +4,7 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
 
@@ -25,7 +26,7 @@ public class GetJobDetailHandler
         CancellationToken cancellationToken = default)
     {
         var job = await _jobRepository.GetJobDetailAsync(query.JobId, cancellationToken);
-        if (job is null || job.IsHidden || job.Status != JobStatus.Open)
+        if (job is null || !JobPublicationRules.IsPublic(job, DateTime.UtcNow))
         {
             throw new AppException(ErrorCode.JobNotFound);
         }

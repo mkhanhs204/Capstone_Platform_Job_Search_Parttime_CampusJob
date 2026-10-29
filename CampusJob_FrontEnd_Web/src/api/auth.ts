@@ -45,6 +45,24 @@ export interface LoginRequest {
   clientType?: "WEB" | "MOBILE"
 }
 
+export interface GoogleChallenge {
+  clientId: string
+  nonce: string
+  expiresAtUtc: string
+}
+
+export type GoogleSignInResult =
+  | { status: "AUTHENTICATED"; session: AuthTokensResultDto }
+  | { status: "REGISTER_REQUIRED" | "LINK_REQUIRED"; ticket: string; email: string; fullName?: string; expiresAtUtc: string }
+  | { status: "VERIFY_EMAIL"; email: string }
+
+export interface CompleteGoogleSignInRequest {
+  ticket: string
+  fullName?: string
+  agreeTerms?: boolean
+  password?: string
+}
+
 export interface VerifyEmailOtpRequest {
   email: string
   otpCode: string
@@ -99,6 +117,18 @@ export function mapBackendRoleToFrontend(backendRole?: string): Role {
 }
 
 export const authApi = {
+  async googleChallenge(signal?: AbortSignal): Promise<GoogleChallenge> {
+    return (await apiClient.post<GoogleChallenge>("/auth/google/challenge", {}, { signal })).data
+  },
+
+  async googleLogin(idToken: string): Promise<GoogleSignInResult> {
+    return (await apiClient.post<GoogleSignInResult>("/auth/google/login", { idToken })).data
+  },
+
+  async completeGoogleLogin(payload: CompleteGoogleSignInRequest): Promise<GoogleSignInResult> {
+    return (await apiClient.post<GoogleSignInResult>("/auth/google/complete", payload)).data
+  },
+
   /**
    * Đăng nhập tài khoản bằng Email và Mật khẩu (UC-03)
    */

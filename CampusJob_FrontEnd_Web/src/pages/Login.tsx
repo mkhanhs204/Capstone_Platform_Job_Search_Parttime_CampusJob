@@ -2,6 +2,8 @@ import { useState } from "react"
 import { actions } from "../store"
 import { authApi, mapBackendRoleToFrontend, getErrorMessage } from "../api"
 import { AuthLayout, Button, Field, NoteBar, PasswordField } from "../components/ui"
+import GoogleSignIn from "../components/GoogleSignIn"
+import type { AuthTokensResultDto } from "../api"
 
 export default function Login({ next }: { next: string | null }) {
   const [email, setEmail] = useState("")
@@ -12,6 +14,20 @@ export default function Login({ next }: { next: string | null }) {
   const [formError, setFormError] = useState("")
   const [pending, setPending] = useState(false)
   const [done, setDone] = useState(false)
+
+  function completeLogin(authResult: AuthTokensResultDto) {
+    actions.setAuthSession(authResult)
+    setDone(true)
+    const userRole = mapBackendRoleToFrontend(authResult.user.role)
+    const destinations: Record<string, string> = {
+      schedule: "#/schedule", applications: "#/applications", saved: "#/applications?tab=saved",
+      preferences: "#/preferences", notifications: "#/notifications", account: "#/account", me: "#/me",
+    }
+    const target = userRole === "recruiter" ? "#/r" : userRole === "admin" ? "#/a"
+      : userRole === "manager" ? "#/m" : next?.startsWith("job/") ? `#/${next}`
+      : (next && destinations[next]) || "#/me"
+    window.location.hash = target
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -133,7 +149,7 @@ export default function Login({ next }: { next: string | null }) {
           <a href="#/me" className="mt-5 inline-block text-sm font-semibold text-brand underline underline-offset-4">Vào hồ sơ của tôi</a>
         </div>
       ) : (
-        <form onSubmit={submit} noValidate className="mt-7 space-y-5">
+        <><form onSubmit={submit} noValidate className="mt-7 space-y-5">
           {formError && <p role="alert" className="rounded-2xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">{formError}</p>}
           <div role="radiogroup" aria-label="Vai trò đăng nhập (bản demo)" className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-full bg-mist p-1 text-sm font-semibold">
             {([["seeker", "Sinh viên"], ["recruiter", "Nhà tuyển dụng"], ["manager", "Quản lý"], ["admin", "Quản trị"]] as const).map(([k, t]) => (
@@ -150,9 +166,8 @@ export default function Login({ next }: { next: string | null }) {
             <a href="#/forgot" className="font-medium underline-offset-4 hover:text-brand hover:underline">Quên mật khẩu?</a>
           </div>
           <Button type="submit" disabled={pending} className="w-full">{pending ? "Đang đăng nhập…" : "Đăng nhập →"}</Button>
-          <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-ink-soft"><span className="h-px flex-1 bg-rule" />hoặc<span className="h-px flex-1 bg-rule" /></div>
-          <Button type="button" variant="ghost" className="w-full">Tiếp tục với Google</Button>
         </form>
+        <GoogleSignIn onSuccess={completeLogin} disabled={pending} /></>
       )}
 
       <p className="mt-6 text-center text-sm text-ink-soft">

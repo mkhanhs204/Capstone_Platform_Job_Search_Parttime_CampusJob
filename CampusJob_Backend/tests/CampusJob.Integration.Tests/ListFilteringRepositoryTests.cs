@@ -101,6 +101,53 @@ public class ListFilteringRepositoryTests
         Assert.Contains(capture.Parameters, value => value is string text && text.Contains("barista") && !text.Contains(" barista "));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublicJobsTranslateAiAndManagerApprovalToMySql(bool search)
+    {
+        var capture = new CaptureCommand();
+        await using var context = CreateContext(capture);
+        var repository = new JobRepository(context);
+
+        if (search)
+            await repository.SearchActiveJobsAsync(new(null, null, null, null, null, null, null, null));
+        else
+            await repository.GetFeaturedJobsAsync();
+
+        Assert.Equal(1, capture.Executions);
+        var where = capture.Sql[capture.Sql.IndexOf("WHERE", StringComparison.Ordinal)..];
+        Assert.Contains("ai_moderation_status", where);
+        Assert.Contains("manager_moderation_status", where);
+        Assert.Contains("FLAGGED", where);
+        Assert.Contains("APPROVED", where);
+        Assert.Contains("NOT_REQUIRED", where);
+        Assert.Contains(" OR ", where);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PostDetailScopesVisibilityAndProjectsRelatedDataInMySql(bool canManage)
+    {
+        var capture = new CaptureCommand();
+        await using var context = CreateContext(capture);
+
+        await new PostRepository(context).GetPostDetailAsync(42, canManage);
+
+        Assert.Equal(1, capture.Executions);
+        AssertParameter(capture, 42L);
+        Assert.Contains("users", capture.Sql);
+        Assert.Contains("post_likes", capture.Sql);
+        Assert.Contains("post_comments", capture.Sql);
+        Assert.Contains("is_deleted", capture.Sql);
+        var where = capture.Sql[capture.Sql.LastIndexOf("WHERE", StringComparison.Ordinal)..];
+        if (canManage)
+            Assert.DoesNotContain("is_hidden", where);
+        else
+            Assert.Contains("is_hidden", where);
+    }
+
     private static void AssertBoundedQuery(CaptureCommand capture)
     {
         Assert.Equal(1, capture.Executions);

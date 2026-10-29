@@ -27,10 +27,7 @@ namespace CampusJob.Application.Features.Moderation.Commands.ModerationJobConten
             _unitOfWork = unitOfWork;
             _validator = validator;
         }
-        public async Task<Result<long>> HandleAsync(long jobId,
-        ModerationJobContentCommand command,
-        string currentUserId,
-        bool isManager,
+        public async Task<Result<long>> HandleAsync(long jobId,ModerationJobContentCommand command,string currentUserId,bool isManager,
         CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(currentUserId))
@@ -54,8 +51,7 @@ namespace CampusJob.Application.Features.Moderation.Commands.ModerationJobConten
             {
                 throw new AppException(ErrorCode.JobNotFound);
             }
-            if (job.ManagerModerationStatus != JobManagerModerationStatus.Pending
-       || job.Version != expectedVersion)
+            if (job.ManagerModerationStatus != JobManagerModerationStatus.Pending|| job.Version != expectedVersion)
             {
                 throw new AppException(ErrorCode.ConcurrencyConflict);
             }

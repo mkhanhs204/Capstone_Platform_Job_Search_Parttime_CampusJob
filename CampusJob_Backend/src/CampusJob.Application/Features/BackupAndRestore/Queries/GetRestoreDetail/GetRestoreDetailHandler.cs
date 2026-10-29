@@ -28,7 +28,27 @@ namespace CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoreDeta
             if (row is null)
                 throw new NotFoundException("Restore history", id);
 
-            return Result<RestoreHistoryDto>.Success(row);
+            var dto = new RestoreHistoryDto
+            {
+                Id = row.Id,
+                BackupId = row.BackupId,
+                BackupName = row.Backup.BackupName,
+                Status = row.Status.ToString().ToUpperInvariant(),
+                RequestedByUserId = row.RequestedByUserId,
+                Reason = row.Reason,
+                RequestedAtUtc = AsUtc(row.RequestedAtUtc),
+                StartedAtUtc = row.StartedAtUtc.HasValue
+                    ? AsUtc(row.StartedAtUtc.Value) : null,
+                CompletedAtUtc = row.CompletedAtUtc.HasValue
+                    ? AsUtc(row.CompletedAtUtc.Value) : null,
+                TargetDatabase = row.TargetDatabase,
+                ErrorMessage = row.ErrorMessage
+            };
+
+            return Result<RestoreHistoryDto>.Success(dto);
         }
+
+        private static DateTimeOffset AsUtc(DateTime value) =>
+            new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
     }
 }

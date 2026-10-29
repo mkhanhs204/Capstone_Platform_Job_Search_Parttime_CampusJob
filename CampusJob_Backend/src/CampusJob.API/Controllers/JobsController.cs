@@ -62,12 +62,19 @@ public class JobsController : ControllerBase
     public async Task<IActionResult> CreateJob([FromBody] CreateJobPostingCommand command, CancellationToken cancellationToken)
     {
         var result = await _createJobPostingHandler.HandleAsync(command, cancellationToken);
+        var data = result.Value;
         return StatusCode(StatusCodes.Status201Created, new
         {
-            JobId = result.Value,
-            Status = command.PublishNow ? "OPEN" : "DRAFT",
-            AiModerationStatus = "PENDING",
-            Message = command.PublishNow ? "Job posting created and submitted for AI moderation. 1 posting quota was deducted." : "Job posting save as draft. No posting quota was consumed."
+            data.JobId,
+            data.Status,
+            data.AiModerationStatus,
+            data.ManagerModerationStatus,
+            data.QuotaConsumed,
+            Message = !data.QuotaConsumed
+                ? "Job posting saved as draft. No posting quota was consumed."
+                : data.ManagerModerationStatus == "PENDING"
+                    ? "Job posting submitted for manager review. 1 posting quota was deducted."
+                    : "Job posting published successfully. 1 posting quota was deducted."
         });
     }
 

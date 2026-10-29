@@ -9,6 +9,8 @@ namespace CampusJob.Application.Abstractions.Persistence
 {
     public interface IDatabaseBackupEngine
     {
+        bool IsEnabled { get; }
+
         Task<BackupArtifact> CreateAsync(long backupId, string executionToken, CancellationToken cancellationToken = default);
     }
 }

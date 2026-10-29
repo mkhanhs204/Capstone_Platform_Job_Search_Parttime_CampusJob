@@ -468,6 +468,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(5,2)")
                         .HasColumnName("ai_confidence_score");
 
+                    b.Property<string>("AiModerationResultJson")
+                        .HasColumnType("json")
+                        .HasColumnName("ai_moderation_result_json");
+
                     b.Property<string>("AiModerationStatus")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1729,22 +1733,51 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("backup_id");
 
-                    b.Property<DateTime>("StartedAtUtc")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("datetime")
-                        .HasColumnName("started_at")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("error_message");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("RequestedByUserId")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("started_at");
 
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("enum('RUNNING','COMPLETED','FAILED')")
-                        .HasDefaultValue("RUNNING")
+                        .HasColumnType("enum('RUNNING','COMPLETED','FAILED','QUEUED')")
+                        .HasDefaultValue("QUEUED")
                         .HasColumnName("status");
+
+                    b.Property<string>("TargetDatabase")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("target_database");
 
                     b.HasKey("Id");
 
                     b.HasIndex("BackupId");
+
+                    b.HasIndex("Status", "Id")
+                        .HasDatabaseName("idx_restore_status_id");
 
                     b.ToTable("restore_history", (string)null);
                 });
@@ -2071,8 +2104,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("enum('MALE','FEMALE','OTHER')")
                         .HasColumnName("gender");
 
+                    b.Property<string>("GoogleSubject")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("google_subject");
+
                     b.Property<string>("PasswordHash")
-                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)")
                         .HasColumnName("password_hash");
@@ -2103,6 +2140,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("GoogleSubject")
                         .IsUnique();
 
                     b.HasIndex("RoleId");
