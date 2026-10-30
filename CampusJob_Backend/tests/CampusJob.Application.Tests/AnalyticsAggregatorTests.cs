@@ -103,6 +103,7 @@ public sealed class AnalyticsAggregatorTests
 
     private sealed class ActivityRepository : IAnalyticsRepository
     {
+        public Task<AdminReportDto> GetAdminReportAsync(AnalyticsPeriod period, DateTime nowUtc, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AnalyticsCounts> CalculateAsync(DateTime fromUtc, DateTime toUtcExclusive,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<DailyAnalyticsSnapshot>> GetSnapshotsAsync(DateOnly fromDate, DateOnly toDateExclusive,

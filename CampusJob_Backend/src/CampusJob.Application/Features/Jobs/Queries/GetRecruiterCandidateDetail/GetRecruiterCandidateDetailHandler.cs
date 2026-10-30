@@ -1,0 +1,138 @@
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Enums;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail
+{
+    public class GetRecruiterCandidateDetailHandler
+    {
+        private readonly ICurrentUser _currentUser;
+        private readonly IJobRepository _jobRepository;
+        private readonly IApplicationRepository _applicationRepository;
+
+        public GetRecruiterCandidateDetailHandler(
+            ICurrentUser currentUser,
+            IJobRepository jobRepository,
+            IApplicationRepository applicationRepository)
+        {
+            _currentUser = currentUser;
+            _jobRepository = jobRepository;
+            _applicationRepository = applicationRepository;
+        }
+
+        public async Task<Result<RecruiterCandidateDetailDto>> HandleAsync(GetRecruiterCandidateDetailQuery query, CancellationToken cancellationToken = default)
+        {
+            var recruiterId = _currentUser.UserId;
+            if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
+                throw new AppException(ErrorCode.AuthenticationRequired);
+
+            var job = await _jobRepository.GetByIdAsync(query.JobId, cancellationToken);
+            if (job is null)
+                throw new AppException(ErrorCode.JobNotFound);
+
+            if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
+                throw new AppException(ErrorCode.JobForbidden);
+
+            var app = await _applicationRepository.GetCandidateApplicationDetailAsync(query.JobId, query.ApplicationId, cancellationToken);
+            if (app is null)
+                throw new AppException(ErrorCode.ApplicationNotFound);
+
+            var nowUtc = DateTime.UtcNow;
+            var (confirmedCount, activeOfferedCount, _) = app.JobTimeSlot?.GetCapacityStats(nowUtc) ?? (0, 0, 0);
+
+            var reputationMap = await _applicationRepository.GetCandidatesReputationStatsAsync([app.JobSeekerId], cancellationToken);
+            reputationMap.TryGetValue(app.JobSeekerId, out var rep);
+            var criteriaById = app.ApplicationCriteriaResults.ToDictionary(r => r.CriterionId);
+            var jobCriteria = app.Job?.JobCandidateCriteria.OrderBy(c => c.Id).ToList() ?? new();
+
+            var evaluations = jobCriteria.Select(c =>
+            {
+                criteriaById.TryGetValue(c.Id, out var eval);
+                return new CandidateCriterionEvaluationDto(
+                    c.Id,
+                    c.CriterionName,
+                    c.CriterionValue,
+                    c.IsRequired,
+                    eval?.MatchStatus,
+                    eval?.AiReason,
+                    eval?.EvaluatedAtUtc);
+            }).ToList();
+
+            var aiScreeningStatus = jobCriteria.Count == 0 ? "NOT_REQUIRED" : app.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
+            var skills = app.JobSeeker?.JobSeekerSkills
+                .Where(s => s.Skill != null)
+                .OrderBy(s => s.Skill.Name)
+                .Select(s => new CandidateSkillItemDto(s.SkillId, s.Skill.Name, s.ProficiencyLevel))
+                .ToList() ?? new List<CandidateSkillItemDto>();
+
+            var portfolio = app.JobSeeker?.JobSeekerPortfolioMedia
+                .OrderBy(m => m.DisplayOrder)
+                .ThenBy(m => m.Id)
+                .Select(m => new CandidatePortfolioItemDto(m.Id, m.MediaType, m.MediaUrl, m.Caption, m.DisplayOrder))
+                .ToList() ?? new List<CandidatePortfolioItemDto>();
+
+            var history = app.ApplicationStatusHistories
+                .OrderByDescending(h => h.CreatedAtUtc)
+                .ThenByDescending(h => h.Id)
+                .Select(h => new ApplicationStatusHistoryItemDto(h.Id, h.OldStatus, h.NewStatus, h.ReasonCode, h.Details, h.ActorUserId, h.CreatedAtUtc))
+                .ToList();
+
+            var reviewDto = app.Review != null
+                ? new CandidateApplicationReviewDto(app.Review.Id, app.Review.Rating, app.Review.Comment, app.Review.CreatedAtUtc)
+                : null;
+
+            var detailDto = new RecruiterCandidateDetailDto
+            {
+                ApplicationId = app.Id,
+                JobId = app.JobId,
+                JobTitle = app.Job?.Title ?? job.Title,
+                JobTimeSlotId = app.JobTimeSlotId,
+                WorkDate = app.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
+                StartTime = app.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
+                EndTime = app.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+                ShiftVacancies = app.JobTimeSlot?.Vacancies ?? 0,
+                ShiftConfirmedCount = confirmedCount,
+                ShiftActiveOfferedCount = activeOfferedCount,
+                Status = app.Status,
+                StatusReason = app.StatusReason,
+                CoverLetter = app.CoverLetter,
+                CvSnapshotUrl = app.CvSnapshotUrl,
+                AppliedAtUtc = app.AppliedAtUtc,
+                OfferedAtUtc = app.OfferedAtUtc,
+                OfferExpiresAtUtc = app.OfferExpiresAtUtc,
+                RespondedAtUtc = app.RespondedAtUtc,
+                ConfirmedAtUtc = app.ConfirmedAtUtc,
+                CompletedAtUtc = app.CompletedAtUtc,
+                JobSeekerId = app.JobSeekerId,
+                FullName = app.JobSeeker?.User?.FullName ?? app.JobSeeker?.User?.Username ?? string.Empty,
+                Email = app.JobSeeker?.User?.Email,
+                PhoneNumber = app.JobSeeker?.User?.PhoneNumber,
+                Gender = app.JobSeeker?.User?.Gender,
+                DateOfBirth = app.JobSeeker?.User?.DateOfBirth,
+                AvatarUrl = app.JobSeeker?.User?.AvatarUrl,
+                Address = app.JobSeeker?.Address,
+                SelfIntroduction = app.JobSeeker?.SelfIntroduction,
+                ProfileVisibility = app.JobSeeker?.ProfileVisibility ?? ProfileVisibility.Hidden,
+                AverageRating = rep.AverageRating,
+                TotalReviewsCount = rep.TotalReviews,
+                CompletedShiftsCount = rep.CompletedCount,
+                NoShowCount = rep.NoShowCount,
+                Skills = skills,
+                PortfolioMedia = portfolio,
+                AiScreeningStatus = aiScreeningStatus,
+                CriteriaEvaluations = evaluations,
+                StatusHistory = history,
+                Review = reviewDto
+            };
+
+            return Result<RecruiterCandidateDetailDto>.Success(detailDto);
+        }
+    }    
+}

@@ -142,7 +142,16 @@ public static class DependencyInjection
             provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
             provider.GetRequiredService<IHttpClientFactory>().CreateClient("ProtectedCv"),
             provider.GetRequiredService<ILogger<CloudinaryProtectedDocumentStorage>>()));
-
+        services.AddHttpClient<ICandidateDocumentReader, CloudinaryCandidateDocumentReader>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(35);
+        })
+            // Private CV URLs contain temporary access signatures in their query string.
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false
+            });
         // TrackAsia Maps & Geocoding v2 Integration (New Administrative Boundaries 34 Provinces)
         services.Configure<TrackAsiaSettings>(configuration.GetSection(TrackAsiaSettings.SectionName));
         services.AddHttpClient<ILocationService, TrackAsiaLocationService>((serviceProvider, client) =>

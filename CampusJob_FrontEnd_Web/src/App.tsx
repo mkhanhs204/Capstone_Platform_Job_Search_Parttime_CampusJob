@@ -1,97 +1,207 @@
 import { useEffect, useState } from "react"
-import { Footer, Header } from "./components/ui"
-import Forgot from "./pages/Forgot"
-import Home from "./pages/Home"
-import JobDetail from "./pages/JobDetail"
-import Jobs from "./pages/Jobs"
-import Login from "./pages/Login"
-import Register from "./pages/Register"
-import Account from "./pages/seeker/Account"
-import Applications from "./pages/seeker/Applications"
-import Me from "./pages/seeker/Me"
-import Notifications from "./pages/seeker/Notifications"
-import Preferences from "./pages/seeker/Preferences"
-import Schedule from "./pages/seeker/Schedule"
-import Candidates from "./pages/recruiter/Candidates"
-import Company from "./pages/recruiter/Company"
-import Dashboard from "./pages/recruiter/Dashboard"
-import JobForm from "./pages/recruiter/JobForm"
-import RJobDetail from "./pages/recruiter/JobDetail"
-import RJobs from "./pages/recruiter/Jobs"
-import Packages from "./pages/recruiter/Packages"
-import RAccount from "./pages/recruiter/RAccount"
-import ADashboard from "./pages/admin/Dashboard"
-import AAccount from "./pages/admin/AAccount"
-import Backups from "./pages/admin/Backups"
-import Logs from "./pages/admin/Logs"
-import Moderation from "./pages/admin/Moderation"
-import Reports from "./pages/admin/Reports"
-import Users from "./pages/admin/Users"
-import MDash from "./pages/manager/Dashboard"
-import MJobs from "./pages/manager/Jobs"
-import MReports from "./pages/manager/Reports"
-import MCommunity from "./pages/manager/Community"
-import MUsers from "./pages/manager/Users"
-import MPackages from "./pages/manager/Packages"
-import MTx from "./pages/manager/Transactions"
-import MReviews from "./pages/manager/Reviews"
-import MAnalytics from "./pages/manager/Analytics"
-import MHistory from "./pages/manager/History"
-import Community from "./pages/Community"
-import Info from "./pages/Info"
-import MAccount from "./pages/manager/Account"
-import { useStore, update, actions, ractions, aactions, mactions } from "./store"
-import { authApi, mapBackendRoleToFrontend } from "./api"
 
-const guarded = ["me", "schedule", "applications", "preferences", "notifications", "account"]
+import { Button, Footer, Header } from "./components/ui"
+
+import Forgot from "./pages/Forgot"
+
+import Home from "./pages/Home"
+
+import JobDetail from "./pages/JobDetail"
+
+import Jobs from "./pages/Jobs"
+
+import Login from "./pages/Login"
+
+import Register from "./pages/Register"
+
+import Account from "./pages/seeker/Account"
+
+import Applications from "./pages/seeker/Applications"
+
+import Me from "./pages/seeker/Me"
+
+import Notifications from "./pages/seeker/Notifications"
+
+import Preferences from "./pages/seeker/Preferences"
+
+import Schedule from "./pages/seeker/Schedule"
+
+import Candidates from "./pages/recruiter/Candidates"
+
+import Company from "./pages/recruiter/Company"
+
+import Dashboard from "./pages/recruiter/Dashboard"
+
+import JobForm from "./pages/recruiter/JobForm"
+
+import RJobDetail from "./pages/recruiter/JobDetail"
+
+import RJobs from "./pages/recruiter/Jobs"
+
+import Packages from "./pages/recruiter/Packages"
+
+import RAccount from "./pages/recruiter/RAccount"
+
+import ADashboard from "./pages/admin/Dashboard"
+
+import AAccount from "./pages/admin/AAccount"
+
+import Backups from "./pages/admin/Backups"
+
+import Logs from "./pages/admin/Logs"
+
+import Moderation from "./pages/admin/Moderation"
+
+import Reports from "./pages/admin/Reports"
+
+import Users from "./pages/admin/Users"
+
+import MDash from "./pages/manager/Dashboard"
+
+import MJobs from "./pages/manager/Jobs"
+
+import MReports from "./pages/manager/Reports"
+
+import MCommunity from "./pages/manager/Community"
+
+import MUsers from "./pages/manager/Users"
+
+import MPackages from "./pages/manager/Packages"
+
+import MTx from "./pages/manager/Transactions"
+
+import MReviews from "./pages/manager/Reviews"
+
+import MAnalytics from "./pages/manager/Analytics"
+
+import MHistory from "./pages/manager/History"
+
+import Community from "./pages/Community"
+
+import Info from "./pages/Info"
+
+import MAccount from "./pages/manager/Account"
+
+import { useStore, update, actions, ractions } from "./store"
+
+import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
+import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
+
+const guarded = [
+  "me",
+  "schedule",
+  "applications",
+  "preferences",
+  "notifications",
+  "account",
+]
 
 function parse() {
-  const raw = window.location.hash.replace(/^#\/?/, "")
-  const [path, query = ""] = raw.split("?")
-  const [route = "home", arg] = path.split("/")
-  return { route, arg, rest: path.split("/").slice(2), query, params: new URLSearchParams(query) }
+  return parseAppLocation(window.location)
 }
 
 export default function App() {
   const [s, setS] = useState(parse)
+
   const { user } = useStore()
+
+  const [authReady, setAuthReady] = useState(false)
+
+  const [authError, setAuthError] = useState("")
+
+  const [authRevision, setAuthRevision] = useState(0)
+
   const isR = s.route === "r"
-  const isA = s.route === "a"
+
+  const isA = s.route === "admin"
+
   const isM = s.route === "m"
+
   const blocked = (guarded.includes(s.route) || isR || isA || isM) && !user
-  const home = user?.role === "admin" ? "#/a" : user?.role === "manager" ? "#/m" : user?.role === "recruiter" ? "#/r" : "#/me"
-  const wrongRole = !!user && ((isR && user.role !== "recruiter") || (isA && user.role !== "admin") || (isM && user.role !== "manager") || (guarded.includes(s.route) && user.role !== undefined && user.role !== "seeker"))
+
+  const home =
+    user?.role === "admin"
+      ? "/admin"
+      : user?.role === "manager"
+        ? "#/m"
+        : user?.role === "recruiter"
+          ? "#/r"
+          : "#/me"
+
+  const wrongRole =
+    !!user &&
+    ((isR && user.role !== "recruiter") ||
+      (isA && user.role !== "admin") ||
+      (isM && user.role !== "manager") ||
+      (guarded.includes(s.route) &&
+        user.role !== undefined &&
+        user.role !== "seeker"))
 
   useEffect(() => {
+    const controller = new AbortController()
+
+    const expireSession = () => {
+      controller.abort()
+
+      localStorage.removeItem("cjs_access_token")
+
+      localStorage.removeItem("cjs_user")
+
+      update((state) => ({ ...state, user: null }))
+
+      setAuthError("")
+
+      setAuthReady(true)
+
+      const current = parseAppLocation(window.location)
+      const next = current.route === "admin" ? `?next=${encodeURIComponent(current.path + (current.query ? "?" + current.query : ""))}` : ""
+      navigate("/#/login" + next, true)
+    }
+
+    window.addEventListener("cjs-session-expired", expireSession)
+
     const token = localStorage.getItem("cjs_access_token")
-    if (token) {
-      authApi
-        .getMyProfile()
+
+    setAuthReady(false)
+
+    setAuthError("")
+
+    if (!token) {
+      update((state) => ({ ...state, user: null }))
+
+      setAuthReady(true)
+    } else {
+      void authApi
+        .getMyProfile(controller.signal)
         .then((profile) => {
-          const userRole = mapBackendRoleToFrontend(profile.role)
-          update((st) => ({
-            ...st,
+          if (controller.signal.aborted) return
+
+          const role = mapBackendRoleToFrontend(profile.role)
+
+          update((state) => ({
+            ...state,
+
             user: {
-              ...(st.user ?? {
-                phone: profile.phoneNumber || "",
-                school: "",
-                major: "",
-                year: "",
-              }),
               id: profile.id,
-              role: userRole,
+              role,
               name: profile.fullName || profile.username,
+
               email: profile.email,
-              phone: profile.phoneNumber || st.user?.phone || "",
+              phone: profile.phoneNumber || "",
+
+              school: "",
+              major: "",
+              year: "",
+
               avatarUrl: profile.avatarUrl,
               accountStatus: profile.accountStatus,
             },
           }))
 
-          if (userRole === "seeker") {
+          if (role === "seeker") {
             actions.fetchSavedJobs()
             actions.fetchSchedule()
-          } else if (userRole === "recruiter") {
+          } else if (role === "recruiter") {
             ractions.fetchCompanyProfile()
             ractions.fetchQuota()
           } else if (userRole === "manager") {
@@ -101,122 +211,302 @@ export default function App() {
             aactions.fetchModerationPolicies()
           }
         })
-        .catch(() => {
-          // Token expired or invalid
+        .catch((error) => {
+          if (!controller.signal.aborted) setAuthError(getErrorMessage(error))
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setAuthReady(true)
         })
     }
-  }, [])
+
+    return () => {
+      controller.abort()
+
+      window.removeEventListener("cjs-session-expired", expireSession)
+    }
+  }, [authRevision])
 
   useEffect(() => {
-    if (blocked) window.location.hash = `#/login?next=${s.route}`
-    else if (wrongRole) window.location.hash = home
-  }, [blocked, wrongRole, s.route, home])
+    if (!authReady || authError) return
+
+    if (blocked) navigate(`/#/login?next=${encodeURIComponent(s.path + (s.query ? "?" + s.query : ""))}`, true)
+    else if (wrongRole) navigate(home, true)
+  }, [authReady, authError, blocked, wrongRole, s.path, s.query, home])
 
   useEffect(() => {
     const onChange = () => {
+      normalizeAppLocation()
       setS(parse())
+
       window.scrollTo(0, 0)
     }
+
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      const link = event.target instanceof Element ? event.target.closest("a") : null
+      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
+      const url = new URL(link.href)
+      if (url.origin !== window.location.origin || !/^\/admin(?:\/|$)/.test(url.pathname)) return
+      event.preventDefault()
+      navigate(url.pathname + url.search + url.hash)
+    }
+    onChange()
     window.addEventListener("hashchange", onChange)
-    return () => window.removeEventListener("hashchange", onChange)
+    window.addEventListener("popstate", onChange)
+    document.addEventListener("click", onClick)
+
+    return () => {
+      window.removeEventListener("hashchange", onChange)
+      window.removeEventListener("popstate", onChange)
+      document.removeEventListener("click", onClick)
+    }
   }, [])
 
   const t = s.params.get("type")
+
   const kind = t === "seeker" || t === "recruiter" ? t : null
 
   let page
+
   switch (s.route) {
     case "jobs":
       page = <Jobs key={s.query} params={s.params} />
+
       break
+
     case "job":
       page = <JobDetail id={Number(s.arg)} />
+
       break
+
     case "login":
       page = <Login next={s.params.get("next")} />
+
       break
+
     case "forgot":
       page = <Forgot />
+
       break
+
     case "me":
       page = <Me />
+
       break
+
     case "schedule":
       page = <Schedule />
+
       break
+
     case "applications":
-      page = <Applications key={s.params.get("tab")} initialTab={s.params.get("tab") === "saved" ? "saved" : "applied"} />
+      page = (
+        <Applications
+          key={s.params.get("tab")}
+          initialTab={s.params.get("tab") === "saved" ? "saved" : "applied"}
+        />
+      )
+
       break
+
     case "preferences":
       page = <Preferences />
+
       break
+
     case "notifications":
       page = <Notifications />
+
       break
+
     case "account":
       page = <Account />
+
       break
+
     case "r": {
       const num = Number(s.rest[0])
+
       switch (s.arg) {
-        case "jobs": page = <RJobs />; break
-        case "new": page = <JobForm key="new" />; break
-        case "edit": page = <JobForm key={`e${num}`} id={num} />; break
-        case "job": page = <RJobDetail key={num} id={num} />; break
-        case "candidates": page = <Candidates />; break
-        case "packages": page = <Packages />; break
-        case "company": page = <Company />; break
-        case "account": page = <RAccount />; break
-        default: page = <Dashboard />
+        case "jobs":
+          page = <RJobs />
+          break
+
+        case "new":
+          page = <JobForm key="new" />
+          break
+
+        case "edit":
+          page = <JobForm key={`e${num}`} id={num} />
+          break
+
+        case "job":
+          page = <RJobDetail key={num} id={num} />
+          break
+
+        case "candidates":
+          page = <Candidates />
+          break
+
+        case "packages":
+          page = <Packages />
+          break
+
+        case "company":
+          page = <Company />
+          break
+
+        case "account":
+          page = <RAccount />
+          break
+
+        default:
+          page = <Dashboard />
       }
+
       break
     }
-    case "a":
+
+    case "admin":
       switch (s.arg) {
-        case "users": page = <Users />; break
-        case "moderation": page = <Moderation />; break
-        case "reports": page = <Reports />; break
-        case "logs": page = <Logs />; break
-        case "backups": page = <Backups />; break
-        case "account": page = <AAccount />; break
-        default: page = <ADashboard />
+        case "users":
+          page = <Users />
+          break
+
+        case "moderation":
+          page = <Moderation />
+          break
+
+        case "reports":
+          page = <Reports />
+          break
+
+        case "logs":
+          page = <Logs />
+          break
+
+        case "backups":
+          page = <Backups />
+          break
+
+        case "account":
+          page = <AAccount />
+          break
+
+        default:
+          page = <ADashboard />
       }
+
       break
+
     case "community":
       page = <Community />
+
       break
+
     case "info":
       page = <Info slug={s.arg} />
+
       break
+
     case "m":
       switch (s.arg) {
-        case "jobs": page = <MJobs />; break
-        case "reports": page = <MReports />; break
-        case "community": page = <MCommunity />; break
-        case "users": page = <MUsers />; break
-        case "packages": page = <MPackages />; break
-        case "tx": page = <MTx />; break
-        case "reviews": page = <MReviews />; break
-        case "analytics": page = <MAnalytics />; break
-        case "history": page = <MHistory />; break
-        case "account": page = <MAccount />; break
-        default: page = <MDash />
+        case "jobs":
+          page = <MJobs />
+          break
+
+        case "reports":
+          page = <MReports />
+          break
+
+        case "community":
+          page = <MCommunity />
+          break
+
+        case "users":
+          page = <MUsers />
+          break
+
+        case "packages":
+          page = <MPackages />
+          break
+
+        case "tx":
+          page = <MTx />
+          break
+
+        case "reviews":
+          page = <MReviews />
+          break
+
+        case "analytics":
+          page = <MAnalytics />
+          break
+
+        case "history":
+          page = <MHistory />
+          break
+
+        case "account":
+          page = <MAccount />
+          break
+
+        default:
+          page = <MDash />
       }
+
       break
+
     case "register":
       page = <Register key={kind ?? "none"} initial={kind} />
+
       break
+
     default:
       page = <Home />
   }
 
-  const dashboardConsole = (isA || isM || isR) && !!user
+  if (!authReady)
+    return (
+      <div
+        role="status"
+        className="grid min-h-screen place-items-center text-brand"
+      >
+        Đang xác thực phiên đăng nhập…
+      </div>
+    )
+
+  if (authError)
+    return (
+      <div className="grid min-h-screen place-content-center gap-4 p-6 text-center">
+        <p role="alert" className="text-danger">
+          {authError}
+        </p>
+        <div className="flex justify-center gap-3">
+          <Button onClick={() => setAuthRevision((value) => value + 1)}>
+            Thử lại
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() =>
+              window.dispatchEvent(new Event("cjs-session-expired"))
+            }
+          >
+            Đăng nhập lại
+          </Button>
+        </div>
+      </div>
+    )
+
+  const adminConsole = isA && user?.role === "admin"
 
   return (
     <div className="flex min-h-screen flex-col">
-      {!dashboardConsole && <Header route={s.route} />}
-      <div className="flex flex-1 flex-col">{blocked || wrongRole ? null : page}</div>
-      {!dashboardConsole && <Footer />}
+      {!adminConsole && <Header route={s.route} />}
+      <div className="flex flex-1 flex-col">
+        {blocked || wrongRole ? null : page}
+      </div>
+      {!adminConsole && <Footer />}
     </div>
   )
 }

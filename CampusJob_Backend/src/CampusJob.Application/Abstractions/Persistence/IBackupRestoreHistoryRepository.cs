@@ -13,6 +13,7 @@ namespace CampusJob.Application.Abstractions.Persistence
 {
     public interface IBackupRestoreHistoryRepository
     {
+        Task<BackupSummaryDto> GetSummaryAsync(CancellationToken cancellationToken = default);
         Task<IReadOnlyList<BackupHistoryDto>> GetBackupsAsync(GetBackupsQuery query,CancellationToken cancellationToken = default);
         Task<BackupRecord?> GetBackupAsync(long id,CancellationToken cancellationToken = default);
         Task<IReadOnlyList<RestoreHistoryDto>> GetRestoresAsync(GetRestoresQuery query,CancellationToken cancellationToken = default);

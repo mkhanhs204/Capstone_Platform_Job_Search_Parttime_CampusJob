@@ -79,8 +79,10 @@ public sealed record ManagerDashboardDto(AnalyticsPeriod Period, DateTime Genera
     ManagerDashboardSnapshotDto Attention, OperationalStatisticsDto Statistics);
 
 public sealed record UserRoleDistributionDto(string Role, int TotalUsers, int ActiveUsers, int NewUsers);
-public sealed record AccountGrowthDto(DateOnly Date, int NewUsers);
-public sealed record SystemActivityDto(long Id, string? ActorUserId, string EventType, DateTime CreatedAtUtc);
+public sealed record AccountGrowthDto(DateOnly Date, int NewUsers, int NewJobSeekers = 0, int NewRecruiters = 0);
+public sealed record ActiveUserTrendDto(DateOnly Date, int ActiveUsers);
+public sealed record SystemActivityDto(long Id, string? ActorUserId, string EventType, DateTime CreatedAtUtc,
+    string? ActorDisplayName = null, string? Message = null);
 public sealed record LatestBackupDto(long Id, string BackupName, string Status, DateTime CreatedAtUtc);
 
 public sealed class SystemAdminDashboardDto
@@ -90,8 +92,10 @@ public sealed class SystemAdminDashboardDto
     public int TotalUsers { get; init; }
     public int ActiveUsers { get; init; }
     public int NewUsers { get; init; }
+    public int PreviousNewUsers { get; init; }
     public IReadOnlyList<UserRoleDistributionDto> RoleDistribution { get; init; } = [];
     public IReadOnlyList<AccountGrowthDto> AccountGrowth { get; init; } = [];
+    public IReadOnlyList<ActiveUserTrendDto> ActiveUserTrend { get; init; } = [];
     public IReadOnlyList<SystemActivityDto> RecentActivities { get; init; } = [];
     public LatestBackupDto? LatestBackup { get; init; }
 }

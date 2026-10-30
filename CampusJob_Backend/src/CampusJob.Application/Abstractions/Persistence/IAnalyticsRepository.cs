@@ -8,6 +8,8 @@ public sealed record AnalyticsCounts(long JobsCreated, long ReportsCreated);
 
 public interface IAnalyticsRepository
 {
+    Task<AdminReportDto> GetAdminReportAsync(AnalyticsPeriod period, DateTime nowUtc, CancellationToken cancellationToken = default);
+
     Task<AnalyticsCounts> CalculateAsync(DateTime fromUtc, DateTime toUtcExclusive,
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<DailyAnalyticsSnapshot>> GetSnapshotsAsync(DateOnly fromDate, DateOnly toDateExclusive,

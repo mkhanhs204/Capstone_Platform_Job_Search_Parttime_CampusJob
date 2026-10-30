@@ -81,6 +81,7 @@ public sealed class BackupHistoryEndpointTests : IAsyncLifetime
 
     [Theory]
     [InlineData("/api/admin/backups")]
+    [InlineData("/api/admin/backups/summary")]
     [InlineData("/api/admin/backups/3")]
     [InlineData("/api/admin/restores")]
     [InlineData("/api/admin/restores/3")]
@@ -104,7 +105,7 @@ public sealed class BackupHistoryEndpointTests : IAsyncLifetime
     {
         As("ADMIN", userId);
         foreach (var route in new[]
-                 { "/api/admin/backups", "/api/admin/backups/3", "/api/admin/restores", "/api/admin/restores/3" })
+                 { "/api/admin/backups", "/api/admin/backups/summary", "/api/admin/backups/3", "/api/admin/restores", "/api/admin/restores/3" })
         {
             using var response = await _client.GetAsync(route);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -114,6 +115,76 @@ public sealed class BackupHistoryEndpointTests : IAsyncLifetime
                 Assert.Equal(ErrorCode.AccountBlockedOrInactive.Code, json.RootElement.GetProperty("Code").GetInt32());
             }
         }
+    }
+
+    [Fact]
+    public async Task Summary_UsesAllHistoryAndOrdersLatestByTimestampWithoutLeakingStorageKeys()
+    {
+        As("ADMIN", "admin");
+        var page = await _client.GetFromJsonAsync<HistoryPageDto<BackupHistoryDto>>("/api/admin/backups?limit=1");
+        Assert.Equal(9, Assert.Single(page!.Items).Id);
+        using var response = await _client.GetAsync("/api/admin/backups/summary");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(true, response.Headers.CacheControl?.NoStore);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("storageKey", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("executionToken", body, StringComparison.OrdinalIgnoreCase);
+        var summary = await response.Content.ReadFromJsonAsync<BackupSummaryDto>();
+        Assert.Equal(9, summary!.TotalBackups);
+        Assert.Equal(6, summary.CompletedBackups);
+        Assert.Equal(1, summary.PendingBackups);
+        Assert.True(summary.HasRunningOperations);
+        Assert.Equal(5, summary.LatestBackup!.Id);
+        Assert.Equal(5, summary.LatestRestore!.Id);
+        Assert.Equal(TimeSpan.Zero, summary.LatestBackup.CreatedAtUtc.Offset);
+        Assert.Equal(TimeSpan.Zero, summary.LatestRestore.RequestedAtUtc.Offset);
+        Assert.Equal("Daily base", summary.LatestRestore.BackupName);
+        Assert.Equal(TimeSpan.Zero, summary.GeneratedAtUtc.Offset);
+        using var scope = _app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+        Assert.Equal(9, await db.BackupRecords.CountAsync());
+        Assert.Equal(8, await db.RestoreHistories.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Summary_RunningFlagIncludesQueuedOperationsOutsideTheFirstPage(bool backupQueued, bool restoreQueued)
+    {
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var backup = await db.BackupRecords.SingleAsync(row => row.Id == 7);
+            backup.Status = backupQueued ? BackupRecordStatus.Queued : BackupRecordStatus.Completed;
+            var restore = await db.RestoreHistories.SingleAsync(row => row.Id == 7);
+            restore.Status = restoreQueued ? RestoreHistoryStatus.Queued : RestoreHistoryStatus.Completed;
+            await db.SaveChangesAsync();
+        }
+        As("ADMIN", "admin");
+        var summary = await _client.GetFromJsonAsync<BackupSummaryDto>("/api/admin/backups/summary");
+        Assert.Equal(backupQueued || restoreQueued, summary!.HasRunningOperations);
+        Assert.Equal(backupQueued ? 1 : 0, summary.PendingBackups);
+    }
+
+    [Fact]
+    public async Task Summary_EmptyHistoryReturnsZeroCountsAndNullLatestRecords()
+    {
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            db.RestoreHistories.RemoveRange(await db.RestoreHistories.ToListAsync());
+            db.BackupRecords.RemoveRange(await db.BackupRecords.ToListAsync());
+            await db.SaveChangesAsync();
+        }
+        As("ADMIN", "admin");
+        var summary = await _client.GetFromJsonAsync<BackupSummaryDto>("/api/admin/backups/summary");
+        Assert.Equal(0, summary!.TotalBackups);
+        Assert.Equal(0, summary.CompletedBackups);
+        Assert.Equal(0, summary.PendingBackups);
+        Assert.False(summary.HasRunningOperations);
+        Assert.Null(summary.LatestBackup);
+        Assert.Null(summary.LatestRestore);
     }
 
     [Fact]
