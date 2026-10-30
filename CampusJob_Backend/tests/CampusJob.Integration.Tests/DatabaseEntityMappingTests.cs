@@ -150,6 +150,41 @@ public class DatabaseEntityMappingTests
     }
 
     [Fact]
+    public void NewRestoreRequest_IsQueuedWithoutAnExecutionTimestamp()
+    {
+        var restore = new RestoreHistory();
+        Assert.Equal(RestoreHistoryStatus.Queued, restore.Status);
+        Assert.Equal(DateTimeKind.Utc, restore.RequestedAtUtc.Kind);
+        Assert.Null(restore.StartedAtUtc);
+        Assert.Null(restore.CompletedAtUtc);
+
+        using var context = CreateContext();
+        var entity = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(RestoreHistory))!;
+        var status = entity.FindProperty(nameof(RestoreHistory.Status))!;
+        Assert.Equal(RestoreHistoryStatus.Queued, status.Sentinel);
+        Assert.Equal(RestoreHistoryStatus.Queued, status.GetDefaultValue());
+        Assert.NotEqual(RestoreHistoryStatus.Running, status.Sentinel);
+        Assert.True(entity.FindProperty(nameof(RestoreHistory.StartedAtUtc))!.IsNullable);
+        Assert.False(entity.FindProperty(nameof(RestoreHistory.RequestedAtUtc))!.IsNullable);
+        Assert.Contains(entity.GetIndexes(), index => index.GetDatabaseName() == "idx_restore_status_id" &&
+            index.Properties.Select(property => property.Name).SequenceEqual(new[] { "Status", "Id" }));
+    }
+
+    [Theory]
+    [InlineData(RestoreHistoryStatus.Running, "RUNNING")]
+    [InlineData(RestoreHistoryStatus.Completed, "COMPLETED")]
+    [InlineData(RestoreHistoryStatus.Failed, "FAILED")]
+    [InlineData(RestoreHistoryStatus.Queued, "QUEUED")]
+    public void RestoreStatus_RetainsExistingDatabaseValues(RestoreHistoryStatus status, string sqlValue)
+    {
+        using var context = CreateContext();
+        var property = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(RestoreHistory))!
+            .FindProperty(nameof(RestoreHistory.Status))!;
+        Assert.Equal(sqlValue, property.GetValueConverter()!.ConvertToProvider(status));
+        Assert.Equal(status, property.GetValueConverter()!.ConvertFromProvider(sqlValue));
+    }
+
+    [Fact]
     public void SpatialColumns_UsePointSrid4326AndSpatialIndexes()
     {
         using var context = CreateContext();

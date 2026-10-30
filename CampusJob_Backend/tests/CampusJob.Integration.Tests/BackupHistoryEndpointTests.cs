@@ -12,10 +12,12 @@ using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.BackupAndRestore.DTOs;
+using CampusJob.Application.Features.BackupAndRestore.Commands.CreateBackup;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
+using CampusJob.Infrastructure.Persistence.Transactions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -48,6 +50,11 @@ public sealed class BackupHistoryEndpointTests : IAsyncLifetime
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         builder.Services.AddScoped<CampusJobDbContext>(_ => new HistoryTestDbContext(options));
         builder.Services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
+        builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+        builder.Services.AddSingleton<TestBackupEngine>();
+        builder.Services.AddSingleton<IDatabaseBackupEngine>(provider => provider.GetRequiredService<TestBackupEngine>());
+        builder.Services.AddSingleton<TestRestoreEngine>();
+        builder.Services.AddSingleton<IDatabaseRestoreEngine>(provider => provider.GetRequiredService<TestRestoreEngine>());
         builder.Services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -152,7 +159,7 @@ public sealed class BackupHistoryEndpointTests : IAsyncLifetime
         Assert.Equal(2, item.BackupId);
         Assert.Equal("Daily base", item.BackupName);
         Assert.Equal("COMPLETED", item.Status);
-        Assert.Equal(TimeSpan.Zero, item.StartedAtUtc.Offset);
+        Assert.Equal(TimeSpan.Zero, item.StartedAtUtc!.Value.Offset);
         Assert.True(first.HasMore);
         Assert.Equal(3, first.NextAfterId);
 
@@ -263,6 +270,217 @@ public sealed class BackupHistoryEndpointTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task Create_PersistsQueuedRequestAndReturnsDetailLocation()
+    {
+        As("ADMIN", "admin");
+        using var response = await _client.PostAsJsonAsync("/api/admin/backups", new
+        {
+            BackupName = "  Manual backup  ", Reason = "  Before release  "
+        });
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<CreateBackupResponseDto>();
+        Assert.True(result!.BackupId > 0);
+        Assert.Equal("QUEUED", result.Status);
+        Assert.NotNull(response.Headers.Location);
+        var detail = await _client.GetFromJsonAsync<BackupHistoryDto>(response.Headers.Location);
+        Assert.Equal(result.BackupId, detail!.Id);
+        Assert.Equal("Manual backup", detail.BackupName);
+        Assert.Equal("Before release", detail.Reason);
+        Assert.Equal("admin", detail.RequestedByUserId);
+        Assert.Equal("QUEUED", detail.Status);
+        using var scope = _app.Services.CreateScope();
+        var row = await scope.ServiceProvider.GetRequiredService<CampusJobDbContext>()
+            .BackupRecords.SingleAsync(x => x.Id == result.BackupId);
+        Assert.Equal(BackupRecordStatus.Queued, row.Status);
+    }
+
+    [Fact]
+    public async Task Create_ExistingNameReturns409WithoutAddingAnotherRecord()
+    {
+        As("ADMIN", "admin");
+        using var response = await _client.PostAsJsonAsync("/api/admin/backups", new { BackupName = " Release " });
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(ErrorCode.BackupNameAlreadyExists.Code, json.RootElement.GetProperty("Code").GetInt32());
+        using var scope = _app.Services.CreateScope();
+        Assert.Equal(9, await scope.ServiceProvider.GetRequiredService<CampusJobDbContext>().BackupRecords.CountAsync());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Create_InvalidNameReturns400(string name)
+    {
+        As("ADMIN", "admin");
+        using var response = await _client.PostAsJsonAsync("/api/admin/backups", new { BackupName = name });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null, "admin", HttpStatusCode.Unauthorized)]
+    [InlineData("MANAGER", "manager", HttpStatusCode.Forbidden)]
+    [InlineData("ADMIN", "manager", HttpStatusCode.Forbidden)]
+    [InlineData("ADMIN", "suspended", HttpStatusCode.Forbidden)]
+    [InlineData("ADMIN", "missing-user", HttpStatusCode.Forbidden)]
+    public async Task Create_EnforcesAuthenticationAndCurrentAdminAccount(
+        string? role, string userId, HttpStatusCode expected)
+    {
+        if (role is not null) As(role, userId);
+        using var response = await _client.PostAsJsonAsync("/api/admin/backups", new { BackupName = "Denied" });
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_DisabledBackupReturns503WithoutQueuingWork()
+    {
+        As("ADMIN", "admin");
+        _app.Services.GetRequiredService<TestBackupEngine>().IsEnabled = false;
+        using var response = await _client.PostAsJsonAsync("/api/admin/backups", new { BackupName = "Disabled" });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        using var scope = _app.Services.CreateScope();
+        Assert.Equal(9, await scope.ServiceProvider.GetRequiredService<CampusJobDbContext>().BackupRecords.CountAsync());
+    }
+
+    [Fact]
+    public async Task QueuedRestore_ReturnsNullStartTimeUntilExecutionBegins()
+    {
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            db.RestoreHistories.Add(new RestoreHistory
+            {
+                Id = 9, BackupId = 4, RequestedByUserId = "admin",
+                Reason = "Validate restored database", TargetDatabase = "campusjob_restore_test",
+                RequestedAtUtc = DateTime.SpecifyKind(Start, DateTimeKind.Utc)
+            });
+            await db.SaveChangesAsync();
+        }
+        As("ADMIN", "admin");
+        var detail = await _client.GetFromJsonAsync<RestoreHistoryDto>("/api/admin/restores/9");
+        Assert.Equal("QUEUED", detail!.Status);
+        Assert.Null(detail.StartedAtUtc);
+        Assert.Equal("campusjob_restore_test", detail.TargetDatabase);
+        var page = await _client.GetFromJsonAsync<HistoryPageDto<RestoreHistoryDto>>(
+            "/api/admin/restores?status=QUEUED&fromUtc=2026-10-22T00:00:00Z&toUtc=2026-10-23T00:00:00Z");
+        Assert.Equal(detail.Id, Assert.Single(page!.Items).Id);
+    }
+
+    [Fact]
+    public async Task RestoreCreate_PersistsRequestAndExposesMetadataAtLocation()
+    {
+        As("ADMIN", "admin");
+        using var response = await _client.PostAsJsonAsync("/api/admin/restores",
+            new { BackupId = 4, Reason = "  Verify release backup  " });
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<CreateRestoreResponse>();
+        Assert.Equal("QUEUED", result!.Status);
+        Assert.Matches("^campusjob_restore_[a-f0-9]{32}$", result.TargetDatabase);
+        Assert.NotNull(response.Headers.Location);
+        var detail = await _client.GetFromJsonAsync<RestoreHistoryDto>(response.Headers.Location);
+        Assert.Equal(result.RestoreId, detail!.Id);
+        Assert.Equal(result.TargetDatabase, detail.TargetDatabase);
+        Assert.Equal("admin", detail.RequestedByUserId);
+        Assert.Equal("Verify release backup", detail.Reason);
+        Assert.Equal("Release", detail.BackupName);
+        Assert.Null(detail.StartedAtUtc);
+        Assert.Null(detail.CompletedAtUtc);
+        Assert.Null(detail.ErrorMessage);
+        Assert.Equal(TimeSpan.Zero, detail.RequestedAtUtc.Offset);
+    }
+
+    [Theory]
+    [InlineData(0, "Check", HttpStatusCode.BadRequest)]
+    [InlineData(4, "  ", HttpStatusCode.BadRequest)]
+    [InlineData(999, "Check", HttpStatusCode.NotFound)]
+    [InlineData(7, "Check", HttpStatusCode.Conflict)]
+    [InlineData(8, "Check", HttpStatusCode.Conflict)]
+    public async Task RestoreCreate_RejectsInvalidOrUnrestorableBackup(
+        long backupId, string reason, HttpStatusCode expected)
+    {
+        As("ADMIN", "admin");
+        using var response = await _client.PostAsJsonAsync("/api/admin/restores",
+            new { BackupId = backupId, Reason = reason });
+        Assert.Equal(expected, response.StatusCode);
+        using var scope = _app.Services.CreateScope();
+        Assert.Equal(8, await scope.ServiceProvider.GetRequiredService<CampusJobDbContext>()
+            .RestoreHistories.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(null, "admin", HttpStatusCode.Unauthorized)]
+    [InlineData("MANAGER", "manager", HttpStatusCode.Forbidden)]
+    [InlineData("ADMIN", "manager", HttpStatusCode.Forbidden)]
+    [InlineData("ADMIN", "suspended", HttpStatusCode.Forbidden)]
+    [InlineData("ADMIN", "missing-user", HttpStatusCode.Forbidden)]
+    public async Task RestoreCreate_RequiresAnActiveAdmin(
+        string? role, string userId, HttpStatusCode expected)
+    {
+        if (role is not null) As(role, userId);
+        using var response = await _client.PostAsJsonAsync("/api/admin/restores",
+            new { BackupId = 4, Reason = "Check" });
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RestoreCreate_DisabledEngineDoesNotQueueWork()
+    {
+        As("ADMIN", "admin");
+        _app.Services.GetRequiredService<TestRestoreEngine>().IsEnabled = false;
+        using var response = await _client.PostAsJsonAsync("/api/admin/restores",
+            new { BackupId = 4, Reason = "Check" });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        using var scope = _app.Services.CreateScope();
+        Assert.Equal(8, await scope.ServiceProvider.GetRequiredService<CampusJobDbContext>()
+            .RestoreHistories.CountAsync());
+    }
+
+    [Fact]
+    public async Task History_MapsArtifactAndExecutionMetadataInListAndDetail()
+    {
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var row = await db.BackupRecords.SingleAsync(x => x.Id == 4);
+            row.RequestedByUserId = "admin";
+            row.Reason = "Before release";
+            row.StartedAtUtc = Start.AddHours(2);
+            row.CompletedAtUtc = Start.AddHours(2).AddMinutes(1);
+            row.SizeBytes = 4096;
+            row.Sha256 = new string('a', 64);
+            row.AttemptCount = 2;
+            await db.SaveChangesAsync();
+        }
+        As("ADMIN", "admin");
+        var detail = await _client.GetFromJsonAsync<BackupHistoryDto>("/api/admin/backups/4");
+        var page = await _client.GetFromJsonAsync<HistoryPageDto<BackupHistoryDto>>("/api/admin/backups?search=Release");
+        foreach (var row in new[] { detail!, Assert.Single(page!.Items) })
+        {
+            Assert.Equal("admin", row.RequestedByUserId);
+            Assert.Equal("Before release", row.Reason);
+            Assert.Equal(TimeSpan.Zero, row.StartedAtUtc!.Value.Offset);
+            Assert.Equal(TimeSpan.FromMinutes(1), row.CompletedAtUtc!.Value - row.StartedAtUtc.Value);
+            Assert.Equal(4096, row.SizeBytes);
+            Assert.Equal(new string('a', 64), row.Sha256);
+            Assert.Equal(2, row.AttemptCount);
+        }
+    }
+
+    private sealed class TestBackupEngine : IDatabaseBackupEngine
+    {
+        public bool IsEnabled { get; set; } = true;
+        public Task<BackupArtifact> CreateAsync(long backupId, string executionToken, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("The request handler must not execute the database dump.");
+    }
+
+    private sealed class TestRestoreEngine : IDatabaseRestoreEngine
+    {
+        public bool IsEnabled { get; set; } = true;
+        public Task RestoreAsync(BackupArtifact artifact, string targetDatabase,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("The HTTP request must only queue the restore.");
+    }
+
     private void As(string role, string userId)
     {
         _client.DefaultRequestHeaders.Remove("X-Test-Role");
@@ -303,10 +521,19 @@ public sealed class BackupHistoryEndpointTests : IAsyncLifetime
     }
 
     private static BackupRecord Backup(long id, string name, BackupRecordStatus status, DateTime time) =>
-        new() { Id = id, BackupName = name, Status = status, CreatedAtUtc = time };
+        new()
+        {
+            Id = id, BackupName = name, Status = status, CreatedAtUtc = time,
+            StorageKey = $"backup-{id}-{new string('a', 32)}.sql.gz",
+            SizeBytes = 4096, Sha256 = new string('a', 64)
+        };
 
     private static RestoreHistory Restore(long id, long backupId, RestoreHistoryStatus status, DateTime time) =>
-        new() { Id = id, BackupId = backupId, Status = status, StartedAtUtc = time };
+        new()
+        {
+            Id = id, BackupId = backupId, Status = status,
+            RequestedAtUtc = time, StartedAtUtc = time
+        };
 
     private sealed class HistoryTestDbContext(DbContextOptions<CampusJobDbContext> options) : CampusJobDbContext(options)
     {

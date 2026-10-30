@@ -36,6 +36,15 @@ public interface IPackagePurchaseRepository
     Task AddAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default);
     Task UpdateAsync(RecruiterPackagePurchase purchase, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<RecruiterPackagePurchase>> GetPendingPurchasesAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(Array.Empty<RecruiterPackagePurchase>());
+
+    Task<IReadOnlyList<RecruiterPackagePurchase>> GetExpiredPendingPurchasesAsync(
+        DateTime cutoffUtc,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<RecruiterPackagePurchase>>(Array.Empty<RecruiterPackagePurchase>());
+
     // Dành cho Manager giám sát toàn bộ giao dịch (UC-66)
     Task<PaginatedResult<ManagerTransactionItemDto>> GetManagerTransactionsAsync(
         string? search,

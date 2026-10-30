@@ -1,5 +1,6 @@
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
@@ -191,14 +192,38 @@ public class ProcessWebhookHandlerTests
         public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
+    private class FakeEmailSender : IEmailSender
+    {
+        public readonly List<PaymentBillEmailModel> SentBills = new();
+        public bool ShouldThrow { get; set; }
+
+        public Task SendEmailAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task SendOtpEmailAsync(string to, string? recipientName, string otpCode, OtpPurpose purpose, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task SendPaymentBillEmailAsync(PaymentBillEmailModel bill, CancellationToken cancellationToken = default)
+        {
+            if (ShouldThrow)
+            {
+                throw new AppException(ErrorCode.EmailSendingFailed);
+            }
+
+            SentBills.Add(bill);
+            return Task.CompletedTask;
+        }
+    }
+
     private readonly FakePackagePurchaseRepository _purchaseRepo = new();
     private readonly FakeRecruiterRepository _recruiterRepo = new();
     private readonly FakePaymentGateway _paymentGateway = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeEmailSender _emailSender = new();
 
     private ProcessWebhookHandler CreateHandler()
     {
-        return new ProcessWebhookHandler(_purchaseRepo, _recruiterRepo, _paymentGateway, _unitOfWork);
+        return new ProcessWebhookHandler(_purchaseRepo, _recruiterRepo, _paymentGateway, _unitOfWork, _emailSender);
     }
 
     [Fact]
@@ -244,10 +269,11 @@ public class ProcessWebhookHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Empty(_recruiterRepo.Ledgers);
         Assert.Equal(0, _unitOfWork.CommitCallCount);
+        Assert.Empty(_emailSender.SentBills);
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldCreditQuotaAndCreateLedger_WhenPaymentVerified()
+    public async Task HandleAsync_ShouldCreditQuotaAndCreateLedgerAndSendBillEmail_WhenPaymentVerified()
     {
         // Arrange (BR-03 & BR-05)
         var package = new Package
@@ -258,18 +284,32 @@ public class ProcessWebhookHandlerTests
             UrgentPostLimit = 3
         };
 
+        var recruiter = new Recruiter
+        {
+            Id = "rec-1",
+            CompanyName = "FPT Software",
+            User = new User
+            {
+                Id = "rec-1",
+                Email = "hr@fpt.com",
+                FullName = "Nguyễn Văn A"
+            }
+        };
+
         var purchase = new RecruiterPackagePurchase
         {
             Id = 1,
             OrderCode = 66666,
             RecruiterId = "rec-1",
+            PricePaid = 500000,
             Status = PaymentStatus.Pending,
-            Package = package
+            Package = package,
+            Recruiter = recruiter
         };
         _purchaseRepo.Purchases.Add(purchase);
 
         var handler = CreateHandler();
-        var command = new ProcessWebhookCommand(66666, true);
+        var command = new ProcessWebhookCommand(66666, true, ProviderEventId: "TF123456", AmountPaid: 500000);
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -287,6 +327,60 @@ public class ProcessWebhookHandlerTests
         Assert.Equal(2, _recruiterRepo.Ledgers.Count);
         Assert.Contains(_recruiterRepo.Ledgers, l => l.QuotaType == RecruiterQuotaLedgerQuotaType.Normal && l.QuantityChange == 15);
         Assert.Contains(_recruiterRepo.Ledgers, l => l.QuotaType == RecruiterQuotaLedgerQuotaType.Urgent && l.QuantityChange == 3);
+        Assert.Equal(1, _unitOfWork.CommitCallCount);
+
+        // Verify Bill Email Sent
+        Assert.Single(_emailSender.SentBills);
+        var sentBill = _emailSender.SentBills[0];
+        Assert.Equal("hr@fpt.com", sentBill.ToEmail);
+        Assert.Equal("Nguyễn Văn A", sentBill.RecipientName);
+        Assert.Equal("FPT Software", sentBill.CompanyName);
+        Assert.Equal(66666, sentBill.OrderCode);
+        Assert.Equal("Vip Pro", sentBill.PackageName);
+        Assert.Equal(500000, sentBill.AmountPaid);
+        Assert.Equal(15, sentBill.NormalPostsAdded);
+        Assert.Equal(3, sentBill.UrgentPostsAdded);
+        Assert.Equal(15, sentBill.TotalNormalPostsRemaining);
+        Assert.Equal(3, sentBill.TotalUrgentPostsRemaining);
+        Assert.Equal("TF123456", sentBill.TransactionReference);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldStillSucceedAndNotRollback_WhenBillEmailSendingFails()
+    {
+        var package = new Package
+        {
+            Id = 10,
+            Name = "Standard",
+            NormalPostLimit = 5,
+            UrgentPostLimit = 1
+        };
+
+        var purchase = new RecruiterPackagePurchase
+        {
+            Id = 4,
+            OrderCode = 66667,
+            RecruiterId = "rec-1",
+            PricePaid = 200000,
+            Status = PaymentStatus.Pending,
+            Package = package,
+            Recruiter = new Recruiter
+            {
+                Id = "rec-1",
+                CompanyName = "Test Corp",
+                User = new User { Id = "rec-1", Email = "test@corp.vn", FullName = "Test User" }
+            }
+        };
+        _purchaseRepo.Purchases.Add(purchase);
+        _emailSender.ShouldThrow = true;
+
+        var handler = CreateHandler();
+        var command = new ProcessWebhookCommand(66667, true, AmountPaid: 200000);
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(PaymentStatus.Paid, purchase.Status);
         Assert.Equal(1, _unitOfWork.CommitCallCount);
     }
 
@@ -314,5 +408,57 @@ public class ProcessWebhookHandlerTests
         Assert.Equal(PaymentStatus.Failed, purchase.Status);
         Assert.Empty(_recruiterRepo.Ledgers);
         Assert.Equal(0, _unitOfWork.CommitCallCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldReturnFailureAndNotCreditQuota_WhenOrderAlreadyCancelled()
+    {
+        // Case 9: Payment received after order was already cancelled
+        var purchase = new RecruiterPackagePurchase
+        {
+            Id = 2,
+            OrderCode = 88888,
+            RecruiterId = "rec-1",
+            PricePaid = 300000,
+            Status = PaymentStatus.Cancelled
+        };
+        _purchaseRepo.Purchases.Add(purchase);
+
+        var handler = CreateHandler();
+        var command = new ProcessWebhookCommand(88888, true, ProviderEventId: "TF999", Payload: "{\"code\":\"00\"}");
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentStatus.Cancelled, purchase.Status);
+        Assert.Empty(_recruiterRepo.Ledgers);
+        Assert.Single(_recruiterRepo.Events);
+        Assert.False(_recruiterRepo.Events[0].Processed);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldReturnFailureAndNotCreditQuota_WhenAmountPaidIsLessThanPricePaid()
+    {
+        // Case 6: Customer transferred less than package price
+        var purchase = new RecruiterPackagePurchase
+        {
+            Id = 3,
+            OrderCode = 99991,
+            RecruiterId = "rec-1",
+            PricePaid = 500000,
+            Status = PaymentStatus.Pending
+        };
+        _purchaseRepo.Purchases.Add(purchase);
+
+        var handler = CreateHandler();
+        var command = new ProcessWebhookCommand(99991, true, ProviderEventId: "TF998", Payload: "{\"code\":\"00\"}", AmountPaid: 499000);
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(PaymentStatus.Pending, purchase.Status);
+        Assert.Empty(_recruiterRepo.Ledgers);
+        Assert.Single(_recruiterRepo.Events);
+        Assert.False(_recruiterRepo.Events[0].Processed);
     }
 }

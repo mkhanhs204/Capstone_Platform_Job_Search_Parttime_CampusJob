@@ -40,7 +40,7 @@ import MHistory from "./pages/manager/History"
 import Community from "./pages/Community"
 import Info from "./pages/Info"
 import MAccount from "./pages/manager/Account"
-import { useStore, update, actions, ractions } from "./store"
+import { useStore, update, actions, ractions, aactions, mactions } from "./store"
 import { authApi, mapBackendRoleToFrontend } from "./api"
 
 const guarded = ["me", "schedule", "applications", "preferences", "notifications", "account"]
@@ -93,6 +93,12 @@ export default function App() {
             actions.fetchSchedule()
           } else if (userRole === "recruiter") {
             ractions.fetchCompanyProfile()
+            ractions.fetchQuota()
+          } else if (userRole === "manager") {
+            mactions.fetchPackages()
+          } else if (userRole === "admin") {
+            aactions.fetchUsers()
+            aactions.fetchModerationPolicies()
           }
         })
         .catch(() => {
@@ -204,11 +210,13 @@ export default function App() {
       page = <Home />
   }
 
+  const dashboardConsole = (isA || isM || isR) && !!user
+
   return (
     <div className="flex min-h-screen flex-col">
-      <Header route={s.route} />
+      {!dashboardConsole && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">{blocked || wrongRole ? null : page}</div>
-      <Footer />
+      {!dashboardConsole && <Footer />}
     </div>
   )
 }

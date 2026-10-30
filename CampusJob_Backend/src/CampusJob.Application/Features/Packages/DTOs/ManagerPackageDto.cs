@@ -9,6 +9,5 @@ public record ManagerPackageDto(
     decimal Price,
     int? NormalPostLimit,
     int? UrgentPostLimit,
-    int? DurationDays,
     bool IsActive,
     int TotalPurchases = 0);

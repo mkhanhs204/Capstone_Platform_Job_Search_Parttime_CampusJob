@@ -28,7 +28,8 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50).ValueGeneratedNever();
             builder.Property(e => e.Username).HasColumnName("username").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
             builder.Property(e => e.Email).HasColumnName("email").HasColumnType("varchar(100)").IsRequired().HasMaxLength(100);
-            builder.Property(e => e.PasswordHash).HasColumnName("password_hash").HasColumnType("varchar(255)").IsRequired().HasMaxLength(255);
+            builder.Property(e => e.GoogleSubject).HasColumnName("google_subject").HasColumnType("varchar(255)").HasMaxLength(255);
+            builder.Property(e => e.PasswordHash).HasColumnName("password_hash").HasColumnType("varchar(255)").HasMaxLength(255).IsRequired(false);
             builder.Property(e => e.FullName).HasColumnName("full_name").HasColumnType("varchar(100)").HasMaxLength(100);
             builder.Property(e => e.DateOfBirth).HasColumnName("date_of_birth").HasColumnType("date");
             builder.Property(e => e.PhoneNumber).HasColumnName("phone_number").HasColumnType("varchar(20)").HasMaxLength(20);
@@ -36,11 +37,13 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.AvatarUrl).HasColumnName("avatar_url").HasColumnType("varchar(500)").HasMaxLength(500);
             builder.Property(e => e.AccountStatus).HasColumnName("account_status").HasColumnType("enum('PENDING_VERIFICATION','ACTIVE','SUSPENDED','BLOCKED','DEACTIVATED')").IsRequired().HasConversion(new DatabaseEnumConverter<AccountStatus>()).HasDefaultValue(AccountStatus.PendingVerification);
             builder.Property(e => e.EmailVerifiedAtUtc).HasColumnName("email_verified_at").HasColumnType("datetime");
+            builder.Property(e => e.PhoneVerifiedAtUtc).HasColumnName("phone_verified_at").HasColumnType("datetime");
             builder.Property(e => e.RoleId).HasColumnName("role_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();
             builder.HasIndex(e => e.Username).IsUnique();
             builder.HasIndex(e => e.Email).IsUnique();
+            builder.HasIndex(e => e.GoogleSubject).IsUnique();
             builder.HasOne(e => e.Role).WithMany(e => e.Users)
                 .HasForeignKey(e => e.RoleId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_users_role");
         });
@@ -258,6 +261,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.IsHidden).HasColumnName("is_hidden").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
             builder.Property(e => e.AiModerationStatus).HasColumnName("ai_moderation_status").HasColumnType("enum('PENDING','APPROVED','FLAGGED','REJECTED')").IsRequired().HasConversion(new DatabaseEnumConverter<JobAiModerationStatus>()).HasDefaultValue(JobAiModerationStatus.Pending);
             builder.Property(e => e.AiConfidenceScore).HasColumnName("ai_confidence_score").HasColumnType("decimal(5,2)");
+            builder.Property(e => e.AiModerationResultJson).HasColumnName("ai_moderation_result_json").HasColumnType("json");
             builder.Property(e => e.ManagerModerationStatus).HasColumnName("manager_moderation_status").HasColumnType("enum('NOT_REQUIRED','PENDING','APPROVED','REJECTED','CHANGES_REQUESTED')").IsRequired().HasConversion(new DatabaseEnumConverter<JobManagerModerationStatus>()).HasDefaultValue(JobManagerModerationStatus.NotRequired);
             builder.Property(e => e.Version).HasColumnName("version").HasColumnType("char(36)").IsConcurrencyToken();
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
@@ -466,7 +470,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Price).HasColumnName("price").HasColumnType("decimal(12,2)").IsRequired();
             builder.Property(e => e.NormalPostLimit).HasColumnName("normal_post_limit").HasColumnType("int");
             builder.Property(e => e.UrgentPostLimit).HasColumnName("urgent_post_limit").HasColumnType("int");
-            builder.Property(e => e.DurationDays).HasColumnName("duration_days").HasColumnType("int");
+
             builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(true);
         });
 
@@ -750,8 +754,15 @@ public static class SchemaModelConfiguration
             builder.Ignore(e => e.DomainEvents);
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
             builder.Property(e => e.BackupId).HasColumnName("backup_id").HasColumnType("bigint").IsRequired();
-            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('RUNNING','COMPLETED','FAILED')").IsRequired().HasConversion(new DatabaseEnumConverter<RestoreHistoryStatus>()).HasDefaultValue(RestoreHistoryStatus.Running);
-            builder.Property(e => e.StartedAtUtc).HasColumnName("started_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('RUNNING','COMPLETED','FAILED','QUEUED')").IsRequired().HasConversion(new DatabaseEnumConverter<RestoreHistoryStatus>()).HasDefaultValue(RestoreHistoryStatus.Queued).HasSentinel(RestoreHistoryStatus.Queued);
+            builder.Property(e => e.RequestedByUserId).HasColumnName("requested_by_user_id").HasColumnType("varchar(50)").HasMaxLength(50);
+            builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.Property(e => e.RequestedAtUtc).HasColumnName("requested_at").HasColumnType("datetime(6)").IsRequired();
+            builder.Property(e => e.StartedAtUtc).HasColumnName("started_at").HasColumnType("datetime(6)");
+            builder.Property(e => e.CompletedAtUtc).HasColumnName("completed_at").HasColumnType("datetime(6)");
+            builder.Property(e => e.TargetDatabase).HasColumnName("target_database").HasColumnType("varchar(64)").HasMaxLength(64);
+            builder.Property(e => e.ErrorMessage).HasColumnName("error_message").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.HasIndex(e => new { e.Status, e.Id }).HasDatabaseName("idx_restore_status_id");
             builder.HasOne(e => e.Backup).WithMany(e => e.RestoreHistorys)
                 .HasForeignKey(e => e.BackupId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_restore_backup");
         });

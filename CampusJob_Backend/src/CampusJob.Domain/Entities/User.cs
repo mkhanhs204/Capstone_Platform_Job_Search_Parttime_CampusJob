@@ -8,7 +8,8 @@ public class User : BaseEntity<string>
 {
     public string Username { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
-    public string PasswordHash { get; set; } = string.Empty;
+    public string? GoogleSubject { get; set; }
+    public string? PasswordHash { get; set; }
     public string? FullName { get; set; }
     public DateOnly? DateOfBirth { get; set; }
     public string? PhoneNumber { get; set; }
@@ -16,6 +17,7 @@ public class User : BaseEntity<string>
     public string? AvatarUrl { get; set; }
     public AccountStatus AccountStatus { get; set; } = AccountStatus.PendingVerification;
     public DateTime? EmailVerifiedAtUtc { get; set; }
+    public DateTime? PhoneVerifiedAtUtc { get; set; }
     public long RoleId { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;

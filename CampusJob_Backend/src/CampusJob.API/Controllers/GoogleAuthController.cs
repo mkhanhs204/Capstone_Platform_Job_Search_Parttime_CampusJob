@@ -1,0 +1,89 @@
+﻿using CampusJob.Application.Abstractions.Security;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Authentication.Commands.GoogleLogin;
+using CampusJob.Application.Features.Authentication.DTOs;
+using CampusJob.Infrastructure.Integrations.Google;
+using Microsoft.Extensions.Options;
+
+namespace CampusJob.API.Controllers;
+
+[ApiController]
+[Route("api/auth/google")]
+public sealed class GoogleAuthController(
+    IGoogleLoginChallengeService challengeService,
+    GoogleLoginHandler loginHandler,
+    CompleteGoogleLoginHandler completeHandler,
+    IOptions<GoogleAuthOptions> options) : ControllerBase
+{
+    private const string ChallengeCookieName = "__Host-cjs_google";
+
+    [HttpPost("challenge")]
+    [AllowAnonymous]
+    public async Task<IActionResult> CreateChallenge(
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(options.Value.ClientId)
+            || options.Value.ClientId.Contains("your-client-id", StringComparison.OrdinalIgnoreCase))
+            throw new AppException(ErrorCode.GoogleAuthNotConfigured);
+        var challenge = await challengeService.CreateAsync(
+            cancellationToken);
+
+        Response.Headers["Cache-Control"] = "no-store";
+
+        Response.Cookies.Append(
+            ChallengeCookieName,
+            challenge.BrowserToken,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                Path = "/",
+                Expires = new DateTimeOffset(challenge.ExpiresAtUtc)
+            });
+
+        return Ok(new
+        {
+            challenge.Nonce,
+            challenge.ExpiresAtUtc,
+            options.Value.ClientId
+        });
+    }
+
+    [HttpPost("login")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Login([FromBody] GoogleLoginCommand command, CancellationToken cancellationToken)
+        => Respond(await loginHandler.HandleAsync(command, Request.Cookies[ChallengeCookieName], cancellationToken));
+
+    [HttpPost("complete")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Complete([FromBody] CompleteGoogleLoginCommand command, CancellationToken cancellationToken)
+        => Respond(await completeHandler.HandleAsync(command, Request.Cookies[ChallengeCookieName], cancellationToken));
+
+    private IActionResult Respond(GoogleSignInResultDto result)
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+        if (result.Auth is { } auth)
+        {
+            Response.Cookies.Append("__Host-cjs_rt", auth.RefreshToken, new CookieOptions
+            {
+                HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/",
+                Expires = new DateTimeOffset(auth.RefreshTokenExpiresAtUtc)
+            });
+            Response.Cookies.Delete(ChallengeCookieName, new CookieOptions
+            {
+                HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/"
+            });
+            return Ok(new { result.Status, Session = new { auth.AccessToken, auth.ExpiresInSeconds, auth.User } });
+        }
+        if (result.Ticket is not null && Request.Cookies[ChallengeCookieName] is { } binding)
+            Response.Cookies.Append(ChallengeCookieName, binding, new CookieOptions
+            {
+                HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/",
+                Expires = new DateTimeOffset(result.ExpiresAtUtc!.Value)
+            });
+        return Ok(new { result.Status, result.Ticket, result.Email, result.FullName, result.ExpiresAtUtc });
+    }
+}

@@ -1,0 +1,696 @@
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+using ApplicationEntity = CampusJob.Domain.Entities.Application;
+
+namespace CampusJob.Application.Tests;
+
+public class ConfirmJobCompletionHandlerTests
+{
+    private readonly FakeCurrentUser _currentUser = new();
+    private readonly FakeJobRepository _jobRepo = new();
+    private readonly FakeApplicationRepository _appRepo = new();
+    private readonly FakeUnitOfWork _unitOfWork = new();
+
+    private ConfirmJobCompletionHandler CreateHandler()
+    {
+        return new ConfirmJobCompletionHandler(_currentUser, _jobRepo, _appRepo, _unitOfWork);
+    }
+
+    private static Job CreateSampleJob(string recruiterId = "recruiter_test_1", long jobId = 100, string title = "Phục vụ quán cà phê")
+    {
+        return new Job
+        {
+            Id = jobId,
+            RecruiterId = recruiterId,
+            Title = title,
+            JobTimeSlots = new List<JobTimeSlot>(),
+            JobRequiredSkills = new List<JobRequiredSkill>(),
+            JobCandidateCriteria = new List<JobCandidateCriterion>()
+        };
+    }
+
+    private static JobTimeSlot CreateEndedShift(
+        long shiftId = 10,
+        long jobId = 100,
+        int vacancies = 3,
+        double hoursEndedAgo = 2)
+    {
+        var endUtc = DateTime.UtcNow.AddHours(-hoursEndedAgo);
+        var endVn = endUtc.AddHours(7); // Vietnam UTC+7
+        var startVn = endVn.AddHours(-4);
+
+        return new JobTimeSlot
+        {
+            Id = shiftId,
+            JobId = jobId,
+            WorkDate = DateOnly.FromDateTime(endVn),
+            StartTime = new TimeSpan(startVn.Hour, startVn.Minute, 0),
+            EndTime = new TimeSpan(endVn.Hour, endVn.Minute, 0),
+            Vacancies = vacancies,
+            Applications = new List<ApplicationEntity>()
+        };
+    }
+
+    private static JobTimeSlot CreateOngoingOrFutureShift(
+        long shiftId = 10,
+        long jobId = 100,
+        int vacancies = 3,
+        double hoursUntilEnd = 2)
+    {
+        var endUtc = DateTime.UtcNow.AddHours(hoursUntilEnd);
+        var endVn = endUtc.AddHours(7);
+        var startVn = endVn.AddHours(-4);
+
+        return new JobTimeSlot
+        {
+            Id = shiftId,
+            JobId = jobId,
+            WorkDate = DateOnly.FromDateTime(endVn),
+            StartTime = new TimeSpan(startVn.Hour, startVn.Minute, 0),
+            EndTime = new TimeSpan(endVn.Hour, endVn.Minute, 0),
+            Vacancies = vacancies,
+            Applications = new List<ApplicationEntity>()
+        };
+    }
+
+    private static ApplicationEntity CreateApplication(
+        long id = 1,
+        long jobId = 100,
+        long timeSlotId = 10,
+        string seekerId = "seeker_test_1",
+        ApplicationStatus status = ApplicationStatus.Confirmed,
+        JobTimeSlot? shift = null)
+    {
+        var app = new ApplicationEntity
+        {
+            Id = id,
+            JobId = jobId,
+            JobTimeSlotId = timeSlotId,
+            JobSeekerId = seekerId,
+            JobTimeSlot = shift!
+        };
+
+        if (status != ApplicationStatus.Pending)
+        {
+            app.ChangeStatus(status);
+        }
+
+        if (shift != null && !shift.Applications.Contains(app))
+        {
+            shift.Applications.Add(app);
+        }
+
+        return app;
+    }
+
+    // =========================================================================
+    // 1. AUTHENTICATION & AUTHORIZATION TESTS
+    // =========================================================================
+
+    [Fact]
+    public async Task HandleAsync_ThrowsAuthenticationRequired_WhenUserNotAuthenticated()
+    {
+        _currentUser.IsAuthenticated = false;
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.AuthenticationRequired.Code, ex.ErrorCode.Code);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task HandleAsync_ThrowsAuthenticationRequired_WhenUserIdIsNullOrWhitespace(string? userId)
+    {
+        _currentUser.UserId = userId;
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.AuthenticationRequired.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ThrowsJobNotFound_WhenJobDoesNotExist()
+    {
+        _jobRepo.JobToReturn = null;
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(999, 1)));
+
+        Assert.Equal(ErrorCode.JobNotFound.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ThrowsJobForbidden_WhenJobBelongsToDifferentRecruiter()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_other_user", 100);
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.JobForbidden.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_AllowsAccess_WhenRecruiterIdMatchesCaseInsensitively()
+    {
+        _currentUser.UserId = "RECRUITER_TEST_1";
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 2);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.Completed, result.Value.CurrentStatus);
+    }
+
+    // =========================================================================
+    // 2. APPLICATION EXISTENCE & STATE TRANSITION TESTS
+    // =========================================================================
+
+    [Fact]
+    public async Task HandleAsync_ThrowsApplicationNotFound_WhenApplicationDoesNotExist()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        _appRepo.ApplicationWithShiftToReturn = null;
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 999)));
+
+        Assert.Equal(ErrorCode.ApplicationNotFound.Code, ex.ErrorCode.Code);
+    }
+
+    [Theory]
+    [InlineData(ApplicationStatus.Pending)]
+    [InlineData(ApplicationStatus.Offered)]
+    [InlineData(ApplicationStatus.Declined)]
+    [InlineData(ApplicationStatus.OfferExpired)]
+    [InlineData(ApplicationStatus.CancelledConflict)]
+    [InlineData(ApplicationStatus.Rejected)]
+    [InlineData(ApplicationStatus.Withdrawn)]
+    [InlineData(ApplicationStatus.Completed)]
+    [InlineData(ApplicationStatus.NoShow)]
+    public async Task HandleAsync_ThrowsApplicationInvalidStateTransition_WhenStatusIsNotConfirmed(ApplicationStatus nonConfirmedStatus)
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 2);
+        var app = CreateApplication(1, 100, 10, "seeker_1", nonConfirmedStatus, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.ApplicationInvalidStateTransition.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ThrowsJobShiftNotFound_WhenJobTimeSlotIsNull()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift: null);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.JobShiftNotFound.Code, ex.ErrorCode.Code);
+    }
+
+    // =========================================================================
+    // 3. SHIFT TIMING VALIDATION (Shift End Time)
+    // =========================================================================
+
+    [Fact]
+    public async Task HandleAsync_ThrowsShiftNotEndedCannotComplete_WhenShiftHasNotEndedYet()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        // Shift ends 2 hours in the future
+        var shift = CreateOngoingOrFutureShift(10, 100, vacancies: 2, hoursUntilEnd: 2);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.ShiftNotEndedCannotComplete.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ThrowsShiftNotEndedCannotComplete_WhenShiftEndsIn1Minute()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        // Shift ends in ~3 minutes
+        var shift = CreateOngoingOrFutureShift(10, 100, vacancies: 2, hoursUntilEnd: 0.05);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.ShiftNotEndedCannotComplete.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenShiftHasAlreadyEnded()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        // Shift ended 1 hour ago
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 1);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.Completed, result.Value.CurrentStatus);
+    }
+
+    // =========================================================================
+    // 4. SUCCESSFUL EXECUTION, TRANSACTION & DTO MAPPING TESTS
+    // =========================================================================
+
+    [Fact]
+    public async Task HandleAsync_SuccessfullyExecutes_UpdatesApplicationAndCommitsTransaction()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100, "Nhân viên Pha chế");
+        var shift = CreateEndedShift(10, 100, vacancies: 5, hoursEndedAgo: 3);
+        var app = CreateApplication(42, 100, 10, "seeker_99", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var beforeUtc = DateTime.UtcNow;
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new ConfirmJobCompletionCommand(100, 42));
+        var afterUtc = DateTime.UtcNow;
+
+        Assert.True(result.IsSuccess);
+        var dto = result.Value;
+
+        // Verify DTO fields
+        Assert.Equal(42, dto.ApplicationId);
+        Assert.Equal(100, dto.JobId);
+        Assert.Equal(10, dto.JobTimeSlotId);
+        Assert.Equal("seeker_99", dto.JobSeekerId);
+        Assert.Equal(ApplicationStatus.Confirmed, dto.PreviousStatus);
+        Assert.Equal(ApplicationStatus.Completed, dto.CurrentStatus);
+        Assert.Equal("SHIFT_COMPLETED", dto.StatusReason);
+        Assert.NotNull(dto.CompletedAtUtc);
+        Assert.InRange(dto.CompletedAtUtc.Value, beforeUtc, afterUtc);
+        Assert.InRange(dto.UpdatedAtUtc, beforeUtc, afterUtc);
+        Assert.Equal(5, dto.ShiftVacancies);
+        Assert.Equal(1, dto.ShiftConfirmedCount); // COMPLETED status counts towards ConfirmedCount in capacity stats
+        Assert.Equal(0, dto.ShiftActiveOfferedCount);
+        Assert.Equal(4, dto.ShiftAvailableVacancies);
+        Assert.Equal("Work shift completion confirmed. You can now submit a rating and review for this candidate.", dto.Message);
+
+        // Verify UnitOfWork calls
+        Assert.True(_unitOfWork.BeginTransactionCalled);
+        Assert.True(_unitOfWork.CommitTransactionCalled);
+        Assert.False(_unitOfWork.RollbackTransactionCalled);
+
+        // Verify Application entity update
+        Assert.NotNull(_appRepo.UpdatedApplication);
+        Assert.Equal(ApplicationStatus.Completed, _appRepo.UpdatedApplication.Status);
+        Assert.Equal("SHIFT_COMPLETED", _appRepo.UpdatedApplication.StatusReason);
+        Assert.NotNull(_appRepo.UpdatedApplication.CompletedAtUtc);
+        Assert.InRange(_appRepo.UpdatedApplication.CompletedAtUtc.Value, beforeUtc, afterUtc);
+    }
+
+    [Fact]
+    public async Task HandleAsync_CreatesStatusHistoryRecord_WithCorrectFields()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 1);
+        var app = CreateApplication(55, 100, 10, "seeker_abc", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new ConfirmJobCompletionCommand(100, 55));
+
+        Assert.True(result.IsSuccess);
+        var history = _appRepo.AddedStatusHistory;
+        Assert.NotNull(history);
+        Assert.Equal(55, history.ApplicationId);
+        Assert.Equal("recruiter_test_1", history.ActorUserId);
+        Assert.Equal("CONFIRMED", history.OldStatus);
+        Assert.Equal("COMPLETED", history.NewStatus);
+        Assert.Equal("SHIFT_COMPLETED", history.ReasonCode);
+        Assert.Equal("Recruiter confirmed that the candidate completed the scheduled work shift.", history.Details);
+    }
+
+    [Fact]
+    public async Task HandleAsync_CreatesNotificationAndOutbox_WithCorrectPayloadAndEventKey()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100, "Nhân viên Thu ngân");
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 2);
+        var app = CreateApplication(77, 100, 10, "seeker_xyz", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new ConfirmJobCompletionCommand(100, 77));
+
+        Assert.True(result.IsSuccess);
+
+        // Verify In-App Notification
+        var notif = _appRepo.AddedNotification;
+        Assert.NotNull(notif);
+        Assert.Equal("seeker_xyz", notif.UserId);
+        Assert.Equal("SHIFT_COMPLETED", notif.NotificationType);
+        Assert.Equal("Xác nhận hoàn thành ca làm việc", notif.Title);
+        Assert.Contains("Nhân viên Thu ngân", notif.Content);
+        Assert.False(notif.IsRead);
+
+        // Verify Outbox Record
+        var outbox = _appRepo.AddedOutbox;
+        Assert.NotNull(outbox);
+        Assert.Equal("APP_STATUS:77:COMPLETED", outbox.EventKey);
+        Assert.Equal("APPLICATION_COMPLETED", outbox.EventType);
+        Assert.Equal("seeker_xyz", outbox.RecipientUserId);
+        Assert.Equal(77, outbox.ApplicationId);
+        Assert.Equal(NotificationOutboxDeliveryStatus.Pending, outbox.DeliveryStatus);
+
+        // Verify Outbox Payload JSON
+        using var jsonDoc = JsonDocument.Parse(outbox.Payload);
+        var root = jsonDoc.RootElement;
+        Assert.Equal(77, root.GetProperty("applicationId").GetInt64());
+        Assert.Equal(100, root.GetProperty("jobId").GetInt64());
+        Assert.Equal(10, root.GetProperty("jobTimeSlotId").GetInt64());
+        Assert.Equal("COMPLETED", root.GetProperty("newStatus").GetString());
+        Assert.True(root.TryGetProperty("completedAtUtc", out var completedElem));
+        Assert.NotNull(completedElem.GetString());
+    }
+
+    // =========================================================================
+    // 5. ERROR ROLLBACK TESTS (Unit of Work resilience)
+    // =========================================================================
+
+    [Fact]
+    public async Task HandleAsync_RollsBackTransactionAndRethrows_WhenUpdateAsyncFails()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 2);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+        _appRepo.ThrowOnUpdate = true;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal("Update failed", ex.Message);
+        Assert.True(_unitOfWork.BeginTransactionCalled);
+        Assert.True(_unitOfWork.RollbackTransactionCalled);
+        Assert.False(_unitOfWork.CommitTransactionCalled);
+    }
+
+    [Fact]
+    public async Task HandleAsync_RollsBackTransactionAndRethrows_WhenAddStatusHistoryFails()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 2);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+        _appRepo.ThrowOnAddHistory = true;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal("Add history failed", ex.Message);
+        Assert.True(_unitOfWork.BeginTransactionCalled);
+        Assert.True(_unitOfWork.RollbackTransactionCalled);
+        Assert.False(_unitOfWork.CommitTransactionCalled);
+    }
+
+    [Fact]
+    public async Task HandleAsync_RollsBackTransactionAndRethrows_WhenAddNotificationWithOutboxFails()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 2);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+        _appRepo.ThrowOnAddNotification = true;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal("Add notification failed", ex.Message);
+        Assert.True(_unitOfWork.BeginTransactionCalled);
+        Assert.True(_unitOfWork.RollbackTransactionCalled);
+        Assert.False(_unitOfWork.CommitTransactionCalled);
+    }
+
+    [Fact]
+    public async Task HandleAsync_RollsBackTransactionAndRethrows_WhenCommitTransactionFails()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 2);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+        _unitOfWork.ThrowOnCommit = true;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal("Commit failed", ex.Message);
+        Assert.True(_unitOfWork.BeginTransactionCalled);
+        Assert.True(_unitOfWork.RollbackTransactionCalled);
+    }
+
+    // =========================================================================
+    // 6. CANCELLATION TOKEN PROPAGATION TEST
+    // =========================================================================
+
+    [Fact]
+    public async Task HandleAsync_PropagatesCancellationToken_ToAllAsyncOperations()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 2);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        using var cts = new CancellationTokenSource();
+        var token = cts.Token;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1), token);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(100, _jobRepo.CapturedJobId);
+        Assert.Equal(token, _jobRepo.CapturedCancellationToken);
+        Assert.Equal(100, _appRepo.CapturedJobId);
+        Assert.Equal(1, _appRepo.CapturedApplicationId);
+        Assert.Equal(token, _appRepo.CapturedCancellationToken);
+        Assert.Equal(token, _unitOfWork.CapturedCancellationToken);
+    }
+
+    // =========================================================================
+    // FAKE TEST DOUBLES
+    // =========================================================================
+
+    private sealed class FakeCurrentUser : ICurrentUser
+    {
+        public string? UserId { get; set; } = "recruiter_test_1";
+        public string? Email { get; set; } = "recruiter@campusjob.test";
+        public string? Role { get; set; } = "Recruiter";
+        public bool IsAuthenticated { get; set; } = true;
+    }
+
+    private sealed class FakeJobRepository : IJobRepository
+    {
+        public Job? JobToReturn { get; set; }
+        public long CapturedJobId { get; private set; }
+        public CancellationToken CapturedCancellationToken { get; private set; }
+
+        public Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
+        {
+            CapturedJobId = id;
+            CapturedCancellationToken = cancellationToken;
+            return Task.FromResult(JobToReturn);
+        }
+
+        public Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(JobToReturn);
+        public Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
+        public Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
+        public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
+
+        public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
+            string recruiterId,
+            string? keyword,
+            JobStatus? status,
+            bool? isHidden,
+            JobAiModerationStatus? aiModerationStatus,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<(IReadOnlyList<Job> Items, int TotalCount)>((new List<Job>(), 0));
+        }
+    }
+
+    private sealed class FakeApplicationRepository : IApplicationRepository
+    {
+        public ApplicationEntity? ApplicationWithShiftToReturn { get; set; }
+        public ApplicationEntity? UpdatedApplication { get; private set; }
+        public ApplicationStatusHistory? AddedStatusHistory { get; private set; }
+        public Notification? AddedNotification { get; private set; }
+        public NotificationOutbox? AddedOutbox { get; private set; }
+
+        public bool ThrowOnUpdate { get; set; }
+        public bool ThrowOnAddHistory { get; set; }
+        public bool ThrowOnAddNotification { get; set; }
+
+        public long CapturedJobId { get; private set; }
+        public long CapturedApplicationId { get; private set; }
+        public CancellationToken CapturedCancellationToken { get; private set; }
+
+        public Task<ApplicationEntity?> GetApplicationWithShiftAsync(long jobId, long applicationId, CancellationToken cancellationToken = default)
+        {
+            CapturedJobId = jobId;
+            CapturedApplicationId = applicationId;
+            CapturedCancellationToken = cancellationToken;
+            return Task.FromResult(ApplicationWithShiftToReturn);
+        }
+
+        public Task UpdateAsync(ApplicationEntity application, CancellationToken cancellationToken = default)
+        {
+            CapturedCancellationToken = cancellationToken;
+            if (ThrowOnUpdate) throw new InvalidOperationException("Update failed");
+            UpdatedApplication = application;
+            return Task.CompletedTask;
+        }
+
+        public Task AddStatusHistoryAsync(ApplicationStatusHistory history, CancellationToken cancellationToken = default)
+        {
+            CapturedCancellationToken = cancellationToken;
+            if (ThrowOnAddHistory) throw new InvalidOperationException("Add history failed");
+            AddedStatusHistory = history;
+            return Task.CompletedTask;
+        }
+
+        public Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
+        {
+            CapturedCancellationToken = cancellationToken;
+            if (ThrowOnAddNotification) throw new InvalidOperationException("Add notification failed");
+            AddedNotification = notification;
+            AddedOutbox = outbox;
+            return Task.CompletedTask;
+        }
+
+        public Task<ApplicationEntity?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult<ApplicationEntity?>(null);
+        public Task<IReadOnlyList<ApplicationEntity>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ApplicationEntity>>(new List<ApplicationEntity>());
+        public Task<IReadOnlyList<ApplicationEntity>> GetByTimeSlotIdAsync(long timeSlotId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ApplicationEntity>>(new List<ApplicationEntity>());
+        public Task AddAsync(ApplicationEntity application, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> HasAlreadyAppliedAsync(string seekerId, long timeSlotId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<(IReadOnlyList<ApplicationEntity> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+            long jobId,
+            long? jobTimeSlotId,
+            ApplicationStatus? status,
+            string? keyword,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<(IReadOnlyList<ApplicationEntity> Items, int TotalCount)>((new List<ApplicationEntity>(), 0));
+        }
+
+        public Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(
+            IReadOnlyCollection<string> jobSeekerIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>>(
+                new Dictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>());
+        }
+
+        public Task<ApplicationEntity?> GetCandidateApplicationDetailAsync(
+            long jobId,
+            long applicationId,
+            CancellationToken cancellationToken = default) => Task.FromResult<ApplicationEntity?>(null);
+    }
+
+    private sealed class FakeUnitOfWork : IUnitOfWork
+    {
+        public bool BeginTransactionCalled { get; private set; }
+        public bool CommitTransactionCalled { get; private set; }
+        public bool RollbackTransactionCalled { get; private set; }
+        public int SaveChangesCallCount { get; private set; }
+        public CancellationToken CapturedCancellationToken { get; private set; }
+
+        public bool ThrowOnBegin { get; set; }
+        public bool ThrowOnCommit { get; set; }
+
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            SaveChangesCallCount++;
+            return Task.FromResult(1);
+        }
+
+        public Task BeginTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            CapturedCancellationToken = cancellationToken;
+            if (ThrowOnBegin) throw new InvalidOperationException("Begin failed");
+            BeginTransactionCalled = true;
+            return Task.CompletedTask;
+        }
+
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            CapturedCancellationToken = cancellationToken;
+            if (ThrowOnCommit) throw new InvalidOperationException("Commit failed");
+            CommitTransactionCalled = true;
+            return Task.CompletedTask;
+        }
+
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            CapturedCancellationToken = cancellationToken;
+            RollbackTransactionCalled = true;
+            return Task.CompletedTask;
+        }
+    }
+}

@@ -57,7 +57,6 @@ public class GetManagerPackageDetailHandler
             package.Price,
             package.NormalPostLimit,
             package.UrgentPostLimit,
-            package.DurationDays,
             package.IsActive);
 
         return Result<ManagerPackageDto>.Success(dto);

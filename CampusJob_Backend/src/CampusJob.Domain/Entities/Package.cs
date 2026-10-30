@@ -10,7 +10,6 @@ public class Package : BaseEntity<long>
     public decimal Price { get; set; }
     public int? NormalPostLimit { get; set; }
     public int? UrgentPostLimit { get; set; }
-    public int? DurationDays { get; set; }
     public bool IsActive { get; set; } = true;
     public ICollection<RecruiterPackagePurchase> RecruiterPackagePurchases { get; set; } = new List<RecruiterPackagePurchase>();
 }

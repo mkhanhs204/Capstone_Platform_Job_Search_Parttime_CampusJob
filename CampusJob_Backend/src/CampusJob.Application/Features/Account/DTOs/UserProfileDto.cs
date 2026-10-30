@@ -14,5 +14,6 @@ public sealed record UserProfileDto(
     string Role,
     string AccountStatus,
     bool IsEmailVerified,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    bool IsPhoneVerified = false
 );

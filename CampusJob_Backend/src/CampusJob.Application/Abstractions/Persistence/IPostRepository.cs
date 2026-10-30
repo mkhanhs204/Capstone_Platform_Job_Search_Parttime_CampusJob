@@ -15,6 +15,7 @@ namespace CampusJob.Application.Abstractions.Persistence
         Task AddAsync(Post post,CancellationToken cancellationToken = default);
 
         Task<Post?> GetByIdAsync( long id, CancellationToken cancellationToken = default);
+        Task<PostItemDto?> GetPostDetailAsync(long id, bool canManage, CancellationToken cancellationToken = default);
         void DeletePost(Post post);
 
         Task <PostLike?> GetLikeAsync(long postId,string currentUserId, CancellationToken cancellationToken = default);

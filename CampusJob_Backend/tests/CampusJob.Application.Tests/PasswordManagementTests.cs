@@ -383,9 +383,44 @@ public class PasswordManagementTests
     // TEST DOUBLES (FAKES)
     // =========================================================================
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task GoogleOnlyAccountCannotChangeAnUnconfiguredPassword(string? passwordHash)
+    {
+        var user = CreateActiveUser();
+        user.GoogleSubject = "google-user-100";
+        user.PasswordHash = passwordHash;
+        var unitOfWork = new FakeUnitOfWork();
+        var hasher = new FakePasswordHasher();
+        var sessions = new FakeAuthSessionService();
+        var handler = new ChangePasswordHandler(
+            new FakeUserRepository { ExistingUser = user }, unitOfWork, hasher, sessions);
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new ChangePasswordCommand
+        {
+            CurrentPassword = "OldPass@123",
+            NewPassword = "NewPass@2026",
+            ConfirmNewPassword = "NewPass@2026"
+        }, user.Id));
+
+        Assert.Same(ErrorCode.CurrentPasswordIncorrect, exception.ErrorCode);
+        Assert.Equal(passwordHash, user.PasswordHash);
+        Assert.Equal(0, hasher.VerifyCalls);
+        Assert.Equal(0, unitOfWork.SaveChangesCount);
+        Assert.Null(sessions.RevokedAllSessionsUserId);
+    }
+
     private sealed class FakeUserRepository : IUserRepository
     {
         public User? ExistingUser { get; set; }
+
+        public Task<User?> GetByPhoneNumberWithRoleAsync(string phoneNumber, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ExistingUser);
+
+        public Task<bool> ExistsByPhoneNumberAsync(string phoneNumber, string? excludeUserId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
 
         public Task<User?> GetByIdWithRoleAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ExistingUser);
@@ -429,8 +464,13 @@ public class PasswordManagementTests
 
     private sealed class FakePasswordHasher : IPasswordHasher
     {
+        public int VerifyCalls { get; private set; }
         public string HashPassword(string password) => $"HASHED_{password}";
-        public bool VerifyPassword(string password, string passwordHash) => passwordHash == $"HASHED_{password}";
+        public bool VerifyPassword(string password, string passwordHash)
+        {
+            VerifyCalls++;
+            return passwordHash == $"HASHED_{password}";
+        }
     }
 
     private sealed class FakeAuthSessionService : IAuthSessionService

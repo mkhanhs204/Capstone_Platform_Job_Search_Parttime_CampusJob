@@ -7,5 +7,6 @@ public enum ErrorType
     NotFound,
     Conflict,
     Unauthenticated,
-    Forbidden
+    Forbidden,
+    Unavailable
 }

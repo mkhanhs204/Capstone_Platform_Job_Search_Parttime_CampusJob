@@ -1,10 +1,11 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using NetTopologySuite.Geometries;
@@ -24,13 +25,15 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         private readonly ILocationService _locationService;
         private readonly IUnitOfWork _unitOfWork;
         private readonly UpdateJobPostingValidator _validator;
+        private readonly AnalyzeJobHandler _analyzeJobHandler;
         public UpdateJobPostingHandler(
         ICurrentUser currentUser,
         IJobRepository jobRepository,
         IRecruiterRepository recruiterRepository,
         ILocationService locationService,
         IUnitOfWork unitOfWork,
-        UpdateJobPostingValidator validator)
+        UpdateJobPostingValidator validator,
+        AnalyzeJobHandler analyzeJobHandler)
         {
             _currentUser = currentUser;
             _jobRepository = jobRepository;
@@ -38,6 +41,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             _locationService = locationService;
             _unitOfWork = unitOfWork;
             _validator = validator;
+            _analyzeJobHandler = analyzeJobHandler;
         }
 
         public async Task<Result<RecruiterJobDetailDto>> HandleAsync(UpdateJobPostingCommand command, CancellationToken cancellationToken = default)
@@ -74,6 +78,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 if (!allSkillsExist)
                     throw new AppException(ErrorCode.SkillNotFound);
             }
+
+            var previousCriteria = job.JobCandidateCriteria.Select(criterion =>
+                (criterion.CriterionName, criterion.CriterionValue, criterion.IsRequired)).ToHashSet();
 
             // Xy ly dong bo danh sach ca lam
             var nowUtc = DateTime.UtcNow;
@@ -116,8 +123,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                             throw new AppException(ErrorCode.AppliedShiftTimeCannotBeChanged);
                         }
                         // Khong giam Vacancies xuong thap hon so vi tri CONFIRMED + OFFERED
-                        var reservedCount = existingShift.Applications.Count(a =>
-                            a.Status == ApplicationStatus.Confirmed ||
+                        var reservedCount = existingShift.Applications.Count(a =>a.Status == ApplicationStatus.Confirmed ||a.Status == ApplicationStatus.Completed ||
                             (a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc)));
                         if (shiftInput.Vacancies < reservedCount)
                             throw new AppException(ErrorCode.ShiftVacanciesBelowReservedCount);
@@ -206,7 +212,10 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 !string.Equals(job.Title, newTitle, StringComparison.Ordinal) ||
                 !string.Equals(job.Description, newDescription, StringComparison.Ordinal) ||
                 !string.Equals(job.Requirements, newRequirements, StringComparison.Ordinal) ||
-                !string.Equals(job.Address, newAddress, StringComparison.Ordinal);
+                !string.Equals(job.Address, newAddress, StringComparison.Ordinal) ||
+                job.Salary != command.Salary ||
+                !previousCriteria.SetEquals(job.JobCandidateCriteria.Select(criterion =>
+                    (criterion.CriterionName, criterion.CriterionValue, criterion.IsRequired)));
 
             // Cap nhat toa do neu truyen moi hoac doi Address
             if (command.Latitude.HasValue && command.Longitude.HasValue)
@@ -221,8 +230,32 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 job.Location = new Point(geocoded.Value.Longitude, geocoded.Value.Latitude) { SRID = 4326 };
             }
 
-            // Mo Transaction cap nhat tu Job va tru Quita neu chuyen tu DRAFT qua OPEN
             bool publishingFromDraft = job.Status == JobStatus.Draft && command.PublishNow;
+            job.CategoryId = command.CategoryId;
+            job.Title = newTitle;
+            job.Description = newDescription;
+            job.Requirements = newRequirements;
+            job.Address = newAddress;
+            job.Salary = command.Salary;
+            job.ExpiredAtUtc = command.ExpiredAtUtc;
+
+            if ((job.Status == JobStatus.Open || publishingFromDraft)
+                && (contentChanged || publishingFromDraft
+                    || job.AiModerationStatus == JobAiModerationStatus.Pending))
+            {
+                var result = await _analyzeJobHandler.HandleAsync(
+                    JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
+                JobAiModeration.ApplyResult(job, result.Value);
+            }
+            else if (job.Status == JobStatus.Draft && contentChanged)
+            {
+                job.AiModerationStatus = JobAiModerationStatus.Pending;
+                job.AiConfidenceScore = null;
+                job.AiModerationResultJson = null;
+                job.ManagerModerationStatus = JobManagerModerationStatus.NotRequired;
+            }
+
+            // Complete moderation before opening the transaction and consuming publication quota.
             await _unitOfWork.BeginTransactionAsync(cancellationToken);
             try
             {
@@ -262,24 +295,6 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     // Cho phep doi tu tin thuong va gap qua lai neu o trang thai DRAFT
                     job.Urgent = command.Urgent;
                 }
-                job.CategoryId = command.CategoryId;
-                job.Title = newTitle;
-                job.Description = newDescription;
-                job.Requirements = newRequirements;
-                job.Address = newAddress;
-                job.Salary = command.Salary;
-                job.ExpiredAtUtc = command.ExpiredAtUtc;
-
-                // Khi noi dung thay doi , kich hoat kiem duyet lai
-                if (contentChanged || publishingFromDraft)
-                {
-                    job.AiModerationStatus = JobAiModerationStatus.Pending;
-                    job.AiConfidenceScore = null;
-                    if (job.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested)
-                    {
-                        job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
-                    }
-                }
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
                 
                 var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
@@ -287,7 +302,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
             catch
             {
-                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 throw;
             }
         }

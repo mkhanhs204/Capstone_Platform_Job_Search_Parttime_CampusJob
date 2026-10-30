@@ -121,7 +121,7 @@ public class GetTransactionHistoryHandlerTests
         _currentUser.UserId = "rec-1";
         _recruiterRepo.ExistingRecruiterIds.Add("rec-1");
 
-        var pkg = new Package { Id = 1, Name = "Basic Package", NormalPostLimit = 5, UrgentPostLimit = 1, DurationDays = 14 };
+        var pkg = new Package { Id = 1, Name = "Basic Package", NormalPostLimit = 5, UrgentPostLimit = 1 };
 
         _purchaseRepo.Purchases.Add(new RecruiterPackagePurchase
         {

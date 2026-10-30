@@ -32,7 +32,7 @@
         <mxCell id="b2_jobs" value="JobAndShift" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
           <mxGeometry x="70" y="275" width="155" height="75" as="geometry" />
         </mxCell>
-        <mxCell id="b2_matching" value="MatchingSchedule" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
+        <mxCell id="b2_matching" value="MatchingAndSchedule" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
           <mxGeometry x="295" y="275" width="160" height="75" as="geometry" />
         </mxCell>
         <mxCell id="b2_apps" value="ApplicationOffer" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
@@ -67,7 +67,7 @@
         <mxCell id="b2_repo_post" value="PostRepository" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
           <mxGeometry x="549" y="55" width="145" height="65" as="geometry" />
         </mxCell>
-        <mxCell id="b2_ext_adp" value="ExternalAdapters" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
+        <mxCell id="b2_ext_adp" value="ExternalAdapters&#xa;(PayOS/TrackAsia/SpeedSMS)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
           <mxGeometry x="717" y="55" width="150" height="65" as="geometry" />
         </mxCell>
         <mxCell id="b2_redis_sec" value="RedisAndSecurity" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
@@ -139,7 +139,7 @@
   <!-- PAGE 2: BACKEND PACKAGE DIAGRAM (CLEAN ARCHITECTURE - FULL FOLDER TREE)   -->
   <!-- ========================================================================= -->
   <diagram id="backend-clean-arch" name="2. Backend (Clean Architecture)">
-    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="920" math="0" shadow="0">
+    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="920" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -174,7 +174,7 @@
         </mxCell>
 
         <!-- ==================== CAMPUSJOB.APPLICATION CONTAINER ==================== -->
-        <mxCell id="app_pkg" value="CampusJob.Application" style="shape=folder;fontStyle=1;tabWidth=210;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
+        <mxCell id="app_pkg" value="CampusJob.Application (Features &amp; CQRS)" style="shape=folder;fontStyle=1;tabWidth=210;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
           <mxGeometry x="60" y="250" width="1140" height="225" as="geometry" />
         </mxCell>
         <mxCell id="app_identity" value="Identity" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
@@ -189,7 +189,7 @@
         <mxCell id="app_seekers" value="JobSeekers" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
           <mxGeometry x="434" y="50" width="122" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="app_schedules" value="Schedules" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
+        <mxCell id="app_schedules" value="Schedules &amp; Preferences" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
           <mxGeometry x="572" y="50" width="122" height="62" as="geometry" />
         </mxCell>
         <mxCell id="app_matching" value="Matching" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
@@ -204,13 +204,13 @@
         <mxCell id="app_recruiters" value="Recruiters" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
           <mxGeometry x="20" y="138" width="135" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="app_payments" value="Payments" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
+        <mxCell id="app_payments" value="Payments &amp; Packages" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
           <mxGeometry x="175" y="138" width="135" height="62" as="geometry" />
         </mxCell>
         <mxCell id="app_community" value="Community" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
           <mxGeometry x="330" y="138" width="135" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="app_moderation" value="Moderation" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
+        <mxCell id="app_moderation" value="Moderation &amp; AIScreening" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
           <mxGeometry x="485" y="138" width="135" height="62" as="geometry" />
         </mxCell>
         <mxCell id="app_notifications" value="Notifications" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
@@ -273,18 +273,40 @@
         <mxCell id="inf_workers" value="BackgroundJobs" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
           <mxGeometry x="390" y="135" width="160" height="62" as="geometry" />
         </mxCell>
-        <!-- Row 3: Integrations -->
-        <mxCell id="inf_payos" value="Integrations.PayOS" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="20" y="215" width="122" height="62" as="geometry" />
+        <!-- Row 3: Integrations (5 Packages) -->
+        <mxCell id="inf_payos" value="Integrations.PayOS" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="15" y="215" width="98" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="inf_gemini" value="Integrations.Gemini" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="156" y="215" width="122" height="62" as="geometry" />
+        <mxCell id="inf_gemini" value="Integrations.Gemini" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="123" y="215" width="98" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="inf_notify_int" value="Integrations.ResendFcm" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="292" y="215" width="132" height="62" as="geometry" />
+        <mxCell id="inf_notify_int" value="Integrations.ResendSms&#xa;(Resend/SpeedSMS)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="231" y="215" width="102" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="inf_cloud_maps" value="Integrations.CloudMaps" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="436" y="215" width="114" height="62" as="geometry" />
+        <mxCell id="inf_cloud_maps" value="Integrations.TrackAsia&#xa;&amp;amp; Cloudinary" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="343" y="215" width="108" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_ekyc" value="Integrations.Ekyc&#xa;(FastAPI Client)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="461" y="215" width="94" height="62" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== CAMPUSJOB_EKYC (PYTHON FASTAPI AI MICROSERVICE) ==================== -->
+        <mxCell id="ekyc_pkg" value="CampusJob_eKYC (FastAPI AI Microservice)" style="shape=folder;fontStyle=1;tabWidth=190;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#f8f9fa;strokeColor=#495057;fontColor=#212529;fontSize=11;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="1225" y="555" width="190" height="295" as="geometry" />
+        </mxCell>
+        <mxCell id="ekyc_api" value="app.api.v1&#xa;(EkycRouter)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#495057;fontColor=#212529;fontSize=11;strokeWidth=1.2;" vertex="1" parent="ekyc_pkg">
+          <mxGeometry x="20" y="55" width="150" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ekyc_ocr" value="app.services.ocr&#xa;(PaddleOCR / VietOCR)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#495057;fontColor=#212529;fontSize=11;strokeWidth=1.2;" vertex="1" parent="ekyc_pkg">
+          <mxGeometry x="20" y="135" width="150" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ekyc_face" value="app.services.face&#xa;(DeepFace ArcFace)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#495057;fontColor=#212529;fontSize=11;strokeWidth=1.2;" vertex="1" parent="ekyc_pkg">
+          <mxGeometry x="20" y="215" width="150" height="62" as="geometry" />
+        </mxCell>
+
+        <!-- Arrow from inf_ekyc to ekyc_pkg -->
+        <mxCell id="e_inf_ekyc" value="&amp;lt;&amp;lt;http/rest&amp;gt;&amp;gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;" edge="1" parent="1" source="inf_ekyc" target="ekyc_pkg">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <!-- ==================== DEPENDENCY ARROWS ==================== -->
@@ -362,7 +384,7 @@
         <mxCell id="r_mod_auth" value="AuthSession" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
           <mxGeometry x="975" y="275" width="155" height="75" as="geometry" />
         </mxCell>
-        <mxCell id="r_mod_schedule" value="ScheduleProfile" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
+        <mxCell id="r_mod_schedule" value="ScheduleAndPreference" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
           <mxGeometry x="355" y="405" width="165" height="70" as="geometry" />
         </mxCell>
         <mxCell id="r_mod_realtime" value="RealtimeNotification" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
@@ -376,7 +398,7 @@
         <mxCell id="r_inf_rest" value="RestClient" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">
           <mxGeometry x="25" y="55" width="150" height="65" as="geometry" />
         </mxCell>
-        <mxCell id="r_inf_maps" value="GoogleMapsSDK" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">
+        <mxCell id="r_inf_maps" value="TrackAsiaLocation" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">
           <mxGeometry x="200" y="55" width="145" height="65" as="geometry" />
         </mxCell>
         <mxCell id="r_inf_media" value="CloudinaryViewer" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">

@@ -74,6 +74,22 @@ public sealed class ErrorCode
     public static readonly ErrorCode UserAccountAlreadyHasStatus =
         new(1025, "The account already has this status.", ErrorType.Validation);
 
+    // --- Google Authentication (1030 - 1034) ---
+    public static readonly ErrorCode GoogleTokenInvalid =
+        new(1030, "Google authentication is invalid or has expired. Please try again.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode GoogleAuthUnavailable =
+        new(1031, "Google authentication is temporarily unavailable. Please try again later.", ErrorType.Unavailable);
+
+    public static readonly ErrorCode GoogleTicketInvalid =
+        new(1032, "Google sign-in has expired. Please select your Google account again.", ErrorType.Unauthenticated);
+
+    public static readonly ErrorCode GoogleAccountAlreadyLinked =
+        new(1033, "This account is already linked to a Google identity. Please sign in again.", ErrorType.Conflict);
+
+    public static readonly ErrorCode GoogleAuthNotConfigured =
+        new(1034, "Google sign-in has not been configured. Please contact the administrator.", ErrorType.Unavailable);
+
     // --- Packages, Payments & Posting Quota (5001 - 5025) ---
     public static readonly ErrorCode ManagerAccessRequired =
         new(5001, "Only active managers or administrators can perform this action.", ErrorType.Forbidden);
@@ -117,6 +133,18 @@ public sealed class ErrorCode
     // --- Community (6004 - 6023) ---
     public static readonly ErrorCode EmailSendingFailed =
         new(1015, "Failed to send verification email. Please try again later.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode SmsSendingFailed =
+        new(1016, "Failed to send verification SMS. Please try again later.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode PhoneAlreadyExists =
+        new(1017, "An account with this phone number already exists.", ErrorType.Conflict);
+
+    public static readonly ErrorCode PhoneNumberRequiredForSmsOtp =
+        new(1018, "A valid phone number is required to send SMS verification code.", ErrorType.Validation);
+
+    public static readonly ErrorCode PhoneAlreadyVerified =
+        new(1019, "This phone number has already been verified.", ErrorType.Validation);
 
     public static readonly ErrorCode JobSeekerNotFound =
         new(2001, "Job Seeker profile was not found.", ErrorType.NotFound);
@@ -213,6 +241,46 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode CvFileFormatInvalid =
         new(2036, "The CV must be a PDF with matching file extension, content type, and file content.", ErrorType.Validation);
+
+    // 03 — Candidate Evaluation, Applications, Offers & Reviews (3000 - 3099)
+    public static readonly ErrorCode ApplicationNotFound =
+        new(3001, "The application was not found for this job posting.", ErrorType.NotFound);
+
+    public static readonly ErrorCode ApplicationInvalidStateTransition =
+        new(3002, "The application cannot be transitioned from its current status.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ShiftAlreadyStartedCannotOffer =
+        new(3003, "Cannot send a job offer because the work shift has already started or passed.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ShiftVacanciesFull =
+        new(3004, "Cannot send a job offer because all vacancies for this shift are currently confirmed or reserved by active offers.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ShiftNotStartedCannotMarkOutcome =
+        new(3005, "Cannot confirm completion or report no-show before the scheduled work shift has started.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ShiftNotEndedCannotComplete =
+        new(3006, "Cannot confirm job completion before the scheduled work shift has ended.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode NoShowReasonRequired =
+        new(3007, "A reason or explanation is required when reporting a candidate no-show.", ErrorType.Validation);
+    
+    public static readonly ErrorCode NoShowReasonTooLong =
+        new(3008, "The no-show reason cannot exceed 500 characters.", ErrorType.Validation);
+    
+    public static readonly ErrorCode RejectionReasonTooLong =
+        new(3009, "The rejection reason cannot exceed 500 characters.", ErrorType.Validation);
+    
+    public static readonly ErrorCode ReviewRequiresCompletedApplication =
+        new(3010, "A rating and review can only be submitted after the application reaches COMPLETED status.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ReviewAlreadySubmitted =
+        new(3011, "A review has already been submitted for this application.", ErrorType.Conflict);
+    
+    public static readonly ErrorCode ReviewCommentTooLong =
+        new(3012, "The review comment cannot exceed 1000 characters.", ErrorType.Validation);
+    
+    public static readonly ErrorCode CandidateFilterPaginationInvalid =
+        new(3013, "PageNumber must be at least 1 and PageSize must be between 1 and 50.", ErrorType.Validation);
 
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
@@ -333,7 +401,13 @@ public sealed class ErrorCode
     public static readonly ErrorCode ReportFilterInvalid =
         new(7012, "Search must not exceed 200 characters, IDs must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
     public static readonly ErrorCode ModerationForbidden =
-        new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
+       new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
+
+    public static readonly ErrorCode BackupNameAlreadyExists =
+        new(7501, "A backup with this name already exists.", ErrorType.Conflict);
+
+    public static readonly ErrorCode BackupUnavailable =
+        new(7502, "Database backup is disabled or has not been configured.", ErrorType.Unavailable);
 
     public static readonly ErrorCode ModerationVersionRequired =
         new(7102, "The expected version is required.", ErrorType.Validation);
@@ -398,7 +472,7 @@ public sealed class ErrorCode
         new(
             7406,
             "Content moderation is currently unavailable. Please try again later.",
-            ErrorType.Unexpected);
+            ErrorType.Unavailable);
 
     // --- AI Moderation Policies (7020 - 7025) ---
     public static readonly ErrorCode AIModerationPolicyNotFound =
@@ -422,4 +496,15 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode GeocodingFailed =
         new(8002, "Could not resolve coordinates for the provided address.", ErrorType.Validation);
+    public static readonly ErrorCode RestoreUnavailable =
+new(
+    7503,
+    "Database restore is disabled or has not been configured.",
+    ErrorType.Unavailable);
+
+    public static readonly ErrorCode BackupNotRestorable =
+        new(
+            7504,
+            "The selected backup is not ready for restoration.",
+            ErrorType.Conflict);
 }

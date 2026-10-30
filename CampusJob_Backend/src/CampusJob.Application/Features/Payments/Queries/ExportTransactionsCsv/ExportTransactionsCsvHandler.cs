@@ -54,11 +54,11 @@ public class ExportTransactionsCsvHandler
             cancellationToken);
 
         var sb = new StringBuilder();
-        sb.AppendLine("Mã đơn hàng,Mã hóa đơn,Mã nhà tuyển dụng,Tên công ty,Mã gói,Tên gói,Số tiền (VNĐ),Trạng thái,Số tin thường,Số tin gấp,Thời hạn (ngày),Thời gian giao dịch (UTC)");
+        sb.AppendLine("Mã đơn hàng,Mã hóa đơn,Mã nhà tuyển dụng,Tên công ty,Mã gói,Tên gói,Số tiền (VNĐ),Trạng thái,Số tin thường,Số tin gấp,Thời gian giao dịch (UTC)");
 
         foreach (var item in items)
         {
-            var line = $"{item.OrderCode},{item.PurchaseId},\"{EscapeCsv(item.RecruiterId)}\",\"{EscapeCsv(item.CompanyName)}\",{item.PackageId},\"{EscapeCsv(item.PackageName)}\",{item.PricePaid},\"{item.Status}\",{item.NormalPostLimit ?? 0},{item.UrgentPostLimit ?? 0},{item.DurationDays ?? 0},{item.PurchasedAtUtc:yyyy-MM-dd HH:mm:ss}";
+            var line = $"{item.OrderCode},{item.PurchaseId},\"{EscapeCsv(item.RecruiterId)}\",\"{EscapeCsv(item.CompanyName)}\",{item.PackageId},\"{EscapeCsv(item.PackageName)}\",{item.PricePaid},\"{item.Status}\",{item.NormalPostLimit ?? 0},{item.UrgentPostLimit ?? 0},{item.PurchasedAtUtc:yyyy-MM-dd HH:mm:ss}";
             sb.AppendLine(line);
         }
 

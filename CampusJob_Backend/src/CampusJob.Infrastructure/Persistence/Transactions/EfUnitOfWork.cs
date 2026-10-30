@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace CampusJob.Infrastructure.Persistence.Transactions;
 
@@ -34,6 +35,24 @@ public class EfUnitOfWork : IUnitOfWork
         catch (DbUpdateConcurrencyException)
         {
             throw new AppException(ErrorCode.ConcurrencyConflict);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1062 } duplicate &&
+            duplicate.Message.Contains("IX_users_google_subject", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AppException(ErrorCode.GoogleAccountAlreadyLinked);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1062 } duplicate &&
+            duplicate.Message.Contains("IX_users_email", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AppException(ErrorCode.EmailAlreadyExists);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1062 } mysql &&
+            mysql.Message.Contains("ux_backup_name", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AppException(ErrorCode.BackupNameAlreadyExists);
         }
     }
 

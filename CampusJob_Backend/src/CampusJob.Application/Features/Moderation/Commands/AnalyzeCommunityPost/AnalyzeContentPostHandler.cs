@@ -21,10 +21,19 @@ namespace CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPos
                 content
             });
 
-            var analysis = await aiClient.ModerateContentAsync(
-                "POST",
-                input,
-                cancellationToken);
+            AiModerationResult analysis;
+            try
+            {
+                analysis = await aiClient.ModerateContentAsync("POST", input, cancellationToken);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or JsonException)
+            {
+                throw new AppException(ErrorCode.AiModerationUnavailable);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new AppException(ErrorCode.AiModerationUnavailable);
+            }
 
             if (analysis.Status != AiAnalysisStatus.Success)
             {

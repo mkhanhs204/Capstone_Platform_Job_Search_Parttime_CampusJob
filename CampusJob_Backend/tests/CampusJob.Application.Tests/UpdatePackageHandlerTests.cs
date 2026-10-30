@@ -135,22 +135,20 @@ public class UpdatePackageHandlerTests
         _packageRepository.Packages.Add(new Package
         {
             Id = 1,
-            Name = "Gói Cơ Bản",
-            Price = 200000m,
-            NormalPostLimit = 5,
+            Name = "Gói Lẻ 1 Tin Thường",
+            Price = 50000m,
+            NormalPostLimit = 1,
             UrgentPostLimit = 0,
-            DurationDays = 15,
             IsActive = true
         });
 
         var handler = CreateHandler();
         var command = new UpdatePackageCommand(
             Id: 1,
-            Name: "Gói Cơ Bản Nâng Cấp",
+            Name: "Gói Lẻ 2 Tin Thường 3 Tin Gấp",
             Price: 300000m,
-            NormalPostLimit: 8,
-            UrgentPostLimit: 2,
-            DurationDays: 30,
+            NormalPostLimit: 2,
+            UrgentPostLimit: 3,
             IsActive: true);
 
         // Act
@@ -159,14 +157,13 @@ public class UpdatePackageHandlerTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
-        Assert.Equal("Gói Cơ Bản Nâng Cấp", result.Value.Name);
+        Assert.Equal("Gói Lẻ 2 Tin Thường 3 Tin Gấp", result.Value.Name);
         Assert.Equal(300000m, result.Value.Price);
-        Assert.Equal(8, result.Value.NormalPostLimit);
-        Assert.Equal(2, result.Value.UrgentPostLimit);
-        Assert.Equal(30, result.Value.DurationDays);
+        Assert.Equal(2, result.Value.NormalPostLimit);
+        Assert.Equal(3, result.Value.UrgentPostLimit);
 
         var updated = _packageRepository.Packages.First(p => p.Id == 1);
-        Assert.Equal("Gói Cơ Bản Nâng Cấp", updated.Name);
+        Assert.Equal("Gói Lẻ 2 Tin Thường 3 Tin Gấp", updated.Name);
         Assert.Equal(300000m, updated.Price);
         Assert.True(_unitOfWork.SavedChanges);
     }
@@ -185,12 +182,11 @@ public class UpdatePackageHandlerTests
             Price = 50000m,
             NormalPostLimit = 2,
             UrgentPostLimit = 0,
-            DurationDays = 7,
             IsActive = true
         });
 
         var handler = CreateHandler();
-        var command = new UpdatePackageCommand(2, "Gói Miễn Phí", 0m, 3, 0, 10, true);
+        var command = new UpdatePackageCommand(2, "Gói Miễn Phí", 0m, 3, 0, true);
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -207,7 +203,7 @@ public class UpdatePackageHandlerTests
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Active);
         var handler = CreateHandler();
-        var command = new UpdatePackageCommand(999, "Gói Không Tồn Tại", 100000m, 5, 1, 30);
+        var command = new UpdatePackageCommand(999, "Gói Không Tồn Tại", 100000m, 5, 1);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -220,12 +216,12 @@ public class UpdatePackageHandlerTests
     {
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Active);
-        _packageRepository.Packages.Add(new Package { Id = 1, Name = "Gói Cơ Bản", Price = 100000m, NormalPostLimit = 5, DurationDays = 30 });
-        _packageRepository.Packages.Add(new Package { Id = 2, Name = "Gói Nâng Cao", Price = 300000m, NormalPostLimit = 15, DurationDays = 30 });
+        _packageRepository.Packages.Add(new Package { Id = 1, Name = "Gói Cơ Bản", Price = 100000m, NormalPostLimit = 5 });
+        _packageRepository.Packages.Add(new Package { Id = 2, Name = "Gói Nâng Cao", Price = 300000m, NormalPostLimit = 15 });
 
         var handler = CreateHandler();
         // Trying to rename Package 1 to "gói nâng cao" (which belongs to Package 2)
-        var command = new UpdatePackageCommand(1, "  gói nâng cao  ", 150000m, 6, 0, 30);
+        var command = new UpdatePackageCommand(1, "  gói nâng cao  ", 150000m, 6, 0);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -238,11 +234,11 @@ public class UpdatePackageHandlerTests
     {
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Active);
-        _packageRepository.Packages.Add(new Package { Id = 1, Name = "Gói Cơ Bản", Price = 100000m, NormalPostLimit = 5, DurationDays = 30 });
+        _packageRepository.Packages.Add(new Package { Id = 1, Name = "Gói Cơ Bản", Price = 100000m, NormalPostLimit = 5 });
 
         var handler = CreateHandler();
         // Keeping name "Gói Cơ Bản", only changing price
-        var command = new UpdatePackageCommand(1, "Gói Cơ Bản", 120000m, 5, 0, 30);
+        var command = new UpdatePackageCommand(1, "Gói Cơ Bản", 120000m, 5, 0);
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -259,7 +255,7 @@ public class UpdatePackageHandlerTests
         // Arrange
         _currentUser.IsAuthenticated = false;
         var handler = CreateHandler();
-        var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5, 60);
+        var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -274,7 +270,7 @@ public class UpdatePackageHandlerTests
         _currentUser.Role = "RECRUITER";
         _userAccountRepository.AccessMap["recruiter-1"] = new UserAccountAccess("RECRUITER", AccountStatus.Active);
         var handler = CreateHandler();
-        var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5, 60);
+        var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -289,7 +285,7 @@ public class UpdatePackageHandlerTests
         _currentUser.Role = "JOBSEEKER";
         _userAccountRepository.AccessMap["seeker-1"] = new UserAccountAccess("JOBSEEKER", AccountStatus.Active);
         var handler = CreateHandler();
-        var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5, 60);
+        var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -302,7 +298,7 @@ public class UpdatePackageHandlerTests
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Suspended);
         var handler = CreateHandler();
-        var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5, 60);
+        var command = new UpdatePackageCommand(1, "Gói VIP", 1000000m, 20, 5);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -310,20 +306,18 @@ public class UpdatePackageHandlerTests
     }
 
     [Theory]
-    [InlineData(0, "Gói Hợp Lệ", 100000, 30, 5, 0)]
-    [InlineData(-1, "Gói Hợp Lệ", 100000, 30, 5, 0)]
-    [InlineData(1, "", 100000, 30, 5, 0)]
-    [InlineData(1, "   ", 100000, 30, 5, 0)]
-    [InlineData(1, "Gói Hợp Lệ", -50000, 30, 5, 0)]
-    [InlineData(1, "Gói Hợp Lệ", 100000, 0, 5, 0)]
-    [InlineData(1, "Gói Hợp Lệ", 100000, -10, 5, 0)]
-    [InlineData(1, "Gói Hợp Lệ", 100000, 30, -1, 0)]
-    [InlineData(1, "Gói Hợp Lệ", 100000, 30, 0, -2)]
-    [InlineData(1, "Gói Hợp Lệ", 100000, 30, 0, 0)]
+    [InlineData(0, "Gói Hợp Lệ", 100000, 5, 0)]
+    [InlineData(-1, "Gói Hợp Lệ", 100000, 5, 0)]
+    [InlineData(1, "", 100000, 5, 0)]
+    [InlineData(1, "   ", 100000, 5, 0)]
+    [InlineData(1, "Gói Hợp Lệ", -50000, 5, 0)]
+    [InlineData(1, "Gói Hợp Lệ", 100000, -1, 0)]
+    [InlineData(1, "Gói Hợp Lệ", 100000, 0, -2)]
+    [InlineData(1, "Gói Hợp Lệ", 100000, 0, 0)]
     public void Validator_WhenInvalidInput_ShouldThrowValidationException(
-        long id, string name, decimal price, int durationDays, int normalLimit, int urgentLimit)
+        long id, string name, decimal price, int normalLimit, int urgentLimit)
     {
-        var command = new UpdatePackageCommand(id, name, price, normalLimit, urgentLimit, durationDays);
+        var command = new UpdatePackageCommand(id, name, price, normalLimit, urgentLimit);
         Assert.Throws<ValidationException>(() => _validator.Validate(command));
     }
 
@@ -331,7 +325,7 @@ public class UpdatePackageHandlerTests
     public void Validator_WhenNameExceeds255Characters_ShouldThrowValidationException()
     {
         var longName = new string('A', 256);
-        var command = new UpdatePackageCommand(1, longName, 100000m, 5, 1, 30);
+        var command = new UpdatePackageCommand(1, longName, 100000m, 5, 1);
         Assert.Throws<ValidationException>(() => _validator.Validate(command));
     }
 }
