@@ -1,3 +1,6 @@
+using CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow;
+using CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion;
+using CampusJob.Application.Features.Jobs.Commands.RejectCandidate;
 using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
@@ -322,6 +325,9 @@ public static class DependencyInjection
         services.AddScoped<GetRecruiterJobDetailHandler>();
         services.AddScoped<GetJobCandidatesHandler>();
         services.AddScoped<SendJobOfferHandler>();
+        services.AddScoped<RejectCandidateHandler>();
+        services.AddScoped<ConfirmJobCompletionHandler>();
+        services.AddScoped<ReportCandidateNoShowHandler>();
 
         services.AddScoped<ModerationJobContentValidator>();
         services.AddScoped<ModerationJobContentHandler>();
