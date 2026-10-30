@@ -91,7 +91,7 @@ public class GetManagerPackagesHandlerTests
             Price = 100000m,
             NormalPostLimit = 5,
             UrgentPostLimit = 1,
-            DurationDays = 30,
+
             IsActive = true
         });
 
@@ -102,7 +102,7 @@ public class GetManagerPackagesHandlerTests
             Price = 200000m,
             NormalPostLimit = 10,
             UrgentPostLimit = 2,
-            DurationDays = 60,
+
             IsActive = false
         });
     }

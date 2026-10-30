@@ -11,6 +11,5 @@ public record ManagerTransactionItemDto(
     string Status,
     int? NormalPostLimit,
     int? UrgentPostLimit,
-    int? DurationDays,
     DateTime PurchasedAtUtc
 );

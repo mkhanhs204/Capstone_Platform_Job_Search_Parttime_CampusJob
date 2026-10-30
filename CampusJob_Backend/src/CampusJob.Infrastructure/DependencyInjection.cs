@@ -95,6 +95,19 @@ public static class DependencyInjection
         services.AddTransient<ResendSdk.IResend, ResendSdk.ResendClient>();
         services.AddScoped<IEmailSender, ResendEmailSender>();
 
+        // Integrations - PayOS Payment Gateway
+        var payosClientId = configuration["PayOS:ClientId"] ?? configuration["PAYOS_CLIENT_ID"] ?? string.Empty;
+        var payosApiKey = configuration["PayOS:ApiKey"] ?? configuration["PAYOS_API_KEY"] ?? string.Empty;
+        var payosChecksumKey = configuration["PayOS:ChecksumKey"] ?? configuration["PAYOS_CHECKSUM_KEY"] ?? string.Empty;
+
+        services.AddSingleton(new global::PayOS.PayOSClient(new global::PayOS.PayOSOptions
+        {
+            ClientId = payosClientId,
+            ApiKey = payosApiKey,
+            ChecksumKey = payosChecksumKey
+        }));
+        services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
+
         // Other Integrations
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
         services.AddOptions<GeminiOptions>()
@@ -120,6 +133,7 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(
                     settings.TimeoutSeconds);
             });
+        services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
@@ -213,6 +227,7 @@ public static class DependencyInjection
         services.AddHostedService<AIModerationWorker>();
         services.AddHostedService<OfferExpirationWorker>();
         services.AddHostedService<JobExpirationWorker>();
+        services.AddHostedService<PaymentExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
         services.AddHostedService<DatabaseRestoreWorker>();

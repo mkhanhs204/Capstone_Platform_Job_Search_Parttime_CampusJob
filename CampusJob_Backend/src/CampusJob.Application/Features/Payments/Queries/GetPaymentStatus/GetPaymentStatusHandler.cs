@@ -1,8 +1,11 @@
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
 using CampusJob.Application.Features.Payments.DTOs;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Payments.Queries.GetPaymentStatus;
 
@@ -10,13 +13,22 @@ public class GetPaymentStatusHandler
 {
     private readonly IPackagePurchaseRepository _purchaseRepository;
     private readonly ICurrentUser _currentUser;
+    private readonly IPaymentGateway? _paymentGateway;
+    private readonly ProcessWebhookHandler? _processWebhookHandler;
+    private readonly IUnitOfWork? _unitOfWork;
 
     public GetPaymentStatusHandler(
         IPackagePurchaseRepository purchaseRepository,
-        ICurrentUser currentUser)
+        ICurrentUser currentUser,
+        IPaymentGateway? paymentGateway = null,
+        ProcessWebhookHandler? processWebhookHandler = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _purchaseRepository = purchaseRepository;
         _currentUser = currentUser;
+        _paymentGateway = paymentGateway;
+        _processWebhookHandler = processWebhookHandler;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<Result<PaymentStatusDto>> HandleAsync(
@@ -34,6 +46,35 @@ public class GetPaymentStatusHandler
         if (role == "RECRUITER" && purchase.RecruiterId != currentUserId)
         {
             throw new AppException(ErrorCode.PaymentOwnershipRequired);
+        }
+
+        // Real-time fallback sync with PayOS if the order is still Pending in local DB
+        if (purchase.Status == PaymentStatus.Pending && _paymentGateway is not null)
+        {
+            var providerStatus = await _paymentGateway.GetPaymentLinkStatusAsync(purchase.OrderCode, cancellationToken);
+            if (providerStatus is not null)
+            {
+                if (string.Equals(providerStatus.Status, "PAID", StringComparison.OrdinalIgnoreCase) && _processWebhookHandler is not null)
+                {
+                    await _processWebhookHandler.HandleAsync(new ProcessWebhookCommand(
+                        OrderCode: purchase.OrderCode,
+                        IsSuccess: true,
+                        ProviderEventId: providerStatus.ReferenceId,
+                        Payload: providerStatus.RawPayload,
+                        AmountPaid: providerStatus.AmountPaid
+                    ), cancellationToken);
+                }
+                else if (string.Equals(providerStatus.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(providerStatus.Status, "EXPIRED", StringComparison.OrdinalIgnoreCase))
+                {
+                    purchase.Status = PaymentStatus.Cancelled;
+                    await _purchaseRepository.UpdateAsync(purchase, cancellationToken);
+                    if (_unitOfWork is not null)
+                    {
+                        await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    }
+                }
+            }
         }
 
         var dto = new PaymentStatusDto(

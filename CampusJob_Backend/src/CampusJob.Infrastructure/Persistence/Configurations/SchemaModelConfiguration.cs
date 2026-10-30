@@ -469,7 +469,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Price).HasColumnName("price").HasColumnType("decimal(12,2)").IsRequired();
             builder.Property(e => e.NormalPostLimit).HasColumnName("normal_post_limit").HasColumnType("int");
             builder.Property(e => e.UrgentPostLimit).HasColumnName("urgent_post_limit").HasColumnType("int");
-            builder.Property(e => e.DurationDays).HasColumnName("duration_days").HasColumnType("int");
+
             builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(true);
         });
 

@@ -137,7 +137,7 @@ public class DeletePackageHandlerTests
             Price = 100000m,
             NormalPostLimit = 5,
             UrgentPostLimit = 0,
-            DurationDays = 15,
+
             IsActive = true
         });
         _packageRepository.HasPurchasesResult = false;

@@ -1,4 +1,4 @@
-using CampusJob.Application.Abstractions.Common;
+﻿using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Jobs.DTOs;
@@ -259,6 +259,8 @@ public class GetRecruiterJobDetailHandlerTests
             {
                 // 1 đơn Confirmed
                 CreateApplication(101, ApplicationStatus.Confirmed),
+                // 1 đơn Completed (Cũng được tính vào ConfirmedCount - số chỗ đã chốt)
+                CreateApplication(107, ApplicationStatus.Completed),
                 // 1 đơn Offered không có hạn (Active)
                 CreateApplication(102, ApplicationStatus.Offered, null),
                 // 1 đơn Offered còn hạn ở tương lai (Active)
@@ -302,8 +304,8 @@ public class GetRecruiterJobDetailHandlerTests
         Assert.Equal(2, result.Value.Shifts.Count);
 
         var firstShift = result.Value.Shifts.First(s => s.Id == 1);
-        Assert.Equal(6, firstShift.TotalApplications);
-        Assert.Equal(1, firstShift.ConfirmedCount);
+        Assert.Equal(7, firstShift.TotalApplications);
+        Assert.Equal(2, firstShift.ConfirmedCount); // Đơn 101 (Confirmed) và 107 (Completed)
         Assert.Equal(2, firstShift.ActiveOfferedCount); // Đơn 102 và 103
         Assert.True(firstShift.HasApplications);
 

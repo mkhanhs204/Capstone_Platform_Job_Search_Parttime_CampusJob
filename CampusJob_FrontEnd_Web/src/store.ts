@@ -11,6 +11,18 @@ import {
   mapBackendToBusyKeys,
   mapBusyKeysToBackend,
   recruitersApi,
+  usersApi,
+  normalizeUserRole,
+  normalizeUserStatus,
+  formatUtcDateVi,
+  type UserAccountDto,
+  aiModerationPoliciesApi,
+  normalizePolicyScope,
+  normalizePolicyAction,
+  type AIModerationPolicyDto,
+  type PolicyModerationAction,
+  managerPackagesApi,
+  packagesApi,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -72,10 +84,22 @@ export type Hist = { id: number; at: string; action: string; detail: string }
 export type ManagerState = { history: Hist[]; jobs: ModJob[]; reports: VReport[]; community: Community[]; reviews: Review[]; pkgs: Pkg[]; tx: Tx[] }
 export type Role = "seeker" | "recruiter" | "admin" | "manager"
 export type AcctStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "BLOCKED" | "DEACTIVATED"
-export type SysUser = { id: number; username: string; name: string; email: string; phone: string; role: "JOBSEEKER" | "RECRUITER" | "MANAGER"; status: AcctStatus; created: string; detail: string; reason?: string }
+export type SysUser = { id: string; username: string; name: string; email: string; phone: string; role: "JOBSEEKER" | "RECRUITER" | "MANAGER"; status: AcctStatus; created: string; detail: string; reason?: string }
 export type Scope = "JOB" | "POST" | "COMMENT" | "REVIEW" | "ALL"
-export type RuleAction = "FLAG" | "HIDE" | "REVIEW"
-export type Rule = { id: number; scope: Scope; pattern: string; active: boolean; created: string; name?: string; desc?: string; threshold?: number; action?: RuleAction }
+export type RuleAction = "FLAG" | "HIDE" | "REVIEW" | "PENDING_REVIEW"
+export type Rule = {
+  id: number
+  scope: Scope
+  pattern: string
+  name?: string
+  desc?: string
+  threshold?: number
+  confidenceThreshold?: number
+  action?: RuleAction
+  moderationAction?: PolicyModerationAction
+  active: boolean
+  created: string
+}
 export type SysLog = { id: number; at: string; actor: string; event: string; type: "USER" | "ADMIN" | "LOGIN" | "DATA" | "ERROR"; detail: string }
 export type Backup = { id: number; name: string; status: "CREATING" | "COMPLETED" | "FAILED" | "DELETED"; at: string; size: string }
 export type Restore = { id: number; backup: string; status: "RUNNING" | "COMPLETED" | "FAILED"; at: string }
@@ -126,26 +150,35 @@ const recruiterSeed: State["recruiter"] = {
   ],
 }
 
-const U = (id: number, username: string, name: string, role: SysUser["role"], status: AcctStatus, created: string, detail: string, phone = ""): SysUser => ({ id, username, name, email: `${username}@example.com`, phone, role, status, created, detail })
+export function mapUserDtoToSysUser(dto: UserAccountDto): SysUser {
+  return {
+    id: dto.id,
+    username: dto.username,
+    name: dto.fullName || dto.username,
+    email: dto.email,
+    phone: "",
+    role: normalizeUserRole(dto.role),
+    status: normalizeUserStatus(dto.accountStatus),
+    created: formatUtcDateVi(dto.createdAtUtc),
+    detail: "",
+  }
+}
+
+export function mapPolicyDtoToRule(dto: AIModerationPolicyDto): Rule {
+  return {
+    id: dto.id,
+    scope: normalizePolicyScope(dto.ruleScope),
+    pattern: dto.ruleName,
+    confidenceThreshold: dto.confidenceThreshold,
+    moderationAction: normalizePolicyAction(dto.moderationAction),
+    active: dto.isActive,
+    created: formatUtcDateVi(dto.createdAtUtc),
+  }
+}
+
 const adminSeed: AdminState = {
-  users: [
-    U(1, "minhanh", "Nguyễn Minh Anh", "JOBSEEKER", "ACTIVE", "02/01/2026", "ĐH Quốc gia Hà Nội · Quản trị kinh doanh", "0912 345 678"),
-    U(2, "hongnhung", "Lê Thị Hồng Nhung", "JOBSEEKER", "ACTIVE", "05/01/2026", "ĐH Kinh tế Quốc dân · Marketing", "0987 112 233"),
-    U(3, "quocbao", "Phạm Quốc Bảo", "JOBSEEKER", "PENDING_VERIFICATION", "14/02/2026", "ĐH Bách khoa Hà Nội · CNTT", "0903 556 781"),
-    U(4, "abccoffee", "Trần Thu Hà", "RECRUITER", "ACTIVE", "10/01/2026", "ABC Coffee · 25 Trần Thái Tông, Cầu Giấy", "0243 765 4321"),
-    U(5, "bookstore", "Vũ Đức Long", "RECRUITER", "ACTIVE", "18/01/2026", "Nhà sách Tri Thức · Đống Đa", "0904 220 118"),
-    U(6, "fastship", "Đặng Hải Yến", "RECRUITER", "SUSPENDED", "22/01/2026", "FastShip Express · Thanh Xuân", "0966 321 004"),
-    U(7, "giahan", "Hoàng Gia Hân", "JOBSEEKER", "ACTIVE", "30/01/2026", "ĐH Thương mại · QTKD", "0945 622 710"),
-    U(8, "tuandm", "Đỗ Minh Tuấn", "JOBSEEKER", "BLOCKED", "08/01/2026", "ĐH Sư phạm Hà Nội · Sư phạm Toán", "0912 009 887"),
-    U(9, "mgr.linh", "Bùi Khánh Linh", "MANAGER", "ACTIVE", "01/01/2026", "Quản lý kiểm duyệt nội dung", "0988 000 111"),
-    U(10, "oldshop", "Ngô Văn Sơn", "RECRUITER", "DEACTIVATED", "12/12/2025", "Cửa hàng Sơn Hà · Hà Đông", "0977 888 232"),
-  ],
-  rules: [
-    { id: 1, scope: "JOB", pattern: "đặt cọc|nộp phí|phí giữ chỗ|lừa đảo", active: true, created: "02/01/2026", name: "Phát hiện nội dung lừa đảo", desc: "Nhận diện dấu hiệu chuyển tiền, cọc phí, lừa đảo tuyển dụng", threshold: 85, action: "FLAG" },
-    { id: 2, scope: "POST", pattern: "thù địch|quấy rối|xúc phạm", active: true, created: "03/01/2026", name: "Phát hiện nội dung độc hại", desc: "Lọc ngôn từ thù địch, quấy rối và phát ngôn xúc phạm", threshold: 90, action: "HIDE" },
-    { id: 3, scope: "ALL", pattern: "spam|link kiếm tiền|đa cấp", active: false, created: "10/01/2026", name: "Phát hiện nội dung spam", desc: "Tin đăng lặp lại liên tục, quảng cáo không đúng mục đích", threshold: 80, action: "REVIEW" },
-    { id: 4, scope: "REVIEW", pattern: "cờ bạc|đồi trụy", active: true, created: "15/01/2026", name: "Phát hiện nội dung không phù hợp", desc: "Nội dung lệch chuẩn văn hóa học đường, đồi trụy hoặc vi phạm thuần phong mỹ tục", threshold: 90, action: "FLAG" },
-  ],
+  users: [],
+  rules: [],
   logs: [
     { id: 8, at: "17/02/2026 09:12", actor: "admin", event: "Chặn tài khoản", type: "ADMIN", detail: "Tài khoản tuandm chuyển sang BLOCKED. Lý do: gian lận hồ sơ." },
     { id: 7, at: "17/02/2026 08:40", actor: "abccoffee", event: "Đăng nhập thành công", type: "LOGIN", detail: "Đăng nhập từ trình duyệt Chrome, địa chỉ 113.190.x.x." },
@@ -234,7 +267,17 @@ const KEY = "cjs-state-v1"
 let state: State = initial
 try {
   const raw = localStorage.getItem(KEY)
-  if (raw) state = { ...initial, ...JSON.parse(raw) }
+  if (raw) {
+    const parsed = JSON.parse(raw)
+    // Clear legacy mock users & mock moderation rules from cached state
+    if (Array.isArray(parsed?.admin?.users) && parsed.admin.users.some((u: any) => typeof u?.id === "number")) {
+      parsed.admin.users = []
+    }
+    if (Array.isArray(parsed?.admin?.rules) && parsed.admin.rules.some((r: any) => !r?.moderationAction)) {
+      parsed.admin.rules = []
+    }
+    state = { ...initial, ...parsed }
+  }
 } catch {
   /* ignore corrupted storage */
 }
@@ -296,6 +339,12 @@ export const actions = {
       actions.fetchSchedule()
     } else if (role === "recruiter") {
       ractions.fetchCompanyProfile()
+      ractions.fetchQuota()
+    } else if (role === "manager") {
+      mactions.fetchPackages()
+    } else if (role === "admin") {
+      aactions.fetchUsers()
+      aactions.fetchModerationPolicies()
     }
   },
   login(email: string, role: Role = "seeker"): string | undefined {
@@ -514,6 +563,22 @@ export const ractions = {
       // Keep local state if API fails
     }
   },
+  async fetchQuota() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const q = await packagesApi.getMyQuota()
+      rec((r) => ({
+        ...r,
+        quota: {
+          normal: q.normalPostsRemaining,
+          urgent: q.urgentPostsRemaining,
+        },
+      }))
+    } catch {
+      // Keep local quota if API fails
+    }
+  },
   buy(pkgId: string): string {
     const pkg = state.manager.pkgs.find((p) => p.id === pkgId)!
     const order = `CJS-${Date.now().toString().slice(-9)}`
@@ -538,20 +603,42 @@ const log = (a: AdminState, event: string, detail: string, type: SysLog["type"] 
 export const backupName = (d = new Date(), kind = "manual") => `backup-${kind}-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`
 
 export const aactions = {
+  async fetchUsers() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await usersApi.getUsers({ pageNumber: 1, pageSize: 100 })
+      const mapped = res.items.map(mapUserDtoToSysUser)
+      adm((a) => ({ ...a, users: mapped }))
+    } catch {
+      // Keep current state if API fails
+    }
+  },
+  async fetchModerationPolicies() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await aiModerationPoliciesApi.getPolicies({ pageNumber: 1, pageSize: 100 })
+      const mapped = res.items.map(mapPolicyDtoToRule)
+      adm((a) => ({ ...a, rules: mapped }))
+    } catch {
+      // Keep current state if API fails
+    }
+  },
   createUser(u: Omit<SysUser, "id" | "created" | "detail">): string | null {
     const a = state.admin
     if (a.users.some((x) => x.username.toLowerCase() === u.username.toLowerCase())) return "Tên đăng nhập đã tồn tại."
     if (a.users.some((x) => x.email.toLowerCase() === u.email.toLowerCase())) return "Email đã được sử dụng."
-    adm((a) => log({ ...a, users: [{ ...u, id: Math.max(0, ...a.users.map((x) => x.id)) + 1, created: new Date().toLocaleDateString("vi-VN"), detail: "Tài khoản do quản trị viên tạo" }, ...a.users] }, "Tạo tài khoản", `Tạo tài khoản ${u.username} (${u.role}).`))
+    adm((a) => log({ ...a, users: [{ ...u, id: `local_${Date.now()}`, created: new Date().toLocaleDateString("vi-VN"), detail: "Tài khoản do quản trị viên tạo" }, ...a.users] }, "Tạo tài khoản", `Tạo tài khoản ${u.username} (${u.role}).`))
     return null
   },
-  editUser(id: number, p: Pick<SysUser, "name" | "phone" | "email" | "role">): string | null {
+  editUser(id: string, p: Pick<SysUser, "name" | "phone" | "email" | "role">): string | null {
     const a = state.admin
     if (a.users.some((x) => x.id !== id && x.email.toLowerCase() === p.email.toLowerCase())) return "Email đã được sử dụng."
     adm((a) => log({ ...a, users: a.users.map((x) => (x.id === id ? { ...x, ...p } : x)) }, "Cập nhật tài khoản", `Sửa thông tin tài khoản ${a.users.find((x) => x.id === id)?.username}.`))
     return null
   },
-  setStatus(id: number, status: AcctStatus, reason: string) {
+  setStatus(id: string, status: AcctStatus, reason: string) {
     adm((a) => log({ ...a, users: a.users.map((x) => (x.id === id ? { ...x, status, reason } : x)) }, "Đổi trạng thái tài khoản", `${a.users.find((x) => x.id === id)?.username} → ${status}${reason ? `. Lý do: ${reason}` : ""}.`))
   },
   saveRule(r: Omit<Rule, "id" | "created"> & { id?: number }) {
@@ -603,8 +690,30 @@ export const mactions = {
   setReview(id: number, hidden: boolean, reason: string) {
     mgr((m) => ({ ...m, reviews: m.reviews.map((r) => (r.id === id ? { ...r, hidden, hideReason: hidden ? reason : undefined } : r)) }), ["Kiểm duyệt đánh giá", `Đánh giá #${id} ${hidden ? "bị ẩn" : "được hiện lại"}.`])
   },
-  setUser(id: number, status: AcctStatus, reason: string) {
+  setUser(id: string, status: AcctStatus, reason: string) {
     update((s) => ({ ...s, manager: hist(s.manager, "Đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. ${reason}`), admin: log({ ...s.admin, users: s.admin.users.map((x) => (x.id === id ? { ...x, status, reason } : x)) }, "Quản lý đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. Lý do: ${reason}.`, "ADMIN", "manager") }))
+  },
+  async fetchPackages() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const list = await managerPackagesApi.getPackages()
+      mgr((m) => ({
+        ...m,
+        pkgs: list.map((p) => ({
+          id: String(p.id),
+          name: p.name,
+          price: p.price,
+          normal: p.normalPostLimit ?? 0,
+          urgent: p.urgentPostLimit ?? 0,
+          days: 30,
+          note: "",
+          hidden: !p.isActive,
+        })),
+      }))
+    } catch {
+      // Keep local packages if API fails
+    }
   },
   savePkg(p: Omit<Pkg, "id"> & { id?: string }) {
     mgr((m) => ({ ...m, pkgs: p.id ? m.pkgs.map((x) => (x.id === p.id ? { ...x, ...p, id: x.id } : x)) : [...m.pkgs, { ...p, id: `p${Date.now()}` }] }), [p.id ? "Cập nhật gói đăng tin" : "Tạo gói đăng tin", p.name])

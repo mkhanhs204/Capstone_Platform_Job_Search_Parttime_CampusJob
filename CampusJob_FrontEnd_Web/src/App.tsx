@@ -203,6 +203,12 @@ export default function App() {
             actions.fetchSchedule()
           } else if (role === "recruiter") {
             ractions.fetchCompanyProfile()
+            ractions.fetchQuota()
+          } else if (userRole === "manager") {
+            mactions.fetchPackages()
+          } else if (userRole === "admin") {
+            aactions.fetchUsers()
+            aactions.fetchModerationPolicies()
           }
         })
         .catch((error) => {

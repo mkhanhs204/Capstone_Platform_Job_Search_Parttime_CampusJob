@@ -97,10 +97,10 @@ public class GetManagerTransactionsHandlerTests
         _userAccountRepo.AccessMap["inactive-manager"] = new UserAccountAccess("MANAGER", AccountStatus.Suspended);
 
         _purchaseRepo.Transactions.Add(new ManagerTransactionItemDto(
-            1, 10001, "rec-1", "Công ty ABC", 1, "Gói Chuẩn", 299000, "PAID", 10, 2, 30, DateTime.UtcNow
+            1, 10001, "rec-1", "Công ty ABC", 1, "Gói Chuẩn", 299000, "PAID", 10, 2, DateTime.UtcNow
         ));
         _purchaseRepo.Transactions.Add(new ManagerTransactionItemDto(
-            2, 10002, "rec-2", "Công ty XYZ", 2, "Gói VIP", 599000, "PENDING", 25, 5, 60, DateTime.UtcNow
+            2, 10002, "rec-2", "Công ty XYZ", 2, "Gói VIP", 599000, "PENDING", 25, 5, DateTime.UtcNow
         ));
     }
 

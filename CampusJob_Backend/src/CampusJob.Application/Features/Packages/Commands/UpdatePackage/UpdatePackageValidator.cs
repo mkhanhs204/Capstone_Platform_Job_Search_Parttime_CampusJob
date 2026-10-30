@@ -30,25 +30,19 @@ public class UpdatePackageValidator
             errors[nameof(command.Price)] = new[] { "Package price must be non-negative (>= 0)." };
         }
 
-        // 4. Validate DurationDays
-        if (command.DurationDays <= 0)
-        {
-            errors[nameof(command.DurationDays)] = new[] { "Package duration must be a positive integer (days)." };
-        }
-
-        // 5. Validate NormalPostLimit
+        // 4. Validate NormalPostLimit
         if (command.NormalPostLimit.HasValue && command.NormalPostLimit.Value < 0)
         {
             errors[nameof(command.NormalPostLimit)] = new[] { "Normal post limit cannot be negative." };
         }
 
-        // 6. Validate UrgentPostLimit
+        // 5. Validate UrgentPostLimit
         if (command.UrgentPostLimit.HasValue && command.UrgentPostLimit.Value < 0)
         {
             errors[nameof(command.UrgentPostLimit)] = new[] { "Urgent post limit cannot be negative." };
         }
 
-        // 7. Validate PostLimits
+        // 6. Validate PostLimits
         var totalPosts = (command.NormalPostLimit ?? 0) + (command.UrgentPostLimit ?? 0);
         if (totalPosts <= 0)
         {

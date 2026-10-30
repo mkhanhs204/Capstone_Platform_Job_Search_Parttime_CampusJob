@@ -3,7 +3,6 @@ using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Application.Features.Packages.DTOs;
 using CampusJob.Application.Features.Payments.Commands.CancelPayment;
-using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
 using CampusJob.Application.Features.Payments.DTOs;
 using CampusJob.Application.Features.Payments.Queries.GetPaymentStatus;
 using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
@@ -20,7 +19,6 @@ public class PaymentsController : ControllerBase
     private readonly PurchasePackageHandler _purchasePackageHandler;
     private readonly GetPaymentStatusHandler _getPaymentStatusHandler;
     private readonly CancelPaymentHandler _cancelPaymentHandler;
-    private readonly ProcessWebhookHandler _processWebhookHandler;
     private readonly GetTransactionHistoryHandler _getTransactionHistoryHandler;
     private readonly ICurrentUser _currentUser;
 
@@ -28,19 +26,17 @@ public class PaymentsController : ControllerBase
         PurchasePackageHandler purchasePackageHandler,
         GetPaymentStatusHandler getPaymentStatusHandler,
         CancelPaymentHandler cancelPaymentHandler,
-        ProcessWebhookHandler processWebhookHandler,
         GetTransactionHistoryHandler getTransactionHistoryHandler,
         ICurrentUser currentUser)
     {
         _purchasePackageHandler = purchasePackageHandler;
         _getPaymentStatusHandler = getPaymentStatusHandler;
         _cancelPaymentHandler = cancelPaymentHandler;
-        _processWebhookHandler = processWebhookHandler;
         _getTransactionHistoryHandler = getTransactionHistoryHandler;
         _currentUser = currentUser;
     }
 
-    /// <summary>Tạo phiên thanh toán mua gói đăng tin (UC-59).</summary>
+    /// <summary>Tạo phiên thanh toán mua gói đăng tin qua PayOS (UC-59).</summary>
     [Authorize(Roles = "RECRUITER")]
     [HttpPost("create-checkout")]
     public async Task<ActionResult<PurchasePackageResponseDto>> CreateCheckoutSession(
@@ -91,17 +87,5 @@ public class PaymentsController : ControllerBase
     {
         await _cancelPaymentHandler.HandleAsync(new CancelPaymentCommand(orderCode), cancellationToken);
         return Ok(new { Success = true, Message = "Payment cancelled successfully." });
-    }
-
-    /// <summary>Giả lập thanh toán thành công (hỗ trợ kiểm thử khi chưa kết nối PayOS thật).</summary>
-    [Authorize(Roles = "ADMIN")]
-    [HttpPost("{orderCode:long}/simulate-success")]
-    public async Task<IActionResult> SimulatePaymentSuccess(
-        long orderCode,
-        CancellationToken cancellationToken)
-    {
-        var command = new ProcessWebhookCommand(orderCode, IsSuccess: true);
-        await _processWebhookHandler.HandleAsync(command, cancellationToken);
-        return Ok(new { Success = true, Message = "Payment marked as PAID and quota credited." });
     }
 }

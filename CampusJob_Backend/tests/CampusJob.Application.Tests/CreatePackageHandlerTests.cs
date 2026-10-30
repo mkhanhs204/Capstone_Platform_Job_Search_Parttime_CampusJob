@@ -134,18 +134,21 @@ public class CreatePackageHandlerTests
             _validator);
     }
 
-    [Fact]
-    public async Task HandleAsync_WhenActiveManagerCreatesValidPackage_ShouldSucceedAndPersist()
+    [Theory]
+    [InlineData("Gói Lẻ 1 Tin Thường", 50000, 1, 0)]
+    [InlineData("Gói Lẻ 5 Tin Gấp", 400000, 0, 5)]
+    [InlineData("Gói Lẻ 2 Tin Thường 3 Tin Gấp", 300000, 2, 3)]
+    public async Task HandleAsync_WhenActiveManagerCreatesValidSinglePackages_ShouldSucceedAndPersist(
+        string packageName, decimal price, int normalLimit, int urgentLimit)
     {
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Active);
         var handler = CreateHandler();
         var command = new CreatePackageCommand(
-            Name: "Gói Tiêu Chuẩn 30 Ngày",
-            Price: 500000m,
-            NormalPostLimit: 10,
-            UrgentPostLimit: 2,
-            DurationDays: 30,
+            Name: packageName,
+            Price: price,
+            NormalPostLimit: normalLimit,
+            UrgentPostLimit: urgentLimit,
             IsActive: true);
 
         // Act
@@ -155,11 +158,10 @@ public class CreatePackageHandlerTests
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
         Assert.True(result.Value.Id > 0);
-        Assert.Equal("Gói Tiêu Chuẩn 30 Ngày", result.Value.Name);
-        Assert.Equal(500000m, result.Value.Price);
-        Assert.Equal(10, result.Value.NormalPostLimit);
-        Assert.Equal(2, result.Value.UrgentPostLimit);
-        Assert.Equal(30, result.Value.DurationDays);
+        Assert.Equal(packageName, result.Value.Name);
+        Assert.Equal(price, result.Value.Price);
+        Assert.Equal(normalLimit, result.Value.NormalPostLimit);
+        Assert.Equal(urgentLimit, result.Value.UrgentPostLimit);
         Assert.True(result.Value.IsActive);
 
         Assert.Single(_packageRepository.Packages);
@@ -174,14 +176,14 @@ public class CreatePackageHandlerTests
         _currentUser.Role = "ADMIN";
         _userAccountRepository.AccessMap["admin-1"] = new UserAccountAccess("ADMIN", AccountStatus.Active);
         var handler = CreateHandler();
-        var command = new CreatePackageCommand("Gói Khởi Nghiệp", 0m, 3, 0, 15, true);
+        var command = new CreatePackageCommand("Gói Khởi Nghiệp 3 Tin Thường", 0m, 3, 0, true);
 
         // Act
         var result = await handler.HandleAsync(command);
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Equal("Gói Khởi Nghiệp", result.Value.Name);
+        Assert.Equal("Gói Khởi Nghiệp 3 Tin Thường", result.Value.Name);
         Assert.Equal(0m, result.Value.Price);
     }
 
@@ -191,7 +193,7 @@ public class CreatePackageHandlerTests
         // Arrange
         _currentUser.IsAuthenticated = false;
         var handler = CreateHandler();
-        var command = new CreatePackageCommand("Gói VIP", 1000000m, 20, 5, 60);
+        var command = new CreatePackageCommand("Gói VIP", 1000000m, 20, 5);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -206,7 +208,7 @@ public class CreatePackageHandlerTests
         _currentUser.Role = "RECRUITER";
         _userAccountRepository.AccessMap["recruiter-1"] = new UserAccountAccess("RECRUITER", AccountStatus.Active);
         var handler = CreateHandler();
-        var command = new CreatePackageCommand("Gói VIP", 1000000m, 20, 5, 60);
+        var command = new CreatePackageCommand("Gói VIP", 1000000m, 20, 5);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -221,7 +223,7 @@ public class CreatePackageHandlerTests
         _currentUser.Role = "JOBSEEKER";
         _userAccountRepository.AccessMap["seeker-1"] = new UserAccountAccess("JOBSEEKER", AccountStatus.Active);
         var handler = CreateHandler();
-        var command = new CreatePackageCommand("Gói VIP", 1000000m, 20, 5, 60);
+        var command = new CreatePackageCommand("Gói VIP", 1000000m, 20, 5);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -234,7 +236,7 @@ public class CreatePackageHandlerTests
         // Arrange
         _userAccountRepository.AccessMap["manager-1"] = new UserAccountAccess("MANAGER", AccountStatus.Suspended);
         var handler = CreateHandler();
-        var command = new CreatePackageCommand("Gói VIP", 1000000m, 20, 5, 60);
+        var command = new CreatePackageCommand("Gói VIP", 1000000m, 20, 5);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -253,12 +255,11 @@ public class CreatePackageHandlerTests
             Price = 200000m,
             NormalPostLimit = 5,
             UrgentPostLimit = 0,
-            DurationDays = 30,
             IsActive = true
         });
 
         var handler = CreateHandler();
-        var command = new CreatePackageCommand("  gói cơ bản  ", 300000m, 10, 1, 30);
+        var command = new CreatePackageCommand("  gói cơ bản  ", 300000m, 10, 1);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
@@ -267,18 +268,16 @@ public class CreatePackageHandlerTests
     }
 
     [Theory]
-    [InlineData("", 100000, 30, 5, 0)]
-    [InlineData("   ", 100000, 30, 5, 0)]
-    [InlineData("Gói Hợp Lệ", -50000, 30, 5, 0)]
-    [InlineData("Gói Hợp Lệ", 100000, 0, 5, 0)]
-    [InlineData("Gói Hợp Lệ", 100000, -10, 5, 0)]
-    [InlineData("Gói Hợp Lệ", 100000, 30, -1, 0)]
-    [InlineData("Gói Hợp Lệ", 100000, 30, 0, -2)]
-    [InlineData("Gói Hợp Lệ", 100000, 30, 0, 0)]
+    [InlineData("", 100000, 5, 0)]
+    [InlineData("   ", 100000, 5, 0)]
+    [InlineData("Gói Hợp Lệ", -50000, 5, 0)]
+    [InlineData("Gói Hợp Lệ", 100000, -1, 0)]
+    [InlineData("Gói Hợp Lệ", 100000, 0, -2)]
+    [InlineData("Gói Hợp Lệ", 100000, 0, 0)]
     public void Validator_WhenInvalidInput_ShouldThrowValidationException(
-        string name, decimal price, int durationDays, int normalLimit, int urgentLimit)
+        string name, decimal price, int normalLimit, int urgentLimit)
     {
-        var command = new CreatePackageCommand(name, price, normalLimit, urgentLimit, durationDays);
+        var command = new CreatePackageCommand(name, price, normalLimit, urgentLimit);
         Assert.Throws<ValidationException>(() => _validator.Validate(command));
     }
 
@@ -286,7 +285,7 @@ public class CreatePackageHandlerTests
     public void Validator_WhenNameExceeds255Characters_ShouldThrowValidationException()
     {
         var longName = new string('A', 256);
-        var command = new CreatePackageCommand(longName, 100000m, 5, 1, 30);
+        var command = new CreatePackageCommand(longName, 100000m, 5, 1);
         Assert.Throws<ValidationException>(() => _validator.Validate(command));
     }
 }

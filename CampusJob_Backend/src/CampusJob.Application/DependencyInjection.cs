@@ -1,3 +1,17 @@
+using CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminders;
+using CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview;
+using CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow;
+using CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion;
+using CampusJob.Application.Features.Jobs.Commands.RejectCandidate;
+using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
+using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
+using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 using CampusJob.Application.Features.Account.Commands.UpdateProfile;
 using CampusJob.Application.Features.Account.Commands.UploadAvatar;
 using CampusJob.Application.Features.Account.Queries.GetMyProfile;
@@ -107,7 +121,7 @@ using CampusJob.Application.Features.Packages.Queries.GetManagerPackages;
 using CampusJob.Application.Features.Packages.Queries.GetPackageDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackagePurchaseDetail;
 using CampusJob.Application.Features.Packages.Queries.GetPackages;
-using CampusJob.Application.Features.Packages.Queries.GetRecruiterPurchases;
+
 using CampusJob.Application.Features.Payments.Commands.CancelPayment;
 using CampusJob.Application.Features.Payments.Commands.DeductPostingQuota;
 using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
@@ -238,7 +252,7 @@ public static class DependencyInjection
         services.AddScoped<PurchasePackageValidator>();
         services.AddScoped<PurchasePackageHandler>();
         services.AddScoped<GetPackagePurchaseDetailHandler>();
-        services.AddScoped<GetRecruiterPurchasesHandler>();
+
         services.AddScoped<CreatePackageValidator>();
         services.AddScoped<CreatePackageHandler>();
         services.AddScoped<UpdatePackageValidator>();
@@ -355,6 +369,8 @@ public static class DependencyInjection
         services.AddScoped<VerifyRecruiterEkycHandler>();
 
         // Jobs
+        // Jobs 
+        services.AddScoped<GetRecruiterCandidateDetailHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();
         services.AddScoped<UpdateJobPostingValidator>();
@@ -363,6 +379,13 @@ public static class DependencyInjection
         services.AddScoped<CreateJobPostingHandler>();
         services.AddScoped<GetRecruiterJobsHandler>();
         services.AddScoped<GetRecruiterJobDetailHandler>();
+        services.AddScoped<GetJobCandidatesHandler>();
+        services.AddScoped<SendJobOfferHandler>();
+        services.AddScoped<RejectCandidateHandler>();
+        services.AddScoped<ConfirmJobCompletionHandler>();
+        services.AddScoped<ReportCandidateNoShowHandler>();
+        services.AddScoped<SubmitCandidateReviewHandler>();
+        services.AddScoped<SendPostJobReviewRemindersHandler>();
 
         services.AddScoped<ModerationJobContentValidator>();
         services.AddScoped<ModerationJobContentHandler>();
