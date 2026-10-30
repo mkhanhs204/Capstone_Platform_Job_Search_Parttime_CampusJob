@@ -191,4 +191,27 @@ public class ApplicationRepository : IApplicationRepository
             await _dbContext.NotificationOutboxes.AddAsync(outbox, cancellationToken);
         }
     }
+
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetCompletedApplicationsPendingReviewReminderAsync(
+        DateTime completedBeforeUtc,
+        int batchSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Applications
+            .AsNoTracking()
+            .Include(a => a.Job)
+            .Include(a => a.JobTimeSlot)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.User)
+            .Where(a =>
+                a.Status == ApplicationStatus.Completed &&
+                a.Review == null &&
+                (!a.CompletedAtUtc.HasValue || a.CompletedAtUtc.Value <= completedBeforeUtc) &&
+                !_dbContext.NotificationOutboxes.Any(o =>
+                    o.ApplicationId == a.Id &&
+                    o.EventType == "POST_JOB_REVIEW_REMINDER"))
+            .OrderBy(a => a.CompletedAtUtc)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+    }
 }

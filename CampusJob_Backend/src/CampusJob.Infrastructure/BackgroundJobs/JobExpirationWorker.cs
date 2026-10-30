@@ -1,4 +1,5 @@
 using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
+using CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -25,15 +26,27 @@ public class JobExpirationWorker : BackgroundService
             try
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
-                var handler = scope.ServiceProvider.GetRequiredService<ExpireOverdueJobsHandler>();
-                var result = await handler.HandleAsync(stoppingToken);
-                if (result.IsSuccess && result.Value > 0)
+                var expireHandler = scope.ServiceProvider.GetRequiredService<ExpireOverdueJobsHandler>();
+                var expireResult = await expireHandler.HandleAsync(stoppingToken);
+                if (expireResult.IsSuccess && expireResult.Value > 0)
                 {
                     _logger.LogInformation(
                         "JobExpirationWorker transitioned {ExpiredCount} overdue OPEN job(s) to EXPIRED at {TimestampUtc}.",
-                        result.Value,
+                        expireResult.Value,
                         DateTime.UtcNow);
                 }
+
+                var reminderHandler = scope.ServiceProvider.GetRequiredService<SendPostJobReviewRemindersHandler>();
+                var reminderResult = await reminderHandler.HandleAsync(stoppingToken);
+                if (reminderResult.IsSuccess && reminderResult.Value > 0)
+                {
+                    _logger.LogInformation(
+                        "JobExpirationWorker queued {ReminderCount} post-job review reminder(s) at {TimestampUtc}.",
+                        reminderResult.Value,
+                        DateTime.UtcNow);
+                }
+
+
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

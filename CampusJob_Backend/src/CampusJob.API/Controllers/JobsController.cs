@@ -4,6 +4,7 @@ using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 using CampusJob.Application.Features.Jobs.Commands.RejectCandidate;
 using CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow;
 using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
+using CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
 using CampusJob.Application.Features.Jobs.DTOs;
@@ -36,12 +37,13 @@ public class JobsController : ControllerBase
     private readonly RejectCandidateHandler _rejectCandidateHandler;
     private readonly ConfirmJobCompletionHandler _confirmJobCompletionHandler;
     private readonly ReportCandidateNoShowHandler _reportCandidateNoShowHandler;
+    private readonly SubmitCandidateReviewHandler _submitCandidateReviewHandler;
 
 
     public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler,
         GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler, UpdateJobVisibilityHandler updateJobVisibilityHandler, GetJobDetailHandler getJobDetailHandler,
         GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobCandidatesHandler getJobCandidatesHandler, GetRecruiterCandidateDetailHandler getRecruiterCandidateDetailHandler, SendJobOfferHandler sendJobOfferHandler,
-         RejectCandidateHandler rejectCandidateHandler, ConfirmJobCompletionHandler confirmJobCompletionHandler, ReportCandidateNoShowHandler reportCandidateNoShowHandler)
+         RejectCandidateHandler rejectCandidateHandler, ConfirmJobCompletionHandler confirmJobCompletionHandler, ReportCandidateNoShowHandler reportCandidateNoShowHandler, SubmitCandidateReviewHandler submitCandidateReviewHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
@@ -56,6 +58,7 @@ public class JobsController : ControllerBase
         _rejectCandidateHandler = rejectCandidateHandler;
         _confirmJobCompletionHandler = confirmJobCompletionHandler;
         _reportCandidateNoShowHandler = reportCandidateNoShowHandler;
+        _submitCandidateReviewHandler = submitCandidateReviewHandler;
     }
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -289,5 +292,28 @@ public class JobsController : ControllerBase
         };
         var result = await _reportCandidateNoShowHandler.HandleAsync(finalCommand, cancellationToken);
         return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPost("{jobId:long}/applications/{applicationId:long}/review")]
+    [ProducesResponseType(typeof(CandidateApplicationReviewDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<CandidateApplicationReviewDto>> SubmitCandidateReview(
+        [FromRoute] long jobId,
+        [FromRoute] long applicationId,
+        [FromBody] SubmitCandidateReviewCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var finalCommand = command with
+        {
+            JobId = jobId,
+            ApplicationId = applicationId
+        };
+        var result = await _submitCandidateReviewHandler.HandleAsync(finalCommand, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, result.Value);
     }
 }

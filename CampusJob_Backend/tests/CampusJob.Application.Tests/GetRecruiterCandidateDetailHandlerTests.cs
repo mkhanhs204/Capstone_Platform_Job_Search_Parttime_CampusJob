@@ -517,6 +517,130 @@ public class GetRecruiterCandidateDetailHandlerTests
     }
 
     // =========================================================================
+    // 5. NULL FALLBACK & RESILIENCE TESTS (BRANCH COVERAGE 100%)
+    // =========================================================================
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenJobTimeSlotIsNull_AndUsesFallbackValues()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending);
+        app.JobTimeSlot = null!;
+        _appRepo.CandidateDetailToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        var dto = result.Value;
+        Assert.Equal(DateOnly.MinValue, dto.WorkDate);
+        Assert.Equal(TimeSpan.Zero, dto.StartTime);
+        Assert.Equal(TimeSpan.Zero, dto.EndTime);
+        Assert.Equal(0, dto.ShiftVacancies);
+        Assert.Equal(0, dto.ShiftConfirmedCount);
+        Assert.Equal(0, dto.ShiftActiveOfferedCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenFullNameIsNull_AndFallsBackToUsername()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending);
+        app.JobSeeker.User.FullName = null;
+        app.JobSeeker.User.Username = "user_fallback_name";
+        _appRepo.CandidateDetailToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("user_fallback_name", result.Value.FullName);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenJobSeekerOrUserIsNull_AndUsesEmptyAndNullFallbacks()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending);
+        app.JobSeeker = null!;
+        _appRepo.CandidateDetailToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        var dto = result.Value;
+        Assert.Equal(string.Empty, dto.FullName);
+        Assert.Null(dto.Email);
+        Assert.Null(dto.PhoneNumber);
+        Assert.Empty(dto.Skills);
+        Assert.Empty(dto.PortfolioMedia);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenAppJobIsNull_AndFallsBackToJobRepositoryTitle()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        var job = CreateSampleJob(recruiterId: "recruiter_test_1", jobId: 100);
+        job.Title = "Tiêu đề từ JobRepo";
+        _jobRepo.JobToReturn = job;
+
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending);
+        app.Job = null!;
+        _appRepo.CandidateDetailToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Tiêu đề từ JobRepo", result.Value.JobTitle);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenAppJobTitleIsNull_AndFallsBackToJobRepositoryTitle()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        var job = CreateSampleJob(recruiterId: "recruiter_test_1", jobId: 100);
+        job.Title = "Tiêu đề từ JobRepo";
+        _jobRepo.JobToReturn = job;
+
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending);
+        app.Job.Title = null!;
+        _appRepo.CandidateDetailToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Tiêu đề từ JobRepo", result.Value.JobTitle);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenJobSeekerHasNullUser_AndUsesFallbacks()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending);
+        app.JobSeeker.User = null!;
+        _appRepo.CandidateDetailToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        var dto = result.Value;
+        Assert.Equal(string.Empty, dto.FullName);
+        Assert.Null(dto.Email);
+        Assert.Null(dto.PhoneNumber);
+        Assert.Null(dto.Gender);
+        Assert.Null(dto.DateOfBirth);
+        Assert.Null(dto.AvatarUrl);
+    }
+
+    // =========================================================================
     // FAKE TEST DOUBLES
     // =========================================================================
 

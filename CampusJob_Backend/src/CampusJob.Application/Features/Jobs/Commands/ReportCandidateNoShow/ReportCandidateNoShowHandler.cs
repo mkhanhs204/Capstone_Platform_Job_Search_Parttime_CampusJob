@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -34,8 +34,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
         }
 
         public async Task<Result<CandidateDecisionResultDto>> HandleAsync(
-       ReportCandidateNoShowCommand command,
-       CancellationToken cancellationToken = default)
+            ReportCandidateNoShowCommand command,
+            CancellationToken cancellationToken = default)
         {
             var recruiterId = _currentUser.UserId;
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
@@ -117,23 +117,24 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 };
                 await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
-                    var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
-            return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
-            {
-                ApplicationId = application.Id,
-                JobId = job.Id,
-                JobTimeSlotId = shift.Id,
-                JobSeekerId = application.JobSeekerId,
-                PreviousStatus = previousStatus,
-                CurrentStatus = application.Status,
-                StatusReason = application.StatusReason,
-                UpdatedAtUtc = application.UpdatedAtUtc,
-                ShiftVacancies = shift.Vacancies,
-                ShiftConfirmedCount = confirmedCount,
-                ShiftActiveOfferedCount = activeOfferedCount,
-                ShiftAvailableVacancies = availableVacancies,
-                Message = "Candidate no-show has been recorded."
-            });
+
+                var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
+                return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
+                {
+                    ApplicationId = application.Id,
+                    JobId = job.Id,
+                    JobTimeSlotId = shift.Id,
+                    JobSeekerId = application.JobSeekerId,
+                    PreviousStatus = previousStatus,
+                    CurrentStatus = application.Status,
+                    StatusReason = application.StatusReason,
+                    UpdatedAtUtc = application.UpdatedAtUtc,
+                    ShiftVacancies = shift.Vacancies,
+                    ShiftConfirmedCount = confirmedCount,
+                    ShiftActiveOfferedCount = activeOfferedCount,
+                    ShiftAvailableVacancies = availableVacancies,
+                    Message = "Candidate no-show has been recorded."
+                });
             }
             catch
             {
@@ -143,5 +144,3 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
         }
     }
 }
-
-    

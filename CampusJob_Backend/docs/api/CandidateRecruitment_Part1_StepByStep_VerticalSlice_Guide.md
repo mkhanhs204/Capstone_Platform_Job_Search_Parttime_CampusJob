@@ -2530,15 +2530,16 @@ public class SendPostJobReviewRemindersHandler
 
         foreach (var app in pendingApplications)
         {
-            var recruiterId = app.Job?.RecruiterId;
-            if (string.IsNullOrWhiteSpace(recruiterId))
+            var job = app.Job;
+            if (job is null || string.IsNullOrWhiteSpace(job.RecruiterId))
                 continue;
 
+            var recruiterId = job.RecruiterId;
             var candidateName = app.JobSeeker?.User?.FullName
                 ?? app.JobSeeker?.User?.Username
                 ?? app.JobSeekerId;
 
-            var jobTitle = app.Job?.Title ?? $"Job #{app.JobId}";
+            var jobTitle = job.Title ?? $"Job #{app.JobId}";
 
             var notification = new Notification
             {

@@ -17,4 +17,5 @@ public interface IApplicationRepository
     Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(long jobId,long applicationId,CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task AddStatusHistoryAsync(ApplicationStatusHistory history, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<IReadOnlyList<Domain.Entities.Application>> GetCompletedApplicationsPendingReviewReminderAsync(DateTime completedBeforeUtc,int batchSize = 50,CancellationToken cancellationToken = default) => throw new NotImplementedException();
 }
