@@ -1,0 +1,96 @@
+services:
+  campusjob-api:
+    container_name: campusjob-api
+    build:
+      context: ./CampusJob_Backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-5000}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
+      - ASPNETCORE_URLS=http://+:8080
+      - TZ=Asia/Ho_Chi_Minh
+      # Kết nối tới MySQL chạy dưới máy local (host) qua host.docker.internal
+      - ConnectionStrings__MyCnn=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
+      - ConnectionStrings__DefaultConnection=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
+      # Kết nối tới container Redis trong cùng Docker network
+      - Redis__ConnectionString=${REDIS_CONNECTION_STRING:-redis:6379,abortConnect=false}
+      - Redis__InstanceName=${REDIS_INSTANCE_NAME:-cjs:dev:}
+      # Cấu hình JWT & External Services
+      - Jwt__SecretKey=${JWT_SECRET:-your-jwt-secret-key-at-least-32-chars}
+      - Jwt__Issuer=${JWT_ISSUER:-CampusJob.API}
+      - Jwt__Audience=${JWT_AUDIENCE:-CampusJob.Client}
+      - Jwt__ExpiryMinutes=${JWT_EXPIRY_MINUTES:-15}
+      - PayOS__ClientId=${PAYOS_CLIENT_ID:-your-payos-client-id}
+      - PayOS__ApiKey=${PAYOS_API_KEY:-your-payos-api-key}
+      - PayOS__ChecksumKey=${PAYOS_CHECKSUM_KEY:-your-payos-checksum-key}
+      - Gemini__ApiKey=${GEMINI_API_KEY:-your-gemini-api-key}
+      - Resend__ApiKey=${RESEND_API_KEY:-your-resend-api-key}
+      - Cloudinary__CloudName=${CLOUDINARY_CLOUD_NAME:-your-cloud-name}
+      - Cloudinary__ApiKey=${CLOUDINARY_API_KEY:-your-api-key}
+      - Cloudinary__ApiSecret=${CLOUDINARY_API_SECRET:-your-api-secret}
+      # SpeedSMS OTP Service
+      - SpeedSms__AccessToken=${SPEEDSMS_ACCESS_TOKEN:-your-speedsms-access-token}
+      # eKYC Microservice
+      - Ekyc__BaseUrl=${EKYC_BASE_URL:-http://campusjob-ekyc:8001}
+      - Ekyc__InternalSecretKey=${EKYC_INTERNAL_SECRET:-your-ekyc-internal-secret-key}
+      - Ekyc__TimeoutSeconds=60
+    depends_on:
+      redis:
+        condition: service_healthy
+      campusjob-ekyc:
+        condition: service_healthy
+    networks:
+      - campusjob-network
+
+  campusjob-ekyc:
+    container_name: campusjob-ekyc
+    build:
+      context: ./CampusJob_eKYC
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${EKYC_PORT:-8001}:8001"
+    environment:
+      - PORT=8001
+      - EKYC_INTERNAL_SECRET_KEY=${EKYC_INTERNAL_SECRET:-your-ekyc-internal-secret-key}
+      - FACE_MODEL_NAME=ArcFace
+      - FACE_DETECTOR_BACKEND=retinaface
+      - FACE_MATCH_THRESHOLD=0.68
+      - USE_GPU=False
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/api/v1/ekyc/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - campusjob-network
+
+  redis:
+    container_name: campusjob-redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - campusjob-network
+
+volumes:
+  redis-data:
+
+networks:
+  campusjob-network:
+    driver: bridge

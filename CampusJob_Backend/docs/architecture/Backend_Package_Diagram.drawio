@@ -29,7 +29,7 @@
         <mxCell id="b2_jobs" value="JobAndShift" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
           <mxGeometry x="70" y="275" width="155" height="75" as="geometry" />
         </mxCell>
-        <mxCell id="b2_matching" value="MatchingSchedule" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
+        <mxCell id="b2_matching" value="MatchingAndSchedule" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
           <mxGeometry x="295" y="275" width="160" height="75" as="geometry" />
         </mxCell>
         <mxCell id="b2_apps" value="ApplicationOffer" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
@@ -64,7 +64,7 @@
         <mxCell id="b2_repo_post" value="PostRepository" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
           <mxGeometry x="549" y="55" width="145" height="65" as="geometry" />
         </mxCell>
-        <mxCell id="b2_ext_adp" value="ExternalAdapters" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
+        <mxCell id="b2_ext_adp" value="ExternalAdapters&#xa;(PayOS/TrackAsia/SpeedSMS)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
           <mxGeometry x="717" y="55" width="150" height="65" as="geometry" />
         </mxCell>
         <mxCell id="b2_redis_sec" value="RedisAndSecurity" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
