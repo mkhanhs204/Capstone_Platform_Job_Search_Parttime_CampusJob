@@ -12,6 +12,8 @@ namespace CampusJob.Application.Abstractions.Persistence
 {
     public interface IAIModerationPolicyRepository
     {
+        Task<AIModerationSummaryDto> GetSummaryAsync(DateTime nowUtc, CancellationToken cancellationToken = default);
+
         Task<PaginatedResult<AIModerationPolicyDto>> GetPageAsync(
             string? search,
             ModerationRuleRuleScope? scope,

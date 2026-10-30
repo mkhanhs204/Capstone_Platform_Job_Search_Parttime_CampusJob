@@ -2,6 +2,7 @@ using CampusJob.Application.Features.BackupAndRestore.DTOs;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsDetail;
 using CampusJob.Application.Features.BackupAndRestore.Commands.CreateBackup;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsHistory;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupSummary;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,8 +18,14 @@ namespace CampusJob.API.Controllers;
 public sealed class BackupsController(
     GetBackupsHandler listHandler,
     GetBackupDetailHandler detailHandler,
-    CreateBackupHandler createHandler) : ControllerBase
+    CreateBackupHandler createHandler,
+    GetBackupSummaryHandler summaryHandler) : ControllerBase
 {
+    [HttpGet("summary")]
+    [ProducesResponseType(typeof(BackupSummaryDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<BackupSummaryDto>> GetSummary(CancellationToken cancellationToken)
+        => Ok((await summaryHandler.HandleAsync(cancellationToken)).Value);
+
     [HttpPost]
     [ProducesResponseType(typeof(CreateBackupResponseDto), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

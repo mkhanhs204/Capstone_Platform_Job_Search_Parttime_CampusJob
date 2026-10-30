@@ -1,6 +1,6 @@
 import { actions, useStore } from "../store"
 import { initials } from "./seeker"
-import { useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react"
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
   return (
@@ -44,17 +44,22 @@ export function Field({
   error,
   hint,
   right,
+  id,
+  "aria-describedby": describedBy,
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string; right?: ReactNode }) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+  const descriptionId = error || hint ? inputId + "-description" : undefined
   return (
-    <label className="block">
+    <div className="block">
       <span className="mb-1.5 flex items-center justify-between text-sm font-semibold">
-        <span>{label}</span>
+        <label htmlFor={inputId}>{label}</label>
         {right}
       </span>
-      <input {...props} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`} />
-      {error ? <span className="mt-1 block text-xs text-danger">{error}</span> : hint ? <span className="mt-1 block text-xs text-ink-soft">{hint}</span> : null}
-    </label>
+      <input {...props} id={inputId} aria-invalid={error ? true : props["aria-invalid"]} aria-describedby={[describedBy, descriptionId].filter(Boolean).join(" ") || undefined} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`} />
+      {error ? <span id={descriptionId} className="mt-1 block text-xs text-danger">{error}</span> : hint ? <span id={descriptionId} className="mt-1 block text-xs text-ink-soft">{hint}</span> : null}
+    </div>
   )
 }
 
@@ -65,7 +70,7 @@ export function PasswordField(props: InputHTMLAttributes<HTMLInputElement> & { l
       {...props}
       type={show ? "text" : "password"}
       right={
-        <button type="button" onClick={() => setShow(!show)} className="text-xs font-semibold text-brand hover:underline">
+        <button type="button" disabled={props.disabled} aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"} onClick={() => setShow(!show)} className="text-xs font-semibold text-brand hover:underline">
           {show ? "Ẩn" : "Hiện"}
         </button>
       }
@@ -73,14 +78,29 @@ export function PasswordField(props: InputHTMLAttributes<HTMLInputElement> & { l
   )
 }
 
-export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; children: ReactNode }) {
+export function Select({ label, children, error, hint, id, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; children: ReactNode; error?: string; hint?: string }) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-semibold">{label}</span>
-      <select {...props} className={`${inputCls} border-rule`}>
+    <div className="block">
+      <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold">{label}</label>
+      <select {...props} id={inputId} aria-invalid={error ? true : props["aria-invalid"]} aria-describedby={[props["aria-describedby"], error || hint ? inputId + "-description" : undefined].filter(Boolean).join(" ") || undefined} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`}>
         {children}
       </select>
-    </label>
+      {(error || hint) && <p id={inputId + "-description"} className={"mt-1 text-xs " + (error ? "text-danger" : "text-ink-soft")}>{error || hint}</p>}
+    </div>
+  )
+}
+
+export function TextareaField({ label, error, hint, id, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; hint?: string }) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+  return (
+    <div className="block">
+      <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold">{label}</label>
+      <textarea {...props} id={inputId} aria-invalid={error ? true : props["aria-invalid"]} aria-describedby={[props["aria-describedby"], error || hint ? inputId + "-description" : undefined].filter(Boolean).join(" ") || undefined} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`} />
+      {(error || hint) && <p id={inputId + "-description"} className={"mt-1 text-xs " + (error ? "text-danger" : "text-ink-soft")}>{error || hint}</p>}
+    </div>
   )
 }
 
@@ -136,7 +156,7 @@ export function Header({ route }: { route: string }) {
             </button>
             {menu && (
               <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
-                {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? [["Tổng quan", "#/a"], ["Người dùng", "#/a/users"], ["Nhật ký hệ thống", "#/a/logs"], ["Sao lưu & khôi phục", "#/a/backups"], ["Tài khoản", "#/a/account"]] : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
+                {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? [["Tổng quan", "/admin"], ["Người dùng", "/admin/users"], ["Nhật ký hệ thống", "/admin/logs"], ["Sao lưu & khôi phục", "/admin/backups"], ["Tài khoản", "/admin/account"]] : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
                   <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist">{l}</a>
                 ))}
                 <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist">Đăng xuất</button>
@@ -159,7 +179,7 @@ export function Header({ route }: { route: string }) {
       </div>
       {open && (
         <div className="space-y-1 border-t border-rule bg-white px-5 pb-4 pt-2 text-sm font-medium xl:hidden" onClick={() => setOpen(false)}>
-          {[...nav, ...(user ? (user.role === "manager" ? [{ label: "Tổng quan", href: "#/m" }, { label: "Kiểm duyệt tin", href: "#/m/jobs" }, { label: "Báo cáo vi phạm", href: "#/m/reports" }, { label: "Tài khoản", href: "#/m/account" }] : user.role === "admin" ? [{ label: "Tổng quan", href: "#/a" }, { label: "Người dùng", href: "#/a/users" }, { label: "Tài khoản", href: "#/a/account" }] : user.role === "recruiter" ? [{ label: "Bảng điều khiển", href: "#/r" }, { label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: "Gói đăng tin", href: "#/r/packages" }, { label: "Tài khoản", href: "#/r/account" }] : [{ label: "Hồ sơ của tôi", href: "#/me" }, { label: "Thông báo", href: "#/notifications" }, { label: "Tài khoản", href: "#/account" }]) : [{ label: "Đăng nhập", href: "#/login" }, { label: "Đăng ký", href: "#/register" }])].map((l) => (
+          {[...nav, ...(user ? (user.role === "manager" ? [{ label: "Tổng quan", href: "#/m" }, { label: "Kiểm duyệt tin", href: "#/m/jobs" }, { label: "Báo cáo vi phạm", href: "#/m/reports" }, { label: "Tài khoản", href: "#/m/account" }] : user.role === "admin" ? [{ label: "Tổng quan", href: "/admin" }, { label: "Người dùng", href: "/admin/users" }, { label: "Tài khoản", href: "/admin/account" }] : user.role === "recruiter" ? [{ label: "Bảng điều khiển", href: "#/r" }, { label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: "Gói đăng tin", href: "#/r/packages" }, { label: "Tài khoản", href: "#/r/account" }] : [{ label: "Hồ sơ của tôi", href: "#/me" }, { label: "Thông báo", href: "#/notifications" }, { label: "Tài khoản", href: "#/account" }]) : [{ label: "Đăng nhập", href: "#/login" }, { label: "Đăng ký", href: "#/register" }])].map((l) => (
             <a key={l.label} href={l.href} className="block py-2.5">
               {l.label}
             </a>

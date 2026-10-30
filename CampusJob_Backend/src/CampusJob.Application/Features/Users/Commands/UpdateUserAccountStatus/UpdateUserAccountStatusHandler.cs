@@ -1,5 +1,6 @@
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Domain.Entities;
@@ -13,17 +14,20 @@ public class UpdateUserAccountStatusHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly UpdateUserAccountStatusValidator _validator;
+    private readonly IAuthSessionService _sessions;
 
     public UpdateUserAccountStatusHandler(
         IUserAccountRepository repository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
-        UpdateUserAccountStatusValidator validator)
+        UpdateUserAccountStatusValidator validator,
+        IAuthSessionService sessions)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _validator = validator;
+        _sessions = sessions;
     }
 
     public async Task<Result> HandleAsync(
@@ -80,6 +84,7 @@ public class UpdateUserAccountStatusHandler
         var newStatus = command.Status.Trim().ToUpperInvariant() switch
         {
             "ACTIVE" => AccountStatus.Active,
+            "PENDING_VERIFICATION" => AccountStatus.PendingVerification,
             "SUSPENDED" => AccountStatus.Suspended,
             "BLOCKED" => AccountStatus.Blocked,
             "DEACTIVATED" => AccountStatus.Deactivated,
@@ -87,13 +92,25 @@ public class UpdateUserAccountStatusHandler
         };
 
         // 7. Không tạo lịch sử nếu trạng thái không thay đổi
-        if (user.AccountStatus == newStatus)
+        var previousStatus = UserAccountStatusRules.EffectiveStatus(user.AccountStatus, user.EmailVerifiedAtUtc);
+        if (previousStatus == newStatus)
         {
             throw new AppException(ErrorCode.UserAccountAlreadyHasStatus);
         }
 
+        if (!UserAccountStatusRules.CanTransition(previousStatus, newStatus, user.EmailVerifiedAtUtc))
+        {
+            throw new ValidationException(new Dictionary<string, string[]>
+            {
+                [nameof(command.Status)] = [newStatus == AccountStatus.Active
+                    ? "Tài khoản phải xác minh email trước khi chuyển sang Hoạt động."
+                    : "Tài khoản đã xác minh email không thể chuyển về Chờ xác minh."]
+            });
+        }
+
+        await _sessions.IncrementUserAuthVersionAsync(user.Id, cancellationToken);
+
         // 8. Lưu trạng thái cũ trước khi cập nhật
-        var previousStatus = user.AccountStatus;
         var now = DateTime.UtcNow;
 
         user.AccountStatus = newStatus;
@@ -116,6 +133,7 @@ public class UpdateUserAccountStatusHandler
 
         // 10. Lưu trạng thái và lịch sử cùng một lần
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _sessions.RevokeAllUserSessionsAsync(user.Id, cancellationToken);
 
         return Result.Success();
     }
