@@ -1,3 +1,17 @@
+using CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminders;
+using CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview;
+using CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow;
+using CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion;
+using CampusJob.Application.Features.Jobs.Commands.RejectCandidate;
+using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
+using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
+using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 using CampusJob.Application.Features.Account.Commands.UpdateProfile;
 using CampusJob.Application.Features.Account.Commands.UploadAvatar;
 using CampusJob.Application.Features.Account.Queries.GetMyProfile;
@@ -144,6 +158,7 @@ using CampusJob.Application.Features.SystemLog.Query.GetSystemLogDetail;
 using CampusJob.Application.Features.SystemLog.Query.GetSystemLogReport;
 using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
+using CampusJob.Application.Features.Reviews.Queries.GetReviews;
 
 namespace CampusJob.Application;
 
@@ -348,6 +363,8 @@ public static class DependencyInjection
         services.AddScoped<VerifyRecruiterEkycHandler>();
 
         // Jobs
+        // Jobs 
+        services.AddScoped<GetRecruiterCandidateDetailHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();
         services.AddScoped<UpdateJobPostingValidator>();
@@ -356,6 +373,13 @@ public static class DependencyInjection
         services.AddScoped<CreateJobPostingHandler>();
         services.AddScoped<GetRecruiterJobsHandler>();
         services.AddScoped<GetRecruiterJobDetailHandler>();
+        services.AddScoped<GetJobCandidatesHandler>();
+        services.AddScoped<SendJobOfferHandler>();
+        services.AddScoped<RejectCandidateHandler>();
+        services.AddScoped<ConfirmJobCompletionHandler>();
+        services.AddScoped<ReportCandidateNoShowHandler>();
+        services.AddScoped<SubmitCandidateReviewHandler>();
+        services.AddScoped<SendPostJobReviewRemindersHandler>();
 
         services.AddScoped<ModerationJobContentValidator>();
         services.AddScoped<ModerationJobContentHandler>();

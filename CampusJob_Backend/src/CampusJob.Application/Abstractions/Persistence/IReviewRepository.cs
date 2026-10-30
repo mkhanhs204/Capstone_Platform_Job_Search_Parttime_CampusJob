@@ -1,4 +1,5 @@
 using CampusJob.Application.Features.Reviews.DTOs;
+using CampusJob.Domain.Entities;
 
 namespace CampusJob.Application.Abstractions.Persistence;
 
@@ -13,4 +14,6 @@ public interface IReviewRepository
         string? jobSeekerId,
         long? jobId,
         CancellationToken cancellationToken = default);
+    Task<bool> ExistsByApplicationIdAsync (long applicationId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task AddAsync(Review review, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 }
