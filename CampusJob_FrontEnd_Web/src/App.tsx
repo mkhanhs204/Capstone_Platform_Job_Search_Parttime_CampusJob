@@ -43,7 +43,8 @@ import MAccount from "./pages/manager/Account"
 import { useStore, update, actions, ractions, aactions, mactions } from "./store"
 import { authApi, mapBackendRoleToFrontend } from "./api"
 
-const guarded = ["me", "schedule", "applications", "preferences", "notifications", "account"]
+const seekerOnly = ["me", "schedule", "applications", "preferences", "account"]
+const guarded = [...seekerOnly, "notifications"]
 
 function parse() {
   const raw = window.location.hash.replace(/^#\/?/, "")
@@ -60,7 +61,7 @@ export default function App() {
   const isM = s.route === "m"
   const blocked = (guarded.includes(s.route) || isR || isA || isM) && !user
   const home = user?.role === "admin" ? "#/a" : user?.role === "manager" ? "#/m" : user?.role === "recruiter" ? "#/r" : "#/me"
-  const wrongRole = !!user && ((isR && user.role !== "recruiter") || (isA && user.role !== "admin") || (isM && user.role !== "manager") || (guarded.includes(s.route) && user.role !== undefined && user.role !== "seeker"))
+  const wrongRole = !!user && ((isR && user.role !== "recruiter") || (isA && user.role !== "admin") || (isM && user.role !== "manager") || (seekerOnly.includes(s.route) && user.role !== undefined && user.role !== "seeker"))
 
   useEffect(() => {
     const token = localStorage.getItem("cjs_access_token")
@@ -87,6 +88,8 @@ export default function App() {
               accountStatus: profile.accountStatus,
             },
           }))
+
+          actions.fetchNotifications()
 
           if (userRole === "seeker") {
             actions.fetchSavedJobs()

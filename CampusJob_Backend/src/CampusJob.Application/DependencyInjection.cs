@@ -1,3 +1,7 @@
+using CampusJob.Application.Features.Notifications.Commands.MarkAllNotificationsAsRead;
+using CampusJob.Application.Features.Notifications.Commands.MarkNotificationAsRead;
+using CampusJob.Application.Features.Notifications.Queries.GetNotifications;
+using CampusJob.Application.Features.Notifications.Queries.GetUnreadNotificationCount;
 using CampusJob.Application.Features.Account.Commands.UpdateProfile;
 using CampusJob.Application.Features.Account.Commands.UploadAvatar;
 using CampusJob.Application.Features.Account.Queries.GetMyProfile;
@@ -365,6 +369,11 @@ public static class DependencyInjection
         services.AddScoped<GetHistoryJobsHandler>();
         services.AddScoped<AnalyzeContentPostHandler>();
 
+                // Notifications (UC-13)
+        services.AddScoped<GetNotificationsHandler>();
+        services.AddScoped<GetUnreadNotificationCountHandler>();
+        services.AddScoped<MarkNotificationAsReadHandler>();
+        services.AddScoped<MarkAllNotificationsAsReadHandler>();
         return services;
     }
 }

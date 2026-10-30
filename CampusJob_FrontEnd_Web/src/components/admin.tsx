@@ -10,6 +10,7 @@ export const adminNav = [
   { key: "logs", label: "Nhật ký hệ thống", href: "#/a/logs" },
   { key: "reports", label: "Báo cáo quản trị", href: "#/a/reports" },
   { key: "backups", label: "Sao lưu & khôi phục", href: "#/a/backups" },
+  { key: "notifications", label: "Thông báo", href: "#/notifications" },
   { key: "account", label: "Đổi mật khẩu", href: "#/a/account" },
 ]
 
@@ -29,15 +30,17 @@ const navIcons: Record<string, ReactNode> = {
   logs: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8 9h8M8 13h8M8 17h5" /></>,
   reports: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   backups: <><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10h14V9M10 13h4" /></>,
+  notifications: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
   account: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l2 2M14 9l2 2" /></>,
 }
 const eyebrow: Record<string, string> = {
-  dash: "System health", users: "UC-44 · Identity & access", moderation: "UC-45 · Content safety", logs: "UC-46 · Audit trail", reports: "Analytics", backups: "Data continuity", account: "Account security",
+  dash: "System health", users: "UC-44 · Identity & access", moderation: "UC-45 · Content safety", logs: "UC-46 · Audit trail", reports: "Analytics", backups: "Data continuity", notifications: "System notifications", account: "Account security",
 }
 const NavSvg = ({ k, c = "size-[18px]" }: { k: string; c?: string }) => <svg viewBox="0 0 24 24" className={c} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{navIcons[k]}</svg>
 
 export function AdminShell({ active, title, intro, children, action }: { active: string; title: string; intro?: string; children: ReactNode; action?: ReactNode }) {
-  const { user } = useStore()
+  const { user, notifs } = useStore()
+  const unread = notifs.filter((n) => !n.read).length
   const [q, setQ] = useState("")
   if (!user) return null
   const current = adminNav.find((n) => n.key === active)
@@ -60,7 +63,7 @@ export function AdminShell({ active, title, intro, children, action }: { active:
             const on = active === n.key
             return (
               <a key={n.key} href={n.href} aria-current={on ? "page" : undefined} className={`relative flex items-center gap-3 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors ${on ? "bg-brand text-white shadow-[0_8px_20px_-10px_rgba(29,78,216,.8)]" : "text-ink-soft hover:bg-mist hover:text-navy"}`}>
-                <NavSvg k={n.key} />{n.label}{on && <span className="absolute right-3 h-4 w-1 rounded-full bg-sun" />}
+                <NavSvg k={n.key} /><span>{n.label}</span>{n.key === "notifications" && unread > 0 && <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${on ? "bg-sun text-navy" : "bg-brand text-white"}`}>{unread}</span>}{on && n.key !== "notifications" && <span className="absolute right-3 h-4 w-1 rounded-full bg-sun" />}
               </a>
             )
           })}
@@ -80,7 +83,7 @@ export function AdminShell({ active, title, intro, children, action }: { active:
             <p className="truncate text-sm text-ink-soft"><a href="#/a" className="hover:text-brand">CampusJob</a><span className="mx-2">/</span><b className="font-semibold text-navy">{current?.key === "account" ? "Đổi mật khẩu" : current?.label}</b></p>
             <div className="flex items-center gap-2">
               <form onSubmit={search} className="relative hidden sm:block"><span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft"><svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></svg></span><input aria-label="Tìm trong console" list="admin-nav" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm trong console…" className="h-10 w-64 rounded-full border-2 border-rule bg-snow pl-10 pr-12 text-sm focus:border-brand focus:bg-white focus:outline-none" /><kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-white px-1.5 text-[10px] font-semibold text-ink-soft ring-1 ring-rule">⌘K</kbd><datalist id="admin-nav">{adminNav.map((n) => <option key={n.key} value={n.label} />)}</datalist></form>
-              <a href="#/a/logs" aria-label="Thông báo hệ thống" className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-navy hover:border-brand hover:text-brand"><svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 20h4" /></svg><span className="absolute right-2 top-2 size-2 rounded-full bg-sun ring-2 ring-white" /></a>
+              <a href="#/notifications" title="Thông báo" aria-label="Thông báo" className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-navy hover:border-brand hover:text-brand"><svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>{unread > 0 && <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{unread > 99 ? "99+" : unread}</span>}</a>
               <button onClick={logout} aria-label="Đăng xuất" className="grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-danger hover:text-danger lg:hidden"><svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 5H5v14h5M14 8l4 4-4 4M8 12h10" /></svg></button>
             </div>
           </div>

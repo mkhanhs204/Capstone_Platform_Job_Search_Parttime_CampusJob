@@ -24,6 +24,8 @@ import {
   managerPackagesApi,
   managerTransactionsApi,
   packagesApi,
+  notificationsApi,
+  type NotificationDto,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -165,6 +167,16 @@ export function mapUserDtoToSysUser(dto: UserAccountDto): SysUser {
   }
 }
 
+
+export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
+  return {
+    id: dto.id,
+    title: dto.title,
+    body: dto.content,
+    at: formatUtcDateVi(dto.createdAtUtc),
+    read: dto.isRead,
+  }
+}
 export function mapPolicyDtoToRule(dto: AIModerationPolicyDto): Rule {
   return {
     id: dto.id,
@@ -335,6 +347,8 @@ export const actions = {
       } as State["user"],
     }))
 
+    actions.fetchNotifications()
+
     if (role === "seeker") {
       actions.fetchSavedJobs()
       actions.fetchSchedule()
@@ -492,8 +506,39 @@ export const actions = {
   prefs: (p: Partial<State["prefs"]>) => update((s) => ({ ...s, prefs: { ...s.prefs, ...p } })),
   profile: (p: Partial<State["profile"]>) => update((s) => ({ ...s, profile: { ...s.profile, ...p } })),
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  read: (id: number) => update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
-  readAll: () => update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) })),
+  async fetchNotifications(isRead?: boolean) {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await notificationsApi.getNotifications({ isRead, pageNumber: 1, pageSize: 50 })
+      const mapped = res.items.map(mapNotificationDtoToNotif)
+      update((s) => ({ ...s, notifs: mapped }))
+    } catch {
+      // Keep local mock if API fails
+    }
+  },
+  async read(id: number) {
+    update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) }))
+    const token = localStorage.getItem("cjs_access_token")
+    if (token) {
+      try {
+        await notificationsApi.markAsRead(id)
+      } catch {
+        // ignore
+      }
+    }
+  },
+  async readAll() {
+    update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) }))
+    const token = localStorage.getItem("cjs_access_token")
+    if (token) {
+      try {
+        await notificationsApi.markAllAsRead()
+      } catch {
+        // ignore
+      }
+    }
+  },
   report: (jobId: number, reason: string) =>
     update((s) => ({
       ...s,
