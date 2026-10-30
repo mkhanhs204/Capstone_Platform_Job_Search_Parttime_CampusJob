@@ -22,6 +22,7 @@ import {
   type AIModerationPolicyDto,
   type PolicyModerationAction,
   managerPackagesApi,
+  managerTransactionsApi,
   packagesApi,
 } from "./api"
 
@@ -342,6 +343,7 @@ export const actions = {
       ractions.fetchQuota()
     } else if (role === "manager") {
       mactions.fetchPackages()
+      mactions.fetchTransactions()
     } else if (role === "admin") {
       aactions.fetchUsers()
       aactions.fetchModerationPolicies()
@@ -692,6 +694,26 @@ export const mactions = {
   },
   setUser(id: string, status: AcctStatus, reason: string) {
     update((s) => ({ ...s, manager: hist(s.manager, "Đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. ${reason}`), admin: log({ ...s.admin, users: s.admin.users.map((x) => (x.id === id ? { ...x, status, reason } : x)) }, "Quản lý đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. Lý do: ${reason}.`, "ADMIN", "manager") }))
+  },
+  async fetchTransactions() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await managerTransactionsApi.getTransactions({ pageNumber: 1, pageSize: 50 })
+      mgr((m) => ({
+        ...m,
+        tx: res.transactions.items.map((t) => ({
+          order: t.orderCode ? `#${t.orderCode}` : `TX-${t.purchaseId}`,
+          recruiter: t.companyName && t.companyName !== "string" ? t.companyName : (t.recruiterId ? `NTD #${t.recruiterId.slice(0, 8)}` : "Nhà tuyển dụng"),
+          pkg: t.packageName || "Gói dịch vụ",
+          price: t.pricePaid,
+          status: (t.status as Purchase["status"]) || "PENDING",
+          at: formatUtcDateVi(t.purchasedAtUtc),
+        })),
+      }))
+    } catch {
+      // Keep local tx if API fails
+    }
   },
   async fetchPackages() {
     try {

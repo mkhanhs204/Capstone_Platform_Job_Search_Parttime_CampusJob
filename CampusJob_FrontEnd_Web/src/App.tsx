@@ -96,6 +96,7 @@ export default function App() {
             ractions.fetchQuota()
           } else if (userRole === "manager") {
             mactions.fetchPackages()
+            mactions.fetchTransactions()
           } else if (userRole === "admin") {
             aactions.fetchUsers()
             aactions.fetchModerationPolicies()
