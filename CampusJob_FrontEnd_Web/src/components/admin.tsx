@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
+import SearchClearButton from "./SearchClearButton"
 
 import { initials } from "./seeker"
 
@@ -95,9 +96,9 @@ const navIcons: Record<string, ReactNode> = {
 
 const eyebrow: Record<string, string> = {
   dash: "System health",
-  users: "UC-44 · Identity & access",
-  moderation: "UC-45 · Content safety",
-  logs: "UC-46 · Audit trail",
+  users: "",
+  moderation: "",
+  logs: "",
   reports: "Analytics",
   backups: "Data continuity",
   account: "Account security",
@@ -135,10 +136,12 @@ export function AdminShell({
 
   const [q, setQ] = useState("")
   const [searchError, setSearchError] = useState("")
+  const consoleSearchRef = useRef<HTMLInputElement>(null)
 
   if (!user || user.role !== "admin") return null
 
   const current = adminNav.find((n) => n.key === active)
+  const sectionLabel = eyebrow[active] ?? "CampusJob admin"
 
   const search = (e: React.FormEvent) => {
     e.preventDefault()
@@ -285,6 +288,7 @@ export function AdminShell({
                   </svg>
                 </span>
                 <input
+                  ref={consoleSearchRef}
                   aria-label="Tìm trong console"
                   maxLength={100}
                   aria-invalid={!!searchError}
@@ -295,9 +299,20 @@ export function AdminShell({
                   placeholder="Tìm trong console…"
                   className="h-10 w-64 rounded-full border-2 border-rule bg-snow pl-10 pr-12 text-sm focus:border-brand focus:bg-white focus:outline-none"
                 />
-                <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-white px-1.5 text-[10px] font-semibold text-ink-soft ring-1 ring-rule">
-                  ⌘K
-                </kbd>
+                {q ? (
+                  <SearchClearButton
+                    label="Xóa tìm kiếm trong console"
+                    onClear={() => {
+                      setQ("")
+                      setSearchError("")
+                      consoleSearchRef.current?.focus()
+                    }}
+                  />
+                ) : (
+                  <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-white px-1.5 text-[10px] font-semibold text-ink-soft ring-1 ring-rule">
+                    ⌘K
+                  </kbd>
+                )}
                 <datalist id="admin-nav">
                   {adminNav.map((n) => (
                     <option key={n.key} value={n.label} />
@@ -369,9 +384,11 @@ export function AdminShell({
           <div className="mx-auto max-w-[1280px]">
             <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
-                  {eyebrow[active] ?? "CampusJob admin"}
-                </p>
+                {sectionLabel && (
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
+                    {sectionLabel}
+                  </p>
+                )}
                 <h1 className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-navy sm:text-4xl">
                   {title}
                 </h1>

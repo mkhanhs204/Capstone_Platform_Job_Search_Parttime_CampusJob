@@ -33,8 +33,9 @@ export default function useAdminForm<T extends object>(initial: T, validator: (f
     setError("")
     if (Object.keys(nextErrors).length) {
       const first = fields.find(field => nextErrors[field])!
-      const input = (event.currentTarget as HTMLFormElement).elements.namedItem(String(first)) as HTMLElement | null
-      input?.focus()
+      const control = (event.currentTarget as HTMLFormElement).elements.namedItem(String(first))
+      const input = control instanceof RadioNodeList ? control.item(0) : control
+      if (input instanceof HTMLElement) input.focus()
       return
     }
     pending.current = true

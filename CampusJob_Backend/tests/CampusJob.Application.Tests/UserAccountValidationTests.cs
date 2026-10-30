@@ -25,6 +25,14 @@ public class UserAccountValidationTests
         => new CreateUserAccountValidator().Validate(Valid() with { Role = role });
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("MANAGER")]
+    [InlineData("JOBSEEKER")]
+    [InlineData(" recruiter ")]
+    public void Update_AcceptsManagedRolesAndOmittedRole(string? role)
+        => new UpdateUserAccountValidator().Validate(new("user-1", "valid_user", "test@example.com", "Tên hợp lệ", Role: role));
+
+    [Theory]
     [InlineData("ab")]
     [InlineData("   ")]
     [InlineData("user name")]

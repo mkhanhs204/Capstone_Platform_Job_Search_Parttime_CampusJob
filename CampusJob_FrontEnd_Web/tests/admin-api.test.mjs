@@ -41,9 +41,13 @@ registerHooks({
 })
 const { adminApi } = await import("../src/api/admin.ts")
 const { apiClient, getErrorMessage } = await import("../src/api/client.ts")
-const { mapBackendRoleToFrontend } = await import("../src/api/auth.ts")
+const { authApi, mapBackendRoleToFrontend } = await import("../src/api/auth.ts")
 const { validateUserForm, getUserFieldErrors } = await import("../src/pages/admin/userValidation.ts")
 const { canonicalAppUrl, parseAppLocation, adminLoginDestination } = await import("../src/routing.ts")
+const { loadUserSummary } = await import("../src/pages/admin/userSummary.ts")
+const { userStatusTransitions, effectiveUserStatus } = await import("../src/pages/admin/userStatus.ts")
+const { reportGrowthBuckets } = await import("../src/pages/admin/reportMetrics.ts")
+const { canRestoreBackup, operationPending, backupDate, backupRequestName } = await import("../src/pages/admin/backupPresentation.ts")
 const { validatePolicy, validateBackup, validateRestore, validateStatus, validatePasswordChange, validateDateRange, apiFieldErrors } = await import("../src/pages/admin/formValidation.ts")
 const values = new Map()
 globalThis.localStorage = {
@@ -101,6 +105,43 @@ test("admin GET requests carry the token, filters and cursor without empty param
   assert.equal(calls[2].params.isActive, false)
 })
 
+test("backup summary reads server totals and preserves cancellation without requesting an operation", async () => {
+  const data = { totalBackups: 12, completedBackups: 10, pendingBackups: 1, hasRunningOperations: true, latestBackup: null, latestRestore: null }
+  adapter(config => response(config, data))
+  const controller = new AbortController()
+  assert.deepEqual(await adminApi.backupSummary(controller.signal), data)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, "/admin/backups/summary")
+  assert.equal(calls[0].method, "get")
+  assert.equal(calls[0].signal, controller.signal)
+  assert.equal(calls[0].params, undefined)
+})
+
+test("restore eligibility requires a completed backup with nonempty artifact metadata", () => {
+  const backup = { status: "COMPLETED", sizeBytes: 4096, sha256: "a".repeat(64) }
+  assert.equal(canRestoreBackup(backup), true)
+  for (const status of ["QUEUED", "CREATING", "FAILED", "DELETED", "UNKNOWN"]) assert.equal(canRestoreBackup({ ...backup, status }), false)
+  for (const sizeBytes of [null, 0, -1]) assert.equal(canRestoreBackup({ ...backup, sizeBytes }), false)
+  for (const sha256 of [null, "", " "]) assert.equal(canRestoreBackup({ ...backup, sha256 }), false)
+  for (const status of ["QUEUED", "CREATING", "RUNNING"]) assert.equal(operationPending(status), true)
+  for (const status of ["COMPLETED", "FAILED", "DELETED"]) assert.equal(operationPending(status), false)
+})
+
+test("backup dates use Vietnam time across midnight and request names avoid reusing a failed name", () => {
+  const date = new Date("2026-10-30T17:05:06Z")
+  assert.equal(backupDate("2026-10-30T17:05:06"), "31/10/2026")
+  assert.equal(backupDate("2026-10-31T17:05:06Z"), "01/11/2026")
+  assert.equal(backupDate(date.toISOString(), "time"), "00:05")
+  assert.equal(backupDate(null), "—")
+  assert.equal(backupDate("not-a-date"), "—")
+  assert.equal(backupRequestName(undefined, date), "backup-manual-2026-10-31-000506")
+  const failed = { backupName: "x".repeat(255) }
+  const first = backupRequestName(failed, date)
+  assert.ok(first.length <= 255)
+  assert.notEqual(first, failed.backupName)
+  assert.notEqual(first, backupRequestName(failed, new Date(date.getTime() + 1)))
+})
+
 test("user mutations use string IDs and backend command fields", async () => {
   const input = {
     userId: "account 12",
@@ -110,6 +151,7 @@ test("user mutations use string IDs and backend command fields", async () => {
     phoneNumber: null,
     dateOfBirth: "2000-01-01",
     gender: 1,
+    role: "JOBSEEKER",
   }
   await adminApi.updateUser(input)
   await adminApi.setUserStatus(input.userId, "ACTIVE", "Reviewed and unlocked")
@@ -135,12 +177,52 @@ test("reports and dashboard use the selected dates", async () => {
   const dates = { fromDate: "2026-10-01", toDate: "2026-10-29" }
   await adminApi.dashboard(dates)
   await adminApi.logReport(dates)
+  await adminApi.adminReport(dates)
   assert.equal(calls[0].url, "/dashboards/system-admin")
   assert.equal(calls[1].url, "/admin/system-reports/system-logs")
+  assert.equal(calls[2].url, "/admin/reports")
   assert.deepEqual(
     calls.map((call) => call.params),
-    [dates, dates],
+    [dates, dates, dates],
   )
+})
+
+test("report chart groups real cohorts into months and Monday weeks without future or old rows", () => {
+  const monthRows = [
+    { date: "2025-11-30", newJobSeekers: 999, newRecruiters: 999 },
+    { date: "2025-12-31", newJobSeekers: 2, newRecruiters: 1 },
+    { date: "2026-01-01", newJobSeekers: 3, newRecruiters: 2 },
+    { date: "2026-05-31", newJobSeekers: 4, newRecruiters: 3 },
+    { date: "2026-06-01", newJobSeekers: 999, newRecruiters: 999 },
+  ]
+  const months = reportGrowthBuckets(monthRows, "2026-05-31", "month", "2025-12-01")
+  assert.deepEqual(months.map(row => row.label), ["T12", "T1", "T2", "T3", "T4", "T5"])
+  assert.equal(months.reduce((sum, row) => sum + row.seekers, 0), 9)
+  assert.equal(months.reduce((sum, row) => sum + row.recruiters, 0), 6)
+  assert.equal(months[2].seekers, 0)
+  const weeks = reportGrowthBuckets([
+    { date: "2026-09-20", newJobSeekers: 999, newRecruiters: 0 },
+    { date: "2026-09-21", newJobSeekers: 2, newRecruiters: 1 },
+    { date: "2026-10-25", newJobSeekers: 3, newRecruiters: 2 },
+    { date: "2026-10-26", newJobSeekers: 4, newRecruiters: 3 },
+    { date: "2026-10-31", newJobSeekers: 999, newRecruiters: 0 },
+  ], "2026-10-30", "week", "2026-05-01")
+  assert.equal(weeks[0].fromDate, "2026-09-21")
+  assert.equal(weeks[4].seekers, 3)
+  assert.equal(weeks[5].seekers, 4)
+  assert.equal(weeks[5].toDate, "2026-10-30")
+})
+
+test("moderation summary and switches use real admin endpoints", async () => {
+  adapter(config => response(config, config.url.endsWith("/summary") ? { totalPolicies: 10, activePolicies: 7 } : {}))
+  const summary = await adminApi.moderationSummary()
+  await adminApi.setPolicyStatus(12, false)
+  assert.equal(calls[0].url, "/admin/ai-moderation-policies/summary")
+  assert.equal(calls[0].headers.get("Authorization"), "Bearer admin-token")
+  assert.equal(summary.activePolicies, 7)
+  assert.equal(calls[1].url, "/admin/ai-moderation-policies/12/status")
+  assert.equal(calls[1].method, "patch")
+  assert.deepEqual(JSON.parse(calls[1].data), { isActive: false })
 })
 
 test("backup and restore mutations preserve the queued response", async () => {
@@ -272,6 +354,50 @@ test("an empty proxy error still produces a visible Vietnamese error message", (
   )
 })
 
+test("failed login shows Vietnamese credentials error without refreshing or discarding a session", async () => {
+  adapter(config => response(config, {
+    Code: 1002, Title: "Application Error", Status: 401,
+    Detail: "Incorrect email or password. Please check again.",
+  }, 401))
+  await assert.rejects(() => authApi.login({ email: "demo@example.test", password: "invalid-password" }), error => {
+    assert.equal(error.response.status, 401)
+    assert.equal(getErrorMessage(error), "Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.")
+    return true
+  })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, "/Auth/login")
+  assert.equal(localStorage.getItem("cjs_access_token"), "admin-token")
+})
+
+test("known account error codes take precedence over server wording and accept both JSON casing styles", () => {
+  const cases = [
+    [{ code: "1002", detail: "Changed server wording" }, "Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại."],
+    [{ Code: 1005, Detail: "Account not activated" }, "Tài khoản chưa được xác minh. Vui lòng kiểm tra email để xác minh tài khoản."],
+    [{ Code: 1009, Message: "Invalid OTP" }, "Mã xác nhận (OTP) không hợp lệ hoặc đã hết hạn."],
+    [{ code: 1032, message: "Expired ticket" }, "Phiên đăng nhập Google đã hết hạn. Vui lòng chọn lại tài khoản Google."],
+  ]
+  for (const [data, expected] of cases) {
+    const error = new AxiosError("API error", undefined, undefined, undefined, { status: 400, data })
+    assert.equal(getErrorMessage(error), expected)
+  }
+})
+
+test("legacy authentication text and validation dictionaries are localized while unrelated details are preserved", () => {
+  const cases = [
+    ["Incorrect email or password. Please check again.", "Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại."],
+    [{ Message: "Current password is incorrect." }, "Mật khẩu hiện tại không chính xác."],
+    [{ Title: "Validation Failed", Errors: { Password: ["Password must be at least 8 characters long and include a number and a special character."] } }, "Mật khẩu phải có ít nhất 8 ký tự, gồm số và ký tự đặc biệt."],
+    [{ errors: { Email: ["Invalid email format. Please enter a valid email address."] } }, "Email chưa đúng định dạng. Vui lòng kiểm tra lại."],
+    [{ errors: { FullName: ["The input exceeds the maximum length of 100 characters."] } }, "Thông tin nhập không được vượt quá 100 ký tự."],
+    [{ code: 999999, Detail: "Thông báo nghiệp vụ riêng." }, "Thông báo nghiệp vụ riêng."],
+    [{ detail: "Custom business error" }, "Custom business error"],
+  ]
+  for (const [data, expected] of cases) {
+    const error = new AxiosError("API error", undefined, undefined, undefined, { status: 400, data })
+    assert.equal(getErrorMessage(error), expected)
+  }
+})
+
 const validUserForm = {
   username: "nguyen_van-a.01", fullName: "Nguyễn Văn An", email: "test@example.com",
   phoneNumber: "+84912345678", password: "Password1!", role: "MANAGER",
@@ -289,7 +415,16 @@ test("valid account data supports Vietnamese names and optional phone numbers", 
     }
   }
   assert.deepEqual(validateUserForm({ ...validUserForm, fullName: "Nguyễn Thị-An", username: " valid_name ", email: " test@example.com " }, true), {})
-  assert.deepEqual(validateUserForm({ ...validUserForm, password: "", role: "ADMIN" }, false), {})
+  assert.deepEqual(validateUserForm({ ...validUserForm, password: "", role: "JOBSEEKER" }, false), {})
+})
+
+test("editing an account validates the selected role without requiring a new password", () => {
+  for (const role of ["MANAGER", "JOBSEEKER", "RECRUITER"]) {
+    assert.deepEqual(validateUserForm({ ...validUserForm, password: "", role }, false), {})
+  }
+  for (const role of ["", "ADMIN", "UNKNOWN"]) {
+    assert.ok(validateUserForm({ ...validUserForm, password: "", role }, false).role)
+  }
 })
 
 test("account form rejects invalid formats and weak passwords", () => {
@@ -361,6 +496,27 @@ test("backup, restore and status forms enforce text length and confirmation", ()
   assert.deepEqual(Object.keys(validateStatus({ status: "ADMIN", reason: " " })).sort(), ["reason", "status"])
   assert.ok(validateStatus({ status: "ACTIVE", reason: "x".repeat(1001) }).reason)
   assert.deepEqual(validateStatus({ status: "BLOCKED", reason: "Lý do hợp lệ" }), {})
+  assert.deepEqual(validateStatus({ status: "PENDING_VERIFICATION", reason: "Mở khóa để xác minh email" }), {})
+})
+
+test("status choices match verification and exclude the current status", () => {
+  const cases = [
+    ["PENDING_VERIFICATION", false, ["SUSPENDED", "BLOCKED", "DEACTIVATED"]],
+    ["PENDING_VERIFICATION", true, ["ACTIVE", "SUSPENDED", "BLOCKED", "DEACTIVATED"]],
+    ["ACTIVE", false, ["SUSPENDED", "BLOCKED", "DEACTIVATED"]],
+    ["ACTIVE", true, ["SUSPENDED", "BLOCKED", "DEACTIVATED"]],
+    ["SUSPENDED", false, ["PENDING_VERIFICATION", "BLOCKED", "DEACTIVATED"]],
+    ["SUSPENDED", true, ["ACTIVE", "BLOCKED", "DEACTIVATED"]],
+    ["BLOCKED", false, ["PENDING_VERIFICATION", "SUSPENDED", "DEACTIVATED"]],
+    ["BLOCKED", true, ["ACTIVE", "SUSPENDED", "DEACTIVATED"]],
+    ["DEACTIVATED", false, ["PENDING_VERIFICATION", "SUSPENDED", "BLOCKED"]],
+    ["DEACTIVATED", true, ["ACTIVE", "SUSPENDED", "BLOCKED"]],
+  ]
+  for (const [accountStatus, verified, expected] of cases) {
+    const user = { accountStatus, emailVerifiedAtUtc: verified ? "2026-10-30T00:00:00Z" : null }
+    assert.deepEqual(userStatusTransitions(user), expected)
+    assert.ok(!userStatusTransitions(user).includes(effectiveUserStatus(user)))
+  }
 })
 
 test("password changes require all fields, a strong password, a match and a different value", () => {
@@ -388,4 +544,31 @@ test("API aliases, duplicate backup names and password errors map to form inputs
   assert.deepEqual(apiFieldErrors(apiError({ errors: { BackupName: ["Trùng tên"] } }), ["name", "reason"], { backupname: "name" }), { name: "Trùng tên" })
   assert.deepEqual(apiFieldErrors(apiError({ code: 7501 }), ["name", "reason"]), { name: "Tên bản sao lưu này đã được sử dụng." })
   assert.deepEqual(apiFieldErrors(apiError({ code: 1012 }), ["cur", "next", "again"]), { cur: "Mật khẩu hiện tại không chính xác." })
+})
+
+test("user summary uses server totals and only includes managed roles in its activity count", async () => {
+  adapter(config => {
+    if (config.url === "/dashboards/system-admin") return response(config, {
+      totalUsers: 100,
+      roleDistribution: [
+        { role: "ADMIN", totalUsers: 10, activeUsers: 10 },
+        { role: "MANAGER", totalUsers: 5, activeUsers: 4 },
+        { role: "RECRUITER", totalUsers: 25, activeUsers: 20 },
+        { role: "JOBSEEKER", totalUsers: 60, activeUsers: 50 },
+      ],
+    })
+    return response(config, { items: [{}], totalCount: { BLOCKED: 7, SUSPENDED: 3, PENDING_VERIFICATION: 11 }[config.params.status] })
+  })
+  assert.deepEqual(await loadUserSummary(), {
+    active: 74, managedTotal: 90, locked: 10, pending: 11, privileged: 15, systemTotal: 100,
+  })
+  const statusRequests = calls.filter(call => call.url === "/users")
+  assert.equal(statusRequests.length, 3)
+  assert.ok(calls.every(call => call.method === "get"))
+  assert.ok(statusRequests.every(call => call.params.pageNumber === 1 && call.params.pageSize === 1 && call.params.role === undefined))
+})
+
+test("user summary exposes API failures instead of showing sample data", async () => {
+  adapter(config => response(config, { detail: "Admin access required" }, 403))
+  await assert.rejects(() => loadUserSummary(), error => error.response.status === 403)
 })

@@ -5,6 +5,9 @@ using CampusJob.Application.Features.AIModerationPolicies.Commands.CreateAIModer
 using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicy;
 using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicyStatus;
 using CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationPolicies;
+using CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationSummary;
+using CampusJob.Application.Features.Analytics.Queries.GetAdminReport;
+using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupSummary;
 using CampusJob.Application.Features.Analytics;
 using CampusJob.Application.Features.Analytics;
 using CampusJob.Application.Features.Analytics.Commands.RebuildDailyAnalytics;
@@ -158,6 +161,7 @@ public static class DependencyInjection
         services.AddScoped<CreateBackupHandler>();
         services.AddScoped<CreateRestoreHandler>();
         services.AddScoped<GetBackupsHandler>();
+        services.AddScoped<GetBackupSummaryHandler>();
         services.AddScoped<GetBackupDetailHandler>();
         services.AddScoped<GetRestoreHandler>();
         services.AddScoped<GetRestoreDetailHandler>();
@@ -171,6 +175,7 @@ public static class DependencyInjection
         services.AddScoped<GetAnalyticsOverviewHandler>();
         services.AddScoped<GetManagerDashboardHandler>();
         services.AddScoped<GetSystemAdminDashboardHandler>();
+        services.AddScoped<GetAdminReportHandler>();
         services.AddScoped<GetOperationalStatisticsHandler>();
         services.AddScoped<GetJobPostingPerformanceHandler>();
 
@@ -318,6 +323,7 @@ public static class DependencyInjection
         // AI Moderation Policies
         services.AddScoped<GetAIModerationPoliciesValidator>();
         services.AddScoped<GetAIModerationPoliciesHandler>();
+        services.AddScoped<GetAIModerationSummaryHandler>();
         services.AddScoped<CreateAIModerationPolicyValidator>();
         services.AddScoped<CreateAIModerationPolicyHandler>();
         services.AddScoped<UpdateAIModerationPolicyValidator>();

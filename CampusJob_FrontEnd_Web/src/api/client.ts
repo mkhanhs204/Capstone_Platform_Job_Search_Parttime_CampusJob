@@ -1,4 +1,5 @@
 import axios, { type AxiosError } from "axios"
+import { localizeErrorCode, localizeErrorText } from "./errorMessages"
 
 const rawBaseUrl = import.meta.env.VITE_API_BASE_URL || ""
 
@@ -155,28 +156,24 @@ export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data
 
-    if (typeof data === "string" && data.trim() && !data.trim().startsWith("<"))
-      return data
+    const codedMessage = localizeErrorCode(data?.code ?? data?.Code)
+    if (codedMessage) return codedMessage
 
-    if (data?.detail) return data.detail
-
-    if (data?.Detail) return data.Detail
-
-    if (data?.message) return data.message
-
-    if (data?.Message) return data.Message
+    const message = [data, data?.detail, data?.Detail, data?.message, data?.Message]
+      .map(localizeErrorText).find(Boolean)
+    if (message) return message
 
     // Handle ASP.NET ModelState validation dictionary { Errors: { Field: ["error"] } }
 
     if (data?.errors || data?.Errors) {
       const errMap = data.errors || data.Errors
 
-      const messages = Object.values(errMap).flat()
-
-      if (messages.length > 0) return String(messages[0])
+      const message = Object.values(errMap).flat().map(localizeErrorText).find(Boolean)
+      if (message) return message
     }
 
-    if (data?.title || data?.Title) return data.title || data.Title
+    const title = localizeErrorText(data?.title) ?? localizeErrorText(data?.Title)
+    if (title) return title
 
     if (error.response?.status === 401)
       return "Phiên đăng nhập hết hạn hoặc thông tin không chính xác."
@@ -197,6 +194,6 @@ export function getErrorMessage(error: unknown): string {
   }
 
   return error instanceof Error
-    ? error.message
+    ? localizeErrorText(error.message) ?? "Đã xảy ra lỗi không xác định."
     : "Đã xảy ra lỗi không xác định."
 }

@@ -32,9 +32,10 @@ export function validateUserForm(form: UserFormValues, creating: boolean): UserF
   if (phone && !/^\+?[0-9]{9,15}$/.test(phone))
     errors.phoneNumber = "Số điện thoại phải có 9–15 chữ số, có thể bắt đầu bằng dấu +."
 
+  if (!["MANAGER", "JOBSEEKER", "RECRUITER"].includes(form.role))
+    errors.role = "Vui lòng chọn vai trò hợp lệ."
+
   if (creating) {
-    if (!["MANAGER", "JOBSEEKER", "RECRUITER"].includes(form.role))
-      errors.role = "Vui lòng chọn vai trò hợp lệ."
     if (!form.password.trim()) errors.password = "Vui lòng nhập mật khẩu."
     else if (form.password.length < 8 || !/\p{Nd}/u.test(form.password) || !/[^\p{L}\p{Nd}]/u.test(form.password))
       errors.password = "Mật khẩu cần ít nhất 8 ký tự, gồm số và ký tự đặc biệt."

@@ -9,6 +9,12 @@ public class UpdateUserAccountValidator
         var errors = UserAccountValidationRules.ValidateProfile(
             command.Username, command.Email, command.FullName, command.PhoneNumber);
 
+        if (command.Role != null && !new[] { "MANAGER", "JOBSEEKER", "RECRUITER" }
+            .Contains(command.Role.Trim().ToUpperInvariant()))
+        {
+            errors[nameof(command.Role)] = ["Chỉ được chọn vai trò Quản lý, Người tìm việc hoặc Nhà tuyển dụng."];
+        }
+
         // 1. User ID
         if (string.IsNullOrWhiteSpace(command.UserId))
         {

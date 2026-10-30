@@ -1,12 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { AdminShell } from "../../components/admin"
 
 import { Card } from "../../components/seeker"
 
-import { Button, Field, TextareaField } from "../../components/ui"
-import useAdminForm from "../../components/useAdminForm"
-import { validateBackup, validateRestore } from "./formValidation"
+import { Button } from "../../components/ui"
+import AdminBackupSummary from "../../components/AdminBackupSummary"
+import AdminBackupForm from "../../components/AdminBackupForm"
+import AdminRestoreForm from "../../components/AdminRestoreForm"
+import { canRestoreBackup, operationPending } from "./backupPresentation"
 
 import { adminApi, type Backup, type Restore } from "../../api/admin"
 
@@ -19,18 +21,7 @@ import {
   adminCell,
   dateTime,
   useAdminQuery,
-  vietnamDate,
 } from "../../components/adminData"
-
-const pending = (status: string) =>
-  ["QUEUED", "CREATING", "RUNNING"].includes(status.toUpperCase())
-
-const size = (bytes: number | null) =>
-  bytes == null
-    ? "—"
-    : (bytes / 1024 / 1024).toLocaleString("vi-VN", {
-        maximumFractionDigits: 2,
-      }) + " MB"
 
 export default function Backups() {
   const [backupCursors, setBackupCursors] = useState<(number | undefined)[]>([
@@ -42,6 +33,7 @@ export default function Backups() {
   ])
 
   const [create, setCreate] = useState(false)
+  const [retry, setRetry] = useState<Backup | null>(null)
 
   const [restore, setRestore] = useState<Backup | null>(null)
 
@@ -56,40 +48,51 @@ export default function Backups() {
 
   const restoreAfterId = restoreCursors[restoreCursors.length - 1]
 
-  const backups = useAdminQuery(
-    (signal) => adminApi.backups({ afterId: backupAfterId, limit: 20 }, signal),
-    [backupAfterId],
+  const summary = useHistoryQuery((signal) => adminApi.backupSummary(signal), "summary")
+  const summaryData = summary.data
+
+  const backups = useHistoryQuery(
+    (signal) => adminApi.backups({ afterId: backupAfterId, limit: 4 }, signal),
+    backupAfterId,
   )
 
-  const restores = useAdminQuery(
+  const restores = useHistoryQuery(
     (signal) =>
-      adminApi.restores({ afterId: restoreAfterId, limit: 20 }, signal),
-    [restoreAfterId],
+      adminApi.restores({ afterId: restoreAfterId, limit: 4 }, signal),
+    restoreAfterId,
   )
 
   const running = !!(
-    backups.data?.items.some((row) => pending(row.status)) ||
-    restores.data?.items.some((row) => pending(row.status))
+    summaryData?.hasRunningOperations ||
+    backups.data?.items.some((row) => operationPending(row.status)) ||
+    restores.data?.items.some((row) => operationPending(row.status))
   )
 
-  useEffect(() => {
-    if (!running) return
+  const loading = summary.loading || backups.loading || restores.loading
+  const unavailable = loading || !!summary.error || !!backups.error || !!restores.error || !summaryData
+  const refreshing = useRef(loading)
+  useEffect(() => { refreshing.current = loading }, [loading])
 
+  useEffect(() => {
     const timer = setInterval(() => {
+      if (document.hidden || refreshing.current) return
+      summary.reload()
       backups.reload()
       restores.reload()
-    }, 5000)
+    }, running ? 5000 : 15000)
 
     return () => clearInterval(timer)
-  }, [running, backups.reload, restores.reload])
+  }, [running, summary.reload, backups.reload, restores.reload])
 
   const refresh = () => {
+    summary.reload()
     backups.reload()
     restores.reload()
   }
 
   const accepted = (message: string) => {
     setCreate(false)
+    setRetry(null)
     setRestore(null)
     setNotice(message)
     setBackupCursors([undefined])
@@ -101,27 +104,15 @@ export default function Backups() {
     <AdminShell
       active="backups"
       title="Sao lưu & khôi phục dữ liệu"
-      intro="Theo dõi tác vụ sao lưu và lịch sử khôi phục."
+      intro="Quản lý lịch sao lưu, kiểm tra tính toàn vẹn và khôi phục an toàn khi có sự cố."
       action={
         <div className="flex gap-3">
           <Button
-            variant="ghost"
-            disabled={backups.loading || restores.loading}
-            onClick={refresh}
-          >
-            Làm mới
-          </Button>
-          <Button
             variant="accent"
-            disabled={
-              running ||
-              backups.loading ||
-              restores.loading ||
-              !!backups.error ||
-              !!restores.error
-            }
-            onClick={() => setCreate(true)}
+            disabled={running || unavailable}
+            onClick={() => { setRetry(null); setCreate(true) }}
           >
+            <HistoryIcon name="backup" />
             Tạo bản sao lưu
           </Button>
         </div>
@@ -138,26 +129,35 @@ export default function Backups() {
           động.
         </p>
       )}
-      <Card title="Lịch sử sao lưu">
+      <DataState loading={summary.loading && !summaryData} error={summary.error} retry={summary.reload} />
+      <AdminBackupSummary data={summaryData} />
+      <Card>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-navy">Lịch sử sao lưu</h2>
+            <p className="mt-1 text-xs text-ink-soft">Danh sách tất cả bản sao lưu hệ thống.</p>
+          </div>
+          <span className="flex items-center gap-2 text-xs text-ink-soft"><span className="size-1.5 rounded-full bg-brand" />{backups.data ? `${backups.data.items.length} bản ghi hiển thị` : "Đang tải…"}</span>
+        </div>
         <DataState
-          loading={backups.loading}
+          loading={backups.loading && !backups.data}
           error={backups.error}
           retry={backups.reload}
         />
         {backups.data && (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full min-w-[660px]">
+                <caption className="sr-only">Lịch sử các bản sao lưu hệ thống</caption>
                 <thead className="bg-snow">
                   <tr>
                     {[
                       "Tên bản sao lưu",
+                      "Thời gian tạo",
                       "Trạng thái",
-                      "Ngày tạo",
-                      "Dung lượng",
                       "Thao tác",
                     ].map((label) => (
-                      <th key={label} className={adminCell}>
+                      <th key={label} scope="col" className={adminCell + " text-xs font-semibold " + (label === "Thao tác" ? "!text-right" : "")}>
                         {label}
                       </th>
                     ))}
@@ -166,40 +166,38 @@ export default function Backups() {
                 <tbody className="divide-y divide-rule">
                   {backups.data.items.map((backup) => (
                     <tr key={backup.id}>
-                      <td className={adminCell + " max-w-sm break-words"}>
-                        {backup.backupName}
-                      </td>
-                      <td className={adminCell}>
-                        <StatusBadge value={backup.status} />
+                      <td className={adminCell + " max-w-sm"}>
+                        <button className="flex items-center gap-2 text-left font-semibold text-navy hover:text-brand" onClick={() => setDetail({ kind: "backup", id: backup.id })}>
+                          <HistoryIcon name="backup" />
+                          <span className="break-all">{backup.backupName}</span>
+                        </button>
                       </td>
                       <td className={adminCell}>
                         {dateTime(backup.createdAtUtc)}
                       </td>
-                      <td className={adminCell}>{size(backup.sizeBytes)}</td>
+                      <td className={adminCell}><StatusBadge value={backup.status} /></td>
                       <td className={adminCell}>
-                        <div className="flex gap-3 whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                          {backup.status.toUpperCase() === "FAILED" ? <button
+                            className="inline-flex items-center gap-2 rounded-full bg-sky px-3 py-2 text-xs font-semibold text-brand hover:bg-rule disabled:cursor-not-allowed disabled:opacity-40"
+                            disabled={running || unavailable}
+                            onClick={() => { setRetry(backup); setCreate(true) }}
+                            title="Tạo yêu cầu sao lưu mới từ bản thất bại"
+                          ><HistoryIcon name="retry" />Thử lại</button> : <button
+                            className="inline-flex items-center gap-2 rounded-full bg-sky px-3 py-2 text-xs font-semibold text-brand hover:bg-rule disabled:cursor-not-allowed disabled:opacity-40"
+                            disabled={!canRestoreBackup(backup) || running || unavailable}
+                            title={!canRestoreBackup(backup) ? "Chỉ khôi phục bản đã hoàn tất và có thông tin tệp hợp lệ" : "Khôi phục bản sao lưu"}
+                            onClick={() => setRestore(backup)}
+                          ><HistoryIcon name="restore" />Khôi phục</button>}
                           <button
-                            className="font-semibold text-brand"
+                            className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-sky hover:text-brand"
+                            aria-label={`Chi tiết bản sao lưu ${backup.backupName}`}
+                            title="Chi tiết bản sao lưu"
                             onClick={() =>
                               setDetail({ kind: "backup", id: backup.id })
                             }
                           >
-                            Chi tiết
-                          </button>
-                          <button
-                            className="font-semibold text-brand disabled:cursor-not-allowed disabled:opacity-40"
-                            disabled={
-                              backup.status !== "COMPLETED" ||
-                              !backup.sizeBytes ||
-                              !backup.sha256 ||
-                              running ||
-                              backups.loading ||
-                              restores.loading ||
-                              !!restores.error
-                            }
-                            onClick={() => setRestore(backup)}
-                          >
-                            Khôi phục
+                            <HistoryIcon name="more" />
                           </button>
                         </div>
                       </td>
@@ -211,36 +209,46 @@ export default function Backups() {
                 <EmptyData>Chưa có bản sao lưu.</EmptyData>
               )}
             </div>
-            <CursorNav
+            {(backups.data.hasMore || backupCursors.length > 1) && <CursorNav
               cursors={backupCursors}
               next={backups.data.nextAfterId}
               hasMore={backups.data.hasMore}
               loading={backups.loading}
               onChange={setBackupCursors}
-            />
+            />}
           </>
         )}
       </Card>
-      <Card title="Lịch sử khôi phục" className="mt-6">
+      <Card className="mt-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-navy">Lịch sử khôi phục</h2>
+            <p className="mt-1 text-xs text-ink-soft">Lịch sử thao tác phục hồi dữ liệu từ bản sao lưu.</p>
+          </div>
+          <button type="button" onClick={refresh} disabled={loading} className="inline-flex items-center gap-2 text-xs text-ink-soft hover:text-brand disabled:opacity-50" title="Làm mới lịch sử">
+            <span className={`size-1.5 rounded-full ${summary.error || backups.error || restores.error ? "bg-danger" : "bg-[#009c66]"}`} />
+            {loading ? "Đang cập nhật…" : "Tự động cập nhật"}
+            <HistoryIcon name="retry" />
+          </button>
+        </div>
         <DataState
-          loading={restores.loading}
+          loading={restores.loading && !restores.data}
           error={restores.error}
           retry={restores.reload}
         />
         {restores.data && (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full min-w-[600px]">
+                <caption className="sr-only">Lịch sử khôi phục dữ liệu</caption>
                 <thead className="bg-snow">
                   <tr>
                     {[
-                      "Bản sao lưu",
-                      "Trạng thái",
-                      "Thời gian yêu cầu",
-                      "Cơ sở dữ liệu đích",
-                      "Thao tác",
+                      "Bản sao lưu gốc",
+                      "Thời điểm bắt đầu",
+                      "Trạng thái khôi phục",
                     ].map((label) => (
-                      <th key={label} className={adminCell}>
+                      <th key={label} scope="col" className={adminCell + " text-xs font-semibold"}>
                         {label}
                       </th>
                     ))}
@@ -250,26 +258,15 @@ export default function Backups() {
                   {restores.data.items.map((row) => (
                     <tr key={row.id}>
                       <td className={adminCell}>
-                        {row.backupName ?? "#" + row.backupId}
+                        <button className="flex items-center gap-2 text-left font-semibold text-navy hover:text-brand" onClick={() => setDetail({ kind: "restore", id: row.id })} aria-label={`Chi tiết khôi phục từ ${row.backupName ?? "#" + row.backupId}`}>
+                          <HistoryIcon name="restore" /><span className="break-all">{row.backupName ?? "#" + row.backupId}</span>
+                        </button>
+                      </td>
+                      <td className={adminCell}>
+                        {row.startedAtUtc ? dateTime(row.startedAtUtc) : "Chưa bắt đầu"}
                       </td>
                       <td className={adminCell}>
                         <StatusBadge value={row.status} />
-                      </td>
-                      <td className={adminCell}>
-                        {dateTime(row.requestedAtUtc)}
-                      </td>
-                      <td className={adminCell + " break-all"}>
-                        {row.targetDatabase ?? "—"}
-                      </td>
-                      <td className={adminCell}>
-                        <button
-                          className="font-semibold text-brand"
-                          onClick={() =>
-                            setDetail({ kind: "restore", id: row.id })
-                          }
-                        >
-                          Chi tiết
-                        </button>
                       </td>
                     </tr>
                   ))}
@@ -279,21 +276,22 @@ export default function Backups() {
                 <EmptyData>Chưa có yêu cầu khôi phục.</EmptyData>
               )}
             </div>
-            <CursorNav
+            {(restores.data.hasMore || restoreCursors.length > 1) && <CursorNav
               cursors={restoreCursors}
               next={restores.data.nextAfterId}
               hasMore={restores.data.hasMore}
               loading={restores.loading}
               onChange={setRestoreCursors}
-            />
+            />}
           </>
         )}
       </Card>
       {create && (
-        <BackupForm onClose={() => setCreate(false)} onAccepted={accepted} />
+        <AdminBackupForm key={retry?.id ?? "new"} retry={retry ?? undefined} onClose={() => { setCreate(false); setRetry(null) }} onAccepted={accepted} />
       )}
       {restore && (
-        <RestoreForm
+        <AdminRestoreForm
+          key={restore.id}
           backup={restore}
           onClose={() => setRestore(null)}
           onAccepted={accepted}
@@ -310,142 +308,19 @@ export default function Backups() {
   )
 }
 
-function BackupForm({
-  onClose,
-  onAccepted,
-}: {
-  onClose: () => void
-  onAccepted: (message: string) => void
-}) {
-  const editor = useAdminForm({ name: "Sao lưu " + vietnamDate(), reason: "" }, validateBackup)
-  const { values: { name, reason }, errors, error, busy } = editor
-  const submit = (event: FormEvent) => editor.submit(event, async values => {
-      const result = await adminApi.createBackup(values.name.trim(), values.reason.trim())
-      onAccepted(
-        "Đã tiếp nhận tác vụ sao lưu #" +
-          result.backupId +
-          ". Vui lòng theo dõi trạng thái trong danh sách.",
-      )
-  }, { backupname: "name" })
-
-  return (
-    <AdminDialog title="Tạo bản sao lưu" onClose={onClose} busy={busy}>
-      <form noValidate onSubmit={submit}>
-        <fieldset disabled={busy} className="space-y-4">
-          <Field
-            name="name"
-            label="Tên bản sao lưu"
-            required
-            maxLength={255}
-            value={name}
-            error={errors.name}
-            onChange={(e) => editor.change("name", e.target.value)}
-            onBlur={() => editor.blur("name")}
-          />
-          <TextareaField label="Lý do" name="reason" error={errors.reason} hint="Không bắt buộc, tối đa 500 ký tự."
-            maxLength={500}
-            rows={3}
-            value={reason}
-            onChange={(e) => editor.change("reason", e.target.value)}
-            onBlur={() => editor.blur("reason")}
-          />
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-3">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Hủy
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {busy ? "Đang gửi…" : "Tạo sao lưu"}
-            </Button>
-          </div>
-        </fieldset>
-      </form>
-    </AdminDialog>
-  )
+// Retain the visible page during polling, but never display it under a different cursor.
+function useHistoryQuery<T>(load: (signal: AbortSignal) => Promise<T>, key: number | undefined | "summary") {
+  const query = useAdminQuery(async (signal) => ({ key, value: await load(signal) }), [key])
+  const latest = useRef(query.data)
+  useEffect(() => { if (query.data) latest.current = query.data }, [query.data])
+  const result = query.data ?? latest.current
+  return { ...query, data: result && result.key === key ? result.value : null }
 }
 
-function RestoreForm({
-  backup,
-  onClose,
-  onAccepted,
-}: {
-  backup: Backup
-  onClose: () => void
-  onAccepted: (message: string) => void
-}) {
-  const editor = useAdminForm({ reason: "", confirm: "" }, validateRestore)
-  const { values: { reason, confirm }, errors, error, busy } = editor
-  const submit = (event: FormEvent) => editor.submit(event, async values => {
-      const result = await adminApi.createRestore(backup.id, values.reason.trim())
-      onAccepted(
-        "Đã tiếp nhận khôi phục #" +
-          result.restoreId +
-          " vào " +
-          result.targetDatabase +
-          ". Vui lòng theo dõi trạng thái.",
-      )
-  })
-
-  return (
-    <AdminDialog title="Xác nhận khôi phục" onClose={onClose} busy={busy}>
-      <form noValidate onSubmit={submit}>
-        <fieldset disabled={busy} className="space-y-4">
-          <p className="rounded-2xl bg-butter p-4 text-sm">
-            Khôi phục từ <b>{backup.backupName}</b> vào cơ sở dữ liệu riêng do hệ
-            thống tạo.
-          </p>
-          <TextareaField label="Lý do khôi phục" name="reason" error={errors.reason} hint="Bắt buộc, tối đa 500 ký tự."
-            required
-            maxLength={500}
-            rows={3}
-            value={reason}
-            onChange={(e) => editor.change("reason", e.target.value)}
-            onBlur={() => editor.blur("reason")}
-          />
-          <Field
-            name="confirm"
-            label="Nhập KHOI PHUC để xác nhận"
-            required
-            value={confirm}
-            maxLength={9}
-            error={errors.confirm}
-            onChange={(e) => editor.change("confirm", e.target.value)}
-            onBlur={() => editor.blur("confirm")}
-          />
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-3">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Hủy
-            </Button>
-            <Button
-              type="submit"
-              disabled={busy}
-            >
-              {busy ? "Đang gửi…" : "Gửi yêu cầu khôi phục"}
-            </Button>
-          </div>
-        </fieldset>
-      </form>
-    </AdminDialog>
-  )
+function HistoryIcon({ name }: { name: "backup" | "restore" | "retry" | "more" }) {
+  return <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {name === "backup" ? <><path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3" /><path d="M12 12v5m-2-2 2 2 2-2" /></> : name === "more" ? <><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></> : <><path d="M3 4v6h6M3 10a9 9 0 1 1 1 8" />{name === "restore" && <path d="M12 7v5l3 2" />}</>}
+  </svg>
 }
 
 function HistoryDetail({

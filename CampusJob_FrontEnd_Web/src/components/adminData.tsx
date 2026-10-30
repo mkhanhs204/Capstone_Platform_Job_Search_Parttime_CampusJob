@@ -237,14 +237,26 @@ export function CursorNav({
 }
 export function AdminDialog({
   title,
+  titleContent,
   onClose,
   children,
   busy = false,
+  subtitle,
+  footer,
+  showCloseLabel = true,
+  icon,
+  size = "default",
 }: {
   title: string
+  titleContent?: ReactNode
   onClose: () => void
   children: ReactNode
   busy?: boolean
+  subtitle?: string
+  footer?: ReactNode
+  showCloseLabel?: boolean
+  icon?: ReactNode
+  size?: "default" | "compact"
 }) {
   const close = useRef(onClose)
   close.current = onClose
@@ -271,21 +283,29 @@ export function AdminDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="my-auto max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl"
+        className={`my-auto max-h-[90vh] w-full overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl ${size === "compact" ? "max-w-[520px]" : "max-w-2xl"}`}
       >
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 className="font-display text-xl font-bold text-navy">{title}</h2>
+        <div className={`mb-5 flex items-center justify-between gap-3 ${subtitle ? "border-b border-rule pb-4" : ""}`}>
+          <div className="flex min-w-0 items-center gap-3">
+            {icon && <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky text-brand">{icon}</span>}
+            <div className="min-w-0">
+              <h2 className="font-display text-xl font-bold text-navy">{titleContent ?? title}</h2>
+              {subtitle && <p className="mt-1 text-xs text-ink-soft">{subtitle}</p>}
+            </div>
+          </div>
           <button
             type="button"
             disabled={busy}
             onClick={onClose}
             aria-label="Đóng"
-            className="rounded-full px-3 py-2 hover:bg-mist"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-2 hover:bg-mist"
           >
             ✕
+            {subtitle && showCloseLabel && <span className="text-xs">Đóng</span>}
           </button>
         </div>
         {children}
+        {footer && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">{footer}</div>}
       </section>
     </div>
   )

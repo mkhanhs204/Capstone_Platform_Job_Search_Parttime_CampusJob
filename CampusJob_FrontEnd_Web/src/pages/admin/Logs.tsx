@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { AdminShell } from "../../components/admin"
+import SearchClearButton from "../../components/SearchClearButton"
+import AdminLogDetailsDrawer from "../../components/AdminLogDetailsDrawer"
 
 import { Card } from "../../components/seeker"
 
@@ -10,7 +12,6 @@ import { validateDateRange } from "./formValidation"
 import { adminApi, type Params } from "../../api/admin"
 
 import {
-  AdminDialog,
   CursorNav,
   DataState,
   EmptyData,
@@ -29,6 +30,9 @@ const enumLabel = (value: number | string, labels: string[]) =>
   typeof value === "number" ? (labels[value] ?? String(value)) : value
 
 export default function Logs() {
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const eventInputRef = useRef<HTMLInputElement>(null)
+
   const [draft, setDraft] = useState("")
 
   const [search, setSearch] = useState("")
@@ -143,22 +147,50 @@ export default function Logs() {
             setCursors([undefined])
           }}
         >
-          <input
-            aria-label="Tìm nhật ký"
-            maxLength={255}
-            placeholder="Tìm nội dung nhật ký…"
-            className={adminInput + " min-w-52 flex-1"}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <input
-            aria-label="Mã sự kiện"
-            maxLength={100}
-            placeholder="Mã sự kiện"
-            className={adminInput}
-            value={eventDraft}
-            onChange={(e) => setEventDraft(e.target.value)}
-          />
+          <div className="relative min-w-52 flex-1">
+            <input
+              ref={searchInputRef}
+              aria-label="Tìm nhật ký"
+              maxLength={255}
+              placeholder="Tìm nội dung nhật ký…"
+              className={adminInput + " w-full pr-10"}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            {(draft || search) && (
+              <SearchClearButton
+                label="Xóa tìm kiếm nhật ký"
+                onClear={() => {
+                  setDraft("")
+                  setSearch("")
+                  setCursors([undefined])
+                  searchInputRef.current?.focus()
+                }}
+              />
+            )}
+          </div>
+          <div className="relative">
+            <input
+              ref={eventInputRef}
+              aria-label="Mã sự kiện"
+              maxLength={100}
+              placeholder="Mã sự kiện"
+              className={adminInput + " pr-10"}
+              value={eventDraft}
+              onChange={(e) => setEventDraft(e.target.value)}
+            />
+            {(eventDraft || eventType) && (
+              <SearchClearButton
+                label="Xóa mã sự kiện"
+                onClear={() => {
+                  setEventDraft("")
+                  setEventType("")
+                  setCursors([undefined])
+                  eventInputRef.current?.focus()
+                }}
+              />
+            )}
+          </div>
           <select
             aria-label="Danh mục"
             className={adminInput}
@@ -257,6 +289,10 @@ export default function Logs() {
                       </td>
                       <td className={adminCell}>
                         <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-expanded={open === log.id}
+                          data-log-detail-id={log.id}
                           className="font-semibold text-brand"
                           onClick={() => setOpen(log.id)}
                         >
@@ -294,27 +330,8 @@ export default function Logs() {
         )}
       </Card>
       {open != null && (
-        <LogDetail key={open} id={open} onClose={() => setOpen(null)} />
+        <AdminLogDetailsDrawer key={open} id={open} onClose={() => setOpen(null)} />
       )}
     </AdminShell>
-  )
-}
-
-function LogDetail({ id, onClose }: { id: number ; onClose: () => void }) {
-  const query = useAdminQuery((signal) => adminApi.log(id, signal), [id])
-
-  return (
-    <AdminDialog title={"Chi tiết nhật ký #" + id} onClose={onClose}>
-      <DataState
-        loading={query.loading}
-        error={query.error}
-        retry={query.reload}
-      />
-      {query.data && (
-        <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-snow p-4 text-xs">
-          {JSON.stringify(query.data, null, 2)}
-        </pre>
-      )}
-    </AdminDialog>
   )
 }

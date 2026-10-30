@@ -4,6 +4,7 @@ using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModer
 using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicyStatus;
 using CampusJob.Application.Features.AIModerationPolicies.DTOs;
 using CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationPolicies;
+using CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationSummary;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,17 +19,20 @@ public class AIModerationPoliciesController : ControllerBase
     private readonly CreateAIModerationPolicyHandler _createPolicyHandler;
     private readonly UpdateAIModerationPolicyHandler _updatePolicyHandler;
     private readonly UpdateAIModerationPolicyStatusHandler _updateStatusHandler;
+    private readonly GetAIModerationSummaryHandler _summaryHandler;
 
     public AIModerationPoliciesController(
         GetAIModerationPoliciesHandler getPoliciesHandler,
         CreateAIModerationPolicyHandler createPolicyHandler,
         UpdateAIModerationPolicyHandler updatePolicyHandler,
-        UpdateAIModerationPolicyStatusHandler updateStatusHandler)
+        UpdateAIModerationPolicyStatusHandler updateStatusHandler,
+        GetAIModerationSummaryHandler summaryHandler)
     {
         _getPoliciesHandler = getPoliciesHandler;
         _createPolicyHandler = createPolicyHandler;
         _updatePolicyHandler = updatePolicyHandler;
         _updateStatusHandler = updateStatusHandler;
+        _summaryHandler = summaryHandler;
     }
 
     [HttpGet]
@@ -39,6 +43,10 @@ public class AIModerationPoliciesController : ControllerBase
         var result = await _getPoliciesHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
     }
+
+    [HttpGet("summary")]
+    public async Task<ActionResult<AIModerationSummaryDto>> GetSummary(CancellationToken cancellationToken)
+        => Ok((await _summaryHandler.HandleAsync(cancellationToken)).Value);
 
     [HttpPost]
     public async Task<IActionResult> CreatePolicy(

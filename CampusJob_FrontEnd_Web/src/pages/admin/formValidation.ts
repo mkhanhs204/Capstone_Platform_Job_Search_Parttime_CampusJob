@@ -44,7 +44,7 @@ export function validateRestore(form: { reason: string; confirm: string }) {
 
 export function validateStatus(form: { status: string; reason: string }) {
   const errors: FieldErrors<typeof form> = {}
-  if (!["ACTIVE", "SUSPENDED", "BLOCKED", "DEACTIVATED"].includes(form.status)) errors.status = "Vui lòng chọn trạng thái hợp lệ."
+  if (!["ACTIVE", "PENDING_VERIFICATION", "SUSPENDED", "BLOCKED", "DEACTIVATED"].includes(form.status)) errors.status = "Vui lòng chọn trạng thái hợp lệ."
   const reason = requiredText(form.reason, "lý do", 1000)
   if (reason) errors.reason = reason
   return errors

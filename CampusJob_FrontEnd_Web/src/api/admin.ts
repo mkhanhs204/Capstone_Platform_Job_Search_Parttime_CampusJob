@@ -33,6 +33,12 @@ export interface AdminUserDetail extends AdminUser {
   avatarUrl: string | null
   emailVerifiedAtUtc: string | null
   updatedAtUtc: string
+  lastLoginAtUtc?: string | null
+  recruiterProfile?: {
+    companyName: string
+    representativeName: string | null
+    companyAddress: string | null
+  } | null
 }
 export interface CreateUser {
   username: string
@@ -50,6 +56,7 @@ export interface UpdateUser {
   phoneNumber: string | null
   dateOfBirth: string | null
   gender: number | null
+  role?: CreateUser["role"]
 }
 export interface DashboardData {
   period: { fromDate: string ; toDate: string }
@@ -57,18 +64,22 @@ export interface DashboardData {
   totalUsers: number
   activeUsers: number
   newUsers: number
+  previousNewUsers?: number
   roleDistribution: {
     role: AdminRole
     totalUsers: number
     activeUsers: number
     newUsers: number
   }[]
-  accountGrowth: { date: string ; newUsers: number }[]
+  accountGrowth: { date: string ; newUsers: number ; newJobSeekers?: number ; newRecruiters?: number }[]
+  activeUserTrend?: { date: string ; activeUsers: number }[]
   recentActivities: {
     id: number
     actorUserId: string | null
     eventType: string
     createdAtUtc: string
+    actorDisplayName?: string | null
+    message?: string | null
   }[]
   latestBackup: {
     id: number
@@ -88,6 +99,23 @@ export interface SystemLog {
   traceId: string | null
   statusCode: number | null
   createdAtUtc: string
+}
+export interface AdminReportData {
+  period: { fromDate: string; toDate: string }
+  generatedAtUtc: string
+  timeZone: string
+  totalUsers: number
+  activeUsers: number
+  newUsers: number
+  previousNewUsers: number
+  roleDistribution: DashboardData["roleDistribution"]
+  statusDistribution: { status: AccountStatus; count: number }[]
+  growthFromDate: string
+  growthToDate: string
+  growth: { date: string; newUsers: number; newJobSeekers: number; newRecruiters: number }[]
+  successfulLogins: number
+  accountStatusChanges: number
+  systemErrors: number
 }
 export interface SystemLogDetail extends SystemLog {
   source: string | null
@@ -112,6 +140,15 @@ export interface LogReport {
   dailyTrend: { date: string ; count: number }[]
 }
 export type PolicyScope = "JOB" | "POST" | "COMMENT" | "REVIEW" | "ALL"
+export interface ModerationSummary {
+  totalPolicies: number
+  activePolicies: number
+  actionsLast7Days: number
+  actionsPrevious7Days: number
+  flaggedContent: number
+  pendingContent: number
+  highConfidencePending: number
+}
 export type PolicyAction = "FLAG" | "HIDE" | "PENDING_REVIEW"
 export interface PolicyInput {
   ruleName: string
@@ -152,6 +189,15 @@ export interface Restore {
   targetDatabase: string | null
   errorMessage: string | null
 }
+export interface BackupSummary {
+  totalBackups: number
+  completedBackups: number
+  pendingBackups: number
+  hasRunningOperations: boolean
+  latestBackup: Backup | null
+  latestRestore: Restore | null
+  generatedAtUtc: string
+}
 
 const get = async <T>(url: string, params?: Params, signal?: AbortSignal) =>
   (
@@ -169,6 +215,8 @@ const get = async <T>(url: string, params?: Params, signal?: AbortSignal) =>
 const userPath = (id: string) => "/users/" + encodeURIComponent(id)
 
 export const adminApi = {
+  adminReport: (params: Params, signal?: AbortSignal) =>
+    get<AdminReportData>("/admin/reports", params, signal),
   dashboard: (params: Params, signal?: AbortSignal) =>
     get<DashboardData>("/dashboards/system-admin", params, signal),
   users: (params: Params, signal?: AbortSignal) =>
@@ -189,6 +237,8 @@ export const adminApi = {
     get<LogReport>("/admin/system-reports/system-logs", params, signal),
   policies: (params: Params, signal?: AbortSignal) =>
     get<Page<Policy>>("/admin/ai-moderation-policies", params, signal),
+  moderationSummary: (signal?: AbortSignal) =>
+    get<ModerationSummary>("/admin/ai-moderation-policies/summary", undefined, signal),
   createPolicy: (input: PolicyInput) =>
     apiClient.post("/admin/ai-moderation-policies", input),
   updatePolicy: (id: number, input: PolicyInput) =>
@@ -199,6 +249,8 @@ export const adminApi = {
     }),
   backups: (params: Params, signal?: AbortSignal) =>
     get<CursorPage<Backup>>("/admin/backups", params, signal),
+  backupSummary: (signal?: AbortSignal) =>
+    get<BackupSummary>("/admin/backups/summary", undefined, signal),
   backup: (id: number, signal?: AbortSignal) =>
     get<Backup>("/admin/backups/" + id, undefined, signal),
   createBackup: async (backupName: string, reason: string) =>

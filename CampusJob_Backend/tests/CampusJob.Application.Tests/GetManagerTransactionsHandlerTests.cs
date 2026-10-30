@@ -25,6 +25,8 @@ public class GetManagerTransactionsHandlerTests
 
     private class FakeUserAccountRepository : IUserAccountRepository
     {
+        public Task EnsureRoleProfileAsync(string userId, string roleName, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
         public readonly Dictionary<string, UserAccountAccess> AccessMap = new();
 
         public Task<UserAccountAccess?> GetAccessAsync(string userId, CancellationToken cancellationToken = default)

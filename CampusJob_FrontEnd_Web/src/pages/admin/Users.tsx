@@ -2,12 +2,17 @@ import { useId, useRef, useState, type FormEvent } from "react"
 import { getUserFieldErrors, userFieldNames, validateUserForm, type UserField, type UserFieldErrors } from "./userValidation"
 
 import { AdminShell } from "../../components/admin"
+import SearchClearButton from "../../components/SearchClearButton"
+import AdminUsersSummary from "../../components/AdminUsersSummary"
+import UsersPagination from "../../components/UsersPagination"
+import AdminUserDetails from "../../components/AdminUserDetails"
 
 import { Card } from "../../components/seeker"
 
 import { Button, Field, PasswordField, Select, TextareaField } from "../../components/ui"
 import useAdminForm from "../../components/useAdminForm"
 import { validateStatus } from "./formValidation"
+import { effectiveUserStatus, userStatusTransitions } from "./userStatus"
 
 import {
   adminApi,
@@ -23,12 +28,10 @@ import {
   AdminDialog,
   DataState,
   EmptyData,
-  PageNav,
   StatusBadge,
   adminCell,
   adminInput,
   dateTime,
-  downloadCsv,
   roleNames,
   statusNames,
   useAdminQuery,
@@ -39,6 +42,8 @@ type Dialog = { kind: "detail" | "edit" | "status" ; user: AdminUser } | {
 } | null
 
 export default function Users() {
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
   const [draft, setDraft] = useState("")
 
   const [search, setSearch] = useState("")
@@ -52,6 +57,7 @@ export default function Users() {
   const [dialog, setDialog] = useState<Dialog>(null)
 
   const [notice, setNotice] = useState("")
+  const [summaryRevision, setSummaryRevision] = useState(0)
 
   const query = useAdminQuery(
     (signal) =>
@@ -62,10 +68,15 @@ export default function Users() {
     [search, role, status, page],
   )
 
+  const refresh = () => {
+    query.reload()
+    setSummaryRevision(value => value + 1)
+  }
+
   const saved = () => {
     setDialog(null)
     setNotice("Đã lưu thay đổi.")
-    query.reload()
+    refresh()
   }
 
   return (
@@ -90,6 +101,7 @@ export default function Users() {
           {notice}
         </p>
       )}
+      <AdminUsersSummary revision={summaryRevision} />
       <Card>
         <form
           onSubmit={(event) => {
@@ -97,94 +109,73 @@ export default function Users() {
             setSearch(draft.trim())
             setPage(1)
           }}
-          className="mb-5 flex flex-wrap items-center gap-3"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3"
         >
-          <input
-            aria-label="Tìm người dùng"
-            maxLength={255}
-            placeholder="Tên, email, tên đăng nhập…"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            className={adminInput + " min-w-52 flex-1"}
-          />
-          <select
-            aria-label="Vai trò"
-            value={role}
-            onChange={(e) => {
-              setRole(e.target.value)
-              setPage(1)
-            }}
-            className={adminInput}
-          >
-            <option value="">Tất cả vai trò</option>
-            {Object.entries(roleNames)
-              .filter(([key]) => key !== "ADMIN")
-              .map(([key, label]) => (
+          <div className="relative w-full min-w-52 sm:w-72">
+            <input
+              ref={searchInputRef}
+              aria-label="Tìm người dùng"
+              maxLength={255}
+              placeholder="Tên, email, tên đăng nhập…"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              className={adminInput + " w-full pr-10"}
+            />
+            {(draft || search) && (
+              <SearchClearButton
+                label="Xóa tìm kiếm người dùng"
+                onClear={() => {
+                  setDraft("")
+                  setSearch("")
+                  setPage(1)
+                  searchInputRef.current?.focus()
+                }}
+              />
+            )}
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <select
+              aria-label="Vai trò"
+              value={role}
+              onChange={(e) => {
+                setRole(e.target.value)
+                setPage(1)
+              }}
+              className={adminInput}
+            >
+              <option value="">Tất cả vai trò</option>
+              {Object.entries(roleNames)
+                .filter(([key]) => key !== "ADMIN")
+                .map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+            </select>
+            <select
+              aria-label="Trạng thái"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value)
+                setPage(1)
+              }}
+              className={adminInput}
+            >
+              <option value="">Tất cả trạng thái</option>
+              {[
+                "ACTIVE",
+                "PENDING_VERIFICATION",
+                "SUSPENDED",
+                "BLOCKED",
+                "DEACTIVATED",
+              ].map((key) => (
                 <option key={key} value={key}>
-                  {label}
+                  {statusNames[key]}
                 </option>
               ))}
-          </select>
-          <select
-            aria-label="Trạng thái"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value)
-              setPage(1)
-            }}
-            className={adminInput}
-          >
-            <option value="">Tất cả trạng thái</option>
-            {[
-              "ACTIVE",
-              "PENDING_VERIFICATION",
-              "SUSPENDED",
-              "BLOCKED",
-              "DEACTIVATED",
-            ].map((key) => (
-              <option key={key} value={key}>
-                {statusNames[key]}
-              </option>
-            ))}
-          </select>
-          <Button type="submit">Tìm kiếm</Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={query.reload}
-            disabled={query.loading}
-          >
-            Làm mới
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={!query.data?.items.length}
-            onClick={() =>
-              downloadCsv("nguoi-dung-trang-" + page + ".csv", [
-                [
-                  "ID",
-                  "Tên đăng nhập",
-                  "Họ tên",
-                  "Email",
-                  "Vai trò",
-                  "Trạng thái",
-                  "Ngày tạo",
-                ],
-                ...(query.data?.items ?? []).map((user) => [
-                  user.id,
-                  user.username,
-                  user.fullName,
-                  user.email,
-                  user.role,
-                  user.accountStatus,
-                  user.createdAtUtc,
-                ]),
-              ])
-            }
-          >
-            Xuất trang
-          </Button>
+            </select>
+            <Button type="submit">Bộ lọc</Button>
+          </div>
         </form>
         <DataState
           loading={query.loading}
@@ -199,13 +190,13 @@ export default function Users() {
                   <tr>
                     {[
                       "Người dùng",
-                      "Email",
+                      "Username",
                       "Vai trò",
                       "Trạng thái",
-                      "Ngày tạo",
+                      "Thời gian tạo",
                       "Thao tác",
                     ].map((label) => (
-                      <th key={label} className={adminCell}>
+                      <th key={label} className={adminCell + " last:text-right"}>
                         {label}
                       </th>
                     ))}
@@ -216,39 +207,59 @@ export default function Users() {
                     <tr key={user.id}>
                       <td className={adminCell}>
                         <b>{user.fullName || user.username}</b>
-                        <p className="mt-1 text-xs text-ink-soft">
-                          {user.username}
-                        </p>
-                      </td>
-                      <td className={adminCell}>{user.email}</td>
-                      <td className={adminCell}>
-                        {roleNames[user.role] ?? user.role}
+                        <p className="mt-1 text-xs text-ink-soft">{user.email}</p>
                       </td>
                       <td className={adminCell}>
-                        <StatusBadge value={user.accountStatus} />
+                        <span title={user.username} className="whitespace-nowrap">
+                          {user.username.length > 10 ? user.username.slice(0, 10) + "..." : user.username}
+                        </span>
                       </td>
                       <td className={adminCell}>
-                        {dateTime(user.createdAtUtc)}
+                        <span
+                          title={roleNames[user.role] ?? user.role}
+                          className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${user.role === "ADMIN" ? "bg-navy text-white" : "bg-sky text-brand"}`}
+                        >
+                          {roleNames[user.role] ?? user.role}
+                        </span>
                       </td>
+                      <td className={adminCell}><StatusBadge value={user.accountStatus} /></td>
+                      <td className={adminCell}>{dateTime(user.createdAtUtc)}</td>
                       <td className={adminCell}>
-                        <div className="flex gap-3 whitespace-nowrap">
+                        <div className="flex justify-end gap-1 whitespace-nowrap">
                           <button
-                            className="font-semibold text-brand"
+                            type="button"
+                            title="Xem chi tiết"
+                            aria-label={`Xem chi tiết ${user.fullName || user.username}`}
+                            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-brand transition-colors hover:bg-mist hover:text-navy"
                             onClick={() => setDialog({ kind: "detail", user })}
                           >
-                            Chi tiết
+                            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
                           </button>
                           <button
-                            className="font-semibold text-brand"
+                            type="button"
+                            title="Chỉnh sửa"
+                            aria-label={`Chỉnh sửa ${user.fullName || user.username}`}
+                            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-brand transition-colors hover:bg-mist hover:text-navy"
                             onClick={() => setDialog({ kind: "edit", user })}
                           >
-                            Sửa
+                            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="m4 16-1 5 5-1L20 8l-4-4L4 16ZM14 6l4 4" />
+                            </svg>
                           </button>
                           <button
-                            className="font-semibold text-brand"
+                            type="button"
+                            title="Thay đổi trạng thái tài khoản"
+                            aria-label={`Thay đổi trạng thái ${user.fullName || user.username}`}
+                            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-brand transition-colors hover:bg-mist hover:text-navy"
                             onClick={() => setDialog({ kind: "status", user })}
                           >
-                            Trạng thái
+                            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <rect x="5" y="10" width="14" height="11" rx="2" />
+                              <path d={user.accountStatus === "ACTIVE" ? "M8 10V7a4 4 0 0 1 8 0v3M12 15v2" : "M8 10V7a4 4 0 0 1 7-2M12 15v2"} />
+                            </svg>
                           </button>
                         </div>
                       </td>
@@ -256,17 +267,9 @@ export default function Users() {
                   ))}
                 </tbody>
               </table>
-              {!query.data.items.length && (
-                <EmptyData>Không tìm thấy người dùng phù hợp.</EmptyData>
-              )}
+              {!query.data.items.length && <EmptyData>Không tìm thấy người dùng phù hợp.</EmptyData>}
             </div>
-            <PageNav
-              page={page}
-              totalPages={query.data.totalPages}
-              totalCount={query.data.totalCount}
-              loading={query.loading}
-              onChange={setPage}
-            />
+            <UsersPagination page={page} totalPages={query.data.totalPages} totalCount={query.data.totalCount} visibleCount={query.data.items.length} pageSize={query.data.pageSize} loading={query.loading} onChange={setPage} />
           </>
         )}
       </Card>
@@ -280,6 +283,8 @@ export default function Users() {
           user={dialog.user}
           onClose={() => setDialog(null)}
           onSaved={saved}
+          onEdit={user => setDialog({ kind: "edit", user })}
+          onStatus={user => setDialog({ kind: "status", user })}
         />
       )}
     </AdminShell>
@@ -291,19 +296,20 @@ function UserDialog({
   user,
   onClose,
   onSaved,
+  onEdit,
+  onStatus,
 }: {
   kind: "detail" | "edit" | "status"
   user: AdminUser
   onClose: () => void
   onSaved: () => void
+  onEdit: (user: AdminUser) => void
+  onStatus: (user: AdminUser) => void
 }) {
   const query = useAdminQuery(
     (signal) => adminApi.user(user.id, signal),
     [user.id],
   )
-
-  if (kind === "status")
-    return <UserStatus user={user} onClose={onClose} onSaved={onSaved} />
 
   if (!query.data)
     return (
@@ -316,43 +322,22 @@ function UserDialog({
       </AdminDialog>
     )
 
+  if (kind === "status")
+    return <UserStatus user={query.data} onClose={onClose} onSaved={onSaved} />
+
   if (kind === "edit")
     return (
       <UserForm existing={query.data} onClose={onClose} onSaved={onSaved} />
     )
 
   const detail = query.data
-
   return (
-    <AdminDialog title="Chi tiết người dùng" onClose={onClose}>
-      <dl className="space-y-3">
-        {[
-          ["ID", detail.id],
-          ["Tên đăng nhập", detail.username],
-          ["Họ tên", detail.fullName],
-          ["Email", detail.email],
-
-          ["Số điện thoại", detail.phoneNumber],
-          ["Ngày sinh", detail.dateOfBirth],
-          ["Giới tính", detail.gender],
-
-          ["Vai trò", roleNames[detail.role]],
-          ["Trạng thái", statusNames[detail.accountStatus]],
-
-          ["Xác minh email", dateTime(detail.emailVerifiedAtUtc)],
-          ["Ngày tạo", dateTime(detail.createdAtUtc)],
-          ["Cập nhật", dateTime(detail.updatedAtUtc)],
-        ].map(([label, value]) => (
-          <div
-            key={label}
-            className="grid grid-cols-[150px_1fr] gap-4 border-b border-rule pb-2 text-sm"
-          >
-            <dt className="text-ink-soft">{label}</dt>
-            <dd className="break-words font-semibold">{value || "—"}</dd>
-          </div>
-        ))}
-      </dl>
-    </AdminDialog>
+    <AdminUserDetails
+      detail={detail}
+      onClose={onClose}
+      onEdit={() => onEdit(detail)}
+      onStatus={() => onStatus(detail)}
+    />
   )
 }
 
@@ -371,7 +356,7 @@ function UserForm({
     email: existing?.email ?? "",
     phoneNumber: existing?.phoneNumber ?? "",
     password: "",
-    role: "MANAGER" as CreateUser["role"],
+    role: (existing?.role ?? "MANAGER") as CreateUser["role"],
   })
 
   const [busy, setBusy] = useState(false)
@@ -433,6 +418,7 @@ function UserForm({
           phoneNumber: form.phoneNumber.trim() || null,
           dateOfBirth: existing.dateOfBirth,
           gender,
+          role: form.role,
         })
       } else {
         await adminApi.createUser({
@@ -511,46 +497,40 @@ function UserForm({
             onChange={(e) => change("phoneNumber", e.target.value)}
             onBlur={() => blur("phoneNumber")}
           />
-          {existing ? (
-            <p className="text-sm text-ink-soft sm:col-span-2">
-              Vai trò: {roleNames[existing.role]}
-            </p>
-          ) : (
-            <>
-              <div className="text-sm font-semibold">
-                <label htmlFor={roleId}>Vai trò *</label>
-                <select
-                  id={roleId}
-                  name="role"
-                  required
-                  aria-invalid={!!fieldErrors.role}
-                  aria-describedby={roleId + "-description"}
-                  className={adminInput + " mt-2 w-full" + (fieldErrors.role ? " !border-danger" : "")}
-                  value={form.role}
-                  onChange={(e) => change("role", e.target.value)}
-                  onBlur={() => blur("role")}
-                >
-                  {["MANAGER", "JOBSEEKER", "RECRUITER"].map((role) => (
-                    <option key={role} value={role}>
-                      {roleNames[role]}
-                    </option>
-                  ))}
-                </select>
-                <p id={roleId + "-description"} className={"mt-1 text-xs font-normal " + (fieldErrors.role ? "text-danger" : "text-ink-soft")}>{fieldErrors.role || "Chọn quyền truy cập cho tài khoản mới."}</p>
-              </div>
-              <PasswordField
-                name="password"
-                label="Mật khẩu *"
-                autoComplete="new-password"
-                required
-                minLength={8}
-                error={fieldErrors.password}
-                hint="Ít nhất 8 ký tự, bao gồm số và ký tự đặc biệt."
-                value={form.password}
-                onChange={(e) => change("password", e.target.value)}
-                onBlur={() => blur("password")}
-              />
-            </>
+          <div className="text-sm font-semibold">
+            <label htmlFor={roleId}>Vai trò *</label>
+            <select
+              id={roleId}
+              name="role"
+              required
+              aria-invalid={!!fieldErrors.role}
+              aria-describedby={roleId + "-description"}
+              className={adminInput + " mt-2 w-full" + (fieldErrors.role ? " !border-danger" : "")}
+              value={form.role}
+              onChange={(e) => change("role", e.target.value)}
+              onBlur={() => blur("role")}
+            >
+              {["MANAGER", "JOBSEEKER", "RECRUITER"].map((role) => (
+                <option key={role} value={role}>
+                  {roleNames[role]}
+                </option>
+              ))}
+            </select>
+            <p id={roleId + "-description"} className={"mt-1 text-xs font-normal " + (fieldErrors.role ? "text-danger" : "text-ink-soft")}>{fieldErrors.role || (existing ? "Sau khi đổi vai trò, tài khoản cần đăng nhập lại." : "Chọn quyền truy cập cho tài khoản mới.")}</p>
+          </div>
+          {!existing && (
+            <PasswordField
+              name="password"
+              label="Mật khẩu *"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              error={fieldErrors.password}
+              hint="Ít nhất 8 ký tự, bao gồm số và ký tự đặc biệt."
+              value={form.password}
+              onChange={(e) => change("password", e.target.value)}
+              onBlur={() => blur("password")}
+            />
           )}
           {error && (
             <p role="alert" className="text-sm text-danger sm:col-span-2">
@@ -581,16 +561,21 @@ function UserStatus({
   onClose,
   onSaved,
 }: {
-  user: AdminUser
+  user: AdminUserDetail
   onClose: () => void
   onSaved: () => void
 }) {
-  const editor = useAdminForm<{ status: AccountStatus; reason: string }>({
-    status: user.accountStatus === "ACTIVE" ? "BLOCKED" : "ACTIVE", reason: "",
-  }, validateStatus)
+  const currentStatus = effectiveUserStatus(user)
+  const options = userStatusTransitions(user)
+  const editor = useAdminForm<{ status: string; reason: string }>({ status: "", reason: "" }, values => {
+    const errors = validateStatus(values)
+    if (values.status && !options.includes(values.status as AccountStatus))
+      errors.status = "Trạng thái này không phù hợp với tài khoản hiện tại."
+    return errors
+  })
   const { values: { status, reason }, errors, error, busy } = editor
   const submit = (event: FormEvent) => editor.submit(event, async values => {
-      await adminApi.setUserStatus(user.id, values.status, values.reason.trim())
+      await adminApi.setUserStatus(user.id, values.status as AccountStatus, values.reason.trim())
       onSaved()
   })
 
@@ -605,17 +590,28 @@ function UserStatus({
           <p className="font-semibold">
             {user.fullName || user.username} · {user.email}
           </p>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+            <span>Trạng thái hiện tại:</span>
+            <StatusBadge value={currentStatus} />
+            <span>· {user.emailVerifiedAtUtc ? "Email đã xác minh" : "Email chưa xác minh"}</span>
+          </div>
           <Select label="Trạng thái mới" name="status" required error={errors.status}
             value={status}
-            onChange={(e) => editor.change("status", e.target.value as AccountStatus)}
+            onChange={(e) => editor.change("status", e.target.value)}
             onBlur={() => editor.blur("status")}
           >
-            {["ACTIVE", "SUSPENDED", "BLOCKED", "DEACTIVATED"].map((key) => (
+            <option value="" disabled>Chọn trạng thái mới</option>
+            {options.map((key) => (
               <option key={key} value={key}>
-                {statusNames[key]}
+                {key === "PENDING_VERIFICATION" ? "Chờ xác minh (mở khóa)" : statusNames[key]}
               </option>
             ))}
           </Select>
+          {!user.emailVerifiedAtUtc && <p className="text-xs text-ink-soft">
+            {currentStatus === "PENDING_VERIFICATION"
+              ? "Tài khoản đang chờ người dùng xác minh email. Xác minh thành công sẽ tự chuyển sang Hoạt động."
+              : "Để mở khóa, chọn Chờ xác minh. Người dùng cần xác minh email trước khi tài khoản Hoạt động."}
+          </p>}
           <TextareaField label="Lý do" name="reason" error={errors.reason} hint="Bắt buộc, tối đa 1000 ký tự."
             required
             maxLength={1000}
@@ -638,7 +634,7 @@ function UserStatus({
             >
               Hủy
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" disabled={busy || !status}>
               {busy ? "Đang lưu…" : "Xác nhận thay đổi"}
             </Button>
           </div>
