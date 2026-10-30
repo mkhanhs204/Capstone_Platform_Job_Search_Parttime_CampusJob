@@ -10,6 +10,5 @@ public record TransactionHistoryItemDto(
     string Status,
     int? NormalPostLimit,
     int? UrgentPostLimit,
-    int? DurationDays,
     DateTime PurchasedAtUtc
 );

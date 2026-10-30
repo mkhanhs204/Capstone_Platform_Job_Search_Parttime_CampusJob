@@ -121,6 +121,39 @@ public class JobDiscoveryTests
         Assert.Equal("Pha chế", dto.RequiredSkills[0].SkillName);
     }
 
+    [Theory]
+    [InlineData(JobAiModerationStatus.Pending, JobManagerModerationStatus.NotRequired)]
+    [InlineData(JobAiModerationStatus.Flagged, JobManagerModerationStatus.Pending)]
+    [InlineData(JobAiModerationStatus.Rejected, JobManagerModerationStatus.Approved)]
+    [InlineData(JobAiModerationStatus.Approved, JobManagerModerationStatus.Rejected)]
+    public async Task GetJobDetailRejectsUnapprovedModeration(
+        JobAiModerationStatus aiStatus, JobManagerModerationStatus managerStatus)
+    {
+        var job = CreateSampleJob(101, JobStatus.Open, false);
+        job.AiModerationStatus = aiStatus;
+        job.ManagerModerationStatus = managerStatus;
+        var handler = new GetJobDetailHandler(
+            new FakeJobRepository { JobDetail = job }, new FakeCurrentUser("user", true));
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new GetJobDetailQuery(101)));
+
+        Assert.Same(ErrorCode.JobNotFound, exception.ErrorCode);
+    }
+
+    [Fact]
+    public async Task GetJobDetailAllowsFlaggedJobAfterManagerApproval()
+    {
+        var job = CreateSampleJob(101, JobStatus.Open, false);
+        job.AiModerationStatus = JobAiModerationStatus.Flagged;
+        job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
+        var handler = new GetJobDetailHandler(
+            new FakeJobRepository { JobDetail = job }, new FakeCurrentUser("user", true));
+
+        var result = await handler.HandleAsync(new GetJobDetailQuery(101));
+
+        Assert.Equal(101, result.Value.Id);
+    }
+
     [Fact]
     public async Task GetFeaturedJobs_ShouldReturnTopJobsWithNextShiftAndAvailableCount()
     {

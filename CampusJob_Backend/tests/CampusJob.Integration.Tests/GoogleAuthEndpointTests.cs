@@ -1,0 +1,430 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using CampusJob.API.Configuration;
+using CampusJob.API.Controllers;
+using CampusJob.API.Middleware;
+using CampusJob.Application;
+using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Security;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using CampusJob.Infrastructure.Integrations.Google;
+using CampusJob.Infrastructure.Security;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+
+namespace CampusJob.Integration.Tests;
+
+public sealed class GoogleAuthEndpointTests : IAsyncLifetime
+{
+    private readonly Store _store = new();
+    private readonly GoogleAuthOptions _options = new() { ClientId = "test-client.apps.googleusercontent.com" };
+    private WebApplication _app = null!;
+    private HttpClient _client = null!;
+
+    public async Task InitializeAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        builder.Logging.ClearProviders();
+        builder.Services.AddControllers().AddApplicationPart(typeof(GoogleAuthController).Assembly);
+        builder.Services.AddApplication();
+        builder.Services.AddCustomCors(builder.Configuration);
+        builder.Services.AddSingleton<IOptions<GoogleAuthOptions>>(Options.Create(_options));
+        builder.Services.AddSingleton<IGoogleLoginChallengeService>(_store);
+        builder.Services.AddSingleton<IGoogleSignInTicketStore>(_store);
+        builder.Services.AddSingleton<IGoogleTokenVerifier>(_store);
+        builder.Services.AddSingleton<IGoogleAccountRepository>(_store);
+        builder.Services.AddSingleton<IUserRepository>(_store);
+        builder.Services.AddSingleton<IUnitOfWork>(_store);
+        builder.Services.AddSingleton<IPasswordHasher>(_store);
+        builder.Services.AddSingleton<IAuthSessionService>(_store);
+        builder.Services.AddSingleton<IEmailSender>(_store);
+        builder.Services.AddSingleton<ITokenService, TokenService>();
+        _app = builder.Build();
+        _app.UseMiddleware<ExceptionHandlingMiddleware>();
+        _app.UseCors(CorsConfiguration.PolicyName);
+        _app.MapControllers();
+        await _app.StartAsync();
+        _client = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(_app.Urls.Single()) };
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _app.DisposeAsync();
+    }
+
+    private async Task<JsonElement> BeginAsync()
+    {
+        using var response = await _client.PostAsJsonAsync("/api/auth/google/challenge", new { });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var cookie = response.Headers.GetValues("Set-Cookie").Single();
+        _client.DefaultRequestHeaders.Remove("Cookie");
+        _client.DefaultRequestHeaders.Add("Cookie", cookie.Split(';')[0]);
+        _store.Identity = _store.Identity with { Nonce = _store.LastChallenge!.Nonce };
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private Task<HttpResponseMessage> LoginAsync() => _client.PostAsJsonAsync("/api/auth/google/login", new { idToken = "google-id-token" });
+    private Task<HttpResponseMessage> CompleteAsync(string ticket, string? password = null, bool terms = true, string? name = "Student Name")
+        => _client.PostAsJsonAsync("/api/auth/google/complete", new { ticket, password, agreeTerms = terms, fullName = name, accountType = "ADMIN" });
+
+    private async Task<string> GetTicketAsync()
+    {
+        await BeginAsync();
+        using var response = await LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return result.GetProperty("ticket").GetString()!;
+    }
+
+    [Fact]
+    public async Task ChallengeReturnsPublicConfigurationAndSecureCookieWithoutBrowserSecretInBody()
+    {
+        using var response = await _client.PostAsJsonAsync("/api/auth/google/challenge", new { });
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.Contains(_options.ClientId, json);
+        Assert.DoesNotContain(_store.LastChallenge!.BrowserToken, json);
+        Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
+        var cookie = response.Headers.GetValues("Set-Cookie").Single().ToLowerInvariant();
+        foreach (var attribute in new[] { "__host-cjs_google=", "secure", "httponly", "samesite=strict", "path=/" })
+            Assert.Contains(attribute, cookie);
+        Assert.DoesNotContain("domain=", cookie);
+    }
+
+    [Fact]
+    public async Task PlaceholderClientIdReturnsActionableError()
+    {
+        _options.ClientId = "your-client-id.apps.googleusercontent.com";
+        using var response = await _client.PostAsJsonAsync("/api/auth/google/challenge", new { });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("1034", await response.Content.ReadAsStringAsync());
+        Assert.Null(_store.LastChallenge);
+    }
+
+    [Theory]
+    [InlineData("RECRUITER")]
+    [InlineData("MANAGER")]
+    [InlineData("ADMIN")]
+    public async Task ReturningIdentityGetsDatabaseRoleJwtAndRefreshCookie(string role)
+    {
+        var user = _store.AddUser("local-user", "stored@example.test", role, _store.Identity.Subject);
+        await BeginAsync();
+        using var response = await LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("AUTHENTICATED", result.GetProperty("status").GetString());
+        var session = result.GetProperty("session");
+        Assert.Equal(role, session.GetProperty("user").GetProperty("role").GetString());
+        Assert.False(session.TryGetProperty("refreshToken", out _));
+        var jwt = new JsonWebTokenHandler().ReadJsonWebToken(session.GetProperty("accessToken").GetString());
+        Assert.Equal(user.Id, jwt.Subject);
+        Assert.Equal(role, jwt.GetClaim("role").Value);
+        Assert.Equal(_store.Sessions.Single().SessionId, jwt.GetClaim("sid").Value);
+        Assert.Equal("1", jwt.GetClaim("av").Value);
+        Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("__Host-cjs_rt="));
+        Assert.DoesNotContain(_store.Sessions.Single().RefreshTokenHash, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task NonceCannotBeReplayed()
+    {
+        _store.AddUser("user", _store.Identity.Email, "JOBSEEKER", _store.Identity.Subject);
+        await BeginAsync();
+        using var first = await LoginAsync();
+        using var replay = await LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+        Assert.Single(_store.Sessions);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingCookieOrWrongNonceCannotSignIn(bool wrongNonce)
+    {
+        await BeginAsync();
+        if (wrongNonce) _store.Identity = _store.Identity with { Nonce = new string('0', 64) };
+        else _client.DefaultRequestHeaders.Remove("Cookie");
+        using var response = await LoginAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(_store.Sessions);
+        Assert.Empty(_store.Tickets);
+    }
+
+    [Theory]
+    [InlineData(AccountStatus.Blocked)]
+    [InlineData(AccountStatus.Deactivated)]
+    [InlineData(AccountStatus.Suspended)]
+    public async Task InactiveMappedAccountGetsNoSession(AccountStatus status)
+    {
+        _store.AddUser("user", _store.Identity.Email, "JOBSEEKER", _store.Identity.Subject).AccountStatus = status;
+        await BeginAsync();
+        using var response = await LoginAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(_store.Sessions);
+    }
+
+    [Fact]
+    public async Task InvalidGoogleTokenGetsNoContinuation()
+    {
+        await BeginAsync();
+        _store.VerificationError = ErrorCode.GoogleTokenInvalid;
+        using var response = await LoginAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(_store.Tickets);
+        Assert.Empty(_store.Sessions);
+    }
+
+    [Fact]
+    public async Task GoogleOutageDoesNotCreateAccountOrSession()
+    {
+        await BeginAsync();
+        _store.VerificationError = ErrorCode.GoogleAuthUnavailable;
+        using var response = await LoginAsync();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Empty(_store.Users);
+        Assert.Empty(_store.Sessions);
+    }
+
+    [Fact]
+    public async Task UnverifiedGoogleEmailIsRejected()
+    {
+        _store.Identity = _store.Identity with { EmailVerified = false };
+        await BeginAsync();
+        using var response = await LoginAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(_store.Tickets);
+    }
+
+    [Fact]
+    public async Task ExistingEmailRequiresPasswordAndTicketRemainsUsableAfterWrongPassword()
+    {
+        var user = _store.AddUser("local", _store.Identity.Email);
+        var ticket = await GetTicketAsync();
+        Assert.Null(user.GoogleSubject);
+        Assert.Empty(_store.Sessions);
+        using var wrong = await CompleteAsync(ticket, "wrong");
+        Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+        Assert.Equal(1, _store.FailedLogins);
+        Assert.Null(user.GoogleSubject);
+        using var correct = await CompleteAsync(ticket, "correct-password");
+        Assert.Equal(HttpStatusCode.OK, correct.StatusCode);
+        Assert.Equal(_store.Identity.Subject, user.GoogleSubject);
+        Assert.Single(_store.Sessions);
+        using var replay = await CompleteAsync(ticket, "correct-password");
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+    }
+
+    [Fact]
+    public async Task LinkUsesExistingLoginAttemptLimit()
+    {
+        var user = _store.AddUser("local", _store.Identity.Email);
+        var ticket = await GetTicketAsync();
+        _store.LoginAllowed = false;
+        using var response = await CompleteAsync(ticket, "correct-password");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Null(user.GoogleSubject);
+        Assert.Empty(_store.Sessions);
+    }
+
+    [Fact]
+    public async Task AccountBlockedAfterChallengeCannotBeLinked()
+    {
+        var user = _store.AddUser("local", _store.Identity.Email);
+        var ticket = await GetTicketAsync();
+        user.AccountStatus = AccountStatus.Blocked;
+        using var response = await CompleteAsync(ticket, "correct-password");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Null(user.GoogleSubject);
+    }
+
+    [Fact]
+    public async Task ExistingGoogleAssociationCannotBeOverwritten()
+    {
+        var user = _store.AddUser("local", _store.Identity.Email);
+        var ticket = await GetTicketAsync();
+        user.GoogleSubject = "another-google-subject";
+        using var response = await CompleteAsync(ticket, "correct-password");
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("another-google-subject", user.GoogleSubject);
+        Assert.Empty(_store.Sessions);
+    }
+
+    [Fact]
+    public async Task TicketIsBoundToBrowserAndExpires()
+    {
+        var ticket = await GetTicketAsync();
+        var cookie = _client.DefaultRequestHeaders.GetValues("Cookie").Single();
+        _client.DefaultRequestHeaders.Remove("Cookie");
+        _client.DefaultRequestHeaders.Add("Cookie", "__Host-cjs_google=" + new string('F', 64));
+        using var stolen = await CompleteAsync(ticket);
+        Assert.Equal(HttpStatusCode.Unauthorized, stolen.StatusCode);
+        _client.DefaultRequestHeaders.Remove("Cookie");
+        _client.DefaultRequestHeaders.Add("Cookie", cookie);
+        _store.ExpireTickets = true;
+        using var expired = await CompleteAsync(ticket);
+        Assert.Equal(HttpStatusCode.Unauthorized, expired.StatusCode);
+        Assert.Empty(_store.Users);
+    }
+
+    [Fact]
+    public async Task GmailSignupRequiresTermsCreatesHiddenStudentAndRejectsRoleSpoofing()
+    {
+        var ticket = await GetTicketAsync();
+        using var noTerms = await CompleteAsync(ticket, terms: false);
+        Assert.Equal(HttpStatusCode.BadRequest, noTerms.StatusCode);
+        Assert.Empty(_store.Users);
+        using var response = await CompleteAsync(ticket);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var user = Assert.Single(_store.Users);
+        Assert.Equal("JOBSEEKER", user.Role.Name);
+        Assert.Equal(_store.Identity.Subject, user.GoogleSubject);
+        Assert.Null(user.PasswordHash);
+        Assert.Equal(AccountStatus.Active, user.AccountStatus);
+        Assert.NotNull(user.EmailVerifiedAtUtc);
+        var profile = Assert.Single(_store.Profiles);
+        Assert.Equal(user.Id, profile.Id);
+        Assert.Equal(ProfileVisibility.Hidden, profile.ProfileVisibility);
+        Assert.Equal(4326, profile.Location.SRID);
+        Assert.Single(_store.Sessions);
+        using var replay = await CompleteAsync(ticket);
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task SignupRequiresName(string name)
+    {
+        var ticket = await GetTicketAsync();
+        using var response = await CompleteAsync(ticket, name: name);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(_store.Users);
+    }
+
+    [Theory]
+    [InlineData(null, "VERIFY_EMAIL")]
+    [InlineData("university.edu", "AUTHENTICATED")]
+    public async Task ThirdPartyEmailUsesOtpUnlessGoogleWorkspaceIsAuthoritative(string? hostedDomain, string expectedStatus)
+    {
+        _store.Identity = _store.Identity with { Email = "student@university.edu", HostedDomain = hostedDomain };
+        var ticket = await GetTicketAsync();
+        using var response = await CompleteAsync(ticket);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(expectedStatus, result.GetProperty("status").GetString());
+        Assert.Equal(hostedDomain is null ? 1 : 0, _store.OtpEmails);
+        Assert.Equal(hostedDomain is null ? 0 : 1, _store.Sessions.Count);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:8443", true)]
+    [InlineData("https://untrusted.example", false)]
+    public async Task CorsOnlyAllowsConfiguredFrontend(string origin, bool allowed)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/auth/google/login");
+        request.Headers.Add("Origin", origin);
+        request.Headers.Add("Access-Control-Request-Method", "POST");
+        using var response = await _client.SendAsync(request);
+        Assert.Equal(allowed, response.Headers.Contains("Access-Control-Allow-Origin"));
+        if (allowed) Assert.Equal(origin, response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+    }
+
+    private sealed class Store : IUserRepository, IGoogleAccountRepository, IUnitOfWork, IGoogleTokenVerifier,
+        IGoogleLoginChallengeService, IGoogleSignInTicketStore, IPasswordHasher, IAuthSessionService, IEmailSender
+    {
+        public GoogleIdentity Identity = new("google-subject", "student@gmail.com", true, null, "Student", null, null);
+        public GoogleLoginChallenge? LastChallenge;
+        public ErrorCode? VerificationError;
+        public bool LoginAllowed = true;
+        public bool ExpireTickets;
+        public int FailedLogins;
+        public int OtpEmails;
+        public List<User> Users = [];
+        public List<JobSeeker> Profiles = [];
+        public List<AuthSessionData> Sessions = [];
+        public ConcurrentDictionary<(string, string), GoogleSignInTicket> Tickets = new();
+        private readonly ConcurrentDictionary<(string, string), byte> _challenges = new();
+        public User AddUser(string id, string email, string role = "JOBSEEKER", string? subject = null)
+        {
+            var user = new User { Id = id, Username = id, Email = email, GoogleSubject = subject,
+                PasswordHash = "HASH:correct-password", AccountStatus = AccountStatus.Active, Role = new Role { Id = 1, Name = role } };
+            Users.Add(user);
+            return user;
+        }
+        public Task<GoogleIdentity> VerifyAsync(string idToken, CancellationToken cancellationToken = default)
+            => VerificationError is null ? Task.FromResult(Identity) : Task.FromException<GoogleIdentity>(new AppException(VerificationError));
+        public Task<GoogleLoginChallenge> CreateAsync(CancellationToken cancellationToken = default)
+        {
+            var challenge = new GoogleLoginChallenge(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+                Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), DateTime.UtcNow.AddMinutes(5));
+            LastChallenge = challenge;
+            _challenges[(challenge.BrowserToken, challenge.Nonce)] = 1;
+            return Task.FromResult(challenge);
+        }
+        Task<bool> IGoogleLoginChallengeService.ConsumeAsync(string? browserToken, string? nonce, CancellationToken cancellationToken)
+            => Task.FromResult(browserToken is not null && nonce is not null && _challenges.TryRemove((browserToken, nonce), out _));
+        public Task<string> CreateAsync(GoogleSignInTicket ticket, string browserToken, CancellationToken cancellationToken = default)
+        {
+            var key = Guid.NewGuid().ToString("N");
+            Tickets[(key, browserToken)] = ticket;
+            return Task.FromResult(key);
+        }
+        public Task<GoogleSignInTicket?> ReadAsync(string ticket, string? browserToken, CancellationToken cancellationToken = default)
+        {
+            Tickets.TryGetValue((ticket, browserToken ?? ""), out var value);
+            return Task.FromResult(ExpireTickets && value is not null ? value with { ExpiresAtUtc = DateTime.UtcNow.AddSeconds(-1) } : value);
+        }
+        Task<bool> IGoogleSignInTicketStore.ConsumeAsync(string ticket, string? browserToken, CancellationToken cancellationToken)
+            => Task.FromResult(Tickets.TryRemove((ticket, browserToken ?? ""), out _));
+        public Task<User?> GetBySubjectWithRoleAsync(string subject, CancellationToken cancellationToken = default)
+            => Task.FromResult(Users.SingleOrDefault(user => user.GoogleSubject == subject));
+        public Task<bool> TryLinkAsync(string userId, string subject, CancellationToken cancellationToken = default)
+        {
+            var user = Users.Single(user => user.Id == userId);
+            if (user.GoogleSubject is not null && user.GoogleSubject != subject) return Task.FromResult(false);
+            user.GoogleSubject = subject;
+            return Task.FromResult(true);
+        }
+        public Task<User?> GetByIdWithRoleAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(user => user.Id == id));
+        public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(user => user.Email == email));
+        public Task<User?> GetByPhoneNumberWithRoleAsync(string phoneNumber, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(user => user.PhoneNumber == phoneNumber));
+        public Task<bool> ExistsByPhoneNumberAsync(string phoneNumber, string? excludeUserId = null, CancellationToken cancellationToken = default) => Task.FromResult(Users.Any(user => user.PhoneNumber == phoneNumber && (excludeUserId == null || user.Id != excludeUserId)));
+        public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default) => Task.FromResult(Users.Any(user => user.Email == email));
+        public Task<bool> ExistsByUsernameAsync(string name, CancellationToken cancellationToken = default) => Task.FromResult(Users.Any(user => user.Username == name));
+        public Task<Role?> GetRoleByNameAsync(string role, CancellationToken cancellationToken = default) => Task.FromResult<Role?>(new Role { Id = 1, Name = role });
+        public Task AddUserAsync(User user, CancellationToken cancellationToken = default) { Users.Add(user); return Task.CompletedTask; }
+        public Task AddJobSeekerProfileAsync(JobSeeker profile, CancellationToken cancellationToken = default) { Profiles.Add(profile); return Task.CompletedTask; }
+        public Task AddRecruiterProfileAsync(Recruiter recruiter, RecruiterQuota quota, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
+        public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public string HashPassword(string password) => "HASH:" + password;
+        public bool VerifyPassword(string password, string passwordHash) => passwordHash == HashPassword(password);
+        public Task<long> GetOrCreateUserAuthVersionAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(1L);
+        public Task<long> IncrementUserAuthVersionAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(2L);
+        public Task CreateSessionAsync(AuthSessionData session, CancellationToken cancellationToken = default) { Sessions.Add(session); return Task.CompletedTask; }
+        public Task<AuthSessionData?> GetSessionAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(Sessions.SingleOrDefault(session => session.SessionId == id));
+        public Task<bool> ValidateRequestSessionAsync(string id, string userId, long version, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<bool> RotateRefreshTokenAsync(string id, string oldHash, string newHash, DateTime now, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task RevokeSessionAsync(string id, string userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RevokeAllUserSessionsAsync(string userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<string> GenerateAndStoreOtpAsync(string email, OtpPurpose purpose, CancellationToken cancellationToken = default) => Task.FromResult("123456");
+        public Task<bool> VerifyAndConsumeOtpAsync(string email, OtpPurpose purpose, string otp, CancellationToken cancellationToken = default) => Task.FromResult(otp == "123456");
+        public Task<bool> IsLoginAllowedAsync(string email, CancellationToken cancellationToken = default) => Task.FromResult(LoginAllowed);
+        public Task RecordFailedLoginAsync(string email, CancellationToken cancellationToken = default) { FailedLogins++; return Task.CompletedTask; }
+        public Task ClearFailedLoginAsync(string email, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SendEmailAsync(string to, string subject, string body, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SendOtpEmailAsync(string to, string? name, string otp, OtpPurpose purpose, CancellationToken cancellationToken = default) { OtpEmails++; return Task.CompletedTask; }
+    }
+}

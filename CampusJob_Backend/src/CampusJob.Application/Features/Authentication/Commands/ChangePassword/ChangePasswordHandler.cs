@@ -63,7 +63,8 @@ public class ChangePasswordHandler
         var user = await _userRepository.GetByIdWithRoleAsync(currentUserId, cancellationToken)
             ?? throw new AppException(ErrorCode.AuthenticationRequired);
 
-        if (!_passwordHasher.VerifyPassword(command.CurrentPassword, user.PasswordHash))
+        if (string.IsNullOrWhiteSpace(user.PasswordHash)
+            || !_passwordHasher.VerifyPassword(command.CurrentPassword, user.PasswordHash))
             throw new AppException(ErrorCode.CurrentPasswordIncorrect);
 
         await _authSessionService.RevokeAllUserSessionsAsync(user.Id, cancellationToken);

@@ -3,6 +3,7 @@ using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
@@ -50,9 +51,8 @@ public class JobRepository : IJobRepository
                 .ThenInclude(s => s.Applications)
             .Where(j => j.Status == JobStatus.Open
                      && !j.IsHidden
-                     && j.AiModerationStatus == JobAiModerationStatus.Approved
-                     && (j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired || j.ManagerModerationStatus == JobManagerModerationStatus.Approved)
                      && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > now))
+            .Where(JobPublicationRules.ModerationApproved)
             .OrderByDescending(j => j.Urgent)
             .ThenByDescending(j => j.CreatedAtUtc)
             .Take(limit)
@@ -223,8 +223,8 @@ public class JobRepository : IJobRepository
     {
         var now = DateTime.UtcNow;
 
-        // Chỉ lấy các bài đăng đang mở (OPEN), không bị ẩn (!IsHidden), đã được AI duyệt (Approved),
-        // không bị Manager chặn, và chưa hết hạn (ExpiredAtUtc == null || ExpiredAtUtc > now).
+        // Public jobs must be open, visible, unexpired, and approved by moderation.
+        // A manager may approve a job flagged by AI.
         var jobsQuery = _dbContext.Jobs.AsNoTracking().Include(j => j.Category)
                                                       .Include(j => j.Recruiter)
                                                         .ThenInclude(r => r.User)
@@ -232,9 +232,8 @@ public class JobRepository : IJobRepository
                                                         .ThenInclude(s => s.Applications)
                                                       .Where(j => j.Status == JobStatus.Open
                                                       && !j.IsHidden
-                                                      && j.AiModerationStatus == JobAiModerationStatus.Approved
-                                                      && (j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired || j.ManagerModerationStatus == JobManagerModerationStatus.Approved)
                                                       && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > now));
+        jobsQuery = jobsQuery.Where(JobPublicationRules.ModerationApproved);
 
         if (!string.IsNullOrWhiteSpace(criteria.Keyword))
         {

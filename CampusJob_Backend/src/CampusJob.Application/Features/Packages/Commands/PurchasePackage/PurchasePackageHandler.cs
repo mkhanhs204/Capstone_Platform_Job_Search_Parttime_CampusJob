@@ -113,8 +113,7 @@ public class PurchasePackageHandler
             paymentLink.QrCode,
             purchase.PurchasedAtUtc,
             package.NormalPostLimit,
-            package.UrgentPostLimit,
-            package.DurationDays
+            package.UrgentPostLimit
         );
 
         return Result<PurchasePackageResponseDto>.Success(responseDto);

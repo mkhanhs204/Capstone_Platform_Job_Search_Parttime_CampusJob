@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -54,8 +54,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 .Select(s =>
                 {
                 var totalApps = s.Applications.Count;
-                var confirmedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Confirmed);
-                var activeOfferedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Offered &&(!a.OfferExpiresAtUtc.HasValue||a.OfferExpiresAtUtc.Value > nowUtc));
+                    var confirmedCount = s.Applications.Count(a =>a.Status == ApplicationStatus.Confirmed ||a.Status == ApplicationStatus.Completed);
+                    var activeOfferedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Offered &&(!a.OfferExpiresAtUtc.HasValue||a.OfferExpiresAtUtc.Value > nowUtc));
 
                     return new JobTimeSlotDetailDto
                     {

@@ -1,5 +1,6 @@
 using CampusJob.Application.Features.BackupAndRestore.DTOs;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsDetail;
+using CampusJob.Application.Features.BackupAndRestore.Commands.CreateBackup;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsHistory;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,8 +16,22 @@ namespace CampusJob.API.Controllers;
 [ProducesResponseType(StatusCodes.Status403Forbidden)]
 public sealed class BackupsController(
     GetBackupsHandler listHandler,
-    GetBackupDetailHandler detailHandler) : ControllerBase
+    GetBackupDetailHandler detailHandler,
+    CreateBackupHandler createHandler) : ControllerBase
 {
+    [HttpPost]
+    [ProducesResponseType(typeof(CreateBackupResponseDto), StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<CreateBackupResponseDto>> Create(
+        [FromBody] CreateBackupCommand command,
+        CancellationToken cancellationToken)
+    {
+        var result = await createHandler.HandleAsync(command, cancellationToken);
+        return AcceptedAtAction(nameof(GetDetail), new { id = result.Value },
+            new CreateBackupResponseDto(result.Value, "QUEUED"));
+    }
+
     [HttpGet]
     [ProducesResponseType(typeof(HistoryPageDto<BackupHistoryDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<HistoryPageDto<BackupHistoryDto>>> GetList(

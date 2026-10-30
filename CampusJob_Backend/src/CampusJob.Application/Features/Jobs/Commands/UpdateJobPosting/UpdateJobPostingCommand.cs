@@ -11,7 +11,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 public record UpdateJobPostingCommand
 {
     [JsonIgnore]
-    public long JobId { get; set; }
+    public long JobId { get; init; }
     public int CategoryId { get; init; }
     public string Title { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;

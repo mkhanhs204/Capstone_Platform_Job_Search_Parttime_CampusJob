@@ -20,6 +20,7 @@ public class Job : BaseEntity<long>
     public bool IsHidden { get; set; } = false;
     public JobAiModerationStatus AiModerationStatus { get; set; } = JobAiModerationStatus.Pending;
     public decimal? AiConfidenceScore { get; set; }
+    public string? AiModerationResultJson { get; set; }
     public JobManagerModerationStatus ManagerModerationStatus { get; set; } = JobManagerModerationStatus.NotRequired;
     public Guid Version { get; set; } = Guid.NewGuid();
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

@@ -153,8 +153,40 @@ public class PostHandlerTests
             HandleAsync(store, update, "Updated content", PostType.Warning));
 
         Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
-        Assert.Equal(ErrorType.Unexpected, exception.ErrorCode.Type);
+        Assert.Equal(ErrorType.Unavailable, exception.ErrorCode.Type);
         Assert.Equal("Content moderation is currently unavailable. Please try again later.", exception.Message);
+        Assert.Equal(0, store.Adds);
+        Assert.Equal(0, store.Saves);
+        Assert.Equal("Original", store.Post!.Content);
+        Assert.Equal(PostType.Experience, store.Post.Type);
+    }
+
+    [Theory]
+    [InlineData(false, "http")]
+    [InlineData(true, "http")]
+    [InlineData(false, "timeout")]
+    [InlineData(true, "timeout")]
+    [InlineData(false, "json")]
+    [InlineData(true, "json")]
+    [InlineData(false, "invalid")]
+    [InlineData(true, "invalid")]
+    public async Task CreateAndUpdate_ReturnUnavailableForProviderFailureWithoutSaving(bool update, string failureKind)
+    {
+        var store = new Store();
+        store.AiClient.Failure = failureKind switch
+        {
+            "http" => new HttpRequestException("Rate limited.", null, HttpStatusCode.TooManyRequests),
+            "timeout" => new TaskCanceledException("Provider timeout."),
+            "json" => new JsonException("Invalid provider JSON."),
+            "invalid" => new InvalidDataException("Invalid provider response."),
+            _ => throw new ArgumentOutOfRangeException(nameof(failureKind))
+        };
+
+        var exception = await Assert.ThrowsAsync<AppException>(() =>
+            HandleAsync(store, update, "Updated content", PostType.Tip));
+
+        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
+        Assert.Equal(ErrorType.Unavailable, exception.ErrorCode.Type);
         Assert.Equal(0, store.Adds);
         Assert.Equal(0, store.Saves);
         Assert.Equal("Original", store.Post!.Content);
@@ -164,20 +196,21 @@ public class PostHandlerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task CreateAndUpdate_PreserveProviderFailureWithoutSaving(bool update)
+    public async Task RequestCancellationIsPreservedWithoutSaving(bool update)
     {
         var store = new Store();
-        var failure = new HttpRequestException("Rate limited.", null, HttpStatusCode.TooManyRequests);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var failure = new OperationCanceledException(cancellation.Token);
         store.AiClient.Failure = failure;
 
-        var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
-            HandleAsync(store, update, "Updated content", PostType.Tip));
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            HandleAsync(store, update, "New content", PostType.Tip, cancellationToken: cancellation.Token));
 
         Assert.Same(failure, exception);
         Assert.Equal(0, store.Adds);
         Assert.Equal(0, store.Saves);
         Assert.Equal("Original", store.Post!.Content);
-        Assert.Equal(PostType.Experience, store.Post.Type);
     }
 
     [Theory]
@@ -267,6 +300,7 @@ public class PostHandlerTests
 
         public Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take,
             CommunityPostFilters filters, bool canManage, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PostItemDto?> GetPostDetailAsync(long id, bool canManage, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public void DeletePost(Post post) => throw new NotSupportedException();
         public Task<PostLike?> GetLikeAsync(long postId, string currentUserId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task AddLikeAsync(PostLike postlike, CancellationToken cancellationToken = default) => throw new NotSupportedException();

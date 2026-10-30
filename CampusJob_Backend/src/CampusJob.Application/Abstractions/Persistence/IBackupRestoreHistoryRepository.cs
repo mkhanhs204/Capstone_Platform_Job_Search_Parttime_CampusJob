@@ -14,9 +14,10 @@ namespace CampusJob.Application.Abstractions.Persistence
     public interface IBackupRestoreHistoryRepository
     {
         Task<IReadOnlyList<BackupHistoryDto>> GetBackupsAsync(GetBackupsQuery query,CancellationToken cancellationToken = default);
-        Task<BackupHistoryDto?> GetBackupAsync(long id,CancellationToken cancellationToken = default);
+        Task<BackupRecord?> GetBackupAsync(long id,CancellationToken cancellationToken = default);
         Task<IReadOnlyList<RestoreHistoryDto>> GetRestoresAsync(GetRestoresQuery query,CancellationToken cancellationToken = default);
-        Task<RestoreHistoryDto?> GetRestoreAsync(long id,CancellationToken cancellationToken = default);
+        Task<RestoreHistory?> GetRestoreAsync(long id,CancellationToken cancellationToken = default);
         Task CreateBackup(BackupRecord record, CancellationToken cancellationToken = default);
-        }
+        void AddRestore(RestoreHistory restore);
+    }
 }

@@ -5,5 +5,4 @@ public record PackageDto(
     string Name,
     decimal Price,
     int? NormalPostLimit,
-    int? UrgentPostLimit,
-    int? DurationDays);
+    int? UrgentPostLimit);

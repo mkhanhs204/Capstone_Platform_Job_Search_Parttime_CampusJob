@@ -1,6 +1,7 @@
 ﻿using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.BackupAndRestore.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -17,7 +18,8 @@ namespace CampusJob.Application.Features.BackupAndRestore.Commands.CreateBackup
     CreateBackupValidator validator,
     ICurrentUser currentUser,
     IBackupRestoreHistoryRepository repository,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IDatabaseBackupEngine engine)
     {
         public async Task<Result<long>> HandleAsync(
           CreateBackupCommand command,
@@ -25,6 +27,9 @@ namespace CampusJob.Application.Features.BackupAndRestore.Commands.CreateBackup
         {
             await access.RequireAdminAsync(cancellationToken);
             validator.Validate(command);
+
+            if (!engine.IsEnabled)
+                throw new AppException(ErrorCode.BackupUnavailable);
 
             var request = new BackupRecord
             {

@@ -127,6 +127,7 @@ public class CommentHandlerTests
 
     private sealed class Store : IPostRepository, IUnitOfWork
     {
+        public Task<PostItemDto?> GetPostDetailAsync(long id, bool canManage, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Post? Post { get; set; } = new() { Id = 1 };
         public PostComment? Comment { get; set; }
         public int Saves { get; private set; }

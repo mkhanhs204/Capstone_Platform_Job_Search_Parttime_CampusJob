@@ -46,8 +46,7 @@ public class GetPackagePurchaseDetailHandler
             purchase.PricePaid,
             purchase.PurchasedAtUtc,
             purchase.Package?.NormalPostLimit,
-            purchase.Package?.UrgentPostLimit,
-            purchase.Package?.DurationDays
+            purchase.Package?.UrgentPostLimit
         );
 
         return Result<PackagePurchaseDetailDto>.Success(dto);
