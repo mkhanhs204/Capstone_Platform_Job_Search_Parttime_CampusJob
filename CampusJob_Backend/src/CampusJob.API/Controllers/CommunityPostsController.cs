@@ -24,7 +24,7 @@ namespace CampusJob.API.Controllers
         private readonly DeletePostHandler _deletePostHandler;
         private readonly LikePostHandler _likePostHandler;
         private readonly UnlikePostHandler _unlikePostHandler;
-        private readonly DetailJobHandler _detailJobHandler;
+        private readonly DetailPostHandler _detailPostHandler;
         public CommunityPostsController(
             GetCommunityPostsHandler handler, 
             CreatePostHandler createPostHandler,
@@ -32,7 +32,7 @@ namespace CampusJob.API.Controllers
             DeletePostHandler deletePostHandler,
             LikePostHandler likePostHandler,
             UnlikePostHandler unlikePostHandler,
-            DetailJobHandler detailJobHandler)
+            DetailPostHandler detailPostHandler)
         {
             _handler = handler;
             _createPostHandler = createPostHandler;
@@ -40,7 +40,7 @@ namespace CampusJob.API.Controllers
             _deletePostHandler = deletePostHandler;
             _likePostHandler = likePostHandler;
             _unlikePostHandler = unlikePostHandler;
-            _detailJobHandler = detailJobHandler;
+            _detailPostHandler = detailPostHandler;
         }
         private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
        ?? User.FindFirstValue("sub")
@@ -60,10 +60,11 @@ namespace CampusJob.API.Controllers
         }
         [HttpGet("{id:long}")]
         [AllowAnonymous]
-        public async Task<ActionResult<PostItemDto>> GetById(long postId, CancellationToken cancellation = default)
+        public async Task<ActionResult<PostItemDto>> GetById(long id, CancellationToken cancellation = default)
         {
 
-            var result = await _detailJobHandler.HandleAsync(postId, cancellation);
+            var canManage = User.IsInRole("MANAGER") || User.IsInRole("ADMIN");
+            var result = await _detailPostHandler.HandleAsync(id, canManage, cancellation);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });

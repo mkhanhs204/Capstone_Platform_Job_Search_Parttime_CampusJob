@@ -3,7 +3,12 @@ import cv2
 import numpy as np
 from typing import List, Dict, Any, Optional
 from app.models.schemas import CccdOcrData
-from app.utils.cccd_validator import validate_cccd_number
+from app.utils.cccd_validator import (
+    validate_cccd_number,
+    mask_cccd_number,
+    get_province_name,
+    is_cccd_expired,
+)
 from app.utils.image_utils import auto_rotate_and_enhance, cv2_to_pil
 
 class OcrService:
@@ -89,12 +94,12 @@ class OcrService:
             except Exception as e:
                 print(f"[OcrService Error]: {e}")
 
-        # Trường hợp VietOCR/PaddleOCR chưa tải xong hoặc fallback test:
         # Sử dụng Regex để parse chuỗi văn bản nhận diện được
         return self._parse_fields_from_texts(extracted_lines)
 
     def _parse_fields_from_texts(self, lines: List[str]) -> CccdOcrData:
-        data = CccdOcrData(raw_texts=lines)
+        # Không trả về raw_texts, place_of_origin, place_of_residence để tuân thủ Data Minimization (NĐ 13/2023/NĐ-CP)
+        data = CccdOcrData(raw_texts=[], place_of_origin=None, place_of_residence=None)
         full_text = "\n".join(lines)
 
         # 1. Tìm số CCCD (12 chữ số liên tiếp)
@@ -134,10 +139,14 @@ class OcrService:
                     data.full_name = line_clean
                     break
 
-        # 6. Validate số CCCD logic
+        # 6. Validate số CCCD logic, che số CCCD và kiểm tra hạn thẻ
         if data.id_number:
-            is_valid, reason = validate_cccd_number(data.id_number, data.date_of_birth, data.gender)
+            is_valid, _ = validate_cccd_number(data.id_number, data.date_of_birth, data.gender)
             data.is_valid_id = is_valid
+            data.id_number_masked = mask_cccd_number(data.id_number)
+            data.province_name = get_province_name(data.id_number)
+
+        data.is_expired = is_cccd_expired(data.expiry_date)
 
         return data
 

@@ -11,10 +11,10 @@ using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
 using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetJobsList;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
-using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -38,12 +38,14 @@ public class JobsController : ControllerBase
     private readonly ConfirmJobCompletionHandler _confirmJobCompletionHandler;
     private readonly ReportCandidateNoShowHandler _reportCandidateNoShowHandler;
     private readonly SubmitCandidateReviewHandler _submitCandidateReviewHandler;
+    private readonly GetJobsListHandler _getJobsListHandler;
 
 
     public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler,
         GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler, UpdateJobVisibilityHandler updateJobVisibilityHandler, GetJobDetailHandler getJobDetailHandler,
         GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobCandidatesHandler getJobCandidatesHandler, GetRecruiterCandidateDetailHandler getRecruiterCandidateDetailHandler, SendJobOfferHandler sendJobOfferHandler,
-         RejectCandidateHandler rejectCandidateHandler, ConfirmJobCompletionHandler confirmJobCompletionHandler, ReportCandidateNoShowHandler reportCandidateNoShowHandler, SubmitCandidateReviewHandler submitCandidateReviewHandler)
+         RejectCandidateHandler rejectCandidateHandler, ConfirmJobCompletionHandler confirmJobCompletionHandler, ReportCandidateNoShowHandler reportCandidateNoShowHandler, SubmitCandidateReviewHandler submitCandidateReviewHandler,
+        GetJobsListHandler getJobsListHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
@@ -59,6 +61,7 @@ public class JobsController : ControllerBase
         _confirmJobCompletionHandler = confirmJobCompletionHandler;
         _reportCandidateNoShowHandler = reportCandidateNoShowHandler;
         _submitCandidateReviewHandler = submitCandidateReviewHandler;
+        _getJobsListHandler = getJobsListHandler;
     }
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -82,12 +85,19 @@ public class JobsController : ControllerBase
     public async Task<IActionResult> CreateJob([FromBody] CreateJobPostingCommand command, CancellationToken cancellationToken)
     {
         var result = await _createJobPostingHandler.HandleAsync(command, cancellationToken);
+        var data = result.Value;
         return StatusCode(StatusCodes.Status201Created, new
         {
-            JobId = result.Value,
-            Status = command.PublishNow ? "OPEN" : "DRAFT",
-            AiModerationStatus = "PENDING",
-            Message = command.PublishNow ? "Job posting created and submitted for AI moderation. 1 posting quota was deducted." : "Job posting saved as draft. No posting quota was consumed."
+            data.JobId,
+            data.Status,
+            data.AiModerationStatus,
+            data.ManagerModerationStatus,
+            data.QuotaConsumed,
+            Message = !data.QuotaConsumed
+                ? "Job posting saved as draft. No posting quota was consumed."
+                : data.ManagerModerationStatus == "PENDING"
+                    ? "Job posting submitted for manager review. 1 posting quota was deducted."
+                    : "Job posting published successfully. 1 posting quota was deducted."
         });
     }
 
@@ -315,5 +325,17 @@ public class JobsController : ControllerBase
         };
         var result = await _submitCandidateReviewHandler.HandleAsync(finalCommand, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, result.Value);
+    }
+
+
+    [HttpGet]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(PaginatedResult<JobSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PaginatedResult<JobSummaryDto>>> GetJobs(
+        [FromQuery] GetJobsListQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _getJobsListHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
     }
 }

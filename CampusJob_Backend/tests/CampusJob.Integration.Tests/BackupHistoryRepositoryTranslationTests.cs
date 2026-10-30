@@ -59,6 +59,7 @@ public sealed class BackupHistoryRepositoryTranslationTests
         Assert.Equal(1, capture.Executions);
         Assert.Contains("restore_history", capture.Sql);
         Assert.Contains("JOIN", capture.Sql);
+        Assert.Contains("requested_at", capture.Sql);
         Assert.Contains("backup_name", capture.Sql);
         Assert.Contains("ORDER BY", capture.Sql);
         Assert.Contains("LIMIT", capture.Sql);

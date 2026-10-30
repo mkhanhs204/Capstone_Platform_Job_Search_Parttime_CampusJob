@@ -35,6 +35,9 @@ CREATE TABLE roles (
 
 ) ENGINE=InnoDB;
 
+-- Required reference data for registration and role-based authentication.
+INSERT INTO roles (name) VALUES ('ADMIN'), ('MANAGER'), ('JOBSEEKER'), ('RECRUITER');
+
 CREATE TABLE users (
 
    id VARCHAR(50) PRIMARY KEY,
@@ -43,7 +46,9 @@ CREATE TABLE users (
 
    email VARCHAR(100) NOT NULL UNIQUE,
 
-   password_hash VARCHAR(255) NOT NULL,
+   google_subject VARCHAR(255) NULL UNIQUE,
+
+   password_hash VARCHAR(255) NULL,
 
    full_name VARCHAR(100) COMMENT 'Họ và tên đầy đủ',
 
@@ -132,6 +137,22 @@ CREATE TABLE recruiter (
    website_url VARCHAR(500) NULL,
 
    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+
+   citizen_id_hash VARCHAR(64) NULL,
+
+   citizen_id_masked VARCHAR(20) NULL,
+
+   citizen_id_encrypted VARCHAR(255) NULL,
+
+   verified_full_name VARCHAR(100) NULL,
+
+   cccd_expiry_date DATE NULL,
+
+   face_match_score DECIMAL(5,2) NULL,
+
+   verified_at DATETIME NULL,
+
+   privacy_consent_at DATETIME NULL,
 
    CONSTRAINT fk_recruiter_user FOREIGN KEY (id) REFERENCES users(id) ON DELETE CASCADE,
 
@@ -303,6 +324,7 @@ CREATE TABLE jobs (
     is_hidden BOOLEAN NOT NULL DEFAULT FALSE,  
     ai_moderation_status ENUM('PENDING','APPROVED','FLAGGED','REJECTED') NOT NULL DEFAULT 'PENDING',  
     ai_confidence_score DECIMAL(5,2) NULL,  
+    ai_moderation_result_json JSON NULL,
     manager_moderation_status ENUM('NOT_REQUIRED','PENDING','APPROVED','REJECTED','CHANGES_REQUESTED') NOT NULL DEFAULT 'NOT_REQUIRED',  
     version CHAR(36) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  
@@ -510,7 +532,7 @@ CREATE TABLE package (
 
    urgent_post_limit INT NULL,
 
-   duration_days INT NULL,
+
 
    is_active BOOLEAN NOT NULL DEFAULT TRUE
 
@@ -790,17 +812,18 @@ CREATE TABLE backup_records (
 ) ENGINE=InnoDB;
 
 CREATE TABLE restore_history (
-
-   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-
-   backup_id BIGINT NOT NULL,
-
-   status ENUM('RUNNING','COMPLETED','FAILED') NOT NULL DEFAULT 'RUNNING',
-
-   started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-   CONSTRAINT fk_restore_backup FOREIGN KEY (backup_id) REFERENCES backup_records(id) ON DELETE RESTRICT
-
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    backup_id BIGINT NOT NULL,
+    status ENUM('RUNNING','COMPLETED','FAILED','QUEUED') NOT NULL DEFAULT 'QUEUED',
+    requested_by_user_id VARCHAR(50) NULL,
+    reason VARCHAR(500) NULL,
+    requested_at DATETIME(6) NOT NULL,
+    started_at DATETIME(6) NULL,
+    completed_at DATETIME(6) NULL,
+    target_database VARCHAR(64) NULL,
+    error_message VARCHAR(500) NULL,
+    INDEX idx_restore_status_id (status, id),
+    CONSTRAINT fk_restore_backup FOREIGN KEY (backup_id) REFERENCES backup_records(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- ============================================================================  

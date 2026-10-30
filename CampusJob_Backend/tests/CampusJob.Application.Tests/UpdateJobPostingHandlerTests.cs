@@ -5,6 +5,9 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.DTOs;
+using System.Text.Json;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using NetTopologySuite.Geometries;
@@ -20,6 +23,7 @@ public class UpdateJobPostingHandlerTests
     private readonly FakeLocationService _locationService = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly UpdateJobPostingValidator _validator = new();
+    private readonly JobAiClientStub _aiClient = new();
 
     private UpdateJobPostingHandler CreateHandler()
     {
@@ -29,7 +33,8 @@ public class UpdateJobPostingHandlerTests
             _recruiterRepo,
             _locationService,
             _unitOfWork,
-            _validator);
+            _validator,
+            new AnalyzeJobHandler(_aiClient, new()));
     }
 
     private static ApplicationEntity CreateApplication(long id, ApplicationStatus status, DateTime? offerExpiresAtUtc = null)
@@ -577,7 +582,7 @@ public class UpdateJobPostingHandlerTests
     [InlineData("Gia sư toán cấp 2", "Mô tả mới hoàn toàn", "Có kinh nghiệm", "123 Lê Văn Việt, TP Thủ Đức")]
     [InlineData("Gia sư toán cấp 2", "Dạy kèm toán cho học sinh lớp 8", "Yêu cầu mới", "123 Lê Văn Việt, TP Thủ Đức")]
     [InlineData("Gia sư toán cấp 2", "Dạy kèm toán cho học sinh lớp 8", "Có kinh nghiệm", "456 Đỗ Xuân Hợp, TP Thủ Đức")]
-    public async Task HandleAsync_ShouldResetAiModerationStatusToPending_WhenContentChanges(
+    public async Task HandleAsync_ShouldAnalyzeAndApplyResult_WhenContentChanges(
         string title, string description, string requirements, string address)
     {
         // Arrange
@@ -601,9 +606,11 @@ public class UpdateJobPostingHandlerTests
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
         Assert.Null(job.AiConfidenceScore);
-        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Equal(1, _aiClient.Calls);
+        Assert.NotNull(job.AiModerationResultJson);
     }
 
     [Fact]
@@ -628,6 +635,86 @@ public class UpdateJobPostingHandlerTests
         Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
         Assert.Equal(88, job.AiConfidenceScore);
         Assert.Equal(JobManagerModerationStatus.Approved, job.ManagerModerationStatus);
+        Assert.Equal(0, _aiClient.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SalaryOrCriteriaChangesTriggerAnalysisBeforeTransaction(bool changeCriteria)
+    {
+        var job = CreateSampleJob();
+        _jobRepo.JobToReturn = job;
+        _aiClient.OnModerate = () => Assert.False(_unitOfWork.TransactionBegun);
+        var command = CreateValidCommand();
+        if (changeCriteria)
+            command.CandidateCriteria[0] = command.CandidateCriteria[0] with { CriterionValue = "Đặt cọc trước khi nhận việc." };
+        else
+            command = command with { Salary = 160000m };
+
+        await CreateHandler().HandleAsync(command);
+
+        Assert.Equal(1, _aiClient.Calls);
+        using var input = JsonDocument.Parse(_aiClient.LastText!);
+        Assert.Equal(command.Salary, input.RootElement.GetProperty("salary").GetDecimal());
+        Assert.Equal(command.CandidateCriteria[0].CriterionValue,
+            input.RootElement.GetProperty("candidateCriteria")[0].GetProperty("criterionValue").GetString());
+        Assert.NotNull(job.AiModerationResultJson);
+    }
+
+    [Fact]
+    public async Task UpdatingDraftDoesNotCallAiAndClearsStaleAnalysis()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        job.AiModerationResultJson = "{}";
+        _jobRepo.JobToReturn = job;
+
+        await CreateHandler().HandleAsync(CreateValidCommand() with { Title = "Tiêu đề mới" });
+
+        Assert.Equal(0, _aiClient.Calls);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Null(job.AiModerationResultJson);
+        Assert.Null(job.AiConfidenceScore);
+        Assert.Empty(_recruiterRepo.Ledgers);
+    }
+
+    [Fact]
+    public async Task UpdatedFindingsRequireNewManagerReview()
+    {
+        var job = CreateSampleJob();
+        job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
+        _jobRepo.JobToReturn = job;
+        _aiClient.Response = new(AiAnalysisStatus.Success,
+            [new("SCAM_DEPOSIT", 95m, "Đặt cọc trước khi nhận việc.")], "Yêu cầu đặt cọc.");
+
+        await CreateHandler().HandleAsync(CreateValidCommand() with { Description = "Đặt cọc trước khi nhận việc." });
+
+        Assert.Equal(JobAiModerationStatus.Flagged, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.Equal(95m, job.AiConfidenceScore);
+        Assert.NotNull(job.AiModerationResultJson);
+    }
+
+    [Theory]
+    [InlineData(AiAnalysisStatus.Blocked)]
+    [InlineData(AiAnalysisStatus.Failed)]
+    public async Task FailedDraftPublicationDoesNotBeginTransactionOrConsumeQuota(AiAnalysisStatus status)
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        _jobRepo.JobToReturn = job;
+        var quota = new RecruiterQuota { RecruiterId = _currentUser.UserId!, NormalPostsRemaining = 3 };
+        _recruiterRepo.Quotas[_currentUser.UserId!] = quota;
+        _aiClient.Response = new(status, [], "Analysis unavailable.");
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(
+            CreateValidCommand() with { PublishNow = true }));
+
+        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
+        Assert.False(_unitOfWork.TransactionBegun);
+        Assert.False(_unitOfWork.TransactionCommitted);
+        Assert.Equal(3, quota.NormalPostsRemaining);
+        Assert.Equal(JobStatus.Draft, job.Status);
+        Assert.Empty(_recruiterRepo.Ledgers);
     }
 
     // =========================================================================

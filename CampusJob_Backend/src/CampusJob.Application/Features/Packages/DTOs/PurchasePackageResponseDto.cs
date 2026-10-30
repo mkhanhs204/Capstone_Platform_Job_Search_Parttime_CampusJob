@@ -12,6 +12,5 @@ public record PurchasePackageResponseDto(
     string QrCode,
     DateTime PurchasedAtUtc,
     int? NormalPostLimit,
-    int? UrgentPostLimit,
-    int? DurationDays
+    int? UrgentPostLimit
 );

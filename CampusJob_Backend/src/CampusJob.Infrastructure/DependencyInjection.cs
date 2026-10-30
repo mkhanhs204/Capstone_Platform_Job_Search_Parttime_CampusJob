@@ -4,14 +4,16 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Infrastructure.BackgroundJobs;
+using CampusJob.Infrastructure.Backup;
+using CampusJob.Infrastructure.Restore;
 using CampusJob.Infrastructure.Caching;
 using CampusJob.Infrastructure.Common;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
 using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
-using CampusJob.Infrastructure.Integrations.GoogleMaps;
 using CampusJob.Infrastructure.Integrations.PayOS;
 using CampusJob.Infrastructure.Integrations.Resend;
+using CampusJob.Infrastructure.Integrations.TrackAsia;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
@@ -19,11 +21,11 @@ using CampusJob.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using ResendSdk = global::Resend;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Microsoft.Extensions.Options;
-
+using System.Text.RegularExpressions;
+using CampusJob.Infrastructure.Integrations.Google;
 namespace CampusJob.Infrastructure;
 
 public static class DependencyInjection
@@ -54,7 +56,6 @@ public static class DependencyInjection
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
-        services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
@@ -94,17 +95,30 @@ public static class DependencyInjection
         services.AddTransient<ResendSdk.IResend, ResendSdk.ResendClient>();
         services.AddScoped<IEmailSender, ResendEmailSender>();
 
+        // Integrations - PayOS Payment Gateway
+        var payosClientId = configuration["PayOS:ClientId"] ?? configuration["PAYOS_CLIENT_ID"] ?? string.Empty;
+        var payosApiKey = configuration["PayOS:ApiKey"] ?? configuration["PAYOS_API_KEY"] ?? string.Empty;
+        var payosChecksumKey = configuration["PayOS:ChecksumKey"] ?? configuration["PAYOS_CHECKSUM_KEY"] ?? string.Empty;
+
+        services.AddSingleton(new global::PayOS.PayOSClient(new global::PayOS.PayOSOptions
+        {
+            ClientId = payosClientId,
+            ApiKey = payosApiKey,
+            ChecksumKey = payosChecksumKey
+        }));
+        services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
+
         // Other Integrations
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
         services.AddOptions<GeminiOptions>()
-    .Bind(configuration.GetSection("Gemini"))
-    .Validate(
-        options =>
-            !string.IsNullOrWhiteSpace(options.ApiKey)
-            && !string.IsNullOrWhiteSpace(options.Model)
-            && options.TimeoutSeconds > 0,
-        "Gemini configuration is invalid.")
-    .ValidateOnStart();
+            .Bind(configuration.GetSection("Gemini"))
+            .Validate(
+                options =>
+                    !string.IsNullOrWhiteSpace(options.ApiKey)
+                    && !string.IsNullOrWhiteSpace(options.Model)
+                    && options.TimeoutSeconds > 0,
+                "Gemini configuration is invalid.")
+            .ValidateOnStart();
 
         services.AddHttpClient<IAIClient, GeminiAIClient>(
             (serviceProvider, client) =>
@@ -119,37 +133,95 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(
                     settings.TimeoutSeconds);
             });
-        services.AddScoped<IEmailSender, ResendEmailSender>();
         services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
-        services.AddScoped<IFileStorage, CloudinaryFileStorage>();
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
         services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
         services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
             provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
             provider.GetRequiredService<IHttpClientFactory>().CreateClient("ProtectedCv"),
             provider.GetRequiredService<ILogger<CloudinaryProtectedDocumentStorage>>()));
-        services.AddScoped<ILocationService, GoogleMapsLocationService>();
 
-        // eKYC AI Microservice Integration
+        // TrackAsia Maps & Geocoding v2 Integration (New Administrative Boundaries 34 Provinces)
+        services.Configure<TrackAsiaSettings>(configuration.GetSection(TrackAsiaSettings.SectionName));
+        services.AddHttpClient<ILocationService, TrackAsiaLocationService>((serviceProvider, client) =>
+        {
+            var settings = serviceProvider.GetRequiredService<IOptions<TrackAsiaSettings>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 15);
+        });
+
+        // eKYC AI Microservice Integration & CCCD Cryptographic Security
         services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));
         services.AddHttpClient<IEkycService, CampusJob.Infrastructure.Integrations.Ekyc.EkycService>();
+        services.AddSingleton<ICccdSecurityService, CccdSecurityService>();
 
         // Security
         services.AddSingleton<ITokenService, TokenService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
-        services.AddScoped<IAIModerationPolicyRepository,AIModerationPolicyRepository>();
+        services.AddScoped<IAIModerationPolicyRepository, AIModerationPolicyRepository>();
+
+        services.AddOptions<GoogleAuthOptions>()
+                                        .Bind(configuration.GetSection(GoogleAuthOptions.SectionName))
+                                        .Validate(
+                                        options => !string.IsNullOrWhiteSpace(options.ClientId)
+                                        &&options.ClientId.EndsWith(
+                                         ".apps.googleusercontent.com",
+                                             StringComparison.Ordinal
+                                            )&& options.TimeoutSeconds > 0 && options.TimeoutSeconds <= 60, "Google authentication configuration is invalid.")
+                                              .ValidateOnStart();
+        services.AddScoped<IGoogleTokenVerifier, GoogleTokenVerifier>();
+        services.AddScoped<IGoogleSignInTicketStore, RedisGoogleSignInTicketStore>();
+        services.AddScoped<IGoogleAccountRepository, GoogleAccountRepository>();
 
         // Background Workers
+        services.AddOptions<BackupOption>()
+            .Bind(configuration.GetSection("Backup"))
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.MySqlDumpPath) && File.Exists(x.MySqlDumpPath)),
+                "Backup:MySqlDumpPath must point to mysqldump.")
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.CredentialsFile) && File.Exists(x.CredentialsFile)),
+                "Backup:CredentialsFile must point to a readable MySQL option file.")
+            .Validate(x => !x.Enabled || Regex.IsMatch(x.DatabaseName, "^[A-Za-z0-9_]{1,64}$"),
+                "Backup:DatabaseName must contain 1..64 letters, digits or underscores.")
+            .Validate(x => !x.Enabled || Path.IsPathFullyQualified(x.StorageDirectory),
+                "Backup:StorageDirectory must be an absolute path.")
+            .Validate(x => !x.Enabled ||
+                (x.TimeoutMinutes is >= 1 and <= 120 &&
+                 x.LeaseMinutes >= x.TimeoutMinutes + 5 && x.LeaseMinutes <= 180),
+                "Backup timeout must be 1..120 minutes; lease must exceed it by at least 5 minutes and be <=180.")
+            .Validate(x => !x.Enabled || x.DailyHourVietnam is >= 0 and <= 23,
+                "Backup:DailyHourVietnam must be 0..23.")
+            .ValidateOnStart();
+        services.AddScoped<IDatabaseBackupEngine, MySqlDatabaseBackupEngine>();
+
+        services.AddOptions<RestoreOption>()
+            .Bind(configuration.GetSection("Restore"))
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.MySqlClientPath) && File.Exists(x.MySqlClientPath)),
+                "Restore:MySqlClientPath must point to mysql.")
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.CredentialsFile) && File.Exists(x.CredentialsFile)),
+                "Restore:CredentialsFile must point to a MySQL option file.")
+            .Validate(x => !x.Enabled ||
+                (Path.IsPathFullyQualified(x.BackupDirectory) && Directory.Exists(x.BackupDirectory)),
+                "Restore:BackupDirectory must point to the backup directory.")
+            .Validate(x => !x.Enabled || x.TimeoutMinutes is >= 1 and <= 180,
+                "Restore:TimeoutMinutes must be between 1 and 180.")
+            .ValidateOnStart();
+        services.AddScoped<IDatabaseRestoreEngine, MySqlDatabaseRestoreEngine>();
+
         services.AddHostedService<AIScreeningWorker>();
         services.AddHostedService<AIModerationWorker>();
         services.AddHostedService<OfferExpirationWorker>();
         services.AddHostedService<JobExpirationWorker>();
+        services.AddHostedService<PaymentExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
+        services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
@@ -158,6 +230,7 @@ public static class DependencyInjection
         services.AddScoped<ISystemLogRepository, SystemLogRepository>();
         services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();
+        services.AddScoped<IGoogleLoginChallengeService,RedisGoogleLoginChallengeService>();
         return services;
     }
 }

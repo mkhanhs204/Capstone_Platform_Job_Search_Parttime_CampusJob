@@ -5,5 +5,6 @@ public record ProcessWebhookCommand(
     bool IsSuccess = true,
     string? ProviderEventId = null,
     string? Payload = null,
-    string? Signature = null
+    string? Signature = null,
+    decimal? AmountPaid = null
 );

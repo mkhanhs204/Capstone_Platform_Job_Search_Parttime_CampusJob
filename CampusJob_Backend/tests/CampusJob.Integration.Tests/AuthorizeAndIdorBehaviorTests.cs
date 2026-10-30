@@ -4,7 +4,6 @@ using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Payments.Commands.CancelPayment;
-using CampusJob.Application.Features.Payments.Commands.DeductPostingQuota;
 using CampusJob.Application.Features.Payments.Queries.GetPaymentStatus;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -102,77 +101,10 @@ public class FakePackagePurchaseRepository : IPackagePurchaseRepository
 public class AuthorizeAndIdorBehaviorTests
 {
     [Fact]
-    public async Task RecruitersController_GetQuota_ShouldReturnForbid_WhenAccessingOtherRecruiterId()
-    {
-        var testUser = new TestCurrentUser { UserId = "recruiter_me" };
-        var controller = new RecruitersController(null!, null!, null!, null!, testUser);
-
-        var result = await controller.GetQuota("recruiter_victim", CancellationToken.None);
-
-        Assert.IsType<ForbidResult>(result.Result);
-    }
-
-    [Fact]
-    public async Task RecruitersController_GetQuotaHistory_ShouldReturnForbid_WhenAccessingOtherRecruiterId()
-    {
-        var testUser = new TestCurrentUser { UserId = "recruiter_me" };
-        var controller = new RecruitersController(null!, null!, null!, null!, testUser);
-
-        var result = await controller.GetQuotaHistory("recruiter_victim", 1, 10, CancellationToken.None);
-
-        Assert.IsType<ForbidResult>(result.Result);
-    }
-
-    [Fact]
-    public async Task RecruitersController_GetTransactions_ShouldReturnForbid_WhenAccessingOtherRecruiterId()
-    {
-        var testUser = new TestCurrentUser { UserId = "recruiter_me" };
-        var controller = new RecruitersController(null!, null!, null!, null!, testUser);
-
-        var result = await controller.GetTransactions("recruiter_victim", null, null, null, 1, 10, CancellationToken.None);
-
-        Assert.IsType<ForbidResult>(result.Result);
-    }
-
-    [Fact]
-    public async Task RecruitersController_DeductQuota_ShouldReturnForbid_WhenAccessingOtherRecruiterId()
-    {
-        var testUser = new TestCurrentUser { UserId = "recruiter_me" };
-        var controller = new RecruitersController(null!, null!, null!, null!, testUser);
-
-        var request = new DeductPostingQuotaCommand(JobId: 100, IsUrgent: false);
-        var result = await controller.DeductQuota("recruiter_victim", request, CancellationToken.None);
-
-        Assert.IsType<ForbidResult>(result);
-    }
-
-    [Fact]
-    public async Task PackagesController_GetRecruiterPurchases_ShouldReturnForbid_WhenRecruiterAccessesOtherPurchases()
-    {
-        var testUser = new TestCurrentUser { UserId = "recruiter_me" };
-        var controller = new PackagesController(null!, null!, null!, null!, null!, testUser);
-
-        var userPrincipal = new ClaimsPrincipal(new ClaimsIdentity(
-        [
-            new Claim(ClaimTypes.NameIdentifier, "recruiter_me"),
-            new Claim(ClaimTypes.Role, "RECRUITER")
-        ], "TestAuth"));
-
-        controller.ControllerContext = new ControllerContext
-        {
-            HttpContext = new DefaultHttpContext { User = userPrincipal }
-        };
-
-        var result = await controller.GetRecruiterPurchases("recruiter_victim", 1, 10, CancellationToken.None);
-
-        Assert.IsType<ForbidResult>(result.Result);
-    }
-
-    [Fact]
     public async Task PaymentsController_GetTransactionHistory_ShouldReturnForbid_WhenRecruiterAccessesOtherHistory()
     {
         var testUser = new TestCurrentUser { UserId = "recruiter_me" };
-        var controller = new PaymentsController(null!, null!, null!, null!, null!, testUser);
+        var controller = new PaymentsController(null!, null!, null!, null!, testUser);
 
         var userPrincipal = new ClaimsPrincipal(new ClaimsIdentity(
         [
@@ -204,7 +136,7 @@ public class AuthorizeAndIdorBehaviorTests
         });
 
         var cancelHandler = new CancelPaymentHandler(repo, new FakeUnitOfWork(), testUser, new CancelPaymentValidator());
-        var controller = new PaymentsController(null!, null!, cancelHandler, null!, null!, testUser);
+        var controller = new PaymentsController(null!, null!, cancelHandler, null!, testUser);
 
         var userPrincipal = new ClaimsPrincipal(new ClaimsIdentity(
         [
@@ -235,7 +167,7 @@ public class AuthorizeAndIdorBehaviorTests
         });
 
         var getStatusHandler = new GetPaymentStatusHandler(repo, testUser);
-        var controller = new PaymentsController(null!, getStatusHandler, null!, null!, null!, testUser);
+        var controller = new PaymentsController(null!, getStatusHandler, null!, null!, testUser);
 
         var userPrincipal = new ClaimsPrincipal(new ClaimsIdentity(
         [

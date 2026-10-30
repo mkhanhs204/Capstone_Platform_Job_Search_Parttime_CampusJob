@@ -133,7 +133,7 @@ public class TogglePackageVisibilityHandlerTests
             Name = "Gói Đang Bán",
             Price = 200000m,
             NormalPostLimit = 5,
-            DurationDays = 30,
+
             IsActive = true
         });
 
@@ -161,7 +161,7 @@ public class TogglePackageVisibilityHandlerTests
             Name = "Gói Đang Ẩn",
             Price = 200000m,
             NormalPostLimit = 5,
-            DurationDays = 30,
+
             IsActive = false
         });
 
@@ -189,7 +189,7 @@ public class TogglePackageVisibilityHandlerTests
             Name = "Gói Đang Bán",
             Price = 200000m,
             NormalPostLimit = 5,
-            DurationDays = 30,
+
             IsActive = true
         });
 

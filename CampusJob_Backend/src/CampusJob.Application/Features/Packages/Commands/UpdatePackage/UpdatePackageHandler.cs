@@ -70,7 +70,6 @@ public class UpdatePackageHandler
         package.Price = command.Price;
         package.NormalPostLimit = command.NormalPostLimit;
         package.UrgentPostLimit = command.UrgentPostLimit;
-        package.DurationDays = command.DurationDays;
         package.IsActive = command.IsActive;
 
         await _packageRepository.UpdateAsync(package, cancellationToken);
@@ -82,7 +81,6 @@ public class UpdatePackageHandler
             package.Price,
             package.NormalPostLimit,
             package.UrgentPostLimit,
-            package.DurationDays,
             package.IsActive,
             TotalPurchases: 0);
 

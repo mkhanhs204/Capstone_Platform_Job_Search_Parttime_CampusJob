@@ -10,6 +10,5 @@ public record PackagePurchaseDetailDto(
     decimal PricePaid,
     DateTime PurchasedAtUtc,
     int? NormalPostLimit,
-    int? UrgentPostLimit,
-    int? DurationDays
+    int? UrgentPostLimit
 );

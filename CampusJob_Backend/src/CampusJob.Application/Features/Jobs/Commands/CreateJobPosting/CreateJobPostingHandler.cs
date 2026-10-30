@@ -1,182 +1,161 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using NetTopologySuite.Geometries;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using NetTopologySuite.Geometries;
 
 namespace CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 
-public class CreateJobPostingHandler
+public class CreateJobPostingHandler(
+    ICurrentUser currentUser,
+    IJobRepository jobRepository,
+    IRecruiterRepository recruiterRepository,
+    ILocationService locationService,
+    IUnitOfWork unitOfWork,
+    CreateJobPostingValidator validator,
+    AnalyzeJobHandler analyzeJobHandler)
 {
-    private readonly ICurrentUser _currentUser;
-    private readonly IJobRepository _jobRepository;
-    private readonly IRecruiterRepository _recruiterRepository;
-    private readonly ILocationService _locationService;
-    private readonly IUnitOfWork _unitOfWork;
-    private readonly CreateJobPostingValidator _validator;
-
-    public CreateJobPostingHandler(
-        ICurrentUser currentUser,
-        IJobRepository jobRepository,
-        IRecruiterRepository recruiterRepository,
-        ILocationService locationService,
-        IUnitOfWork unitOfWork,
-        CreateJobPostingValidator validator)
+    public async Task<Result<CreateJobPostingResultDto>> HandleAsync(
+        CreateJobPostingCommand command,
+        CancellationToken cancellationToken = default)
     {
-        _currentUser = currentUser;
-        _jobRepository = jobRepository;
-        _recruiterRepository = recruiterRepository;
-        _locationService = locationService;
-        _unitOfWork = unitOfWork;
-        _validator = validator;
-    }
-
-    public async Task<Result<long>> HandleAsync(CreateJobPostingCommand command, CancellationToken cancellationToken = default)
-    {
-        // Xac thuc nguoi dung la Rectuiter
-        var recruiterId = _currentUser.UserId;
-        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
+        var recruiterId = currentUser.UserId;
+        if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
             throw new AppException(ErrorCode.AuthenticationRequired);
 
-        // Validate du lieu dau vao
-        _validator.Validate(command);
+        validator.Validate(command);
 
-        // Kiem tra ho so recruiter co ton tai trong he thong hay khong
-        var recruiterExists = await _recruiterRepository.ExistsAsync(recruiterId, cancellationToken);
-        if (!recruiterExists)
+        if (!await recruiterRepository.ExistsAsync(recruiterId, cancellationToken))
             throw new AppException(ErrorCode.RecruiterProfileNotFound);
 
-        // Kiem tra CategoryId  co ton tai trong db hay khong
-        var categoryExists = await _jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken);
-        if (!categoryExists)
+        if (!await jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken))
             throw new AppException(ErrorCode.CategoryNotFound);
 
-        // Kiem tra danh sach SkillId co ton tai trong db hay khong
         if (command.RequiredSkills is { Count: > 0 })
         {
-            var skillIds = command.RequiredSkills.Select(s => s.SkillId).ToList();
-            var allSkillsExist = await _jobRepository.AllSkillsExistAsync(skillIds, cancellationToken);
-            if (!allSkillsExist)
+            var skillIds = command.RequiredSkills.Select(skill => skill.SkillId).ToList();
+            if (!await jobRepository.AllSkillsExistAsync(skillIds, cancellationToken))
                 throw new AppException(ErrorCode.SkillNotFound);
         }
 
-        // Xac dinh toa do (SRID 4326)
         double latitude;
         double longitude;
         if (command.Latitude.HasValue && command.Longitude.HasValue)
         {
             latitude = command.Latitude.Value;
             longitude = command.Longitude.Value;
-        } else
+        }
+        else
         {
-            var geocoded = await _locationService.GeocodeAddressAsync(command.Address.Trim(), cancellationToken);
+            var geocoded = await locationService.GeocodeAddressAsync(command.Address.Trim(), cancellationToken);
             if (geocoded is null)
                 throw new AppException(ErrorCode.GeocodingFailed);
+
             latitude = geocoded.Value.Latitude;
             longitude = geocoded.Value.Longitude;
         }
 
-        var locationPoint = new Point(longitude, latitude) { SRID = 4326 };
+        var job = new Job
+        {
+            RecruiterId = recruiterId,
+            CategoryId = command.CategoryId,
+            Title = command.Title.Trim(),
+            Description = command.Description.Trim(),
+            Requirements = string.IsNullOrWhiteSpace(command.Requirements) ? null : command.Requirements.Trim(),
+            Urgent = command.Urgent,
+            Address = command.Address.Trim(),
+            Location = new Point(longitude, latitude) { SRID = 4326 },
+            Salary = command.Salary,
+            Status = command.PublishNow ? JobStatus.Open : JobStatus.Draft,
+            ExpiredAtUtc = command.ExpiredAtUtc,
+            JobTimeSlots = command.Shifts.Select(shift => new JobTimeSlot
+            {
+                WorkDate = shift.WorkDate,
+                StartTime = shift.StartTime,
+                EndTime = shift.EndTime,
+                Vacancies = shift.Vacancies
+            }).ToList(),
+            JobRequiredSkills = command.RequiredSkills?.Select(skill => new JobRequiredSkill
+            {
+                SkillId = skill.SkillId,
+                MinimumLevel = skill.MinimumLevel
+            }).ToList() ?? [],
+            JobCandidateCriteria = command.CandidateCriteria?.Select(criterion => new JobCandidateCriterion
+            {
+                CriterionName = criterion.CriterionName.Trim(),
+                CriterionValue = criterion.CriterionValue.Trim(),
+                IsRequired = criterion.IsRequired
+            }).ToList() ?? []
+        };
 
-        // Mo Transaction de dam bao Job, Shifts, RequiredSkills, CandidateCriteria , tru Quota duoc tao thanh cong
-        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        // External AI calls must complete before opening the database transaction.
+        if (command.PublishNow)
+        {
+            var result = await analyzeJobHandler.HandleAsync(
+                JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
+            JobAiModeration.ApplyResult(job, result.Value);
+        }
+
+        job.CreatedAtUtc = DateTime.UtcNow;
+        await unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
             if (command.PublishNow)
             {
-                var quota = await _recruiterRepository.GetQuotaByRecruiterIdAsync(recruiterId, cancellationToken);
+                var quota = await recruiterRepository.GetQuotaByRecruiterIdAsync(recruiterId, cancellationToken);
                 if (command.Urgent)
                 {
                     if (quota is null || quota.UrgentPostsRemaining < 1)
                         throw new AppException(ErrorCode.InsufficientUrgentQuota);
-                    quota.UrgentPostsRemaining -= 1;
-                    await _recruiterRepository.UpdateQuotaAsync(quota, cancellationToken);
+                    quota.UrgentPostsRemaining--;
                 }
                 else
                 {
                     if (quota is null || quota.NormalPostsRemaining < 1)
                         throw new AppException(ErrorCode.InsufficientNormalQuota);
-                    quota.NormalPostsRemaining -= 1;
-                    await _recruiterRepository.UpdateQuotaAsync(quota, cancellationToken);
+                    quota.NormalPostsRemaining--;
                 }
+
+                await recruiterRepository.UpdateQuotaAsync(quota, cancellationToken);
             }
-            var nowUtc = DateTime.UtcNow;
-            var job = new Job
-            {
-                RecruiterId = recruiterId,
-                CategoryId = command.CategoryId,
-                Title = command.Title.Trim(),
-                Description = command.Description.Trim(),
-                Requirements = string.IsNullOrWhiteSpace(command.Requirements) ? null : command.Requirements.Trim(),
-                Urgent = command.Urgent,
-                Address = command.Address.Trim(),
-                Location = locationPoint,
-                Salary = command.Salary,
-                Status = command.PublishNow ? JobStatus.Open : JobStatus.Draft,
-                IsHidden = false,
-                AiModerationStatus = JobAiModerationStatus.Pending,
-                ManagerModerationStatus = JobManagerModerationStatus.NotRequired,
-                CreatedAtUtc = nowUtc,
-                ExpiredAtUtc = command.ExpiredAtUtc,
-                JobTimeSlots = command.Shifts.Select(s => new JobTimeSlot
-                {
-                    WorkDate = s.WorkDate,
-                    StartTime = s.StartTime,
-                    EndTime = s.EndTime,
-                    Vacancies = s.Vacancies
-                }).ToList(),
-                JobRequiredSkills = command.RequiredSkills?.Select(s => new JobRequiredSkill
-                {
-                    SkillId = s.SkillId,
-                    MinimumLevel = s.MinimumLevel
-                }).ToList() ?? new List<JobRequiredSkill>(),
-                JobCandidateCriteria = command.CandidateCriteria?.Select(c => new JobCandidateCriterion
-                {
-                    CriterionName = c.CriterionName.Trim(),
-                    CriterionValue = c.CriterionValue.Trim(),
-                    IsRequired = c.IsRequired
-                }).ToList() ?? new List<JobCandidateCriterion>()
-            };
 
-            await _jobRepository.AddAsync(job, cancellationToken);
+            await jobRepository.AddAsync(job, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
 
-            // Luu xuong db de nhan job.Id
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-            // Neu PublishNow == true, -1 vao RecruiterQuotaLedger gan voi job.Id vua sinh
             if (command.PublishNow)
             {
-                var ledgerEntry = new RecruiterQuotaLedger
+                await recruiterRepository.AddQuotaLedgerAsync(new RecruiterQuotaLedger
                 {
                     RecruiterId = recruiterId,
                     JobId = job.Id,
-                    QuotaType = command.Urgent ? RecruiterQuotaLedgerQuotaType.Urgent : RecruiterQuotaLedgerQuotaType.Normal,
+                    QuotaType = command.Urgent
+                        ? RecruiterQuotaLedgerQuotaType.Urgent
+                        : RecruiterQuotaLedgerQuotaType.Normal,
                     QuantityChange = -1,
                     Reason = RecruiterQuotaLedgerReason.JobPosted,
-                    CreatedAtUtc = nowUtc
-                };
-                await _recruiterRepository.AddQuotaLedgerAsync(ledgerEntry, cancellationToken);
+                    CreatedAtUtc = job.CreatedAtUtc
+                }, cancellationToken);
             }
-                //Commit Transaction
-                await _unitOfWork.CommitTransactionAsync(cancellationToken);
-            return Result<long>.Success(job.Id);
-            }
-            catch
-            {
-            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+
+            await unitOfWork.CommitTransactionAsync(cancellationToken);
+            return Result<CreateJobPostingResultDto>.Success(new(
+                JobId: job.Id,
+                Status: job.Status.ToString().ToUpperInvariant(),
+                AiModerationStatus: job.AiModerationStatus.ToString().ToUpperInvariant(),
+                ManagerModerationStatus: job.ManagerModerationStatus == JobManagerModerationStatus.Pending
+                    ? "PENDING"
+                    : "NOT_REQUIRED",
+                QuotaConsumed: command.PublishNow));
+        }
+        catch
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
             throw;
-            }
+        }
     }
 }
-
-
-
-    

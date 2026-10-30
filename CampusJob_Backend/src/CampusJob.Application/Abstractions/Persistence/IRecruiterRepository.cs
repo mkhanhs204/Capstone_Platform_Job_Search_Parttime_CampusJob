@@ -6,7 +6,11 @@ namespace CampusJob.Application.Abstractions.Persistence;
 public interface IRecruiterRepository
 {
     Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default);
+    Task<Recruiter?> GetByIdWithUserAsync(string id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
     Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default);
+    Task<bool> IsCitizenIdHashUsedByAnotherRecruiterAsync(string citizenIdHash, string currentRecruiterId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+    Task AddAsync(Recruiter recruiter, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    Task UpdateAsync(Recruiter recruiter, CancellationToken cancellationToken = default) => Task.CompletedTask;
     Task<RecruiterQuota?> GetQuotaByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default);
     Task AddQuotaAsync(RecruiterQuota quota, CancellationToken cancellationToken = default);
     Task UpdateQuotaAsync(RecruiterQuota quota, CancellationToken cancellationToken = default);

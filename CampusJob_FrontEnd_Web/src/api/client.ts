@@ -1,0 +1,129 @@
+import axios, { type AxiosError } from "axios"
+
+const rawBaseUrl = import.meta.env.VITE_API_BASE_URL || ""
+export const API_BASE_URL = rawBaseUrl.endsWith("/") ? rawBaseUrl.slice(0, -1) : rawBaseUrl
+
+export const apiClient = axios.create({
+  baseURL: `${API_BASE_URL}/api`,
+  headers: {
+    "Content-Type": "application/json",
+  },
+  withCredentials: true, // Send and receive HttpOnly cookies (__Host-cjs_rt)
+  timeout: 15000,
+})
+
+// Attach Access Token to every outgoing request
+apiClient.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("cjs_access_token")
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  (error) => Promise.reject(error)
+)
+
+let isRefreshing = false
+let failedQueue: Array<{
+  resolve: (token: string) => void
+  reject: (error: any) => void
+}> = []
+
+const processQueue = (error: any, token: string | null = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error)
+    } else {
+      prom.resolve(token!)
+    }
+  })
+  failedQueue = []
+}
+
+// Auto-refresh token on 401 Unauthorized
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error: AxiosError) => {
+    const originalRequest = error.config as any
+
+    // If 401 and request was not already retried
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
+      // Don't loop refresh on auth routes like login or refresh-token itself
+      const authPath = String(originalRequest.url || "").toLowerCase()
+      if (authPath.includes("/auth/login") || authPath.includes("/auth/refresh-token") || authPath.includes("/auth/google/")) {
+        return Promise.reject(error)
+      }
+
+      if (isRefreshing) {
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject })
+        })
+          .then((token) => {
+            originalRequest.headers.Authorization = `Bearer ${token}`
+            return apiClient(originalRequest)
+          })
+          .catch((err) => Promise.reject(err))
+      }
+
+      originalRequest._retry = true
+      isRefreshing = true
+
+      try {
+        const { data } = await axios.post(
+          `${API_BASE_URL}/api/Auth/refresh-token`,
+          {},
+          { withCredentials: true }
+        )
+
+        const newAccessToken = data.accessToken || data.AccessToken
+        if (newAccessToken) {
+          localStorage.setItem("cjs_access_token", newAccessToken)
+          apiClient.defaults.headers.common.Authorization = `Bearer ${newAccessToken}`
+          processQueue(null, newAccessToken)
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`
+          return apiClient(originalRequest)
+        }
+      } catch (refreshErr) {
+        processQueue(refreshErr, null)
+        localStorage.removeItem("cjs_access_token")
+        localStorage.removeItem("cjs_user")
+        return Promise.reject(refreshErr)
+      } finally {
+        isRefreshing = false
+      }
+    }
+
+    return Promise.reject(error)
+  }
+)
+
+/**
+ * Extracts a readable error message from API response or Network error.
+ */
+export function getErrorMessage(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data
+    if (typeof data === "string") return data
+    if (data?.detail) return data.detail
+    if (data?.Detail) return data.Detail
+    if (data?.message) return data.message
+    if (data?.Message) return data.Message
+
+    // Handle ASP.NET ModelState validation dictionary { Errors: { Field: ["error"] } }
+    if (data?.errors || data?.Errors) {
+      const errMap = data.errors || data.Errors
+      const messages = Object.values(errMap).flat()
+      if (messages.length > 0) return String(messages[0])
+    }
+
+    if (data?.title || data?.Title) return data.title || data.Title
+
+    if (error.response?.status === 401) return "Phiên đăng nhập hết hạn hoặc thông tin không chính xác."
+    if (error.response?.status === 403) return "Bạn không có quyền thực hiện thao tác này."
+    if (error.response?.status === 404) return "Không tìm thấy dữ liệu yêu cầu."
+    if (error.code === "ECONNABORTED") return "Yêu cầu quá hạn thời gian, vui lòng thử lại."
+    if (!error.response) return "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng."
+  }
+  return error instanceof Error ? error.message : "Đã xảy ra lỗi không xác định."
+}

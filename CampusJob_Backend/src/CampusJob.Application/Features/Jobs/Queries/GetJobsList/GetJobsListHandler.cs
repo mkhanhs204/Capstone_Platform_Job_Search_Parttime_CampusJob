@@ -1,0 +1,138 @@
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Models;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Enums;
+using CampusJob.Domain.ValueObjects;
+
+namespace CampusJob.Application.Features.Jobs.Queries.GetJobsList;
+
+public class GetJobsListHandler
+{
+    private readonly IJobRepository _jobRepository;
+    private readonly ICurrentUser _currentUser;
+
+    public GetJobsListHandler(IJobRepository jobRepository, ICurrentUser currentUser)
+    {
+        _jobRepository = jobRepository;
+        _currentUser = currentUser;
+    }
+
+    public async Task<Result<PaginatedResult<JobSummaryDto>>> HandleAsync(
+        GetJobsListQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var page = query.Page <= 0 ? 1 : query.Page;
+        var pageSize = query.PageSize <= 0 ? 10 : Math.Min(query.PageSize, 50);
+
+        var criteria = new JobSearchCriteriaDto(
+            Keyword: query.Keyword,
+            CategoryId: query.CategoryId,
+            MinSalary: query.MinSalary,
+            MaxSalary: query.MaxSalary,
+            Urgent: query.Urgent,
+            WorkDate: query.WorkDate,
+            StartTime: query.StartTime,
+            EndTime: query.EndTime
+        );
+
+        var jobList = await _jobRepository.SearchActiveJobsAsync(criteria, cancellationToken);
+
+        var savedJobIds = new HashSet<long>();
+        if (_currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(_currentUser.UserId))
+        {
+            savedJobIds = await _jobRepository.GetSavedJobIdsBySeekerAsync(_currentUser.UserId, cancellationToken);
+        }
+
+        GeoLocation? userLoc = null;
+        if (query.Latitude.HasValue && query.Longitude.HasValue)
+        {
+            userLoc = new GeoLocation(query.Latitude.Value, query.Longitude.Value);
+        }
+
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now);
+        var items = new List<JobSummaryDto>(jobList.Count);
+
+        foreach (var job in jobList)
+        {
+            double? distanceKm = null;
+            if (userLoc is not null && job.Location is not null)
+            {
+                var jobLoc = new GeoLocation(job.Location.Y, job.Location.X);
+                distanceKm = Math.Round(userLoc.CalculateDistanceKm(jobLoc), 2);
+
+                if (query.RadiusKm.HasValue && query.RadiusKm.Value > 0 && distanceKm > query.RadiusKm.Value)
+                {
+                    continue;
+                }
+            }
+
+            var nextShift = job.JobTimeSlots
+                .Where(s => s.WorkDate >= today)
+                .OrderBy(s => s.WorkDate)
+                .ThenBy(s => s.StartTime)
+                .FirstOrDefault()
+                ?? job.JobTimeSlots
+                    .OrderBy(s => s.WorkDate)
+                    .ThenBy(s => s.StartTime)
+                    .FirstOrDefault();
+
+            var availableShiftsCount = job.JobTimeSlots.Count(s =>
+            {
+                var occupied = s.Applications.Count(a =>
+                    a.Status == ApplicationStatus.Confirmed ||
+                    (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now));
+                return s.Vacancies > occupied;
+            });
+
+            items.Add(new JobSummaryDto(
+                Id: job.Id,
+                Title: job.Title,
+                CompanyName: job.Recruiter?.CompanyName ?? string.Empty,
+                CompanyAvatarUrl: job.Recruiter?.LogoUrl ?? job.Recruiter?.User?.AvatarUrl,
+                CategoryId: job.CategoryId,
+                CategoryName: job.Category?.Name ?? string.Empty,
+                Address: job.Address,
+                Latitude: job.Location?.Y ?? 0,
+                Longitude: job.Location?.X ?? 0,
+                SalaryPerHour: job.Salary,
+                Urgent: job.Urgent,
+                DistanceKm: distanceKm,
+                NextWorkDate: nextShift?.WorkDate,
+                NextStartTime: nextShift?.StartTime,
+                NextEndTime: nextShift?.EndTime,
+                AvailableShiftsCount: availableShiftsCount,
+                MatchScore: null,
+                IsSaved: savedJobIds.Contains(job.Id),
+                CreatedAtUtc: job.CreatedAtUtc
+            ));
+        }
+
+        var isAsc = string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);
+        items = (query.SortBy?.Trim().ToLowerInvariant()) switch
+        {
+            "salary" => isAsc
+                ? items.OrderBy(x => x.SalaryPerHour ?? 0m).ToList()
+                : items.OrderByDescending(x => x.SalaryPerHour ?? 0m).ToList(),
+
+            "distance" when userLoc is not null => isAsc
+                ? items.OrderBy(x => x.DistanceKm ?? double.MaxValue).ToList()
+                : items.OrderByDescending(x => x.DistanceKm ?? 0d).ToList(),
+
+            _ => isAsc
+                ? items.OrderBy(x => x.CreatedAtUtc).ToList()
+                : items.OrderByDescending(x => x.Urgent).ThenByDescending(x => x.CreatedAtUtc).ToList()
+        };
+
+        var totalCount = items.Count;
+        var pagedItems = items
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+
+        var paginatedResult = new PaginatedResult<JobSummaryDto>(pagedItems, totalCount, page, pageSize);
+        return Result<PaginatedResult<JobSummaryDto>>.Success(paginatedResult);
+    }
+}

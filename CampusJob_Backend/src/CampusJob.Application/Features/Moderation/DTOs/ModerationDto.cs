@@ -19,6 +19,7 @@ namespace CampusJob.Application.Features.Moderation.DTOs
         public JobStatus Status { get; init; }
         public bool IsHidden { get; init; }
         public JobAiModerationStatus AiModerationStatus { get; init; }
+        public string? AiModerationResultJson { get; init; }
         public JobManagerModerationStatus ManagerModerationStatus { get; init; }
         public Guid Version { get; init; }
         public DateTime CreatedAtUtc { get; init; }
