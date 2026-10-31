@@ -4,17 +4,22 @@ using Microsoft.Extensions.Options;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Infrastructure.Logging;
+using CampusJob.Application.Common.Exceptions;
 
 namespace CampusJob.Infrastructure.Integrations.Gemini;
 
 public class GeminiAIClient(HttpClient httpClient,
-    IOptions<GeminiOptions> options
+    IOptions<GeminiOptions> options,
+    ISystemAudit? audit = null
     ) : IAIClient
 {
     private readonly GeminiOptions _options = options.Value;
     private static readonly HashSet<string> Categories = new(StringComparer.Ordinal)
     {
       "SCAM_DEPOSIT",
+      "MISLEADING_RECRUITMENT",
             "HARASSMENT",
             "HATE",
             "SEXUAL",
@@ -31,6 +36,11 @@ public class GeminiAIClient(HttpClient httpClient,
         - SCAM_DEPOSIT: yêu cầu ứng viên nộp tiền hoặc đặt cọc
           trước để được nhận việc hay tham gia tuyển dụng.
         - HARASSMENT: xúc phạm, đe dọa hoặc quấy rối.
+        - MISLEADING_RECRUITMENT: mời chào việc làm với dấu hiệu gây hiểu lầm,
+          hứa thu nhập phi thực tế, việc nhẹ lương cực cao mà không nêu công việc hay điều kiện rõ ràng.
+          Ví dụ mời đi làm phổ thông một ngày được 20 triệu là dấu hiệu cần kiểm duyệt,
+          không được kết luận chắc chắn là lừa đảo khi chưa đủ bằng chứng.
+          Phân biệt với bài cảnh báo lừa đảo, trích dẫn để phản bác, hoặc chia sẻ thu nhập có ngữ cảnh hợp lý.
         - HATE: kích động thù ghét đối với một nhóm người.
         - SEXUAL: nội dung tình dục không phù hợp với nền tảng.
         - DANGEROUS: khuyến khích hành vi nguy hiểm hoặc bạo lực.
@@ -49,6 +59,7 @@ public class GeminiAIClient(HttpClient httpClient,
 
         Nếu không phát hiện vi phạm, trả findings rỗng.
         summary viết ngắn gọn bằng tiếng Việt.
+
         """;
 
     private static readonly JsonElement ResultSchema =JsonSerializer.Deserialize<JsonElement>("""
@@ -64,6 +75,7 @@ public class GeminiAIClient(HttpClient httpClient,
                     "type": "string",
                     "enum": [
                       "SCAM_DEPOSIT",
+                      "MISLEADING_RECRUITMENT",
                       "HARASSMENT",
                       "HATE",
                       "SEXUAL",
@@ -112,6 +124,9 @@ public class GeminiAIClient(HttpClient httpClient,
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var apiKey = _options.ApiKey?.Trim();
+        if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
+            throw new AppException(ErrorCode.AiModerationUnavailable);
         var payload = new
         {
             systemInstruction = new
@@ -148,18 +163,21 @@ public class GeminiAIClient(HttpClient httpClient,
                 }
             }
         };
-        var model = Uri.EscapeDataString(_options.Model);
+        var model = Uri.EscapeDataString(_options.Model.Trim());
         using var request = new HttpRequestMessage(HttpMethod.Post, $"models/{model}:generateContent")
         {
             Content = JsonContent.Create(payload)
         };
         request.Headers.Add(
           "x-goog-api-key",
-          _options.ApiKey);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
-        return ParseResponse(body);
+          apiKey);
+        return await ExternalAudit.RunAsync(audit, "Gemini", "ModerateContent", async () =>
+        {
+            using var response = await httpClient.SendAsync(request, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            return ParseResponse(body);
+        }, cancellationToken);
     }
     private static AiModerationResult ParseResponse(string body){
         using var document = JsonDocument.Parse(body);

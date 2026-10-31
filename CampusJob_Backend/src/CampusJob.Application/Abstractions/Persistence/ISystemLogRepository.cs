@@ -1,5 +1,6 @@
 ﻿using CampusJob.Application.Features.Community.DTOs;
 using CampusJob.Application.Features.SystemLog.DTOs;
+using CampusJob.Domain.Entities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,5 +20,8 @@ namespace CampusJob.Application.Abstractions.Persistence
             DateTime fromUtc,
             DateTime toUtcExclusive,
             CancellationToken cancellationToken = default);
+        Task WriteAsync(
+    SystemLog log,
+    CancellationToken cancellationToken = default);
     }
 }

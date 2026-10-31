@@ -6,6 +6,7 @@ using CampusJob.Application.Features.Authentication.Commands.GoogleLogin;
 using CampusJob.Application.Features.Authentication.DTOs;
 using CampusJob.Infrastructure.Integrations.Google;
 using Microsoft.Extensions.Options;
+using CampusJob.API.Services;
 
 namespace CampusJob.API.Controllers;
 
@@ -67,6 +68,7 @@ public sealed class GoogleAuthController(
         Response.Headers["Cache-Control"] = "no-store";
         if (result.Auth is { } auth)
         {
+            HttpContext.Features.Set(new AuditActor(auth.User.Id, auth.User.FullName ?? auth.User.Username));
             Response.Cookies.Append("__Host-cjs_rt", auth.RefreshToken, new CookieOptions
             {
                 HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/",

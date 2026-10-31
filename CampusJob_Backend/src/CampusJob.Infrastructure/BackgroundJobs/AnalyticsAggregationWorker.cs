@@ -5,11 +5,12 @@ using CampusJob.Application.Features.Analytics.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using CampusJob.Infrastructure.Logging;
 
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
 public sealed class AnalyticsAggregationWorker(IServiceScopeFactory scopeFactory, IClock clock,
-    ILogger<AnalyticsAggregationWorker> logger) : BackgroundService
+    ILogger<AnalyticsAggregationWorker> logger, ISystemAudit? audit = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -19,8 +20,11 @@ public sealed class AnalyticsAggregationWorker(IServiceScopeFactory scopeFactory
             var failed = false;
             try
             {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<RebuildDailyAnalyticsHandler>().RefreshHistoricalAsync(stoppingToken);
+                await AuditJob.RunAsync(audit, "AnalyticsAggregation.RebuildSnapshots", async () =>
+                {
+                    await using var scope = scopeFactory.CreateAsyncScope();
+                    return await scope.ServiceProvider.GetRequiredService<RebuildDailyAnalyticsHandler>().RefreshHistoricalAsync(stoppingToken);
+                }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception)
@@ -30,8 +34,12 @@ public sealed class AnalyticsAggregationWorker(IServiceScopeFactory scopeFactory
             }
             try
             {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IAnalyticsAggregator>().RefreshHistoricalAsync(stoppingToken);
+                await AuditJob.RunAsync(audit, "AnalyticsAggregation.RefreshActivity", async () =>
+                {
+                    await using var scope = scopeFactory.CreateAsyncScope();
+                    await scope.ServiceProvider.GetRequiredService<IAnalyticsAggregator>().RefreshHistoricalAsync(stoppingToken);
+                    return null;
+                }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception)

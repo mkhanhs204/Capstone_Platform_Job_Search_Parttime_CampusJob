@@ -13,7 +13,14 @@ namespace CampusJob.Application.Features.Community.DTOs
         public string Content { get; set; } = string.Empty;
         public PostType Type { get; set; }
         public bool IsHidden { get; set; }
-        public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+        public string ModerationStatus { get; set; } = "NOT_ANALYZED";
+        public decimal? AiConfidenceScore { get; set; }
+        private DateTime _createdAtUtc = DateTime.UtcNow;
+        public DateTime CreatedAtUtc
+        {
+            get => _createdAtUtc;
+            set => _createdAtUtc = value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        }
         public string AuthorId { get; set; } = string.Empty;
         public string AuthorName { get; set; } = string.Empty;
         public int LikeCount { get; set; }

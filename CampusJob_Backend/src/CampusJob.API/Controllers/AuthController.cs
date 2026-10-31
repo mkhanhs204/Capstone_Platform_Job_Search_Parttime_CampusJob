@@ -10,6 +10,7 @@ using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using CampusJob.API.Services;
 
 namespace CampusJob.API.Controllers;
 
@@ -81,6 +82,8 @@ public class AuthController : ControllerBase
     {
         var result = await _loginHandler.HandleAsync(command, cancellationToken);
         var data = result.Value;
+
+        HttpContext.Features.Set(new AuditActor(data.User.Id, data.User.FullName ?? data.User.Username));
 
         SetRefreshTokenCookie(data.RefreshToken, data.RefreshTokenExpiresAtUtc);
 

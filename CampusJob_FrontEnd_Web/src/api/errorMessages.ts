@@ -1,5 +1,9 @@
 // API codes remain stable even when the server's English wording changes.
 const accountErrors = [
+  [6004, "The post was not found.", "Bài viết không còn tồn tại hoặc đã bị xóa."],
+  [6012, "Post content must not exceed 1000 characters.", "Bài viết không được vượt quá 1.000 ký tự."],
+  [7405, "The content may violate community guidelines. Please review and revise it.", "Nội dung có dấu hiệu vi phạm quy tắc cộng đồng. Vui lòng kiểm tra và chỉnh sửa trước khi đăng."],
+  [7406, "Content moderation is currently unavailable. Please try again later.", "Dịch vụ kiểm duyệt nội dung tạm thời không khả dụng. Bài viết chưa được đăng, vui lòng thử lại sau."],
   [1001, "Authentication is required to access this resource.", "Bạn cần đăng nhập để sử dụng chức năng này."],
   [1002, "Incorrect email or password. Please check again.", "Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại."],
   [1003, "The authentication token is invalid.", "Thông tin xác thực không hợp lệ. Vui lòng đăng nhập lại."],
@@ -30,6 +34,7 @@ const accountErrors = [
 
 const byCode = new Map<number, string>(accountErrors.map(([code, , message]) => [code, message]))
 const byText = new Map<string, string>([
+  ["you do not have permission to modify this post.", "Bạn chỉ có thể sửa hoặc xóa bài viết do chính mình đăng."],
   ...accountErrors.map(([, english, vietnamese]) => [english.toLowerCase(), vietnamese] as [string, string]),
   ["this field is required.", "Vui lòng nhập đầy đủ thông tin bắt buộc."],
   ["invalid email format. please enter a valid email address.", "Email chưa đúng định dạng. Vui lòng kiểm tra lại."],

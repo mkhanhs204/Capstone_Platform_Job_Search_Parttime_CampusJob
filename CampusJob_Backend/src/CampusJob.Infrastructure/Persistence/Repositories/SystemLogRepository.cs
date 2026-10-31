@@ -1,7 +1,11 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.SystemLog.DTOs;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using CampusJob.Infrastructure.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,7 +15,10 @@ using System.Threading.Tasks;
 namespace CampusJob.Infrastructure.Persistence.Repositories
 {
         
-    public sealed class SystemLogRepository(CampusJobDbContext context) : ISystemLogRepository
+    public sealed class SystemLogRepository(
+        CampusJobDbContext context,
+        IServiceScopeFactory scopeFactory,
+        ILogger<SystemLogRepository> logger) : ISystemLogRepository
     {
         
         public async Task<IReadOnlyList<SystemLogListItemDto>> GetSystemLogAsync(long? afterId, int take, SystemLogFilters filters,  CancellationToken cancellationToken = default)
@@ -196,5 +203,9 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     .ToList()
             };
         }
+        public Task WriteAsync(
+            SystemLog log,
+            CancellationToken cancellationToken = default)
+            => AuditPersistence.WriteAsync(scopeFactory, logger, log, cancellationToken);
     }
 }

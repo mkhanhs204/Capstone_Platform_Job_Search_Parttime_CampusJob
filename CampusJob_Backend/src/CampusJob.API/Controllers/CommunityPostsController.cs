@@ -58,6 +58,15 @@ namespace CampusJob.API.Controllers
             }
             return Ok(result.Value);
         }
+        [HttpGet("mine")]
+        [Authorize]
+        public async Task<ActionResult<CommunityPostsResponseDto>> Mine([FromQuery] GetCommunityPostsQuery query, CancellationToken cancellation = default)
+        {
+            query.AuthorId = CurrentUserId;
+            var result = await _handler.HandleAsync(query, true, cancellation);
+            return Ok(result.Value);
+        }
+
         [HttpGet("{id:long}")]
         [AllowAnonymous]
         public async Task<ActionResult<PostItemDto>> GetById(long id, CancellationToken cancellation = default)
@@ -87,7 +96,7 @@ namespace CampusJob.API.Controllers
             {
                 return BadRequest(new { Message = result.Error });
             }
-            return StatusCode(StatusCodes.Status201Created,new {Id = result.Value});
+            return StatusCode(StatusCodes.Status201Created, result.Value);
         }
         [HttpPut("{id:long}")]
         [Authorize]

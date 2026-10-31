@@ -626,6 +626,12 @@ CREATE TABLE posts (
 
    type ENUM('EXPERIENCE','TIP','WARNING') NOT NULL,
 
+   moderation_status ENUM('NOT_ANALYZED','PASSED','FLAGGED','PENDING_REVIEW','HIDDEN') NOT NULL DEFAULT 'NOT_ANALYZED',
+
+   ai_confidence_score DECIMAL(5,2) NULL,
+
+   ai_moderation_result_json JSON NULL,
+
    is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
 
    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

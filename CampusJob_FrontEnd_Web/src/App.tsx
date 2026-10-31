@@ -82,7 +82,7 @@ import Info from "./pages/Info"
 
 import MAccount from "./pages/manager/Account"
 
-import { useStore, update, actions, ractions } from "./store"
+import { useStore, update, actions, ractions, mactions, aactions } from "./store"
 
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
 import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
@@ -204,9 +204,9 @@ export default function App() {
           } else if (role === "recruiter") {
             ractions.fetchCompanyProfile()
             ractions.fetchQuota()
-          } else if (userRole === "manager") {
+          } else if (role === "manager") {
             mactions.fetchPackages()
-          } else if (userRole === "admin") {
+          } else if (role === "admin") {
             aactions.fetchUsers()
             aactions.fetchModerationPolicies()
           }

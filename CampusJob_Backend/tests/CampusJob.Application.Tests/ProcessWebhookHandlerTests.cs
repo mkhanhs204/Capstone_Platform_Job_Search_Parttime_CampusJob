@@ -8,6 +8,8 @@ using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.ValueObjects;
 using Xunit;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Common.Logging;
 
 namespace CampusJob.Application.Tests;
 
@@ -221,9 +223,53 @@ public class ProcessWebhookHandlerTests
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeEmailSender _emailSender = new();
 
-    private ProcessWebhookHandler CreateHandler()
+    private ProcessWebhookHandler CreateHandler(ISystemAudit? audit = null)
     {
-        return new ProcessWebhookHandler(_purchaseRepo, _recruiterRepo, _paymentGateway, _unitOfWork, _emailSender);
+        return new ProcessWebhookHandler(_purchaseRepo, _recruiterRepo, _paymentGateway, _unitOfWork, _emailSender, audit: audit);
+    }
+
+    private sealed class RecordingAudit : ISystemAudit
+    {
+        public List<SystemLog> Logs { get; } = new();
+        public Task WriteAsync(SystemLog log, CancellationToken cancellationToken = default) { Logs.Add(log); return Task.CompletedTask; }
+    }
+
+    [Fact]
+    public async Task Audit_DuplicateWebhookRecordsOutcomeWithoutCreditingAgainOrUsingCallerIdentity()
+    {
+        var audit = new RecordingAudit();
+        _purchaseRepo.Purchases.Add(new RecruiterPackagePurchase { Id = 10, OrderCode = 10010, RecruiterId = "rec-1", Status = PaymentStatus.Paid });
+        using var scope = AuditLog.Begin(new("unrelated-caller", Source: "API"));
+        await CreateHandler(audit).HandleAsync(new ProcessWebhookCommand(10010, true, ProviderEventId: "event-1"));
+        Assert.Equal(new[] { "PAYMENT_WEBHOOK_RECEIVED", "PAYMENT_WEBHOOK_DUPLICATE" }, audit.Logs.Select(log => log.EventType));
+        Assert.All(audit.Logs, log => Assert.Null(log.ActorUserId));
+        Assert.Empty(_recruiterRepo.Ledgers); Assert.Equal(0, _unitOfWork.CommitCallCount);
+    }
+
+    [Fact]
+    public async Task Audit_InvalidSignatureDoesNotStoreTheSignatureOrWebhookBody()
+    {
+        var audit = new RecordingAudit();
+        await Assert.ThrowsAsync<AppException>(() => CreateHandler(audit).HandleAsync(new ProcessWebhookCommand(10, true, Payload: "private-webhook-body", Signature: "invalid_sig")));
+        Assert.Equal("PAYMENT_WEBHOOK_REJECTED", audit.Logs.Last().EventType);
+        Assert.All(audit.Logs, log => Assert.DoesNotContain("private-webhook-body", log.DetailsJson));
+        Assert.Empty(_recruiterRepo.Ledgers);
+    }
+
+    [Fact]
+    public async Task Audit_PaidWebhookProducesOneCommittedSuccessAcrossRepeatedDelivery()
+    {
+        var audit = new RecordingAudit();
+        _purchaseRepo.Purchases.Add(new RecruiterPackagePurchase
+        {
+            Id = 11, OrderCode = 10011, RecruiterId = "rec-1", Status = PaymentStatus.Pending, PricePaid = 100,
+            Package = new Package { Id = 1, NormalPostLimit = 5, UrgentPostLimit = 2 }
+        });
+        var handler = CreateHandler(audit); var command = new ProcessWebhookCommand(10011, true, ProviderEventId: "event-2", AmountPaid: 100);
+        await handler.HandleAsync(command); await handler.HandleAsync(command);
+        Assert.Single(audit.Logs.Where(log => log.EventType == "PAYMENT_WEBHOOK_PROCESSED"));
+        Assert.Single(audit.Logs.Where(log => log.EventType == "PAYMENT_WEBHOOK_DUPLICATE"));
+        Assert.Equal(2, _recruiterRepo.Ledgers.Count); Assert.Equal(1, _unitOfWork.CommitCallCount);
     }
 
     [Fact]

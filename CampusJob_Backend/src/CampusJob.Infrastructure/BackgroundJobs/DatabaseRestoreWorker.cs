@@ -9,13 +9,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Diagnostics;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Common.Logging;
+using CampusJob.Infrastructure.Logging;
 
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
 public sealed class DatabaseRestoreWorker(
     IServiceScopeFactory scopes,
     IOptions<RestoreOption> options,
-    ILogger<DatabaseRestoreWorker> logger) : BackgroundService
+    ILogger<DatabaseRestoreWorker> logger, ISystemAudit? audit = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -38,6 +42,7 @@ public sealed class DatabaseRestoreWorker(
             }
             catch (Exception ex)
             {
+                if (audit is not null) await audit.WriteAsync(AuditLog.Create("JOB_FAILED", "Vòng xử lý khôi phục gặp lỗi.", new { job = nameof(DatabaseRestoreWorker) }, level: SystemLogLevel.Error, exception: ex, metadata: new(Source: nameof(DatabaseRestoreWorker))));
                 logger.LogError(ex, "Restore worker iteration failed.");
             }
 
@@ -54,6 +59,7 @@ public sealed class DatabaseRestoreWorker(
 
     private async Task<bool> ProcessOneAsync(CancellationToken cancellationToken)
     {
+        using var auditScope = AuditLog.Begin(new(Source: nameof(DatabaseRestoreWorker)));
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
         var engine = scope.ServiceProvider.GetRequiredService<IDatabaseRestoreEngine>();
@@ -62,7 +68,7 @@ public sealed class DatabaseRestoreWorker(
         // A restore is never retried into a potentially half-imported database.
         // Allow five minutes beyond the engine timeout for process/DB cleanup.
         var abandonedBefore = now.AddMinutes(-options.Value.TimeoutMinutes - 5);
-        await db.RestoreHistories
+        var abandonedCount = await db.RestoreHistories
             .Where(x => x.Status == RestoreHistoryStatus.Running &&
                 (x.StartedAtUtc == null || x.StartedAtUtc <= abandonedBefore))
             .ExecuteUpdateAsync(s => s
@@ -71,6 +77,9 @@ public sealed class DatabaseRestoreWorker(
                 .SetProperty(x => x.ErrorMessage,
                     "Restore execution was interrupted or expired. Submit a new request."),
                 cancellationToken);
+
+        if (abandonedCount > 0 && audit is not null)
+            await audit.WriteAsync(AuditLog.Create("RESTORE_RECOVERY_FAILED", "Đánh dấu thất bại cho tác vụ khôi phục đã hết hạn xử lý.", new { affectedRecords = abandonedCount, errorCode = "EXECUTION_EXPIRED" }, level: SystemLogLevel.Error));
 
         var id = await db.RestoreHistories.AsNoTracking()
             .Where(x => x.Status == RestoreHistoryStatus.Queued)
@@ -92,6 +101,11 @@ public sealed class DatabaseRestoreWorker(
 
         if (claimed != 1)
             return false;
+
+        var request = await db.RestoreHistories.AsNoTracking().Where(row => row.Id == id)
+            .Select(row => new { row.RequestedByUserId, row.BackupId }).SingleAsync(cancellationToken);
+        var watch = Stopwatch.StartNew();
+        await OperationAudit.RecordAsync(audit, "RESTORE", "STARTED", id, request.RequestedByUserId, backupId: request.BackupId);
 
         try
         {
@@ -120,7 +134,11 @@ public sealed class DatabaseRestoreWorker(
                 .SetProperty(x => x.ErrorMessage, (string?)null), cancellationToken);
 
             if (updated == 0)
+            {
+                await OperationAudit.RecordAsync(audit, "RESTORE", "LEASE_LOST", id, request.RequestedByUserId, watch.ElapsedMilliseconds, backupId: request.BackupId);
                 logger.LogWarning("Restore {Id} finished after its execution expired.", id);
+            }
+            else await OperationAudit.RecordAsync(audit, "RESTORE", "COMPLETED", id, request.RequestedByUserId, watch.ElapsedMilliseconds, backupId: request.BackupId);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -128,8 +146,9 @@ public sealed class DatabaseRestoreWorker(
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             try
             {
-                await FailAsync(db, id, "Restore was interrupted. Submit a new request.",
+                var failed = await FailAsync(db, id, "Restore was interrupted. Submit a new request.",
                     cleanup.Token);
+                if (failed == 1) await OperationAudit.RecordAsync(audit, "RESTORE", "INTERRUPTED", id, request.RequestedByUserId, watch.ElapsedMilliseconds, backupId: request.BackupId);
             }
             catch (Exception ex)
             {
@@ -147,7 +166,8 @@ public sealed class DatabaseRestoreWorker(
                     "Backup artifact is missing or invalid. Check server logs.",
                 _ => "Database restore failed. Check server logs."
             };
-            await FailAsync(db, id, message, cancellationToken);
+            var failed = await FailAsync(db, id, message, cancellationToken);
+            if (failed == 1) await OperationAudit.RecordAsync(audit, "RESTORE", "FAILED", id, request.RequestedByUserId, watch.ElapsedMilliseconds, backupId: request.BackupId, exception: ex);
         }
 
         return true;

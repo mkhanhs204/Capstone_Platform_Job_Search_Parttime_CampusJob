@@ -1040,7 +1040,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
 
                     b.Property<decimal>("ConfidenceThreshold")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(5,2)")
                         .HasDefaultValue(80.00m)
                         .HasColumnName("confidence_threshold");
@@ -1059,7 +1058,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("ModerationAction")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("enum('FLAG','HIDE','PENDING_REVIEW')")
                         .HasDefaultValue("PENDING_REVIEW")
                         .HasColumnName("moderation_action");
@@ -1077,7 +1075,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("RuleScope")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("enum('JOB','POST','COMMENT','REVIEW','ALL')")
                         .HasDefaultValue("ALL")
                         .HasColumnName("rule_scope");
@@ -1331,6 +1328,14 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<decimal?>("AiConfidenceScore")
+                        .HasColumnType("decimal(5,2)")
+                        .HasColumnName("ai_confidence_score");
+
+                    b.Property<string>("AiModerationResultJson")
+                        .HasColumnType("json")
+                        .HasColumnName("ai_moderation_result_json");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1347,6 +1352,13 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("tinyint(1)")
                         .HasDefaultValue(false)
                         .HasColumnName("is_hidden");
+
+                    b.Property<string>("ModerationStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("enum('NOT_ANALYZED','PASSED','FLAGGED','PENDING_REVIEW','HIDDEN')")
+                        .HasDefaultValue("NOT_ANALYZED")
+                        .HasColumnName("moderation_status");
 
                     b.Property<string>("Type")
                         .IsRequired()

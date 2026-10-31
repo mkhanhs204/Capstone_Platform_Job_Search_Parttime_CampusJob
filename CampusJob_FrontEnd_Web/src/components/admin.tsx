@@ -226,6 +226,24 @@ export function AdminShell({
           </div>
           <div className="mt-3 space-y-0.5 border-t border-rule pt-3 text-sm">
             <a
+              href="/#/home"
+              className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 font-medium text-ink-soft hover:bg-white hover:text-navy"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="size-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />
+              </svg>
+              Về trang chủ
+            </a>
+            <a
               href="/admin/account"
               aria-current={active === "account" ? "page" : undefined}
               className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 font-medium hover:bg-white ${

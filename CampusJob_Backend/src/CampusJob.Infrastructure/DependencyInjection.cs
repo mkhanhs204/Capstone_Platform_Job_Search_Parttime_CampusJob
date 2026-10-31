@@ -18,6 +18,7 @@ using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
 using CampusJob.Infrastructure.Security;
+using CampusJob.Infrastructure.Logging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,7 +41,9 @@ public static class DependencyInjection
         services.AddDbContext<CampusJobDbContext>((serviceProvider, options) =>
         {
             options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 21)), mysql => mysql.UseNetTopologySuite());
+            options.AddInterceptors(new AuditTransactionInterceptor());
         });
+        services.AddSingleton<ISystemAudit, SystemAudit>();
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IJobRepository, JobRepository>();
@@ -112,9 +115,15 @@ public static class DependencyInjection
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
         services.AddOptions<GeminiOptions>()
             .Bind(configuration.GetSection("Gemini"))
+            .PostConfigure(options =>
+            {
+                options.ApiKey = options.ApiKey?.Trim() ?? string.Empty;
+                options.Model = options.Model?.Trim() ?? string.Empty;
+            })
             .Validate(
                 options =>
                     !string.IsNullOrWhiteSpace(options.ApiKey)
+                    && !options.ApiKey.Any(character => char.IsWhiteSpace(character) || char.IsControl(character))
                     && !string.IsNullOrWhiteSpace(options.Model)
                     && options.TimeoutSeconds > 0,
                 "Gemini configuration is invalid.")
@@ -133,7 +142,6 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(
                     settings.TimeoutSeconds);
             });
-        services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
@@ -171,6 +179,7 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
         services.AddScoped<IAIModerationPolicyRepository, AIModerationPolicyRepository>();
+        services.AddScoped<IContentModerationPolicyRepository, ContentModerationPolicyRepository>();
 
         services.AddOptions<GoogleAuthOptions>()
                                         .Bind(configuration.GetSection(GoogleAuthOptions.SectionName))
