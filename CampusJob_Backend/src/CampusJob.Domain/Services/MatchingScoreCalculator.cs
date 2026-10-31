@@ -2,12 +2,24 @@ using CampusJob.Domain.ValueObjects;
 
 namespace CampusJob.Domain.Services;
 
+public record ScoreExplanation(
+    double TotalScore,          // Điểm tổng hợp từ 0.0 đến 1.0 (hoặc 0 - 100%)
+    double DistanceScore,       // Điểm khoảng cách (1.0 = rất gần, 0.0 = xa)
+    double SalaryScore,         // Điểm lương (1.0 = đạt hoặc vượt mong muốn)
+    double CategoryScore,       // Điểm ngành nghề (1.0 = khớp ngành yêu thích)
+    double ScheduleScore,       // Điểm lịch rảnh (1.0 = hoàn toàn không trùng lịch bận)
+    List<string> Highlights     // Các câu tóm tắt điểm nổi bật để hiển thị UI
+);
+
 public class MatchingScoreCalculator
 {
-    private const double WeightDistance = 0.40;
-    private const double WeightSalary = 0.35;
-    private const double WeightCategory = 0.25;
+    private const double DefaultWeightDistance = 0.40;
+    private const double DefaultWeightSalary = 0.35;
+    private const double DefaultWeightCategory = 0.25;
 
+    /// <summary>
+    /// Phương thức tương thích ngược với unit tests và phiên bản cũ
+    /// </summary>
     public double CalculateScore(
         GeoLocation seekerLocation,
         GeoLocation jobLocation,
@@ -16,27 +28,101 @@ public class MatchingScoreCalculator
         bool isMatchingCategory)
     {
         var distanceKm = seekerLocation.CalculateDistanceKm(jobLocation);
-        var distanceScore = NormalizeDistance(distanceKm);
+        var distanceScore = NormalizeDistance(distanceKm, 20.0);
         var salaryScore = NormalizeSalary(salaryPerHour, preferredSalary);
         var categoryScore = isMatchingCategory ? 1.0 : 0.0;
 
-        return (distanceScore * WeightDistance) +
-               (salaryScore * WeightSalary) +
-               (categoryScore * WeightCategory);
+        return (distanceScore * DefaultWeightDistance) +
+               (salaryScore * DefaultWeightSalary) +
+               (categoryScore * DefaultWeightCategory);
     }
 
-    private static double NormalizeDistance(double distanceKm)
+    /// <summary>
+    /// Tính toán điểm phù hợp tổ hợp dựa trên trọng số cá nhân của ứng viên
+    /// </summary>
+    public ScoreExplanation Calculate(
+        GeoLocation seekerLocation,
+        GeoLocation jobLocation,
+        decimal actualSalaryPerHour,
+        decimal? expectedSalaryMin,
+        bool isMatchingCategory,
+        double availabilityRatio, // Tỷ lệ ca rảnh: từ 0.0 (trùng hết) đến 1.0 (rảnh 100%)
+        double weightDistance = 1.0,
+        double weightSalary = 1.0,
+        double weightCategory = 1.0,
+        double weightSchedule = 1.0,
+        double maxDistanceKm = 10.0)
     {
-        // 0 km -> 1.0, >= 20 km -> 0.0
+        var highlights = new List<string>();
+
+        // 1. Tính điểm Khoảng cách
+        var distanceKm = seekerLocation.CalculateDistanceKm(jobLocation);
+        var distanceScore = NormalizeDistance(distanceKm, maxDistanceKm);
+        if (distanceKm <= 3.0)
+            highlights.Add($"Gần bạn ({distanceKm:F1} km)");
+        else if (distanceKm <= maxDistanceKm)
+            highlights.Add($"Trong bán kính di chuyển ({distanceKm:F1} km)");
+
+        // 2. Tính điểm Mức lương
+        var salaryScore = NormalizeSalary(actualSalaryPerHour, expectedSalaryMin);
+        if (expectedSalaryMin.HasValue && actualSalaryPerHour >= expectedSalaryMin.Value)
+        {
+            var diff = actualSalaryPerHour - expectedSalaryMin.Value;
+            if (diff > 0)
+                highlights.Add($"Lương cao hơn mong muốn +{diff:N0}đ/h");
+            else
+                highlights.Add("Đạt mức lương kỳ vọng");
+        }
+
+        // 3. Tính điểm Ngành nghề
+        var categoryScore = isMatchingCategory ? 1.0 : 0.0;
+        if (isMatchingCategory)
+        {
+            highlights.Add("Đúng ngành nghề yêu thích");
+        }
+
+        // 4. Điểm Lịch rảnh
+        var scheduleScore = Math.Clamp(availabilityRatio, 0.0, 1.0);
+        if (scheduleScore >= 0.99)
+            highlights.Add("Khớp 100% lịch rảnh của bạn");
+        else if (scheduleScore >= 0.70)
+            highlights.Add("Khớp phần lớn thời gian rảnh");
+
+        // 5. Tính điểm trung bình có trọng số (Weighted Score)
+        var totalWeight = weightDistance + weightSalary + weightCategory + weightSchedule;
+        if (totalWeight <= 0) totalWeight = 1.0;
+
+        var weightedSum = (distanceScore * weightDistance) +
+                          (salaryScore * weightSalary) +
+                          (categoryScore * weightCategory) +
+                          (scheduleScore * weightSchedule);
+
+        var finalScore = Math.Round(weightedSum / totalWeight, 4);
+
+        return new ScoreExplanation(
+            TotalScore: finalScore,
+            DistanceScore: Math.Round(distanceScore, 2),
+            SalaryScore: Math.Round(salaryScore, 2),
+            CategoryScore: Math.Round(categoryScore, 2),
+            ScheduleScore: Math.Round(scheduleScore, 2),
+            Highlights: highlights
+        );
+    }
+
+    private static double NormalizeDistance(double distanceKm, double maxDistanceKm)
+    {
+        if (maxDistanceKm <= 0) maxDistanceKm = 10.0;
         if (distanceKm <= 0) return 1.0;
-        if (distanceKm >= 20) return 0.0;
-        return (20.0 - distanceKm) / 20.0;
+        if (distanceKm >= maxDistanceKm) return 0.0;
+        // Điểm giảm tuyến tính từ 1.0 về 0.0 theo khoảng cách
+        return (maxDistanceKm - distanceKm) / maxDistanceKm;
     }
 
-    private static double NormalizeSalary(decimal actual, decimal preferred)
+    private static double NormalizeSalary(decimal actual, decimal? expectedMin)
     {
-        if (preferred <= 0) return 1.0;
-        var ratio = (double)(actual / preferred);
+        if (!expectedMin.HasValue || expectedMin.Value <= 0) return 1.0;
+        var ratio = (double)(actual / expectedMin.Value);
+        // Nếu thực tế >= mong muốn thì đạt tối đa 1.0
         return Math.Clamp(ratio, 0.0, 1.0);
     }
 }

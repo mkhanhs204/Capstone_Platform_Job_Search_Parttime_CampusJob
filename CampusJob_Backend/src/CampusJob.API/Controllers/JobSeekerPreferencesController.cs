@@ -1,3 +1,5 @@
+using CampusJob.Application.Features.Matching.DTOs;
+using CampusJob.Application.Features.Matching.Queries.GetMatchingJobs;
 using CampusJob.Application.Features.Preferences.Commands.UpdatePreferences;
 using CampusJob.Application.Features.Preferences.DTOs;
 using CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
@@ -45,6 +47,29 @@ public class JobSeekerPreferencesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _updatePreferencesHandler.HandleAsync(command, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Lấy danh sách việc làm phù hợp nhất (Matching Jobs) cho sinh viên hiện tại dựa trên Preferences và Lịch rảnh.
+    /// Hỗ trợ cả 2 route: /api/job-seekers/me/matching-jobs và /api/job-seekers/me/preferences/matching-jobs
+    /// </summary>
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpGet("~/api/job-seekers/me/matching-jobs")]
+    [HttpGet("matching-jobs")]
+    [ProducesResponseType(typeof(IReadOnlyList<MatchingJobDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<MatchingJobDto>>> GetMyMatchingJobs(
+        [FromServices] GetMatchingJobsHandler handler,
+        [FromQuery] int limit = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new GetMatchingJobsQuery(Limit: limit);
+        var result = await handler.HandleAsync(query, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return Unauthorized(new { message = result.Error });
+        }
         return Ok(result.Value);
     }
 }

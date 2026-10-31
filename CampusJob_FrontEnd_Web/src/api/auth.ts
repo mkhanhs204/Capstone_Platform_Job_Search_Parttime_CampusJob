@@ -61,8 +61,9 @@ export interface RegisterResultDto {
 }
 
 export interface LoginRequest {
-  email: string
-
+  email?: string
+  username?: string
+  usernameOrEmail?: string
   password: string
 
   clientType?: "WEB" | "MOBILE"
@@ -202,9 +203,11 @@ export const authApi = {
    */
 
   async login(payload: LoginRequest): Promise<AuthTokensResultDto> {
+    const identifier = payload.usernameOrEmail || payload.email || payload.username || ""
     const res = await apiClient.post<AuthTokensResultDto>("/Auth/login", {
-      email: payload.email,
-
+      email: identifier,
+      usernameOrEmail: identifier,
+      username: identifier,
       password: payload.password,
 
       clientType: payload.clientType || "WEB",

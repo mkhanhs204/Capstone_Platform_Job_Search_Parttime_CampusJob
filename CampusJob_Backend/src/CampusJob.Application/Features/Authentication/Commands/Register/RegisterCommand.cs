@@ -11,4 +11,5 @@ public record RegisterCommand
     public string Password { get; set; } = string.Empty;
     public string ConfirmPassword { get; set; } = string.Empty;
     public bool AgreeTerms { get; set; } = false;
+    public string OtpChannel { get; set; } = "EMAIL";
 }

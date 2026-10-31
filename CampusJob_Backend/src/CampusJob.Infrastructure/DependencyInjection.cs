@@ -13,6 +13,7 @@ using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
 using CampusJob.Infrastructure.Integrations.PayOS;
 using CampusJob.Infrastructure.Integrations.Resend;
+using CampusJob.Infrastructure.Integrations.SpeedSms;
 using CampusJob.Infrastructure.Integrations.TrackAsia;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
@@ -95,6 +96,14 @@ public static class DependencyInjection
         services.AddTransient<ResendSdk.IResend, ResendSdk.ResendClient>();
         services.AddScoped<IEmailSender, ResendEmailSender>();
 
+        // Integrations - SpeedSMS OTP
+        services.Configure<SpeedSmsSettings>(configuration.GetSection(SpeedSmsSettings.SectionName));
+        services.AddHttpClient<ISmsSender, SpeedSmsSender>((serviceProvider, client) =>
+        {
+            var settings = serviceProvider.GetRequiredService<IOptions<SpeedSmsSettings>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 15);
+        });
+
         // Integrations - PayOS Payment Gateway
         var payosClientId = configuration["PayOS:ClientId"] ?? configuration["PAYOS_CLIENT_ID"] ?? string.Empty;
         var payosApiKey = configuration["PayOS:ApiKey"] ?? configuration["PAYOS_API_KEY"] ?? string.Empty;
@@ -109,7 +118,6 @@ public static class DependencyInjection
         services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
 
         // Other Integrations
-        services.AddScoped<IPaymentGateway, PayOSPaymentGateway>();
         services.AddOptions<GeminiOptions>()
             .Bind(configuration.GetSection("Gemini"))
             .Validate(
@@ -232,6 +240,7 @@ public static class DependencyInjection
         services.AddHostedService<DatabaseBackupWorker>();
         services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();
+        services.AddHostedService<HighMatchAlertScannerWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();

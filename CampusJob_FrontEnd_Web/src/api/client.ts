@@ -151,6 +151,26 @@ apiClient.interceptors.response.use(
 /**
  * Extracts a readable error message from API response or Network error.
  */
+/**
+ * Extracts validation error dictionary { fieldName: firstErrorMessage } from API response.
+ */
+export function getValidationErrors(error: unknown): Record<string, string> {
+  const result: Record<string, string> = {}
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data
+    const errMap = data?.errors || data?.Errors
+    if (errMap && typeof errMap === "object") {
+      for (const [key, val] of Object.entries(errMap)) {
+        if (Array.isArray(val) && val.length > 0) {
+          result[key.toLowerCase()] = String(val[0])
+        } else if (typeof val === "string") {
+          result[key.toLowerCase()] = val
+        }
+      }
+    }
+  }
+  return result
+}
 
 export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
