@@ -35,7 +35,8 @@ namespace CampusJob.Application.Features.Authentication.Commands.ResendOtp
 
             var user = await _userRepository.GetByEmailWithRoleAsync(normalizedEmail, cancellationToken);
 
-            if (user != null && user.AccountStatus == AccountStatus.PendingVerification)
+            if (user != null && (user.AccountStatus == AccountStatus.PendingVerification ||
+                (user.AccountStatus == AccountStatus.Active && user.EmailVerifiedAtUtc == null)))
             {
                 if (otpChannel == "SMS")
                 {

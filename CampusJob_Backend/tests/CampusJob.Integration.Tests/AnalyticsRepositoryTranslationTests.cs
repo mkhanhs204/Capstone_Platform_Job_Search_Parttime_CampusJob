@@ -25,7 +25,12 @@ public sealed class AnalyticsRepositoryTranslationTests
         Assert.All(capture.Commands, sql => Assert.Contains("GROUP BY", sql));
         await repository.GetManagerSnapshotAsync();
         await repository.GetSystemAdminDashboardAsync(period, now);
+        Assert.Contains(capture.Commands, sql => sql.Contains("COUNT(DISTINCT", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(capture.Commands, sql => sql.Contains("GROUP BY") && sql.Contains("JOBSEEKER") && sql.Contains("RECRUITER"));
         await repository.GetActiveUsersAsync("RECRUITER");
+        await repository.GetAdminReportAsync(period, now);
+        Assert.Contains(capture.Commands, sql => sql.Contains("GROUP BY") && sql.Contains("DATE_ADD"));
+        Assert.Contains(capture.Commands, sql => sql.Contains("LOGIN_SUCCESS") && sql.Contains("USER_LOGIN") && sql.Contains("SYSTEM_ERROR"));
         foreach (var sort in Enum.GetValues<JobPerformanceSort>())
         {
             var report = await repository.GetJobPostingPerformanceAsync(new()

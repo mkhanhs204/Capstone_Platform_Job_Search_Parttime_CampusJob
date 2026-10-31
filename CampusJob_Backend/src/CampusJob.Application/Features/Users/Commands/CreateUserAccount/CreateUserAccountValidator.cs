@@ -1,5 +1,5 @@
-using System.Net.Mail;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Authentication;
 
 namespace CampusJob.Application.Features.Users.Commands.CreateUserAccount;
 
@@ -7,61 +7,21 @@ public class CreateUserAccountValidator
 {
     public void Validate(CreateUserAccountCommand command)
     {
-        var errors = new Dictionary<string, string[]>();
-
-        if (string.IsNullOrWhiteSpace(command.Username))
-        {
-            errors.Add(nameof(command.Username), new[] { "Username is required." });
-        }
-        else if (command.Username.Trim().Length > 50)
-        {
-            errors.Add(nameof(command.Username), new[] { "Username must not exceed 50 characters." });
-        }
-
-        if (string.IsNullOrWhiteSpace(command.Email))
-        {
-            errors[nameof(command.Email)] = new[] { "Email is required." };
-        }
-        else
-        {
-            var email = command.Email.Trim();
-
-            if (email.Length > 100)
-            {
-                errors[nameof(command.Email)] = new[] { "Email must not exceed 100 characters." };
-            }
-            else if (!MailAddress.TryCreate(email, out var address) || address.Address != email)
-            {
-                errors[nameof(command.Email)] = new[] { "Invalid email format." };
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(command.FullName))
-        {
-            errors[nameof(command.FullName)] = new[] { "Full name is required." };
-        }
-        else if (command.FullName.Trim().Length > 100)
-        {
-            errors[nameof(command.FullName)] = new[] { "Full name must not exceed 100 characters." };
-        }
-
-        if (command.PhoneNumber?.Trim().Length > 20)
-        {
-            errors[nameof(command.PhoneNumber)] = new[] { "Phone number must not exceed 20 characters." };
-        }
+        var errors = UserAccountValidationRules.ValidateProfile(
+            command.Username, command.Email, command.FullName, command.PhoneNumber);
 
         if (string.IsNullOrWhiteSpace(command.Password))
         {
-            errors[nameof(command.Password)] = new[] { "Password is required." };
+            errors[nameof(command.Password)] = ["Vui lòng nhập mật khẩu."];
         }
-        else if (command.Password.Length < 6)
+        else if (!AuthValidationRules.IsStrongPassword(command.Password))
         {
-            errors[nameof(command.Password)] = new[] { "Password must be at least 6 characters." };
+            errors[nameof(command.Password)] = ["Mật khẩu cần ít nhất 8 ký tự, gồm số và ký tự đặc biệt."];
         }
 
         if (string.IsNullOrWhiteSpace(command.Role))
         {
-            errors[nameof(command.Role)] = new[] { "Role is required." };
+            errors[nameof(command.Role)] = ["Vui lòng chọn vai trò hợp lệ."];
         }
         else
         {
@@ -70,7 +30,7 @@ public class CreateUserAccountValidator
 
             if (!allowedRoles.Contains(role))
             {
-                errors[nameof(command.Role)] = new[] { "Only MANAGER, JOBSEEKER, or RECRUITER roles can be created." };
+                errors[nameof(command.Role)] = ["Chỉ được tạo tài khoản Quản lý, Người tìm việc hoặc Nhà tuyển dụng."];
             }
         }
 

@@ -44,6 +44,8 @@ namespace CampusJob.Application.Abstractions.Persistence
             CancellationToken cancellationToken = default
         );
 
+        Task EnsureRoleProfileAsync(string userId, string roleName, CancellationToken cancellationToken = default);
+
         // Đưa tài khoản mới vào DbContext để chuẩn bị lưu
         Task AddAsync(
             User user,

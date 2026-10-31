@@ -28,6 +28,7 @@ public class UpdateUserAccountStatusValidator
             var allowedStatuses = new[]
             {
                 "ACTIVE",
+                "PENDING_VERIFICATION",
                 "SUSPENDED",
                 "BLOCKED",
                 "DEACTIVATED"

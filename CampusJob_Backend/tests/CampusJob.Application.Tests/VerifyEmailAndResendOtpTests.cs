@@ -15,8 +15,10 @@ public class VerifyEmailAndResendOtpTests
     // PHẦN 1: UNIT TEST CHO VERIFY EMAIL OTP (VerifyEmailOtpHandler)
     // =========================================================================
 
-    [Fact]
-    public async Task VerifyEmailOtp_ShouldActivateAccount_WhenOtpIsValidAndUserIsPending()
+    [Theory]
+    [InlineData(AccountStatus.PendingVerification)]
+    [InlineData(AccountStatus.Active)]
+    public async Task VerifyEmailOtp_ShouldActivateAccount_WhenOtpIsValidAndEmailIsUnverified(AccountStatus status)
     {
         // Arrange
         var pendingUser = new User
@@ -25,7 +27,7 @@ public class VerifyEmailAndResendOtpTests
             Username = "student01",
             Email = "student01@campusjob.vn",
             FullName = "Nguyen Van A",
-            AccountStatus = AccountStatus.PendingVerification,
+            AccountStatus = status,
             EmailVerifiedAtUtc = null
         };
 
@@ -161,8 +163,10 @@ public class VerifyEmailAndResendOtpTests
     // PHẦN 2: UNIT TEST CHO RESEND OTP (ResendOtpHandler)
     // =========================================================================
 
-    [Fact]
-    public async Task ResendOtp_ShouldGenerateAndSendNewOtp_WhenUserIsPendingVerification()
+    [Theory]
+    [InlineData(AccountStatus.PendingVerification)]
+    [InlineData(AccountStatus.Active)]
+    public async Task ResendOtp_ShouldGenerateAndSendNewOtp_WhenEmailIsUnverified(AccountStatus status)
     {
         // Arrange
         var pendingUser = new User
@@ -170,7 +174,7 @@ public class VerifyEmailAndResendOtpTests
             Id = "user-001",
             FullName = "Nguyen Van A",
             Email = "student01@campusjob.vn",
-            AccountStatus = AccountStatus.PendingVerification
+            AccountStatus = status
         };
 
         var fakeRepo = new FakeUserRepository { ExistingUser = pendingUser };
@@ -221,7 +225,8 @@ public class VerifyEmailAndResendOtpTests
         {
             Id = "user-001",
             Email = "active@campusjob.vn",
-            AccountStatus = AccountStatus.Active
+            AccountStatus = AccountStatus.Active,
+            EmailVerifiedAtUtc = DateTime.UtcNow
         };
 
         var fakeRepo = new FakeUserRepository { ExistingUser = activeUser };
@@ -286,6 +291,27 @@ public class VerifyEmailAndResendOtpTests
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.EmailSendingFailed, ex.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(AccountStatus.Blocked)]
+    [InlineData(AccountStatus.Suspended)]
+    [InlineData(AccountStatus.Deactivated)]
+    public async Task Verification_DoesNotUnlockRestrictedAccounts(AccountStatus status)
+    {
+        var user = new User { Id = "restricted", Email = "restricted@campusjob.vn", AccountStatus = status };
+        var repository = new FakeUserRepository { ExistingUser = user };
+        var session = new FakeAuthSessionService { OtpVerifyResult = true };
+        var email = new FakeEmailSender();
+        var unitOfWork = new FakeUnitOfWork();
+
+        await new ResendOtpHandler(repository, session, email)
+            .HandleAsync(new ResendOtpCommand { Email = user.Email });
+        Assert.Null(email.LastRecipient);
+        await new VerifyEmailOtpHandler(repository, unitOfWork, session)
+            .HandleAsync(new VerifyEmailOtpCommand { Email = user.Email, OtpCode = "123456" });
+        Assert.Equal(status, user.AccountStatus);
+        Assert.Equal(0, unitOfWork.SaveChangesCount);
     }
 
     // =========================================================================

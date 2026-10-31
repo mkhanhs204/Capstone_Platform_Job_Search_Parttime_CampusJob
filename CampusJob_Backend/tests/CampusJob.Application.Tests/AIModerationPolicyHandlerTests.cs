@@ -41,6 +41,8 @@ public class AIModerationPolicyHandlerTests
 
     private class FakeUserAccountRepository : IUserAccountRepository
     {
+        public Task EnsureRoleProfileAsync(string userId, string roleName, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
         public readonly Dictionary<string, UserAccountAccess> AccessMap = new();
 
         public Task<UserAccountAccess?> GetAccessAsync(string userId, CancellationToken cancellationToken = default)
@@ -63,6 +65,7 @@ public class AIModerationPolicyHandlerTests
 
     private class FakeAIModerationPolicyRepository : IAIModerationPolicyRepository
     {
+        public Task<AIModerationSummaryDto> GetSummaryAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public readonly List<ModerationRule> Rules = new();
         private long _idCounter = 1;
 
