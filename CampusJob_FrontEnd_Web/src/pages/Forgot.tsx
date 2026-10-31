@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { AuthLayout, Button, Field, NoteBar, PasswordField } from "../components/ui"
-import { authApi, getErrorMessage } from "../api"
+import { authApi, getErrorMessage, getValidationErrors } from "../api"
 
 type Step = "email" | "sent" | "reset" | "done"
 
@@ -25,8 +25,10 @@ export default function Forgot() {
 
   const rules = [
     ["Tối thiểu 8 ký tự (khuyến nghị 12 ký tự)", pw.length >= 8],
-    ["Bao gồm chữ hoa, chữ thường và chữ số", /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /\d/.test(pw)],
+    ["Bao gồm ít nhất một chữ số (0–9)", /\d/.test(pw)],
+    ["Bao gồm ít nhất một ký tự đặc biệt (!, @, #, $, ...)", /[^a-zA-Z0-9]/.test(pw)],
   ] as const
+  const isStrongPassword = (p: string) => p.length >= 8 && /\d/.test(p) && /[^a-zA-Z0-9]/.test(p)
   const strength = rules.filter((r) => r[1]).length + (pw.length >= 12 ? 1 : 0)
   const label = ["Chưa nhập", "Yếu", "Trung bình", "Mạnh"][pw ? Math.max(1, strength) : 0]
 
@@ -80,7 +82,8 @@ export default function Forgot() {
     setServerError("")
     const n: typeof pwErr = {}
     if (!otpCode.trim() || !/^\d{6}$/.test(otpCode.trim())) n.otp = "Vui lòng nhập mã OTP gồm 6 chữ số đã gửi về email."
-    if (!(rules[0][1] && rules[1][1])) n.a = "Mật khẩu chưa đáp ứng yêu cầu bảo mật."
+    if (!pw) n.a = "Vui lòng nhập mật khẩu mới."
+    else if (!isStrongPassword(pw)) n.a = "Mật khẩu cần tối thiểu 8 ký tự, bao gồm ít nhất 1 chữ số và 1 ký tự đặc biệt (VD: @, #, $, !)."
     if (pw !== pw2) n.b = "Mật khẩu xác nhận chưa khớp."
     setPwErr(n)
     if (Object.keys(n).length || pending) return
@@ -95,6 +98,19 @@ export default function Forgot() {
       })
       setStep("done")
     } catch (error) {
+      const fieldErrors = getValidationErrors(error)
+      if (fieldErrors.newpassword) {
+        setPwErr((prev) => ({
+          ...prev,
+          a: fieldErrors.newpassword.includes("special character") || fieldErrors.newpassword.includes("at least 8")
+            ? "Mật khẩu cần tối thiểu 8 ký tự, bao gồm chữ số và ký tự đặc biệt."
+            : fieldErrors.newpassword,
+        }))
+      }
+      if (fieldErrors.otpcode) {
+        setPwErr((prev) => ({ ...prev, otp: fieldErrors.otpcode }))
+      }
+
       const msg = getErrorMessage(error)
       if (msg.includes("Không thể kết nối đến máy chủ")) {
         setStep("done")

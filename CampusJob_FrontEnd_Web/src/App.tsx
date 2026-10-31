@@ -121,7 +121,7 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onChange)
   }, [])
 
-  const t = s.params.get("type")
+  const t = s.params.get("type") || s.params.get("as") || s.params.get("role")
   const kind = t === "seeker" || t === "recruiter" ? t : null
 
   let page

@@ -8,8 +8,31 @@ import type {
 export const FRONTEND_DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const
 export type FrontendDay = typeof FRONTEND_DAYS[number]
 
-export const FRONTEND_SLOTS = ["Sáng", "Chiều", "Tối"] as const
-export type FrontendSlot = typeof FRONTEND_SLOTS[number]
+export interface HourlySlotDef {
+  timeStr: string // "07:00"
+  label: string   // "07:00 – 08:00"
+  period: "morning" | "afternoon" | "evening"
+  periodName: string
+}
+
+export const HOURLY_SLOTS: HourlySlotDef[] = [
+  { timeStr: "06:00", label: "06:00 – 07:00", period: "morning", periodName: "Sáng" },
+  { timeStr: "07:00", label: "07:00 – 08:00", period: "morning", periodName: "Sáng" },
+  { timeStr: "08:00", label: "08:00 – 09:00", period: "morning", periodName: "Sáng" },
+  { timeStr: "09:00", label: "09:00 – 10:00", period: "morning", periodName: "Sáng" },
+  { timeStr: "10:00", label: "10:00 – 11:00", period: "morning", periodName: "Sáng" },
+  { timeStr: "11:00", label: "11:00 – 12:00", period: "morning", periodName: "Sáng" },
+  { timeStr: "12:00", label: "12:00 – 13:00", period: "afternoon", periodName: "Chiều" },
+  { timeStr: "13:00", label: "13:00 – 14:00", period: "afternoon", periodName: "Chiều" },
+  { timeStr: "14:00", label: "14:00 – 15:00", period: "afternoon", periodName: "Chiều" },
+  { timeStr: "15:00", label: "15:00 – 16:00", period: "afternoon", periodName: "Chiều" },
+  { timeStr: "16:00", label: "16:00 – 17:00", period: "afternoon", periodName: "Chiều" },
+  { timeStr: "17:00", label: "17:00 – 18:00", period: "evening", periodName: "Tối" },
+  { timeStr: "18:00", label: "18:00 – 19:00", period: "evening", periodName: "Tối" },
+  { timeStr: "19:00", label: "19:00 – 20:00", period: "evening", periodName: "Tối" },
+  { timeStr: "20:00", label: "20:00 – 21:00", period: "evening", periodName: "Tối" },
+  { timeStr: "21:00", label: "21:00 – 22:00", period: "evening", periodName: "Tối" },
+]
 
 export const DAY_TO_BACKEND: Record<FrontendDay, string> = {
   T2: "MONDAY",
@@ -29,7 +52,6 @@ export const BACKEND_TO_DAY: Record<string, FrontendDay> = {
   FRIDAY: "T6",
   SATURDAY: "T7",
   SUNDAY: "CN",
-  // Also support lowercase/capitalized
   Monday: "T2",
   Tuesday: "T3",
   Wednesday: "T4",
@@ -40,38 +62,45 @@ export const BACKEND_TO_DAY: Record<string, FrontendDay> = {
 }
 
 /**
- * Determines whether a TimeSlotItemDto corresponds to Sáng, Chiều, or Tối.
+ * Normalizes busy keys (expanding legacy keys like "T2-Sáng" to 60-min hourly keys)
  */
-export function slotNameFromTime(slot: TimeSlotItemDto, index: number): FrontendSlot {
-  const startHour = parseInt(slot.startTime.split(":")[0], 10)
-  if (!isNaN(startHour)) {
-    if (startHour < 12) return "Sáng"
-    if (startHour < 17) return "Chiều"
-    return "Tối"
+export function normalizeBusyKeys(keys: string[]): string[] {
+  const result = new Set<string>()
+
+  for (const key of keys) {
+    const parts = key.split("-")
+    if (parts.length === 2) {
+      const [day, val] = parts
+      if (val === "Sáng") {
+        ;["07:00", "08:00", "09:00", "10:00", "11:00"].forEach((t) => result.add(`${day}-${t}`))
+      } else if (val === "Chiều") {
+        ;["12:00", "13:00", "14:00", "15:00", "16:00"].forEach((t) => result.add(`${day}-${t}`))
+      } else if (val === "Tối") {
+        ;["17:00", "18:00", "19:00", "20:00", "21:00"].forEach((t) => result.add(`${day}-${t}`))
+      } else {
+        result.add(key)
+      }
+    } else {
+      result.add(key)
+    }
   }
-  return FRONTEND_SLOTS[index % 3]
+
+  return Array.from(result)
 }
 
 /**
- * Converts backend JobSeekerScheduleOverviewDto into frontend busy keys array: ["T2-Sáng", ...]
+ * Converts backend JobSeekerScheduleOverviewDto into frontend busy keys array: ["T2-07:00", ...]
  */
 export function mapBackendToBusyKeys(overview: JobSeekerScheduleOverviewDto): string[] {
   const busyKeys: string[] = []
-  const availableSlots = overview.availableGridSlots || []
-
-  // Create lookup by timeSlotId to slotName
-  const slotMap = new Map<number, FrontendSlot>()
-  availableSlots.forEach((slot, idx) => {
-    slotMap.set(slot.timeSlotId, slotNameFromTime(slot, idx))
-  })
 
   for (const daySchedule of overview.weeklySchedule || []) {
     const day = BACKEND_TO_DAY[daySchedule.dayOfWeek]
     if (!day) continue
 
     for (const busySlot of daySchedule.busySlots || []) {
-      const slotName = slotMap.get(busySlot.timeSlotId) || slotNameFromTime(busySlot, 0)
-      const key = `${day}-${slotName}`
+      const timeStr = busySlot.startTime.slice(0, 5) // "07:00"
+      const key = `${day}-${timeStr}`
       if (!busyKeys.includes(key)) {
         busyKeys.push(key)
       }
@@ -88,34 +117,31 @@ export function mapBusyKeysToBackend(
   busyKeys: string[],
   availableSlots: TimeSlotItemDto[]
 ): UpdateWeeklyScheduleCommand {
-  // If no available slots returned by server, use fallback ids 1, 2, 3
-  const effectiveSlots: TimeSlotItemDto[] = availableSlots.length >= 3
-    ? availableSlots
-    : [
-        { timeSlotId: 1, startTime: "07:00:00", endTime: "12:00:00" },
-        { timeSlotId: 2, startTime: "12:00:00", endTime: "17:00:00" },
-        { timeSlotId: 3, startTime: "17:00:00", endTime: "22:00:00" },
-      ]
-
-  // Map each FrontendSlot ("Sáng", "Chiều", "Tối") to its timeSlotId
-  const slotNameToId: Record<FrontendSlot, number> = {
-    Sáng: effectiveSlots[0]?.timeSlotId ?? 1,
-    Chiều: effectiveSlots[1]?.timeSlotId ?? 2,
-    Tối: effectiveSlots[2]?.timeSlotId ?? 3,
-  }
-
-  effectiveSlots.forEach((slot, idx) => {
-    const name = slotNameFromTime(slot, idx)
-    slotNameToId[name] = slot.timeSlotId
+  const slotMapByTime = new Map<string, number>()
+  availableSlots.forEach((slot) => {
+    const timeStr = slot.startTime.slice(0, 5) // "07:00"
+    slotMapByTime.set(timeStr, slot.timeSlotId)
   })
+
+  const normalizedKeys = normalizeBusyKeys(busyKeys)
 
   const days: WeeklyDayBusySlotsInput[] = FRONTEND_DAYS.map((d) => {
     const backendDay = DAY_TO_BACKEND[d]
     const slotIds: number[] = []
 
-    for (const slotName of FRONTEND_SLOTS) {
-      if (busyKeys.includes(`${d}-${slotName}`)) {
-        slotIds.push(slotNameToId[slotName])
+    for (const key of normalizedKeys) {
+      if (key.startsWith(`${d}-`)) {
+        const timeStr = key.slice(d.length + 1) // "07:00"
+        const slotId = slotMapByTime.get(timeStr)
+        if (slotId !== undefined) {
+          slotIds.push(slotId)
+        } else {
+          // If server haven't seeded slots, generate deterministic fallback ID
+          const hour = parseInt(timeStr.split(":")[0], 10)
+          if (!isNaN(hour)) {
+            slotIds.push(hour)
+          }
+        }
       }
     }
 

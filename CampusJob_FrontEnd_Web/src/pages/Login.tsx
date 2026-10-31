@@ -156,11 +156,6 @@ export default function Login({ next }: { next: string | null }) {
       ) : (
         <><form onSubmit={submit} noValidate className="mt-7 space-y-5">
           {formError && <p role="alert" className="rounded-2xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">{formError}</p>}
-          <div role="radiogroup" aria-label="Vai trò đăng nhập (bản demo)" className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-full bg-mist p-1 text-sm font-semibold">
-            {([["seeker", "Sinh viên"], ["recruiter", "Nhà tuyển dụng"], ["manager", "Quản lý"], ["admin", "Quản trị"]] as const).map(([k, t]) => (
-              <button key={k} type="button" role="radio" aria-checked={role === k} onClick={() => setRole(k)} className={`rounded-full py-2 transition-colors ${role === k ? "bg-white text-brand shadow" : "text-ink-soft"}`}>{t}</button>
-            ))}
-          </div>
           <Field label="Tên đăng nhập hoặc Email *" type="text" autoComplete="username" placeholder="Nhập tên đăng nhập hoặc email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
           <PasswordField label="Mật khẩu *" autoComplete="current-password" placeholder="Nhập mật khẩu" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
           <div className="flex items-center justify-between text-sm">

@@ -1,14 +1,29 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Card, Modal, SeekerShell } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
-import { actions, DAYS, SLOTS, useStore } from "../../store"
-import { getErrorMessage, jobsApi, type MatchingJobDto } from "../../api"
-
-const hours: Record<string, string> = { Sáng: "07:00 – 12:00", Chiều: "12:00 – 17:00", Tối: "17:00 – 22:00" }
+import { actions, useStore } from "../../store"
+import {
+  getErrorMessage,
+  jobsApi,
+  type MatchingJobDto,
+  type SpecificBusyDateItemDto,
+} from "../../api"
+import {
+  FRONTEND_DAYS,
+  HOURLY_SLOTS,
+  normalizeBusyKeys,
+  type FrontendDay,
+} from "../../api/scheduleMapper"
 
 export default function Schedule() {
-  const { busy, scheduleOverview } = useStore()
+  const { busy: rawBusy, scheduleOverview } = useStore()
   const [saved, setSaved] = useState(false)
+
+  // Drag-to-select states (SRS Mục 6.2 Multi-select drag)
+  const [isDragging, setIsDragging] = useState(false)
+  const [dragMode, setDragMode] = useState<"busy" | "free" | null>(null)
+
+  // Specific busy date modal states
   const [openAddDate, setOpenAddDate] = useState(false)
   const [newDate, setNewDate] = useState({
     busyDate: new Date().toISOString().split("T")[0],
@@ -19,6 +34,11 @@ export default function Schedule() {
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState("")
 
+  // Delete Confirmation Modal state (SRS Mục 6.3)
+  const [dateToDelete, setDateToDelete] = useState<SpecificBusyDateItemDto | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  // Matching jobs state
   const [matchingJobs, setMatchingJobs] = useState<MatchingJobDto[]>([])
   const [loadingMatches, setLoadingMatches] = useState(false)
   const [matchError, setMatchError] = useState("")
@@ -42,16 +62,108 @@ export default function Schedule() {
     loadMatchingJobs()
   }, [])
 
-  const free = (d: string, s: string) => !busy.includes(`${d}-${s}`)
-  const freeCount = DAYS.length * SLOTS.length - busy.length
+  // Stop dragging on window mouseup
+  useEffect(() => {
+    const handleGlobalMouseUp = () => {
+      if (isDragging) {
+        setIsDragging(false)
+        setDragMode(null)
+      }
+    }
+    window.addEventListener("mouseup", handleGlobalMouseUp)
+    return () => window.removeEventListener("mouseup", handleGlobalMouseUp)
+  }, [isDragging])
+
+  // Normalized busy set
+  const busy = useMemo(() => normalizeBusyKeys(rawBusy), [rawBusy])
+  const busySet = useMemo(() => new Set(busy), [busy])
+
+  const isCellBusy = (d: string, timeStr: string) => busySet.has(`${d}-${timeStr}`)
+
+  // Total 7 days x 16 slots = 112 hours
+  const totalSlots = FRONTEND_DAYS.length * HOURLY_SLOTS.length
+  const freeHoursCount = useMemo(() => {
+    let busyCount = 0
+    for (const d of FRONTEND_DAYS) {
+      for (const s of HOURLY_SLOTS) {
+        if (busySet.has(`${d}-${s.timeStr}`)) busyCount++
+      }
+    }
+    return totalSlots - busyCount
+  }, [busySet, totalSlots])
 
   const flash = () => {
     setSaved(true)
     setTimeout(() => setSaved(false), 1600)
-    // Tự động quét lại việc phù hợp khi lịch rảnh thay đổi
     loadMatchingJobs()
   }
 
+  // Handle Drag Selection
+  const handleCellMouseDown = (d: string, timeStr: string, e: React.MouseEvent) => {
+    if (e.button !== 0) return // Only left-click
+    const key = `${d}-${timeStr}`
+    const currentlyBusy = isCellBusy(d, timeStr)
+    const newMode: "busy" | "free" = currentlyBusy ? "free" : "busy"
+
+    setIsDragging(true)
+    setDragMode(newMode)
+
+    if (newMode === "busy") {
+      actions.setBusy([...busy, key])
+    } else {
+      actions.setBusy(busy.filter((k) => k !== key))
+    }
+    flash()
+  }
+
+  const handleCellMouseEnter = (d: string, timeStr: string) => {
+    if (!isDragging || !dragMode) return
+    const key = `${d}-${timeStr}`
+    const currentlyBusy = isCellBusy(d, timeStr)
+
+    if (dragMode === "busy" && !currentlyBusy) {
+      actions.setBusy([...busy, key])
+      flash()
+    } else if (dragMode === "free" && currentlyBusy) {
+      actions.setBusy(busy.filter((k) => k !== key))
+      flash()
+    }
+  }
+
+  // Quick Preset Actions
+  const applyPreset = (preset: "morning-busy" | "afternoon-busy" | "weekend-free" | "all-free") => {
+    const current = new Set(busy)
+    const weekdays: FrontendDay[] = ["T2", "T3", "T4", "T5", "T6"]
+
+    if (preset === "morning-busy") {
+      // Mark 07:00 to 12:00 for T2-T6
+      const morningSlots = ["07:00", "08:00", "09:00", "10:00", "11:00"]
+      weekdays.forEach((d) => {
+        morningSlots.forEach((t) => current.add(`${d}-${t}`))
+      })
+    } else if (preset === "afternoon-busy") {
+      // Mark 12:00 to 17:00 for T2-T6
+      const afternoonSlots = ["12:00", "13:00", "14:00", "15:00", "16:00"]
+      weekdays.forEach((d) => {
+        afternoonSlots.forEach((t) => current.add(`${d}-${t}`))
+      })
+    } else if (preset === "weekend-free") {
+      // Clear T7 & CN
+      const weekendDays = ["T7", "CN"]
+      HOURLY_SLOTS.forEach((s) => {
+        weekendDays.forEach((d) => current.delete(`${d}-${s.timeStr}`))
+      })
+    } else if (preset === "all-free") {
+      actions.clearBusy()
+      flash()
+      return
+    }
+
+    actions.setBusy(Array.from(current))
+    flash()
+  }
+
+  // Add Specific Date
   const handleAddSpecificDate = async (e: React.FormEvent) => {
     e.preventDefault()
     setAddError("")
@@ -81,103 +193,185 @@ export default function Schedule() {
     }
   }
 
-  const handleDeleteSpecificDate = async (id: number) => {
+  // Delete Specific Date (Confirmed)
+  const handleConfirmDelete = async () => {
+    if (!dateToDelete) return
+    setDeleting(true)
     try {
-      await actions.deleteSpecificBusyDate(id)
+      await actions.deleteSpecificBusyDate(dateToDelete.id)
+      setDateToDelete(null)
       loadMatchingJobs()
     } catch {
       // ignore
+    } finally {
+      setDeleting(false)
     }
   }
 
   const specificDates = scheduleOverview?.specificBusyDates ?? []
 
   return (
-    <SeekerShell active="schedule" title="Lịch rảnh / bận hàng tuần" intro="Chạm vào từng ô để đánh dấu khung giờ bạn bận học. Những ô còn lại được tính là rảnh để gợi ý ca làm phù hợp.">
+    <SeekerShell
+      active="schedule"
+      title="Thời khóa biểu & Lịch rảnh"
+      intro="Nhấp hoặc kéo chuột qua các ô 60 phút để đánh dấu giờ bạn bận học. Những ô còn lại được tính là Rảnh để AI đề xuất ca làm phù hợp nhất."
+    >
+      {/* 1. LƯỚI THỜI KHÓA BIỂU 60 PHÚT (SRS MỤC 6.2) */}
       <Card
-        title="Thời khóa biểu bận cố định"
+        title="Lịch bận cố định hàng tuần (Lưới 60 phút)"
         action={
           <div className="flex items-center gap-3">
-            {saved && <span role="status" className="text-xs font-semibold text-[#12793a]">Đã lưu thay đổi</span>}
+            {saved && (
+              <span role="status" className="flex items-center gap-1 text-xs font-semibold text-[#12793a]">
+                <span className="size-1.5 rounded-full bg-[#12793a]" /> Đã lưu lịch
+              </span>
+            )}
             <span className="rounded-full bg-snow px-3 py-1 text-xs font-semibold text-ink-soft">
-              {freeCount} buổi rảnh / tuần
+              {freeHoursCount} giờ rảnh / tuần
             </span>
           </div>
         }
       >
-        <div className="overflow-x-auto pb-2">
-          <table className="w-full min-w-[560px] table-fixed border-collapse text-center">
+        {/* Thanh Preset nhanh */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-medium text-ink-soft mr-1">⚡ Chọn nhanh:</span>
+            <button
+              type="button"
+              onClick={() => applyPreset("morning-busy")}
+              className="rounded-lg bg-snow border border-rule px-2.5 py-1 font-semibold text-ink hover:bg-mist hover:text-brand"
+            >
+              Bận các sáng (T2–T6)
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset("afternoon-busy")}
+              className="rounded-lg bg-snow border border-rule px-2.5 py-1 font-semibold text-ink hover:bg-mist hover:text-brand"
+            >
+              Bận các chiều (T2–T6)
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset("weekend-free")}
+              className="rounded-lg bg-mint/30 border border-mint/60 px-2.5 py-1 font-semibold text-[#12793a] hover:bg-mint/50"
+            >
+              Rảnh cuối tuần (T7, CN)
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => applyPreset("all-free")}
+            className="text-xs font-semibold text-danger hover:underline"
+          >
+            Đặt lại (Rảnh toàn bộ)
+          </button>
+        </div>
+
+        {/* Lưới lịch 60 phút */}
+        <div
+          className="overflow-x-auto pb-2 select-none"
+          onMouseLeave={() => {
+            if (isDragging) {
+              setIsDragging(false)
+              setDragMode(null)
+            }
+          }}
+        >
+          <table className="w-full min-w-[640px] table-fixed border-collapse text-center">
             <thead>
-              <tr>
-                <th className="w-24 p-2 text-left text-xs font-semibold uppercase tracking-wider text-ink-soft">Buổi</th>
-                {DAYS.map((d) => (
-                  <th key={d} className="p-2 text-xs font-semibold text-ink">{d}</th>
+              <tr className="border-b border-rule bg-snow/50">
+                <th className="w-32 p-2.5 text-left text-xs font-semibold uppercase tracking-wider text-ink-soft">
+                  Khung giờ (60p)
+                </th>
+                {FRONTEND_DAYS.map((d) => (
+                  <th key={d} className="p-2.5 text-xs font-bold text-ink">
+                    {d}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {SLOTS.map((s) => (
-                <tr key={s} className="border-t border-rule">
-                  <td className="p-2 text-left">
-                    <p className="text-xs font-bold text-ink">{s}</p>
-                    <p className="text-[11px] text-ink-soft">{hours[s]}</p>
-                  </td>
-                  {DAYS.map((d) => {
-                    const isFree = free(d, s)
-                    return (
-                      <td key={d} className="p-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            actions.toggleSlot(d, s)
-                            flash()
-                          }}
-                          className={`flex h-16 w-full flex-col items-center justify-center rounded-2xl border transition-all ${
-                            isFree
-                              ? "border-mint/60 bg-mint/40 text-[#12793a] hover:bg-mint/70"
-                              : "border-rule bg-snow text-ink-soft/70 hover:border-brand/40"
+              {HOURLY_SLOTS.map((slot, index) => {
+                const isFirstOfPeriod =
+                  index === 0 || slot.period !== HOURLY_SLOTS[index - 1].period
+
+                return (
+                  <tr
+                    key={slot.timeStr}
+                    className={`border-t border-rule/70 transition-colors ${
+                      isFirstOfPeriod ? "border-t-2 border-rule" : ""
+                    }`}
+                  >
+                    <td className="p-2 text-left">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`size-2 rounded-full ${
+                            slot.period === "morning"
+                              ? "bg-amber-400"
+                              : slot.period === "afternoon"
+                              ? "bg-blue-400"
+                              : "bg-purple-400"
                           }`}
-                        >
-                          <span className="text-xs font-bold">{isFree ? "Rảnh" : "Bận"}</span>
-                          <span className="text-[10px] opacity-70">{isFree ? "Nhận việc" : "Học/Bận"}</span>
-                        </button>
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
+                        />
+                        <span className="font-mono text-xs font-semibold text-ink">
+                          {slot.timeStr}
+                        </span>
+                        <span className="text-[11px] text-ink-soft">({slot.periodName})</span>
+                      </div>
+                    </td>
+                    {FRONTEND_DAYS.map((d) => {
+                      const busy = isCellBusy(d, slot.timeStr)
+                      return (
+                        <td key={d} className="p-1">
+                          <button
+                            type="button"
+                            onMouseDown={(e) => handleCellMouseDown(d, slot.timeStr, e)}
+                            onMouseEnter={() => handleCellMouseEnter(d, slot.timeStr)}
+                            className={`h-9 w-full rounded-xl border text-xs font-bold transition-all ${
+                              busy
+                                ? "border-rose-200 bg-rose-50 text-rose-700 shadow-inner hover:bg-rose-100"
+                                : "border-emerald-200/60 bg-emerald-50/40 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-100/60"
+                            }`}
+                            title={`${d} ${slot.label}: ${busy ? "Bận học" : "Rảnh"}`}
+                          >
+                            {busy ? "Bận" : "Rảnh"}
+                          </button>
+                        </td>
+                      )
+                    })}
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4 text-xs">
-          <div className="flex items-center gap-4 text-ink-soft">
-            <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-full bg-mint" /> Rảnh (Sẵn sàng nhận ca)
+        {/* Chú thích & Hướng dẫn */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4 text-xs text-ink-soft">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="flex items-center gap-1.5 font-medium text-emerald-700">
+              <span className="size-3 rounded-md border border-emerald-300 bg-emerald-50" /> Ô Rảnh (Sẵn sàng nhận ca)
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-full bg-snow border border-rule" /> Bận (Trùng lịch học)
+            <span className="flex items-center gap-1.5 font-medium text-rose-700">
+              <span className="size-3 rounded-md border border-rose-300 bg-rose-50" /> Ô Bận (Trùng lịch học)
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              actions.clearSchedule()
-              flash()
-            }}
-            className="font-semibold text-danger hover:underline"
-          >
-            Đặt lại tất cả là rảnh
-          </button>
+          <span className="text-[11px] text-ink-soft">
+            💡 Mẹo: Nhấn giữ và kéo chuột qua các ô để chọn nhanh nhiều giờ cùng lúc.
+          </span>
         </div>
       </Card>
 
-      {/* Lịch bận đột xuất / Lịch thi */}
+      {/* 2. LỊCH BẬN ĐỘT XUẤT / LỊCH THI (SRS MỤC 6.3) */}
       <Card
         className="mt-6"
         title="Lịch bận đột xuất & Lịch thi"
         action={
-          <Button variant="accent" onClick={() => setOpenAddDate(true)} className="!px-3.5 !py-1.5 !text-xs">
+          <Button
+            variant="accent"
+            onClick={() => setOpenAddDate(true)}
+            className="!px-3.5 !py-1.5 !text-xs font-semibold"
+          >
             + Thêm ngày bận
           </Button>
         }
@@ -185,7 +379,7 @@ export default function Schedule() {
         {specificDates.length > 0 ? (
           <ul className="divide-y divide-rule">
             {specificDates.map((item) => (
-              <li key={item.id} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+              <li key={item.id} className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-ink">
@@ -196,16 +390,16 @@ export default function Schedule() {
                         day: "2-digit",
                       })}
                     </span>
-                    <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-mono text-ink-soft">
+                    <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-mono font-medium text-ink-soft">
                       {item.startTime.slice(0, 5)} - {item.endTime.slice(0, 5)}
                     </span>
                   </div>
-                  {item.note && <p className="mt-0.5 text-xs text-ink-soft">{item.note}</p>}
+                  {item.note && <p className="mt-1 text-xs text-ink-soft">📝 {item.note}</p>}
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleDeleteSpecificDate(item.id)}
-                  className="rounded-lg p-1.5 text-xs font-semibold text-danger hover:bg-danger/10"
+                  onClick={() => setDateToDelete(item)}
+                  className="rounded-lg border border-rule px-3 py-1.5 text-xs font-semibold text-danger hover:border-danger/30 hover:bg-danger/10"
                 >
                   Xóa
                 </button>
@@ -214,12 +408,12 @@ export default function Schedule() {
           </ul>
         ) : (
           <p className="py-2 text-sm text-ink-soft">
-            Chưa có ngày bận đột xuất nào. Bạn có thể thêm lịch thi hoặc việc bận riêng để hệ thống lọc ca làm phù hợp.
+            Chưa có ngày bận đột xuất nào. Bạn có thể thêm lịch thi hoặc việc bận riêng để hệ thống tự động tránh các ca làm việc bị trùng.
           </p>
         )}
       </Card>
 
-      {/* Modal Add Specific Busy Date */}
+      {/* Modal Thêm ngày bận đột xuất */}
       {openAddDate && (
         <Modal title="Thêm ngày bận đột xuất / Lịch thi" onClose={() => setOpenAddDate(false)}>
           <form onSubmit={handleAddSpecificDate} className="space-y-4">
@@ -265,7 +459,66 @@ export default function Schedule() {
         </Modal>
       )}
 
-      {/* Mục Matching Jobs (Feature 07) */}
+      {/* MODAL XÁC NHẬN XÓA NGÀY BẬN ĐỘT XUẤT (SRS MỤC 6.3 DELETE CONFIRMATION) */}
+      {dateToDelete && (
+        <Modal title="Xác nhận xóa ngày bận" onClose={() => setDateToDelete(null)}>
+          <div className="space-y-4">
+            <p className="text-sm text-ink-soft">
+              Bạn có chắc chắn muốn xóa ngày bận đột xuất sau khỏi lịch cá nhân?
+            </p>
+            <div className="rounded-2xl border border-rule bg-snow p-4 text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-ink-soft">Ngày:</span>
+                <span className="font-semibold text-ink">
+                  {new Date(dateToDelete.busyDate).toLocaleDateString("vi-VN", {
+                    weekday: "long",
+                    year: "numeric",
+                    month: "2-digit",
+                    day: "2-digit",
+                  })}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-ink-soft">Khung giờ:</span>
+                <span className="font-mono font-semibold text-ink">
+                  {dateToDelete.startTime.slice(0, 5)} – {dateToDelete.endTime.slice(0, 5)}
+                </span>
+              </div>
+              {dateToDelete.note && (
+                <div className="flex items-start justify-between">
+                  <span className="text-ink-soft">Ghi chú:</span>
+                  <span className="font-medium text-ink max-w-[200px] text-right truncate">
+                    {dateToDelete.note}
+                  </span>
+                </div>
+              )}
+            </div>
+            <p className="text-xs text-amber-700 bg-amber-50 rounded-xl p-3 border border-amber-200">
+              ⚠️ Sau khi xóa, khoảng thời gian này sẽ được tính là <strong>Rảnh</strong> và AI có thể đề xuất các ca làm việc trùng vào khung giờ này.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setDateToDelete(null)}
+                disabled={deleting}
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+              >
+                {deleting ? "Đang xóa..." : "Xác nhận xóa"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* 3. MỤC CA LÀM KHỚP LỊCH AI MATCHING (FEATURE 07) */}
       <div className="mb-4 mt-10 flex items-end justify-between gap-3">
         <div>
           <h2 className="font-display text-2xl font-extrabold text-navy">Ca làm khớp lịch của bạn</h2>
