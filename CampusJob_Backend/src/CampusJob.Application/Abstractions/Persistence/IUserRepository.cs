@@ -5,6 +5,8 @@ namespace CampusJob.Application.Abstractions.Persistence
     {
         Task<User?> GetByIdWithRoleAsync(string userId, CancellationToken cancellationToken = default);
         Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default);
+        Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default);
+        Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default);
         Task<User?> GetByPhoneNumberWithRoleAsync(string phoneNumber, CancellationToken cancellationToken = default);
         Task<bool> ExistsByPhoneNumberAsync(string phoneNumber, string? excludeUserId = null, CancellationToken cancellationToken = default);
         Task<bool> ExistsByUsernameAsync(string username, CancellationToken cancellationToken = default);

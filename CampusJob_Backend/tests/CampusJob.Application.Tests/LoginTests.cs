@@ -93,6 +93,35 @@ public class LoginTests
     // PHẦN 2: UNIT TEST CHO BUSINESS LOGIC & SECURITY (LoginHandler.HandleAsync)
     // =========================================================================
 
+    [Fact]
+    public async Task HandleAsync_ShouldReturnTokens_WhenLoginWithUsername()
+    {
+        // Arrange
+        var activeUser = CreateActiveUser();
+        var fakeRepo = new FakeUserRepository { ExistingUser = activeUser };
+        var fakeHasher = new FakePasswordHasher();
+        var fakeTokenService = new FakeTokenService();
+        var fakeSessionService = new FakeAuthSessionService { AuthVersionToReturn = 3L };
+
+        var handler = new LoginHandler(fakeRepo, fakeHasher, fakeTokenService, fakeSessionService);
+        var command = new LoginCommand
+        {
+            UsernameOrEmail = "student100",
+            Password = "Password@123",
+            ClientType = "WEB"
+        };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal("fake-jwt-access-token", result.Value.AccessToken);
+        Assert.Equal("student100@campusjob.vn", fakeSessionService.ClearedFailedLoginEmail);
+    }
+
+
+
     [Theory]
     [InlineData("WEB", "WEB")]
     [InlineData("mobile", "MOBILE")]
@@ -302,6 +331,25 @@ public class LoginTests
 
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult(ExistingUser);
+
+        public Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default)
+        {
+            if (ExistingUser != null && string.Equals(ExistingUser.Username, username.Trim(), StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult<User?>(ExistingUser);
+            return Task.FromResult<User?>(null);
+        }
+
+        public Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default)
+        {
+            if (ExistingUser == null) return Task.FromResult<User?>(null);
+            var trimmed = identifier.Trim();
+            if (string.Equals(ExistingUser.Email, trimmed, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ExistingUser.Username, trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult<User?>(ExistingUser);
+            }
+            return Task.FromResult<User?>(null);
+        }
 
         public Task<User?> GetByIdWithRoleAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ExistingUser);

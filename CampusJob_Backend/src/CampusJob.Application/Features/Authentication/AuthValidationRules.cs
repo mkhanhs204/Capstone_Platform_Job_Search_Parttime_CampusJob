@@ -122,8 +122,11 @@ public static class AuthValidationRules
     public static void ValidateLogin(LoginCommand command)
     {
         var errors = new Dictionary<string, string[]>();
-        if (string.IsNullOrWhiteSpace(command.Email))
+        if (string.IsNullOrWhiteSpace(command.Identifier))
+        {
             errors[nameof(command.Email)] = new[] { "This field is required." };
+            errors[nameof(command.UsernameOrEmail)] = new[] { "This field is required." };
+        }
         if (string.IsNullOrWhiteSpace(command.Password))
             errors[nameof(command.Password)] = new[] { "This field is required." };
         if (errors.Count > 0)

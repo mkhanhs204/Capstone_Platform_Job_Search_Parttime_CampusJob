@@ -305,6 +305,12 @@ public class VerifyEmailAndResendOtpTests
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult(ExistingUser);
 
+        public Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ExistingUser);
+
+        public Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ExistingUser);
+
         public Task<User?> GetByIdWithRoleAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ExistingUser);
 

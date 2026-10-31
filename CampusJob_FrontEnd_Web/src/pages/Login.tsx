@@ -33,8 +33,12 @@ export default function Login({ next }: { next: string | null }) {
     e.preventDefault()
     if (pending) return
     const n: typeof errors = {}
-    if (!email.trim()) n.email = "Vui lòng nhập email."
-    else if (!/^\S+@\S+\.\S+$/.test(email)) n.email = "Email chưa đúng định dạng."
+    const trimmedInput = email.trim()
+    if (!trimmedInput) {
+      n.email = "Vui lòng nhập tên đăng nhập hoặc email."
+    } else if (trimmedInput.includes("@") && !/^\S+@\S+\.\S+$/.test(trimmedInput)) {
+      n.email = "Email chưa đúng định dạng."
+    }
     if (!password) n.password = "Vui lòng nhập mật khẩu."
     setErrors(n)
     setFormError("")
@@ -44,7 +48,8 @@ export default function Login({ next }: { next: string | null }) {
     try {
       // 1. Gửi request đăng nhập tới ASP.NET Core Backend
       const authResult = await authApi.login({
-        email: email.trim(),
+        usernameOrEmail: trimmedInput,
+        email: trimmedInput,
         password,
         clientType: "WEB",
       })
@@ -156,7 +161,7 @@ export default function Login({ next }: { next: string | null }) {
               <button key={k} type="button" role="radio" aria-checked={role === k} onClick={() => setRole(k)} className={`rounded-full py-2 transition-colors ${role === k ? "bg-white text-brand shadow" : "text-ink-soft"}`}>{t}</button>
             ))}
           </div>
-          <Field label="Email *" type="email" autoComplete="email" placeholder="example@email.com" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
+          <Field label="Tên đăng nhập hoặc Email *" type="text" autoComplete="username" placeholder="Nhập tên đăng nhập hoặc email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
           <PasswordField label="Mật khẩu *" autoComplete="current-password" placeholder="Nhập mật khẩu" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
           <div className="flex items-center justify-between text-sm">
             <label className="flex cursor-pointer items-center gap-2">
@@ -173,7 +178,7 @@ export default function Login({ next }: { next: string | null }) {
       <p className="mt-6 text-center text-sm text-ink-soft">
         Chưa có tài khoản? <a href="#/register" className="font-semibold text-brand underline underline-offset-4">Đăng ký ngay</a>
       </p>
-      <p className="mt-5 text-center text-xs leading-relaxed text-ink-soft">Hệ thống tự động nhận diện quyền hạn sinh viên, giảng viên hoặc đơn vị tuyển dụng tương ứng với email.</p>
+      <p className="mt-5 text-center text-xs leading-relaxed text-ink-soft">Hệ thống tự động nhận diện quyền hạn sinh viên, giảng viên hoặc đơn vị tuyển dụng tương ứng với tài khoản.</p>
     </AuthLayout>
   )
 }
