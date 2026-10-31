@@ -7,6 +7,12 @@ using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Jobs.DTOs;
 
+public interface IJobCriterionInput
+{
+    string CriterionName { get; }
+    string CriterionValue { get; }
+}
+
 public record CreateJobShiftInput(
     DateOnly WorkDate = default,
     TimeSpan StartTime = default,
@@ -23,7 +29,7 @@ public record CreateJobCriterionInput(
     string CriterionName = "",
     string CriterionValue = "",
     bool IsRequired = false
-);
+) : IJobCriterionInput;
 
 public record UpdateJobShiftInput
 {
@@ -44,4 +50,4 @@ public record UpdateJobCriterionInput(
     string CriterionName = "",
     string CriterionValue = "",
     bool IsRequired = false
-);
+) : IJobCriterionInput;

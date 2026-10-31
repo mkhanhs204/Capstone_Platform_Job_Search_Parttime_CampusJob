@@ -251,6 +251,7 @@ Theo chuẩn thiết kế hiện đại và tối ưu hóa tính bất biến (I
 ```csharp
 // File: src/CampusJob.Application/Features/Jobs/DTOs/JobPostingInputs.cs
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Features.Jobs.DTOs;
 
@@ -431,37 +432,8 @@ public class CreateJobPostingValidator
                 errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
         }
 
-        // 10. Validate CandidateCriteria (UC-50: CriterionName <= 150, CriterionValue <= 500, không trùng tên tiêu chí)
-        if (command.CandidateCriteria is { Count: > 0 })
-        {
-            var criteriaErrors = new List<string>();
-            for (int i = 0; i < command.CandidateCriteria.Count; i++)
-            {
-                var c = command.CandidateCriteria[i];
-                if (string.IsNullOrWhiteSpace(c.CriterionName))
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionName is required.");
-                else if (c.CriterionName.Trim().Length > 150)
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionName must not exceed 150 characters.");
-
-                if (string.IsNullOrWhiteSpace(c.CriterionValue))
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue is required.");
-                else if (c.CriterionValue.Trim().Length > 500)
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue must not exceed 500 characters.");
-            }
-
-            var duplicateNames = command.CandidateCriteria
-                .Where(c => !string.IsNullOrWhiteSpace(c.CriterionName))
-                .GroupBy(c => c.CriterionName.Trim(), StringComparer.OrdinalIgnoreCase)
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key)
-                .ToList();
-
-            if (duplicateNames.Count > 0)
-                criteriaErrors.Add($"Duplicate criterion name(s): {string.Join(", ", duplicateNames)}.");
-
-            if (criteriaErrors.Count > 0)
-                errors["CandidateCriteria"] = criteriaErrors.ToArray();
-        }
+        // 10. Validate CandidateCriteria (Tối đa 5 tiêu chí, tên <= 150, giá trị <= 500, không trùng tên - dùng chung JobCriteriaValidationRules)
+        JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
 
         if (errors.Count > 0)
             throw new ValidationException(errors);
@@ -1560,26 +1532,8 @@ public class UpdateJobPostingValidator
                 errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
         }
 
-        if (command.CandidateCriteria is { Count: > 0 })
-        {
-            var criteriaErrors = new List<string>();
-            for (int i = 0; i < command.CandidateCriteria.Count; i++)
-            {
-                var c = command.CandidateCriteria[i];
-                if (string.IsNullOrWhiteSpace(c.CriterionName))
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionName is required.");
-                else if (c.CriterionName.Trim().Length > 150)
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionName must not exceed 150 characters.");
-
-                if (string.IsNullOrWhiteSpace(c.CriterionValue))
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue is required.");
-                else if (c.CriterionValue.Trim().Length > 500)
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue must not exceed 500 characters.");
-            }
-
-            if (criteriaErrors.Count > 0)
-                errors["CandidateCriteria"] = criteriaErrors.ToArray();
-        }
+        // Validate candidate criteria (Tối đa 5 tiêu chí, tên <= 150, giá trị <= 500, không trùng tên - dùng chung JobCriteriaValidationRules)
+        JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
 
         if (errors.Count > 0)
             throw new ValidationException(errors);
@@ -1748,31 +1702,14 @@ public class UpdateJobPostingHandler
 
         if (jobHasApplications)
         {
-            // Khi Job đã có ứng viên ứng tuyển, không cho phép xóa hoặc sửa nội dung các tiêu chí AI cũ
-            var existingCriteriaById = job.JobCandidateCriteria.ToDictionary(c => c.Id);
-            var incomingExistingIds = incomingCriteria
-                .Where(c => c.Id.HasValue)
-                .Select(c => c.Id!.Value)
-                .ToHashSet();
+            // Khi Job đã có ứng viên ứng tuyển, đóng băng không cho phép thay đổi bộ tiêu chí AI (BR-23 / UC-50 A2 - dùng chung JobCriteriaRules)
+            var incomingTuples = incomingCriteria
+                .Select(c => (c.Id, c.CriterionName, c.CriterionValue, c.IsRequired))
+                .ToList();
 
-            if (incomingExistingIds.Count != existingCriteriaById.Count ||
-                !existingCriteriaById.Keys.All(id => incomingExistingIds.Contains(id)))
+            if (JobCriteriaRules.HasCriteriaChanged(job.JobCandidateCriteria, incomingTuples))
             {
                 throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-            }
-
-            foreach (var cInput in incomingCriteria)
-            {
-                if (!cInput.Id.HasValue)
-                    throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-
-                var existingCriterion = existingCriteriaById[cInput.Id.Value];
-                if (!string.Equals(existingCriterion.CriterionName, cInput.CriterionName.Trim(), StringComparison.Ordinal) ||
-                    !string.Equals(existingCriterion.CriterionValue, cInput.CriterionValue.Trim(), StringComparison.Ordinal) ||
-                    existingCriterion.IsRequired != cInput.IsRequired)
-                {
-                    throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-                }
             }
         }
         else

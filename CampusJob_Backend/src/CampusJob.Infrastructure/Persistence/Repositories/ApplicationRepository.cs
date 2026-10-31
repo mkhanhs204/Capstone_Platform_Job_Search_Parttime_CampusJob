@@ -5,7 +5,6 @@ using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using CampusJob.Domain.Enums;
 using System.Linq;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
@@ -65,7 +64,17 @@ public class ApplicationRepository : IApplicationRepository
             .AnyAsync(a => a.JobSeekerId == seekerId && a.JobTimeSlotId == timeSlotId, cancellationToken);
     }
 
-    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+        long jobId,
+        long? jobTimeSlotId,
+        ApplicationStatus? status,
+        string? keyword,
+        IReadOnlyCollection<long>? matchedCriterionIds,
+        bool matchAllCriteria,
+        AiScreeningTaskStatus? aiScreeningStatus,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken = default)
     {
         var query = _dbContext.Applications.AsNoTracking().Where(a => a.JobId == jobId);
         if (jobTimeSlotId.HasValue)
@@ -84,6 +93,40 @@ public class ApplicationRepository : IApplicationRepository
                 a.JobSeeker.User.Username.ToLower().Contains(normalizedKeyword) ||
                 a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword));
         }
+        // Loc theo tien trinh AI (PENDING, PROCESSING, COMPLETED, FAILED)
+        if (aiScreeningStatus.HasValue)
+        {
+            if (aiScreeningStatus.Value == AiScreeningTaskStatus.Pending)
+            {
+                query = query.Where(a => a.AiScreeningTask == null || a.AiScreeningTask.Status == AiScreeningTaskStatus.Pending);
+            }
+            else
+            {
+                query = query.Where(a => a.AiScreeningTask != null && a.AiScreeningTask.Status == aiScreeningStatus.Value);
+            }
+        }
+
+        // Loc theo danh sach tieu chi dat MATCH (AND hoac OR) tren bang application_criteria_results
+        if (matchedCriterionIds is { Count: > 0 })
+        {
+            var distinctCriterionIds = matchedCriterionIds.Distinct().ToList();
+            if (matchAllCriteria)
+            {
+                var expectedMatchCount = distinctCriterionIds.Count;
+                query = query.Where(a =>
+                    a.ApplicationCriteriaResults.Count(cr =>
+                        distinctCriterionIds.Contains(cr.CriterionId) &&
+                        cr.MatchStatus == CriteriaMatchStatus.Match) == expectedMatchCount);
+            }
+            else
+            {
+                query = query.Where(a =>
+                    a.ApplicationCriteriaResults.Any(cr =>
+                        distinctCriterionIds.Contains(cr.CriterionId) &&
+                        cr.MatchStatus == CriteriaMatchStatus.Match));
+            }
+        }
+
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
             .AsSplitQuery()
@@ -213,5 +256,102 @@ public class ApplicationRepository : IApplicationRepository
             .OrderBy(a => a.CompletedAtUtc)
             .Take(batchSize)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AiScreeningTask>> ClaimEligibleAiScreeningTasksAsync(string workerId, DateTime nowUtc, TimeSpan leaseDuration, int batchSize = 10, CancellationToken cancellationToken = default)
+    {
+        var eligibleTasks = await _dbContext.AiScreeningTasks
+            .Where(t =>
+                (t.Status == AiScreeningTaskStatus.Pending &&
+                 (!t.NextRetryAtUtc.HasValue || t.NextRetryAtUtc.Value <= nowUtc) &&
+                 (!t.LockedUntil.HasValue || t.LockedUntil.Value <= nowUtc))
+                ||
+                (t.Status == AiScreeningTaskStatus.Processing &&
+                 t.LockedUntil.HasValue &&
+                 t.LockedUntil.Value <= nowUtc))
+            .OrderBy(t => t.CreatedAtUtc)
+            .ThenBy(t => t.Id)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+
+        if (eligibleTasks.Count == 0)
+        {
+            return Array.Empty<AiScreeningTask>();
+        }
+
+        var lockedUntilUtc = nowUtc.Add(leaseDuration);
+        foreach (var task in eligibleTasks)
+        {
+            task.Status = AiScreeningTaskStatus.Processing;
+            task.WorkerId = workerId;
+            task.LockedUntil = lockedUntilUtc;
+            task.StartedAtUtc ??= nowUtc;
+            task.UpdatedAtUtc = nowUtc;
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return eligibleTasks;
+    }
+
+    public async Task<Domain.Entities.Application?> GetApplicationForAiScreeningAsync(long applicationId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Applications
+            .AsSplitQuery()
+            .Include(a => a.Job)
+                .ThenInclude(j => j.JobCandidateCriteria)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.JobSeekerPortfolioMedia)
+            .Include(a => a.AiScreeningTask)
+            .Include(a => a.ApplicationCriteriaResults)
+            .FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken);
+    }
+
+    public async Task UpsertApplicationCriteriaResultsAsync(long applicationId, IReadOnlyList<ApplicationCriteriaResult> evaluations, CancellationToken cancellationToken = default)
+    {
+        if (evaluations.Count == 0)
+        {
+            return;
+        }
+
+        var existingResults = await _dbContext.ApplicationCriteriaResults
+            .Where(r => r.ApplicationId == applicationId)
+            .ToListAsync(cancellationToken);
+
+        var existingByCriterionId = existingResults
+            .GroupBy(r => r.CriterionId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        // Deduplicate neu danh sach dau vao trung CriterionId
+        var distinctEvaluations = evaluations
+            .GroupBy(e => e.CriterionId)
+            .Select(g => g.Last())
+            .ToList();
+
+        foreach (var incoming in distinctEvaluations)
+        {
+            var sanitizedReason = string.IsNullOrWhiteSpace(incoming.AiReason)
+                ? null
+                : incoming.AiReason.Trim().Length > 1000
+                    ? incoming.AiReason.Trim()[..1000]
+                    : incoming.AiReason.Trim();
+
+            if (existingByCriterionId.TryGetValue(incoming.CriterionId, out var existing))
+            {
+                existing.MatchStatus = incoming.MatchStatus;
+                existing.AiReason = sanitizedReason;
+                existing.EvaluatedAtUtc = incoming.EvaluatedAtUtc;
+            }
+            else
+            {
+                await _dbContext.ApplicationCriteriaResults.AddAsync(new ApplicationCriteriaResult
+                {
+                    ApplicationId = applicationId,
+                    CriterionId = incoming.CriterionId,
+                    MatchStatus = incoming.MatchStatus,
+                    AiReason = sanitizedReason,
+                    EvaluatedAtUtc = incoming.EvaluatedAtUtc
+                }, cancellationToken);
+            }
+        }
     }
 }

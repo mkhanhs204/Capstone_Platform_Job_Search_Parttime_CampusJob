@@ -1,6 +1,8 @@
 ﻿using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Features.Applications.Commands.ApplyForShift;
@@ -46,6 +48,19 @@ public class ApplyForShiftHandler
             JobId = shift.JobId,
             CoverLetter = command.CoverNote
         };
+
+        // Neu lob co tieu chi loc AI, tu dong xep hang AIScreeningTask
+        var nowUtc = DateTime.UtcNow;
+        if (shift.Job.JobCandidateCriteria is { Count: > 0 })
+        {
+            application.AiScreeningTask = new AiScreeningTask
+            {
+                Status = AiScreeningTaskStatus.Pending,
+                RetryCount = 0,
+                CreatedAtUtc = nowUtc,
+                UpdatedAtUtc = nowUtc
+            };
+        }
 
         await _applicationRepository.AddAsync(application, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);

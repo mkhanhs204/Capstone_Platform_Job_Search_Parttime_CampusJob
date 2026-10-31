@@ -438,6 +438,21 @@ public class CreateJobPostingValidatorTests
     }
 
     [Fact]
+    public void Validate_ShouldThrowValidationException_WhenCandidateCriteriaExceedsLimit()
+    {
+        var command = CreateValidCommand() with
+        {
+            CandidateCriteria = Enumerable.Range(1, 6)
+                .Select(i => new CreateJobCriterionInput($"Tiêu chí {i}", $"Giá trị {i}", true))
+                .ToList()
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("CandidateCriteria"));
+        Assert.Contains("cannot have more than 5", ex.Errors["CandidateCriteria"][0]);
+    }
+
+    [Fact]
     public void Validate_ShouldPass_WhenCommandIsValidWithMinimalRequiredFields()
     {
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));

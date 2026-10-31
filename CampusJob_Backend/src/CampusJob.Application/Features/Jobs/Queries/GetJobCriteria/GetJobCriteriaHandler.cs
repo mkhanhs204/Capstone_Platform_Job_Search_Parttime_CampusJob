@@ -1,0 +1,97 @@
+﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
+{
+    public class GetJobCriteriaHandler
+    {
+        private readonly ICurrentUser _currentUser;
+        private readonly IJobRepository _jobRepository;
+        public GetJobCriteriaHandler(
+            ICurrentUser currentUser,
+            IJobRepository jobRepository)
+        {
+            _currentUser = currentUser;
+            _jobRepository = jobRepository;
+        }
+
+        public async Task<Result<JobCriteriaManagementDto>> HandleAsync(
+        GetJobCriteriaQuery query,
+        CancellationToken cancellationToken = default)
+        {
+            var recruiterId = _currentUser.UserId;
+            if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
+                throw new AppException(ErrorCode.AuthenticationRequired);
+            var job = await _jobRepository.GetWithDetailsByIdAsync(query.JobId, cancellationToken);
+            if (job is null)
+                throw new AppException(ErrorCode.JobNotFound);
+            if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
+                throw new AppException(ErrorCode.JobForbidden);
+            return Result<JobCriteriaManagementDto>.Success(MapToDto(job));
+        }
+        public static JobCriteriaManagementDto MapToDto(Job job)
+        {
+            var totalApps = job.Applications.Count;
+            var isStatusClosedOrExpired = job.Status is JobStatus.Closed or JobStatus.Expired;
+            var isLocked = totalApps > 0 || isStatusClosedOrExpired;
+            string? lockReason = null;
+            if (isStatusClosedOrExpired)
+            {
+                lockReason = "Closed or expired job postings cannot edit custom screening criteria.";
+            }
+            else if (totalApps > 0)
+            {
+                lockReason = "Custom AI screening criteria are locked because candidate applications have already been submitted.";
+            }
+            // Gom ket qua danh gia AI tren cac don ung tuyen cua Job theo CriterionId
+            var allResultsByCriterionId = job.Applications
+                .SelectMany(a => a.ApplicationCriteriaResults)
+                .GroupBy(r => r.CriterionId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+            var criteriaDtos = job.JobCandidateCriteria
+                .OrderBy(c => c.Id)
+                .Select(c =>
+                {
+                    allResultsByCriterionId.TryGetValue(c.Id, out var results);
+                    var matched = results?.Count(r => r.MatchStatus == CriteriaMatchStatus.Match) ?? 0;
+                    var noMatch = results?.Count(r => r.MatchStatus == CriteriaMatchStatus.NoMatch) ?? 0;
+                    var unknown = results?.Count(r => r.MatchStatus == CriteriaMatchStatus.Unknown) ?? 0;
+                    return new JobCriterionStatsItemDto
+                    {
+                        Id = c.Id,
+                        CriterionName = c.CriterionName,
+                        CriterionValue = c.CriterionValue,
+                        IsRequired = c.IsRequired,
+                        MatchedCount = matched,
+                        NoMatchCount = noMatch,
+                        UnknownCount = unknown
+                    };
+                })
+                .ToList();
+            return new JobCriteriaManagementDto
+            {
+                JobId = job.Id,
+                JobStatus = job.Status.ToString().ToUpperInvariant(),
+                TotalApplicationsCount = totalApps,
+                IsLocked = isLocked,
+                LockReason = lockReason,
+                AiModerationStatus = job.AiModerationStatus.ToString().ToUpperInvariant(),
+                ManagerModerationStatus = job.ManagerModerationStatus == JobManagerModerationStatus.Pending
+                    ? "PENDING"
+                    : job.ManagerModerationStatus.ToString().ToUpperInvariant(),
+                Criteria = criteriaDtos
+            };
+        }
+    }
+}
+

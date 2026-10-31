@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.Design;
 using System.Linq;
@@ -106,37 +106,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.CreateJobPosting
                     errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(",", duplicateSkills)}."];
             }
 
-            // ko trung ten tieu chi
-            if (command.CandidateCriteria is { Count: > 0 })
-            {
-                var criterErrors = new List<string>();
-                for (int i = 0; i < command.CandidateCriteria.Count; i++)
-                {
-                    var c = command.CandidateCriteria[i];
-                    if (string.IsNullOrWhiteSpace(c.CriterionName))
-                        criterErrors.Add($"Criterion #{i + 1}: CriterionName is required.");
-                    else if (c.CriterionName.Trim().Length > 150)
-                        criterErrors.Add($"Criterion #{i + 1}: CriterionName cannot exceed 150 characters.");
-
-                    if (string.IsNullOrWhiteSpace(c.CriterionValue))
-                        criterErrors.Add($"Criterion #{i + 1}: CriterionValue is required.");
-                    else if (c.CriterionValue.Trim().Length > 500)
-                        criterErrors.Add($"Criterion #{i + 1}: CriterionValue cannot exceed 500 characters.");
-                }
-
-                var duplicateNames = command.CandidateCriteria
-                    .Where(c => !string.IsNullOrWhiteSpace(c.CriterionName))
-                    .GroupBy(c => c.CriterionName.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .Where(g => g.Count() > 1)
-                    .Select(g => g.Key)
-                    .ToList();
-
-                if (duplicateNames.Count > 0)
-                    criterErrors.Add($"Duplicate CriterionName(s) name(s): {string.Join(",", duplicateNames)}.");
-
-                if (criterErrors.Count > 0)
-                    errors["CandidateCriteria"] = criterErrors.ToArray();                    
-            }
+            // Validate candidate criteria (toi da 5, ten <= 150, gia tri <= 500, khong trung ten)
+            JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
 
             if (errors.Count > 0)
                 throw new ValidationException(errors);

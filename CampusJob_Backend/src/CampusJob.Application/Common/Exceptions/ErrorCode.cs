@@ -270,6 +270,15 @@ public sealed class ErrorCode
     public static readonly ErrorCode CandidateFilterPaginationInvalid =
         new(3013, "PageNumber must be at least 1 and PageSize must be between 1 and 50.", ErrorType.Validation);
 
+    public static readonly ErrorCode JobCriterionNotFound =
+        new(3014, "One or more specified screening criteria do not belong to this job posting.", ErrorType.NotFound);
+
+    public static readonly ErrorCode InvalidAiMatchFilterMode =
+        new(3015, "MatchMode must be either 'AND' or 'OR'.", ErrorType.Validation);
+
+    public static readonly ErrorCode DuplicateJobCriterionName =
+        new(3016, "Duplicate criterion names are not allowed within the same job posting.", ErrorType.Validation);
+
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
         new(4001, "The job posting was not found.", ErrorType.NotFound);

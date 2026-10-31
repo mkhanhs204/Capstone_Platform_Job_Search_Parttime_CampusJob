@@ -8,6 +8,7 @@ using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using NetTopologySuite.Geometries;
 using System;
 using System.Collections.Generic;
@@ -153,29 +154,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             if (jobHasApplications)
             {
-                // Khi co ung vien khong sua , xoa tieu chi AI
-                var existingCriteriaById = job.JobCandidateCriteria.ToDictionary(c => c.Id);
-                var incomingExistingIds = incomingCriteria
-                    .Where(c => c.Id.HasValue)
-                    .Select(c => c.Id!.Value)
-                    .ToHashSet();
+                // Khi co ung vien khong cho phep sua bo tieu chi AI (BR-23)
+                var incomingTuples = incomingCriteria
+                    .Select(c => (c.Id, c.CriterionName, c.CriterionValue, c.IsRequired))
+                    .ToList();
 
-                if (incomingExistingIds.Count != existingCriteriaById.Count || !existingCriteriaById.Keys.All(id => incomingExistingIds.Contains(id)))
+                if (JobCriteriaRules.HasCriteriaChanged(job.JobCandidateCriteria, incomingTuples))
                 {
                     throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-                }
-
-                foreach (var cInput in incomingCriteria)
-                {
-                    if (!cInput.Id.HasValue)
-                        throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-                    var existingCriterion = existingCriteriaById[cInput.Id.Value];
-                    if (!string.Equals(existingCriterion.CriterionName, cInput.CriterionName.Trim(), StringComparison.Ordinal) ||
-                        !string.Equals(existingCriterion.CriterionValue, cInput.CriterionValue.Trim(), StringComparison.Ordinal) ||
-                        existingCriterion.IsRequired != cInput.IsRequired)
-                    {
-                        throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-                    }
                 }
             }
             else

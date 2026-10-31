@@ -1,0 +1,475 @@
+using System.Net;
+using System.Text.Json;
+using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScreeningTasks;
+using CampusJob.Application.Features.CandidateEvaluations.Services;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using ApplicationEntity = CampusJob.Domain.Entities.Application;
+
+namespace CampusJob.Application.Tests;
+
+public class ProcessAiScreeningTasksHandlerTests
+{
+    [Fact]
+    public async Task HandleAsync_ShouldReturnZero_WhenNoEligibleTasksExist()
+    {
+        var harness = new ScreeningTestHarness();
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value);
+        Assert.Equal(0, harness.EvaluationClient.Calls);
+    }
+
+    [Fact]
+    public async Task HandleAsync_HappyPath_ShouldEvaluateAndPersistCriteriaResults_AndMarkTaskCompleted_WithoutChangingApplicationStatus()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+
+        harness.EvaluationClient.NextResult =
+        [
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Ứng viên có chứng chỉ TOEIC 750 trong CV."),
+            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.NoMatch, "Chưa có kinh nghiệm pha chế thực tế.")
+        ];
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        Assert.Equal(1, harness.EvaluationClient.Calls);
+
+        // Kiem tra trang thai AiScreeningTask chuyen sang COMPLETED
+        Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
+        Assert.NotNull(app.AiScreeningTask.CompletedAtUtc);
+        Assert.Null(app.AiScreeningTask.LockedUntil);
+        Assert.Null(app.AiScreeningTask.LastError);
+
+        // BR-23: Tuyet doi khong tu y chuyen trang thai Application
+        Assert.Equal(ApplicationStatus.Pending, app.Status);
+
+        // Kiem tra ket qua luu xuong bang application_criteria_results
+        var savedResults = harness.Repository.GetSavedResults(app.Id);
+        Assert.Equal(2, savedResults.Count);
+        Assert.Contains(savedResults, r => r.CriterionId == 101 && r.MatchStatus == CriteriaMatchStatus.Match);
+        Assert.Contains(savedResults, r => r.CriterionId == 102 && r.MatchStatus == CriteriaMatchStatus.NoMatch);
+    }
+
+    [Fact]
+    public async Task HandleAsync_IdempotentUpsert_ShouldUpdateExistingCriterionResult_WithoutCreatingDuplicates()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+
+        // Gia lap da co san ket qua tu lan chay truoc
+        await harness.Repository.UpsertApplicationCriteriaResultsAsync(app.Id,
+        [
+            new ApplicationCriteriaResult
+            {
+                ApplicationId = app.Id,
+                CriterionId = 101,
+                MatchStatus = CriteriaMatchStatus.Unknown,
+                AiReason = "Kết quả cũ",
+                EvaluatedAtUtc = DateTime.UtcNow.AddMinutes(-10)
+            }
+        ]);
+
+        harness.EvaluationClient.NextResult =
+        [
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Đã cập nhật: TOEIC 800."),
+            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.Match, "Đã có 1 năm kinh nghiệm Barista.")
+        ];
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        var savedResults = harness.Repository.GetSavedResults(app.Id);
+        Assert.Equal(2, savedResults.Count);
+
+        var updated101 = Assert.Single(savedResults, r => r.CriterionId == 101);
+        Assert.Equal(CriteriaMatchStatus.Match, updated101.MatchStatus);
+        Assert.Equal("Đã cập nhật: TOEIC 800.", updated101.AiReason);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldDefaultMissingCriterionOutcomeToUnknown_WhenAiOmitsCriterion()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+
+        // AI chi tra ve ket qua cho tieu chi 101, bo sot tieu chi 102
+        harness.EvaluationClient.NextResult =
+        [
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Đạt tiêu chí 101.")
+        ];
+
+        await harness.Handler.HandleAsync("worker-1");
+
+        var savedResults = harness.Repository.GetSavedResults(app.Id);
+        Assert.Equal(2, savedResults.Count);
+
+        var fallback102 = Assert.Single(savedResults, r => r.CriterionId == 102);
+        Assert.Equal(CriteriaMatchStatus.Unknown, fallback102.MatchStatus);
+        Assert.False(string.IsNullOrWhiteSpace(fallback102.AiReason));
+        Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldRecordUnknownWithoutCallingGemini_WhenCandidateHasNoDocumentsAndNoText()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria(cvSnapshotUrl: null, coverLetter: "   ");
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        Assert.Equal(0, harness.EvaluationClient.Calls);
+        Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
+
+        var savedResults = harness.Repository.GetSavedResults(app.Id);
+        Assert.Equal(2, savedResults.Count);
+        Assert.All(savedResults, r => Assert.Equal(CriteriaMatchStatus.Unknown, r.MatchStatus));
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldFallbackToTextSources_WhenCvDocumentThrowsInvalidDataException()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria(
+            cvSnapshotUrl: "invalid-cv-ref",
+            coverLetter: "Em có TOEIC 750 và 1 năm pha chế.");
+
+        harness.DocumentReader.Failure = new InvalidDataException("URL tài liệu không hợp lệ.");
+        harness.EvaluationClient.NextResult =
+        [
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Đạt qua thư giới thiệu."),
+            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.Match, "Có 1 năm pha chế.")
+        ];
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        Assert.Equal(1, harness.EvaluationClient.Calls);
+        Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(1, 2, 5)]
+    [InlineData(2, 3, 15)]
+    public async Task HandleAsync_TransientFailure_ShouldScheduleRetryAt1_5_15Minutes_AndSanitizePiiInLastError(
+        int initialRetryCount,
+        int expectedRetryCount,
+        int expectedDelayMinutes)
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        app.AiScreeningTask!.RetryCount = initialRetryCount;
+
+        harness.EvaluationClient.Failure = new HttpRequestException(
+            "Gemini error for candidate student.test@fpt.edu.vn phone +84987654321 at https://api.cloudinary.com/v1_1/demo/raw/download?sig=secret",
+            null,
+            HttpStatusCode.TooManyRequests);
+
+        var beforeUtc = DateTime.UtcNow;
+        var result = await harness.Handler.HandleAsync("worker-1");
+        var afterUtc = DateTime.UtcNow;
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value);
+
+        var task = app.AiScreeningTask!;
+        Assert.Equal(AiScreeningTaskStatus.Pending, task.Status);
+        Assert.Equal(expectedRetryCount, task.RetryCount);
+        Assert.Null(task.LockedUntil);
+        Assert.NotNull(task.NextRetryAtUtc);
+        Assert.InRange(
+            task.NextRetryAtUtc!.Value,
+            beforeUtc.AddMinutes(expectedDelayMinutes).AddSeconds(-2),
+            afterUtc.AddMinutes(expectedDelayMinutes).AddSeconds(2));
+
+        // Kiem tra PII da bi an khoi LastError
+        Assert.NotNull(task.LastError);
+        Assert.DoesNotContain("student.test@fpt.edu.vn", task.LastError);
+        Assert.DoesNotContain("84987654321", task.LastError);
+        Assert.DoesNotContain("sig=secret", task.LastError);
+        Assert.Contains("[REDACTED_EMAIL]", task.LastError);
+        Assert.Contains("[REDACTED_PHONE]", task.LastError);
+        Assert.Contains("[REDACTED_URL]", task.LastError);
+
+        // Don ung tuyen van giu nguyen PENDING
+        Assert.Equal(ApplicationStatus.Pending, app.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ExhaustedRetries_ShouldTransitionTaskToFailed_AndKeepApplicationPending()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        app.AiScreeningTask!.RetryCount = ProcessAiScreeningTasksHandler.MaxRetryCount; // Da thu 3 lan
+
+        harness.EvaluationClient.Failure = new JsonException("Malformed JSON from provider");
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value);
+
+        var task = app.AiScreeningTask!;
+        Assert.Equal(AiScreeningTaskStatus.Failed, task.Status);
+        Assert.Equal(4, task.RetryCount);
+        Assert.Null(task.NextRetryAtUtc);
+        Assert.Null(task.LockedUntil);
+        Assert.NotNull(task.CompletedAtUtc);
+        Assert.Equal(ApplicationStatus.Pending, app.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_StaleLockRecovery_ShouldReclaimExpiredProcessingTask_AndCompleteIt()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+
+        // Gia lap Worker cu dang PROCESSING nhung da qua han LockedUntil 5 phut truoc
+        app.AiScreeningTask!.Status = AiScreeningTaskStatus.Processing;
+        app.AiScreeningTask.WorkerId = "crashed-worker";
+        app.AiScreeningTask.LockedUntil = DateTime.UtcNow.AddMinutes(-5);
+
+        harness.EvaluationClient.NextResult =
+        [
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Đạt 101"),
+            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.Match, "Đạt 102")
+        ];
+
+        var result = await harness.Handler.HandleAsync("recovery-worker");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask.Status);
+        Assert.Equal("recovery-worker", app.AiScreeningTask.WorkerId);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldSkipAiCallAndCompleteTask_WhenApplicationIsWithdrawn()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        app.ChangeStatus(ApplicationStatus.Withdrawn);
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        Assert.Equal(0, harness.EvaluationClient.Calls);
+        Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
+    }
+
+    private sealed class ScreeningTestHarness
+    {
+        public FakeScreeningApplicationRepository Repository { get; } = new();
+        public StubDocumentReader DocumentReader { get; } = new();
+        public StubEvaluationClient EvaluationClient { get; } = new();
+        public FakeUnitOfWork UnitOfWork { get; } = new();
+        public ProcessAiScreeningTasksHandler Handler { get; }
+
+        public ScreeningTestHarness()
+        {
+            var builder = new CandidateEvaluationInputBuilder(DocumentReader);
+            Handler = new ProcessAiScreeningTasksHandler(Repository, builder, EvaluationClient, UnitOfWork);
+        }
+
+        public ApplicationEntity SeedPendingApplicationWithCriteria(
+            string? cvSnapshotUrl = "cv-private-ref-01",
+            string? coverLetter = "Em xin ứng tuyển vị trí Barista.")
+        {
+            var job = new Job
+            {
+                Id = 10,
+                RecruiterId = "recruiter-1",
+                Title = "Nhân viên Pha chế Ca tối",
+                Description = "Pha chế đồ uống tại quán.",
+                JobCandidateCriteria =
+                [
+                    new JobCandidateCriterion { Id = 101, JobId = 10, CriterionName = "TOEIC", CriterionValue = ">= 650", IsRequired = true },
+                    new JobCandidateCriterion { Id = 102, JobId = 10, CriterionName = "Kinh nghiệm", CriterionValue = "Có kinh nghiệm pha chế", IsRequired = false }
+                ]
+            };
+
+            var app = new ApplicationEntity
+            {
+                Id = 500,
+                JobId = 10,
+                Job = job,
+                JobTimeSlotId = 20,
+                JobSeekerId = "seeker-1",
+                CvSnapshotUrl = cvSnapshotUrl,
+                CoverLetter = coverLetter,
+                JobSeeker = new JobSeeker
+                {
+                    Id = "seeker-1",
+                    JobSeekerPortfolioMedia = []
+                }
+            };
+
+            var task = new AiScreeningTask
+            {
+                Id = 900,
+                ApplicationId = app.Id,
+                Application = app,
+                Status = AiScreeningTaskStatus.Pending,
+                RetryCount = 0,
+                CreatedAtUtc = DateTime.UtcNow.AddMinutes(-1)
+            };
+
+            app.AiScreeningTask = task;
+            Repository.Applications.Add(app);
+            Repository.Tasks.Add(task);
+            return app;
+        }
+    }
+
+    private sealed class StubDocumentReader : ICandidateDocumentReader
+    {
+        public Exception? Failure { get; set; }
+
+        public Task<CandidateDocument> ReadCvAsync(string resourceReference, string jobSeekerId, CancellationToken cancellationToken = default)
+        {
+            if (Failure is not null)
+                return Task.FromException<CandidateDocument>(Failure);
+
+            return Task.FromResult(new CandidateDocument("cv", "application/pdf", [0x25, 0x50, 0x44, 0x46, 0x2D]));
+        }
+
+        public Task<CandidateDocument> ReadPortfolioImageAsync(long mediaId, string mediaUrl, CancellationToken cancellationToken = default)
+        {
+            if (Failure is not null)
+                return Task.FromException<CandidateDocument>(Failure);
+
+            return Task.FromResult(new CandidateDocument($"portfolio:{mediaId}:image", "image/png", [0x89, 0x50, 0x4E, 0x47]));
+        }
+    }
+
+    private sealed class StubEvaluationClient : ICandidateEvaluationClient
+    {
+        public int Calls { get; private set; }
+        public Exception? Failure { get; set; }
+        public IReadOnlyList<CandidateCriterionEvaluation> NextResult { get; set; } = [];
+
+        public Task<IReadOnlyList<CandidateCriterionEvaluation>> EvaluateAsync(
+            CandidateEvaluationInput input,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            if (Failure is not null)
+                return Task.FromException<IReadOnlyList<CandidateCriterionEvaluation>>(Failure);
+
+            return Task.FromResult(NextResult);
+        }
+    }
+
+    private sealed class FakeUnitOfWork : IUnitOfWork
+    {
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
+        public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class FakeScreeningApplicationRepository : IApplicationRepository
+    {
+        public List<ApplicationEntity> Applications { get; } = [];
+        public List<AiScreeningTask> Tasks { get; } = [];
+        private readonly List<ApplicationCriteriaResult> _results = [];
+
+        public IReadOnlyList<ApplicationCriteriaResult> GetSavedResults(long applicationId) =>
+            _results.Where(r => r.ApplicationId == applicationId).ToList();
+
+        public Task<IReadOnlyList<AiScreeningTask>> ClaimEligibleAiScreeningTasksAsync(
+            string workerId,
+            DateTime nowUtc,
+            TimeSpan leaseDuration,
+            int batchSize = 10,
+            CancellationToken cancellationToken = default)
+        {
+            var eligible = Tasks
+                .Where(t =>
+                    (t.Status == AiScreeningTaskStatus.Pending &&
+                     (!t.NextRetryAtUtc.HasValue || t.NextRetryAtUtc.Value <= nowUtc) &&
+                     (!t.LockedUntil.HasValue || t.LockedUntil.Value <= nowUtc))
+                    ||
+                    (t.Status == AiScreeningTaskStatus.Processing &&
+                     t.LockedUntil.HasValue &&
+                     t.LockedUntil.Value <= nowUtc))
+                .Take(batchSize)
+                .ToList();
+
+            foreach (var task in eligible)
+            {
+                task.Status = AiScreeningTaskStatus.Processing;
+                task.WorkerId = workerId;
+                task.LockedUntil = nowUtc.Add(leaseDuration);
+                task.StartedAtUtc ??= nowUtc;
+                task.UpdatedAtUtc = nowUtc;
+            }
+
+            return Task.FromResult<IReadOnlyList<AiScreeningTask>>(eligible);
+        }
+
+        public Task<ApplicationEntity?> GetApplicationForAiScreeningAsync(long applicationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Applications.FirstOrDefault(a => a.Id == applicationId));
+
+        public Task UpsertApplicationCriteriaResultsAsync(
+            long applicationId,
+            IReadOnlyList<ApplicationCriteriaResult> evaluations,
+            CancellationToken cancellationToken = default)
+        {
+            foreach (var item in evaluations.GroupBy(e => e.CriterionId).Select(g => g.Last()))
+            {
+                var existing = _results.FirstOrDefault(r => r.ApplicationId == applicationId && r.CriterionId == item.CriterionId);
+                if (existing is not null)
+                {
+                    existing.MatchStatus = item.MatchStatus;
+                    existing.AiReason = item.AiReason;
+                    existing.EvaluatedAtUtc = item.EvaluatedAtUtc;
+                }
+                else
+                {
+                    _results.Add(new ApplicationCriteriaResult
+                    {
+                        ApplicationId = applicationId,
+                        CriterionId = item.CriterionId,
+                        MatchStatus = item.MatchStatus,
+                        AiReason = item.AiReason,
+                        EvaluatedAtUtc = item.EvaluatedAtUtc
+                    });
+                }
+            }
+            return Task.CompletedTask;
+        }
+
+        public Task<ApplicationEntity?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ApplicationEntity>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ApplicationEntity>> GetByTimeSlotIdAsync(long timeSlotId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task AddAsync(ApplicationEntity application, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task UpdateAsync(ApplicationEntity application, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> HasAlreadyAppliedAsync(string seekerId, long timeSlotId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<(IReadOnlyList<ApplicationEntity> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+            long jobId,
+            long? jobTimeSlotId,
+            ApplicationStatus? status,
+            string? keyword,
+            IReadOnlyCollection<long>? matchedCriterionIds,
+            bool matchAllCriteria,
+            AiScreeningTaskStatus? aiScreeningStatus,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ApplicationEntity?> GetCandidateApplicationDetailAsync(long jobId, long applicationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+}

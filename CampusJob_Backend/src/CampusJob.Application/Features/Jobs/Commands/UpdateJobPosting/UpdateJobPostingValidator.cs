@@ -1,10 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using CampusJob.Application.Common.Exceptions;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using static System.Runtime.InteropServices.JavaScript.JSType;
+using CampusJob.Application.Common.Exceptions;
 
 namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 {
@@ -52,6 +51,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             if (command.ExpiredAtUtc.HasValue && command.ExpiredAtUtc.Value <= nowUtc)
                 errors["ExpiredAtUtc"] = ["Job expiration time must be in the future."];
 
+            // Validate Shifts
             if (command.Shifts is null || command.Shifts.Count == 0)
             {
                 errors["Shifts"] = ["At least one work shift (job_time_slot) is required."];
@@ -64,17 +64,16 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 for (int i = 0; i < command.Shifts.Count; i++)
                 {
                     var shift = command.Shifts[i];
-                    // Ca lam moi them vao (id == null) khong duoc nam trong ngay qua khu
+
                     if (!shift.Id.HasValue && shift.WorkDate < today)
-                        shiftErrors.Add($"Shift #{i + 1}: New shift WorkDate({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
-
-                    if (shift.StartTime < TimeSpan.Zero || shift.EndTime > TimeSpan.FromHours(24) || shift.StartTime >= shift.EndTime)shiftErrors.Add($"Shift#{i + 1}:StartTime({shift.StartTime} must be strictly earlier than EndTime({shift.EndTime}).");
-
+                        shiftErrors.Add($"Shift #{i + 1}: New shift WorkDate ({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
+                    if (shift.StartTime < TimeSpan.Zero || shift.EndTime > TimeSpan.FromHours(24) || shift.StartTime >= shift.EndTime)
+                        shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) must be strictly earlier than EndTime ({shift.EndTime}).");
                     if (shift.Vacancies <= 0)
                         shiftErrors.Add($"Shift #{i + 1}: Vacancies must be greater than 0.");
                 }
 
-                // Kiem tra khong trung lap Id ca lam trong request
+                // Kiem tra cac ca co Id khong duoc trung nhau trong request
                 var duplicateShiftIds = command.Shifts
                     .Where(s => s.Id.HasValue)
                     .GroupBy(s => s.Id!.Value)
@@ -119,28 +118,11 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
             }
 
-            if (command.CandidateCriteria is { Count: > 0 })
-            {
-                var criteriaErrors = new List<string>();
-                for (int i = 0; i < command.CandidateCriteria.Count; i++)
-                {
-                    var c = command.CandidateCriteria[i];
-                    if (string.IsNullOrWhiteSpace(c.CriterionName))
-                        criteriaErrors.Add($"Criterion #{i + 1}: CriterionName is required.");
-                    else if (c.CriterionName.Trim().Length > 150)
-                        criteriaErrors.Add($"Criterion #{i + 1}: CriterionName must not exceed 150 characters.");
-                    if (string.IsNullOrWhiteSpace(c.CriterionValue))
-                        criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue is required.");
-                    else if (c.CriterionValue.Trim().Length > 500)
-                        criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue must not exceed 500 characters.");
-                }
-                if (criteriaErrors.Count > 0)
-                    errors["CandidateCriteria"] = criteriaErrors.ToArray();
-            }
+            // Validate candidate criteria (toi da 5, ten <= 150, gia tri <= 500, khong trung ten)
+            JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
+
             if (errors.Count > 0)
                 throw new ValidationException(errors);
         }
-
     }
 }
-

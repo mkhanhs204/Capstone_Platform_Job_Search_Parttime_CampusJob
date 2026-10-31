@@ -133,6 +133,21 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(
                     settings.TimeoutSeconds);
             });
+
+        services.AddHttpClient<ICandidateEvaluationClient, GeminiCandidateEvaluationClient>(
+           (serviceProvider, client) =>
+           {
+               var settings = serviceProvider
+                   .GetRequiredService<IOptions<GeminiOptions>>()
+                   .Value;
+
+               client.BaseAddress = new Uri(
+                   "https://generativelanguage.googleapis.com/v1beta/");
+
+               client.Timeout = TimeSpan.FromSeconds(
+                   settings.TimeoutSeconds);
+           });
+
         services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
