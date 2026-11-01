@@ -1,5 +1,7 @@
 namespace CampusJob.Application.Features.Users.DTOs;
 
+public record RecruiterAccountProfileDto(string CompanyName, string? RepresentativeName, string? CompanyAddress);
+
 public record UserAccountDetailDto(
     string Id,
     string Username,
@@ -13,5 +15,7 @@ public record UserAccountDetailDto(
     string AccountStatus,
     DateTime? EmailVerifiedAtUtc,
     DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc
+    DateTime UpdatedAtUtc,
+    RecruiterAccountProfileDto? RecruiterProfile = null,
+    DateTime? LastLoginAtUtc = null
 );

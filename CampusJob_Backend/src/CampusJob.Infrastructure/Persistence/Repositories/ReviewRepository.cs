@@ -60,4 +60,14 @@ public sealed class ReviewRepository(CampusJobDbContext context) : IReviewReposi
                 CreatedAtUtc = review.CreatedAtUtc
             }).ToListAsync(cancellationToken);
     }
+
+    public async Task<bool> ExistsByApplicationIdAsync(long applicationId, CancellationToken cancellationToken = default)
+    {
+        return await context.Reviews.AnyAsync(r => r.ApplicationId == applicationId, cancellationToken);
+    }
+
+    public async Task AddAsync (Domain.Entities.Review review,  CancellationToken cancellationToken = default)
+    {
+        await context.Reviews.AddAsync(review, cancellationToken);
+    }
 }

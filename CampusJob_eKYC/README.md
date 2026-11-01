@@ -19,7 +19,7 @@ CampusJob_eKYC/
 │   ├── core/
 │   │   ├── config.py           # Thiết lập cấu hình hệ thống & threshold
 │   │   └── security.py         # Middleware kiểm tra X-Internal-Secret
-│   ├── models/
+│   │── models/
 │   │   └── schemas.py          # Pydantic schemas (Request / Response)
 │   ├── services/
 │   │   ├── ocr_service.py      # Pipeline PaddleOCR + VietOCR
@@ -30,21 +30,32 @@ CampusJob_eKYC/
 │   └── api/
 │       └── v1/
 │           └── ekyc_router.py  # Endpoints /ocr, /face-match, /verify-full
+├── .dockerignore               # Bỏ qua venv và cache khi build image
 ├── .env                        # File biến môi trường
+├── Dockerfile                  # Docker container image build
 ├── requirements.txt            # Thư viện Python cần thiết
 └── README.md
 ```
 
 ## 3. Cách khởi chạy Service
 
-### Kích hoạt môi trường ảo:
+### Cách 1: Khởi chạy cùng Docker Compose (Khuyên dùng)
+Từ thư mục gốc dự án hoặc thư mục `CampusJob_Backend`:
 ```powershell
-# Trên Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
+# Chạy riêng eKYC service:
+docker compose up -d campusjob-ekyc
+
+# Hoặc khởi chạy toàn bộ hệ thống (API .NET + Redis + eKYC):
+docker compose up -d
 ```
 
-### Chạy server:
+### Cách 2: Khởi chạy bằng Virtual Environment trực tiếp
 ```powershell
+# Trên Windows PowerShell:
+cd F:\ProjectCampusJob\CampusJob_eKYC
+.\.venv\Scripts\Activate.ps1
+
+# Chạy server:
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
 ```
 

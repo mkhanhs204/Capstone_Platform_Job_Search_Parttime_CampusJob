@@ -32,7 +32,8 @@ namespace CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp
 
             var user = await _userRepository.GetByEmailWithRoleAsync(normalizedEmail, cancellationToken) ?? throw new AppException(ErrorCode.InvalidOrExpireOtp);
 
-            if (user.AccountStatus == AccountStatus.PendingVerification)
+            if (user.AccountStatus == AccountStatus.PendingVerification ||
+                (user.AccountStatus == AccountStatus.Active && user.EmailVerifiedAtUtc == null))
             {
                 user.AccountStatus = AccountStatus.Active;
                 user.EmailVerifiedAtUtc = DateTime.UtcNow;

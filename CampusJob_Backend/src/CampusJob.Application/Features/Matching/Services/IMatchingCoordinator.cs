@@ -1,5 +1,5 @@
 using CampusJob.Application.Features.Matching.DTOs;
-using CampusJob.Application.Features.Matching.Queries;
+using CampusJob.Application.Features.Matching.Queries.GetMatchingJobs;
 
 namespace CampusJob.Application.Features.Matching.Services;
 

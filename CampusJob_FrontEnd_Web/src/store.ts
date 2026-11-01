@@ -11,6 +11,9 @@ import {
   mapBackendToBusyKeys,
   mapBusyKeysToBackend,
   recruitersApi,
+  preferencesApi,
+  type JobSeekerPreferencesDto,
+  type UpdateJobSeekerPreferencesCommand,
   usersApi,
   normalizeUserRole,
   normalizeUserStatus,
@@ -112,12 +115,13 @@ export type State = {
   manager: ManagerState
   admin: AdminState
   recruiter: { company: Company; postings: Posting[]; cands: Candidate[]; quota: { normal: number; urgent: number }; purchases: Purchase[] }
-  user: { id?: string; role?: Role; name: string; email: string; phone: string; school: string; major: string; year: string; avatarUrl?: string; accountStatus?: string } | null
+  user: { id?: string; role?: Role; name: string; email: string; phone: string; school: string; major: string; year: string; dateOfBirth?: string; gender?: string; avatarUrl?: string; accountStatus?: string } | null
   saved: number[]
   savedItems: SavedJobDto[]
   apps: Application[]
   busy: string[]
   scheduleOverview: JobSeekerScheduleOverviewDto | null
+  seekerPreferences: JobSeekerPreferencesDto | null
   prefs: { cats: string[]; districts: string[]; minPay: number; shiftType: string; alert: boolean }
   profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null; published: boolean }
   notifs: Notif[]
@@ -129,7 +133,20 @@ const today = () => new Date().toLocaleDateString("vi-VN")
 
 const crit = (id: number, name: string, value: string, required = false): Criterion => ({ id, name, value, required })
 const recruiterSeed: State["recruiter"] = {
-  company: { name: "ABC Coffee", address: "25 Trần Thái Tông, Cầu Giấy, Hà Nội", sector: "F&B", desc: "Chuỗi cà phê học thuật dành cho sinh viên, mở cửa đến 23:00. Chúng tôi ưu tiên người đi làm đúng giờ và thân thiện.", website: "abccoffee.vn", verified: true },
+  company: {
+    name: "",
+    address: "",
+    sector: "F&B",
+    desc: "",
+    website: "",
+    verified: false,
+    citizenIdMasked: null,
+    verifiedFullName: null,
+    cccdExpiryDate: null,
+    faceMatchScore: null,
+    verifiedAtUtc: null,
+    privacyConsentAtUtc: null,
+  },
   quota: { normal: 4, urgent: 1 },
   postings: [
     { id: 1, title: "Nhân viên phục vụ Part-time", cat: "Phục vụ", district: "Cầu Giấy", address: "25 Trần Thái Tông, Cầu Giấy", min: 25000, max: 30000, unit: "giờ", shift: "Ca tối · 18:00 – 22:00", days: "Thứ 2 – Chủ nhật (4–6 ca/tuần)", slots: 3, urgent: false, desc: "Tiếp đón khách, ghi order bằng máy POS, hỗ trợ pha chế và dọn bàn.", req: "Sinh viên Hà Nội, đúng giờ, làm tối thiểu 4 ca/tuần.", status: "OPEN", hidden: false, mod: "APPROVED", created: "10/02/2026", deadline: "28/02/2026", criteria: [crit(1, "Kinh nghiệm phục vụ", "phục vụ"), crit(2, "Giao tiếp tốt", "giao tiếp", true)] },
@@ -257,8 +274,9 @@ const initial: State = {
     { jobId: 9014, status: "Mời phỏng vấn", at: "12/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
     { jobId: 8992, status: "Đã xem hồ sơ", at: "14/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
   ],
-  busy: ["T2-Sáng", "T2-Chiều", "T3-Sáng", "T4-Sáng", "T4-Chiều", "T5-Sáng", "T5-Chiều", "T6-Sáng"],
+  busy: ["T2-08:00", "T2-09:00", "T2-10:00", "T3-08:00", "T3-09:00", "T4-13:00", "T4-14:00", "T4-15:00", "T5-08:00", "T5-09:00", "T6-08:00", "T6-09:00"],
   scheduleOverview: null,
+  seekerPreferences: null,
   prefs: { cats: ["Phục vụ", "Gia sư"], districts: ["Cầu Giấy"], minPay: 25000, shiftType: "Tất cả", alert: true },
   profile: {
     intro: "Sinh viên năm hai, hướng ngoại và đúng giờ. Mình muốn tìm ca tối gần trường để vừa đi học vừa tích lũy kinh nghiệm phục vụ và giao tiếp với khách hàng.",
@@ -342,6 +360,8 @@ export const actions = {
         name: u.fullName || u.username,
         email: u.email,
         phone: u.phoneNumber || s.user?.phone || demo.phone,
+        dateOfBirth: u.dateOfBirth,
+        gender: u.gender,
         avatarUrl: u.avatarUrl,
         accountStatus: u.accountStatus,
       } as State["user"],
@@ -386,6 +406,29 @@ export const actions = {
       localStorage.removeItem("cjs_user")
       update((s) => ({ ...s, user: null }))
       window.location.hash = "#/login"
+    }
+  },
+  async fetchUserProfile() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return null
+      const p = await authApi.getMyProfile()
+      update((s) => ({
+        ...s,
+        user: s.user
+          ? {
+              ...s.user,
+              name: p.fullName || s.user.name,
+              phone: p.phoneNumber || s.user.phone,
+              dateOfBirth: p.dateOfBirth ?? s.user.dateOfBirth,
+              gender: p.gender ?? s.user.gender,
+              avatarUrl: p.avatarUrl ?? s.user.avatarUrl,
+            }
+          : null,
+      }))
+      return p
+    } catch {
+      return null
     }
   },
   async fetchSavedJobs() {
@@ -446,10 +489,48 @@ export const actions = {
       // Keep local mock if API fails
     }
   },
+  async fetchPreferences() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return null
+      const prefs = await preferencesApi.getMyPreferences()
+      update((s) => ({
+        ...s,
+        seekerPreferences: prefs,
+        prefs: {
+          ...s.prefs,
+          cats: prefs.preferredCategories.map((c) => c.categoryName),
+          minPay: prefs.expectedSalaryMin ? Number(prefs.expectedSalaryMin) : s.prefs.minPay,
+        },
+      }))
+      return prefs
+    } catch {
+      return null
+    }
+  },
+  async updatePreferences(cmd: UpdateJobSeekerPreferencesCommand) {
+    const token = localStorage.getItem("cjs_access_token")
+    if (!token) return null
+    const updated = await preferencesApi.updateMyPreferences(cmd)
+    update((s) => ({
+      ...s,
+      seekerPreferences: updated,
+      prefs: {
+        ...s.prefs,
+        cats: updated.preferredCategories.map((c) => c.categoryName),
+        minPay: updated.expectedSalaryMin ? Number(updated.expectedSalaryMin) : s.prefs.minPay,
+      },
+    }))
+    return updated
+  },
   toggleBusy: (k: string) => {
     const nextBusy = state.busy.includes(k) ? state.busy.filter((x) => x !== k) : [...state.busy, k]
     update((s) => ({ ...s, busy: nextBusy }))
     actions.syncWeeklySchedule(nextBusy)
+  },
+  clearBusy: () => {
+    update((s) => ({ ...s, busy: [] }))
+    actions.syncWeeklySchedule([])
   },
   setBusy: (busy: string[]) => {
     update((s) => ({ ...s, busy }))
@@ -593,17 +674,17 @@ export const ractions = {
         ...r,
         company: {
           ...r.company,
-          name: dto.companyName || r.company.name,
-          address: dto.companyAddress ?? r.company.address,
-          desc: dto.description ?? r.company.desc,
-          website: dto.websiteUrl ?? r.company.website,
-          verified: dto.isVerified,
-          citizenIdMasked: dto.citizenIdMasked,
-          verifiedFullName: dto.verifiedFullName,
-          cccdExpiryDate: dto.cccdExpiryDate,
-          faceMatchScore: dto.faceMatchScore,
-          verifiedAtUtc: dto.verifiedAtUtc,
-          privacyConsentAtUtc: dto.privacyConsentAtUtc,
+          name: dto.companyName ?? "",
+          address: dto.companyAddress ?? "",
+          desc: dto.description ?? "",
+          website: dto.websiteUrl ?? "",
+          verified: Boolean(dto.isVerified),
+          citizenIdMasked: dto.citizenIdMasked ?? null,
+          verifiedFullName: dto.verifiedFullName ?? null,
+          cccdExpiryDate: dto.cccdExpiryDate ?? null,
+          faceMatchScore: dto.faceMatchScore ?? null,
+          verifiedAtUtc: dto.verifiedAtUtc ?? null,
+          privacyConsentAtUtc: dto.privacyConsentAtUtc ?? null,
         },
       }))
     } catch {

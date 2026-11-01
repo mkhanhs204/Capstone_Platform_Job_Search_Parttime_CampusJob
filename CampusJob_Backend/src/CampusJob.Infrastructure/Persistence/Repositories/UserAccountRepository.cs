@@ -1,9 +1,11 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Users.DTOs;
+using CampusJob.Application.Features.Users;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -55,7 +57,15 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
 
             if (status.HasValue)
             {
-                query = query.Where(user => user.AccountStatus == status.Value);
+                query = status.Value switch
+                {
+                    AccountStatus.Active => query.Where(user =>
+                        user.AccountStatus == AccountStatus.Active && user.EmailVerifiedAtUtc != null),
+                    AccountStatus.PendingVerification => query.Where(user =>
+                        user.AccountStatus == AccountStatus.PendingVerification ||
+                        (user.AccountStatus == AccountStatus.Active && user.EmailVerifiedAtUtc == null)),
+                    _ => query.Where(user => user.AccountStatus == status.Value)
+                };
             }
 
             var totalCount = await query.CountAsync(cancellationToken);
@@ -73,6 +83,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     user.Email,
                     Role = user.Role.Name,
                     user.AccountStatus,
+                    user.EmailVerifiedAtUtc,
                     user.CreatedAtUtc
                 }).ToListAsync(cancellationToken);
 
@@ -82,7 +93,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 user.FullName,
                 user.Email,
                 user.Role,
-                user.AccountStatus switch
+                UserAccountStatusRules.EffectiveStatus(user.AccountStatus, user.EmailVerifiedAtUtc) switch
                 {
                     AccountStatus.PendingVerification => "PENDING_VERIFICATION",
                     AccountStatus.Active => "ACTIVE",
@@ -122,6 +133,33 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 .SingleOrDefaultAsync(role => role.Name == roleName, cancellationToken);
         }
 
+        public async Task EnsureRoleProfileAsync(string userId, string roleName, CancellationToken cancellationToken = default)
+        {
+            // Reuse existing profiles so applications, postings and purchased quotas are retained.
+            var defaultLocation = new Point(105.8342, 21.0278) { SRID = 4326 };
+            if (roleName == "JOBSEEKER" && !await _context.JobSeekers.AnyAsync(row => row.Id == userId, cancellationToken))
+            {
+                await _context.JobSeekers.AddAsync(new JobSeeker
+                {
+                    Id = userId, Location = defaultLocation, ProfileVisibility = ProfileVisibility.Hidden
+                }, cancellationToken);
+            }
+            else if (roleName == "RECRUITER")
+            {
+                if (!await _context.Recruiters.AnyAsync(row => row.Id == userId, cancellationToken))
+                {
+                    await _context.Recruiters.AddAsync(new Recruiter
+                    {
+                        Id = userId, CompanyName = string.Empty, Location = defaultLocation, IsVerified = false
+                    }, cancellationToken);
+                }
+                if (!await _context.RecruiterQuotas.AnyAsync(row => row.RecruiterId == userId, cancellationToken))
+                {
+                    await _context.RecruiterQuotas.AddAsync(new RecruiterQuota { RecruiterId = userId }, cancellationToken);
+                }
+            }
+        }
+
         public async Task AddAsync(User user, CancellationToken cancellationToken = default)
         {
             await _context.Users.AddAsync(user, cancellationToken);
@@ -157,6 +195,16 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 return null;
             }
 
+            RecruiterAccountProfileDto? recruiterProfile = null;
+            if (user.Role == "RECRUITER")
+            {
+                recruiterProfile = await _context.Recruiters.AsNoTracking()
+                    .Where(recruiter => recruiter.Id == user.Id)
+                    .Select(recruiter => new RecruiterAccountProfileDto(
+                        recruiter.CompanyName, user.FullName, recruiter.CompanyAddress))
+                    .SingleOrDefaultAsync(cancellationToken);
+            }
+
             return new UserAccountDetailDto(
                 user.Id,
                 user.Username,
@@ -167,7 +215,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 user.Gender?.ToString().ToUpperInvariant(),
                 user.AvatarUrl,
                 user.Role,
-                user.AccountStatus switch
+                UserAccountStatusRules.EffectiveStatus(user.AccountStatus, user.EmailVerifiedAtUtc) switch
                 {
                     AccountStatus.PendingVerification => "PENDING_VERIFICATION",
                     AccountStatus.Active => "ACTIVE",
@@ -178,7 +226,8 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 },
                 user.EmailVerifiedAtUtc,
                 user.CreatedAtUtc,
-                user.UpdatedAtUtc
+                user.UpdatedAtUtc,
+                recruiterProfile
             );
         }
 

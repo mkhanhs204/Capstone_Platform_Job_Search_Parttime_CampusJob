@@ -17,14 +17,22 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
         private readonly IPasswordHasher _passwordHasher;
         private readonly IAuthSessionService _authSessionService;
         private readonly IEmailSender _emailSender;
+        private readonly ISmsSender? _smsSender;
 
-        public RegisterHandler(IUserRepository userRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IAuthSessionService authSessionService, IEmailSender emailSender)
+        public RegisterHandler(
+            IUserRepository userRepository,
+            IUnitOfWork unitOfWork,
+            IPasswordHasher passwordHasher,
+            IAuthSessionService authSessionService,
+            IEmailSender emailSender,
+            ISmsSender? smsSender = null)
         {
             _userRepository = userRepository;
             _unitOfWork = unitOfWork;
             _passwordHasher = passwordHasher;
             _authSessionService = authSessionService;
             _emailSender = emailSender;
+            _smsSender = smsSender;
         }
 
         public async Task<Result<RegisterResultDto>> HandleAsync(RegisterCommand command, CancellationToken cancellationToken = default)
@@ -34,12 +42,22 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
             var normalizedEmail = command.Email.Trim().ToLowerInvariant();
             var normalizedUsername = command.Username.Trim();
             var normalizedRole = command.AccountType.Trim().ToUpperInvariant();
+            var otpChannel = string.IsNullOrWhiteSpace(command.OtpChannel) ? "EMAIL" : command.OtpChannel.Trim().ToUpperInvariant();
+            var normalizedPhone = string.IsNullOrWhiteSpace(command.PhoneNumber)
+                ? null
+                : AuthValidationRules.NormalizeVietnamPhone(command.PhoneNumber);
 
             if (await _userRepository.ExistsByEmailAsync(normalizedEmail, cancellationToken))
                 throw new AppException(ErrorCode.EmailAlreadyExists);
 
             if (await _userRepository.ExistsByUsernameAsync(normalizedUsername, cancellationToken))
                 throw new AppException(ErrorCode.UsernameAlreadyExists);
+
+            if (!string.IsNullOrWhiteSpace(normalizedPhone)
+                && await _userRepository.ExistsByPhoneNumberAsync(normalizedPhone, excludeUserId: null, cancellationToken))
+            {
+                throw new AppException(ErrorCode.PhoneAlreadyExists);
+            }
 
             var role = await _userRepository.GetRoleByNameAsync(normalizedRole, cancellationToken)
             ?? throw new AppException(ErrorCode.InvalidRegistrationRole);
@@ -55,7 +73,7 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
                 Email = normalizedEmail,
                 PasswordHash = _passwordHasher.HashPassword(command.Password),
                 FullName = command.FullName.Trim(),
-                PhoneNumber = string.IsNullOrWhiteSpace(command.PhoneNumber) ? null : command.PhoneNumber.Trim(),
+                PhoneNumber = normalizedPhone,
                 AccountStatus = AccountStatus.PendingVerification,
                 RoleId = role.Id,
                 CreatedAtUtc = nowUtc,
@@ -94,6 +112,32 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
                     cancellationToken);
             }
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            if (otpChannel == "SMS")
+            {
+                if (string.IsNullOrWhiteSpace(normalizedPhone))
+                    throw new AppException(ErrorCode.PhoneNumberRequiredForSmsOtp);
+
+                if (_smsSender is null)
+                    throw new AppException(ErrorCode.SmsSendingFailed);
+
+                var smsOtpCode = await _authSessionService.GenerateAndStoreOtpAsync(
+                    normalizedPhone,
+                    OtpPurpose.PhoneVerification,
+                    cancellationToken);
+
+                await _smsSender.SendOtpSmsAsync(
+                    normalizedPhone,
+                    smsOtpCode,
+                    OtpPurpose.PhoneVerification,
+                    cancellationToken);
+
+                return Result<RegisterResultDto>.Success(new RegisterResultDto(
+                    user.Id,
+                    user.Email,
+                    "PENDING_VERIFICATION",
+                    "Registration successful. Please check your SMS messages for the 6-digit OTP."));
+            }
 
             var otpCode = await _authSessionService.GenerateAndStoreOtpAsync(
                 normalizedEmail,

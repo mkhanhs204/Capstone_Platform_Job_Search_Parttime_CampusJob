@@ -1,5 +1,6 @@
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Domain.Enums;
@@ -12,17 +13,20 @@ public class UpdateUserAccountHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly UpdateUserAccountValidator _validator;
+    private readonly IAuthSessionService _sessions;
 
     public UpdateUserAccountHandler(
         IUserAccountRepository repository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
-        UpdateUserAccountValidator validator)
+        UpdateUserAccountValidator validator,
+        IAuthSessionService sessions)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _validator = validator;
+        _sessions = sessions;
     }
 
     public async Task<Result> HandleAsync(
@@ -97,11 +101,26 @@ public class UpdateUserAccountHandler
             throw new AppException(ErrorCode.EmailAlreadyExists);
         }
 
+        var role = command.Role == null ? null : await _repository.GetRoleByNameAsync(
+            command.Role.Trim().ToUpperInvariant(), cancellationToken)
+            ?? throw new AppException(ErrorCode.RoleNotFound);
+        var roleChanged = role != null && role.Id != user.RoleId;
+        if (roleChanged)
+        {
+            await _repository.EnsureRoleProfileAsync(user.Id, role!.Name, cancellationToken);
+            // Fail before saving if the old authorization version cannot be invalidated.
+            await _sessions.IncrementUserAuthVersionAsync(user.Id, cancellationToken);
+            user.RoleId = role.Id;
+            user.Role = role;
+        }
+
         // 8. Nếu email thay đổi, xóa thông tin xác minh email cũ
         if (!string.Equals(user.Email, email, StringComparison.Ordinal))
         {
             user.EmailVerifiedAtUtc = null;
         }
+
+        user.AccountStatus = UserAccountStatusRules.EffectiveStatus(user.AccountStatus, user.EmailVerifiedAtUtc);
 
         // 9. Chỉ cập nhật các trường được phép
         user.Username = username;
@@ -118,6 +137,12 @@ public class UpdateUserAccountHandler
 
         // 10. Lưu thay đổi
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (roleChanged)
+        {
+            // Also revoke sessions issued while the database change was being committed.
+            await _sessions.RevokeAllUserSessionsAsync(user.Id, cancellationToken);
+        }
 
         return Result.Success();
     }

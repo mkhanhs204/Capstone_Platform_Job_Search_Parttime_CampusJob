@@ -4,12 +4,35 @@ using CampusJob.Application.Features.BackupAndRestore.DTOs;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsHistory;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoresHistory;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
 public sealed class BackupRestoreHistoryRepository(CampusJobDbContext context): IBackupRestoreHistoryRepository
 {
+    public async Task<BackupSummaryDto> GetSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        var backups = context.BackupRecords.AsNoTracking();
+        var restores = context.RestoreHistories.AsNoTracking();
+        var total = await backups.CountAsync(cancellationToken);
+        var completed = await backups.CountAsync(row => row.Status == BackupRecordStatus.Completed, cancellationToken);
+        var pending = await backups.CountAsync(row => row.Status == BackupRecordStatus.Queued || row.Status == BackupRecordStatus.Creating, cancellationToken);
+        var runningRestore = await restores.AnyAsync(row => row.Status == RestoreHistoryStatus.Queued || row.Status == RestoreHistoryStatus.Running, cancellationToken);
+        var latestBackup = await backups.OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id).FirstOrDefaultAsync(cancellationToken);
+        var latestRestore = await restores.Include(row => row.Backup).OrderByDescending(row => row.RequestedAtUtc).ThenByDescending(row => row.Id).FirstOrDefaultAsync(cancellationToken);
+        return new(total, completed, pending, pending > 0 || runningRestore,
+            latestBackup == null ? null : ToBackupDto(latestBackup),
+            latestRestore == null ? null : new RestoreHistoryDto
+            {
+                Id = latestRestore.Id, BackupId = latestRestore.BackupId, BackupName = latestRestore.Backup.BackupName,
+                Status = latestRestore.Status.ToString().ToUpperInvariant(), RequestedByUserId = latestRestore.RequestedByUserId,
+                Reason = latestRestore.Reason, RequestedAtUtc = AsUtc(latestRestore.RequestedAtUtc),
+                StartedAtUtc = AsUtc(latestRestore.StartedAtUtc), CompletedAtUtc = AsUtc(latestRestore.CompletedAtUtc),
+                TargetDatabase = latestRestore.TargetDatabase, ErrorMessage = latestRestore.ErrorMessage
+            }, DateTimeOffset.UtcNow);
+    }
+
     public async Task<IReadOnlyList<BackupHistoryDto>> GetBackupsAsync(
         GetBackupsQuery request,
         CancellationToken cancellationToken = default)

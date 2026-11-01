@@ -119,9 +119,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.CreateJobPosting
                         criterErrors.Add($"Criterion #{i + 1}: CriterionName cannot exceed 150 characters.");
 
                     if (string.IsNullOrWhiteSpace(c.CriterionValue))
-                        criterErrors.Add($"Criterion #{i + 1}: CriterionnValue is required.");
+                        criterErrors.Add($"Criterion #{i + 1}: CriterionValue is required.");
                     else if (c.CriterionValue.Trim().Length > 500)
-                        criterErrors.Add($"Criterion #{i + 1}: CriterionnValue cannot exceed 500 characters.");
+                        criterErrors.Add($"Criterion #{i + 1}: CriterionValue cannot exceed 500 characters.");
                 }
 
                 var duplicateNames = command.CandidateCriteria

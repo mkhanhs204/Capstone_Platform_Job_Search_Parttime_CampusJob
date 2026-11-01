@@ -24,7 +24,8 @@ public sealed partial class AnalyticsRepository(CampusJobDbContext context) : IA
                 report.Status == ReportStatus.InReview || report.Status == ReportStatus.Accepted, cancellationToken),
             UsersPendingVerification = await context.Users.AsNoTracking().CountAsync(user =>
                 (user.Role.Name == "JOBSEEKER" || user.Role.Name == "RECRUITER") &&
-                user.AccountStatus == AccountStatus.PendingVerification, cancellationToken),
+                (user.AccountStatus == AccountStatus.PendingVerification ||
+                    (user.AccountStatus == AccountStatus.Active && user.EmailVerifiedAtUtc == null)), cancellationToken),
             UnverifiedRecruiters = await context.Recruiters.AsNoTracking()
                 .CountAsync(recruiter => !recruiter.IsVerified, cancellationToken),
             PendingJobs = await pendingJobs.OrderBy(job => job.CreatedAtUtc).ThenBy(job => job.Id).Take(5)
@@ -42,13 +43,32 @@ public sealed partial class AnalyticsRepository(CampusJobDbContext context) : IA
         var users = context.Users.AsNoTracking();
         var distribution = await users.GroupBy(user => user.Role.Name).OrderBy(group => group.Key)
             .Select(group => new UserRoleDistributionDto(group.Key, group.Count(),
-                group.Count(user => user.AccountStatus == AccountStatus.Active),
+                group.Count(user => user.AccountStatus == AccountStatus.Active && user.EmailVerifiedAtUtc != null),
                 group.Count(user => user.CreatedAtUtc >= start && user.CreatedAtUtc < end)))
             .ToListAsync(cancellationToken);
         var growth = await users.Where(user => user.CreatedAtUtc >= start && user.CreatedAtUtc < end)
-            .GroupBy(user => user.CreatedAtUtc.Date).Select(group => new { Date = group.Key, Count = group.Count() })
+            .GroupBy(user => user.CreatedAtUtc.Date).Select(group => new
+            {
+                Date = group.Key,
+                Count = group.Count(),
+                JobSeekers = group.Count(user => user.Role.Name == "JOBSEEKER"),
+                Recruiters = group.Count(user => user.Role.Name == "RECRUITER")
+            })
             .ToListAsync(cancellationToken);
-        var growthByDate = growth.ToDictionary(row => DateOnly.FromDateTime(row.Date), row => row.Count);
+        var growthByDate = growth.ToDictionary(row => DateOnly.FromDateTime(row.Date));
+        // Count each recorded actor once per day; system-only events have no active user.
+        var activity = await context.SystemLogs.AsNoTracking()
+            .Where(log => log.CreatedAtUtc >= start && log.CreatedAtUtc < end &&
+                log.ActorUserId != null && log.ActorUserId != "")
+            .GroupBy(log => log.CreatedAtUtc.Date)
+            .Select(group => new { Date = group.Key, ActiveUsers = group.Select(log => log.ActorUserId).Distinct().Count() })
+            .ToListAsync(cancellationToken);
+        var activityByDate = activity.ToDictionary(row => DateOnly.FromDateTime(row.Date), row => row.ActiveUsers);
+        var dayCount = period.ToDate.DayNumber - period.FromDate.DayNumber + 1;
+        var previousStart = new DateTime(Math.Max(DateTime.MinValue.Ticks,
+            start.Ticks - TimeSpan.FromDays(dayCount).Ticks), DateTimeKind.Utc);
+        var previousNewUsers = await users.CountAsync(user =>
+            user.CreatedAtUtc >= previousStart && user.CreatedAtUtc < start, cancellationToken);
         var backup = await context.BackupRecords.AsNoTracking().OrderByDescending(row => row.CreatedAtUtc)
             .ThenByDescending(row => row.Id).Select(row => new { row.Id, row.BackupName, row.Status, row.CreatedAtUtc })
             .FirstOrDefaultAsync(cancellationToken);
@@ -56,14 +76,21 @@ public sealed partial class AnalyticsRepository(CampusJobDbContext context) : IA
         {
             Period = period, GeneratedAtUtc = nowUtc,
             TotalUsers = distribution.Sum(row => row.TotalUsers), ActiveUsers = distribution.Sum(row => row.ActiveUsers),
-            NewUsers = distribution.Sum(row => row.NewUsers), RoleDistribution = distribution,
-            AccountGrowth = Enumerable.Range(0, period.ToDate.DayNumber - period.FromDate.DayNumber + 1)
+            NewUsers = distribution.Sum(row => row.NewUsers), PreviousNewUsers = previousNewUsers,
+            RoleDistribution = distribution,
+            AccountGrowth = Enumerable.Range(0, dayCount)
                 .Select(offset => period.FromDate.AddDays(offset))
-                .Select(date => new AccountGrowthDto(date, growthByDate.GetValueOrDefault(date))).ToList(),
+                .Select(date => new AccountGrowthDto(date, growthByDate.GetValueOrDefault(date)?.Count ?? 0,
+                    growthByDate.GetValueOrDefault(date)?.JobSeekers ?? 0,
+                    growthByDate.GetValueOrDefault(date)?.Recruiters ?? 0)).ToList(),
+            ActiveUserTrend = Enumerable.Range(0, dayCount)
+                .Select(offset => period.FromDate.AddDays(offset))
+                .Select(date => new ActiveUserTrendDto(date, activityByDate.GetValueOrDefault(date))).ToList(),
             RecentActivities = await context.SystemLogs.AsNoTracking()
                 .Where(row => row.CreatedAtUtc >= start && row.CreatedAtUtc < end)
                 .OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id).Take(10)
-                .Select(row => new SystemActivityDto(row.Id, row.ActorUserId, row.EventType, row.CreatedAtUtc))
+                .Select(row => new SystemActivityDto(row.Id, row.ActorUserId, row.EventType, row.CreatedAtUtc,
+                    row.ActorDisplayName, row.Message))
                 .ToListAsync(cancellationToken),
             LatestBackup = backup is null ? null : new(backup.Id, backup.BackupName, backup.Status.ToString(), backup.CreatedAtUtc)
         };
@@ -71,7 +98,8 @@ public sealed partial class AnalyticsRepository(CampusJobDbContext context) : IA
 
     public Task<int> GetActiveUsersAsync(string? role, CancellationToken cancellationToken = default)
     {
-        var users = context.Users.AsNoTracking().Where(user => user.AccountStatus == AccountStatus.Active);
+        var users = context.Users.AsNoTracking().Where(user =>
+            user.AccountStatus == AccountStatus.Active && user.EmailVerifiedAtUtc != null);
         users = role is null
             ? users.Where(user => user.Role.Name == "JOBSEEKER" || user.Role.Name == "RECRUITER")
             : users.Where(user => user.Role.Name == role);

@@ -1,0 +1,54 @@
+﻿using CampusJob.Domain.Enums;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace CampusJob.Application.Features.Jobs.DTOs
+{
+    public record RecruiterCandidateSummaryDto
+    {
+        public long ApplicationId { get; init; }
+        public long JobId { get; init; }
+        public long JobTimeSlotId { get; init; }
+        public DateOnly WorkDate { get; init; }
+        public TimeSpan StartTime { get; init; }
+        public TimeSpan EndTime { get; init; }
+
+        // Thong ke suc chua ca lam
+        public int ShiftVacancies { get; init; }
+        public int ShiftConfirmedCount { get; init; }
+        public int ShiftActiveOfferedCount { get; init; }
+        
+        // Thong tin ung vien
+        public string JobSeekerId { get; init; } = string.Empty;
+        public string FullName { get; init; } = string.Empty;
+        public string? Email { get; init; }
+        public string? PhoneNumber { get; init; }
+        public string? AvatarUrl { get; init; }
+        public IReadOnlyList<string> Skills { get; init; } = Array.Empty<string>();
+        
+        // Lich su lam viec va uy tin
+        public double? AverageRating { get; init; }
+        public int TotalReviewsCount { get; init; }
+        public int CompletedShiftsCount { get; init; }
+        public int NoShowCount { get; init; }
+
+        // Trang thai don ung tuyen va thoi han Offer
+        public ApplicationStatus Status { get; init; }
+        public string? StatusReason { get; init; }
+        public bool HasCvSnapshot { get; init; }
+        public DateTime AppliedAtUtc { get; init; }
+        public DateTime? OfferedAtUtc { get; init; }
+        public DateTime? OfferExpiresAtUtc { get; init; }
+        public DateTime? ConfirmedAtUtc { get; init; }
+        public DateTime? CompletedAtUtc { get; init; }
+
+        // Ai Screening
+        public string AiScreeningStatus { get; init; } = "NOT_REQUIRED";
+        public int MatchedCriteriaCount { get; init; }
+        public int TotalCriteriaCount { get; init; }
+        public bool HasReview { get; init; }
+    }
+}
