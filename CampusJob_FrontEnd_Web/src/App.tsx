@@ -493,15 +493,19 @@ export default function App() {
       </div>
     )
 
-  const adminConsole = isA && user?.role === "admin"
+  const isDashboard =
+    isA ||
+    isR ||
+    isM ||
+    (s.route === "notifications" && !!user && user.role !== "seeker")
 
   return (
     <div className="flex min-h-screen flex-col">
-      {!adminConsole && <Header route={s.route} />}
+      {!isDashboard && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">
         {blocked || wrongRole ? null : page}
       </div>
-      {!adminConsole && <Footer />}
+      {!isDashboard && <Footer />}
     </div>
   )
 }
