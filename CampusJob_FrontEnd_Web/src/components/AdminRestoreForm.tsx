@@ -1,6 +1,6 @@
-import { useId, type FormEvent } from "react"
+import { useId, useState, type FormEvent } from "react"
 import { adminApi, type Backup } from "../api/admin"
-import { canRestoreBackup } from "../pages/admin/backupPresentation"
+import { backupDate, canRestoreBackup } from "../pages/admin/backupPresentation"
 import { validateRestore } from "../pages/admin/formValidation"
 import { AdminDialog } from "./adminData"
 import { Button } from "./ui"
@@ -12,27 +12,28 @@ export default function AdminRestoreForm({ backup, onClose, onAccepted }: {
   onAccepted: (message: string) => void
 }) {
   const id = useId()
+  const [applyToPrimary, setApplyToPrimary] = useState(false)
   const editor = useAdminForm({
-    reason: `Quản trị viên xác nhận khôi phục dữ liệu từ bản sao lưu ${backup.backupName}.`,
+    reason: `Khôi phục dữ liệu từ bản sao lưu ${backup.backupName}.`,
     confirm: "",
   }, validateRestore)
   const { values: { confirm }, errors, error, busy } = editor
-  const confirmed = confirm === "KHOI PHUC"
+  const confirmed = confirm.trim() === "KHOI PHUC"
   const restorable = canRestoreBackup(backup)
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     if (!restorable) { event.preventDefault(); return }
     return editor.submit(event, async values => {
-      const result = await adminApi.createRestore(backup.id, values.reason)
-      onAccepted(`Đã tiếp nhận khôi phục #${result.restoreId} vào ${result.targetDatabase}. Vui lòng theo dõi trạng thái trong lịch sử khôi phục.`)
+      const result = await adminApi.createRestore(backup.id, values.reason, applyToPrimary)
+      onAccepted(applyToPrimary
+        ? `Đã gửi yêu cầu khôi phục #${result.restoreId} vào cơ sở dữ liệu chính.`
+        : `Đã gửi yêu cầu khôi phục #${result.restoreId} vào cơ sở dữ liệu kiểm tra (${result.targetDatabase}).`)
     })
   }
 
   return <AdminDialog
     title="Xác nhận khôi phục dữ liệu"
-    titleContent={<span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-normal">
-      <span>Khôi phục từ bản sao lưu:</span>
-      <code className="max-w-full break-all rounded-lg bg-sky px-2 py-1 font-mono text-[11px] font-semibold text-navy">{backup.backupName}</code>
-    </span>}
+    subtitle="Khôi phục dữ liệu hệ thống từ bản sao lưu đã chọn."
     icon={<RestoreIcon name="restore" />}
     size="compact"
     showCloseLabel={false}
@@ -40,46 +41,133 @@ export default function AdminRestoreForm({ backup, onClose, onAccepted }: {
     onClose={onClose}
   >
     <form noValidate onSubmit={submit} aria-busy={busy}>
-      <p className="text-sm leading-6 text-ink-soft">
-        Bản phục hồi chứa dữ liệu tại thời điểm bản sao lưu được tạo. Các thay đổi phát sinh sau thời điểm đó sẽ không nằm trong bản phục hồi.
-      </p>
+      {/* Thông tin bản sao lưu được chọn */}
+      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-[#64748B]">Bản sao lưu được chọn</span>
+          <span className="text-xs font-medium text-[#64748B]">
+            {backupDate(backup.createdAtUtc, "time")} · {backupDate(backup.createdAtUtc)}
+          </span>
+        </div>
+        <p className="mt-1 break-all font-mono text-xs font-semibold text-[#111827]">
+          {backup.backupName}
+        </p>
+      </div>
 
-      <div className="mt-4 flex items-start gap-3 rounded-xl bg-butter p-4 text-navy">
-        <span className="mt-0.5 shrink-0"><RestoreIcon name="warning" /></span>
-        <div>
-          <p className="text-sm font-semibold">Lưu ý quan trọng</p>
-          <p className="mt-1 text-xs leading-5 text-ink-soft">Yêu cầu được xử lý dưới nền. Sau khi xác nhận, theo dõi tiến trình tại mục Lịch sử khôi phục.</p>
+      {/* Hộp lưu ý */}
+      <div className="mt-3.5 flex items-start gap-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-[#92400E]">
+        <span className="mt-0.5 shrink-0 text-[#D97706]"><RestoreIcon name="warning" /></span>
+        <div className="text-xs leading-5">
+          <p className="font-semibold text-[#92400E]">Lưu ý trước khi thực hiện</p>
+          <p className="mt-0.5 text-[#92400E]/90">
+            Bản sao lưu này chứa dữ liệu đến <b>{backupDate(backup.createdAtUtc, "time")} ngày {backupDate(backup.createdAtUtc)}</b>. Các thay đổi phát sinh sau thời điểm trên sẽ không có trong bản phục hồi.
+          </p>
         </div>
       </div>
 
-      <div className="mt-5">
-        <label htmlFor={id + "-confirm"} className="mb-2 block text-sm font-medium text-navy">Nhập <strong className="font-mono font-semibold">KHOI PHUC</strong> để xác nhận</label>
+      {/* Chế độ khôi phục rõ ràng, không mâu thuẫn nội dung */}
+      <fieldset className="mt-4 space-y-2" disabled={busy}>
+        <legend className="mb-1.5 text-xs font-semibold text-[#111827]">Phương thức khôi phục</legend>
+        <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${!applyToPrimary ? "border-[#2563EB] bg-[#EFF6FF]/50" : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"}`}>
+          <input
+            type="radio"
+            name="restore-mode"
+            checked={!applyToPrimary}
+            onChange={() => setApplyToPrimary(false)}
+            className="mt-0.5 size-4 text-[#2563EB] focus:ring-[#2563EB]"
+          />
+          <div className="text-xs">
+            <span className="font-semibold text-[#111827]">Khôi phục vào bản kiểm tra (Khuyến nghị)</span>
+            <p className="mt-0.5 leading-5 text-[#64748B]">
+              Tạo cơ sở dữ liệu độc lập để kiểm tra dữ liệu trước, không ảnh hưởng hệ thống đang chạy.
+            </p>
+          </div>
+        </label>
+
+        <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${applyToPrimary ? "border-[#DC2626] bg-[#FEF2F2]" : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"}`}>
+          <input
+            type="radio"
+            name="restore-mode"
+            checked={applyToPrimary}
+            onChange={() => setApplyToPrimary(true)}
+            className="mt-0.5 size-4 text-[#DC2626] focus:ring-[#DC2626]"
+          />
+          <div className="text-xs">
+            <span className={`font-semibold ${applyToPrimary ? "text-[#B91C1C]" : "text-[#111827]"}`}>
+              Ghi đè trực tiếp vào Database chính
+            </span>
+            <p className={`mt-0.5 leading-5 ${applyToPrimary ? "text-[#B91C1C]" : "text-[#64748B]"}`}>
+              Thay thế toàn bộ dữ liệu hiện tại của hệ thống bằng bản sao lưu này. Chỉ sử dụng khi bảo trì.
+            </p>
+          </div>
+        </label>
+      </fieldset>
+
+      {/* Ô nhập mã xác nhận */}
+      <div className="mt-4">
+        <label htmlFor={id + "-confirm"} className="mb-1.5 block text-xs font-semibold text-[#111827]">
+          Nhập <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono font-bold text-[#111827]">KHOI PHUC</code> để xác nhận
+        </label>
         <div className="relative">
-          <input id={id + "-confirm"} name="confirm" required autoComplete="off" spellCheck={false}
-            maxLength={9} value={confirm} disabled={busy} placeholder="KHOI PHUC"
+          <input
+            id={id + "-confirm"}
+            name="confirm"
+            required
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={9}
+            value={confirm}
+            disabled={busy}
+            placeholder="KHOI PHUC"
             aria-invalid={!!errors.confirm}
-            aria-describedby={[id + "-hint", errors.confirm && id + "-error", confirmed && id + "-valid"].filter(Boolean).join(" ")}
-            onChange={event => editor.change("confirm", event.target.value)} onBlur={() => editor.blur("confirm")}
-            className={"w-full rounded-xl border-2 bg-snow px-3 py-3 pr-11 font-mono text-sm tracking-wide text-navy placeholder:text-ink-soft/45 focus:border-brand focus:bg-white focus:outline-none disabled:opacity-60 " + (errors.confirm ? "border-danger" : "border-rule")} />
-          {confirmed && <span id={id + "-valid"} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#12793a]"><RestoreIcon name="check" /><span className="sr-only">Đã nhập đúng nội dung xác nhận</span></span>}
+            aria-describedby={[errors.confirm && id + "-error", confirmed && id + "-valid"].filter(Boolean).join(" ")}
+            onChange={event => editor.change("confirm", event.target.value)}
+            onBlur={() => editor.blur("confirm")}
+            className={"h-10 w-full rounded-xl border bg-white px-3.5 pr-10 font-mono text-xs font-semibold tracking-wide text-[#111827] placeholder:font-normal placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15 disabled:opacity-60 " + (errors.confirm ? "border-[#DC2626]" : confirmed ? "border-[#16A34A]" : "border-[#E2E8F0]")}
+          />
+          {confirmed && (
+            <span id={id + "-valid"} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#16A34A]">
+              <RestoreIcon name="check" />
+              <span className="sr-only">Đã nhập đúng mã xác nhận</span>
+            </span>
+          )}
         </div>
-        {errors.confirm && <p id={id + "-error"} className="mt-1 text-xs text-danger">{errors.confirm}</p>}
-        <p id={id + "-hint"} className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-ink-soft"><span className="mt-0.5 shrink-0"><RestoreIcon name="info" /></span>Hệ thống tạo cơ sở dữ liệu khôi phục riêng để kiểm tra dữ liệu.</p>
+        {errors.confirm && <p id={id + "-error"} className="mt-1 text-xs text-[#B91C1C]">{errors.confirm}</p>}
       </div>
 
-      {!restorable && <p role="alert" className="mt-4 rounded-xl bg-pink p-3 text-sm text-danger">Bản sao lưu này chưa đủ điều kiện khôi phục.</p>}
-      {(errors.reason || error) && <p role="alert" className="mt-4 rounded-xl bg-pink p-3 text-sm text-danger">{errors.reason || error}</p>}
+      {!restorable && (
+        <p role="alert" className="mt-4 rounded-xl border border-[#FECACA] bg-[#FEE2E2] p-3 text-xs font-medium text-[#B91C1C]">
+          Bản sao lưu này chưa đủ điều kiện để khôi phục.
+        </p>
+      )}
+      {(errors.reason || error) && (
+        <p role="alert" className="mt-4 rounded-xl border border-[#FECACA] bg-[#FEE2E2] p-3 text-xs font-medium text-[#B91C1C]">
+          {errors.reason || error}
+        </p>
+      )}
 
-      <div className="mt-6 flex flex-wrap justify-end gap-3">
+      {/* Footer đồng bộ kích thước & bo góc nút */}
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E2E8F0] pt-4">
         <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>Hủy</Button>
-        <Button type="submit" disabled={busy || !confirmed || !restorable}><RestoreIcon name="restore" />{busy ? "Đang gửi…" : "Khôi phục dữ liệu"}</Button>
+        <button
+          type="submit"
+          disabled={busy || !confirmed || !restorable}
+          className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+            applyToPrimary
+              ? "bg-[#DC2626] hover:bg-[#B91C1C]"
+              : "bg-[#D97706] hover:bg-[#B45309]"
+          }`}
+        >
+          <RestoreIcon name="restore" />
+          {busy ? "Đang xử lý…" : applyToPrimary ? "Khôi phục & Ghi đè" : "Xác nhận khôi phục"}
+        </button>
       </div>
     </form>
   </AdminDialog>
 }
 
 function RestoreIcon({ name }: { name: "restore" | "warning" | "info" | "check" }) {
-  return <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  return <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {name === "restore" ? <><path d="M3 4v6h6M3 10a9 9 0 1 1 1 8" /><path d="M12 7v5l3 2" /></>
       : name === "warning" ? <><path d="m12 3 10 18H2zM12 9v5M12 17h.01" /></>
       : name === "check" ? <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>

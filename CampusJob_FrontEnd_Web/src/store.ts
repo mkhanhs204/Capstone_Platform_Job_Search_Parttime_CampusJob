@@ -23,6 +23,7 @@ import {
   type PolicyModerationAction,
   managerPackagesApi,
   packagesApi,
+  notificationsApi,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -490,8 +491,35 @@ export const actions = {
   prefs: (p: Partial<State["prefs"]>) => update((s) => ({ ...s, prefs: { ...s.prefs, ...p } })),
   profile: (p: Partial<State["profile"]>) => update((s) => ({ ...s, profile: { ...s.profile, ...p } })),
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  read: (id: number) => update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
-  readAll: () => update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) })),
+  fetchNotifications: async (userId?: string) => {
+    try {
+      const res = await notificationsApi.getMyNotifications(userId)
+      if (res?.items && Array.isArray(res.items)) {
+        const mapped = res.items.map((item) => ({
+          id: item.id,
+          title: item.title,
+          body: item.content,
+          at: new Date(item.createdAtUtc).toLocaleDateString("vi-VN"),
+          read: item.isRead,
+        }))
+        update((s) => {
+          const ids = new Set(mapped.map((m) => m.id))
+          const remaining = s.notifs.filter((n) => !ids.has(n.id))
+          return { ...s, notifs: [...mapped, ...remaining] }
+        })
+      }
+    } catch {
+      // Ignore network error
+    }
+  },
+  read: (id: number) => {
+    update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) }))
+    notificationsApi.markAsRead(id).catch(() => {})
+  },
+  readAll: () => {
+    update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) }))
+    notificationsApi.markAllAsRead().catch(() => {})
+  },
   report: (jobId: number, reason: string) =>
     update((s) => ({
       ...s,

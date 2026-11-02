@@ -1,5 +1,5 @@
 import { actions, useStore } from "../store"
-import { initials } from "./seeker"
+import { avatarTone, initials } from "./seeker"
 import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
@@ -108,13 +108,13 @@ const nav = [
   { label: "Khám phá", href: "#/home", match: ["home", "jobs", "job"] },
   { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"] },
   { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"] },
-  { label: "Cộng đồng", href: "#/community", match: ["community"] },
+  { label: "Cộng đồng", href: "/community", match: ["community"] },
 ]
 
 const adminHeaderNav = [
   { label: "Trang chủ", href: "/#/home", match: ["home"] },
   { label: "Việc làm", href: "/#/jobs", match: ["jobs", "job"] },
-  { label: "Cộng đồng", href: "/#/community", match: ["community"] },
+  { label: "Cộng đồng", href: "/community", match: ["community"] },
 ]
 
 function AdminHeaderIcon({ href }: { href: string }) {
@@ -172,7 +172,7 @@ export function Header({ route }: { route: string }) {
         {user ? (
           <div className={`relative hidden md:block ${isAdmin ? "ml-auto" : ""}`}>
             <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu tài khoản" className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold hover:border-brand">
-              <span className="relative grid size-8 place-items-center rounded-full bg-sun font-display text-xs font-bold text-navy">
+              <span className={`relative grid size-8 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(user.name)}`}>
                 {initials(user.name)}
                 {!isAdmin && unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
               </span>
@@ -180,7 +180,7 @@ export function Header({ route }: { route: string }) {
             </button>
             {menu && (
               <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
-                {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? adminAccountLinks.map(({ label, href }) => [label, href]) : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
+                {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Cộng đồng", "/community"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? adminAccountLinks.map(({ label, href }) => [label, href]) : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
                   <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist">{l}</a>
                 ))}
                 <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist">Đăng xuất</button>
@@ -222,7 +222,7 @@ export function Header({ route }: { route: string }) {
 export function Footer() {
   const cols = [
     { t: "Khám phá việc làm", l: [["Việc làm mới", "#/jobs"], ["Việc làm theo quận", "#/jobs"], ["Việc làm gia sư", "#/jobs?q=gia+s%C6%B0"], ["Việc làm F&B", "#/jobs?q=ph%E1%BB%A5c+v%E1%BB%A5"]] },
-    { t: "Dành cho sinh viên", l: [["Hướng dẫn viết hồ sơ", "#/info/cv"], ["Quy định an toàn lao động", "#/info/safety"], ["Cộng đồng", "#/community"], ["Đăng ký tài khoản", "#/register"]] },
+    { t: "Dành cho sinh viên", l: [["Hướng dẫn viết hồ sơ", "#/info/cv"], ["Quy định an toàn lao động", "#/info/safety"], ["Cộng đồng", "/community"], ["Đăng ký tài khoản", "#/register"]] },
     { t: "Hỗ trợ & pháp lý", l: [["Trung tâm trợ giúp", "#/info/help"], ["Điều khoản sử dụng", "#/info/terms"], ["Chính sách bảo mật", "#/info/privacy"], ["Khiếu nại & Báo cáo", "#/info/complaint"]] },
   ]
   return (

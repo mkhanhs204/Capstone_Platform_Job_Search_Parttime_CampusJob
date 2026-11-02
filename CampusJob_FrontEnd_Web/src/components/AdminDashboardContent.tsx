@@ -13,7 +13,7 @@ function ChartHeader({ title, subtitle, children }: { title: string; subtitle: s
   return <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-4"><div className="min-w-0 flex-1"><h2 className="font-display text-lg font-bold text-navy">{title}</h2><p className="mt-1 text-xs leading-relaxed text-ink-soft">{subtitle}</p></div>{children}</div>
 }
 function Legend({ children, color }: { children: ReactNode; color: string }) {
-  return <span className="inline-flex items-center gap-1.5 text-[10px] text-ink-soft"><i className="h-1.5 w-2 shrink-0 rounded-sm" style={{ backgroundColor: color }} aria-hidden="true" />{children}</span>
+  return <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B]"><i className="h-2 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: color }} aria-hidden="true" />{children}</span>
 }
 function ArrowLink({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand hover:underline">{children}<svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg></a>
@@ -38,10 +38,10 @@ function ActiveUserTrend({ data, days }: { data: DashboardData; days: number }) 
       {rows.length ? <svg viewBox="0 0 600 240" className="h-64 w-full" role="img" aria-label="Số người dùng có hoạt động được ghi nhận theo ngày">
         {[0, 1, 2, 3].map(tick => {
           const y = bottom - tick * (bottom - top) / 3
-          return <g key={tick}><line x1={left} x2={right} y1={y} y2={y} stroke="var(--color-rule)" strokeDasharray="3 4" /><text x={left - 10} y={y + 4} textAnchor="end" fill="var(--color-ink-soft)" fontSize="10">{number(maximum * tick / 3)}</text></g>
+          return <g key={tick}><line x1={left} x2={right} y1={y} y2={y} stroke="#E2E8F0" strokeDasharray="3 4" /><text x={left - 10} y={y + 4} textAnchor="end" fill="#64748B" fontSize="11" fontWeight="500">{number(maximum * tick / 3)}</text></g>
         })}
         {points.length > 1 && <><polygon points={`${left},${bottom} ${line} ${right},${bottom}`} fill="var(--color-brand)" opacity=".07" /><polyline points={line} fill="none" stroke="var(--color-brand)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></>}
-        {points.map((point, index) => <g key={point.date}><circle cx={point.x} cy={point.y} r="3" fill="var(--color-brand)"><title>{chartDay(point.date, false)}: {number(point.activeUsers)} người dùng</title></circle>{(index % labelStep === 0 || index === points.length - 1) && <text x={point.x} y={230} textAnchor="middle" fill="var(--color-ink-soft)" fontSize="10">{chartDay(point.date, days <= 7)}</text>}</g>)}
+        {points.map((point, index) => <g key={point.date}><circle cx={point.x} cy={point.y} r="3.5" fill="#2563EB"><title>{chartDay(point.date, false)}: {number(point.activeUsers)} người dùng</title></circle>{(index % labelStep === 0 || index === points.length - 1) && <text x={point.x} y={230} textAnchor="middle" fill="#64748B" fontSize="11" fontWeight="500">{chartDay(point.date, days <= 7)}</text>}</g>)}
       </svg> : <div className="grid min-h-60 w-full place-items-center text-center text-xs text-ink-soft">Chưa có dữ liệu hoạt động theo ngày.</div>}
     </div>
     <div className="mt-4 border-t border-rule pt-3 text-xs leading-relaxed text-ink-soft">
@@ -64,13 +64,13 @@ function AccountGrowth({ data, days }: { data: DashboardData; days: number }) {
   const comparison = previous === undefined ? null : change === null ? "Mới so với kỳ trước" : `${change > 0 ? "+" : ""}${change.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}% so với kỳ trước`
   return <Card className="flex min-w-0 flex-col">
     <ChartHeader title="Tăng trưởng tài khoản mới" subtitle={split ? "So sánh lượng đăng ký mới của Người tìm việc và Nhà tuyển dụng" : "Số tài khoản đăng ký mới theo ngày"}>
-      <div className="flex shrink-0 flex-wrap gap-3"><Legend color="var(--color-brand)">{split ? "Người tìm việc" : "Đăng ký mới"}</Legend>{split && <Legend color="var(--color-navy)">Nhà tuyển dụng</Legend>}</div>
+      <div className="flex shrink-0 flex-wrap gap-3"><Legend color="#2563EB">{split ? "Người tìm việc" : "Đăng ký mới"}</Legend>{split && <Legend color="#60A5FA">Nhà tuyển dụng</Legend>}</div>
     </ChartHeader>
     <div className="flex flex-1 items-center">
       {rows.length ? <svg viewBox="0 0 500 240" className="h-64 w-full" role="img" aria-label={split ? "Đăng ký mới của người tìm việc và nhà tuyển dụng theo ngày" : "Đăng ký tài khoản mới theo ngày"}>
         {[0, 1, 2, 3].map(tick => {
           const y = bottom - tick * (bottom - top) / 3
-          return <g key={tick}><line x1={left} x2={right} y1={y} y2={y} stroke="var(--color-rule)" /><text x={left - 8} y={y + 4} textAnchor="end" fill="var(--color-ink-soft)" fontSize="10">{number(maximum * tick / 3)}</text></g>
+          return <g key={tick}><line x1={left} x2={right} y1={y} y2={y} stroke="#E2E8F0" /><text x={left - 8} y={y + 4} textAnchor="end" fill="#64748B" fontSize="11" fontWeight="500">{number(maximum * tick / 3)}</text></g>
         })}
         {rows.map((row, index) => {
           const center = left + (index + .5) * column
@@ -78,8 +78,8 @@ function AccountGrowth({ data, days }: { data: DashboardData; days: number }) {
           return <g key={row.date}>{values.map((value, series) => {
             const height = value * (bottom - top) / maximum
             const x = split ? center + (series === 0 ? -barWidth - 2 : 2) : center - barWidth / 2
-            return <rect key={series} x={x} y={bottom - height} width={barWidth} height={height} rx="2" fill={series === 0 ? "var(--color-brand)" : "var(--color-navy)"}><title>{chartDay(row.date, false)} · {split ? series === 0 ? "Người tìm việc" : "Nhà tuyển dụng" : "Tài khoản mới"}: {number(value)}</title></rect>
-          })}{(index % labelStep === 0 || index === rows.length - 1) && <text x={center} y={230} textAnchor="middle" fill="var(--color-ink-soft)" fontSize="10">{chartDay(row.date, days <= 7)}</text>}</g>
+            return <rect key={series} x={x} y={bottom - height} width={barWidth} height={height} rx="2" fill={series === 0 ? "#2563EB" : "#60A5FA"}><title>{chartDay(row.date, false)} · {split ? series === 0 ? "Người tìm việc" : "Nhà tuyển dụng" : "Tài khoản mới"}: {number(value)}</title></rect>
+          })}{(index % labelStep === 0 || index === rows.length - 1) && <text x={center} y={230} textAnchor="middle" fill="#64748B" fontSize="11" fontWeight="500">{chartDay(row.date, days <= 7)}</text>}</g>
         })}
       </svg> : <EmptyData>Chưa có tài khoản đăng ký trong kỳ.</EmptyData>}
     </div>
@@ -118,7 +118,7 @@ function RecentActivities({ data }: { data: DashboardData }) {
     {data.recentActivities.length ? <ul className="divide-y divide-rule">{data.recentActivities.slice(0, 4).map(activity => {
       const type = activity.eventType.toUpperCase().replace(/\./g, "_")
       return <li key={activity.id} className="flex items-center gap-3 py-4">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-mist text-brand"><ActivityIcon event={type} /></span>
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#EFF6FF] text-[#2563EB]"><ActivityIcon event={type} /></span>
         <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold text-navy">{activityTitles[type] ?? activity.eventType}</p><p className="mt-1 break-words text-xs text-ink-soft">{activity.message || activity.actorDisplayName || activity.actorUserId || "Hệ thống"}</p></div>
         <time dateTime={activity.createdAtUtc} title={dateTime(activity.createdAtUtc)} className="max-w-24 shrink-0 text-right font-mono text-[10px] leading-relaxed text-ink-soft">{relativeTime(activity.createdAtUtc, data.generatedAtUtc)}</time>
       </li>

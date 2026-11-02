@@ -34,11 +34,30 @@ internal static class AuditPersistence
             timeout.CancelAfter(TimeSpan.FromSeconds(3));
             await db.SaveChangesAsync(timeout.Token).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Host is shutting down; ignore audit persistence cancellation.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Service provider or logger is already disposed during host shutdown.
+        }
         catch (Exception exception)
         {
-            foreach (var log in logs)
-                logger.LogWarning("Cannot persist system event {EventType}; error type {ExceptionType}. Sanitized audit fallback: {AuditRecord}",
-                    log.EventType, exception.GetType().Name, JsonSerializer.Serialize(AuditLog.Sanitize(log)));
+            try
+            {
+                foreach (var log in logs)
+                    logger.LogWarning("Cannot persist system event {EventType}; error type {ExceptionType}. Sanitized audit fallback: {AuditRecord}",
+                        log.EventType, exception.GetType().Name, JsonSerializer.Serialize(AuditLog.Sanitize(log)));
+            }
+            catch (ObjectDisposedException)
+            {
+                // Ignore if EventLogLogger is already disposed.
+            }
+            catch (AggregateException)
+            {
+                // Ignore logger disposal aggregate exceptions during shutdown.
+            }
         }
     }
 }

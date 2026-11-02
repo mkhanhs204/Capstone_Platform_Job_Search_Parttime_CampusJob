@@ -47,7 +47,7 @@ export default function CommunitySortMenu({ value, onChange }: { value: string; 
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true) }
         }}
-        className={`inline-flex h-11 items-center gap-2 rounded-2xl border px-3.5 text-sm font-medium text-navy transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 focus-visible:ring-offset-2 ${open ? "border-brand/30 bg-sky/60 text-brand shadow-sm" : "border-rule/50 bg-[#f5f6fa] hover:border-brand/25 hover:bg-sky/50"}`}
+        className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium text-navy transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 ${open ? "border-ink-soft/45 bg-mist text-navy" : "border-rule bg-white hover:bg-snow"}`}
       >
         <svg viewBox="0 0 24 24" className="size-4 text-brand/75" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6" /></svg>
         {options[selected].label}
@@ -58,7 +58,7 @@ export default function CommunitySortMenu({ value, onChange }: { value: string; 
           id={id}
           role="menu"
           aria-label="Sắp xếp bài viết"
-          className="absolute right-0 top-full z-40 mt-2 w-60 max-w-[calc(100vw-40px)] rounded-[20px] border border-rule/60 bg-white p-1.5 shadow-[0_12px_40px_-8px_rgba(37,54,114,0.22)]"
+          className="absolute right-0 top-full z-40 mt-1.5 w-60 max-w-[calc(100vw-40px)] rounded-xl border border-rule bg-white p-1.5 shadow-lg"
           onKeyDown={(event) => {
             const index = items.current.findIndex((item) => item === document.activeElement)
             if (event.key === "Escape") { event.preventDefault(); setOpen(false); trigger.current?.focus() }
@@ -80,7 +80,7 @@ export default function CommunitySortMenu({ value, onChange }: { value: string; 
               aria-checked={value === option.value}
               tabIndex={-1}
               onClick={() => select(option.value)}
-              className={`flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/35 ${value === option.value ? "bg-[#edf2ff] text-brand" : "text-navy hover:bg-snow focus:bg-snow"}`}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/35 ${value === option.value ? "bg-mist/80 text-navy" : "text-navy hover:bg-snow focus:bg-snow"}`}
             >
               <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{option.label}</span><span className={`mt-0.5 block text-[11px] ${value === option.value ? "text-brand/65" : "text-ink-soft/65"}`}>{option.hint}</span></span>
               {value === option.value && <span className="grid size-5 place-items-center rounded-full bg-brand text-white"><svg viewBox="0 0 20 20" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 10 3 3 7-7" /></svg></span>}

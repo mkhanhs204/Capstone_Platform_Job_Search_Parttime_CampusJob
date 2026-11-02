@@ -27,10 +27,13 @@ public sealed class AnalyticsAggregationWorker(IServiceScopeFactory scopeFactory
                 }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (ObjectDisposedException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception)
             {
+                if (stoppingToken.IsCancellationRequested) break;
                 failed = true;
-                logger.LogError(exception, "Daily snapshot aggregation failed; missing days will be retried.");
+                try { logger.LogError(exception, "Daily snapshot aggregation failed; missing days will be retried."); }
+                catch (Exception) { /* Ignore logger disposal during shutdown */ }
             }
             try
             {
@@ -42,10 +45,13 @@ public sealed class AnalyticsAggregationWorker(IServiceScopeFactory scopeFactory
                 }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (ObjectDisposedException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception)
             {
+                if (stoppingToken.IsCancellationRequested) break;
                 failed = true;
-                logger.LogError(exception, "Historical analytics aggregation failed; uncached requests will query the database.");
+                try { logger.LogError(exception, "Historical analytics aggregation failed; uncached requests will query the database."); }
+                catch (Exception) { /* Ignore logger disposal during shutdown */ }
             }
             var now = clock.UtcNow;
             var delay = GetNextRunUtc(now) - now;

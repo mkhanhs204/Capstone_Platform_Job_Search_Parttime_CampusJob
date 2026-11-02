@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react"
 
 const topics = [
-  { value: 0, label: "Kinh nghiệm", hint: "Chia sẻ trải nghiệm đi làm", color: "bg-violet-50 text-violet-500" },
-  { value: 1, label: "Mẹo hữu ích", hint: "Gợi ý, mẹo và hướng dẫn", color: "bg-blue-50 text-blue-500" },
-  { value: 2, label: "Cảnh báo", hint: "Những rủi ro cần tránh", color: "bg-orange-50 text-orange-500" },
+  { value: 0, label: "Kinh nghiệm", hint: "Chia sẻ trải nghiệm đi làm", color: "bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]" },
+  { value: 1, label: "Mẹo hữu ích", hint: "Gợi ý, mẹo và hướng dẫn", color: "bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]" },
+  { value: 2, label: "Cảnh báo", hint: "Những rủi ro cần tránh", color: "bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]" },
 ]
 
 function TopicIcon({ value }: { value: number }) {
@@ -45,11 +45,11 @@ export default function CommunityTopicMenu({ value, onChange, disabled = false }
     <div ref={root} className="relative shrink-0">
       <button ref={trigger} type="button" disabled={disabled} aria-label={`Chủ đề bài viết: ${selected.label}`} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => open ? setOpen(false) : show()} onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); show() }
-      }} className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium text-navy transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-50 ${open ? "border-brand/35 bg-blue-50/70 shadow-sm" : "border-rule/70 bg-[#f8f9fd] hover:border-brand/30 hover:bg-sky/40"}`}>
+      }} className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium text-navy transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:cursor-wait disabled:opacity-50 ${open ? "border-ink-soft/45 bg-mist" : "border-rule bg-white hover:bg-snow"}`}>
         <span className="text-brand/80"><TopicIcon value={selected.value} /></span>{selected.label}
         <svg viewBox="0 0 20 20" className={`ml-1 size-3.5 text-ink-soft/70 transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
       </button>
-      {open && !disabled && <div id={id} role="menu" aria-label="Chủ đề bài viết" className={`absolute left-0 z-40 w-[268px] max-w-[calc(100vw-48px)] rounded-[20px] border border-rule/60 bg-white p-1.5 shadow-[0_12px_40px_-8px_rgba(37,54,114,0.22)] ${above ? "bottom-full mb-2" : "top-full mt-2"}`} onKeyDown={(event) => {
+      {open && !disabled && <div id={id} role="menu" aria-label="Chủ đề bài viết" className={`absolute left-0 z-40 w-[268px] max-w-[calc(100vw-48px)] rounded-xl border border-rule bg-white p-1.5 shadow-lg ${above ? "bottom-full mb-1.5" : "top-full mt-1.5"}`} onKeyDown={(event) => {
         const index = items.current.findIndex((item) => item === document.activeElement)
         if (event.key === "Escape") { event.preventDefault(); setOpen(false); trigger.current?.focus({ preventScroll: true }) }
         else if (event.key === "Tab") setOpen(false)
@@ -60,8 +60,8 @@ export default function CommunityTopicMenu({ value, onChange, disabled = false }
         }
       }}>
         <p className="px-3 pb-2 pt-2 text-[10px] font-semibold uppercase tracking-wider text-ink-soft/60">Chọn chủ đề</p>
-        {topics.map((topic) => <button key={topic.value} ref={(element) => { items.current[topic.value] = element }} type="button" role="menuitemradio" aria-checked={topic.value === value} tabIndex={-1} onClick={() => choose(topic.value)} className={`flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30 ${topic.value === value ? "bg-[#edf2ff] text-brand" : "text-navy hover:bg-snow focus:bg-snow"}`}>
-          <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${topic.color}`}><TopicIcon value={topic.value} /></span>
+        {topics.map((topic) => <button key={topic.value} ref={(element) => { items.current[topic.value] = element }} type="button" role="menuitemradio" aria-checked={topic.value === value} tabIndex={-1} onClick={() => choose(topic.value)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30 ${topic.value === value ? "bg-mist/80 text-navy" : "text-navy hover:bg-snow focus:bg-snow"}`}>
+          <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${topic.color}`}><TopicIcon value={topic.value} /></span>
           <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{topic.label}</span><span className="mt-0.5 block text-[11px] text-ink-soft/65">{topic.hint}</span></span>
           {topic.value === value && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand text-white"><svg viewBox="0 0 20 20" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 10 3 3 7-7" /></svg></span>}
         </button>)}

@@ -1,4 +1,4 @@
-﻿using CampusJob.Domain.Entities;
+using CampusJob.Domain.Entities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,6 +12,7 @@ namespace CampusJob.Application.Features.Community.DTOs
         public long Id { get; set; }
         public long PostId { get; set; }
         public string UserId { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
         public string Content { get; set; } = string.Empty;
         private DateTime _createdAtUtc = DateTime.UtcNow;
         public DateTime CreatedAtUtc
@@ -19,6 +20,5 @@ namespace CampusJob.Application.Features.Community.DTOs
             get => _createdAtUtc;
             set => _createdAtUtc = value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
         }
-   
     }
 }

@@ -264,12 +264,12 @@ export const adminApi = {
     get<CursorPage<Restore>>("/admin/restores", params, signal),
   restore: (id: number, signal?: AbortSignal) =>
     get<Restore>("/admin/restores/" + id, undefined, signal),
-  createRestore: async (backupId: number, reason: string) =>
+  createRestore: async (backupId: number, reason: string, applyToPrimary: boolean = false) =>
     (
       await apiClient.post<{
         restoreId: number
         targetDatabase: string
         status: string
-      }>("/admin/restores", { backupId, reason })
+      }>("/admin/restores", { backupId, reason, applyToPrimary })
     ).data,
 }

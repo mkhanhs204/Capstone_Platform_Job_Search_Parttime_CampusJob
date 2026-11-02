@@ -55,6 +55,7 @@ import Moderation from "./pages/admin/Moderation"
 import Reports from "./pages/admin/Reports"
 
 import Users from "./pages/admin/Users"
+import AdminNotifications from "./pages/admin/Notifications"
 
 import MDash from "./pages/manager/Dashboard"
 
@@ -199,14 +200,18 @@ export default function App() {
           }))
 
           if (role === "seeker") {
+            actions.fetchNotifications(profile.id)
             actions.fetchSavedJobs()
             actions.fetchSchedule()
           } else if (role === "recruiter") {
+            actions.fetchNotifications(profile.id)
             ractions.fetchCompanyProfile()
             ractions.fetchQuota()
           } else if (role === "manager") {
+            actions.fetchNotifications(profile.id)
             mactions.fetchPackages()
           } else if (role === "admin") {
+            actions.fetchNotifications(profile.id)
             aactions.fetchUsers()
             aactions.fetchModerationPolicies()
           }
@@ -246,7 +251,7 @@ export default function App() {
       const link = event.target instanceof Element ? event.target.closest("a") : null
       if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
       const url = new URL(link.href)
-      if (url.origin !== window.location.origin || !/^\/admin(?:\/|$)/.test(url.pathname)) return
+      if (url.origin !== window.location.origin || !/^\/(admin|community)(?:\/|$)/.test(url.pathname)) return
       event.preventDefault()
       navigate(url.pathname + url.search + url.hash)
     }
@@ -420,7 +425,7 @@ export default function App() {
           break
 
         case "community":
-          page = <MCommunity />
+          page = <Community />
           break
 
         case "users":

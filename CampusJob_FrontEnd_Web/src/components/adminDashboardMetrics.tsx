@@ -11,7 +11,7 @@ function Icon({ name }: { name: MetricIcon }) {
     new: <><circle cx="9" cy="7" r="3" /><path d="M2 21v-3a6 6 0 0 1 12 0v3H2ZM19 7v6M16 10h6" /></>,
     backup: <><path d="M6 18a4 4 0 0 1-.7-8A7 7 0 0 1 19 8a5 5 0 0 1-1 10H6Z" /><path d="m9 12 3 3 4-4" /></>,
   }
-  return <svg viewBox="0 0 24 24" className="size-5 shrink-0 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+  return <svg viewBox="0 0 24 24" className="size-5 shrink-0 text-current" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
 function SummaryCard({ label, icon, value, badge, hint, tone, children }: {
@@ -21,18 +21,18 @@ function SummaryCard({ label, icon, value, badge, hint, tone, children }: {
   const isNumericValue = /^[\d\s.,:]+$/.test(value)
 
   return (
-    <section aria-label={label} className={`flex min-h-[204px] min-w-0 flex-col rounded-[28px] p-5 ${tone}`}>
+    <section aria-label={label} className="flex min-h-[204px] min-w-0 flex-col rounded-xl border border-[#E2E8F0] bg-white p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-navy">{label}</h2>
-        <Icon name={icon} />
+        <h2 className="text-[13px] font-medium text-[#64748B]">{label}</h2>
+        <span className={`grid size-9 place-items-center rounded-lg ${tone}`}><Icon name={icon} /></span>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <strong className={`break-words leading-tight text-navy ${isNumericValue ? "font-mono text-3xl font-bold tracking-tight" : "font-sans text-[26px] font-semibold tracking-normal"}`}>{value}</strong>
+        <strong className={`break-words leading-tight text-navy ${isNumericValue ? "font-mono text-[28px] font-semibold tracking-tight" : "font-sans text-[24px] font-semibold tracking-normal"}`}>{value}</strong>
         {badge}
       </div>
       <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">{hint}</p>
       <div className="mt-auto pt-5">
-        <div className="flex h-11 flex-col justify-end border-t border-navy/8 pt-3">{children}</div>
+        <div className="flex h-11 flex-col justify-end border-t border-rule pt-3">{children}</div>
       </div>
     </section>
   )
@@ -45,7 +45,7 @@ function GrowthBadge({ current, previous, label }: { current: number; previous?:
   const negative = change !== null && change < 0
   const text = previous === undefined ? "—" : change === null ? "Mới" : `${change > 0 ? "+" : ""}${decimal(change)}%`
   return (
-    <span title={label} aria-label={`${label}: ${text}`} className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${previous === undefined ? "bg-white/60 text-ink-soft" : negative ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>
+    <span title={label} aria-label={`${label}: ${text}`} className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold ${previous === undefined ? "bg-[#F1F5F9] text-[#64748B]" : negative ? "bg-[#FEE2E2] text-[#B91C1C]" : "bg-[#DCFCE7] text-[#166534]"}`}>
       {change !== null && change !== 0 && <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={negative ? "m1 3 5 5 3-3 6 6M10 11h5V6" : "m1 12 5-5 3 3 6-6M10 4h5v5"} /></svg>}
       {text}
     </span>
@@ -104,32 +104,33 @@ export default function AdminDashboardMetrics({ data, days }: { data: DashboardD
   const backupDate = latestBackup ? new Date(/(?:Z|[+-]\d{2}:\d{2})$/i.test(latestBackup.createdAtUtc) ? latestBackup.createdAtUtc : latestBackup.createdAtUtc + "Z") : null
   const backupTime = backupDate && !Number.isNaN(backupDate.getTime()) ? backupDate.toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" }) : "Chưa có"
   const status = latestBackup?.status.toUpperCase()
-  const backupTone = status === "COMPLETED" ? "bg-emerald-50 text-emerald-800" : status === "FAILED" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"
+  const backupTone = status === "COMPLETED" ? "bg-[#DCFCE7] text-[#166534]" : status === "FAILED" ? "bg-[#FEE2E2] text-[#B91C1C]" : "bg-[#FEF3C7] text-[#B45309]"
+  const backupIconTone = status === "COMPLETED" ? "bg-[#DCFCE7] text-[#16A34A]" : status === "FAILED" ? "bg-[#FEE2E2] text-[#B91C1C]" : "bg-[#FEF3C7] text-[#B45309]"
 
   return (
     <>
-      <SummaryCard label="Tổng người dùng" icon="users" value={number(data.totalUsers)} tone="bg-sky"
+      <SummaryCard label="Tổng người dùng" icon="users" value={number(data.totalUsers)} tone="bg-[#EFF6FF] text-[#2563EB]"
         badge={<GrowthBadge current={data.totalUsers} previous={Math.max(0, data.totalUsers - data.newUsers)} label="Tăng trưởng số tài khoản so với đầu kỳ" />}
         hint="Tăng trưởng so với đầu kỳ">
         <RegistrationSparkline rows={data.accountGrowth} />
       </SummaryCard>
-      <SummaryCard label="Tài khoản hoạt động" icon="active" value={number(data.activeUsers)} tone="bg-mint"
-        badge={<span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">{decimal(activePercent)}%</span>}
+      <SummaryCard label="Tài khoản hoạt động" icon="active" value={number(data.activeUsers)} tone="bg-[#DCFCE7] text-[#16A34A]"
+        badge={<span className="rounded-md bg-[#DCFCE7] px-2 py-0.5 text-[11px] font-semibold text-[#166534]">{decimal(activePercent)}%</span>}
         hint={`Chiếm ${decimal(activePercent)}% tổng tài khoản`}>
-        <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-ink-soft"><span>Tỷ lệ kích hoạt tài khoản</span><b className="font-mono text-navy">{decimal(activePercent)}%</b></div>
-        <div role="progressbar" aria-label="Tỷ lệ tài khoản hoạt động" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, activePercent))} className="h-1.5 overflow-hidden rounded-full bg-white/60"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${Math.min(100, Math.max(0, activePercent))}%` }} /></div>
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-medium text-[#64748B]"><span>Tỷ lệ kích hoạt tài khoản</span><b className="font-mono text-[#111827]">{decimal(activePercent)}%</b></div>
+        <div role="progressbar" aria-label="Tỷ lệ tài khoản hoạt động" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, activePercent))} className="h-1.5 overflow-hidden rounded-full bg-[#E2E8F0]"><div className="h-full rounded-full bg-[#22C55E]" style={{ width: `${Math.min(100, Math.max(0, activePercent))}%` }} /></div>
       </SummaryCard>
-      <SummaryCard label="Tài khoản mới" icon="new" value={number(data.newUsers)} tone="bg-lilac"
+      <SummaryCard label="Tài khoản mới" icon="new" value={number(data.newUsers)} tone="bg-[#EFF6FF] text-[#2563EB]"
         badge={<GrowthBadge current={data.newUsers} previous={previous.data?.newUsers} label={previous.error ? "Chưa tải được số liệu kỳ trước" : "Tăng trưởng đăng ký so với kỳ trước"} />}
         hint={days === 1 ? "Đăng ký trong hôm nay" : `Đăng ký trong ${days} ngày qua`}>
         <div className="flex h-7 items-end gap-1" role="img" aria-label="Biểu đồ đăng ký mới theo ngày">
-          {data.accountGrowth.length ? data.accountGrowth.map((row, index) => <span key={row.date} className={`min-w-0 flex-1 rounded-t-sm ${index === latestRegistration ? "bg-violet-700" : "bg-violet-400/35"}`} style={{ height: row.newUsers > 0 ? `${row.newUsers * 100 / barMax}%` : "2px" }} title={`${row.date}: ${number(row.newUsers)} tài khoản mới`} />) : <span className="text-[10px] text-ink-soft">Chưa có dữ liệu đăng ký</span>}
+          {data.accountGrowth.length ? data.accountGrowth.map((row, index) => <span key={row.date} className={`min-w-0 flex-1 rounded-t-sm ${index === latestRegistration ? "bg-[#2563EB]" : "bg-[#BFDBFE]"}`} style={{ height: row.newUsers > 0 ? `${row.newUsers * 100 / barMax}%` : "3px" }} title={`${row.date}: ${number(row.newUsers)} tài khoản mới`} />) : <span className="text-[11px] text-[#64748B]">Chưa có dữ liệu đăng ký</span>}
         </div>
       </SummaryCard>
-      <SummaryCard label="Sao lưu gần nhất" icon="backup" value={backupTime} tone="bg-butter"
-        badge={status && <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${backupTone}`}><span className="size-1 rounded-full bg-current" />{status === "COMPLETED" ? "Thành công" : statusNames[status] ?? status}</span>}
+      <SummaryCard label="Sao lưu gần nhất" icon="backup" value={backupTime} tone={backupIconTone}
+        badge={status && <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${backupTone}`}><span className="size-1.5 rounded-full bg-current" />{status === "COMPLETED" ? "Thành công" : statusNames[status] ?? status}</span>}
         hint={latestBackup ? dateTime(latestBackup.createdAtUtc) : "Chưa có bản sao lưu dữ liệu"}>
-        <div className="flex items-center justify-between gap-2 text-[10px] text-ink-soft"><span>Dung lượng sao lưu</span><span title={backup.error || undefined} className="whitespace-nowrap font-mono text-navy">{backup.loading && latestBackup ? "Đang tải…" : backupSize(backup.data?.sizeBytes)}</span></div>
+        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#64748B]"><span>Dung lượng sao lưu</span><span title={backup.error || undefined} className="whitespace-nowrap font-mono font-semibold text-[#111827]">{backup.loading && latestBackup ? "Đang tải…" : backupSize(backup.data?.sizeBytes)}</span></div>
       </SummaryCard>
     </>
   )

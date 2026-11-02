@@ -8,6 +8,14 @@ export function canonicalAppUrl(location: BrowserLocation): string {
     const query = question < 0 ? "" : hashPath.slice(question)
     return "/admin" + path.replace(/^(a|admin)(?=\/|$)/, "").replace(/\/$/, "") + query
   }
+  if (/^community(?:\/|\?|$)/.test(hashPath)) {
+    const question = hashPath.indexOf("?")
+    const path = question < 0 ? hashPath : hashPath.slice(0, question)
+    const query = question < 0 ? "" : hashPath.slice(question)
+    return "/community" + path.replace(/^community(?=\/|$)/, "").replace(/\/$/, "") + query
+  }
+  if (/^\/community(?:\/|\?|$)/.test(location.pathname))
+    return location.pathname.replace(/\/$/, "") || "/community"
   if (location.hash && location.pathname !== "/") return "/" + location.hash
   if (/^\/admin(?:\/|$)/.test(location.pathname))
     return location.pathname.replace(/\/$/, "") + location.search
@@ -16,7 +24,7 @@ export function canonicalAppUrl(location: BrowserLocation): string {
 
 export function parseAppLocation(location: BrowserLocation) {
   const url = canonicalAppUrl(location)
-  const raw = url.startsWith("/admin") && /^\/admin(?:\/|\?|$)/.test(url)
+  const raw = (url.startsWith("/admin") && /^\/admin(?:\/|\?|$)/.test(url)) || (url.startsWith("/community") && /^\/community(?:\/|\?|$)/.test(url))
     ? url.slice(1)
     : url.split("#")[1]?.replace(/^\//, "") || "home"
   const queryStart = raw.indexOf("?")
@@ -45,7 +53,7 @@ export function adminLoginDestination(next: string | null): string {
   if (!next || /[#\\]/.test(next)) return "/admin"
   const candidate = next.replace(/^\//, "").replace(/^a(?=\/|\?|$)/, "admin")
   const path = candidate.split("?")[0]
-  return /^admin(?:\/(?:users|moderation|logs|reports|backups|account))?$/.test(path)
+  return /^admin(?:\/(?:users|moderation|logs|reports|backups|notifications|account))?$/.test(path)
     ? "/" + candidate
     : "/admin"
 }

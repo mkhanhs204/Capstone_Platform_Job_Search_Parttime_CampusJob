@@ -8,6 +8,7 @@ using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Application.Features.Community.Validation;
 using System.Net;
 using System.Text.Json;
 
@@ -22,7 +23,7 @@ public class PostHandlerTests
             yield return new object?[] { update, null, PostType.Experience, ErrorCode.CommunityContentRequired.Code };
             yield return new object?[] { update, "", PostType.Experience, ErrorCode.CommunityContentRequired.Code };
             yield return new object?[] { update, " \t\n", PostType.Experience, ErrorCode.CommunityContentRequired.Code };
-            yield return new object?[] { update, new string('a', 1000 + 1), PostType.Experience, ErrorCode.CommunityContentTooLong.Code };
+            yield return new object?[] { update, new string('a', PostInputRules.MaxContentLength + 1), PostType.Experience, ErrorCode.CommunityContentTooLong.Code };
             yield return new object?[] { update, "Content", null, ErrorCode.CommunityPostTypeRequired.Code };
             yield return new object?[] { update, "Content", (PostType)(-1), ErrorCode.CommunityPostTypeInvalid.Code };
             yield return new object?[] { update, "Content", (PostType)3, ErrorCode.CommunityPostTypeInvalid.Code };

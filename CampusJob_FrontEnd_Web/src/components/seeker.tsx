@@ -12,6 +12,26 @@ export const seekerNav = [
 
 export const initials = (name: string) => name.split(" ").filter(Boolean).slice(-2).map((w) => w[0]).join("").toUpperCase()
 
+const AVATAR_TONES = [
+  "bg-[#DBEAFE] text-[#1D4ED8]",
+  "bg-[#E0E7FF] text-[#3730A3]",
+  "bg-[#CCFBF1] text-[#0F766E]",
+  "bg-[#EDE9FE] text-[#5B21B6]",
+  "bg-[#FCE7F3] text-[#9D174D]",
+]
+
+export const avatarTone = (name?: string) => {
+  const normalized = (name || "").trim().toLowerCase()
+  if (!normalized || normalized.includes("admin") || normalized.includes("quản trị")) {
+    return "bg-[#DBEAFE] text-[#1D4ED8]"
+  }
+  let hash = 0
+  for (let i = 0; i < normalized.length; i++) {
+    hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0
+  }
+  return AVATAR_TONES[hash % AVATAR_TONES.length]
+}
+
 export function SeekerShell({ active, title, intro, children, action }: { active: string; title: string; intro?: string; children: ReactNode; action?: ReactNode }) {
   const { user, notifs } = useStore()
   const unread = notifs.filter((n) => !n.read).length
@@ -75,8 +95,8 @@ export function Card({ title, aside, children, className = "" }: { title?: strin
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${on ? "bg-brand" : "bg-rule"}`}>
-      <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${on ? "bg-[#2563EB]" : "bg-[#CBD5E1]"}`}>
+      <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow-xs transition-all ${on ? "left-5.5" : "left-0.5"}`} />
     </button>
   )
 }

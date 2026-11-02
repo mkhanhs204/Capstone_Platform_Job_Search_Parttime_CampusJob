@@ -127,6 +127,11 @@ public sealed class DatabaseRestoreWorker(
                     backup.StorageKey, backup.SizeBytes.Value, backup.Sha256),
                 restore.TargetDatabase, cancellationToken);
 
+            if (restore.Reason?.Contains("[APPLY_TO_PRIMARY]") == true)
+            {
+                await PromoteToPrimaryAsync(db, restore.TargetDatabase, logger, cancellationToken);
+            }
+
             var completedAt = DateTime.UtcNow;
             var updated = await Running(db, id).ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, RestoreHistoryStatus.Completed)
@@ -184,5 +189,49 @@ public sealed class DatabaseRestoreWorker(
             .SetProperty(x => x.Status, RestoreHistoryStatus.Failed)
             .SetProperty(x => x.CompletedAtUtc, (DateTime?)completedAt)
             .SetProperty(x => x.ErrorMessage, message), cancellationToken);
+    }
+
+    private static async Task PromoteToPrimaryAsync(CampusJobDbContext db, string sourceDb, ILogger logger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var connection = db.Database.GetDbConnection();
+            if (connection.State != System.Data.ConnectionState.Open)
+                await connection.OpenAsync(cancellationToken);
+
+            var tables = new List<string>();
+            await using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = $"SELECT table_name FROM information_schema.tables WHERE table_schema = '{sourceDb}' AND table_type = 'BASE TABLE';";
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    tables.Add(reader.GetString(0));
+                }
+            }
+
+            if (tables.Count == 0) return;
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("SET FOREIGN_KEY_CHECKS = 0;");
+            foreach (var table in tables)
+            {
+                if (table.Equals("restore_history", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                sb.AppendLine($"DROP TABLE IF EXISTS `campusjob`.`{table}`;");
+                sb.AppendLine($"CREATE TABLE `campusjob`.`{table}` LIKE `{sourceDb}`.`{table}`;");
+                sb.AppendLine($"INSERT INTO `campusjob`.`{table}` SELECT * FROM `{sourceDb}`.`{table}`;");
+            }
+            sb.AppendLine("SET FOREIGN_KEY_CHECKS = 1;");
+
+            await db.Database.ExecuteSqlRawAsync(sb.ToString(), cancellationToken);
+            logger.LogInformation("Successfully promoted restored database {SourceDb} to primary campusjob.", sourceDb);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to promote {SourceDb} to primary database.", sourceDb);
+            throw;
+        }
     }
 }

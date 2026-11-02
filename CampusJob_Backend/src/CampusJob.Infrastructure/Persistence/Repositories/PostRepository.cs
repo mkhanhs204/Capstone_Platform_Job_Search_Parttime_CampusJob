@@ -191,6 +191,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                                   Id = c.Id,
                                   PostId = c.PostId,
                                   UserId = c.UserId,
+                                  UserName = c.User.FullName ?? c.User.Username ?? "Thành viên",
                                   Content = c.Content,
                                   CreatedAtUtc = c.CreatedAtUtc
                               })
