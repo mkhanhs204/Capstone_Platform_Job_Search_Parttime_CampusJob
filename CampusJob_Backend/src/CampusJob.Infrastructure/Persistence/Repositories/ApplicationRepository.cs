@@ -39,6 +39,31 @@ public class ApplicationRepository : IApplicationRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
+        string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        // History remains available when the posting is hidden or no longer public.
+        var query = _dbContext.Applications.AsNoTracking()
+            .Where(application => application.JobSeekerId == jobSeekerId);
+
+        if (status.HasValue)
+            query = query.Where(application => application.Status == status.Value);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Include(application => application.JobTimeSlot)
+                .ThenInclude(shift => shift.Job)
+                    .ThenInclude(job => job.Recruiter)
+            .OrderByDescending(application => application.AppliedAtUtc)
+            .ThenByDescending(application => application.Id)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetByTimeSlotIdAsync(long timeSlotId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications

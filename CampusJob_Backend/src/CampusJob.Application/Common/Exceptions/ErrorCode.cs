@@ -270,6 +270,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode CandidateFilterPaginationInvalid =
         new(3013, "PageNumber must be at least 1 and PageSize must be between 1 and 50.", ErrorType.Validation);
 
+    public static readonly ErrorCode ApplicationHistoryPaginationInvalid =
+        new(3017, "PageNumber must be at least 1, PageSize must be between 1 and 50, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
+
+    public static readonly ErrorCode ApplicationHistoryStatusInvalid =
+        new(3018, "The application status filter is invalid.", ErrorType.Validation);
+
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
         new(4001, "The job posting was not found.", ErrorType.NotFound);

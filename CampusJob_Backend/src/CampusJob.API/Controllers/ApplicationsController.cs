@@ -1,8 +1,10 @@
+using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.DTOs;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CampusJob.API.Controllers;
@@ -52,9 +54,10 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpGet("my-applications")]
-    public async Task<ActionResult<IReadOnlyList<ApplicationDto>>> GetMyApplications([FromQuery] string jobSeekerId, CancellationToken cancellationToken)
+    [Authorize(Policy = "JobSeekerOnly")]
+    public async Task<ActionResult<PaginatedResult<ApplicationDto>>> GetMyApplications(
+        [FromQuery] GetMyApplicationsQuery query, CancellationToken cancellationToken)
     {
-        var query = new GetMyApplicationsQuery(jobSeekerId);
         var result = await _getMyApplicationsHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
     }
