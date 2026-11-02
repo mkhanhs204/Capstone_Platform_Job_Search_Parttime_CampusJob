@@ -279,6 +279,17 @@ public sealed class ErrorCode
     public static readonly ErrorCode ApplicationCvSnapshotNotFound =
         new(3019, "No CV snapshot was submitted with this application.", ErrorType.NotFound);
 
+    public static readonly ErrorCode ApplicationAlreadyExists =
+        new(3020, "You have already applied to this shift.", ErrorType.Conflict);
+    public static readonly ErrorCode ApplicationShiftUnavailable =
+        new(3021, "The selected shift has already started or has an invalid time range.", ErrorType.Conflict);
+    public static readonly ErrorCode ApplicationConfirmedShiftConflict =
+        new(3022, "The selected shift overlaps another confirmed shift.", ErrorType.Conflict);
+    public static readonly ErrorCode ApplicationShiftIdInvalid =
+        new(3023, "JobTimeSlotId must be greater than zero.", ErrorType.Validation);
+    public static readonly ErrorCode ApplicationCoverNoteTooLong =
+        new(3024, "Cover note cannot exceed 1000 characters.", ErrorType.Validation);
+
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
         new(4001, "The job posting was not found.", ErrorType.NotFound);

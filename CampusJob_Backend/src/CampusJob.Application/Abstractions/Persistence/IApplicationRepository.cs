@@ -18,6 +18,8 @@ public interface IApplicationRepository
     Task AddAsync(Domain.Entities.Application application, CancellationToken cancellationToken = default);
     Task UpdateAsync(Domain.Entities.Application application, CancellationToken cancellationToken = default);
     Task<bool> HasAlreadyAppliedAsync(string seekerId, long timeSlotId, CancellationToken cancellationToken = default);
+    Task<bool> HasConfirmedShiftConflictAsync(string jobSeekerId, DateOnly workDate, TimeSpan startTime, TimeSpan endTime,
+        CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId,long? jobTimeSlotId,ApplicationStatus? status,string? keyword,int pageNumber,int pageSize,CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds,CancellationToken cancellationToken = default);
     Task<Domain.Entities.Application?> GetCandidateApplicationDetailAsync(long jobId, long applicationId, CancellationToken cancellationToken = default);

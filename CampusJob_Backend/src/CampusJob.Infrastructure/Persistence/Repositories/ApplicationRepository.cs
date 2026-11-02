@@ -117,6 +117,14 @@ public class ApplicationRepository : IApplicationRepository
             .AnyAsync(a => a.JobSeekerId == seekerId && a.JobTimeSlotId == timeSlotId, cancellationToken);
     }
 
+    public Task<bool> HasConfirmedShiftConflictAsync(string jobSeekerId, DateOnly workDate, TimeSpan startTime, TimeSpan endTime,
+        CancellationToken cancellationToken = default) =>
+        _dbContext.Applications.AsNoTracking().AnyAsync(application =>
+            application.JobSeekerId == jobSeekerId && application.Status == ApplicationStatus.Confirmed &&
+            application.JobTimeSlot.WorkDate == workDate &&
+            application.JobTimeSlot.StartTime < endTime && application.JobTimeSlot.EndTime > startTime,
+            cancellationToken);
+
     public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
     {
         var query = _dbContext.Applications.AsNoTracking().Where(a => a.JobId == jobId);

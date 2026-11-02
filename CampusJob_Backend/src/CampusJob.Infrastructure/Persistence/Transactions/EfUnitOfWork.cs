@@ -38,6 +38,12 @@ public class EfUnitOfWork : IUnitOfWork
         }
         catch (DbUpdateException ex) when (
             ex.InnerException is MySqlException { Number: 1062 } duplicate &&
+            duplicate.Message.Contains("uq_app_jobseeker_shift", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AppException(ErrorCode.ApplicationAlreadyExists);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1062 } duplicate &&
             duplicate.Message.Contains("IX_users_google_subject", StringComparison.OrdinalIgnoreCase))
         {
             throw new AppException(ErrorCode.GoogleAccountAlreadyLinked);

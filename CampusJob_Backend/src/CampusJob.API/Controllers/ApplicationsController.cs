@@ -35,13 +35,10 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "JobSeekerOnly")]
     public async Task<IActionResult> Apply([FromBody] ApplyForShiftCommand command, CancellationToken cancellationToken)
     {
         var result = await _applyHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
         return CreatedAtAction(nameof(GetDetail), new { id = result.Value }, result.Value);
     }
 
