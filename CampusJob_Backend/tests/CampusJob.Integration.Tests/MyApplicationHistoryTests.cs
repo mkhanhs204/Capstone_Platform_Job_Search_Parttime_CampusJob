@@ -11,11 +11,13 @@ using CampusJob.API.Extensions;
 using CampusJob.API.Middleware;
 using CampusJob.API.Services;
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
+using CampusJob.Application.Features.Applications.Queries.GetApplicationCvAccess;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -35,7 +37,7 @@ using ApplicationEntity = CampusJob.Domain.Entities.Application;
 
 namespace CampusJob.Integration.Tests;
 
-public class MyApplicationHistoryTests : IAsyncLifetime
+public partial class MyApplicationHistoryTests : IAsyncLifetime
 {
     private const string SigningKey = "ApplicationHistory_Test_Only_Signing_Key_At_Least_64_Characters_Long";
     private static readonly DateTime AppliedAt = new(2026, 10, 20, 10, 0, 0, DateTimeKind.Utc);
@@ -68,6 +70,8 @@ public class MyApplicationHistoryTests : IAsyncLifetime
         builder.Services.AddScoped<ApplyForShiftHandler>();
         builder.Services.AddScoped<WithdrawApplicationHandler>();
         builder.Services.AddScoped<GetApplicationDetailHandler>();
+        builder.Services.AddScoped<GetApplicationCvAccessHandler>();
+        builder.Services.AddSingleton<IProtectedDocumentStorage>(_documents);
         builder.Services.AddScoped<GetMyApplicationsHandler>();
         _app = builder.Build();
         _app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -75,6 +79,7 @@ public class MyApplicationHistoryTests : IAsyncLifetime
         _app.UseAuthorization();
         _app.MapControllers();
         await SeedAsync();
+        await SeedDetailDataAsync();
         await _app.StartAsync();
         _client = new HttpClient { BaseAddress = new Uri(_app.Urls.Single()) };
     }
@@ -192,7 +197,7 @@ public class MyApplicationHistoryTests : IAsyncLifetime
         var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
         Assert.Equal(ApplicationStatus.Offered, (await context.Applications.FindAsync(5L))!.Status);
         Assert.Equal(5, await context.Applications.CountAsync());
-        Assert.Empty(await context.ApplicationStatusHistories.ToListAsync());
+        Assert.Equal(2, await context.ApplicationStatusHistories.CountAsync());
         Assert.Empty(await context.NotificationOutboxes.ToListAsync());
     }
 

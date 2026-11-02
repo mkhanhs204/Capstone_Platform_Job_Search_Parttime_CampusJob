@@ -1,3 +1,4 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -8,34 +9,65 @@ namespace CampusJob.Application.Features.Applications.Queries.GetApplicationDeta
 public class GetApplicationDetailHandler
 {
     private readonly IApplicationRepository _applicationRepository;
+    private readonly ICurrentUser _currentUser;
 
-    public GetApplicationDetailHandler(IApplicationRepository applicationRepository)
+    public GetApplicationDetailHandler(IApplicationRepository applicationRepository, ICurrentUser currentUser)
     {
         _applicationRepository = applicationRepository;
+        _currentUser = currentUser;
     }
 
     public async Task<Result<ApplicationDetailDto>> HandleAsync(GetApplicationDetailQuery query, CancellationToken cancellationToken = default)
     {
-        var application = await _applicationRepository.GetByIdAsync(query.ApplicationId, cancellationToken);
+        var userId = _currentUser.UserId;
+        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
+            throw new AppException(ErrorCode.AuthenticationRequired);
+
+        var application = await _applicationRepository.GetMyApplicationDetailAsync(query.ApplicationId, userId, cancellationToken);
         if (application == null)
-            throw new NotFoundException("Application", query.ApplicationId);
+            throw new AppException(ErrorCode.ApplicationNotFound);
+
+        var job = application.Job;
+        var recruiter = job?.Recruiter;
+        // Project only applicant-visible fields; audit details and worker diagnostics remain internal.
+        var history = application.ApplicationStatusHistories
+            .OrderBy(item => item.CreatedAtUtc)
+            .ThenBy(item => item.Id)
+            .Select(item => new ApplicationStatusHistoryDto(item.Id, item.OldStatus, item.NewStatus, item.ReasonCode, item.CreatedAtUtc))
+            .ToArray();
+        var criteria = application.ApplicationCriteriaResults
+            .OrderBy(item => item.CriterionId)
+            .Select(item => new ApplicationCriterionResultDto(item.CriterionId, item.Criterion?.CriterionName ?? string.Empty,
+                item.MatchStatus, item.EvaluatedAtUtc))
+            .ToArray();
 
         var dto = new ApplicationDetailDto(
             application.Id,
-            application.JobSeekerId,
-            application.JobSeeker?.User?.FullName ?? string.Empty,
+            application.JobId,
             application.JobTimeSlotId,
-            application.JobTimeSlot?.Job?.Title ?? string.Empty,
-            application.JobTimeSlot?.Job?.Description ?? string.Empty,
-            application.JobTimeSlot?.Job?.Recruiter?.CompanyName ?? string.Empty,
+            job?.Title ?? string.Empty,
+            job?.Description ?? string.Empty,
+            job?.Address ?? string.Empty,
+            recruiter?.CompanyName ?? string.Empty,
+            recruiter?.LogoUrl,
+            recruiter?.WebsiteUrl,
             application.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
             application.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
             application.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
-            application.JobTimeSlot?.Job?.Salary ?? 0,
+            job?.Salary,
             application.CoverLetter,
             application.Status,
             application.AppliedAtUtc,
-            application.UpdatedAtUtc
+            application.UpdatedAtUtc,
+            application.OfferedAtUtc,
+            application.OfferExpiresAtUtc,
+            application.RespondedAtUtc,
+            application.ConfirmedAtUtc,
+            application.CompletedAtUtc,
+            !string.IsNullOrWhiteSpace(application.CvSnapshotUrl),
+            application.AiScreeningTask?.Status,
+            history,
+            criteria
         );
 
         return Result<ApplicationDetailDto>.Success(dto);

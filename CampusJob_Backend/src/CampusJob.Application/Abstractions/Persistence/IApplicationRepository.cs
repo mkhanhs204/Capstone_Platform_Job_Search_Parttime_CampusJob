@@ -10,6 +10,10 @@ public interface IApplicationRepository
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<Domain.Entities.Application?> GetMyApplicationDetailAsync(long applicationId, string jobSeekerId,
+        CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<(bool Exists, string? CvSnapshotUrl)> GetMyApplicationCvSnapshotAsync(long applicationId, string jobSeekerId,
+        CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<IReadOnlyList<Domain.Entities.Application>> GetByTimeSlotIdAsync(long timeSlotId, CancellationToken cancellationToken = default);
     Task AddAsync(Domain.Entities.Application application, CancellationToken cancellationToken = default);
     Task UpdateAsync(Domain.Entities.Application application, CancellationToken cancellationToken = default);

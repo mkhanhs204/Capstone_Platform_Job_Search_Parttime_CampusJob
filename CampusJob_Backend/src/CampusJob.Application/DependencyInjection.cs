@@ -41,6 +41,7 @@ using CampusJob.Application.Features.Analytics.Services;
 using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
+using CampusJob.Application.Features.Applications.Queries.GetApplicationCvAccess;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
 using CampusJob.Application.Features.Authentication.Commands.ChangePassword;
 using CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
@@ -207,6 +208,7 @@ public static class DependencyInjection
         services.AddScoped<WithdrawApplicationHandler>();
         services.AddScoped<GetMyApplicationsHandler>();
         services.AddScoped<GetApplicationDetailHandler>();
+        services.AddScoped<GetApplicationCvAccessHandler>();
 
         // Job Seekers
         services.AddScoped<GetMyProfileWorkspaceHandler>();

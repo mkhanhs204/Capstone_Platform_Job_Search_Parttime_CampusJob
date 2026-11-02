@@ -276,6 +276,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode ApplicationHistoryStatusInvalid =
         new(3018, "The application status filter is invalid.", ErrorType.Validation);
 
+    public static readonly ErrorCode ApplicationCvSnapshotNotFound =
+        new(3019, "No CV snapshot was submitted with this application.", ErrorType.NotFound);
+
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
         new(4001, "The job posting was not found.", ErrorType.NotFound);

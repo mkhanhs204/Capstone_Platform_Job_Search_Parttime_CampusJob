@@ -64,6 +64,33 @@ public class ApplicationRepository : IApplicationRepository
         return (items, totalCount);
     }
 
+    public Task<Domain.Entities.Application?> GetMyApplicationDetailAsync(long applicationId, string jobSeekerId,
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.Applications.AsNoTracking()
+            .Include(application => application.Job)
+                .ThenInclude(job => job.Recruiter)
+            .Include(application => application.JobTimeSlot)
+            .Include(application => application.ApplicationStatusHistories)
+            .Include(application => application.ApplicationCriteriaResults)
+                .ThenInclude(result => result.Criterion)
+            .Include(application => application.AiScreeningTask)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(application => application.Id == applicationId && application.JobSeekerId == jobSeekerId,
+                cancellationToken);
+    }
+
+    public async Task<(bool Exists, string? CvSnapshotUrl)> GetMyApplicationCvSnapshotAsync(long applicationId, string jobSeekerId,
+        CancellationToken cancellationToken = default)
+    {
+        var application = await _dbContext.Applications.AsNoTracking()
+            .Where(application => application.Id == applicationId && application.JobSeekerId == jobSeekerId)
+            .Select(application => new { application.CvSnapshotUrl })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return application is null ? (false, null) : (true, application.CvSnapshotUrl);
+    }
+
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetByTimeSlotIdAsync(long timeSlotId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
