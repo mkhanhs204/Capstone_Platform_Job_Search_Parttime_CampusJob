@@ -258,6 +258,31 @@ public class ApplicationRepository : IApplicationRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetConfirmedApplicationsOverdueForCompletionAsync(
+        DateTime shiftEndedBeforeUtc,
+        int batchSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        // Quy doi moc shiftEndedBeforeUtc sang gio Viet Nam (UTC+7) de so sanh voi WorkDate va EndTime cua ca lam
+        var cutoffVietnamLocal = shiftEndedBeforeUtc.AddHours(7);
+        var cutoffDate = DateOnly.FromDateTime(cutoffVietnamLocal);
+        var cutoffTime = cutoffVietnamLocal.TimeOfDay;
+
+        return await _dbContext.Applications
+            .Include(a => a.Job)
+            .Include(a => a.JobTimeSlot)
+            .Where(a =>
+                a.Status == ApplicationStatus.Confirmed &&
+                a.JobTimeSlot != null &&
+                (a.JobTimeSlot.WorkDate < cutoffDate ||
+                 (a.JobTimeSlot.WorkDate == cutoffDate && a.JobTimeSlot.EndTime <= cutoffTime)))
+            .OrderBy(a => a.JobTimeSlot.WorkDate)
+            .ThenBy(a => a.JobTimeSlot.EndTime)
+            .ThenBy(a => a.Id)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<AiScreeningTask>> ClaimEligibleAiScreeningTasksAsync(string workerId, DateTime nowUtc, TimeSpan leaseDuration, int batchSize = 10, CancellationToken cancellationToken = default)
     {
         var eligibleTasks = await _dbContext.AiScreeningTasks

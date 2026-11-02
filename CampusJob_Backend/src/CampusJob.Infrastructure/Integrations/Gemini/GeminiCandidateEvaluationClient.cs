@@ -216,4 +216,4 @@ namespace CampusJob.Infrastructure.Integrations.Gemini
             return results;
         }
     }
-}
+}   

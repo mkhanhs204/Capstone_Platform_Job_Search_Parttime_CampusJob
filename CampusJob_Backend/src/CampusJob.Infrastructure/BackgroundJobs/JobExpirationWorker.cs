@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
 using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
 using CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminders;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,16 @@ public class JobExpirationWorker : BackgroundService
                     _logger.LogInformation(
                         "JobExpirationWorker transitioned {ExpiredCount} overdue OPEN job(s) to EXPIRED at {TimestampUtc}.",
                         expireResult.Value,
+                        DateTime.UtcNow);
+                }
+
+                var autoCompleteHandler = scope.ServiceProvider.GetRequiredService<AutoCompleteOverdueApplicationsHandler>();
+                var autoCompleteResult = await autoCompleteHandler.HandleAsync(cancellationToken: stoppingToken);
+                if (autoCompleteResult.IsSuccess && autoCompleteResult.Value > 0)
+                {
+                    _logger.LogInformation(
+                        "JobExpirationWorker auto-completed {AutoCompletedCount} overdue CONFIRMED application(s) after 72h at {TimestampUtc}.",
+                        autoCompleteResult.Value,
                         DateTime.UtcNow);
                 }
 

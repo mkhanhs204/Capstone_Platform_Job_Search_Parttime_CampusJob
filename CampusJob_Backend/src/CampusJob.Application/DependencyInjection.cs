@@ -1,4 +1,5 @@
 using CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScreeningTasks;
+using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCriteria;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobCriteria;
 using CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminders;
@@ -365,6 +366,7 @@ public static class DependencyInjection
         services.AddScoped<ConfirmJobCompletionHandler>();
         services.AddScoped<ReportCandidateNoShowHandler>();
         services.AddScoped<SubmitCandidateReviewHandler>();
+        services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
         services.AddScoped<SendPostJobReviewRemindersHandler>();
 
         services.AddScoped<ModerationJobContentValidator>();
