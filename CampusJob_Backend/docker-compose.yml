@@ -13,6 +13,8 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - ASPNETCORE_URLS=http://+:8080
       - TZ=Asia/Ho_Chi_Minh
+      - ApplicationAutoCompletion__Enabled=${APPLICATION_AUTO_COMPLETION_ENABLED:-false}
+      - ApplicationAutoCompletion__BatchSize=${APPLICATION_AUTO_COMPLETION_BATCH_SIZE:-50}
       # Kết nối tới MySQL chạy dưới máy local (host) qua host.docker.internal
       - ConnectionStrings__MyCnn=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
       - ConnectionStrings__DefaultConnection=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
