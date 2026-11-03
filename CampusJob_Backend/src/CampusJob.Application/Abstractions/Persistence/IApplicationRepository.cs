@@ -13,6 +13,9 @@ public interface IApplicationRepository
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<IReadOnlyList<Domain.Entities.Application>> GetMyOverlappingApplicationsAsync(string owner, DateOnly date,
         TimeSpan start, TimeSpan end, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    // Requires a READ COMMITTED transaction; locks owner, shifts and applications in stable order.
+    Task<OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner, long selectedId,
+        CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();

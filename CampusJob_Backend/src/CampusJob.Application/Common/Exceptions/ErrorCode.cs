@@ -295,6 +295,14 @@ public sealed class ErrorCode
         new(3026, "PageNumber must be at least 1, PageSize must be between 1 and 50, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
     public static readonly ErrorCode OfferInboxStatusInvalid =
         new(3027, "The offer inbox status filter is invalid.", ErrorType.Validation);
+    public static readonly ErrorCode OfferTermsInvalid =
+        new(3028, "The offer or reservation has invalid terms. Reload or request data repair.", ErrorType.Conflict);
+    public static readonly ErrorCode OfferResponseExpired =
+        new(3029, "The offer response deadline has been reached.", ErrorType.Conflict);
+    public static readonly ErrorCode OfferImpactChanged =
+        new(3030, "The confirmation impact has changed. Review the latest impact before confirming.", ErrorType.Conflict);
+    public static readonly ErrorCode OfferImpactVersionRequired =
+        new(3031, "A valid impact version from the offer detail is required.", ErrorType.Validation);
 
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =

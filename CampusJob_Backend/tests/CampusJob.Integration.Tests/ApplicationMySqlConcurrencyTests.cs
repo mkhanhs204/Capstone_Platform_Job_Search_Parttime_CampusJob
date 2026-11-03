@@ -375,6 +375,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         public TaskCompletionSource Flushed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task BeginTransactionAsync(CancellationToken token) => inner.BeginTransactionAsync(token);
+        public Task BeginReadCommittedTransactionAsync(CancellationToken token) => inner.BeginReadCommittedTransactionAsync(token);
         public async Task<int> SaveChangesAsync(CancellationToken token)
         {
             var rows = await inner.SaveChangesAsync(token);

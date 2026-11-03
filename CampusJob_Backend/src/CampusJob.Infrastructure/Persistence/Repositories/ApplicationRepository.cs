@@ -6,8 +6,9 @@ using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using CampusJob.Domain.Enums;
 using System.Linq;
+using Microsoft.EntityFrameworkCore.Storage;
+using MySqlConnector;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
@@ -29,6 +30,67 @@ public class ApplicationRepository : IApplicationRepository
                 .ThenInclude(ts => ts.Job)
                     .ThenInclude(j => j.Recruiter)
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+    }
+
+    public async Task<OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner, long selectedId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_dbContext.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.ReadCommitted)
+            throw new InvalidOperationException("Offer mutation reads require a READ COMMITTED transaction.");
+        try
+        {
+            var parents = await _dbContext.JobSeekers.FromSqlInterpolated($"SELECT * FROM jobseeker WHERE id = {owner} FOR UPDATE")
+                .AsNoTracking().ToListAsync(cancellationToken);
+            if (parents.Count == 0) return new([], [], []);
+            // Own active rows cannot be inserted by compliant writers while the parent is locked.
+            var ids = await _dbContext.Applications.AsNoTracking().Where(item => item.JobSeekerId == owner &&
+                (item.Id == selectedId || item.Status == ApplicationStatus.Pending || item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed))
+                .Select(item => item.JobTimeSlotId).Distinct().OrderBy(id => id).ToArrayAsync(cancellationToken);
+            var shifts = new List<JobTimeSlot>();
+            foreach (var id in ids)
+            {
+                var rows = await _dbContext.JobTimeSlots.FromSqlInterpolated($"SELECT * FROM job_time_slots WHERE id = {id} FOR UPDATE")
+                    .AsNoTracking().ToListAsync(cancellationToken);
+                if (rows.Count > 0) shifts.Add(Refresh(rows[0]));
+            }
+            var jobs = new Dictionary<long, Job>();
+            foreach (var id in shifts.Select(shift => shift.JobId).Distinct().OrderBy(id => id))
+            {
+                var rows = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {id} FOR SHARE")
+                    .AsNoTracking().ToListAsync(cancellationToken);
+                if (rows.Count == 0) continue;
+                var job = Refresh(rows[0]);
+                await _dbContext.Entry(job).Reference(item => item.Recruiter).LoadAsync(cancellationToken);
+                jobs.Add(id, job);
+            }
+            var ownRows = await _dbContext.Applications.FromSqlInterpolated($"SELECT * FROM applications WHERE jobseeker_id = {owner} AND (id = {selectedId} OR status IN ('PENDING','OFFERED','CONFIRMED')) ORDER BY id FOR UPDATE")
+                .AsNoTracking().ToListAsync(cancellationToken);
+            var own = ownRows.Select(Refresh).ToArray();
+            foreach (var item in own)
+            {
+                item.JobTimeSlot = shifts.Single(shift => shift.Id == item.JobTimeSlotId);
+                item.Job = jobs[item.JobId];
+            }
+            var reservations = await _dbContext.Applications.AsNoTracking().Where(item => ids.Contains(item.JobTimeSlotId) &&
+                (item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed || item.Status == ApplicationStatus.Completed))
+                .ToListAsync(cancellationToken);
+            foreach (var item in reservations) item.JobTimeSlot = shifts.Single(shift => shift.Id == item.JobTimeSlotId);
+            return new(own, shifts, reservations);
+        }
+        catch (MySqlException error) when (error.Number is 1205 or 1213)
+        { throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ApplicationConcurrencyConflict); }
+    }
+
+    private T Refresh<T>(T fresh) where T : class
+    {
+        var key = _dbContext.Entry(fresh).Metadata.FindPrimaryKey()!;
+        var values = key.Properties.Select(property => _dbContext.Entry(fresh).Property(property.Name).CurrentValue).ToArray();
+        var tracked = _dbContext.Set<T>().Local.FirstOrDefault(item => key.Properties.Select((property, index) =>
+            Equals(_dbContext.Entry(item).Property(property.Name).CurrentValue, values[index])).All(equal => equal));
+        if (tracked is null) { _dbContext.Attach(fresh); return fresh; }
+        var entry = _dbContext.Entry(tracked);
+        entry.CurrentValues.SetValues(fresh); entry.OriginalValues.SetValues(fresh); entry.State = EntityState.Unchanged;
+        return tracked;
     }
 
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
@@ -163,7 +225,9 @@ public class ApplicationRepository : IApplicationRepository
 
     public Task UpdateAsync(Domain.Entities.Application application, CancellationToken cancellationToken = default)
     {
-        _dbContext.Applications.Update(application);
+        // Update the application only: marking its entire tracked graph modified would also
+        // overwrite shared jobs/shifts and invalidate their unrelated concurrency versions.
+        _dbContext.Entry(application).State = EntityState.Modified;
         return Task.CompletedTask;
     }
 

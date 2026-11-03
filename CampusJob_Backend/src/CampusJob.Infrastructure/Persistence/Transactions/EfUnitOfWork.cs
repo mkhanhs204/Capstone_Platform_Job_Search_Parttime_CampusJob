@@ -72,6 +72,12 @@ public class EfUnitOfWork : IUnitOfWork
         _currentTransaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
     }
 
+    public async Task BeginReadCommittedTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        if (_currentTransaction is not null) throw new InvalidOperationException("Offer transactions cannot be nested.");
+        _currentTransaction = await _dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+    }
+
     public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
     {
         try

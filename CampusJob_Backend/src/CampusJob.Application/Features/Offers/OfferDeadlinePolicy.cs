@@ -13,20 +13,22 @@ public sealed record OfferResponseWindow(
 public static class OfferDeadlinePolicy
 {
     public static readonly TimeSpan ResponsePeriod = TimeSpan.FromHours(12);
+    public static bool IsValidShift(CampusJob.Domain.Entities.JobTimeSlot? shift) => shift is not null &&
+        shift.WorkDate != DateOnly.MinValue && shift.StartTime >= TimeSpan.Zero &&
+        shift.EndTime < TimeSpan.FromDays(1) && shift.StartTime < shift.EndTime;
 
     public static OfferResponseWindow Evaluate(ApplicationEntity application, DateTime nowUtc)
     {
         var invalid = new OfferResponseWindow(false, null, application.Status == ApplicationStatus.OfferExpired, false);
         var shift = application.JobTimeSlot;
-        if (shift is null || shift.WorkDate == DateOnly.MinValue || shift.StartTime < TimeSpan.Zero ||
-            shift.EndTime >= TimeSpan.FromDays(1) || shift.StartTime >= shift.EndTime ||
+        if (!IsValidShift(shift) ||
             application.OfferedAtUtc is not { } offeredAt || application.OfferExpiresAtUtc is not { } expiresAt)
             return invalid;
 
         // MySQL DATETIME may materialize as Unspecified. These columns store UTC, not local time.
         offeredAt = DateTime.SpecifyKind(offeredAt, DateTimeKind.Utc);
         expiresAt = DateTime.SpecifyKind(expiresAt, DateTimeKind.Utc);
-        var shiftStart = VietnamTimeHelper.GetShiftStartUtc(shift);
+        var shiftStart = VietnamTimeHelper.GetShiftStartUtc(shift!);
         if (offeredAt > DateTime.MaxValue.Subtract(ResponsePeriod) || offeredAt >= shiftStart || expiresAt <= offeredAt)
             return invalid;
 

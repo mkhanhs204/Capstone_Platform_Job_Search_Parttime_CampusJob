@@ -87,6 +87,8 @@ public sealed class ApplicationMySqlTestDatabase : IAsyncLifetime
 
     public async Task WaitForRowLockAsync(CampusJobDbContext waitingContext, CancellationToken token, string tableName = "jobseeker")
     {
+        while (waitingContext.Database.GetDbConnection().State != System.Data.ConnectionState.Open)
+            await Task.Delay(TimeSpan.FromMilliseconds(25), token);
         var connectionId = ((MySqlConnection)waitingContext.Database.GetDbConnection()).ServerThread;
         await using var observer = new MySqlConnection(_connection!.ConnectionString);
         await observer.OpenAsync(token);

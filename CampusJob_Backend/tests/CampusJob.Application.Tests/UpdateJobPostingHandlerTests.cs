@@ -1,4 +1,4 @@
-﻿using ApplicationEntity = CampusJob.Domain.Entities.Application;
+using ApplicationEntity = CampusJob.Domain.Entities.Application;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
@@ -966,6 +966,7 @@ public class UpdateJobPostingHandlerTests
 
     private sealed class FakeJobRepository : IJobRepository
     {
+        public Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Job? JobToReturn { get; set; }
         public readonly HashSet<int> ExistingCategoryIds = new() { 1, 2, 3 };
         public readonly HashSet<long> ExistingSkillIds = new() { 1, 10, 20 };

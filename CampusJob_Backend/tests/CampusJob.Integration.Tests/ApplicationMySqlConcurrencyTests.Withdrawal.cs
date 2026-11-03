@@ -70,16 +70,13 @@ public partial class ApplicationMySqlConcurrencyTests
                 .HandleAsync(new(scenario.JobId, id), timeout.Token);
         try
         {
-            await Task.WhenAny(recruiter, recruiterCommit.Task).WaitAsync(timeout.Token);
-            if (recruiter.IsCompleted) await recruiter;
-            await recruiterCommit.Task.WaitAsync(timeout.Token);
-            await database.WaitForRowLockAsync(recruiterContext, timeout.Token, "applications");
+            await database.WaitForRowLockAsync(recruiterContext, timeout.Token, "jobseeker");
             Assert.False(recruiter.IsCompleted);
         }
         finally { gate.Release.TrySetResult(); await ObserveAsync(withdrawal, recruiter); }
         Assert.True((await withdrawal).IsSuccess);
         var error = await Assert.ThrowsAsync<AppException>(() => recruiter);
-        Assert.Same(ErrorCode.ApplicationConcurrencyConflict, error.ErrorCode);
+        Assert.Same(ErrorCode.ApplicationInvalidStateTransition, error.ErrorCode);
         await AssertWithdrawnAsync(scenario, id);
     }
 
