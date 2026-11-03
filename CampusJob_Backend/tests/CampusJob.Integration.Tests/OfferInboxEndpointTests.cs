@@ -12,6 +12,7 @@ using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
+using CampusJob.Application.Features.Offers.Commands.RespondToJobOffer;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
@@ -55,6 +56,8 @@ public class OfferInboxEndpointTests : IAsyncLifetime
         builder.Services.AddScoped<IUserRepository, UserRepository>();
         builder.Services.AddScoped<GetMyJobOffersHandler>();
         builder.Services.AddScoped<GetMyJobOfferDetailHandler>();
+        builder.Services.AddScoped<RespondToJobOfferHandler>();
+        builder.Services.AddScoped<IUnitOfWork, CampusJob.Infrastructure.Persistence.Transactions.EfUnitOfWork>();
         builder.Services.AddSingleton<IClock>(new FixedClock());
         _app = builder.Build();
         _app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -86,6 +89,40 @@ public class OfferInboxEndpointTests : IAsyncLifetime
         Authenticate("offer-a", expired: true);
         using var response = await _client.GetAsync("/api/offers/my-offers");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("confirm", null, HttpStatusCode.Unauthorized)]
+    [InlineData("decline", null, HttpStatusCode.Unauthorized)]
+    [InlineData("confirm", "RECRUITER", HttpStatusCode.Forbidden)]
+    [InlineData("decline", "RECRUITER", HttpStatusCode.Forbidden)]
+    [InlineData("confirm", "MANAGER", HttpStatusCode.Forbidden)]
+    [InlineData("decline", "MANAGER", HttpStatusCode.Forbidden)]
+    [InlineData("confirm", "ADMIN", HttpStatusCode.Forbidden)]
+    [InlineData("decline", "ADMIN", HttpStatusCode.Forbidden)]
+    public async Task OfferMutationsRequireJobSeekerJwt(string action, string? role, HttpStatusCode expected)
+    {
+        if (role is not null) Authenticate("offer-a", role);
+        using var body = new StringContent("{\"impactVersion\":\"" + new string('a', 64) + "\"}", Encoding.UTF8, "application/json");
+        using var response = await _client.PostAsync("/api/offers/1/" + action, body);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("confirm")]
+    [InlineData("decline")]
+    public async Task OfferMutationChecksCurrentDatabaseAccountStatus(string action)
+    {
+        await using (var scope = _app.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            (await context.Users.FindAsync("offer-a"))!.AccountStatus = AccountStatus.Blocked;
+            await context.SaveChangesAsync();
+        }
+        Authenticate("offer-a");
+        using var body = new StringContent("{\"impactVersion\":\"" + new string('a', 64) + "\"}", Encoding.UTF8, "application/json");
+        using var response = await _client.PostAsync("/api/offers/1/" + action, body);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Theory]

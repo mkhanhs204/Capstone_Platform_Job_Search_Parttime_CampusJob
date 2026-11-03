@@ -48,12 +48,21 @@ public partial class ApplicationMySqlConcurrencyTests
     public async Task OfferCapacity_VacancyEditWaitsForReservationThenRejectsStaleReduction()
     {
         var a = await database.SeedAsync();
+        var b = await database.SeedAsync();
         long id;
-        await using (var seed = database.Context()) id = (await Apply(seed, a).HandleAsync(new(a.FirstShift))).Value;
+        await using (var seed = database.Context())
+        {
+            (await seed.JobTimeSlots.FindAsync(a.FirstShift))!.Vacancies = 2;
+            var reservation = new JobApplication { JobSeekerId = b.Owner, JobId = a.JobId, JobTimeSlotId = a.FirstShift };
+            reservation.MoveToTestStatus(ApplicationStatus.Confirmed);
+            seed.Applications.Add(reservation);
+            await seed.SaveChangesAsync();
+            id = (await Apply(seed, a).HandleAsync(new(a.FirstShift))).Value;
+        }
         await using var sending = database.Context();
         await using var editing = database.Context();
         var job = (await new JobRepository(editing).GetByIdAsync(a.JobId))!;
-        job.JobTimeSlots.Single(item => item.Id == a.FirstShift).Vacancies = 0;
+        job.JobTimeSlots.Single(item => item.Id == a.FirstShift).Vacancies = 1;
         var gate = new GateUnitOfWork(new EfUnitOfWork(sending)) { Pause = true };
         using var timeout = Timeout();
         var send = SendOffer(sending, a, gate).HandleAsync(new(a.JobId, id), timeout.Token);

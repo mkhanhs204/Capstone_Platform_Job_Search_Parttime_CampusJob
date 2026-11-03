@@ -4,6 +4,7 @@ using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Offers.DTOs;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
+using CampusJob.Application.Features.Offers.Commands.RespondToJobOffer;
 
 namespace CampusJob.API.Controllers;
 
@@ -13,9 +14,10 @@ public class OffersController : ControllerBase
 {
     private readonly GetMyJobOffersHandler _getMyOffersHandler;
     private readonly GetMyJobOfferDetailHandler _getDetailHandler;
+    private readonly RespondToJobOfferHandler _respondHandler;
 
-    public OffersController(GetMyJobOffersHandler getMyOffersHandler, GetMyJobOfferDetailHandler getDetailHandler)
-    { _getMyOffersHandler = getMyOffersHandler; _getDetailHandler = getDetailHandler; }
+    public OffersController(GetMyJobOffersHandler getMyOffersHandler, GetMyJobOfferDetailHandler getDetailHandler, RespondToJobOfferHandler respondHandler)
+    { _getMyOffersHandler = getMyOffersHandler; _getDetailHandler = getDetailHandler; _respondHandler = respondHandler; }
 
     [HttpGet("{id:long}")]
     [Authorize(Policy = "JobSeekerOnly")]
@@ -39,21 +41,30 @@ public class OffersController : ControllerBase
         return Ok(result.Value);
     }
 
-    [HttpPost]
-    public IActionResult CreateOffer([FromBody] object request)
+    [HttpPost("{id:long}/confirm")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    [ProducesResponseType(typeof(OfferResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OfferResponseDto>> Confirm(long id, [FromBody] ConfirmJobOfferRequest request, CancellationToken cancellationToken)
     {
-        return Ok(new { Message = "Offer created placeholder" });
+        var result = await _respondHandler.ConfirmAsync(id, request.ImpactVersion, cancellationToken);
+        return Ok(result.Value);
     }
 
-    [HttpPost("{id:long}/accept")]
-    public IActionResult AcceptOffer(long id)
+    [HttpPost("{id:long}/decline")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    [ProducesResponseType(typeof(OfferResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OfferResponseDto>> Decline(long id, CancellationToken cancellationToken)
     {
-        return Ok(new { Id = id, Status = "Accepted" });
-    }
-
-    [HttpPost("{id:long}/reject")]
-    public IActionResult RejectOffer(long id)
-    {
-        return Ok(new { Id = id, Status = "Rejected" });
+        var result = await _respondHandler.DeclineAsync(id, cancellationToken);
+        return Ok(result.Value);
     }
 }
