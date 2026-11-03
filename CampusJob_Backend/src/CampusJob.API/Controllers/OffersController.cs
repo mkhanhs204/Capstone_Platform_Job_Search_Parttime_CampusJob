@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Offers.DTOs;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
+using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
 
 namespace CampusJob.API.Controllers;
 
@@ -11,8 +12,18 @@ namespace CampusJob.API.Controllers;
 public class OffersController : ControllerBase
 {
     private readonly GetMyJobOffersHandler _getMyOffersHandler;
+    private readonly GetMyJobOfferDetailHandler _getDetailHandler;
 
-    public OffersController(GetMyJobOffersHandler getMyOffersHandler) => _getMyOffersHandler = getMyOffersHandler;
+    public OffersController(GetMyJobOffersHandler getMyOffersHandler, GetMyJobOfferDetailHandler getDetailHandler)
+    { _getMyOffersHandler = getMyOffersHandler; _getDetailHandler = getDetailHandler; }
+
+    [HttpGet("{id:long}")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    public async Task<ActionResult<OfferDetailDto>> GetDetail(long id, CancellationToken cancellationToken)
+    {
+        var result = await _getDetailHandler.HandleAsync(new(id), cancellationToken);
+        return Ok(result.Value);
+    }
 
     [HttpGet("my-offers")]
     [Authorize(Policy = "JobSeekerOnly")]

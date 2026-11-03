@@ -11,6 +11,8 @@ public interface IApplicationRepository
     Task<(IReadOnlyList<OfferInboxEntry> Items, int TotalCount)> GetMyOffersPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<IReadOnlyList<Domain.Entities.Application>> GetMyOverlappingApplicationsAsync(string owner, DateOnly date,
+        TimeSpan start, TimeSpan end, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();

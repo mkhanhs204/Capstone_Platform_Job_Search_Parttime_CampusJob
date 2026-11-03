@@ -107,6 +107,15 @@ public class ApplicationRepository : IApplicationRepository
                 cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetMyOverlappingApplicationsAsync(string owner,
+        DateOnly date, TimeSpan start, TimeSpan end, CancellationToken cancellationToken = default) =>
+        await _dbContext.Applications.AsNoTracking().Include(item => item.Job).ThenInclude(job => job.Recruiter)
+            .Include(item => item.JobTimeSlot)
+            .Where(item => item.JobSeekerId == owner &&
+                (item.Status == ApplicationStatus.Pending || item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed) &&
+                item.JobTimeSlot.WorkDate == date && item.JobTimeSlot.StartTime < end && start < item.JobTimeSlot.EndTime)
+            .OrderBy(item => item.Id).ToListAsync(cancellationToken);
+
     public async Task<Domain.Entities.Application?> GetMyApplicationForUpdateAsync(long applicationId, string jobSeekerId,
         CancellationToken cancellationToken = default)
     {

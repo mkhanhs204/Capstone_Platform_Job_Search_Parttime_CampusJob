@@ -11,6 +11,7 @@ using CampusJob.API.Services;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
+using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
@@ -53,6 +54,7 @@ public class OfferInboxEndpointTests : IAsyncLifetime
         builder.Services.AddScoped<IApplicationRepository, ApplicationRepository>();
         builder.Services.AddScoped<IUserRepository, UserRepository>();
         builder.Services.AddScoped<GetMyJobOffersHandler>();
+        builder.Services.AddScoped<GetMyJobOfferDetailHandler>();
         builder.Services.AddSingleton<IClock>(new FixedClock());
         _app = builder.Build();
         _app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -198,6 +200,36 @@ public class OfferInboxEndpointTests : IAsyncLifetime
         using var response = await _client.GetAsync("/api/offers/my-offers" + query);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(999)]
+    public async Task DetailDoesNotExposeForeignOrNeverOfferedApplication(long id)
+    {
+        Authenticate("offer-a");
+        using var response = await _client.GetAsync("/api/offers/" + id);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DetailShowsReadOnlyImpactAndStableVersionWithoutPrivateStorageReferences()
+    {
+        Authenticate("offer-a");
+        using var response = await _client.GetAsync("/api/offers/1");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var detail = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var impact = detail.RootElement.GetProperty("impact");
+        Assert.Equal(new long[] { 3, 7, 9, 10 }, impact.GetProperty("affectedApplications").EnumerateArray().Select(item => item.GetProperty("applicationId").GetInt64()));
+        Assert.Equal(4, impact.GetProperty("blockingConfirmedApplications")[0].GetProperty("applicationId").GetInt64());
+        Assert.False(detail.RootElement.GetProperty("canConfirm").GetBoolean());
+        Assert.True(detail.RootElement.GetProperty("canDecline").GetBoolean());
+        using var again = await _client.GetAsync("/api/offers/1");
+        using var repeated = JsonDocument.Parse(await again.Content.ReadAsStringAsync());
+        Assert.Equal(impact.GetProperty("impactVersion").GetString(), repeated.RootElement.GetProperty("impact").GetProperty("impactVersion").GetString());
+        Assert.DoesNotContain("private-reference", detail.RootElement.GetRawText());
     }
     private static long[] Ids(JsonDocument page) => page.RootElement.GetProperty("items").EnumerateArray()
         .Select(item => item.GetProperty("applicationId").GetInt64()).ToArray();
