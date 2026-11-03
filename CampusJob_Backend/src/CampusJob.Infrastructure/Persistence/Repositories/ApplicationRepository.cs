@@ -80,6 +80,23 @@ public class ApplicationRepository : IApplicationRepository
                 cancellationToken);
     }
 
+    public async Task<Domain.Entities.Application?> GetMyApplicationForUpdateAsync(long applicationId, string jobSeekerId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Application mutation reads require an active transaction.");
+        var alreadyTracked = _dbContext.Applications.Local.Any(application => application.Id == applicationId);
+        var rows = await _dbContext.Applications
+            .FromSqlInterpolated($"SELECT * FROM applications WHERE id = {applicationId} AND jobseeker_id = {jobSeekerId} FOR UPDATE")
+            .AsTracking().ToListAsync(cancellationToken);
+        var application = rows.SingleOrDefault();
+        if (application is null) return null;
+        // Refresh original values too if this context previously read an older state.
+        if (alreadyTracked) await _dbContext.Entry(application).ReloadAsync(cancellationToken);
+        await _dbContext.Entry(application).Reference(item => item.Job).LoadAsync(cancellationToken);
+        return application;
+    }
+
     public async Task<(bool Exists, string? CvSnapshotUrl)> GetMyApplicationCvSnapshotAsync(long applicationId, string jobSeekerId,
         CancellationToken cancellationToken = default)
     {

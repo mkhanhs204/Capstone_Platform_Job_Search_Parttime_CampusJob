@@ -85,7 +85,7 @@ public sealed class ApplicationMySqlTestDatabase : IAsyncLifetime
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(owner))).ToLowerInvariant() +
         "/" + Guid.NewGuid().ToString("N") + ".pdf";
 
-    public async Task WaitForRowLockAsync(CampusJobDbContext waitingContext, CancellationToken token)
+    public async Task WaitForRowLockAsync(CampusJobDbContext waitingContext, CancellationToken token, string tableName = "jobseeker")
     {
         var connectionId = ((MySqlConnection)waitingContext.Database.GetDbConnection()).ServerThread;
         await using var observer = new MySqlConnection(_connection!.ConnectionString);
@@ -95,10 +95,11 @@ public sealed class ApplicationMySqlTestDatabase : IAsyncLifetime
             JOIN performance_schema.threads AS threads ON threads.THREAD_ID = waits.REQUESTING_THREAD_ID
             JOIN performance_schema.data_locks AS locks ON locks.ENGINE_LOCK_ID = waits.BLOCKING_ENGINE_LOCK_ID
             WHERE threads.PROCESSLIST_ID = @connectionId AND locks.OBJECT_SCHEMA = @database
-                AND locks.OBJECT_NAME = 'jobseeker'
+                AND locks.OBJECT_NAME = @table
             """, observer);
         command.Parameters.AddWithValue("@connectionId", connectionId);
         command.Parameters.AddWithValue("@database", _name);
+        command.Parameters.AddWithValue("@table", tableName);
         while (Convert.ToInt64(await command.ExecuteScalarAsync(token)) == 0)
             await Task.Delay(TimeSpan.FromMilliseconds(25), token);
     }

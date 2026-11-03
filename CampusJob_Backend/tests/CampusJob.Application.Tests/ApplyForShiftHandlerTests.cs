@@ -188,6 +188,14 @@ internal sealed class ApplyForShiftTestStore : IApplicationRepository, IShiftRep
         Job = new Job { Id = 10, Status = JobStatus.Open, AiModerationStatus = JobAiModerationStatus.Approved }
     };
     public JobApplication? Added { get; private set; }
+    public JobApplication? WithdrawalApplication { get; set; } = new()
+    {
+        Id = 42, JobSeekerId = "seeker", JobId = 10, JobTimeSlotId = 1, CvSnapshotUrl = "submitted-cv",
+        Job = new Job { Id = 10, RecruiterId = "recruiter", Title = "Test job" }
+    };
+    public List<ApplicationStatusHistory> Histories { get; } = [];
+    public List<Notification> Notifications { get; } = [];
+    public List<NotificationOutbox> Outbox { get; } = [];
     public bool AlreadyApplied { get; set; }
     public bool HasConflict { get; set; }
     public int Adds { get; private set; }
@@ -244,7 +252,15 @@ internal sealed class ApplyForShiftTestStore : IApplicationRepository, IShiftRep
     Task<JobApplication?> IApplicationRepository.GetByIdAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<JobApplication>> GetBySeekerIdAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<JobApplication>> GetByTimeSlotIdAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
-    public Task UpdateAsync(JobApplication application, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task UpdateAsync(JobApplication application, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task<JobApplication?> GetMyApplicationForUpdateAsync(long id, string owner, CancellationToken cancellationToken)
+    {
+        Assert.Equal(1, Begins);
+        return Task.FromResult(WithdrawalApplication is { } item && item.Id == id && item.JobSeekerId == owner ? item : null);
+    }
+    public Task AddStatusHistoryAsync(ApplicationStatusHistory history, CancellationToken cancellationToken) { Histories.Add(history); return Task.CompletedTask; }
+    public Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken)
+    { Notifications.Add(notification); Outbox.Add(outbox); return Task.CompletedTask; }
     public Task<(IReadOnlyList<JobApplication> Items, int TotalCount)> GetJobCandidatesPagedAsync(long id, long? shift, ApplicationStatus? status, string? keyword, int page, int size, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<JobApplication?> GetCandidateApplicationDetailAsync(long job, long application, CancellationToken cancellationToken) => throw new NotSupportedException();

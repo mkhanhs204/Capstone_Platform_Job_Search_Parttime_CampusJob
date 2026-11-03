@@ -289,6 +289,8 @@ public sealed class ErrorCode
         new(3023, "JobTimeSlotId must be greater than zero.", ErrorType.Validation);
     public static readonly ErrorCode ApplicationCoverNoteTooLong =
         new(3024, "Cover note cannot exceed 1000 characters.", ErrorType.Validation);
+    public static readonly ErrorCode ApplicationConcurrencyConflict =
+        new(3025, "The application has changed. Reload it before trying again.", ErrorType.Conflict);
 
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =

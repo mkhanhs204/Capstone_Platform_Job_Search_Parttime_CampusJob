@@ -37,7 +37,7 @@ using JobApplication = CampusJob.Domain.Entities.Application;
 namespace CampusJob.Integration.Tests;
 
 // HTTP/EF behavior with a save-only test UoW. Real MySQL locking and rollback require the next test commit.
-public class ApplyForShiftEndpointTests : IAsyncLifetime
+public partial class ApplyForShiftEndpointTests : IAsyncLifetime
 {
     private const string Key = "ApplyEndpoint_Tests_Only_Signing_Key_At_Least_64_Characters_Long_2026";
     private static readonly DateTime Now = new(2026, 11, 2, 10, 0, 0, DateTimeKind.Utc);
@@ -60,7 +60,7 @@ public class ApplyForShiftEndpointTests : IAsyncLifetime
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
         var database = "apply-test-" + Guid.NewGuid().ToString("N");
         builder.Services.AddDbContext<CampusJobDbContext>(options => options.UseInMemoryDatabase(database));
-        builder.Services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        builder.Services.AddScoped<IApplicationRepository, TestApplicationRepository>();
         builder.Services.AddScoped<IShiftRepository, ShiftRepository>();
         builder.Services.AddScoped<IUserRepository, UserRepository>();
         builder.Services.AddScoped<TestUnitOfWork>();

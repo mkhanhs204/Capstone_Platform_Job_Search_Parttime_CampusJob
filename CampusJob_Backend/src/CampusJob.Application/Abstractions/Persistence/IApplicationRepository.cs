@@ -12,6 +12,9 @@ public interface IApplicationRepository
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<Domain.Entities.Application?> GetMyApplicationDetailAsync(long applicationId, string jobSeekerId,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    // Requires an active transaction; caller acquires the shared owner lock first.
+    Task<Domain.Entities.Application?> GetMyApplicationForUpdateAsync(long applicationId, string jobSeekerId,
+        CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<(bool Exists, string? CvSnapshotUrl)> GetMyApplicationCvSnapshotAsync(long applicationId, string jobSeekerId,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<IReadOnlyList<Domain.Entities.Application>> GetByTimeSlotIdAsync(long timeSlotId, CancellationToken cancellationToken = default);

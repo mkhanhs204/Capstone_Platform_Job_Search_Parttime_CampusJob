@@ -31,11 +31,14 @@ public class Application : BaseEntity<long>
     public ICollection<NotificationOutbox> NotificationOutboxes { get; set; } = new List<NotificationOutbox>();
 
     public void ChangeStatus(ApplicationStatus newStatus)
+        => ChangeStatus(newStatus, DateTime.UtcNow);
+
+    public void ChangeStatus(ApplicationStatus newStatus, DateTime occurredAtUtc)
     {
         if (Status == newStatus) return;
         var previousStatus = Status;
         Status = newStatus;
-        UpdatedAtUtc = DateTime.UtcNow;
+        UpdatedAtUtc = occurredAtUtc;
         AddDomainEvent(new ApplicationStatusChangedEvent(Id, JobSeekerId, previousStatus, newStatus, UpdatedAtUtc));
     }
 }

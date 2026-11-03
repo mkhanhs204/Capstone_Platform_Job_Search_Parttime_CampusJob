@@ -32,6 +32,10 @@ public class EfUnitOfWork : IUnitOfWork
         {
             return await _dbContext.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Domain.Entities.Application))
+        {
+            throw new AppException(ErrorCode.ApplicationConcurrencyConflict);
+        }
         catch (DbUpdateConcurrencyException)
         {
             throw new AppException(ErrorCode.ConcurrencyConflict);

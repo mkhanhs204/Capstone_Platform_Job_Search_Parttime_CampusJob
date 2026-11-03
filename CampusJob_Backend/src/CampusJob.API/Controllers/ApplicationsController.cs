@@ -43,14 +43,10 @@ public class ApplicationsController : ControllerBase
     }
 
     [HttpPost("{id:long}/withdraw")]
-    public async Task<IActionResult> Withdraw(long id, [FromQuery] string jobSeekerId, CancellationToken cancellationToken)
+    [Authorize(Policy = "JobSeekerOnly")]
+    public async Task<IActionResult> Withdraw(long id, CancellationToken cancellationToken)
     {
-        var command = new WithdrawApplicationCommand(id, jobSeekerId);
-        var result = await _withdrawHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-        {
-            return BadRequest(new { Message = result.Error });
-        }
+        await _withdrawHandler.HandleAsync(new WithdrawApplicationCommand(id), cancellationToken);
         return NoContent();
     }
 

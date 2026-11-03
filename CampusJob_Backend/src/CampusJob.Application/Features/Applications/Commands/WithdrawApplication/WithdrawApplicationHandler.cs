@@ -1,37 +1,81 @@
+using System.Text.Json;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 
-public class WithdrawApplicationHandler
+public class WithdrawApplicationHandler(
+    IApplicationRepository applicationRepository,
+    IUnitOfWork unitOfWork,
+    ICurrentUser currentUser,
+    IUserRepository userRepository,
+    IJobSeekerCvRepository cvRepository,
+    IClock clock,
+    ILogger<WithdrawApplicationHandler>? logger = null)
 {
-    private readonly IApplicationRepository _applicationRepository;
-    private readonly IUnitOfWork _unitOfWork;
-
-    public WithdrawApplicationHandler(IApplicationRepository applicationRepository, IUnitOfWork unitOfWork)
-    {
-        _applicationRepository = applicationRepository;
-        _unitOfWork = unitOfWork;
-    }
-
     public async Task<Result> HandleAsync(WithdrawApplicationCommand command, CancellationToken cancellationToken = default)
     {
-        var application = await _applicationRepository.GetByIdAsync(command.ApplicationId, cancellationToken);
-        if (application == null)
-            throw new NotFoundException("Application", command.ApplicationId);
+        var userId = currentUser.UserId;
+        if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
+            throw new AppException(ErrorCode.AuthenticationRequired);
+        var user = await userRepository.GetByIdWithRoleAsync(userId, cancellationToken);
+        if (user is null || user.AccountStatus != AccountStatus.Active)
+            throw new AppException(ErrorCode.AccountBlockedOrInactive);
 
-        if (application.JobSeekerId != command.JobSeekerId)
-            return Result.Failure("Unauthorized to withdraw this application.");
+        await unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            // Share the owner-first lock order with apply/CV mutations.
+            var profile = await cvRepository.GetForUpdateAsync(userId, cancellationToken);
+            if (profile is null) throw new AppException(ErrorCode.JobSeekerNotFound);
+            var application = await applicationRepository.GetMyApplicationForUpdateAsync(command.ApplicationId, userId, cancellationToken);
+            if (application is null) throw new AppException(ErrorCode.ApplicationNotFound);
+            if (application.Status != ApplicationStatus.Pending)
+                throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
 
-        if (application.Status != ApplicationStatus.Pending)
-            return Result.Failure("Cannot withdraw an application that is not in pending status.");
+            var now = clock.UtcNow;
+            application.ChangeStatus(ApplicationStatus.Withdrawn, now);
+            application.StatusReason = "MANUAL_WITHDRAWAL";
+            await applicationRepository.UpdateAsync(application, cancellationToken);
+            await applicationRepository.AddStatusHistoryAsync(new ApplicationStatusHistory
+            {
+                ApplicationId = application.Id, ActorUserId = userId, OldStatus = "PENDING", NewStatus = "WITHDRAWN",
+                ReasonCode = "MANUAL_WITHDRAWAL", CreatedAtUtc = now
+            }, cancellationToken);
 
-        application.ChangeStatus(ApplicationStatus.Withdrawn);
-        await _applicationRepository.UpdateAsync(application, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Success();
+            var recruiterId = application.Job.RecruiterId;
+            await applicationRepository.AddNotificationWithOutboxAsync(new Notification
+            {
+                UserId = recruiterId, NotificationType = "APPLICATION_WITHDRAWN",
+                Title = "Application withdrawn",
+                Content = $"An applicant withdrew from '{application.Job.Title}'.",
+                CreatedAtUtc = now
+            }, new NotificationOutbox
+            {
+                EventKey = $"APP_STATUS:{application.Id}:WITHDRAWN:{recruiterId}",
+                EventType = "APPLICATION_WITHDRAWN", RecipientUserId = recruiterId, ApplicationId = application.Id,
+                Payload = JsonSerializer.Serialize(new
+                {
+                    applicationId = application.Id, jobId = application.JobId, jobTimeSlotId = application.JobTimeSlotId,
+                    oldStatus = "PENDING", newStatus = "WITHDRAWN", reasonCode = "MANUAL_WITHDRAWAL", occurredAtUtc = now
+                }),
+                DeliveryStatus = NotificationOutboxDeliveryStatus.Pending, CreatedAtUtc = now
+            }, cancellationToken);
+            // PENDING has no reservation. Keep the application and submitted CV; do not alter shift capacity.
+            await unitOfWork.CommitTransactionAsync(cancellationToken);
+            return Result.Success();
+        }
+        catch
+        {
+            using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try { await unitOfWork.RollbackTransactionAsync(recovery.Token); }
+            catch (Exception rollbackError) { logger?.LogError(rollbackError, "Application withdrawal rollback failed."); }
+            throw;
+        }
     }
 }

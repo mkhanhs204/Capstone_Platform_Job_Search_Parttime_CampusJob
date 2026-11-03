@@ -23,7 +23,7 @@ using JobApplication = CampusJob.Domain.Entities.Application;
 
 namespace CampusJob.Integration.Tests;
 
-public class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDatabase database) : IClassFixture<ApplicationMySqlTestDatabase>
+public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDatabase database) : IClassFixture<ApplicationMySqlTestDatabase>
 {
     private readonly TestStorage _storage = new();
 
