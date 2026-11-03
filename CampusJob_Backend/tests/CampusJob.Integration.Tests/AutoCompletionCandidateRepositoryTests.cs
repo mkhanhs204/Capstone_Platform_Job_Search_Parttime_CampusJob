@@ -54,6 +54,7 @@ public class AutoCompletionCandidateRepositoryTests
         Assert.DoesNotContain("OFFSET", capture.Sql);
         Assert.Contains(100L, capture.Parameters);
         Assert.Contains(10, capture.Parameters);
+        Assert.Contains(TimeSpan.FromDays(1), capture.Parameters);
         Assert.Empty(context.ChangeTracker.Entries());
     }
 

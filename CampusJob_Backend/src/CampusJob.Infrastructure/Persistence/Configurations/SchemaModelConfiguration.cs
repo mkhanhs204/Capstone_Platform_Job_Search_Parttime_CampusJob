@@ -1,6 +1,7 @@
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using ApplicationEntity = CampusJob.Domain.Entities.Application;
 
 namespace CampusJob.Infrastructure.Persistence.Configurations;
@@ -341,7 +342,9 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.ConfirmedAtUtc).HasColumnName("confirmed_at").HasColumnType("datetime");
             builder.Property(e => e.CompletedAtUtc).HasColumnName("completed_at").HasColumnType("datetime");
             builder.Property(e => e.StatusReason).HasColumnName("status_reason").HasColumnType("varchar(100)").HasMaxLength(100);
-            builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();
+            var updatedAt = builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();
+            // Preserve the handler's event time on updates; retain the existing DB-generated fallback/schema.
+            updatedAt.Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Save);
             builder.HasIndex(e => new { e.JobSeekerId, e.JobTimeSlotId }).IsUnique().HasDatabaseName("uq_app_jobseeker_shift");
             builder.HasIndex(e => new { e.JobTimeSlotId, e.Status, e.OfferExpiresAtUtc }).HasDatabaseName("idx_app_shift_status_expires");
             builder.HasIndex(e => new { e.JobId, e.Status }).HasDatabaseName("idx_app_job_status");

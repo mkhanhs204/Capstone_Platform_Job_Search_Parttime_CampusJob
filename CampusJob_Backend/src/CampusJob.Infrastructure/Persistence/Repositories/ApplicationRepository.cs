@@ -306,12 +306,14 @@ public class ApplicationRepository : IApplicationRepository
         var localCutoff = shiftEndedBeforeUtc.AddHours(7);
         var cutoffDate = DateOnly.FromDateTime(localCutoff);
         var cutoffTime = localCutoff.TimeOfDay;
+        // Parameterize 24:00:00: this provider formats a one-day TimeSpan SQL literal as 00:00:00.
+        var endOfDay = TimeSpan.FromDays(1);
         return await _dbContext.Applications.AsNoTracking()
             .Where(application => application.Status == ApplicationStatus.Confirmed &&
                 application.Id > afterApplicationId && application.JobTimeSlot != null &&
                 application.JobTimeSlot.WorkDate != DateOnly.MinValue &&
                 application.JobTimeSlot.StartTime >= TimeSpan.Zero &&
-                application.JobTimeSlot.EndTime < TimeSpan.FromDays(1) &&
+                application.JobTimeSlot.EndTime < endOfDay &&
                 application.JobTimeSlot.StartTime < application.JobTimeSlot.EndTime &&
                 (application.JobTimeSlot.WorkDate < cutoffDate ||
                  (application.JobTimeSlot.WorkDate == cutoffDate && application.JobTimeSlot.EndTime <= cutoffTime)))
