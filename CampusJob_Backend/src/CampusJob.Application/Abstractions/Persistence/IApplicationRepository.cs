@@ -30,4 +30,8 @@ public interface IApplicationRepository
     Task AddStatusHistoryAsync(ApplicationStatusHistory history, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<IReadOnlyList<Domain.Entities.Application>> GetCompletedApplicationsPendingReviewReminderAsync(DateTime completedBeforeUtc,int batchSize = 50,CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    // Maintenance reads are detached. The mutation must re-read under the owner/application locks.
+    Task<IReadOnlyList<Domain.Entities.Application>> GetConfirmedApplicationsOverdueForCompletionAsync(
+        DateTime shiftEndedBeforeUtc, int batchSize = 50, CancellationToken cancellationToken = default,
+        long afterApplicationId = 0) => throw new NotImplementedException();
 }

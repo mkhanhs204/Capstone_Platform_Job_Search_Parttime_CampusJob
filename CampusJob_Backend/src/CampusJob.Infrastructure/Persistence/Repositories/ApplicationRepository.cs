@@ -94,6 +94,9 @@ public class ApplicationRepository : IApplicationRepository
         // Refresh original values too if this context previously read an older state.
         if (alreadyTracked) await _dbContext.Entry(application).ReloadAsync(cancellationToken);
         await _dbContext.Entry(application).Reference(item => item.Job).LoadAsync(cancellationToken);
+        await _dbContext.Entry(application).Reference(item => item.JobTimeSlot).LoadAsync(cancellationToken);
+        if (alreadyTracked && application.JobTimeSlot is not null)
+            await _dbContext.Entry(application.JobTimeSlot).ReloadAsync(cancellationToken);
         return application;
     }
 
@@ -288,6 +291,32 @@ public class ApplicationRepository : IApplicationRepository
                     o.ApplicationId == a.Id &&
                     o.EventType == "POST_JOB_REVIEW_REMINDER"))
             .OrderBy(a => a.CompletedAtUtc)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetConfirmedApplicationsOverdueForCompletionAsync(
+        DateTime shiftEndedBeforeUtc, int batchSize = 50, CancellationToken cancellationToken = default,
+        long afterApplicationId = 0)
+    {
+        if (batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
+        ArgumentOutOfRangeException.ThrowIfNegative(afterApplicationId);
+        // Compare date/time columns to a Vietnam-local cutoff, retaining Hoang's query strategy.
+        if (shiftEndedBeforeUtc > DateTime.MaxValue.AddHours(-7)) return [];
+        var localCutoff = shiftEndedBeforeUtc.AddHours(7);
+        var cutoffDate = DateOnly.FromDateTime(localCutoff);
+        var cutoffTime = localCutoff.TimeOfDay;
+        return await _dbContext.Applications.AsNoTracking()
+            .Where(application => application.Status == ApplicationStatus.Confirmed &&
+                application.Id > afterApplicationId && application.JobTimeSlot != null &&
+                application.JobTimeSlot.WorkDate != DateOnly.MinValue &&
+                application.JobTimeSlot.StartTime >= TimeSpan.Zero &&
+                application.JobTimeSlot.EndTime < TimeSpan.FromDays(1) &&
+                application.JobTimeSlot.StartTime < application.JobTimeSlot.EndTime &&
+                (application.JobTimeSlot.WorkDate < cutoffDate ||
+                 (application.JobTimeSlot.WorkDate == cutoffDate && application.JobTimeSlot.EndTime <= cutoffTime)))
+            // Keyset continuation lets a scheduler advance past failed candidates within a scan.
+            .OrderBy(application => application.Id)
             .Take(batchSize)
             .ToListAsync(cancellationToken);
     }
