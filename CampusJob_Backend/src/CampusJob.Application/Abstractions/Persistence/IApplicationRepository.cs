@@ -1,5 +1,6 @@
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Application.Features.Offers.Models;
 
 namespace CampusJob.Application.Abstractions.Persistence;
 
@@ -7,6 +8,9 @@ public interface IApplicationRepository
 {
     Task<Domain.Entities.Application?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default);
+    Task<(IReadOnlyList<OfferInboxEntry> Items, int TotalCount)> GetMyOffersPagedAsync(
+        string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
+        CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();

@@ -291,6 +291,10 @@ public sealed class ErrorCode
         new(3024, "Cover note cannot exceed 1000 characters.", ErrorType.Validation);
     public static readonly ErrorCode ApplicationConcurrencyConflict =
         new(3025, "The application has changed. Reload it before trying again.", ErrorType.Conflict);
+    public static readonly ErrorCode OfferInboxPaginationInvalid =
+        new(3026, "PageNumber must be at least 1, PageSize must be between 1 and 50, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
+    public static readonly ErrorCode OfferInboxStatusInvalid =
+        new(3027, "The offer inbox status filter is invalid.", ErrorType.Validation);
 
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =

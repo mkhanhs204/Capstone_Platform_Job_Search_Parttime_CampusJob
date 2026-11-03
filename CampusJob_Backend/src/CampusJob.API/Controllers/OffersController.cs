@@ -1,4 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using CampusJob.Application.Common.Models;
+using CampusJob.Application.Features.Offers.DTOs;
+using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
 
 namespace CampusJob.API.Controllers;
 
@@ -6,6 +10,24 @@ namespace CampusJob.API.Controllers;
 [Route("api/[controller]")]
 public class OffersController : ControllerBase
 {
+    private readonly GetMyJobOffersHandler _getMyOffersHandler;
+
+    public OffersController(GetMyJobOffersHandler getMyOffersHandler) => _getMyOffersHandler = getMyOffersHandler;
+
+    [HttpGet("my-offers")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    [ProducesResponseType(typeof(PaginatedResult<OfferInboxItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PaginatedResult<OfferInboxItemDto>>> GetMyOffers(
+        [FromQuery] GetMyJobOffersQuery query,
+        CancellationToken cancellationToken)
+    {
+        var result = await _getMyOffersHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
     [HttpPost]
     public IActionResult CreateOffer([FromBody] object request)
     {

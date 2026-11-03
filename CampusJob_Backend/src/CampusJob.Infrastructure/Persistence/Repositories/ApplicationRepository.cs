@@ -1,6 +1,7 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Offers.Models;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
@@ -62,6 +63,32 @@ public class ApplicationRepository : IApplicationRepository
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);
+    }
+
+    public async Task<(IReadOnlyList<OfferInboxEntry> Items, int TotalCount)> GetMyOffersPagedAsync(
+        string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        // Keep history for hidden/expired jobs. Offer-only states also identify legacy rows with missing timestamps.
+        var query = _dbContext.Applications.AsNoTracking().Where(application => application.JobSeekerId == jobSeekerId &&
+            (application.OfferedAtUtc.HasValue || application.Status == ApplicationStatus.Offered ||
+             application.Status == ApplicationStatus.Declined || application.Status == ApplicationStatus.OfferExpired ||
+             application.Status == ApplicationStatus.CancelledConflict ||
+             application.ApplicationStatusHistories.Any(history => history.NewStatus == "OFFERED" || history.OldStatus == "OFFERED")));
+        if (status.HasValue) query = query.Where(application => application.Status == status.Value);
+        var count = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Include(application => application.Job).ThenInclude(job => job.Recruiter)
+            .Include(application => application.JobTimeSlot)
+            .OrderByDescending(application => application.OfferedAtUtc).ThenByDescending(application => application.Id)
+            .Skip((pageNumber - 1) * pageSize).Take(pageSize)
+            .Select(application => new OfferInboxEntry(application, _dbContext.Applications.Any(other =>
+                other.JobSeekerId == jobSeekerId && other.Id != application.Id && other.Status == ApplicationStatus.Confirmed &&
+                other.JobTimeSlot.WorkDate == application.JobTimeSlot.WorkDate &&
+                other.JobTimeSlot.StartTime < application.JobTimeSlot.EndTime &&
+                application.JobTimeSlot.StartTime < other.JobTimeSlot.EndTime)))
+            .ToListAsync(cancellationToken);
+        return (items, count);
     }
 
     public Task<Domain.Entities.Application?> GetMyApplicationDetailAsync(long applicationId, string jobSeekerId,
