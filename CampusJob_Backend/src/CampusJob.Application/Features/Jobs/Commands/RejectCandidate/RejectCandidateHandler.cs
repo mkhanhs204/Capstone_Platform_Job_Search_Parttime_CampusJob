@@ -2,6 +2,7 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -64,7 +65,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
             await _unitOfWork.BeginTransactionAsync(cancellationToken);
             try
             {
-                application.ChangeStatus(ApplicationStatus.Rejected);
+                ApplicationTransitions.Apply(application, ApplicationStatus.Rejected, nowUtc);
                 application.RespondedAtUtc = nowUtc;
                 application.StatusReason = "RECRUITER_REJECTED";
                 application.UpdatedAtUtc = nowUtc;

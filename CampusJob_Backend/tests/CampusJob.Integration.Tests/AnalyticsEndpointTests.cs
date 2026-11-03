@@ -503,7 +503,7 @@ public sealed class AnalyticsEndpointTests : IAsyncLifetime
         {
             var application = new ApplicationEntity { Id = row.Item1, JobId = row.Item2, JobTimeSlotId = row.Item3,
                 JobSeekerId = "seeker", AppliedAtUtc = row.Item4 };
-            application.ChangeStatus(row.Item5);
+            application.MoveToTestStatus(row.Item5);
             context.Applications.Add(application);
         }
         context.Reports.AddRange(Enum.GetValues<ReportTargetType>().Select((type, index) => new Report

@@ -161,7 +161,7 @@ public partial class ApplyForShiftEndpointTests : IAsyncLifetime
         {
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var previous = new JobApplication { JobSeekerId = "seeker", JobId = 10, JobTimeSlotId = 1 };
-            previous.ChangeStatus(status);
+            previous.MoveToTestStatus(status);
             context.Applications.Add(previous);
             await context.SaveChangesAsync();
         }
@@ -178,7 +178,7 @@ public partial class ApplyForShiftEndpointTests : IAsyncLifetime
         {
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var previous = new JobApplication { JobSeekerId = "seeker", JobId = 10, JobTimeSlotId = 1 };
-            previous.ChangeStatus(ApplicationStatus.Confirmed);
+            previous.MoveToTestStatus(ApplicationStatus.Confirmed);
             context.Applications.Add(previous);
             await context.SaveChangesAsync();
         }

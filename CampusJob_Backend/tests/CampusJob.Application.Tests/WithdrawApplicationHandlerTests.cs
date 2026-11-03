@@ -57,9 +57,9 @@ public class WithdrawApplicationHandlerTests
     public async Task OnlyPendingCanBeManuallyWithdrawn(ApplicationStatus status)
     {
         var store = new ApplyForShiftTestStore();
-        store.WithdrawalApplication!.ChangeStatus(status);
+        store.WithdrawalApplication!.MoveToTestStatus(status);
         await RejectAsync(store, ErrorCode.ApplicationInvalidStateTransition);
-        Assert.Equal(status, store.WithdrawalApplication.Status);
+        Assert.Equal(status, store.WithdrawalApplication!.Status);
         Assert.Equal(1, store.Rollbacks);
     }
 

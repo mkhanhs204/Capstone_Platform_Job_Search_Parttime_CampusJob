@@ -22,6 +22,11 @@ public class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
+        catch (InvalidApplicationTransitionException ex)
+        {
+            _logger.LogWarning("Invalid application transition from {PreviousStatus} to {RequestedStatus}.", ex.PreviousStatus, ex.RequestedStatus);
+            await HandleExceptionAsync(context, new AppException(ErrorCode.ApplicationInvalidStateTransition));
+        }
         catch (Exception ex)
         {
             if (ex is AppException appEx && appEx.ErrorCode.Type != ErrorType.Unexpected)

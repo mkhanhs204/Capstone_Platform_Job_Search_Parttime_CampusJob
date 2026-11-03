@@ -81,7 +81,7 @@ public partial class ApplyForShiftEndpointTests
         await using (var scope = _app.Services.CreateAsyncScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
-            (await context.Applications.FindAsync(id))!.ChangeStatus(status);
+            (await context.Applications.FindAsync(id))!.MoveToTestStatus(status);
             await context.SaveChangesAsync();
         }
         using var response = await _client.PostAsync($"/api/applications/{id}/withdraw", null);

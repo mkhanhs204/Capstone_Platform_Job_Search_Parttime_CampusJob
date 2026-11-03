@@ -180,7 +180,7 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(ApplicationStatus.Pending, (await new ApplicationRepository(stale).GetByIdAsync(id))!.Status);
         await using (var changed = database.Context())
         {
-            (await changed.Applications.FindAsync(id))!.ChangeStatus(ApplicationStatus.Offered);
+            (await changed.Applications.FindAsync(id))!.MoveToTestStatus(ApplicationStatus.Offered);
             await changed.SaveChangesAsync();
         }
         var error = await Assert.ThrowsAsync<AppException>(() => Withdraw(stale, scenario).HandleAsync(new(id)));

@@ -314,10 +314,10 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
                 JobSeekerId = seeker.Id, JobSeeker = seeker,
                 AppliedAtUtc = id == 1 ? AppliedAt.AddDays(-1) : id >= 4 ? AppliedAt.AddDays(1) : AppliedAt
             };
-            if (id == 2) application.ChangeStatus(ApplicationStatus.Rejected);
+            if (id == 2) application.MoveToTestStatus(ApplicationStatus.Rejected);
             if (id == 5)
             {
-                application.ChangeStatus(ApplicationStatus.Offered);
+                application.MoveToTestStatus(ApplicationStatus.Offered);
                 application.OfferExpiresAtUtc = AppliedAt.AddHours(12);
             }
             context.Applications.Add(application);

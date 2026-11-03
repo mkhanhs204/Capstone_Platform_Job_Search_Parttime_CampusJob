@@ -3,6 +3,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -75,7 +76,7 @@ public class SendJobOfferHandler
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
-            application.ChangeStatus(ApplicationStatus.Offered);
+            ApplicationTransitions.Apply(application, ApplicationStatus.Offered, nowUtc);
             application.OfferedAtUtc = nowUtc;
             application.OfferExpiresAtUtc = offerExpiresAtUtc;
             application.StatusReason = "RECRUITER_SENT_OFFER";

@@ -39,7 +39,7 @@ public class WithdrawApplicationHandler(
                 throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
 
             var now = clock.UtcNow;
-            application.ChangeStatus(ApplicationStatus.Withdrawn, now);
+            ApplicationTransitions.Apply(application, ApplicationStatus.Withdrawn, now);
             application.StatusReason = "MANUAL_WITHDRAWAL";
             await applicationRepository.UpdateAsync(application, cancellationToken);
             await applicationRepository.AddStatusHistoryAsync(new ApplicationStatusHistory

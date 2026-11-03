@@ -47,7 +47,7 @@ public class UpdateJobPostingHandlerTests
 
         if (status != ApplicationStatus.Pending)
         {
-            app.ChangeStatus(status);
+            app.MoveToTestStatus(status);
         }
 
         return app;

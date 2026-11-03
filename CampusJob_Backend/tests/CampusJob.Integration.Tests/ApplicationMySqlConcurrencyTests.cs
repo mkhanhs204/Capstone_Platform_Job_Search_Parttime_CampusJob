@@ -237,7 +237,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         await using (var seed = database.Context())
         {
             var application = new JobApplication { JobSeekerId = scenario.Owner, JobId = scenario.JobId, JobTimeSlotId = scenario.FirstShift };
-            application.ChangeStatus(ApplicationStatus.Confirmed);
+            application.MoveToTestStatus(ApplicationStatus.Confirmed);
             seed.Applications.Add(application);
             await seed.SaveChangesAsync();
         }

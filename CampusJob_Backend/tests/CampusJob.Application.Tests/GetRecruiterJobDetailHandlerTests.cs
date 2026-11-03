@@ -31,7 +31,7 @@ public class GetRecruiterJobDetailHandlerTests
 
         if (status != ApplicationStatus.Pending)
         {
-            app.ChangeStatus(status);
+            app.MoveToTestStatus(status);
         }
 
         return app;
