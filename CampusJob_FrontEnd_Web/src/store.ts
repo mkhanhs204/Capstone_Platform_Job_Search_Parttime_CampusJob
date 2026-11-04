@@ -117,6 +117,7 @@ export type State = {
   scheduleOverview: JobSeekerScheduleOverviewDto | null
   prefs: { cats: string[]; districts: string[]; minPay: number; shiftType: string; alert: boolean }
   profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null; published: boolean }
+  profileOwnerId: string | null
   notifs: Notif[]
   reports: { jobId: number; reason: string; at: string }[]
 }
@@ -233,6 +234,10 @@ const managerSeed: ManagerState = {
   ],
 }
 
+function emptyProfile(): State["profile"] {
+  return { intro: "", skills: [], exps: [], cvs: [], defaultCv: null, published: false }
+}
+
 const initial: State = {
   manager: managerSeed,
   admin: adminSeed,
@@ -247,14 +252,8 @@ const initial: State = {
   busy: ["T2-Sáng", "T2-Chiều", "T3-Sáng", "T4-Sáng", "T4-Chiều", "T5-Sáng", "T5-Chiều", "T6-Sáng"],
   scheduleOverview: null,
   prefs: { cats: ["Phục vụ", "Gia sư"], districts: ["Cầu Giấy"], minPay: 25000, shiftType: "Tất cả", alert: true },
-  profile: {
-    intro: "Sinh viên năm hai, hướng ngoại và đúng giờ. Mình muốn tìm ca tối gần trường để vừa đi học vừa tích lũy kinh nghiệm phục vụ và giao tiếp với khách hàng.",
-    skills: ["Giao tiếp", "Làm việc nhóm", "Tiếng Anh giao tiếp", "Excel cơ bản"],
-    exps: [{ id: 1, role: "Tình nguyện viên sự kiện", org: "CLB Truyền thông trường", period: "09/2025 – 12/2025", desc: "Đón tiếp khách mời và hỗ trợ check-in cho sự kiện hơn 300 người." }],
-    cvs: [{ id: 1, name: "CV_Nguyen_Minh_Anh.pdf", size: "412 KB", at: "02/02/2026" }],
-    defaultCv: 1,
-    published: true,
-  },
+  profile: emptyProfile(),
+  profileOwnerId: null,
   notifs: [
     { id: 3, title: "Moon Cafe mời bạn phỏng vấn", body: "Nhà tuyển dụng đã chấp nhận hồ sơ cho vị trí Nhân viên phục vụ ca tối. Vui lòng xác nhận lịch.", at: "Hôm nay", read: false, href: "#/applications" },
     { id: 2, title: "Có 3 việc mới khớp lịch rảnh của bạn", body: "Các ca tối ở Cầu Giấy vừa được đăng.", at: "Hôm qua", read: false, href: "#/schedule" },
@@ -277,6 +276,10 @@ try {
       parsed.admin.rules = []
     }
     state = { ...initial, ...parsed }
+    // Old caches did not record ownership. Never reuse those profiles for a session.
+    if (!state.user?.id || state.profileOwnerId !== state.user.id || !localStorage.getItem("cjs_access_token")) {
+      state = { ...state, profile: emptyProfile(), profileOwnerId: state.user?.id ?? null }
+    }
   }
 } catch {
   /* ignore corrupted storage */
@@ -285,7 +288,14 @@ try {
 const subs = new Set<() => void>()
 
 export function update(fn: (s: State) => State) {
-  state = fn(state)
+  const next = fn(state)
+  const ownerId = next.user?.id ?? null
+  const accountChanged = ownerId !== (state.user?.id ?? null)
+    || next.user?.email !== state.user?.email
+    || next.user?.role !== state.user?.role
+  state = accountChanged || next.profileOwnerId !== ownerId
+    ? { ...next, profile: emptyProfile(), profileOwnerId: ownerId }
+    : next
   try {
     localStorage.setItem(KEY, JSON.stringify(state))
   } catch {
@@ -305,6 +315,9 @@ export function useStore(): State {
 }
 
 export const actions = {
+  isCurrentUser(userId: string | undefined): boolean {
+    return Boolean(userId && state.user?.id === userId && state.profileOwnerId === userId)
+  },
   setAuthSession(tokens: AuthTokensResultDto) {
     if (tokens.accessToken) {
       localStorage.setItem("cjs_access_token", tokens.accessToken)
@@ -323,12 +336,12 @@ export const actions = {
     update((s) => ({
       ...s,
       user: {
-        ...(s.user?.role === role ? s.user : demo),
+        ...(s.user?.id === u.id && s.user?.role === role ? s.user : demo),
         id: u.id,
         role,
         name: u.fullName || u.username,
         email: u.email,
-        phone: u.phoneNumber || s.user?.phone || demo.phone,
+        phone: u.phoneNumber || (s.user?.id === u.id ? s.user?.phone : "") || "",
         avatarUrl: u.avatarUrl,
         accountStatus: u.accountStatus,
       } as State["user"],
@@ -488,7 +501,10 @@ export const actions = {
   },
   withdraw: (jobId: number) => update((s) => ({ ...s, apps: s.apps.map((a) => (a.jobId === jobId ? { ...a, status: "Đã rút" } : a)) })),
   prefs: (p: Partial<State["prefs"]>) => update((s) => ({ ...s, prefs: { ...s.prefs, ...p } })),
-  profile: (p: Partial<State["profile"]>) => update((s) => ({ ...s, profile: { ...s.profile, ...p } })),
+  profile: (p: Partial<State["profile"]>, ownerId: string | undefined = state.user?.id) => {
+    if (!actions.isCurrentUser(ownerId)) return
+    update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
+  },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
   read: (id: number) => update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
   readAll: () => update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) })),
