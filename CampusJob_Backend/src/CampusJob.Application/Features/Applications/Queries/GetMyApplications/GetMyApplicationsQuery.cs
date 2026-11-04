@@ -1,3 +1,8 @@
+using CampusJob.Domain.Enums;
+
 namespace CampusJob.Application.Features.Applications.Queries.GetMyApplications;
 
-public record GetMyApplicationsQuery(string JobSeekerId);
+public sealed record GetMyApplicationsQuery(
+    int PageNumber = 1,
+    int PageSize = 20,
+    ApplicationStatus? Status = null);

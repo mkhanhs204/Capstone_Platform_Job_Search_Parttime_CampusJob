@@ -68,7 +68,7 @@ public class SendPostJobReviewRemindersHandlerTests
             JobSeeker = seeker,
             CompletedAtUtc = DateTime.UtcNow.AddHours(-2)
         };
-        app.ChangeStatus(ApplicationStatus.Completed);
+        app.MoveToTestStatus(ApplicationStatus.Completed);
         return app;
     }
 
@@ -183,7 +183,7 @@ public class SendPostJobReviewRemindersHandlerTests
             Job = new Job { Id = 100, RecruiterId = "recruiter_1", Title = "Trực quầy vé" },
             JobSeeker = null // JobSeeker navigation is null
         };
-        app.ChangeStatus(ApplicationStatus.Completed);
+        app.MoveToTestStatus(ApplicationStatus.Completed);
         _appRepo.ApplicationsToReturn = new List<ApplicationEntity> { app };
 
         var handler = CreateHandler();
@@ -210,7 +210,7 @@ public class SendPostJobReviewRemindersHandlerTests
                 User = null! // User navigation is null
             }
         };
-        app.ChangeStatus(ApplicationStatus.Completed);
+        app.MoveToTestStatus(ApplicationStatus.Completed);
         _appRepo.ApplicationsToReturn = new List<ApplicationEntity> { app };
 
         var handler = CreateHandler();
@@ -251,7 +251,7 @@ public class SendPostJobReviewRemindersHandlerTests
             Job = new Job { Id = 250, RecruiterId = "recruiter_1", Title = null! },
             JobSeeker = new JobSeeker { Id = "seeker_1", User = new User { FullName = "Huy" } }
         };
-        app.ChangeStatus(ApplicationStatus.Completed);
+        app.MoveToTestStatus(ApplicationStatus.Completed);
         _appRepo.ApplicationsToReturn = new List<ApplicationEntity> { app };
 
         var handler = CreateHandler();
@@ -277,7 +277,7 @@ public class SendPostJobReviewRemindersHandlerTests
             JobSeekerId = "seeker_1",
             Job = null
         };
-        appWithoutJob.ChangeStatus(ApplicationStatus.Completed);
+        appWithoutJob.MoveToTestStatus(ApplicationStatus.Completed);
 
         var validApp = CreateCompletedApplication(2, 200, 20, "seeker_2", "recruiter_2", "Phục vụ quán ăn", "Thành");
         _appRepo.ApplicationsToReturn = new List<ApplicationEntity> { appWithoutJob, validApp };
@@ -306,7 +306,7 @@ public class SendPostJobReviewRemindersHandlerTests
             JobSeekerId = "seeker_1",
             Job = new Job { Id = 100, RecruiterId = invalidRecruiterId!, Title = "Việc làm" }
         };
-        appWithInvalidRecruiter.ChangeStatus(ApplicationStatus.Completed);
+        appWithInvalidRecruiter.MoveToTestStatus(ApplicationStatus.Completed);
 
         var validApp = CreateCompletedApplication(2, 200, 20, "seeker_2", "recruiter_valid", "Việc làm chuẩn", "Tuấn");
         _appRepo.ApplicationsToReturn = new List<ApplicationEntity> { appWithInvalidRecruiter, validApp };
@@ -332,7 +332,7 @@ public class SendPostJobReviewRemindersHandlerTests
             JobSeekerId = "seeker_1",
             Job = null
         };
-        app1.ChangeStatus(ApplicationStatus.Completed);
+        app1.MoveToTestStatus(ApplicationStatus.Completed);
 
         var app2 = new ApplicationEntity
         {
@@ -342,7 +342,7 @@ public class SendPostJobReviewRemindersHandlerTests
             JobSeekerId = "seeker_2",
             Job = new Job { Id = 200, RecruiterId = "   ", Title = "Việc làm" }
         };
-        app2.ChangeStatus(ApplicationStatus.Completed);
+        app2.MoveToTestStatus(ApplicationStatus.Completed);
 
         _appRepo.ApplicationsToReturn = new List<ApplicationEntity> { app1, app2 };
 

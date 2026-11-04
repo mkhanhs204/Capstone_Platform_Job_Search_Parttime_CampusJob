@@ -2,20 +2,31 @@ using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Applications.DTOs;
 
-public record ApplicationDetailDto(
+public sealed record ApplicationDetailDto(
     long Id,
-    string JobSeekerId,
-    string JobSeekerName,
+    long JobId,
     long JobTimeSlotId,
     string JobTitle,
     string JobDescription,
+    string Address,
     string CompanyName,
+    string? CompanyLogoUrl,
+    string? CompanyWebsiteUrl,
     DateOnly WorkDate,
     TimeSpan StartTime,
     TimeSpan EndTime,
-    decimal SalaryPerHour,
+    decimal? Salary,
     string? CoverNote,
     ApplicationStatus Status,
-    DateTime CreatedAtUtc,
-    DateTime? UpdatedAtUtc
+    DateTime AppliedAtUtc,
+    DateTime UpdatedAtUtc,
+    DateTime? OfferedAtUtc,
+    DateTime? OfferExpiresAtUtc,
+    DateTime? RespondedAtUtc,
+    DateTime? ConfirmedAtUtc,
+    DateTime? CompletedAtUtc,
+    bool HasCvSnapshot,
+    AiScreeningTaskStatus? AiScreeningStatus,
+    IReadOnlyList<ApplicationStatusHistoryDto> StatusHistory,
+    IReadOnlyList<ApplicationCriterionResultDto> CriteriaResults
 );

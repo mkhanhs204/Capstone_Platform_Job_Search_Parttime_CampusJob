@@ -243,7 +243,7 @@ export default function Home() {
           </div>
           <a href="#/jobs" className="text-sm font-semibold text-brand hover:underline">Xem tất cả việc làm →</a>
         </div>
-        
+
         {isLoadingFeatured ? (
           <div className="grid gap-5 md:grid-cols-2">
             {[1, 2, 3, 4].map((i) => (
