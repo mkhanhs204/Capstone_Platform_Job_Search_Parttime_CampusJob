@@ -1,6 +1,7 @@
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using ApplicationEntity = CampusJob.Domain.Entities.Application;
 
 namespace CampusJob.Infrastructure.Persistence.Configurations;
@@ -332,7 +333,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.JobSeekerId).HasColumnName("jobseeker_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
             builder.Property(e => e.JobId).HasColumnName("job_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.JobTimeSlotId).HasColumnName("job_time_slot_id").HasColumnType("bigint").IsRequired();
-            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED','CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW')").IsRequired().HasConversion(new DatabaseEnumConverter<ApplicationStatus>()).HasDefaultValue(ApplicationStatus.Pending);
+            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED','CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW')").IsRequired().HasConversion(new DatabaseEnumConverter<ApplicationStatus>()).HasDefaultValue(ApplicationStatus.Pending).IsConcurrencyToken();
             builder.Property(e => e.CoverLetter).HasColumnName("cover_letter").HasColumnType("text");
             builder.Property(e => e.CvSnapshotUrl).HasColumnName("cv_snapshot_url").HasColumnType("varchar(500)").HasMaxLength(500);
             builder.Property(e => e.AppliedAtUtc).HasColumnName("applied_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
@@ -342,7 +343,9 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.ConfirmedAtUtc).HasColumnName("confirmed_at").HasColumnType("datetime");
             builder.Property(e => e.CompletedAtUtc).HasColumnName("completed_at").HasColumnType("datetime");
             builder.Property(e => e.StatusReason).HasColumnName("status_reason").HasColumnType("varchar(100)").HasMaxLength(100);
-            builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();
+            var updatedAt = builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();
+            // Preserve the handler's event time on updates; retain the existing DB-generated fallback/schema.
+            updatedAt.Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Save);
             builder.HasIndex(e => new { e.JobSeekerId, e.JobTimeSlotId }).IsUnique().HasDatabaseName("uq_app_jobseeker_shift");
             builder.HasIndex(e => new { e.JobTimeSlotId, e.Status, e.OfferExpiresAtUtc }).HasDatabaseName("idx_app_shift_status_expires");
             builder.HasIndex(e => new { e.JobId, e.Status }).HasDatabaseName("idx_app_job_status");
@@ -542,6 +545,9 @@ public static class SchemaModelConfiguration
         modelBuilder.Entity<Post>(builder =>
         {
             builder.ToTable("posts");
+            builder.Property(e => e.ModerationStatus).HasColumnName("moderation_status").HasColumnType("enum('NOT_ANALYZED','PASSED','FLAGGED','PENDING_REVIEW','HIDDEN')").HasConversion(new DatabaseEnumConverter<PostModerationStatus>()).HasDefaultValue(PostModerationStatus.NotAnalyzed);
+            builder.Property(e => e.AiConfidenceScore).HasColumnName("ai_confidence_score").HasColumnType("decimal(5,2)");
+            builder.Property(e => e.AiModerationResultJson).HasColumnName("ai_moderation_result_json").HasColumnType("json");
             builder.HasKey(e => e.Id);
             builder.Ignore(e => e.DomainEvents);
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
@@ -655,10 +661,10 @@ public static class SchemaModelConfiguration
             builder.Ignore(e => e.DomainEvents);
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
             builder.Property(e => e.RuleName).HasColumnName("rule_name").HasColumnType("varchar(150)").IsRequired().HasMaxLength(150);
-            builder.Property(e => e.RuleScope).HasColumnName("rule_scope").HasColumnType("enum('JOB','POST','COMMENT','REVIEW','ALL')").IsRequired().HasConversion(new DatabaseEnumConverter<ModerationRuleRuleScope>()).HasDefaultValue(ModerationRuleRuleScope.All);
+            builder.Property(e => e.RuleScope).HasColumnName("rule_scope").HasColumnType("enum('JOB','POST','COMMENT','REVIEW','ALL')").IsRequired().HasConversion(new DatabaseEnumConverter<ModerationRuleRuleScope>()).HasDefaultValue(ModerationRuleRuleScope.All).ValueGeneratedNever();
             builder.Property(e => e.Pattern).HasColumnName("pattern").HasColumnType("varchar(500)").HasMaxLength(500);
-            builder.Property(e => e.ConfidenceThreshold).HasColumnName("confidence_threshold").HasColumnType("decimal(5,2)").IsRequired().HasDefaultValue(80.00m);
-            builder.Property(e => e.ModerationAction).HasColumnName("moderation_action").HasColumnType("enum('FLAG','HIDE','PENDING_REVIEW')").IsRequired().HasConversion(new DatabaseEnumConverter<ModerationRuleModerationAction>()).HasDefaultValue(ModerationRuleModerationAction.PendingReview);
+            builder.Property(e => e.ConfidenceThreshold).HasColumnName("confidence_threshold").HasColumnType("decimal(5,2)").IsRequired().HasDefaultValue(80.00m).ValueGeneratedNever();
+            builder.Property(e => e.ModerationAction).HasColumnName("moderation_action").HasColumnType("enum('FLAG','HIDE','PENDING_REVIEW')").IsRequired().HasConversion(new DatabaseEnumConverter<ModerationRuleModerationAction>()).HasDefaultValue(ModerationRuleModerationAction.PendingReview).ValueGeneratedNever();
             builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(true);
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();

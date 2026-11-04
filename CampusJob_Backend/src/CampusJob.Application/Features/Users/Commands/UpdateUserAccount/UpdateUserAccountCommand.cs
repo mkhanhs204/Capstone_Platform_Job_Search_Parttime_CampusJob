@@ -9,5 +9,7 @@ public record UpdateUserAccountCommand(
     string FullName,
     string? PhoneNumber = null,
     DateOnly? DateOfBirth = null,
-    Gender? Gender = null
+    Gender? Gender = null,
+    string? Role = null,
+    string? Reason = null
 );

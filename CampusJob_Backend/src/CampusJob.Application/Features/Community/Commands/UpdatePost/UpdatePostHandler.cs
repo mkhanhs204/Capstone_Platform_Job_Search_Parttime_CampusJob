@@ -38,7 +38,8 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
             {
                 throw new AppException(ErrorCode.PostForbidden);
             }
-            await _analyzeContentPostHandler.HandleAsync(command.Type!.Value,command.Content!,cancellationToken);
+            var decision = await _analyzeContentPostHandler.HandleAsync(command.Type!.Value,command.Content!,cancellationToken);
+            decision.ApplyTo(post);
             post.Content = command.Content!;
             post.Type = command.Type!.Value;
 

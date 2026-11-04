@@ -104,7 +104,7 @@ public class ReportCandidateNoShowHandlerTests
 
         if (status != ApplicationStatus.Pending)
         {
-            app.ChangeStatus(status);
+            app.MoveToTestStatus(status);
         }
 
         if (shift != null && !shift.Applications.Contains(app))

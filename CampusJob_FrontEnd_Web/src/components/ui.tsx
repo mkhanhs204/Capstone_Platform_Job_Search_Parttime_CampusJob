@@ -1,6 +1,6 @@
 import { actions, useStore } from "../store"
-import { initials } from "./seeker"
-import { useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react"
+import { avatarTone, initials } from "./seeker"
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
   return (
@@ -24,13 +24,15 @@ const variants = {
   primary: "bg-brand text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,.7)] hover:-translate-y-0.5 hover:bg-[#1741b8]",
   accent: "bg-sun text-navy shadow-[0_8px_20px_-8px_rgba(255,212,38,.9)] hover:-translate-y-0.5 hover:bg-[#ffdd4d]",
   ghost: "border-2 border-navy/15 bg-white text-navy hover:border-brand hover:text-brand",
+  outline: "border-2 border-brand/30 bg-white text-brand hover:border-brand hover:bg-sky",
+  danger: "bg-danger text-white hover:brightness-95",
 }
 
 export function Button({
   variant = "primary",
   className = "",
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "accent" }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof variants }) {
   return <button {...props} className={`${btnBase} ${variants[variant]} ${className}`} />
 }
 
@@ -44,17 +46,22 @@ export function Field({
   error,
   hint,
   right,
+  id,
+  "aria-describedby": describedBy,
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string; right?: ReactNode }) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+  const descriptionId = error || hint ? inputId + "-description" : undefined
   return (
-    <label className="block">
+    <div className="block">
       <span className="mb-1.5 flex items-center justify-between text-sm font-semibold">
-        <span>{label}</span>
+        <label htmlFor={inputId}>{label}</label>
         {right}
       </span>
-      <input {...props} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`} />
-      {error ? <span className="mt-1 block text-xs text-danger">{error}</span> : hint ? <span className="mt-1 block text-xs text-ink-soft">{hint}</span> : null}
-    </label>
+      <input {...props} id={inputId} aria-invalid={error ? true : props["aria-invalid"]} aria-describedby={[describedBy, descriptionId].filter(Boolean).join(" ") || undefined} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`} />
+      {error ? <span id={descriptionId} className="mt-1 block text-xs text-danger">{error}</span> : hint ? <span id={descriptionId} className="mt-1 block text-xs text-ink-soft">{hint}</span> : null}
+    </div>
   )
 }
 
@@ -65,7 +72,7 @@ export function PasswordField(props: InputHTMLAttributes<HTMLInputElement> & { l
       {...props}
       type={show ? "text" : "password"}
       right={
-        <button type="button" onClick={() => setShow(!show)} className="text-xs font-semibold text-brand hover:underline">
+        <button type="button" disabled={props.disabled} aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"} onClick={() => setShow(!show)} className="text-xs font-semibold text-brand hover:underline">
           {show ? "Ẩn" : "Hiện"}
         </button>
       }
@@ -73,14 +80,29 @@ export function PasswordField(props: InputHTMLAttributes<HTMLInputElement> & { l
   )
 }
 
-export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; children: ReactNode }) {
+export function Select({ label, children, error, hint, id, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; children: ReactNode; error?: string; hint?: string }) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-semibold">{label}</span>
-      <select {...props} className={`${inputCls} border-rule`}>
+    <div className="block">
+      <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold">{label}</label>
+      <select {...props} id={inputId} aria-invalid={error ? true : props["aria-invalid"]} aria-describedby={[props["aria-describedby"], error || hint ? inputId + "-description" : undefined].filter(Boolean).join(" ") || undefined} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`}>
         {children}
       </select>
-    </label>
+      {(error || hint) && <p id={inputId + "-description"} className={"mt-1 text-xs " + (error ? "text-danger" : "text-ink-soft")}>{error || hint}</p>}
+    </div>
+  )
+}
+
+export function TextareaField({ label, error, hint, id, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; hint?: string }) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+  return (
+    <div className="block">
+      <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold">{label}</label>
+      <textarea {...props} id={inputId} aria-invalid={error ? true : props["aria-invalid"]} aria-describedby={[props["aria-describedby"], error || hint ? inputId + "-description" : undefined].filter(Boolean).join(" ") || undefined} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`} />
+      {(error || hint) && <p id={inputId + "-description"} className={"mt-1 text-xs " + (error ? "text-danger" : "text-ink-soft")}>{error || hint}</p>}
+    </div>
   )
 }
 
@@ -88,7 +110,26 @@ const nav = [
   { label: "Khám phá", href: "#/home", match: ["home", "jobs", "job"] },
   { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"] },
   { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"] },
-  { label: "Cộng đồng", href: "#/community", match: ["community"] },
+  { label: "Cộng đồng", href: "/community", match: ["community"] },
+]
+
+const adminHeaderNav = [
+  { label: "Trang chủ", href: "/#/home", match: ["home"] },
+  { label: "Việc làm", href: "/#/jobs", match: ["jobs", "job"] },
+  { label: "Cộng đồng", href: "/community", match: ["community"] },
+]
+
+function AdminHeaderIcon({ href }: { href: string }) {
+  if (!adminHeaderNav.some((item) => item.href === href)) return null
+  return (
+    <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {href === "/#/home" ? <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" /> : href === "/#/jobs" ? <><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V4h8v3M8 7v14M16 7v14" /></> : <><circle cx="9" cy="7" r="3" /><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M21 21v-3a6 6 0 0 0-4-5" /></>}
+    </svg>
+  )
+}
+
+const adminAccountLinks = [
+  { label: "Truy cập trang quản trị", href: "/admin" },
 ]
 
 export function Header({ route }: { route: string }) {
@@ -96,6 +137,8 @@ export function Header({ route }: { route: string }) {
   const [q, setQ] = useState("")
   const [menu, setMenu] = useState(false)
   const { user, notifs } = useStore()
+  const isAdmin = user?.role === "admin"
+  const headerNav = isAdmin ? adminHeaderNav : nav
   const unread = notifs.filter((n) => !n.read).length
   const search = (e: React.FormEvent) => {
     e.preventDefault()
@@ -105,18 +148,21 @@ export function Header({ route }: { route: string }) {
     <header className="sticky top-0 z-30 border-b border-rule/70 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-6 px-5">
         <Logo />
-        <nav className="ml-2 hidden items-center gap-0.5 text-sm xl:flex">
-          {nav.map((n) => (
+        <nav aria-label="Điều hướng chính" className="ml-2 hidden items-center gap-0.5 text-sm xl:flex">
+          {headerNav.map((n) => (
             <a
               key={n.label}
               href={n.href}
-              className={`whitespace-nowrap rounded-full px-4 py-2 font-medium transition-colors ${n.match.includes(route) ? "bg-sky text-brand" : "text-ink-soft hover:bg-mist hover:text-navy"}`}
+              aria-current={n.match.includes(route) ? "page" : undefined}
+              className={`relative flex items-center gap-2 whitespace-nowrap ${isAdmin ? "rounded-2xl" : "rounded-full"} px-4 py-2 font-medium transition-colors ${n.match.includes(route) ? (isAdmin ? "bg-brand/5 text-brand" : "bg-sky text-brand") : "text-ink-soft hover:bg-mist hover:text-navy"}`}
             >
+              {isAdmin && <AdminHeaderIcon href={n.href} />}
               {n.label}
+              {isAdmin && n.match.includes(route) && <span className="absolute bottom-0 left-1/2 h-0.5 w-5 -translate-x-1/2 rounded-full bg-brand" />}
             </a>
           ))}
         </nav>
-        <form onSubmit={search} className="ml-auto hidden md:block xl:ml-auto">
+        {!isAdmin && <form onSubmit={search} className="ml-auto hidden md:block xl:ml-auto">
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -124,19 +170,19 @@ export function Header({ route }: { route: string }) {
             aria-label="Tìm ca làm nhanh"
             className="w-48 rounded-full border-2 border-rule bg-snow px-4 py-2 text-sm placeholder:text-ink-soft/60 focus:border-brand focus:bg-white focus:outline-none"
           />
-        </form>
+        </form>}
         {user ? (
-          <div className="relative hidden md:block">
+          <div className={`relative hidden md:block ${isAdmin ? "ml-auto" : ""}`}>
             <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu tài khoản" className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold hover:border-brand">
-              <span className="relative grid size-8 place-items-center rounded-full bg-sun font-display text-xs font-bold text-navy">
+              <span className={`relative grid size-8 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(user.name)}`}>
                 {initials(user.name)}
-                {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
+                {!isAdmin && unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
               </span>
-              {user.name.split(" ").pop()}
+              {isAdmin ? "Quản trị viên" : user.name.split(" ").pop()}
             </button>
             {menu && (
               <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
-                {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? [["Tổng quan", "#/a"], ["Người dùng", "#/a/users"], ["Nhật ký hệ thống", "#/a/logs"], ["Sao lưu & khôi phục", "#/a/backups"], ["Tài khoản", "#/a/account"]] : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
+                {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Cộng đồng", "/community"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? adminAccountLinks.map(({ label, href }) => [label, href]) : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
                   <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist">{l}</a>
                 ))}
                 <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist">Đăng xuất</button>
@@ -159,11 +205,16 @@ export function Header({ route }: { route: string }) {
       </div>
       {open && (
         <div className="space-y-1 border-t border-rule bg-white px-5 pb-4 pt-2 text-sm font-medium xl:hidden" onClick={() => setOpen(false)}>
-          {[...nav, ...(user ? (user.role === "manager" ? [{ label: "Tổng quan", href: "#/m" }, { label: "Kiểm duyệt tin", href: "#/m/jobs" }, { label: "Báo cáo vi phạm", href: "#/m/reports" }, { label: "Tài khoản", href: "#/m/account" }] : user.role === "admin" ? [{ label: "Tổng quan", href: "#/a" }, { label: "Người dùng", href: "#/a/users" }, { label: "Tài khoản", href: "#/a/account" }] : user.role === "recruiter" ? [{ label: "Bảng điều khiển", href: "#/r" }, { label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: "Gói đăng tin", href: "#/r/packages" }, { label: "Tài khoản", href: "#/r/account" }] : [{ label: "Hồ sơ của tôi", href: "#/me" }, { label: "Thông báo", href: "#/notifications" }, { label: "Tài khoản", href: "#/account" }]) : [{ label: "Đăng nhập", href: "#/login" }, { label: "Đăng ký", href: "#/register" }])].map((l) => (
+          {[...(isAdmin ? [] : nav), ...(user ? (user.role === "manager" ? [{ label: "Tổng quan", href: "#/m" }, { label: "Kiểm duyệt tin", href: "#/m/jobs" }, { label: "Báo cáo vi phạm", href: "#/m/reports" }, { label: "Tài khoản", href: "#/m/account" }] : user.role === "admin" ? [...adminHeaderNav, ...adminAccountLinks] : user.role === "recruiter" ? [{ label: "Bảng điều khiển", href: "#/r" }, { label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: "Gói đăng tin", href: "#/r/packages" }, { label: "Tài khoản", href: "#/r/account" }] : [{ label: "Hồ sơ của tôi", href: "#/me" }, { label: "Thông báo", href: "#/notifications" }, { label: "Tài khoản", href: "#/account" }]) : [{ label: "Đăng nhập", href: "#/login" }, { label: "Đăng ký", href: "#/register" }])].map((l) => (
             <a key={l.label} href={l.href} className="block py-2.5">
               {l.label}
             </a>
           ))}
+          {isAdmin && (
+            <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="block w-full border-t border-rule py-2.5 text-left font-semibold text-danger">
+              Đăng xuất
+            </button>
+          )}
         </div>
       )}
     </header>
@@ -173,7 +224,7 @@ export function Header({ route }: { route: string }) {
 export function Footer() {
   const cols = [
     { t: "Khám phá việc làm", l: [["Việc làm mới", "#/jobs"], ["Việc làm theo quận", "#/jobs"], ["Việc làm gia sư", "#/jobs?q=gia+s%C6%B0"], ["Việc làm F&B", "#/jobs?q=ph%E1%BB%A5c+v%E1%BB%A5"]] },
-    { t: "Dành cho sinh viên", l: [["Hướng dẫn viết hồ sơ", "#/info/cv"], ["Quy định an toàn lao động", "#/info/safety"], ["Cộng đồng", "#/community"], ["Đăng ký tài khoản", "#/register"]] },
+    { t: "Dành cho ứng viên & NTD", l: [["Hướng dẫn viết hồ sơ", "#/info/cv"], ["Cộng đồng", "/community"], ["Đăng ký ứng viên", "#/register?as=seeker"], ["Đăng ký tuyển dụng", "#/register?as=recruiter"]] },
     { t: "Hỗ trợ & pháp lý", l: [["Trung tâm trợ giúp", "#/info/help"], ["Điều khoản sử dụng", "#/info/terms"], ["Chính sách bảo mật", "#/info/privacy"], ["Khiếu nại & Báo cáo", "#/info/complaint"]] },
   ]
   return (

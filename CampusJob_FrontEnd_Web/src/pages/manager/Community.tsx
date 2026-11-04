@@ -31,7 +31,7 @@ export default function CommunityPage() {
             </Card>
           ))}
         </div>
-      ) : <Empty title="Không có nội dung" text="Không có nội dung nào trong mục này." href="#/m/community" cta="Xem tất cả" />}
+      ) : <Empty title="Không có nội dung" text="Không có nội dung nào trong mục này." href="/community" cta="Xem trang cộng đồng" />}
       {hide !== null && <ReasonModal title="Ẩn nội dung" danger confirm="Ẩn nội dung" onClose={() => setHide(null)} onSubmit={(v) => mactions.setVis(hide, "HIDDEN", v)} />}
     </ManagerShell>
   )

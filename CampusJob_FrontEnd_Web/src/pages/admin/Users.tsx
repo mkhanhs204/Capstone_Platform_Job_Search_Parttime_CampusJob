@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AdminShell, roleLabel, statusLabel } from "../../components/admin"
 import { Pill } from "../../components/recruiter"
-import { Card, Modal, areaCls } from "../../components/seeker"
+import { Card, Modal, areaCls, initials } from "../../components/seeker"
 import { Button, Field, PasswordField } from "../../components/ui"
 import {
   usersApi,
@@ -29,12 +29,185 @@ const genderLabel: Record<string, string> = {
   OTHER: "Khác",
 }
 
+const roleBadgeStyle: Record<SysUser["role"], string> = {
+  JOBSEEKER: "bg-[#EFF6FF] text-[#1D4ED8]",
+  RECRUITER: "bg-[#F5F3FF] text-[#6D28D9]",
+  MANAGER: "bg-[#FFF7ED] text-[#C2410C]",
+}
+
+type SortKey = "name" | "role" | "createdAt" | "status"
+type SortDir = "asc" | "desc"
+
+function shortenMiddleOrEnd(text: string, max = 16) {
+  const clean = text.trim()
+  if (clean.length <= max) return clean
+  return `${clean.slice(0, max)}...`
+}
+
+function formatAccountSubtext(username: string, email: string) {
+  if (!email) return shortenMiddleOrEnd(username, 22)
+  if (!username) return shortenMiddleOrEnd(email, 28)
+  return `${shortenMiddleOrEnd(username, 15)} · ${shortenMiddleOrEnd(email, 26)}`
+}
+
+function CustomFilterDropdown<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (val: T) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside)
+    return () => document.removeEventListener("mousedown", handleClickOutside)
+  }, [])
+
+  const selectedOption = options.find((o) => o.value === value)
+  const displayLabel = selectedOption?.label || label
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={`inline-flex h-10 items-center justify-between gap-2.5 rounded-lg border bg-white px-3.5 text-sm font-medium transition cursor-pointer ${
+          value
+            ? "border-[#2563EB] text-[#1D4ED8] bg-[#EFF6FF]/40 shadow-xs ring-2 ring-[#2563EB]/15"
+            : open
+              ? "border-[#2563EB] text-[#111827] ring-2 ring-[#2563EB]/15"
+              : "border-[#E2E8F0] text-[#111827] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]"
+        }`}
+      >
+        <span>{displayLabel}</span>
+        <svg
+          viewBox="0 0 20 20"
+          className={`size-4 shrink-0 text-[#64748B] transition-transform duration-150 ${
+            open ? "rotate-180 text-[#2563EB]" : ""
+          }`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m5 7.5 5 5 5-5" />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute left-0 top-full z-40 mt-1.5 min-w-44 w-max rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl"
+        >
+          {options.map((option) => {
+            const isSelected = option.value === value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(option.value)
+                  setOpen(false)
+                }}
+                className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                  isSelected
+                    ? "bg-[#EFF6FF] text-[#1D4ED8] font-semibold"
+                    : "text-[#111827] hover:bg-[#F8FAFC]"
+                }`}
+              >
+                <span>{option.label}</span>
+                {isSelected && (
+                  <svg
+                    viewBox="0 0 20 20"
+                    className="size-4 shrink-0 text-[#2563EB]"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const roleFilterOptions: { value: "" | SysUser["role"]; label: string }[] = [
+  { value: "", label: "Mọi vai trò" },
+  { value: "JOBSEEKER", label: "Sinh viên" },
+  { value: "RECRUITER", label: "Nhà tuyển dụng" },
+  { value: "MANAGER", label: "Quản lý" },
+]
+
+const statusFilterOptions: { value: "" | AcctStatus; label: string }[] = [
+  { value: "", label: "Mọi trạng thái" },
+  { value: "ACTIVE", label: "Hoạt động" },
+  { value: "PENDING_VERIFICATION", label: "Chờ xác minh" },
+  { value: "SUSPENDED", label: "Tạm khóa" },
+  { value: "BLOCKED", label: "Đã chặn" },
+  { value: "DEACTIVATED", label: "Vô hiệu" },
+]
+
+function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={`size-3.5 shrink-0 transition-colors ${active ? "text-[#2563EB]" : "text-[#94A3B8] group-hover:text-[#64748B]"}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {active ? (
+        dir === "asc" ? (
+          <path d="m4.5 9.5 3.5-3.5 3.5 3.5" />
+        ) : (
+          <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
+        )
+      ) : (
+        <>
+          <path d="m5 6 3-3 3 3" />
+          <path d="m5 10 3 3 3-3" />
+        </>
+      )}
+    </svg>
+  )
+}
+
 export default function Users() {
   const [q, setQ] = useState("")
   const [debouncedQ, setDebouncedQ] = useState("")
   const [role, setRole] = useState<"" | UserAccountRole>("")
   const [st, setSt] = useState<"" | UserAccountStatus>("")
   const [page, setPage] = useState(1)
+
+  const [sortKey, setSortKey] = useState<SortKey>("createdAt")
+  const [sortDir, setSortDir] = useState<SortDir>("desc")
 
   const [rows, setRows] = useState<UserAccountDto[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -89,6 +262,44 @@ export default function Users() {
     loadUsers(page)
   }, [loadUsers, page])
 
+  const sortedRows = useMemo(() => {
+    const indexed = rows.map((item, idx) => ({ item, idx }))
+    indexed.sort((a, b) => {
+      let cmp = 0
+      if (sortKey === "name") {
+        const nameA = (a.item.fullName || a.item.username || "").toLowerCase()
+        const nameB = (b.item.fullName || b.item.username || "").toLowerCase()
+        cmp = nameA.localeCompare(nameB, "vi")
+      } else if (sortKey === "role") {
+        const roleA = roleLabel[normalizeUserRole(a.item.role)] || ""
+        const roleB = roleLabel[normalizeUserRole(b.item.role)] || ""
+        cmp = roleA.localeCompare(roleB, "vi")
+      } else if (sortKey === "status") {
+        const stA = statusLabel[normalizeUserStatus(a.item.accountStatus)]?.[0] || ""
+        const stB = statusLabel[normalizeUserStatus(b.item.accountStatus)]?.[0] || ""
+        cmp = stA.localeCompare(stB, "vi")
+      } else {
+        const timeA = a.item.createdAtUtc ? new Date(a.item.createdAtUtc).getTime() : 0
+        const timeB = b.item.createdAtUtc ? new Date(b.item.createdAtUtc).getTime() : 0
+        cmp = timeA - timeB
+        if (cmp === 0) {
+          cmp = a.idx - b.idx
+        }
+      }
+      return sortDir === "asc" ? cmp : -cmp
+    })
+    return indexed.map((entry) => entry.item)
+  }, [rows, sortKey, sortDir])
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
+    } else {
+      setSortKey(key)
+      setSortDir(key === "createdAt" ? "desc" : "asc")
+    }
+  }
+
   const openDetail = useCallback(async (id: string) => {
     setViewId(id)
     setMode(null)
@@ -103,6 +314,28 @@ export default function Users() {
     } finally {
       setDetailLoading(false)
     }
+  }, [])
+
+  const openQuickEdit = useCallback(async (id: string) => {
+    setViewId(id)
+    setDetail(null)
+    setDetailError("")
+    setDetailLoading(true)
+    try {
+      const dto = await usersApi.getUserDetail(id)
+      setDetail(dto)
+      setMode("edit")
+    } catch (err) {
+      setDetailError(getErrorMessage(err))
+      setMode(null)
+    } finally {
+      setDetailLoading(false)
+    }
+  }, [])
+
+  const openQuickStatus = useCallback((id: string) => {
+    setViewId(id)
+    setMode("status")
   }, [])
 
   const refreshAfterMutation = useCallback(
@@ -124,6 +357,7 @@ export default function Users() {
     setPage(1)
   }
 
+  const hasFilters = Boolean(q.trim() || role || st)
   const selectedSummary = rows.find((u) => u.id === viewId)
   const activeRole = normalizeUserRole(detail?.role ?? selectedSummary?.role)
   const activeStatus = normalizeUserStatus(detail?.accountStatus ?? selectedSummary?.accountStatus)
@@ -135,67 +369,116 @@ export default function Users() {
     <AdminShell
       active="users"
       title="Quản lý người dùng"
-      intro="Quản trị tài khoản Sinh viên, Nhà tuyển dụng và Quản lý. Tài khoản System Admin không hiển thị và không thể chỉnh sửa."
-      action={
-        <Button
-          variant="accent"
+      intro="Quản trị tài khoản Sinh viên, Nhà tuyển dụng và Quản lý."
+    >
+      {/* Thanh tìm kiếm, bộ lọc và nút Tạo tài khoản cùng một hàng */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+          {/* Ô tìm kiếm có icon kính lúp */}
+          <div className="relative w-full sm:w-80">
+            <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]">
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+            </span>
+            <input
+              aria-label="Tìm tài khoản"
+              placeholder="Tìm theo tên, tên đăng nhập, email…"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value)
+                setPage(1)
+              }}
+              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white pl-10 pr-9 text-sm text-[#111827] placeholder:text-[#64748B] outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
+            />
+            {q && (
+              <button
+                type="button"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={() => {
+                  setQ("")
+                  setPage(1)
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#111827]"
+              >
+                <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <path d="m5 5 10 10M15 5 5 15" />
+                </svg>
+              </button>
+            )}
+          </div>
+
+          {/* Dropdown Lọc vai trò đẹp */}
+          <CustomFilterDropdown
+            label="Mọi vai trò"
+            value={role}
+            options={roleFilterOptions}
+            onChange={(val) => {
+              setRole(val as typeof role)
+              setPage(1)
+            }}
+          />
+
+          {/* Dropdown Lọc trạng thái đẹp */}
+          <CustomFilterDropdown
+            label="Mọi trạng thái"
+            value={st}
+            options={statusFilterOptions}
+            onChange={(val) => {
+              setSt(val as typeof st)
+              setPage(1)
+            }}
+          />
+
+          {/* Nút Xóa bộ lọc khi đang lọc */}
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B] transition hover:border-[#CBD5E1] hover:text-[#111827] cursor-pointer"
+            >
+              <svg viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="m5 5 10 10M15 5 5 15" />
+              </svg>
+              Xóa bộ lọc
+            </button>
+          )}
+        </div>
+
+        {/* Nút Tạo tài khoản màu thương hiệu #2563EB */}
+        <button
+          type="button"
           onClick={() => {
             setViewId(null)
             setDetail(null)
             setMode("create")
           }}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] cursor-pointer"
         >
+          <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M10 4v12M4 10h12" />
+          </svg>
           Tạo tài khoản
-        </Button>
-      }
-    >
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <input
-          aria-label="Tìm tài khoản"
-          placeholder="Tìm theo tên, tên đăng nhập, email…"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value)
-            setPage(1)
-          }}
-          className={`${areaCls} !w-full sm:!w-72`}
-        />
-        <select
-          aria-label="Lọc vai trò"
-          value={role}
-          onChange={(e) => {
-            setRole(e.target.value as typeof role)
-            setPage(1)
-          }}
-          className={`${areaCls} !w-auto`}
-        >
-          <option value="">Mọi vai trò</option>
-          {roles.map((r) => (
-            <option key={r} value={r}>
-              {roleLabel[r]}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Lọc trạng thái"
-          value={st}
-          onChange={(e) => {
-            setSt(e.target.value as typeof st)
-            setPage(1)
-          }}
-          className={`${areaCls} !w-auto`}
-        >
-          <option value="">Mọi trạng thái</option>
-          {(Object.keys(statusLabel) as AcctStatus[]).map((s) => (
-            <option key={s} value={s}>
-              {statusLabel[s][0]}
-            </option>
-          ))}
-        </select>
+        </button>
+      </div>
+
+      {/* Thanh thông tin tổng số kết quả */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+        <span>
+          {loading && rows.length === 0 ? (
+            "Đang tải danh sách tài khoản…"
+          ) : (
+            <>
+              Hiển thị <b className="font-semibold text-[#111827]">{sortedRows.length}</b> /{" "}
+              <b className="font-semibold text-[#111827]">{totalCount}</b> tài khoản
+            </>
+          )}
+        </span>
       </div>
 
       {loadError && (
-        <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">
+        <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
           <span>{loadError}</span>
           <Button variant="ghost" className="!px-4 !py-1.5" onClick={() => loadUsers(page)}>
             Thử lại
@@ -204,41 +487,152 @@ export default function Users() {
       )}
 
       {loading && rows.length === 0 ? (
-        <Card className="py-12 text-center text-sm text-ink-soft">Đang tải danh sách người dùng từ máy chủ…</Card>
-      ) : rows.length > 0 ? (
-        <Card className="!p-0 overflow-hidden">
+        <Card className="py-12 text-center text-sm text-[#64748B]">Đang tải danh sách người dùng từ máy chủ…</Card>
+      ) : sortedRows.length > 0 ? (
+        <Card className="!p-0 overflow-visible">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="bg-mist text-xs uppercase tracking-wide text-ink-soft">
+            <table className="w-full min-w-[680px] text-left text-sm">
+              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold uppercase tracking-wide text-[#64748B]">
                 <tr>
-                  <th className="px-5 py-3">Tài khoản</th>
-                  <th>Vai trò</th>
-                  <th>Ngày tạo</th>
-                  <th>Trạng thái</th>
-                  <th className="px-5 text-right">Thao tác</th>
+                  <th className="py-3.5 pl-5 pr-4">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("name")}
+                      className="group inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-[#64748B] hover:text-[#111827] cursor-pointer"
+                    >
+                      Tài khoản
+                      <SortIcon active={sortKey === "name"} dir={sortDir} />
+                    </button>
+                  </th>
+                  <th className="py-3.5 pr-4">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("role")}
+                      className="group inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-[#64748B] hover:text-[#111827] cursor-pointer"
+                    >
+                      Vai trò
+                      <SortIcon active={sortKey === "role"} dir={sortDir} />
+                    </button>
+                  </th>
+                  <th className="py-3.5 pr-4">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("createdAt")}
+                      className="group inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-[#64748B] hover:text-[#111827] cursor-pointer"
+                    >
+                      Ngày tạo
+                      <SortIcon active={sortKey === "createdAt"} dir={sortDir} />
+                    </button>
+                  </th>
+                  <th className="py-3.5 pr-4">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("status")}
+                      className="group inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-[#64748B] hover:text-[#111827] cursor-pointer"
+                    >
+                      Trạng thái
+                      <SortIcon active={sortKey === "status"} dir={sortDir} />
+                    </button>
+                  </th>
+                  <th className="px-5 py-3.5 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y divide-rule transition-opacity ${loading ? "opacity-60" : ""}`}>
-                {rows.map((u) => {
+              <tbody className={`divide-y divide-[#E2E8F0] transition-opacity ${loading ? "opacity-60" : ""}`}>
+                {sortedRows.map((u) => {
                   const r = normalizeUserRole(u.role)
                   const s = normalizeUserStatus(u.accountStatus)
+                  const displayName = u.fullName || u.username
+
                   return (
-                    <tr key={u.id}>
-                      <td className="px-5 py-3">
-                        <span className="block font-semibold">{u.fullName || u.username}</span>
-                        <span className="text-xs text-ink-soft">
-                          {u.username} · {u.email}
+                    <tr
+                      key={u.id}
+                      onClick={() => openDetail(u.id)}
+                      className="cursor-pointer transition-colors hover:bg-[#F8FAFC]"
+                    >
+                      <td className="max-w-[280px] py-3.5 pl-5 pr-4 sm:max-w-[320px]">
+                        <div className="flex items-center gap-3">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#DBEAFE] text-xs font-bold text-[#1D4ED8]">
+                            {initials(displayName)}
+                          </span>
+                          <div className="min-w-0 max-w-[200px] sm:max-w-[250px]">
+                            <span
+                              title={displayName}
+                              className="block truncate font-semibold text-[#111827]"
+                            >
+                              {displayName}
+                            </span>
+                            <span
+                              title={[u.username, u.email].filter(Boolean).join(" · ")}
+                              className="block truncate text-xs text-[#64748B]"
+                            >
+                              {formatAccountSubtext(u.username, u.email)}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${roleBadgeStyle[r]}`}>
+                          {roleLabel[r]}
                         </span>
                       </td>
-                      <td>{roleLabel[r]}</td>
-                      <td>{formatUtcDateVi(u.createdAtUtc)}</td>
-                      <td>
+                      <td className="py-3.5 pr-4 font-mono text-xs text-[#64748B]">
+                        {formatUtcDateVi(u.createdAtUtc)}
+                      </td>
+                      <td className="py-3.5 pr-4">
                         <Pill t={statusLabel[s]} />
                       </td>
-                      <td className="px-5 text-right">
-                        <button onClick={() => openDetail(u.id)} className="font-semibold text-brand hover:underline">
-                          Chi tiết
-                        </button>
+                      <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                        {(() => {
+                          const isRestricted = s === "BLOCKED" || s === "SUSPENDED" || s === "DEACTIVATED"
+                          return (
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {/* Xem chi tiết */}
+                              <button
+                                type="button"
+                                onClick={() => openDetail(u.id)}
+                                title="Xem hồ sơ chi tiết"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#2563EB] shadow-xs transition hover:border-[#BFDBFE] hover:bg-[#EFF6FF] cursor-pointer"
+                              >
+                                <svg viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M10 4.5C6 4.5 2.73 7 1.5 10c1.23 3 4.5 5.5 8.5 5.5s7.27-2.5 8.5-5.5c-1.23-3-4.5-5.5-8.5-5.5Z" />
+                                  <circle cx="10" cy="10" r="2.5" />
+                                </svg>
+                                <span>Chi tiết</span>
+                              </button>
+
+                              {/* Chỉnh sửa */}
+                              <button
+                                type="button"
+                                onClick={() => void openQuickEdit(u.id)}
+                                title="Chỉnh sửa thông tin tài khoản"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] shadow-xs transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC] hover:text-[#0F172A] cursor-pointer"
+                              >
+                                <svg viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M13.5 3.5a2.1 2.1 0 0 1 3 3L6 17l-4 1 1-4Z" />
+                                </svg>
+                                <span>Sửa</span>
+                              </button>
+
+                              {/* Đổi trạng thái / Khóa / Mở khóa */}
+                              <button
+                                type="button"
+                                onClick={() => openQuickStatus(u.id)}
+                                title={isRestricted ? "Mở khóa / Cập nhật trạng thái" : "Đổi trạng thái / Khóa tài khoản"}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold shadow-xs transition cursor-pointer ${
+                                  isRestricted
+                                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7] hover:border-[#86EFAC]"
+                                    : "border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C] hover:bg-[#FFEDD5] hover:border-[#FDBA74]"
+                                }`}
+                              >
+                                <svg viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <rect x="4" y="9" width="12" height="8" rx="2" />
+                                  <path d={isRestricted ? "M7 9V6a3 3 0 0 1 6 0" : "M7 9V6a3 3 0 0 1 6 0v3"} />
+                                </svg>
+                                <span>{isRestricted ? "Mở khóa" : "Khóa"}</span>
+                              </button>
+                            </div>
+                          )
+                        })()}
                       </td>
                     </tr>
                   )
@@ -248,13 +642,13 @@ export default function Users() {
           </div>
         </Card>
       ) : (
-        <div className="rounded-[28px] border-2 border-dashed border-rule bg-white/70 p-10 text-center">
-          <p className="font-display text-xl font-bold text-navy">Không tìm thấy tài khoản</p>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-ink-soft">
-            {q || role || st ? "Thử bỏ bớt bộ lọc hoặc đổi từ khóa tìm kiếm." : "Hiện chưa có tài khoản nào trong hệ thống."}
+        <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-white p-10 text-center">
+          <p className="font-display text-lg font-bold text-[#111827]">Không tìm thấy tài khoản</p>
+          <p className="mx-auto mt-1.5 max-w-sm text-sm text-[#64748B]">
+            {hasFilters ? "Thử bỏ bớt bộ lọc hoặc đổi từ khóa tìm kiếm." : "Hiện chưa có tài khoản nào trong hệ thống."}
           </p>
-          {(q || role || st) && (
-            <button type="button" onClick={clearFilters} className="mt-5 inline-block text-sm font-semibold text-brand underline underline-offset-4">
+          {hasFilters && (
+            <button type="button" onClick={clearFilters} className="mt-4 inline-block text-sm font-semibold text-[#2563EB] hover:underline">
               Xóa bộ lọc
             </button>
           )}
@@ -262,19 +656,21 @@ export default function Users() {
       )}
 
       {totalCount > 0 && (
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3 text-sm">
-          {totalPages > 1 && (
-            <Button variant="ghost" className="!px-4 !py-1.5" disabled={page <= 1 || loading} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-              Trước
-            </Button>
-          )}
-          <span className="text-ink-soft">
-            Trang <b className="text-ink">{page}</b>/{totalPages} · Tổng <b className="text-ink">{totalCount}</b> tài khoản
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span className="text-xs text-[#64748B]">
+            Trang <b className="font-semibold text-[#111827]">{page}</b> / {totalPages} · Hiển thị{" "}
+            <b className="font-semibold text-[#111827]">{sortedRows.length}</b> /{" "}
+            <b className="font-semibold text-[#111827]">{totalCount}</b> tài khoản
           </span>
           {totalPages > 1 && (
-            <Button variant="ghost" className="!px-4 !py-1.5" disabled={page >= totalPages || loading} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
-              Sau
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" className="!px-4 !py-1.5" disabled={page <= 1 || loading} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                Trước
+              </Button>
+              <Button variant="ghost" className="!px-4 !py-1.5" disabled={page >= totalPages || loading} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                Sau
+              </Button>
+            </div>
           )}
         </div>
       )}
@@ -288,20 +684,30 @@ export default function Users() {
           }}
         >
           <div className="flex items-center justify-between gap-3">
-            <p className="font-display text-xl font-bold text-navy">{activeName}</p>
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#DBEAFE] text-sm font-bold text-[#1D4ED8]">
+                {initials(activeName)}
+              </span>
+              <div>
+                <p className="font-display text-lg font-bold text-[#111827]">{activeName}</p>
+                <span className={`mt-0.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${roleBadgeStyle[activeRole]}`}>
+                  {roleLabel[activeRole]}
+                </span>
+              </div>
+            </div>
             <Pill t={statusLabel[activeStatus]} />
           </div>
 
           {detailError && (
-            <p role="alert" className="mt-4 rounded-2xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">
+            <p role="alert" className="mt-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
               {detailError}
             </p>
           )}
 
           {detailLoading && !detail ? (
-            <p className="mt-5 text-sm text-ink-soft">Đang tải thông tin chi tiết…</p>
+            <p className="mt-5 text-sm text-[#64748B]">Đang tải thông tin chi tiết…</p>
           ) : (
-            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            <dl className="mt-5 grid gap-3.5 border-t border-[#E2E8F0] pt-4 text-sm sm:grid-cols-2">
               {[
                 ["Tên đăng nhập", activeUsername],
                 ["Vai trò", roleLabel[activeRole]],
@@ -313,15 +719,15 @@ export default function Users() {
                 ["Ngày tạo", formatUtcDateTimeVi(detail?.createdAtUtc ?? selectedSummary?.createdAtUtc)],
                 ["Cập nhật gần nhất", formatUtcDateTimeVi(detail?.updatedAtUtc)],
               ].map(([k, v]) => (
-                <div key={k}>
-                  <dt className="text-ink-soft">{k}</dt>
-                  <dd className="font-medium break-words">{v}</dd>
+                <div key={k} className="min-w-0">
+                  <dt className="text-xs text-[#64748B]">{k}</dt>
+                  <dd title={String(v)} className="mt-0.5 truncate font-medium text-[#111827]">{v}</dd>
                 </div>
               ))}
             </dl>
           )}
 
-          <div className="mt-6 flex justify-end gap-3">
+          <div className="mt-6 flex justify-end gap-3 border-t border-[#E2E8F0] pt-4">
             <Button variant="ghost" disabled={detailLoading || !detail} onClick={() => setMode("edit")}>
               Chỉnh sửa
             </Button>
@@ -334,9 +740,13 @@ export default function Users() {
 
       {mode === "create" && (
         <CreateForm
-          onClose={() => setMode(null)}
+          onClose={() => {
+            setMode(null)
+            setViewId(null)
+          }}
           onCreated={async () => {
             setMode(null)
+            setViewId(null)
             setPage(1)
             await Promise.all([loadUsers(1), aactions.fetchUsers()])
           }}
@@ -346,10 +756,17 @@ export default function Users() {
       {mode === "edit" && detail && (
         <EditForm
           u={detail}
-          onClose={() => setMode(null)}
-          onSaved={async () => {
+          onClose={() => {
             setMode(null)
-            await refreshAfterMutation(detail.id)
+            setViewId(null)
+            setDetail(null)
+          }}
+          onSaved={async () => {
+            const id = detail.id
+            setMode(null)
+            setViewId(null)
+            setDetail(null)
+            await refreshAfterMutation(id)
           }}
         />
       )}
@@ -360,10 +777,15 @@ export default function Users() {
           name={activeName}
           role={activeRole}
           currentStatus={activeStatus}
-          onClose={() => setMode(null)}
-          onSaved={async () => {
+          onClose={() => {
             setMode(null)
-            await refreshAfterMutation(viewId)
+            setViewId(null)
+          }}
+          onSaved={async () => {
+            const id = viewId
+            setMode(null)
+            setViewId(null)
+            await refreshAfterMutation(id)
           }}
         />
       )}
@@ -422,7 +844,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
     <Modal title="Tạo tài khoản" onClose={onClose}>
       <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
         {serverError && (
-          <p role="alert" className="rounded-2xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger sm:col-span-2">
+          <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C] sm:col-span-2">
             {serverError}
           </p>
         )}
@@ -510,7 +932,7 @@ function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: (
     <Modal title="Chỉnh sửa tài khoản" onClose={onClose}>
       <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
         {serverError && (
-          <p role="alert" className="rounded-2xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger sm:col-span-2">
+          <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C] sm:col-span-2">
             {serverError}
           </p>
         )}
@@ -559,20 +981,23 @@ function StatusForm({
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
-  const options = settable.filter((s) => s !== currentStatus)
-  const [s, setS] = useState<Exclude<AcctStatus, "PENDING_VERIFICATION">>(options[0] ?? "ACTIVE")
+  const isLocked = currentStatus === "SUSPENDED" || currentStatus === "BLOCKED" || currentStatus === "DEACTIVATED"
+  const targetStatus: Exclude<AcctStatus, "PENDING_VERIFICATION"> = isLocked ? "ACTIVE" : "BLOCKED"
+
   const [reason, setReason] = useState("")
   const [err, setErr] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
   const go = async () => {
     if (submitting) return
-    if (!reason.trim()) return setErr("Vui lòng nhập lý do thay đổi trạng thái.")
+    if (!reason.trim()) {
+      return setErr(isLocked ? "Vui lòng nhập lý do mở khóa." : "Vui lòng nhập lý do khóa tài khoản.")
+    }
     setErr("")
     setSubmitting(true)
     try {
       await usersApi.updateUserStatus(id, {
-        status: s,
+        status: targetStatus,
         reason: reason.trim(),
       })
       await onSaved()
@@ -583,51 +1008,92 @@ function StatusForm({
     }
   }
 
+  const modalTitle = isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản"
+
   return (
-    <Modal title="Đổi trạng thái tài khoản" onClose={onClose}>
-      <p className="text-sm text-ink-soft">
-        <b className="text-ink">{name}</b> · {roleLabel[role]} · hiện {statusLabel[currentStatus][0].toLowerCase()}
-      </p>
-      <div role="radiogroup" className="mt-4 grid gap-2">
-        {options.map((o) => (
-          <label
-            key={o}
-            className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-2.5 text-sm font-medium ${
-              s === o ? "border-brand bg-sky" : "border-rule"
-            }`}
-          >
-            <input type="radio" name="st" checked={s === o} onChange={() => setS(o)} className="accent-[var(--color-brand)]" />
-            {statusLabel[o][0]}
-          </label>
-        ))}
+    <Modal title={modalTitle} onClose={onClose}>
+      {/* Thông tin tài khoản hiện tại */}
+      <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-sm">
+        <div className="min-w-0">
+          <p className="font-bold text-[#111827] truncate">{name}</p>
+          <p className="text-xs text-[#64748B]">{roleLabel[role] ?? role}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <span className="text-xs text-[#64748B] mr-2">Hiện tại:</span>
+          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusLabel[currentStatus]?.[1] ?? "bg-[#F1F5F9] text-[#475569]"}`}>
+            {statusLabel[currentStatus]?.[0] ?? currentStatus}
+          </span>
+        </div>
       </div>
+
+      {/* Thông báo xác nhận hành động trực tiếp */}
+      {isLocked ? (
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-xs text-[#15803D]">
+          <svg viewBox="0 0 20 20" className="size-4 shrink-0 text-[#16A34A]" fill="currentColor" aria-hidden="true">
+            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clipRule="evenodd" />
+          </svg>
+          <div className="space-y-1">
+            <p className="font-bold">Xác nhận mở khóa tài khoản</p>
+            <p className="text-[#166534]">
+              Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng có thể đăng nhập và sử dụng hệ thống bình thường ngay sau khi xác nhận.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs text-[#B91C1C]">
+          <svg viewBox="0 0 20 20" className="size-4 shrink-0 text-[#DC2626]" fill="currentColor" aria-hidden="true">
+            <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />
+          </svg>
+          <div className="space-y-1">
+            <p className="font-bold">Xác nhận khóa tài khoản</p>
+            <p className="text-[#991B1B]">
+              Tài khoản sẽ bị <b>Khóa</b>. Người dùng sẽ bị thu hồi phiên đăng nhập hiện tại và không thể truy cập hệ thống cho đến khi được mở khóa.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Ô nhập lý do */}
       <label className="mt-4 block">
-        <span className="mb-1.5 block text-sm font-semibold">Lý do *</span>
+        <span className="mb-1.5 block text-sm font-semibold text-[#111827]">
+          {isLocked ? "Lý do mở khóa *" : "Lý do khóa tài khoản *"}
+        </span>
         <textarea
           rows={3}
-          placeholder="Nhập lý do thay đổi trạng thái để ghi vào lịch sử kiểm duyệt…"
+          placeholder={
+            isLocked
+              ? "Nhập lý do mở khóa (ví dụ: Đã xác minh thông tin, hết thời hạn đình chỉ, chấp thuận giải trình)..."
+              : "Nhập lý do khóa tài khoản để lưu vết kiểm duyệt (ví dụ: Vi phạm quy định, đăng tin lừa đảo, tài khoản ảo)..."
+          }
           value={reason}
           onChange={(x) => setReason(x.target.value)}
           className={areaCls}
         />
       </label>
+
       {err && (
-        <p role="alert" className="mt-2 text-xs text-danger">
+        <p role="alert" className="mt-2 text-xs font-semibold text-[#B91C1C]">
           {err}
         </p>
       )}
-      {(s === "BLOCKED" || s === "SUSPENDED" || s === "DEACTIVATED") && (
-        <p className="mt-3 rounded-2xl bg-pink px-4 py-2.5 text-sm font-semibold text-[#b4235a]">
-          Người dùng sẽ không thể đăng nhập sau khi bạn xác nhận.
-        </p>
-      )}
+
+      {/* Nút hành động */}
       <div className="mt-6 flex justify-end gap-3">
         <Button variant="ghost" disabled={submitting} onClick={onClose}>
           Hủy
         </Button>
-        <Button disabled={submitting} onClick={go}>
-          {submitting ? "Đang cập nhật…" : "Xác nhận"}
-        </Button>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={go}
+          className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold text-white shadow-xs transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+            isLocked
+              ? "bg-[#16A34A] hover:bg-[#15803D]"
+              : "bg-[#DC2626] hover:bg-[#B91C1C]"
+          }`}
+        >
+          {submitting ? "Đang xử lý…" : isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản"}
+        </button>
       </div>
     </Modal>
   )

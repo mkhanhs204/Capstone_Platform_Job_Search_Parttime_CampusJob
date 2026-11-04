@@ -28,4 +28,15 @@ public class SignalRNotificationPublisher : IRealtimeNotifier
     {
         await _hubContext.Clients.Group(groupName).SendAsync(eventName, message, cancellationToken);
     }
+
+    public async Task BroadcastNotificationAsync(string title, string message, object? payload = null, CancellationToken cancellationToken = default)
+    {
+        await _hubContext.Clients.All.SendAsync("ReceiveNotification", new
+        {
+            Title = title,
+            Message = message,
+            Payload = payload,
+            Timestamp = DateTime.UtcNow
+        }, cancellationToken);
+    }
 }

@@ -444,6 +444,12 @@ public class RegisterTests
 
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult<User?>(null);
+
+        public Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default) =>
+            Task.FromResult<User?>(null);
+
+        public Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default) =>
+            Task.FromResult<User?>(null);
     }
 
     private sealed class FakeUnitOfWork : IUnitOfWork

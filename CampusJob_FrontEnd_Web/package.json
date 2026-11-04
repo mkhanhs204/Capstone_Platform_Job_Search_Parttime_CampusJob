@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test:admin": "node --test tests/admin-api.test.mjs",
+    "test:jobseekers": "node --test tests/job-seeker-api.test.mjs",
     "preview": "vite preview",
     "format": "oxfmt"
   },

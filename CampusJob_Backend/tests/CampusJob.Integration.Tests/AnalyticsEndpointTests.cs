@@ -78,6 +78,7 @@ public sealed class AnalyticsEndpointTests : IAsyncLifetime
     [Theory]
     [InlineData("dashboards/manager")]
     [InlineData("dashboards/system-admin")]
+    [InlineData("admin/reports")]
     [InlineData("analytics/operational-statistics")]
     [InlineData("analytics/overview")]
     [InlineData("analytics/job-posting-performance")]
@@ -111,6 +112,73 @@ public sealed class AnalyticsEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AdminReport_RequiresCurrentAdminAccessAndValidDates()
+    {
+        As("MANAGER", "manager");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/admin/reports?{Period}")).StatusCode);
+        As("ADMIN", "seeker");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/admin/reports?{Period}")).StatusCode);
+        As("ADMIN", "pending");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/admin/reports?{Period}")).StatusCode);
+        As("ADMIN", "admin");
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/admin/reports?fromDate=0001-01-01&toDate=0001-01-02")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/admin/reports?fromDate=2026-10-21&toDate=2026-10-20")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AdminReport_UsesVietnamBoundariesEffectiveStatusesAndExactActivityCountsWithoutWriting()
+    {
+        var start = new DateTime(2026, 10, 19, 17, 0, 0, DateTimeKind.Utc);
+        var end = start.AddDays(2);
+        using (var scope = _app.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            context.Users.AddRange(new[]
+            {
+                ("legacy", 4L, start, AccountStatus.Active, false),
+                ("before", 4L, start.AddSeconds(-1), AccountStatus.Active, true),
+                ("after", 3L, end, AccountStatus.Active, true),
+                ("blocked", 4L, Now.AddYears(-1), AccountStatus.Blocked, false),
+                ("suspended", 4L, Now.AddYears(-1), AccountStatus.Suspended, true),
+                ("inactive", 4L, Now.AddYears(-1), AccountStatus.Deactivated, false)
+            }.Select(row => new User { Id = row.Item1, Username = row.Item1, Email = row.Item1 + "@test.local", RoleId = row.Item2,
+                CreatedAtUtc = row.Item3, AccountStatus = row.Item4, EmailVerifiedAtUtc = row.Item5 ? Now : null }));
+            context.SystemLogs.AddRange(Enumerable.Range(0, 25).Select(index => new SystemLog
+            {
+                Id = 100 + index, EventType = "AAA_EVENT_" + index, CreatedAtUtc = Now
+            }));
+            context.SystemLogs.AddRange(
+                new SystemLog { Id = 200, EventType = "LOGIN_SUCCESS", CreatedAtUtc = start },
+                new SystemLog { Id = 201, EventType = "USER_LOGIN", CreatedAtUtc = end.AddSeconds(-1) },
+                new SystemLog { Id = 202, EventType = "SYSTEM_ERROR", CreatedAtUtc = end.AddSeconds(-1) },
+                new SystemLog { Id = 203, EventType = "SYSTEM_ERROR", CreatedAtUtc = end });
+            context.ModerationActions.AddRange(
+                new ModerationAction { Id = 1, ModeratorId = "admin", TargetId = "seeker", ContentType = ModerationActionContentType.User, Action = ModerationActionAction.ChangeAccountStatus, CreatedAtUtc = Now },
+                new ModerationAction { Id = 2, ModeratorId = "admin", TargetId = "seeker", ContentType = ModerationActionContentType.User, Action = ModerationActionAction.ChangeAccountStatus, CreatedAtUtc = start.AddSeconds(-1) },
+                new ModerationAction { Id = 3, ModeratorId = "admin", TargetId = "200", ContentType = ModerationActionContentType.Job, Action = ModerationActionAction.Hide, CreatedAtUtc = Now });
+            await context.SaveChangesAsync();
+        }
+        As("ADMIN", "admin");
+        var report = (await _client.GetFromJsonAsync<AdminReportDto>($"/api/admin/reports?{Period}"))!;
+        Assert.Equal("Asia/Ho_Chi_Minh", report.TimeZone);
+        Assert.Equal(11, report.TotalUsers);
+        Assert.Equal(6, report.ActiveUsers);
+        Assert.Equal(4, report.NewUsers);
+        Assert.Equal(1, report.PreviousNewUsers);
+        Assert.Equal(11, report.StatusDistribution.Sum(row => row.Count));
+        Assert.Equal(2, report.StatusDistribution.Single(row => row.Status == "PENDING_VERIFICATION").Count);
+        Assert.Equal(1, report.StatusDistribution.Single(row => row.Status == "BLOCKED").Count);
+        Assert.Equal(new DateOnly(2026, 5, 1), report.GrowthFromDate);
+        Assert.Equal(7, report.Growth.Sum(row => row.NewUsers));
+        Assert.Equal(3, report.Growth.Single(row => row.Date == new DateOnly(2026, 10, 20)).NewUsers);
+        Assert.Equal(2, report.SuccessfulLogins);
+        Assert.Equal(1, report.SystemErrors);
+        Assert.Equal(1, report.AccountStatusChanges);
+        using var verification = _app.Services.CreateScope();
+        Assert.Equal(11, await verification.ServiceProvider.GetRequiredService<CampusJobDbContext>().Users.CountAsync());
+    }
+
+    [Fact]
     public async Task SystemAdminDashboard_IsAdminOnlyAndReturnsStoredOverview()
     {
         As("MANAGER", "manager");
@@ -124,9 +192,78 @@ public sealed class AnalyticsEndpointTests : IAsyncLifetime
         Assert.Equal(3, dashboard.NewUsers);
         Assert.Equal(4, dashboard.RoleDistribution.Count);
         Assert.Equal(3, dashboard.AccountGrowth.Sum(row => row.NewUsers));
+        Assert.Equal(2, dashboard.AccountGrowth.Sum(row => row.NewJobSeekers));
+        Assert.Equal(1, dashboard.AccountGrowth.Sum(row => row.NewRecruiters));
+        Assert.Equal(0, dashboard.PreviousNewUsers);
+        Assert.Equal(2, dashboard.ActiveUserTrend.Count);
+        Assert.All(dashboard.ActiveUserTrend, row => Assert.Equal(0, row.ActiveUsers));
         Assert.Single(dashboard.RecentActivities);
         Assert.Equal("latest", dashboard.LatestBackup!.BackupName);
         Assert.Equal("Failed", dashboard.LatestBackup.Status);
+    }
+
+    [Fact]
+    public async Task SystemAdminDashboard_CountsDistinctDailyActorsAndPreviousRegistrationsWithoutWriting()
+    {
+        using (var scope = _app.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            context.Users.Add(new User { Id = "history", Username = "history", Email = "history@test.local",
+                RoleId = 4, AccountStatus = AccountStatus.Active, CreatedAtUtc = Now.Date.AddDays(-2) });
+            context.SystemLogs.AddRange(
+                new SystemLog { Id = 10, ActorUserId = "seeker", EventType = "LOGIN_SUCCESS", CreatedAtUtc = Now.Date.AddDays(-1).AddHours(9) },
+                new SystemLog { Id = 11, ActorUserId = "seeker", EventType = "PROFILE_UPDATED", CreatedAtUtc = Now.Date.AddDays(-1).AddHours(10) },
+                new SystemLog { Id = 12, ActorUserId = "recruiter", EventType = "LOGIN_SUCCESS", CreatedAtUtc = Now.Date.AddDays(-1).AddHours(11) },
+                new SystemLog { Id = 13, ActorUserId = "admin", ActorDisplayName = "Administrator", Message = "Reviewed an account", EventType = "ACCOUNT_UPDATED", CreatedAtUtc = Now },
+                new SystemLog { Id = 14, ActorUserId = "admin", EventType = "LOGIN_SUCCESS", CreatedAtUtc = Now.AddMinutes(-5) },
+                new SystemLog { Id = 15, ActorUserId = "", EventType = "SYSTEM_EVENT", CreatedAtUtc = Now },
+                new SystemLog { Id = 16, ActorUserId = "seeker", EventType = "LOGIN_SUCCESS", CreatedAtUtc = Now.Date.AddDays(-2).AddHours(23) },
+                new SystemLog { Id = 17, ActorUserId = "recruiter", EventType = "LOGIN_SUCCESS", CreatedAtUtc = Now.Date.AddDays(1) });
+            await context.SaveChangesAsync();
+        }
+
+        As("ADMIN", "admin");
+        var dashboard = await _client.GetFromJsonAsync<SystemAdminDashboardDto>($"/api/dashboards/system-admin?{Period}");
+        Assert.NotNull(dashboard);
+        Assert.Collection(dashboard!.ActiveUserTrend,
+            row => { Assert.Equal(new DateOnly(2026, 10, 20), row.Date); Assert.Equal(2, row.ActiveUsers); },
+            row => { Assert.Equal(new DateOnly(2026, 10, 21), row.Date); Assert.Equal(1, row.ActiveUsers); });
+        Assert.Equal(1, dashboard.PreviousNewUsers);
+        Assert.Equal(3, dashboard.NewUsers);
+        Assert.Equal(2, dashboard.AccountGrowth.Sum(row => row.NewJobSeekers));
+        Assert.Equal(1, dashboard.AccountGrowth.Sum(row => row.NewRecruiters));
+        var activity = Assert.Single(dashboard.RecentActivities, row => row.Id == 13);
+        Assert.Equal("Administrator", activity.ActorDisplayName);
+        Assert.Equal("Reviewed an account", activity.Message);
+        using var verificationScope = _app.Services.CreateScope();
+        var database = verificationScope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+        Assert.Equal(10, await database.SystemLogs.CountAsync());
+        Assert.Equal(6, await database.Users.CountAsync());
+    }
+
+    [Fact]
+    public async Task Dashboards_ExcludeUnverifiedAccountsFromActiveAndKeepRestrictions()
+    {
+        using (var scope = _app.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            context.Users.AddRange(
+                new User { Id = "legacy", Username = "legacy", Email = "legacy@test.local", RoleId = 4,
+                    AccountStatus = AccountStatus.Active, EmailVerifiedAtUtc = null, CreatedAtUtc = Now },
+                new User { Id = "blocked", Username = "blocked", Email = "blocked@test.local", RoleId = 4,
+                    AccountStatus = AccountStatus.Blocked, EmailVerifiedAtUtc = null, CreatedAtUtc = Now });
+            await context.SaveChangesAsync();
+        }
+
+        As("ADMIN", "admin");
+        var dashboard = await _client.GetFromJsonAsync<SystemAdminDashboardDto>($"/api/dashboards/system-admin?{Period}");
+        Assert.Equal(7, dashboard!.TotalUsers);
+        Assert.Equal(4, dashboard.ActiveUsers);
+        Assert.Equal(1, Assert.Single(dashboard.RoleDistribution, row => row.Role == "JOBSEEKER").ActiveUsers);
+        As("MANAGER", "manager");
+        var manager = await _client.GetFromJsonAsync<ManagerDashboardDto>($"/api/dashboards/manager?{Period}");
+        Assert.Equal(2, manager!.Attention.UsersPendingVerification);
+        Assert.Equal(2, manager.Statistics.ActiveUsers);
     }
 
     [Fact]
@@ -340,6 +477,7 @@ public sealed class AnalyticsEndpointTests : IAsyncLifetime
         context.Users.AddRange(new[] { ("admin", 1L), ("manager", 2L), ("recruiter", 3L), ("seeker", 4L), ("pending", 4L) }
             .Select(row => new User { Id = row.Item1, Username = row.Item1, Email = row.Item1 + "@test.local",
                 RoleId = row.Item2, AccountStatus = row.Item1 == "pending" ? AccountStatus.PendingVerification : AccountStatus.Active,
+                EmailVerifiedAtUtc = row.Item1 == "pending" ? null : Now.AddMonths(-1),
                 CreatedAtUtc = row.Item2 <= 2 ? Now.AddMonths(-1) : Now.Date.AddDays(row.Item1 == "pending" ? 0 : -1) }));
         context.Recruiters.Add(new Recruiter { Id = "recruiter", CompanyName = "Campus Cafe" });
         context.JobSeekers.Add(new JobSeeker { Id = "seeker" });
@@ -365,7 +503,7 @@ public sealed class AnalyticsEndpointTests : IAsyncLifetime
         {
             var application = new ApplicationEntity { Id = row.Item1, JobId = row.Item2, JobTimeSlotId = row.Item3,
                 JobSeekerId = "seeker", AppliedAtUtc = row.Item4 };
-            application.ChangeStatus(row.Item5);
+            application.MoveToTestStatus(row.Item5);
             context.Applications.Add(application);
         }
         context.Reports.AddRange(Enum.GetValues<ReportTargetType>().Select((type, index) => new Report

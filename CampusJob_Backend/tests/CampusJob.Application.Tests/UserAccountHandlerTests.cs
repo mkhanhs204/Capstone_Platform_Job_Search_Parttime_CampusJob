@@ -17,6 +17,33 @@ namespace CampusJob.Application.Tests;
 
 public class UserAccountHandlerTests
 {
+    private sealed class FakeAuthSessions : IAuthSessionService
+    {
+        public List<string> VersionChanges { get; } = [];
+        public List<string> RevokedUsers { get; } = [];
+        public Task<long> IncrementUserAuthVersionAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            VersionChanges.Add(userId);
+            return Task.FromResult(2L);
+        }
+        public Task RevokeAllUserSessionsAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            RevokedUsers.Add(userId);
+            return Task.CompletedTask;
+        }
+        public Task<long> GetOrCreateUserAuthVersionAsync(string userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task CreateSessionAsync(AuthSessionData session, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AuthSessionData?> GetSessionAsync(string sessionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> ValidateRequestSessionAsync(string sessionId, string userId, long tokenAuthVersion, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task RevokeSessionAsync(string sessionId, string userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string> GenerateAndStoreOtpAsync(string email, OtpPurpose purpose, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> VerifyAndConsumeOtpAsync(string email, OtpPurpose purpose, string otp, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> IsLoginAllowedAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task RecordFailedLoginAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task ClearFailedLoginAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
     private class FakeCurrentUser : ICurrentUser
     {
         public string? UserId { get; set; } = "admin_user_id";
@@ -46,6 +73,8 @@ public class UserAccountHandlerTests
 
     private class FakeUserAccountRepository : IUserAccountRepository
     {
+        public Task EnsureRoleProfileAsync(string userId, string roleName, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
         public readonly List<User> Users = new();
         public readonly List<Role> Roles = new();
         public readonly List<ModerationAction> ModerationActions = new();
@@ -193,7 +222,8 @@ public class UserAccountHandlerTests
             Email = "recruiter1@gmail.com",
             FullName = "Công ty ABC",
             RoleId = 4,
-            AccountStatus = AccountStatus.Active
+            AccountStatus = AccountStatus.Active,
+            EmailVerifiedAtUtc = DateTime.UtcNow
         });
 
         var currentUser = new FakeCurrentUser();
@@ -229,8 +259,11 @@ public class UserAccountHandlerTests
             handler.HandleAsync(new GetUserAccountsQuery(PageNumber: 1, PageSize: 10)));
     }
 
-    [Fact]
-    public async Task CreateUserAccount_AdminCaller_Success()
+    [Theory]
+    [InlineData("JOBSEEKER")]
+    [InlineData("RECRUITER")]
+    [InlineData("MANAGER")]
+    public async Task CreateUserAccount_AdminCaller_Success(string role)
     {
         var (repo, currentUser, uow) = SetupContext();
         var handler = new CreateUserAccountHandler(repo, uow, currentUser, new FakePasswordHasher(), new CreateUserAccountValidator());
@@ -240,7 +273,7 @@ public class UserAccountHandlerTests
             Email: "student@gmail.com",
             FullName: "Nguyễn Văn A",
             Password: "Password123!",
-            Role: "JOBSEEKER"
+            Role: role
         );
 
         var result = await handler.HandleAsync(command);
@@ -248,7 +281,9 @@ public class UserAccountHandlerTests
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
         Assert.Equal(1, uow.SaveChangesCalls);
-        Assert.Contains(repo.Users, u => u.Username == "student_new");
+        var created = Assert.Single(repo.Users, u => u.Username == "student_new");
+        Assert.Equal(AccountStatus.PendingVerification, created.AccountStatus);
+        Assert.Null(created.EmailVerifiedAtUtc);
     }
 
     [Fact]
@@ -291,7 +326,7 @@ public class UserAccountHandlerTests
     public async Task UpdateUserAccount_ValidInput_Success()
     {
         var (repo, currentUser, uow) = SetupContext();
-        var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new UpdateUserAccountValidator());
+        var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new UpdateUserAccountValidator(), new FakeAuthSessions());
 
         var command = new UpdateUserAccountCommand(
             UserId: "target_recruiter_id",
@@ -308,13 +343,129 @@ public class UserAccountHandlerTests
         var updated = repo.Users.First(u => u.Id == "target_recruiter_id");
         Assert.Equal("recruiter1_updated", updated.Username);
         Assert.Equal("recruiter1_new@gmail.com", updated.Email);
+        Assert.Null(updated.EmailVerifiedAtUtc);
+        Assert.Equal(AccountStatus.PendingVerification, updated.AccountStatus);
+    }
+
+    [Theory]
+    [InlineData(" manager ", 2L)]
+    [InlineData("JOBSEEKER", 3L)]
+    [InlineData("RECRUITER", 4L)]
+    public async Task UpdateUserAccount_RoleSelection_UpdatesRoleAndRevokesOnlyWhenChanged(string role, long expectedId)
+    {
+        var (repo, caller, uow) = SetupContext();
+        var target = repo.Users.Single(user => user.Id == "target_recruiter_id");
+        var verifiedAt = target.EmailVerifiedAtUtc;
+        var sessions = new FakeAuthSessions();
+        var handler = new UpdateUserAccountHandler(repo, uow, caller, new UpdateUserAccountValidator(), sessions);
+
+        await handler.HandleAsync(new UpdateUserAccountCommand(target.Id, target.Username, target.Email, target.FullName!, Role: role));
+
+        Assert.Equal(expectedId, target.RoleId);
+        Assert.Equal(verifiedAt, target.EmailVerifiedAtUtc);
+        Assert.Equal(AccountStatus.Active, target.AccountStatus);
+        Assert.Equal(expectedId == 4 ? 0 : 1, sessions.VersionChanges.Count);
+        Assert.Equal(expectedId == 4 ? 0 : 1, sessions.RevokedUsers.Count);
+        Assert.All(sessions.RevokedUsers, id => Assert.Equal(target.Id, id));
+        Assert.Equal(1, uow.SaveChangesCalls);
+    }
+
+    [Theory]
+    [InlineData("ADMIN")]
+    [InlineData("")]
+    [InlineData("UNKNOWN")]
+    public async Task UpdateUserAccount_InvalidRole_DoesNotSaveOrChangeSessions(string role)
+    {
+        var (repo, caller, uow) = SetupContext();
+        var target = repo.Users.Single(user => user.Id == "target_recruiter_id");
+        var sessions = new FakeAuthSessions();
+        var handler = new UpdateUserAccountHandler(repo, uow, caller, new UpdateUserAccountValidator(), sessions);
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(
+            new UpdateUserAccountCommand(target.Id, target.Username, target.Email, target.FullName!, Role: role)));
+
+        Assert.Contains("Role", error.Errors.Keys);
+        Assert.Equal(4, target.RoleId);
+        Assert.Equal(0, uow.SaveChangesCalls);
+        Assert.Empty(sessions.VersionChanges);
+        Assert.Empty(sessions.RevokedUsers);
+    }
+
+    [Fact]
+    public async Task UpdateUserAccount_NonAdminCannotChangeRoles()
+    {
+        var (repo, caller, uow) = SetupContext();
+        caller.UserId = "target_recruiter_id";
+        caller.Role = "RECRUITER";
+        var sessions = new FakeAuthSessions();
+        var handler = new UpdateUserAccountHandler(repo, uow, caller, new UpdateUserAccountValidator(), sessions);
+
+        var error = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(
+            new UpdateUserAccountCommand(caller.UserId, "recruiter1", "recruiter1@gmail.com", "Tên hợp lệ", Role: "MANAGER")));
+
+        Assert.Equal(ErrorCode.AdminAccessRequired, error.ErrorCode);
+        Assert.Equal(0, uow.SaveChangesCalls);
+        Assert.Empty(sessions.VersionChanges);
+    }
+
+    [Theory]
+    [InlineData(AccountStatus.Blocked)]
+    [InlineData(AccountStatus.Suspended)]
+    [InlineData(AccountStatus.Deactivated)]
+    public async Task UpdateUserAccount_EmailChange_DoesNotRemoveRestrictions(AccountStatus status)
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        var target = repo.Users.Single(user => user.Id == "target_recruiter_id");
+        target.AccountStatus = status;
+        var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new UpdateUserAccountValidator(), new FakeAuthSessions());
+
+        await handler.HandleAsync(new UpdateUserAccountCommand(target.Id, target.Username,
+            "new-address@gmail.com", target.FullName!));
+
+        Assert.Null(target.EmailVerifiedAtUtc);
+        Assert.Equal(status, target.AccountStatus);
+    }
+
+    [Fact]
+    public async Task UpdateUserAccount_UnchangedEmail_PreservesVerificationAndActiveStatus()
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        var target = repo.Users.Single(user => user.Id == "target_recruiter_id");
+        var verifiedAt = target.EmailVerifiedAtUtc;
+        var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new UpdateUserAccountValidator(), new FakeAuthSessions());
+
+        await handler.HandleAsync(new UpdateUserAccountCommand(target.Id, target.Username,
+            target.Email, "Tên đã cập nhật"));
+
+        Assert.Equal(verifiedAt, target.EmailVerifiedAtUtc);
+        Assert.Equal(AccountStatus.Active, target.AccountStatus);
+    }
+
+    [Theory]
+    [InlineData(AccountStatus.Blocked, false)]
+    [InlineData(AccountStatus.Suspended, false)]
+    [InlineData(AccountStatus.Deactivated, false)]
+    [InlineData(AccountStatus.Blocked, true)]
+    public async Task UpdateUserAccountStatus_Unlock_RequiresEmailVerificationBeforeActive(AccountStatus status, bool verified)
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        var target = repo.Users.Single(user => user.Id == "target_recruiter_id");
+        target.AccountStatus = status;
+        target.EmailVerifiedAtUtc = verified ? DateTime.UtcNow : null;
+        var handler = new UpdateUserAccountStatusHandler(repo, uow, currentUser, new UpdateUserAccountStatusValidator(), new FakeAuthSessions());
+
+        await handler.HandleAsync(new UpdateUserAccountStatusCommand(target.Id, verified ? "ACTIVE" : "PENDING_VERIFICATION", "Mở khóa tài khoản"));
+
+        Assert.Equal(verified ? AccountStatus.Active : AccountStatus.PendingVerification, target.AccountStatus);
+        Assert.Equal(verified ? "ACTIVE" : "PENDING_VERIFICATION", Assert.Single(repo.ModerationActions).NewStatus);
+        Assert.Equal(1, uow.SaveChangesCalls);
     }
 
     [Fact]
     public async Task UpdateUserAccountStatus_ChangeToBlocked_RecordsAuditModerationAction()
     {
         var (repo, currentUser, uow) = SetupContext();
-        var handler = new UpdateUserAccountStatusHandler(repo, uow, currentUser, new UpdateUserAccountStatusValidator());
+        var handler = new UpdateUserAccountStatusHandler(repo, uow, currentUser, new UpdateUserAccountStatusValidator(), new FakeAuthSessions());
 
         var command = new UpdateUserAccountStatusCommand(
             UserId: "target_recruiter_id",
@@ -342,7 +493,7 @@ public class UserAccountHandlerTests
     public async Task UpdateUserAccountStatus_SameStatus_ReturnsFailure()
     {
         var (repo, currentUser, uow) = SetupContext();
-        var handler = new UpdateUserAccountStatusHandler(repo, uow, currentUser, new UpdateUserAccountStatusValidator());
+        var handler = new UpdateUserAccountStatusHandler(repo, uow, currentUser, new UpdateUserAccountStatusValidator(), new FakeAuthSessions());
 
         var command = new UpdateUserAccountStatusCommand(
             UserId: "target_recruiter_id",
@@ -354,5 +505,37 @@ public class UserAccountHandlerTests
 
         Assert.Equal(ErrorCode.UserAccountAlreadyHasStatus, ex.ErrorCode);
         Assert.Equal(0, uow.SaveChangesCalls);
+    }
+
+    [Theory]
+    [InlineData(AccountStatus.PendingVerification, false, "ACTIVE", false)]
+    [InlineData(AccountStatus.Active, true, "PENDING_VERIFICATION", false)]
+    [InlineData(AccountStatus.Active, false, "PENDING_VERIFICATION", true)]
+    public async Task UpdateUserAccountStatus_InvalidTransition_DoesNotSaveAuditOrRevokeSessions(
+        AccountStatus current, bool verified, string requested, bool sameStatus)
+    {
+        var (repo, caller, uow) = SetupContext();
+        var target = repo.Users.Single(user => user.Id == "target_recruiter_id");
+        target.AccountStatus = current;
+        target.EmailVerifiedAtUtc = verified ? DateTime.UtcNow : null;
+        var sessions = new FakeAuthSessions();
+        var handler = new UpdateUserAccountStatusHandler(repo, uow, caller, new UpdateUserAccountStatusValidator(), sessions);
+        var command = new UpdateUserAccountStatusCommand(target.Id, requested, "Lý do thay đổi trạng thái");
+
+        if (sameStatus)
+        {
+            var error = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+            Assert.Equal(ErrorCode.UserAccountAlreadyHasStatus, error.ErrorCode);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command));
+            Assert.Contains("Status", error.Errors.Keys);
+        }
+        Assert.Equal(current, target.AccountStatus);
+        Assert.Equal(0, uow.SaveChangesCalls);
+        Assert.Empty(repo.ModerationActions);
+        Assert.Empty(sessions.VersionChanges);
+        Assert.Empty(sessions.RevokedUsers);
     }
 }

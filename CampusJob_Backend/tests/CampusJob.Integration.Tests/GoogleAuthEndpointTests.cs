@@ -397,6 +397,8 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
         }
         public Task<User?> GetByIdWithRoleAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(user => user.Id == id));
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(user => user.Email == email));
+        public Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(user => string.Equals(user.Username, username.Trim(), StringComparison.OrdinalIgnoreCase)));
+        public Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(user => string.Equals(user.Email, identifier.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(user.Username, identifier.Trim(), StringComparison.OrdinalIgnoreCase)));
         public Task<User?> GetByPhoneNumberWithRoleAsync(string phoneNumber, CancellationToken cancellationToken = default) => Task.FromResult(Users.SingleOrDefault(user => user.PhoneNumber == phoneNumber));
         public Task<bool> ExistsByPhoneNumberAsync(string phoneNumber, string? excludeUserId = null, CancellationToken cancellationToken = default) => Task.FromResult(Users.Any(user => user.PhoneNumber == phoneNumber && (excludeUserId == null || user.Id != excludeUserId)));
         public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default) => Task.FromResult(Users.Any(user => user.Email == email));

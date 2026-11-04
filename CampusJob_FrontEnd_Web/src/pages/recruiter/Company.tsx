@@ -7,27 +7,33 @@ import { ractions, useStore } from "../../store"
 
 export default function Company() {
   const { recruiter: r, user } = useStore()
-  const [f, setF] = useState(r.company)
+  const [loadingProfile, setLoadingProfile] = useState(true)
+  const [f, setF] = useState({
+    name: "",
+    address: "",
+    website: "",
+    desc: "",
+  })
   const [e, setE] = useState<Record<string, string>>({})
   const [ok, setOk] = useState(false)
   const [savingCompany, setSavingCompany] = useState(false)
 
   // eKYC states
-  const [showEkycForm, setShowEkycForm] = useState(!r.company.verified)
+  const [showEkycForm, setShowEkycForm] = useState(false)
   const [cardFile, setCardFile] = useState<File | null>(null)
   const [cardPreview, setCardPreview] = useState<string | null>(null)
   const [selfieFile, setSelfieFile] = useState<File | null>(null)
   const [selfiePreview, setSelfiePreview] = useState<string | null>(null)
 
-  // Declared/confirm fields to cross-check with OCR & national 12-digit rule
+  // Declared/confirm fields (optional cross-check with OCR)
   const [declaredIdNumber, setDeclaredIdNumber] = useState("")
   const [declaredFullName, setDeclaredFullName] = useState(user?.name ?? "")
   const [declaredDob, setDeclaredDob] = useState("")
   const [agreePrivacy, setAgreePrivacy] = useState(false)
 
-  // Webcam & Liveness states
+  // Webcam & Liveness states (Live stream only - no file upload)
   const [cameraActive, setCameraActive] = useState(false)
-  const [livenessStep, setLivenessStep] = useState<"idle" | "align" | "blink" | "passed">("idle")
+  const [livenessStep, setLivenessStep] = useState<"idle" | "align" | "ready" | "passed">("idle")
   const [cameraError, setCameraError] = useState<string | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -37,21 +43,35 @@ export default function Company() {
   const [ekycSuccessMsg, setEkycSuccessMsg] = useState<string | null>(null)
 
   useEffect(() => {
-    ractions.fetchCompanyProfile()
+    let mounted = true
+    ractions.fetchCompanyProfile().finally(() => {
+      if (mounted) setLoadingProfile(false)
+    })
+    return () => {
+      mounted = false
+      stopCamera()
+    }
   }, [])
 
   useEffect(() => {
-    setF(r.company)
+    setF({
+      name: r.company.name || "",
+      address: r.company.address || "",
+      website: r.company.website || "",
+      desc: r.company.desc || "",
+    })
     if (!r.company.verified || !r.company.citizenIdMasked) {
       setShowEkycForm(true)
+    } else {
+      setShowEkycForm(false)
     }
   }, [r.company])
 
   useEffect(() => {
-    return () => {
-      stopCamera()
+    if (user?.name && !declaredFullName) {
+      setDeclaredFullName(user.name)
     }
-  }, [])
+  }, [user?.name])
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -78,10 +98,12 @@ export default function Company() {
         }
       }, 100)
       setTimeout(() => {
-        setLivenessStep((prev) => (prev === "align" ? "blink" : prev))
-      }, 1800)
+        setLivenessStep((prev) => (prev === "align" ? "ready" : prev))
+      }, 1500)
     } catch {
-      setCameraError("Không thể truy cập Webcam trên thiết bị này. Bạn có thể chọn ảnh chân dung trực tiếp từ máy.")
+      setCameraError(
+        "Không thể mở máy ảnh. Vui lòng cấp quyền Camera cho trang web trong cài đặt trình duyệt (nhấp biểu tượng 🔒 trên thanh địa chỉ) hoặc dùng thiết bị có webcam."
+      )
     }
   }
 
@@ -93,14 +115,18 @@ export default function Company() {
     canvas.height = video.videoHeight || 480
     const ctx = canvas.getContext("2d")
     if (!ctx) return
+    // Lật ngang canvas để ảnh trùng khớp với hình hiển thị gương trên webcam
+    ctx.translate(canvas.width, 0)
+    ctx.scale(-1, 1)
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
     canvas.toBlob(
       (blob) => {
         if (!blob) return
-        const file = new File([blob], "selfie_liveness.jpg", { type: "image/jpeg" })
+        const file = new File([blob], `selfie_live_${Date.now()}.jpg`, { type: "image/jpeg" })
         setSelfieFile(file)
         setSelfiePreview(URL.createObjectURL(blob))
         setLivenessStep("passed")
+        setEkycError(null)
         stopCamera()
       },
       "image/jpeg",
@@ -116,20 +142,11 @@ export default function Company() {
     setEkycError(null)
   }
 
-  const onSelectSelfieFile = (ev: React.ChangeEvent<HTMLInputElement>) => {
-    const file = ev.target.files?.[0]
-    if (!file) return
-    setSelfieFile(file)
-    setSelfiePreview(URL.createObjectURL(file))
-    setLivenessStep("passed")
-    setEkycError(null)
-  }
-
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
     const n: Record<string, string> = {}
     if (!f.name.trim()) n.name = "Vui lòng nhập tên cửa hàng / doanh nghiệp."
-    if (!f.address.trim()) n.address = "Vui lòng nhập địa chỉ."
+    if (!f.address.trim()) n.address = "Vui lòng nhập địa chỉ làm việc."
     setE(n)
     setOk(false)
     if (Object.keys(n).length) return
@@ -145,7 +162,7 @@ export default function Company() {
           websiteUrl: f.website?.trim() || null,
         })
         ractions.company({
-          ...f,
+          ...r.company,
           name: updated.companyName,
           address: updated.companyAddress ?? f.address,
           desc: updated.description ?? f.desc,
@@ -162,9 +179,9 @@ export default function Company() {
         ractions.company(f)
       }
       setOk(true)
-    } catch {
-      ractions.company(f)
-      setOk(true)
+      setTimeout(() => setOk(false), 3500)
+    } catch (err) {
+      setE({ server: getErrorMessage(err) })
     } finally {
       setSavingCompany(false)
     }
@@ -176,15 +193,15 @@ export default function Company() {
     setEkycSuccessMsg(null)
 
     if (!cardFile) {
-      setEkycError("Vui lòng chọn hoặc chụp ảnh mặt trước thẻ CCCD gắn chip.")
+      setEkycError("Vui lòng tải lên ảnh mặt trước thẻ CCCD gắn chip.")
       return
     }
     if (!selfieFile) {
-      setEkycError("Vui lòng chụp ảnh Selfie qua Webcam (hoặc tải ảnh chân dung) để đối chiếu khuôn mặt.")
+      setEkycError("Vui lòng chụp ảnh khuôn mặt trực tiếp qua Webcam để đối chiếu sinh trắc học.")
       return
     }
     if (declaredIdNumber.trim() && !/^\d{12}$/.test(declaredIdNumber.trim())) {
-      setEkycError("Số CCCD phải bao gồm đúng 12 chữ số.")
+      setEkycError("Số CCCD nếu nhập phải bao gồm đúng 12 chữ số.")
       return
     }
     if (!agreePrivacy) {
@@ -215,7 +232,6 @@ export default function Company() {
 
       setEkycSuccessMsg(res.message || "Xác minh danh tính Nhà tuyển dụng (eKYC) thành công!")
       setShowEkycForm(false)
-      // Giải phóng preview blob trên trình duyệt sau khi xác thực xong
       setCardFile(null)
       setSelfieFile(null)
     } catch (err) {
@@ -225,7 +241,7 @@ export default function Company() {
     }
   }
 
-  const isEkycVerified = Boolean(r.company.verified)
+  const isEkycVerified = Boolean(r.company.verified && r.company.citizenIdMasked)
 
   return (
     <RecruiterShell
@@ -234,53 +250,84 @@ export default function Company() {
       intro="Thông tin cửa hàng hiển thị trên tin tuyển dụng và trạng thái xác thực danh tính bằng CCCD gắn chip."
     >
       <div className="space-y-6">
-        <Card title="Thông tin cửa hàng / doanh nghiệp">
-          <form onSubmit={save} noValidate className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Tên cửa hàng / doanh nghiệp *"
-              value={f.name}
-              onChange={(x) => setF({ ...f, name: x.target.value })}
-              error={e.name}
-            />
-            <Field label="Lĩnh vực" value={f.sector} onChange={(x) => setF({ ...f, sector: x.target.value })} />
-            <div className="sm:col-span-2">
+        {/* Card 1: Thông tin cửa hàng / doanh nghiệp */}
+        <Card
+          title="Thông tin cửa hàng / doanh nghiệp"
+          aside={
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold ${
+                isEkycVerified ? "bg-mint text-[#12793a]" : "bg-butter text-[#8a6a00]"
+              }`}
+            >
+              {isEkycVerified ? "✓ Đã xác minh eKYC" : "Chờ xác minh eKYC"}
+            </span>
+          }
+        >
+          {loadingProfile ? (
+            <div className="space-y-4 py-4 animate-pulse">
+              <div className="h-10 bg-mist/60 rounded-xl w-3/4"></div>
+              <div className="h-10 bg-mist/60 rounded-xl w-full"></div>
+              <div className="h-24 bg-mist/60 rounded-xl w-full"></div>
+            </div>
+          ) : (
+            <form onSubmit={save} noValidate className="grid gap-4 sm:grid-cols-2">
               <Field
-                label="Địa chỉ *"
-                value={f.address}
-                onChange={(x) => setF({ ...f, address: x.target.value })}
-                error={e.address}
+                label="Tên cửa hàng / doanh nghiệp *"
+                placeholder="Ví dụ: Chuỗi Highlands Coffee - Cầu Giấy"
+                value={f.name}
+                onChange={(x) => setF({ ...f, name: x.target.value })}
+                error={e.name}
               />
-            </div>
-            <Field label="Website" value={f.website} onChange={(x) => setF({ ...f, website: x.target.value })} />
-            <div className="flex items-end pb-3 text-sm">
-              <span
-                className={`rounded-full px-3.5 py-1.5 font-bold ${
-                  isEkycVerified ? "bg-mint text-[#12793a]" : "bg-butter text-[#8a6a00]"
-                }`}
-              >
-                {isEkycVerified ? "✓ Đã xác minh danh tính (eKYC)" : "Chờ xác minh eKYC"}
-              </span>
-            </div>
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-sm font-semibold">Giới thiệu</span>
-              <textarea
-                rows={4}
-                value={f.desc}
-                onChange={(x) => setF({ ...f, desc: x.target.value })}
-                className={areaCls}
+
+              <Field
+                label="Website doanh nghiệp"
+                placeholder="https://example.vn"
+                value={f.website}
+                onChange={(x) => setF({ ...f, website: x.target.value })}
               />
-            </label>
-            <div className="flex items-center gap-4 sm:col-span-2">
-              <Button type="submit" disabled={savingCompany}>
-                {savingCompany ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-              <span role="status" className="text-sm font-semibold text-[#12793a]">
-                {ok ? "Đã cập nhật hồ sơ công ty." : ""}
-              </span>
-            </div>
-          </form>
+
+              <div className="sm:col-span-2">
+                <Field
+                  label="Địa chỉ làm việc / Trụ sở *"
+                  placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố"
+                  value={f.address}
+                  onChange={(x) => setF({ ...f, address: x.target.value })}
+                  error={e.address}
+                />
+              </div>
+
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-sm font-semibold">Giới thiệu doanh nghiệp</span>
+                <textarea
+                  rows={4}
+                  placeholder="Mô tả ngắn gọn về môi trường làm việc, văn hóa ca làm và chế độ hỗ trợ dành cho sinh viên..."
+                  value={f.desc}
+                  onChange={(x) => setF({ ...f, desc: x.target.value })}
+                  className={areaCls}
+                />
+              </label>
+
+              {e.server && (
+                <p role="alert" className="sm:col-span-2 text-sm text-danger font-medium">
+                  {e.server}
+                </p>
+              )}
+
+              <div className="flex items-center gap-4 sm:col-span-2">
+                <Button type="submit" disabled={savingCompany}>
+                  {savingCompany ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+                {ok && (
+                  <span role="status" className="text-sm font-semibold text-[#12793a]">
+                    ✓ Đã cập nhật hồ sơ công ty thành công.
+                  </span>
+                )}
+              </div>
+            </form>
+          )}
         </Card>
 
+        {/* Card 2: Xác minh danh tính eKYC */}
         <Card
           title="Xác minh danh tính Nhà tuyển dụng (eKYC CCCD)"
           aside={
@@ -291,19 +338,21 @@ export default function Company() {
             ) : undefined
           }
         >
+          {/* Thông điệp cam kết bảo mật tinh gọn theo Nghị định 13 */}
           <div className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs leading-relaxed text-emerald-950">
-            <p className="font-bold text-emerald-900">
-              🔒 Cam kết Bảo mật & Quyền riêng tư (Nghị định 13/2023/NĐ-CP & Luật Căn cước 2023):
-            </p>
-            <ul className="mt-1.5 list-disc space-y-1 pl-4">
+            <div className="flex items-center gap-2 font-bold text-emerald-900">
+              <span className="text-base">🛡️</span>
+              <span>Bảo vệ Dữ liệu Cá nhân theo Nghị định 13/2023/NĐ-CP & Luật Căn cước 2023</span>
+            </div>
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-emerald-900/90">
               <li>
-                <strong>Chính sách Không lưu trữ ảnh (Zero-Retention):</strong> Hình ảnh thẻ CCCD và ảnh Selfie chỉ được xử lý tức thời trên bộ nhớ RAM để AI đối chiếu khuôn mặt và bị hủy ngay lập tức sau khi trả kết quả. Hệ thống tuyệt đối không lưu file ảnh CCCD lên ổ cứng hay đám mây.
+                <strong>Zero-Retention (Không lưu file ảnh):</strong> Ảnh CCCD và ảnh Selfie chỉ được đọc tức thời trên RAM để AI đối chiếu và lập tức hủy vĩnh viễn sau khi có kết quả.
               </li>
               <li>
-                <strong>Bảo vệ 3 lớp đối với số CCCD:</strong> Số CCCD không lưu dạng văn bản thuần mà được băm một chiều (<code>HMAC-SHA256</code>) để chống giả mạo, che hiển thị (<code>001*****2345</code>) và mã hóa chuẩn <code>AES-256-GCM</code>.
+                <strong>Bảo vệ 3 lớp số CCCD:</strong> Băm một chiều HMAC-SHA256, che bảo mật (001*****2345) và mã hóa AES-256-GCM.
               </li>
               <li>
-                <strong>Tối giản dữ liệu (Data Minimization):</strong> Hệ thống tự động loại bỏ thông tin Quê quán và Địa chỉ thường trú cá nhân trên thẻ CCCD.
+                <strong>Chỉ chấp nhận Live Webcam:</strong> Bắt buộc chụp trực tiếp từ Camera để đảm bảo chính chủ, không chấp nhận ảnh tải từ máy tính.
               </li>
             </ul>
           </div>
@@ -414,43 +463,43 @@ export default function Company() {
                   </label>
                 </div>
 
-                {/* Bước 2: Ảnh Selfie + Liveness Detection */}
+                {/* Bước 2: Chụp Live Selfie qua Webcam (Loại bỏ upload ảnh có sẵn) */}
                 <div className="rounded-2xl border border-line bg-paper/60 p-4">
                   <div className="mb-3 flex items-center justify-between">
                     <span className="font-display text-sm font-bold">
-                      2. Xác thực khuôn mặt trực tiếp (Liveness Selfie) *
+                      2. Xác thực khuôn mặt trực tiếp (Live Webcam Selfie) *
                     </span>
                     {livenessStep === "passed" && (
                       <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-bold text-[#12793a]">
-                        ✓ Đã có ảnh khuôn mặt
+                        ✓ Đã chụp từ Webcam
                       </span>
                     )}
                   </div>
                   <p className="mb-3 text-xs text-ink-soft">
-                    Sử dụng Webcam để chụp trực tiếp khuôn mặt chính chủ đối sánh với ảnh trên CCCD.
+                    Bắt buộc chụp khuôn mặt trực tiếp qua Webcam để chống giả mạo danh tính (không dùng ảnh tải từ máy).
                   </p>
 
                   {cameraActive ? (
                     <div className="mb-3 space-y-2">
-                      <div className="relative overflow-hidden rounded-xl border-2 border-forest bg-black">
+                      <div className="relative mx-auto aspect-[4/3] max-w-sm overflow-hidden rounded-2xl border-2 border-forest bg-black">
                         <video
                           ref={videoRef}
                           autoPlay
                           playsInline
                           muted
-                          className="h-48 w-full object-cover"
+                          className="h-full w-full -scale-x-100 object-cover"
                         />
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                          <div className="h-36 w-28 rounded-full border-2 border-dashed border-emerald-300/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                          <div className="h-44 w-32 rounded-full border-2 border-dashed border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
                         </div>
-                        <div className="absolute right-2 bottom-2 left-2 rounded-lg bg-black/75 px-3 py-1.5 text-center text-xs font-semibold text-white">
+                        <div className="absolute right-2 bottom-2 left-2 rounded-lg bg-black/80 px-3 py-1.5 text-center text-xs font-semibold text-white">
                           {livenessStep === "align"
-                            ? "Đặt khuôn mặt vào khung elip..."
-                            : "Hãy chớp mắt nhẹ rồi nhấn 'Chụp xác thực'"}
+                            ? "1. Đưa khuôn mặt vào giữa khung oval..."
+                            : "2. Nhìn thẳng vào camera, giữ yên và bấm Chụp"}
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button type="button" onClick={captureSelfieFromWebcam}>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Button type="button" onClick={captureSelfieFromWebcam} className="!px-5 !py-2.5">
                           📸 Chụp xác thực ngay
                         </Button>
                         <Button type="button" variant="ghost" onClick={stopCamera}>
@@ -459,55 +508,62 @@ export default function Company() {
                       </div>
                     </div>
                   ) : selfiePreview ? (
-                    <div className="mb-3 overflow-hidden rounded-xl border border-line bg-white">
-                      <img
-                        src={selfiePreview}
-                        alt="Xem trước ảnh Selfie"
-                        className="h-44 w-full object-contain"
-                      />
+                    <div className="space-y-3">
+                      <div className="overflow-hidden rounded-xl border border-line bg-white">
+                        <img
+                          src={selfiePreview}
+                          alt="Xem trước ảnh Selfie"
+                          className="h-44 w-full object-contain"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#12793a]">
+                          ✓ Đã ghi nhận ảnh chân dung từ Webcam
+                        </span>
+                        <Button type="button" variant="ghost" onClick={startCamera} className="!text-xs">
+                          📸 Chụp lại qua Webcam
+                        </Button>
+                      </div>
                     </div>
                   ) : (
-                    <div className="mb-3 flex h-44 flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-white p-4 text-center text-xs text-ink-soft">
-                      <span className="text-2xl">🤳</span>
-                      <span className="mt-1 font-semibold text-ink">Chưa có ảnh chân dung Selfie</span>
-                      <span>Nhấn &ldquo;Mở Webcam Liveness&rdquo; hoặc tải ảnh chân dung rõ mặt</span>
+                    <div className="space-y-3">
+                      <div className="flex h-44 flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-white p-4 text-center text-xs text-ink-soft">
+                        <span className="text-3xl">🤳</span>
+                        <span className="mt-1 font-semibold text-ink">Chưa có ảnh khuôn mặt Live Selfie</span>
+                        <span className="mt-1 text-ink-soft">
+                          Nhấn nút bên dưới để bật Webcam và chụp trực tiếp
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Button type="button" onClick={startCamera} className="w-full !py-2.5">
+                          🎥 Mở Webcam Chụp Khuôn Mặt
+                        </Button>
+                        <p className="text-center text-[11px] text-ink-soft">
+                          🔒 Hệ thống chỉ chấp nhận ảnh chụp thời gian thực để ngăn chặn mạo danh.
+                        </p>
+                      </div>
                     </div>
                   )}
 
                   {cameraError && (
-                    <p className="mb-2 text-xs font-semibold text-[#8a6a00]">{cameraError}</p>
-                  )}
-
-                  {!cameraActive && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button type="button" variant="ghost" onClick={startCamera}>
-                        🎥 Mở Webcam Liveness
-                      </Button>
-                      <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-bold text-ink hover:bg-paper">
-                        <span>Tải ảnh Selfie từ máy</span>
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={onSelectSelfieFile}
-                          className="hidden"
-                        />
-                      </label>
+                    <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed">
+                      {cameraError}
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Bước 3: Thông tin đối chiếu cấu trúc 12 số CCCD Bộ Công An */}
+              {/* Bước 3: Thông tin đối chiếu chuẩn 12 số CCCD (Hỗ trợ kiểm tra chéo) */}
               <div className="rounded-2xl border border-line bg-paper/40 p-4">
                 <p className="mb-1 font-display text-sm font-bold">
-                  3. Thông tin đối chiếu chuẩn 12 số CCCD (Hỗ trợ kiểm tra chéo với OCR)
+                  3. Thông tin đối chiếu (Tùy chọn - Hỗ trợ kiểm tra chéo với AI OCR)
                 </p>
                 <p className="mb-3 text-xs text-ink-soft">
-                  Hệ thống tự động kiểm tra mã tỉnh/thành phố (001–096), mã thế kỷ/giới tính và năm sinh trên dãy 12 số CCCD. Số CCCD sẽ được băm <code>HMAC-SHA256</code> và che thành <code>001*****2345</code> ngay khi xác thực.
+                  Hệ thống tự động trích xuất thông tin trên thẻ CCCD bằng AI OCR. Bạn có thể nhập thêm các thông tin dưới đây để kiểm tra chéo độ chính xác trong trường hợp ảnh chụp bị mờ.
                 </p>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <Field
-                    label="Số CCCD (12 chữ số) *"
+                    label="Số CCCD (12 chữ số)"
                     placeholder="VD: 001202012345"
                     maxLength={12}
                     value={declaredIdNumber}
@@ -515,10 +571,11 @@ export default function Company() {
                     hint="Chỉ dùng để băm chống trùng & đối chiếu"
                   />
                   <Field
-                    label="Họ và tên trên CCCD *"
+                    label="Họ và tên trên CCCD"
                     placeholder="VD: NGUYỄN VĂN A"
                     value={declaredFullName}
                     onChange={(ev) => setDeclaredFullName(ev.target.value)}
+                    hint="Gợi ý từ tên tài khoản. Bạn có thể sửa lại nếu tên trên CCCD khác biệt."
                   />
                   <Field
                     label="Ngày sinh (dd/mm/yyyy)"
@@ -530,7 +587,7 @@ export default function Company() {
                 </div>
               </div>
 
-              {/* Bước 4: Sự đồng ý rõ ràng (Explicit Consent - Điều 11 Nghị định 13/2023/NĐ-CP) */}
+              {/* Bước 4: Sự đồng ý rõ ràng (Điều 11 Nghị định 13/2023/NĐ-CP) */}
               <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-white p-4 text-xs leading-relaxed">
                 <input
                   type="checkbox"

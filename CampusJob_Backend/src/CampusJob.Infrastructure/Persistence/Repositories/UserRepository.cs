@@ -41,6 +41,23 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         public async Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default)
             => await _dbContext.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
 
+        public async Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default)
+        {
+            var trimmed = username.Trim();
+            return await _dbContext.Users
+                .Include(u => u.Role)
+                .FirstOrDefaultAsync(u => u.Username == trimmed, cancellationToken);
+        }
+
+        public async Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default)
+        {
+            var trimmed = identifier.Trim();
+            var lower = trimmed.ToLower();
+            return await _dbContext.Users
+                .Include(u => u.Role)
+                .FirstOrDefaultAsync(u => u.Email == lower || u.Username == trimmed || u.Username == lower, cancellationToken);
+        }
+
         public async Task<User?> GetByPhoneNumberWithRoleAsync(string phoneNumber, CancellationToken cancellationToken = default)
             => await _dbContext.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.PhoneNumber == phoneNumber, cancellationToken);
     }

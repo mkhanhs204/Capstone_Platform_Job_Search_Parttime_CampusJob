@@ -3,8 +3,10 @@ using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Community.Validation;
 
-internal static class PostInputRules
+public static class PostInputRules
 {
+    public const int MaxContentLength = 20000;
+
     public static void ValidateContent(string? content)
     {
         if (string.IsNullOrWhiteSpace(content))
@@ -12,7 +14,7 @@ internal static class PostInputRules
             throw new AppException(ErrorCode.CommunityContentRequired);
         }
 
-        if (content.Length > 1000)
+        if (content.Length > MaxContentLength)
         {
             throw new AppException(ErrorCode.CommunityContentTooLong);
         }

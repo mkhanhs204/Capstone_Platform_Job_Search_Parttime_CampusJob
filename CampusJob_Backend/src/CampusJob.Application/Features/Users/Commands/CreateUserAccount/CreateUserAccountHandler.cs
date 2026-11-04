@@ -91,7 +91,7 @@ public class CreateUserAccountHandler
             PhoneNumber = string.IsNullOrWhiteSpace(command.PhoneNumber) ? null : command.PhoneNumber.Trim(),
             PasswordHash = _passwordHasher.HashPassword(command.Password),
             RoleId = role.Id,
-            AccountStatus = AccountStatus.Active,
+            AccountStatus = AccountStatus.PendingVerification,
             EmailVerifiedAtUtc = null,
             CreatedAtUtc = now,
             UpdatedAtUtc = now

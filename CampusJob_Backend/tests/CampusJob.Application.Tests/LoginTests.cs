@@ -5,11 +5,30 @@ using CampusJob.Application.Features.Authentication;
 using CampusJob.Application.Features.Authentication.Commands.Login;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Application.Abstractions.Common;
 
 namespace CampusJob.Application.Tests;
 
 public class LoginTests
 {
+    private sealed class RecordingAudit : ISystemAudit
+    {
+        public List<SystemLog> Logs { get; } = new();
+        public Task WriteAsync(SystemLog log, CancellationToken cancellationToken = default) { Logs.Add(log); return Task.CompletedTask; }
+    }
+
+    [Fact]
+    public async Task FailedLoginAudit_UsesKnownDatabaseIdentityAndMarksTheExceptionToAvoidDuplicateLogs()
+    {
+        var audit = new RecordingAudit(); var user = CreateActiveUser();
+        var handler = new LoginHandler(new FakeUserRepository { ExistingUser = user }, new FakePasswordHasher(), new FakeTokenService(), new FakeAuthSessionService(), audit);
+        var exception = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new LoginCommand { Email = user.Email, Password = "private-wrong-password" }));
+        var log = Assert.Single(audit.Logs);
+        Assert.Equal(user.Id, log.ActorUserId); Assert.Equal("LOGIN_FAILED", log.EventType); Assert.Equal(401, log.StatusCode);
+        Assert.DoesNotContain("private-wrong-password", log.DetailsJson);
+        Assert.Equal(true, exception.Data["SystemAudit.Recorded"]);
+    }
+
     private static User CreateActiveUser() => new()
     {
         Id = "user-100",
@@ -92,6 +111,35 @@ public class LoginTests
     // =========================================================================
     // PHẦN 2: UNIT TEST CHO BUSINESS LOGIC & SECURITY (LoginHandler.HandleAsync)
     // =========================================================================
+
+    [Fact]
+    public async Task HandleAsync_ShouldReturnTokens_WhenLoginWithUsername()
+    {
+        // Arrange
+        var activeUser = CreateActiveUser();
+        var fakeRepo = new FakeUserRepository { ExistingUser = activeUser };
+        var fakeHasher = new FakePasswordHasher();
+        var fakeTokenService = new FakeTokenService();
+        var fakeSessionService = new FakeAuthSessionService { AuthVersionToReturn = 3L };
+
+        var handler = new LoginHandler(fakeRepo, fakeHasher, fakeTokenService, fakeSessionService);
+        var command = new LoginCommand
+        {
+            UsernameOrEmail = "student100",
+            Password = "Password@123",
+            ClientType = "WEB"
+        };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal("fake-jwt-access-token", result.Value.AccessToken);
+        Assert.Equal("student100@campusjob.vn", fakeSessionService.ClearedFailedLoginEmail);
+    }
+
+
 
     [Theory]
     [InlineData("WEB", "WEB")]
@@ -302,6 +350,25 @@ public class LoginTests
 
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult(ExistingUser);
+
+        public Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default)
+        {
+            if (ExistingUser != null && string.Equals(ExistingUser.Username, username.Trim(), StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult<User?>(ExistingUser);
+            return Task.FromResult<User?>(null);
+        }
+
+        public Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default)
+        {
+            if (ExistingUser == null) return Task.FromResult<User?>(null);
+            var trimmed = identifier.Trim();
+            if (string.Equals(ExistingUser.Email, trimmed, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ExistingUser.Username, trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult<User?>(ExistingUser);
+            }
+            return Task.FromResult<User?>(null);
+        }
 
         public Task<User?> GetByIdWithRoleAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ExistingUser);

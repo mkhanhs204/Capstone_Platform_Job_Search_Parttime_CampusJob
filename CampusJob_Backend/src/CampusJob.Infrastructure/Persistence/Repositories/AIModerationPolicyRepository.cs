@@ -102,6 +102,32 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 pageSize);
         }
 
+        public async Task<AIModerationSummaryDto> GetSummaryAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
+        {
+            var policies = _context.ModerationRules.AsNoTracking();
+            var total = await policies.CountAsync(cancellationToken);
+            var active = await policies.CountAsync(rule => rule.IsActive, cancellationToken);
+            var contentActions = _context.ModerationActions.AsNoTracking()
+                .Where(action => action.ContentType != ModerationActionContentType.User);
+            var start = nowUtc.AddDays(-7);
+            var previousStart = nowUtc.AddDays(-14);
+            var recent = await contentActions.CountAsync(action => action.CreatedAtUtc >= start && action.CreatedAtUtc <= nowUtc, cancellationToken);
+            var previous = await contentActions.CountAsync(action => action.CreatedAtUtc >= previousStart && action.CreatedAtUtc < start, cancellationToken);
+            var automated = _context.SystemLogs.AsNoTracking().Where(log => log.EventType == "COMMUNITY_POST_FLAGGED");
+            recent += await automated.CountAsync(log => log.CreatedAtUtc >= start && log.CreatedAtUtc <= nowUtc, cancellationToken);
+            previous += await automated.CountAsync(log => log.CreatedAtUtc >= previousStart && log.CreatedAtUtc < start, cancellationToken);
+            var jobs = _context.Jobs.AsNoTracking();
+            var flagged = await jobs.CountAsync(job => job.AiModerationStatus == JobAiModerationStatus.Flagged, cancellationToken);
+            var pending = jobs.Where(job => job.ManagerModerationStatus == JobManagerModerationStatus.Pending);
+            var pendingCount = await pending.CountAsync(cancellationToken);
+            var highConfidence = await pending.CountAsync(job => job.AiConfidenceScore >= 90m, cancellationToken);
+            var posts = _context.Posts.AsNoTracking();
+            flagged += await posts.CountAsync(post => post.ModerationStatus == PostModerationStatus.Flagged || post.ModerationStatus == PostModerationStatus.PendingReview || post.ModerationStatus == PostModerationStatus.Hidden, cancellationToken);
+            pendingCount += await posts.CountAsync(post => post.ModerationStatus == PostModerationStatus.PendingReview, cancellationToken);
+            highConfidence += await posts.CountAsync(post => post.ModerationStatus == PostModerationStatus.PendingReview && post.AiConfidenceScore >= 90m, cancellationToken);
+            return new(total, active, recent, previous, flagged, pendingCount, highConfidence);
+        }
+
         public async Task AddAsync(ModerationRule policy, CancellationToken cancellationToken = default)
         {
             await _context.ModerationRules.AddAsync(policy, cancellationToken);

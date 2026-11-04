@@ -297,6 +297,12 @@ public class AccountProfileTests
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Email == email));
 
+        public Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Users.FirstOrDefault(u => string.Equals(u.Username, username.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+        public Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Users.FirstOrDefault(u => string.Equals(u.Email, identifier.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(u.Username, identifier.Trim(), StringComparison.OrdinalIgnoreCase)));
+
         public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.Any(u => u.Email == email));
 

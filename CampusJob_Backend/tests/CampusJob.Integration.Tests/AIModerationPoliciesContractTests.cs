@@ -6,6 +6,7 @@ using CampusJob.Application.Features.AIModerationPolicies.Commands.CreateAIModer
 using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicy;
 using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicyStatus;
 using CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationPolicies;
+using CampusJob.Application.Features.AIModerationPolicies.Queries.GetAIModerationSummary;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
@@ -55,6 +56,14 @@ public class AIModerationPoliciesContractTests
     }
 
     [Fact]
+    public void Summary_UsesTheAdminControllerAndSummaryRoute()
+    {
+        var route = typeof(AIModerationPoliciesController).GetMethod(nameof(AIModerationPoliciesController.GetSummary))!
+            .GetCustomAttribute<HttpGetAttribute>();
+        Assert.Equal("summary", route!.Template);
+    }
+
+    [Fact]
     public void UpdatePolicy_ShouldHaveHttpPutAttributeWithId()
     {
         var method = typeof(AIModerationPoliciesController).GetMethod(nameof(AIModerationPoliciesController.UpdatePolicy));
@@ -96,6 +105,7 @@ public class AIModerationPoliciesContractTests
         Assert.NotNull(scope.ServiceProvider.GetService<IAIModerationPolicyRepository>());
         Assert.NotNull(scope.ServiceProvider.GetService<GetAIModerationPoliciesValidator>());
         Assert.NotNull(scope.ServiceProvider.GetService<GetAIModerationPoliciesHandler>());
+        Assert.NotNull(scope.ServiceProvider.GetService<GetAIModerationSummaryHandler>());
         Assert.NotNull(scope.ServiceProvider.GetService<CreateAIModerationPolicyValidator>());
         Assert.NotNull(scope.ServiceProvider.GetService<CreateAIModerationPolicyHandler>());
         Assert.NotNull(scope.ServiceProvider.GetService<UpdateAIModerationPolicyValidator>());

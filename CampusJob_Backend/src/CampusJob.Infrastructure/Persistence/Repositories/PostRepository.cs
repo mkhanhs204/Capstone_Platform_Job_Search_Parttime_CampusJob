@@ -20,6 +20,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         public async Task<IReadOnlyList<PostItemDto>> GetCommunityPostsAsync(long? afterId, int take,
             CommunityPostFilters filters, bool canManage, CancellationToken cancellationToken = default)
         {
+            await EnsureUtcSessionAsync(cancellationToken);
             var query = _context.Posts.AsNoTracking();
             if (!canManage)
                 query = query.Where(p => !p.IsHidden);
@@ -55,6 +56,8 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              Content = p.Content,
                              Type = p.Type,
                              IsHidden = p.IsHidden,
+                             ModerationStatus = CampusJob.Application.Features.Moderation.DTOs.PostModerationDecision.StatusCode(p.ModerationStatus),
+                             AiConfidenceScore = p.AiConfidenceScore,
                              CreatedAtUtc = p.CreatedAtUtc,
                              AuthorId = p.UserId,
                              AuthorName = p.User.FullName ?? p.User.Username,
@@ -65,21 +68,24 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         }
         public async Task AddAsync(Post post,CancellationToken cancellationToken = default)
         {
+            await EnsureUtcSessionAsync(cancellationToken);
             await _context.Posts.AddAsync(post, cancellationToken);
         }
 
-        public Task<Post?> GetByIdAsync(long id,CancellationToken cancellationToken = default)
+        public async Task<Post?> GetByIdAsync(long id,CancellationToken cancellationToken = default)
         {
-            return _context.Posts
+            await EnsureUtcSessionAsync(cancellationToken);
+            return await _context.Posts
                 .AsTracking()
                 .FirstOrDefaultAsync(
                     p => p.Id == id,
                     cancellationToken);
         }
 
-        public Task<PostItemDto?> GetPostDetailAsync(long id, bool canManage, CancellationToken cancellationToken = default)
+        public async Task<PostItemDto?> GetPostDetailAsync(long id, bool canManage, CancellationToken cancellationToken = default)
         {
-            return _context.Posts
+            await EnsureUtcSessionAsync(cancellationToken);
+            return await _context.Posts
                 .AsNoTracking()
                 .Where(post => post.Id == id && (canManage || !post.IsHidden))
                 .Select(post => new PostItemDto
@@ -88,6 +94,8 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     Content = post.Content,
                     Type = post.Type,
                     IsHidden = post.IsHidden,
+                    ModerationStatus = CampusJob.Application.Features.Moderation.DTOs.PostModerationDecision.StatusCode(post.ModerationStatus),
+                    AiConfidenceScore = post.AiConfidenceScore,
                     CreatedAtUtc = post.CreatedAtUtc,
                     AuthorId = post.UserId,
                     AuthorName = post.User.FullName ?? post.User.Username,
@@ -100,6 +108,16 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         public void DeletePost(Post post)
         {
              _context.Posts.Remove(post);
+        }
+
+        private async Task EnsureUtcSessionAsync(CancellationToken cancellationToken)
+        {
+            if (_context.Database.ProviderName != "Pomelo.EntityFrameworkCore.MySql") return;
+            // TIMESTAMP converts through the connection's zone. Keep this scoped community
+            // connection in UTC for both materialization and the following UnitOfWork save.
+            if (_context.Database.GetDbConnection().State != System.Data.ConnectionState.Open)
+                await _context.Database.OpenConnectionAsync(cancellationToken);
+            await _context.Database.ExecuteSqlRawAsync("SET time_zone = '+00:00'", cancellationToken);
         }
 
         public Task<PostLike?> GetLikeAsync(long postid, string currentUserId, CancellationToken cancellationToken = default)
@@ -173,6 +191,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                                   Id = c.Id,
                                   PostId = c.PostId,
                                   UserId = c.UserId,
+                                  UserName = c.User.FullName ?? c.User.Username ?? "Thành viên",
                                   Content = c.Content,
                                   CreatedAtUtc = c.CreatedAtUtc
                               })

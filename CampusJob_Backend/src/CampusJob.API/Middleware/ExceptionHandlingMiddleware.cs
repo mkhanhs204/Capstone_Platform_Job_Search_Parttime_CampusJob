@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Domain.Exceptions;
+using CampusJob.API.Services;
+using CampusJob.Application.Abstractions.Common;
 
 namespace CampusJob.API.Middleware;
 
@@ -9,11 +11,13 @@ public class ExceptionHandlingMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly ILogger<ExceptionHandlingMiddleware> _logger;
+    private readonly ISystemAudit? _audit;
 
-    public ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger)
+    public ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger, ISystemAudit? audit = null)
     {
         _next = next;
         _logger = logger;
+        _audit = audit;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -21,6 +25,11 @@ public class ExceptionHandlingMiddleware
         try
         {
             await _next(context);
+        }
+        catch (InvalidApplicationTransitionException ex)
+        {
+            _logger.LogWarning("Invalid application transition from {PreviousStatus} to {RequestedStatus}.", ex.PreviousStatus, ex.RequestedStatus);
+            await HandleExceptionAsync(context, new AppException(ErrorCode.ApplicationInvalidStateTransition));
         }
         catch (Exception ex)
         {
@@ -34,6 +43,8 @@ public class ExceptionHandlingMiddleware
                 _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
             }
             await HandleExceptionAsync(context, ex);
+            if (_audit is not null && !Equals(ex.Data["SystemAudit.Recorded"], true) && HttpAudit.Event(context, exception: ex) is { } log)
+                await _audit.WriteAsync(log, CancellationToken.None);
         }
     }
 
