@@ -87,7 +87,10 @@ public sealed class ApplicationMySqlTestDatabase : IAsyncLifetime
 
     public async Task WaitForRowLockAsync(CampusJobDbContext waitingContext, CancellationToken token, string tableName = "jobseeker")
     {
-        while (waitingContext.Database.GetDbConnection().State != System.Data.ConnectionState.Open)
+        // Recruiter preflight queries may open/close a different connection before the transaction.
+        // Observe the connection that owns the mutation transaction, not a transient preflight read.
+        while (waitingContext.Database.CurrentTransaction is null ||
+            waitingContext.Database.GetDbConnection().State != System.Data.ConnectionState.Open)
             await Task.Delay(TimeSpan.FromMilliseconds(25), token);
         var connectionId = ((MySqlConnection)waitingContext.Database.GetDbConnection()).ServerThread;
         await using var observer = new MySqlConnection(_connection!.ConnectionString);
