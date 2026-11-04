@@ -1,5 +1,6 @@
 import axios from "axios"
 import { apiClient, getErrorMessage } from "./client"
+import { jobsApi } from "./jobs"
 
 export type ApplicationStatus =
   | "PENDING"
@@ -748,7 +749,7 @@ export const applicationsApi = {
    * Lấy chi tiết tin tuyển dụng và danh sách ca làm việc từ GET /api/jobs/{id} (phục vụ 09.03 & 09.06)
    */
   async getPublicJobDetail(jobId: number): Promise<PublicJobDetailDto> {
-    const { data } = await apiClient.get<any>(`/jobs/${jobId}`)
+    const data = await jobsApi.getJobDetail(jobId)
     return normalizePublicJobDetailDto(data, jobId)
   },
 

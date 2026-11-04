@@ -285,11 +285,23 @@ public class AccountProfileTests
     {
         public List<User> Users { get; } = new();
 
+        public Task<User?> GetByPhoneNumberWithRoleAsync(string phoneNumber, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Users.FirstOrDefault(u => u.PhoneNumber == phoneNumber));
+
+        public Task<bool> ExistsByPhoneNumberAsync(string phoneNumber, string? excludeUserId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Users.Any(u => u.PhoneNumber == phoneNumber && (excludeUserId == null || u.Id != excludeUserId)));
+
         public Task<User?> GetByIdWithRoleAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Id == userId));
 
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Email == email));
+
+        public Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Users.FirstOrDefault(u => string.Equals(u.Username, username.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+        public Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Users.FirstOrDefault(u => string.Equals(u.Email, identifier.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(u.Username, identifier.Trim(), StringComparison.OrdinalIgnoreCase)));
 
         public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.Any(u => u.Email == email));

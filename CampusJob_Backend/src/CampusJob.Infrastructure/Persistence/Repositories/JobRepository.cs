@@ -105,9 +105,36 @@ public class JobRepository : IJobRepository
 
     public async Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default)
     {
+        var nowUtc = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(nowUtc);
+
         return await _dbContext.Jobs
+            .AsNoTracking()
+            .Include(j => j.Category)
+            .Include(j => j.Recruiter)
+                .ThenInclude(r => r.User)
             .Include(j => j.JobTimeSlots)
-            .Where(j => j.Status == JobStatus.Open)
+                .ThenInclude(ts => ts.Applications)
+            .Where(j =>
+                //  Trạng thái đang mở
+                j.Status == JobStatus.Open &&
+                // Tin không bị nhà tuyển dụng hoặc admin ẩn đi
+                !j.IsHidden &&
+                //  Kiểm duyệt nội dung phải ở trạng thái APPROVED
+                j.AiModerationStatus == JobAiModerationStatus.Approved &&
+                (j.ManagerModerationStatus == JobManagerModerationStatus.Approved ||
+                 j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired) &&
+                // Tin chưa hết hạn (nếu có đặt ngày hết hạn)
+                (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc) &&
+                // Tồn tại ít nhất 1 ca làm tương lai còn chỗ trống
+                j.JobTimeSlots.Any(ts =>
+                    ts.WorkDate >= today && // Ca làm từ hôm nay trở đi
+                    ts.Vacancies > ts.Applications.Count(a =>
+                        a.Status == ApplicationStatus.Confirmed || // Ứng viên đã được xác nhận đi làm
+                        (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc) // Hoặc đang giữ chỗ offer chưa hết hạn
+                    )
+                )
+            )
             .ToListAsync(cancellationToken);
     }
 

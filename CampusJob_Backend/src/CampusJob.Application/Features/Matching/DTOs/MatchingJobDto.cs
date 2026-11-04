@@ -1,3 +1,5 @@
+using CampusJob.Domain.Services;
+
 namespace CampusJob.Application.Features.Matching.DTOs;
 
 public record MatchingJobDto(
@@ -7,5 +9,6 @@ public record MatchingJobDto(
     string Category,
     decimal SalaryPerHour,
     double DistanceKm,
-    double MatchScore
+    double MatchScore,
+    ScoreExplanation? Explanation = null
 );

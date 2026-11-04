@@ -11,19 +11,22 @@ import {
   isCvNotFoundError,
   isJobNotFoundError,
   jobSeekersApi,
+  jobsApi,
   type ApplicationSummaryDto,
   type CurrentCvDto,
   type JobShiftOptionDto,
+  type JobSummaryDto,
   type PublicJobDetailDto,
 } from "../api"
 import { Modal, areaCls } from "../components/seeker"
+import { JobCard } from "../components/JobCard"
 import { Button, linkBtn } from "../components/ui"
 import { actions, useStore } from "../store"
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-rule py-8">
-      <h2 className="mb-4 font-display text-2xl font-bold">{title}</h2>
+      <h2 className="mb-4 font-display text-2xl font-bold text-navy">{title}</h2>
       {children}
     </section>
   )
@@ -35,7 +38,7 @@ function Bullets({ items }: { items: string[] }) {
       {items.map((t, idx) => (
         <li key={`${idx}-${t}`} className="flex gap-3 leading-relaxed">
           <span className="mt-2.5 h-px w-4 shrink-0 bg-brand" />
-          <span>{t}</span>
+          <span className="text-ink">{t}</span>
         </li>
       ))}
     </ul>
@@ -68,6 +71,23 @@ export default function JobDetail({ id }: { id: number }) {
   const [loadingJob, setLoadingJob] = useState(true)
   const [jobNotFound, setJobNotFound] = useState(false)
   const [jobLoadError, setJobLoadError] = useState("")
+  const [similarJobs, setSimilarJobs] = useState<JobSummaryDto[]>([])
+  const relatedCategoryId = jobDetail?.id === id ? jobDetail.categoryId : undefined
+
+  useEffect(() => {
+    setSimilarJobs([])
+    if (!relatedCategoryId) return
+
+    let active = true
+    void jobsApi.getJobs({ categoryId: relatedCategoryId, page: 1, pageSize: 4 })
+      .then(({ items }) => {
+        if (active) setSimilarJobs(items.filter((job) => job.id !== id).slice(0, 3))
+      })
+      .catch(() => {
+        if (active) setSimilarJobs([])
+      })
+    return () => { active = false }
+  }, [id, relatedCategoryId])
 
   const [modal, setModal] = useState<null | "apply" | "report">(null)
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null)
@@ -329,7 +349,7 @@ export default function JobDetail({ id }: { id: number }) {
   }
 
   const gate = `#/login?next=job/${jobDetail.id}`
-  const isSaved = saved.includes(jobDetail.id) || jobDetail.isSaved
+  const isSaved = saved.includes(jobDetail.id)
 
   const openApplyModal = (preferredShiftId?: number) => {
     setErr("")
@@ -499,7 +519,9 @@ export default function JobDetail({ id }: { id: number }) {
               </span>
               <span className="font-mono text-ink-soft">Mã tin: CJS-JOB-{jobDetail.id}</span>
             </div>
-            <span className="text-brand">Đã xác thực pháp lý & minh bạch bảng lương</span>
+            <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+              ✓ Đã xác thực nhà tuyển dụng
+            </span>
           </div>
           <h1 className="mt-5 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
             {jobTitle}
@@ -507,6 +529,7 @@ export default function JobDetail({ id }: { id: number }) {
           <p className="mt-2 text-ink-soft">
             <span className="font-semibold text-ink">{companyName}</span> · {companyTagline}
           </p>
+
           <dl className="mt-6 grid gap-px overflow-hidden rounded-2xl bg-rule sm:grid-cols-2">
             {facts.map(([k, v, s]) => (
               <div key={k} className="bg-snow p-4">
@@ -588,6 +611,7 @@ export default function JobDetail({ id }: { id: number }) {
               {copied ? "Đã sao chép" : "Chia sẻ"}
             </button>
           </div>
+
           {user ? (
             <button
               type="button"
@@ -626,6 +650,17 @@ export default function JobDetail({ id }: { id: number }) {
           <Block title="Yêu cầu công việc">
             <Bullets items={requirementItems} />
           </Block>
+          {jobDetail.requiredSkills.length > 0 && (
+            <Block title="Kỹ năng ưu tiên">
+              <div className="flex flex-wrap gap-2">
+                {jobDetail.requiredSkills.map((skill) => (
+                  <span key={skill.skillId} className="rounded-full bg-sky px-3 py-1.5 text-xs font-semibold text-brand">
+                    {skill.skillName}{skill.minimumLevel ? ` (${skill.minimumLevel})` : ""}
+                  </span>
+                ))}
+              </div>
+            </Block>
+          )}
           <Block title="Quyền lợi & Đãi ngộ">
             <div className="grid gap-px overflow-hidden rounded-2xl bg-rule sm:grid-cols-2">
               {[
@@ -647,7 +682,7 @@ export default function JobDetail({ id }: { id: number }) {
                 ],
               ].map(([t, d]) => (
                 <div key={t} className="bg-snow p-4">
-                  <h3 className="font-semibold">{t}</h3>
+                  <h3 className="font-semibold text-navy">{t}</h3>
                   <p className="mt-1 text-sm leading-relaxed text-ink-soft">{d}</p>
                 </div>
               ))}
@@ -775,7 +810,7 @@ export default function JobDetail({ id }: { id: number }) {
 
         <aside className="space-y-6">
           <div className="rounded-3xl border border-rule bg-white p-6">
-            <h2 className="font-display text-lg">Tóm tắt công việc</h2>
+            <h2 className="font-display text-lg font-bold text-navy">Tóm tắt công việc</h2>
             <dl className="mt-4 divide-y divide-rule text-sm">
               {[
                 ["Mức lương", salaryLabel],
@@ -792,6 +827,7 @@ export default function JobDetail({ id }: { id: number }) {
               ))}
             </dl>
           </div>
+
           <div className="rounded-3xl border border-rule bg-white p-6">
             <div className="flex items-center gap-3">
               <span className="grid size-11 place-items-center rounded-2xl bg-sky font-display text-sm font-bold text-brand">
@@ -816,6 +852,20 @@ export default function JobDetail({ id }: { id: number }) {
           </p>
         </aside>
       </div>
+
+      {similarJobs.length > 0 && (
+        <section className="mt-14">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+            <h2 className="font-display text-2xl font-bold text-navy">Việc làm tương tự</h2>
+            <a href="#/jobs" className="text-sm font-semibold text-brand hover:underline">
+              Xem thêm việc làm khác →
+            </a>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {similarJobs.map((job) => <JobCard key={job.id} j={job} />)}
+          </div>
+        </section>
+      )}
 
       {/* 09.03 & 09.06 — Apply for Shift with Optional CV Modal */}
       {modal === "apply" && (
@@ -1024,10 +1074,11 @@ export default function JobDetail({ id }: { id: number }) {
         </Modal>
       )}
 
+      {/* Modal Báo cáo */}
       {modal === "report" && (
         <Modal title="Báo cáo tin tuyển dụng" onClose={close}>
           <fieldset>
-            <legend className="text-sm font-semibold">Lý do</legend>
+            <legend className="text-sm font-semibold">Lý do báo cáo</legend>
             <div className="mt-2 space-y-2">
               {[
                 "Yêu cầu đặt cọc hoặc thu phí",

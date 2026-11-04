@@ -243,6 +243,10 @@ internal sealed class ApplyForShiftTestStore : IApplicationRepository, IShiftRep
     public Task<string> UploadPdfAsync(Stream content, string owner, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task DeleteUncommittedAsync(string reference, string owner, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<User?> GetByPhoneNumberWithRoleAsync(string phoneNumber, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<bool> ExistsByPhoneNumberAsync(string phoneNumber, string? excludeUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<bool> ExistsByUsernameAsync(string name, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<CampusJob.Domain.Entities.Role?> GetRoleByNameAsync(string role, CancellationToken cancellationToken) => throw new NotSupportedException();
