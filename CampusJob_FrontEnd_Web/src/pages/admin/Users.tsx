@@ -50,6 +50,127 @@ function formatAccountSubtext(username: string, email: string) {
   return `${shortenMiddleOrEnd(username, 15)} · ${shortenMiddleOrEnd(email, 26)}`
 }
 
+function CustomFilterDropdown<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (val: T) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside)
+    return () => document.removeEventListener("mousedown", handleClickOutside)
+  }, [])
+
+  const selectedOption = options.find((o) => o.value === value)
+  const displayLabel = selectedOption?.label || label
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={`inline-flex h-10 items-center justify-between gap-2.5 rounded-lg border bg-white px-3.5 text-sm font-medium transition cursor-pointer ${
+          value
+            ? "border-[#2563EB] text-[#1D4ED8] bg-[#EFF6FF]/40 shadow-xs ring-2 ring-[#2563EB]/15"
+            : open
+              ? "border-[#2563EB] text-[#111827] ring-2 ring-[#2563EB]/15"
+              : "border-[#E2E8F0] text-[#111827] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]"
+        }`}
+      >
+        <span>{displayLabel}</span>
+        <svg
+          viewBox="0 0 20 20"
+          className={`size-4 shrink-0 text-[#64748B] transition-transform duration-150 ${
+            open ? "rotate-180 text-[#2563EB]" : ""
+          }`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m5 7.5 5 5 5-5" />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute left-0 top-full z-40 mt-1.5 min-w-44 w-max rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl"
+        >
+          {options.map((option) => {
+            const isSelected = option.value === value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(option.value)
+                  setOpen(false)
+                }}
+                className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                  isSelected
+                    ? "bg-[#EFF6FF] text-[#1D4ED8] font-semibold"
+                    : "text-[#111827] hover:bg-[#F8FAFC]"
+                }`}
+              >
+                <span>{option.label}</span>
+                {isSelected && (
+                  <svg
+                    viewBox="0 0 20 20"
+                    className="size-4 shrink-0 text-[#2563EB]"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const roleFilterOptions: { value: "" | SysUser["role"]; label: string }[] = [
+  { value: "", label: "Mọi vai trò" },
+  { value: "JOBSEEKER", label: "Sinh viên" },
+  { value: "RECRUITER", label: "Nhà tuyển dụng" },
+  { value: "MANAGER", label: "Quản lý" },
+]
+
+const statusFilterOptions: { value: "" | AcctStatus; label: string }[] = [
+  { value: "", label: "Mọi trạng thái" },
+  { value: "ACTIVE", label: "Hoạt động" },
+  { value: "PENDING_VERIFICATION", label: "Chờ xác minh" },
+  { value: "SUSPENDED", label: "Tạm khóa" },
+  { value: "BLOCKED", label: "Đã chặn" },
+  { value: "DEACTIVATED", label: "Vô hiệu" },
+]
+
 function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
   return (
     <svg
@@ -87,8 +208,6 @@ export default function Users() {
 
   const [sortKey, setSortKey] = useState<SortKey>("createdAt")
   const [sortDir, setSortDir] = useState<SortDir>("desc")
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
 
   const [rows, setRows] = useState<UserAccountDto[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -109,17 +228,6 @@ export default function Users() {
     }, 300)
     return () => clearTimeout(timer)
   }, [q])
-
-  useEffect(() => {
-    if (!openMenuId) return
-    const closeMenu = (e: MouseEvent) => {
-      if (menuRef.current && e.target instanceof Node && !menuRef.current.contains(e.target)) {
-        setOpenMenuId(null)
-      }
-    }
-    document.addEventListener("mousedown", closeMenu)
-    return () => document.removeEventListener("mousedown", closeMenu)
-  }, [openMenuId])
 
   const loadUsers = useCallback(
     async (targetPage = page) => {
@@ -193,7 +301,6 @@ export default function Users() {
   }
 
   const openDetail = useCallback(async (id: string) => {
-    setOpenMenuId(null)
     setViewId(id)
     setMode(null)
     setDetail(null)
@@ -210,7 +317,6 @@ export default function Users() {
   }, [])
 
   const openQuickEdit = useCallback(async (id: string) => {
-    setOpenMenuId(null)
     setViewId(id)
     setDetail(null)
     setDetailError("")
@@ -228,7 +334,6 @@ export default function Users() {
   }, [])
 
   const openQuickStatus = useCallback((id: string) => {
-    setOpenMenuId(null)
     setViewId(id)
     setMode("status")
   }, [])
@@ -304,51 +409,27 @@ export default function Users() {
             )}
           </div>
 
-          {/* Select Vai trò với chevron tùy biến */}
-          <div className="relative">
-            <select
-              aria-label="Lọc vai trò"
-              value={role}
-              onChange={(e) => {
-                setRole(e.target.value as typeof role)
-                setPage(1)
-              }}
-              className="h-10 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3.5 pr-9 text-sm font-medium text-[#111827] outline-none transition hover:border-[#CBD5E1] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 cursor-pointer"
-            >
-              <option value="">Mọi vai trò</option>
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {roleLabel[r]}
-                </option>
-              ))}
-            </select>
-            <svg viewBox="0 0 20 20" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#64748B]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m5 7.5 5 5 5-5" />
-            </svg>
-          </div>
+          {/* Dropdown Lọc vai trò đẹp */}
+          <CustomFilterDropdown
+            label="Mọi vai trò"
+            value={role}
+            options={roleFilterOptions}
+            onChange={(val) => {
+              setRole(val as typeof role)
+              setPage(1)
+            }}
+          />
 
-          {/* Select Trạng thái với chevron tùy biến */}
-          <div className="relative">
-            <select
-              aria-label="Lọc trạng thái"
-              value={st}
-              onChange={(e) => {
-                setSt(e.target.value as typeof st)
-                setPage(1)
-              }}
-              className="h-10 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3.5 pr-9 text-sm font-medium text-[#111827] outline-none transition hover:border-[#CBD5E1] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 cursor-pointer"
-            >
-              <option value="">Mọi trạng thái</option>
-              {(Object.keys(statusLabel) as AcctStatus[]).map((s) => (
-                <option key={s} value={s}>
-                  {statusLabel[s][0]}
-                </option>
-              ))}
-            </select>
-            <svg viewBox="0 0 20 20" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#64748B]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m5 7.5 5 5 5-5" />
-            </svg>
-          </div>
+          {/* Dropdown Lọc trạng thái đẹp */}
+          <CustomFilterDropdown
+            label="Mọi trạng thái"
+            value={st}
+            options={statusFilterOptions}
+            onChange={(val) => {
+              setSt(val as typeof st)
+              setPage(1)
+            }}
+          />
 
           {/* Nút Xóa bộ lọc khi đang lọc */}
           {hasFilters && (
@@ -382,7 +463,7 @@ export default function Users() {
         </button>
       </div>
 
-      {/* Thanh thông tin tổng số kết quả & ghi chú bảo mật */}
+      {/* Thanh thông tin tổng số kết quả */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
         <span>
           {loading && rows.length === 0 ? (
@@ -393,13 +474,6 @@ export default function Users() {
               <b className="font-semibold text-[#111827]">{totalCount}</b> tài khoản
             </>
           )}
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-[#64748B]" title="Tài khoản System Admin được bảo vệ ở tầng hệ thống">
-          <svg viewBox="0 0 20 20" className="size-3.5 shrink-0 text-[#64748B]" fill="none" stroke="currentColor" strokeWidth="1.7">
-            <circle cx="10" cy="10" r="7.5" />
-            <path d="M10 9v4M10 6.5h.01" strokeLinecap="round" />
-          </svg>
-          Tài khoản System Admin được ẩn để bảo mật hệ thống
         </span>
       </div>
 
@@ -508,61 +582,57 @@ export default function Users() {
                         <Pill t={statusLabel[s]} />
                       </td>
                       <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-flex items-center justify-end gap-2" ref={openMenuId === u.id ? menuRef : undefined}>
-                          <button
-                            type="button"
-                            onClick={() => openDetail(u.id)}
-                            className="font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline cursor-pointer"
-                          >
-                            Chi tiết
-                          </button>
-                          <div className="relative">
-                            <button
-                              type="button"
-                              aria-label={`Tùy chọn nhanh cho ${displayName}`}
-                              aria-expanded={openMenuId === u.id}
-                              onClick={() => setOpenMenuId(openMenuId === u.id ? null : u.id)}
-                              className="grid size-8 place-items-center rounded-lg text-[#64748B] transition hover:bg-[#F1F5F9] hover:text-[#111827] cursor-pointer"
-                            >
-                              <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden="true">
-                                <circle cx="4" cy="10" r="1.5" />
-                                <circle cx="10" cy="10" r="1.5" />
-                                <circle cx="16" cy="10" r="1.5" />
-                              </svg>
-                            </button>
-                            {openMenuId === u.id && (
-                              <div
-                                role="menu"
-                                className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border border-[#E2E8F0] bg-white p-1.5 text-left text-xs shadow-lg"
+                        {(() => {
+                          const isRestricted = s === "BLOCKED" || s === "SUSPENDED" || s === "DEACTIVATED"
+                          return (
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {/* Xem chi tiết */}
+                              <button
+                                type="button"
+                                onClick={() => openDetail(u.id)}
+                                title="Xem hồ sơ chi tiết"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#2563EB] shadow-xs transition hover:border-[#BFDBFE] hover:bg-[#EFF6FF] cursor-pointer"
                               >
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => openDetail(u.id)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-[#111827] hover:bg-[#F8FAFC] cursor-pointer"
-                                >
-                                  Xem hồ sơ chi tiết
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => void openQuickEdit(u.id)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-[#111827] hover:bg-[#F8FAFC] cursor-pointer"
-                                >
-                                  Chỉnh sửa thông tin
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => openQuickStatus(u.id)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-[#B45309] hover:bg-[#FEF3C7]/50 cursor-pointer"
-                                >
-                                  Đổi trạng thái / Khóa
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                                <svg viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M10 4.5C6 4.5 2.73 7 1.5 10c1.23 3 4.5 5.5 8.5 5.5s7.27-2.5 8.5-5.5c-1.23-3-4.5-5.5-8.5-5.5Z" />
+                                  <circle cx="10" cy="10" r="2.5" />
+                                </svg>
+                                <span>Chi tiết</span>
+                              </button>
+
+                              {/* Chỉnh sửa */}
+                              <button
+                                type="button"
+                                onClick={() => void openQuickEdit(u.id)}
+                                title="Chỉnh sửa thông tin tài khoản"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] shadow-xs transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC] hover:text-[#0F172A] cursor-pointer"
+                              >
+                                <svg viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M13.5 3.5a2.1 2.1 0 0 1 3 3L6 17l-4 1 1-4Z" />
+                                </svg>
+                                <span>Sửa</span>
+                              </button>
+
+                              {/* Đổi trạng thái / Khóa / Mở khóa */}
+                              <button
+                                type="button"
+                                onClick={() => openQuickStatus(u.id)}
+                                title={isRestricted ? "Mở khóa / Cập nhật trạng thái" : "Đổi trạng thái / Khóa tài khoản"}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold shadow-xs transition cursor-pointer ${
+                                  isRestricted
+                                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7] hover:border-[#86EFAC]"
+                                    : "border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C] hover:bg-[#FFEDD5] hover:border-[#FDBA74]"
+                                }`}
+                              >
+                                <svg viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <rect x="4" y="9" width="12" height="8" rx="2" />
+                                  <path d={isRestricted ? "M7 9V6a3 3 0 0 1 6 0" : "M7 9V6a3 3 0 0 1 6 0v3"} />
+                                </svg>
+                                <span>{isRestricted ? "Mở khóa" : "Khóa"}</span>
+                              </button>
+                            </div>
+                          )
+                        })()}
                       </td>
                     </tr>
                   )
@@ -670,9 +740,13 @@ export default function Users() {
 
       {mode === "create" && (
         <CreateForm
-          onClose={() => setMode(null)}
+          onClose={() => {
+            setMode(null)
+            setViewId(null)
+          }}
           onCreated={async () => {
             setMode(null)
+            setViewId(null)
             setPage(1)
             await Promise.all([loadUsers(1), aactions.fetchUsers()])
           }}
@@ -682,10 +756,17 @@ export default function Users() {
       {mode === "edit" && detail && (
         <EditForm
           u={detail}
-          onClose={() => setMode(null)}
-          onSaved={async () => {
+          onClose={() => {
             setMode(null)
-            await refreshAfterMutation(detail.id)
+            setViewId(null)
+            setDetail(null)
+          }}
+          onSaved={async () => {
+            const id = detail.id
+            setMode(null)
+            setViewId(null)
+            setDetail(null)
+            await refreshAfterMutation(id)
           }}
         />
       )}
@@ -696,10 +777,15 @@ export default function Users() {
           name={activeName}
           role={activeRole}
           currentStatus={activeStatus}
-          onClose={() => setMode(null)}
-          onSaved={async () => {
+          onClose={() => {
             setMode(null)
-            await refreshAfterMutation(viewId)
+            setViewId(null)
+          }}
+          onSaved={async () => {
+            const id = viewId
+            setMode(null)
+            setViewId(null)
+            await refreshAfterMutation(id)
           }}
         />
       )}
@@ -895,20 +981,23 @@ function StatusForm({
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
-  const options = settable.filter((s) => s !== currentStatus)
-  const [s, setS] = useState<Exclude<AcctStatus, "PENDING_VERIFICATION">>(options[0] ?? "ACTIVE")
+  const isLocked = currentStatus === "SUSPENDED" || currentStatus === "BLOCKED" || currentStatus === "DEACTIVATED"
+  const targetStatus: Exclude<AcctStatus, "PENDING_VERIFICATION"> = isLocked ? "ACTIVE" : "BLOCKED"
+
   const [reason, setReason] = useState("")
   const [err, setErr] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
   const go = async () => {
     if (submitting) return
-    if (!reason.trim()) return setErr("Vui lòng nhập lý do thay đổi trạng thái.")
+    if (!reason.trim()) {
+      return setErr(isLocked ? "Vui lòng nhập lý do mở khóa." : "Vui lòng nhập lý do khóa tài khoản.")
+    }
     setErr("")
     setSubmitting(true)
     try {
       await usersApi.updateUserStatus(id, {
-        status: s,
+        status: targetStatus,
         reason: reason.trim(),
       })
       await onSaved()
@@ -919,51 +1008,92 @@ function StatusForm({
     }
   }
 
+  const modalTitle = isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản"
+
   return (
-    <Modal title="Đổi trạng thái tài khoản" onClose={onClose}>
-      <p className="text-sm text-[#64748B]">
-        <b className="text-[#111827]">{name}</b> · {roleLabel[role]} · hiện {statusLabel[currentStatus][0].toLowerCase()}
-      </p>
-      <div role="radiogroup" className="mt-4 grid gap-2">
-        {options.map((o) => (
-          <label
-            key={o}
-            className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 text-sm font-medium ${
-              s === o ? "border-[#2563EB] bg-[#EFF6FF]" : "border-[#E2E8F0]"
-            }`}
-          >
-            <input type="radio" name="st" checked={s === o} onChange={() => setS(o)} className="accent-[#2563EB]" />
-            {statusLabel[o][0]}
-          </label>
-        ))}
+    <Modal title={modalTitle} onClose={onClose}>
+      {/* Thông tin tài khoản hiện tại */}
+      <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-sm">
+        <div className="min-w-0">
+          <p className="font-bold text-[#111827] truncate">{name}</p>
+          <p className="text-xs text-[#64748B]">{roleLabel[role] ?? role}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <span className="text-xs text-[#64748B] mr-2">Hiện tại:</span>
+          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusLabel[currentStatus]?.[1] ?? "bg-[#F1F5F9] text-[#475569]"}`}>
+            {statusLabel[currentStatus]?.[0] ?? currentStatus}
+          </span>
+        </div>
       </div>
+
+      {/* Thông báo xác nhận hành động trực tiếp */}
+      {isLocked ? (
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-xs text-[#15803D]">
+          <svg viewBox="0 0 20 20" className="size-4 shrink-0 text-[#16A34A]" fill="currentColor" aria-hidden="true">
+            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clipRule="evenodd" />
+          </svg>
+          <div className="space-y-1">
+            <p className="font-bold">Xác nhận mở khóa tài khoản</p>
+            <p className="text-[#166534]">
+              Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng có thể đăng nhập và sử dụng hệ thống bình thường ngay sau khi xác nhận.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs text-[#B91C1C]">
+          <svg viewBox="0 0 20 20" className="size-4 shrink-0 text-[#DC2626]" fill="currentColor" aria-hidden="true">
+            <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />
+          </svg>
+          <div className="space-y-1">
+            <p className="font-bold">Xác nhận khóa tài khoản</p>
+            <p className="text-[#991B1B]">
+              Tài khoản sẽ bị <b>Khóa</b>. Người dùng sẽ bị thu hồi phiên đăng nhập hiện tại và không thể truy cập hệ thống cho đến khi được mở khóa.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Ô nhập lý do */}
       <label className="mt-4 block">
-        <span className="mb-1.5 block text-sm font-semibold">Lý do *</span>
+        <span className="mb-1.5 block text-sm font-semibold text-[#111827]">
+          {isLocked ? "Lý do mở khóa *" : "Lý do khóa tài khoản *"}
+        </span>
         <textarea
           rows={3}
-          placeholder="Nhập lý do thay đổi trạng thái để ghi vào lịch sử kiểm duyệt…"
+          placeholder={
+            isLocked
+              ? "Nhập lý do mở khóa (ví dụ: Đã xác minh thông tin, hết thời hạn đình chỉ, chấp thuận giải trình)..."
+              : "Nhập lý do khóa tài khoản để lưu vết kiểm duyệt (ví dụ: Vi phạm quy định, đăng tin lừa đảo, tài khoản ảo)..."
+          }
           value={reason}
           onChange={(x) => setReason(x.target.value)}
           className={areaCls}
         />
       </label>
+
       {err && (
-        <p role="alert" className="mt-2 text-xs text-[#B91C1C]">
+        <p role="alert" className="mt-2 text-xs font-semibold text-[#B91C1C]">
           {err}
         </p>
       )}
-      {(s === "BLOCKED" || s === "SUSPENDED" || s === "DEACTIVATED") && (
-        <p className="mt-3 rounded-xl bg-[#FEF2F2] px-4 py-2.5 text-sm font-semibold text-[#B91C1C]">
-          Người dùng sẽ không thể đăng nhập sau khi bạn xác nhận.
-        </p>
-      )}
+
+      {/* Nút hành động */}
       <div className="mt-6 flex justify-end gap-3">
         <Button variant="ghost" disabled={submitting} onClick={onClose}>
           Hủy
         </Button>
-        <Button disabled={submitting} onClick={go}>
-          {submitting ? "Đang cập nhật…" : "Xác nhận"}
-        </Button>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={go}
+          className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold text-white shadow-xs transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+            isLocked
+              ? "bg-[#16A34A] hover:bg-[#15803D]"
+              : "bg-[#DC2626] hover:bg-[#B91C1C]"
+          }`}
+        >
+          {submitting ? "Đang xử lý…" : isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản"}
+        </button>
       </div>
     </Modal>
   )

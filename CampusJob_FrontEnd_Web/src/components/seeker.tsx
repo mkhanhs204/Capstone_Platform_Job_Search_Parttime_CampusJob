@@ -120,7 +120,16 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
       <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[28px] bg-white p-7 shadow-2xl">
         <div className="mb-5 flex items-start justify-between gap-4">
           <h2 className="font-display text-2xl font-bold text-navy">{title}</h2>
-          <button onClick={onClose} aria-label="Đóng" className="rounded-full border-2 border-rule px-3 py-1 text-sm font-semibold text-ink-soft hover:border-brand hover:text-brand">Đóng</button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft transition-colors hover:bg-mist hover:text-navy cursor-pointer"
+          >
+            <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 5l10 10M15 5L5 15" />
+            </svg>
+          </button>
         </div>
         {children}
       </div>
