@@ -163,6 +163,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("responded_at");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("enum('PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED','CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW')")

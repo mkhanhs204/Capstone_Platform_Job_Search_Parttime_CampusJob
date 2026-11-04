@@ -39,7 +39,7 @@ public class GetRecruiterCandidateDetailHandlerTests
         var app = new ApplicationEntity { Id = id, OfferExpiresAtUtc = offerExpiresAtUtc };
         if (status != ApplicationStatus.Pending)
         {
-            app.ChangeStatus(status);
+            app.MoveToTestStatus(status);
         }
         return app;
     }
@@ -118,7 +118,7 @@ public class GetRecruiterCandidateDetailHandlerTests
 
         if (status != ApplicationStatus.Pending)
         {
-            app.ChangeStatus(status);
+            app.MoveToTestStatus(status);
         }
 
         return app;

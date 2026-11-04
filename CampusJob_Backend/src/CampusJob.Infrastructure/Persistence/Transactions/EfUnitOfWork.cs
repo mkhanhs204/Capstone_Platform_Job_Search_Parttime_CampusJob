@@ -32,9 +32,19 @@ public class EfUnitOfWork : IUnitOfWork
         {
             return await _dbContext.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Domain.Entities.Application))
+        {
+            throw new AppException(ErrorCode.ApplicationConcurrencyConflict);
+        }
         catch (DbUpdateConcurrencyException)
         {
             throw new AppException(ErrorCode.ConcurrencyConflict);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1062 } duplicate &&
+            duplicate.Message.Contains("uq_app_jobseeker_shift", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AppException(ErrorCode.ApplicationAlreadyExists);
         }
         catch (DbUpdateException ex) when (
             ex.InnerException is MySqlException { Number: 1062 } duplicate &&
@@ -60,6 +70,12 @@ public class EfUnitOfWork : IUnitOfWork
     {
         if (_currentTransaction != null) return;
         _currentTransaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+    }
+
+    public async Task BeginReadCommittedTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        if (_currentTransaction is not null) throw new InvalidOperationException("Offer transactions cannot be nested.");
+        _currentTransaction = await _dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
     }
 
     public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)

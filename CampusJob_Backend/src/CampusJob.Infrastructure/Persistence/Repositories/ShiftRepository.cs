@@ -18,6 +18,7 @@ public class ShiftRepository : IShiftRepository
     {
         return await _dbContext.JobTimeSlots
             .Include(s => s.Job)
+                .ThenInclude(job => job.JobCandidateCriteria)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
     }
 

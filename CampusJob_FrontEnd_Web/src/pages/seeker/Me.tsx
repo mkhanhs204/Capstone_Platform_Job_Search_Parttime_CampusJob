@@ -18,8 +18,7 @@ import {
 const tabs = ["Tổng quan", "Kỹ năng & kinh nghiệm", "CV", "Xem trước"] as const
 
 const MAX_INTRO_LENGTH = 1000
-const MAX_PORTFOLIO_ITEMS = 10
-const MAX_CAPTION_LENGTH = 200
+const MAX_CAPTION_LENGTH = 500
 const MAX_CV_BYTES = 5 * 1024 * 1024
 
 const proficiencyLabels: Record<ProficiencyLevel, string> = {
@@ -53,10 +52,16 @@ type DeleteTarget =
 
 export default function Me() {
   const { user, profile } = useStore()
+  const userId = user?.id
+  // Invalidate responses when this workspace is unmounted or its session changes.
+  const requestScope = useRef(0)
+  const workspaceRequest = useRef(0)
+  const catalogRequest = useRef(0)
   const [tab, setTab] = useState<(typeof tabs)[number]>("Tổng quan")
 
   // Workspace loading & global feedback
-  const [loadingWorkspace, setLoadingWorkspace] = useState(false)
+  const [loadingWorkspace, setLoadingWorkspace] = useState(true)
+  const [workspaceOwnerId, setWorkspaceOwnerId] = useState<string | null>(null)
   const [workspaceError, setWorkspaceError] = useState("")
   const [displayName, setDisplayName] = useState<string | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
@@ -65,7 +70,7 @@ export default function Me() {
   const [togglingVisibility, setTogglingVisibility] = useState(false)
 
   // 04.02 — Self-introduction states
-  const [intro, setIntro] = useState(profile.intro)
+  const [intro, setIntro] = useState("")
   const [savingIntro, setSavingIntro] = useState(false)
   const [savedIntro, setSavedIntro] = useState(false)
   const [introError, setIntroError] = useState("")
@@ -85,6 +90,8 @@ export default function Me() {
 
   // 04.04 — Skills states
   const [skillOptions, setSkillOptions] = useState<SkillOptionDto[]>([])
+  const [loadingSkillOptions, setLoadingSkillOptions] = useState(false)
+  const [skillOptionsError, setSkillOptionsError] = useState("")
   const [selectedSkills, setSelectedSkills] = useState<ProfileSkillDto[]>([])
   const [selectedSkillId, setSelectedSkillId] = useState<string>("")
   const [selectedProficiency, setSelectedProficiency] = useState<"" | ProficiencyLevel>("INTERMEDIATE")
@@ -98,7 +105,11 @@ export default function Me() {
 
   // 04.08, 04.09, 04.10 — Current CV states
   const [currentCv, setCurrentCv] = useState<CurrentCvDto | null>(null)
-  const [uploadingCv, setUploadingCv] = useState(false)
+  const [cvMutation, setCvMutation] = useState<"upload" | "delete" | null>(null)
+  // Block a second mutation immediately, before React renders disabled controls.
+  const cvMutationRef = useRef<"upload" | "delete" | null>(null)
+  const uploadingCv = cvMutation === "upload"
+  const cvBusy = cvMutation !== null
   const [openingCvAccess, setOpeningCvAccess] = useState<"view" | "download" | null>(null)
   const [cvErr, setCvErr] = useState("")
   const [cvSuccess, setCvSuccess] = useState("")
@@ -112,6 +123,11 @@ export default function Me() {
   // Delete confirmation modal target
   const [del, setDel] = useState<DeleteTarget | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  const isCurrentRequest = useCallback(
+    (scope: number) => requestScope.current === scope && actions.isCurrentUser(userId),
+    [userId],
+  )
 
   const syncStoreWithWorkspace = useCallback(
     (
@@ -137,22 +153,27 @@ export default function Me() {
         skills: nextSkills.map((s) => s.name),
         cvs: mappedCvs,
         defaultCv: nextCv ? nextCv.id : null,
-      })
+      }, userId)
     },
-    [],
+    [userId],
   )
 
   const loadWorkspace = useCallback(async () => {
     const token = localStorage.getItem("cjs_access_token")
-    if (!token) return
+    if (!token || !userId) return
+    const scope = requestScope.current
+    const request = ++workspaceRequest.current
+    const isLatest = () => isCurrentRequest(scope) && request === workspaceRequest.current
 
     setLoadingWorkspace(true)
+    setWorkspaceOwnerId(null)
     setWorkspaceError("")
     try {
-      const [workspace, options] = await Promise.all([
-        jobSeekersApi.getMyProfile(),
-        jobSeekersApi.getSkillOptions().catch(() => [] as SkillOptionDto[]),
-      ])
+      const workspace = await jobSeekersApi.getMyProfile()
+      if (!isLatest()) return
+      if (workspace.jobSeekerId !== userId) {
+        throw new Error("Không thể xác nhận hồ sơ thuộc tài khoản hiện tại. Vui lòng tải lại.")
+      }
 
       const nextIntro = workspace.selfIntroduction ?? ""
       const nextPublished = workspace.profileVisibility === "PUBLIC"
@@ -168,26 +189,45 @@ export default function Me() {
       setSelectedSkills(workspace.skills)
       setPortfolioItems(sortedMedia)
       setCurrentCv(workspace.currentCv)
-      if (options.length > 0) {
-        setSkillOptions(options)
-      }
-
       syncStoreWithWorkspace(nextIntro, nextPublished, workspace.skills, workspace.currentCv)
+      setWorkspaceOwnerId(userId)
     } catch (err) {
-      setWorkspaceError(getErrorMessage(err))
+      if (isLatest()) setWorkspaceError(getErrorMessage(err))
     } finally {
-      setLoadingWorkspace(false)
+      if (isLatest()) setLoadingWorkspace(false)
     }
-  }, [syncStoreWithWorkspace])
+  }, [userId, isCurrentRequest, syncStoreWithWorkspace])
+
+  const loadSkillOptions = useCallback(async () => {
+    if (!userId || !localStorage.getItem("cjs_access_token")) return
+    const scope = requestScope.current
+    const request = ++catalogRequest.current
+    const isLatest = () => isCurrentRequest(scope) && request === catalogRequest.current
+    setLoadingSkillOptions(true)
+    setSkillOptionsError("")
+    try {
+      const options = await jobSeekersApi.getSkillOptions()
+      if (isLatest()) setSkillOptions(options)
+    } catch (err) {
+      if (isLatest()) {
+        setSkillOptions([])
+        setSkillOptionsError(getErrorMessage(err))
+      }
+    } finally {
+      if (isLatest()) setLoadingSkillOptions(false)
+    }
+  }, [userId, isCurrentRequest])
 
   const loadPublicPreview = useCallback(async () => {
     const token = localStorage.getItem("cjs_access_token")
     if (!token) return
+    const scope = requestScope.current
 
     setLoadingPreview(true)
     setPreviewError("")
     try {
       const preview = await jobSeekersApi.getMyPublicProfilePreview()
+      if (!isCurrentRequest(scope)) return
       setPreviewData({
         ...preview,
         portfolioMedia: [...preview.portfolioMedia].sort(
@@ -195,28 +235,41 @@ export default function Me() {
         ),
       })
     } catch (err) {
-      setPreviewError(getErrorMessage(err))
+      if (isCurrentRequest(scope)) setPreviewError(getErrorMessage(err))
     } finally {
-      setLoadingPreview(false)
+      if (isCurrentRequest(scope)) setLoadingPreview(false)
     }
-  }, [])
+  }, [isCurrentRequest])
 
   useEffect(() => {
-    loadWorkspace()
-  }, [loadWorkspace])
+    requestScope.current++
+    void loadWorkspace()
+    void loadSkillOptions()
+    return () => { requestScope.current++ }
+  }, [loadWorkspace, loadSkillOptions])
 
   useEffect(() => {
-    if (tab === "Xem trước") {
+    if (tab === "Xem trước" && workspaceOwnerId === userId) {
       loadPublicPreview()
     }
-  }, [tab, loadPublicPreview])
+  }, [tab, workspaceOwnerId, userId, loadPublicPreview])
 
   if (!user) return null
 
+  const workspaceReady = Boolean(userId && workspaceOwnerId === userId && !loadingWorkspace)
+  const canEditProfile = () => {
+    if (!workspaceReady || !actions.isCurrentUser(userId)) return false
+    if (!localStorage.getItem("cjs_access_token")) {
+      window.dispatchEvent(new Event("cjs-session-expired"))
+      return false
+    }
+    return true
+  }
+
   const effectiveName = displayName || user.name
   const effectiveAvatar = avatarUrl || user.avatarUrl || null
-  const hasCv = Boolean(currentCv) || profile.cvs.length >= 1
-  const effectiveSkillsCount = selectedSkills.length || profile.skills.length
+  const hasCv = Boolean(currentCv)
+  const effectiveSkillsCount = selectedSkills.length
 
   const checks = [
     ["Giới thiệu bản thân", intro.trim().length >= 40],
@@ -229,60 +282,54 @@ export default function Me() {
 
   // 04.07 — Publish / Hide Profile
   const handleToggleVisibility = async (nextPublished: boolean) => {
-    if (togglingVisibility) return
+    if (togglingVisibility || !canEditProfile()) return
+    const scope = requestScope.current
     const previousPublished = profile.published
     const previousPublishedAt = publishedAtUtc
 
     setWorkspaceError("")
-    actions.profile({ published: nextPublished })
-
-    const token = localStorage.getItem("cjs_access_token")
-    if (!token) return
+    actions.profile({ published: nextPublished }, userId)
 
     setTogglingVisibility(true)
     try {
       const res = await jobSeekersApi.updateMyProfileVisibility({
         profileVisibility: nextPublished ? "PUBLIC" : "HIDDEN",
       })
+      if (!isCurrentRequest(scope)) return
       const isPublic = res.profileVisibility === "PUBLIC"
-      actions.profile({ published: isPublic })
+      actions.profile({ published: isPublic }, userId)
       setPublishedAtUtc(res.publishedAtUtc)
     } catch (err) {
-      actions.profile({ published: previousPublished })
+      if (!isCurrentRequest(scope)) return
+      actions.profile({ published: previousPublished }, userId)
       setPublishedAtUtc(previousPublishedAt)
       setWorkspaceError(getErrorMessage(err))
     } finally {
-      setTogglingVisibility(false)
+      if (isCurrentRequest(scope)) setTogglingVisibility(false)
     }
   }
 
   // 04.02 — Save Self-Introduction
   const saveIntro = async () => {
     setIntroError("")
-    if (intro.length > MAX_INTRO_LENGTH || savingIntro) return
-
-    const token = localStorage.getItem("cjs_access_token")
-    if (!token) {
-      actions.profile({ intro: intro.trim() })
-      setSavedIntro(true)
-      setTimeout(() => setSavedIntro(false), 1800)
-      return
-    }
+    if (intro.length > MAX_INTRO_LENGTH || savingIntro || !canEditProfile()) return
+    const scope = requestScope.current
 
     setSavingIntro(true)
     try {
       const res = await jobSeekersApi.updateSelfIntroduction({
         selfIntroduction: intro.trim() ? intro.trim() : null,
       })
+      if (!isCurrentRequest(scope)) return
       const updatedIntro = res.selfIntroduction ?? ""
       setIntro(updatedIntro)
-      actions.profile({ intro: updatedIntro })
+      actions.profile({ intro: updatedIntro }, userId)
       setSavedIntro(true)
       setTimeout(() => setSavedIntro(false), 2000)
     } catch (err) {
-      setIntroError(getErrorMessage(err))
+      if (isCurrentRequest(scope)) setIntroError(getErrorMessage(err))
     } finally {
-      setSavingIntro(false)
+      if (isCurrentRequest(scope)) setSavingIntro(false)
     }
   }
 
@@ -306,13 +353,11 @@ export default function Me() {
 
   const handleUploadPortfolioFile = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submittingPortfolio || !canEditProfile()) return
+    const scope = requestScope.current
     setPortfolioError("")
     setPortfolioSuccess("")
 
-    if (portfolioItems.length >= MAX_PORTFOLIO_ITEMS) {
-      setPortfolioError(`Bạn chỉ có thể lưu tối đa ${MAX_PORTFOLIO_ITEMS} mục trong Portfolio.`)
-      return
-    }
     if (!portfolioFile) {
       setPortfolioError("Vui lòng chọn tệp hình ảnh hoặc video cần tải lên.")
       return
@@ -329,6 +374,7 @@ export default function Me() {
         mediaType: portfolioMediaType,
         caption: portfolioCaption.trim() || null,
       })
+      if (!isCurrentRequest(scope)) return
       const nextItems = [...portfolioItems, created].sort(
         (a, b) => a.displayOrder - b.displayOrder,
       )
@@ -339,21 +385,19 @@ export default function Me() {
       setPortfolioSuccess("Đã tải sản phẩm lên Portfolio thành công.")
       setTimeout(() => setPortfolioSuccess(""), 2200)
     } catch (err) {
-      setPortfolioError(getErrorMessage(err))
+      if (isCurrentRequest(scope)) setPortfolioError(getErrorMessage(err))
     } finally {
-      setSubmittingPortfolio(false)
+      if (isCurrentRequest(scope)) setSubmittingPortfolio(false)
     }
   }
 
   const handleAddPortfolioLink = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submittingPortfolio || !canEditProfile()) return
+    const scope = requestScope.current
     setPortfolioError("")
     setPortfolioSuccess("")
 
-    if (portfolioItems.length >= MAX_PORTFOLIO_ITEMS) {
-      setPortfolioError(`Bạn chỉ có thể lưu tối đa ${MAX_PORTFOLIO_ITEMS} mục trong Portfolio.`)
-      return
-    }
     const trimmedUrl = portfolioLinkUrl.trim()
     if (!trimmedUrl) {
       setPortfolioError("Vui lòng nhập đường dẫn liên kết (URL).")
@@ -374,6 +418,7 @@ export default function Me() {
         url: trimmedUrl,
         caption: portfolioCaption.trim() || null,
       })
+      if (!isCurrentRequest(scope)) return
       const nextItems = [...portfolioItems, created].sort(
         (a, b) => a.displayOrder - b.displayOrder,
       )
@@ -384,13 +429,15 @@ export default function Me() {
       setPortfolioSuccess("Đã thêm liên kết vào Portfolio.")
       setTimeout(() => setPortfolioSuccess(""), 2200)
     } catch (err) {
-      setPortfolioError(getErrorMessage(err))
+      if (isCurrentRequest(scope)) setPortfolioError(getErrorMessage(err))
     } finally {
-      setSubmittingPortfolio(false)
+      if (isCurrentRequest(scope)) setSubmittingPortfolio(false)
     }
   }
 
   const handleMovePortfolioItem = async (index: number, direction: -1 | 1) => {
+    if (!canEditProfile()) return
+    const scope = requestScope.current
     const targetIndex = index + direction
     if (
       reorderingPortfolio ||
@@ -413,28 +460,25 @@ export default function Me() {
       const updated = await jobSeekersApi.reorderPortfolioMedia({
         orderedMediaIds: optimistic.map((item) => item.id),
       })
+      if (!isCurrentRequest(scope)) return
       setPortfolioItems([...updated].sort((a, b) => a.displayOrder - b.displayOrder))
     } catch (err) {
+      if (!isCurrentRequest(scope)) return
       setPortfolioItems(previous)
       setPortfolioError(getErrorMessage(err))
     } finally {
-      setReorderingPortfolio(false)
+      if (isCurrentRequest(scope)) setReorderingPortfolio(false)
     }
   }
 
   // 04.04 — Manage Job Seeker Skills
   const persistSkills = async (nextList: ProfileSkillDto[]) => {
+    if (savingSkills || !canEditProfile()) return
+    const scope = requestScope.current
     const previous = selectedSkills
     setSkillsError("")
     setSelectedSkills(nextList)
-    actions.profile({ skills: nextList.map((s) => s.name) })
-
-    const token = localStorage.getItem("cjs_access_token")
-    if (!token) {
-      setSkillsSaved(true)
-      setTimeout(() => setSkillsSaved(false), 1800)
-      return
-    }
+    actions.profile({ skills: nextList.map((s) => s.name) }, userId)
 
     setSavingSkills(true)
     try {
@@ -444,16 +488,18 @@ export default function Me() {
           proficiencyLevel: item.proficiencyLevel,
         })),
       })
+      if (!isCurrentRequest(scope)) return
       setSelectedSkills(savedList)
-      actions.profile({ skills: savedList.map((s) => s.name) })
+      actions.profile({ skills: savedList.map((s) => s.name) }, userId)
       setSkillsSaved(true)
       setTimeout(() => setSkillsSaved(false), 1800)
     } catch (err) {
+      if (!isCurrentRequest(scope)) return
       setSelectedSkills(previous)
-      actions.profile({ skills: previous.map((s) => s.name) })
+      actions.profile({ skills: previous.map((s) => s.name) }, userId)
       setSkillsError(getErrorMessage(err))
     } finally {
-      setSavingSkills(false)
+      if (isCurrentRequest(scope)) setSavingSkills(false)
     }
   }
 
@@ -502,19 +548,33 @@ export default function Me() {
   // 04.05 — Work Experience local handler
   const addExp = (e: React.FormEvent) => {
     e.preventDefault()
+    if (!canEditProfile()) return
     if (!exp.role.trim() || !exp.org.trim()) {
       return setExpErr("Vui lòng nhập vị trí và đơn vị.")
     }
     setExpErr("")
-    actions.profile({ exps: [{ id: Date.now(), ...exp }, ...profile.exps] })
+    actions.profile({ exps: [{ id: Date.now(), ...exp }, ...profile.exps] }, userId)
     setExp({ role: "", org: "", period: "", desc: "" })
   }
 
   // 04.08, 04.09 — Upload / Replace & Access Current CV
+  const refreshCurrentCv = async (scope: number) => {
+    const workspace = await jobSeekersApi.getMyProfile()
+    if (!isCurrentRequest(scope)) return
+    if (workspace.jobSeekerId !== userId) throw new Error("Không thể xác nhận CV thuộc tài khoản hiện tại.")
+    const cv = workspace.currentCv
+    setCurrentCv(cv)
+    actions.profile({
+      cvs: cv ? [{ id: cv.id, name: cv.originalFileName || "CV_Hien_Tai.pdf", size: "PDF", at: formatUtcDateTimeVi(cv.uploadedAtUtc) }] : [],
+      defaultCv: cv?.id ?? null,
+    }, userId)
+  }
+
   const uploadCv = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
     e.target.value = ""
-    if (!f) return
+    if (!f || cvMutationRef.current || !canEditProfile()) return
+    const scope = requestScope.current
 
     setCvErr("")
     setCvSuccess("")
@@ -530,54 +590,48 @@ export default function Me() {
       return
     }
 
-    const token = localStorage.getItem("cjs_access_token")
-    if (!token) {
-      const localCv: CurrentCvDto = {
-        id: Date.now(),
-        originalFileName: f.name,
-        uploadedAtUtc: new Date().toISOString(),
-      }
-      setCurrentCv(localCv)
-      syncStoreWithWorkspace(intro, profile.published, selectedSkills, localCv)
-      setCvSuccess("Đã cập nhật CV hiện hành.")
-      return
-    }
-
-    setUploadingCv(true)
+    cvMutationRef.current = "upload"
+    setCvMutation("upload")
     try {
-      const uploaded = await jobSeekersApi.uploadMyCv(f)
-      setCurrentCv(uploaded)
-      syncStoreWithWorkspace(intro, profile.published, selectedSkills, uploaded)
+      await jobSeekersApi.uploadMyCv(f)
+      if (!isCurrentRequest(scope)) return
+      await refreshCurrentCv(scope)
+      if (!isCurrentRequest(scope)) return
       setCvSuccess("Đã tải lên và cập nhật CV hiện hành thành công.")
       setTimeout(() => setCvSuccess(""), 2500)
     } catch (err) {
-      setCvErr(getErrorMessage(err))
+      if (isCurrentRequest(scope)) setCvErr(getErrorMessage(err))
     } finally {
-      setUploadingCv(false)
+      cvMutationRef.current = null
+      if (isCurrentRequest(scope)) setCvMutation(null)
     }
   }
 
   const handleOpenCvAccess = async (download: boolean) => {
+    if (cvMutationRef.current || !canEditProfile()) return
+    const scope = requestScope.current
     setCvErr("")
     setOpeningCvAccess(download ? "download" : "view")
     try {
       const res = await jobSeekersApi.getCurrentCvAccess(download)
+      if (!isCurrentRequest(scope)) return
       if (res.accessUrl) {
         window.open(res.accessUrl, "_blank", "noopener,noreferrer")
       }
     } catch (err) {
-      setCvErr(getErrorMessage(err))
+      if (isCurrentRequest(scope)) setCvErr(getErrorMessage(err))
     } finally {
-      setOpeningCvAccess(null)
+      if (isCurrentRequest(scope)) setOpeningCvAccess(null)
     }
   }
 
   // Confirm delete modal handler (04.03 Portfolio, 04.05 Exp, 04.10 Delete CV)
   const confirmDel = async () => {
-    if (!del || deleting) return
+    if (!del || deleting || !canEditProfile()) return
+    const scope = requestScope.current
 
     if (del.kind === "exp") {
-      actions.profile({ exps: profile.exps.filter((x) => x.id !== del.id) })
+      actions.profile({ exps: profile.exps.filter((x) => x.id !== del.id) }, userId)
       setDel(null)
       return
     }
@@ -587,43 +641,46 @@ export default function Me() {
       setPortfolioError("")
       try {
         await jobSeekersApi.deletePortfolioMedia(del.id)
+        if (!isCurrentRequest(scope)) return
         const nextItems = portfolioItems
           .filter((item) => item.id !== del.id)
           .map((item, idx) => ({ ...item, displayOrder: idx }))
         setPortfolioItems(nextItems)
         setDel(null)
       } catch (err) {
+        if (!isCurrentRequest(scope)) return
         setPortfolioError(getErrorMessage(err))
         setDel(null)
       } finally {
-        setDeleting(false)
+        if (isCurrentRequest(scope)) setDeleting(false)
       }
       return
     }
 
     if (del.kind === "cv") {
-      const token = localStorage.getItem("cjs_access_token")
-      if (!token) {
-        setCurrentCv(null)
-        syncStoreWithWorkspace(intro, profile.published, selectedSkills, null)
-        setDel(null)
-        return
-      }
-
+      if (cvMutationRef.current) return
+      cvMutationRef.current = "delete"
+      setCvMutation("delete")
       setDeleting(true)
       setCvErr("")
       try {
         await jobSeekersApi.deleteMyCv()
-        setCurrentCv(null)
-        syncStoreWithWorkspace(intro, profile.published, selectedSkills, null)
+        if (!isCurrentRequest(scope)) return
+        await refreshCurrentCv(scope)
+        if (!isCurrentRequest(scope)) return
         setCvSuccess("Đã xóa CV hiện hành khỏi hồ sơ.")
         setTimeout(() => setCvSuccess(""), 2200)
         setDel(null)
       } catch (err) {
+        if (!isCurrentRequest(scope)) return
         setCvErr(getErrorMessage(err))
         setDel(null)
       } finally {
-        setDeleting(false)
+        cvMutationRef.current = null
+        if (isCurrentRequest(scope)) {
+          setDeleting(false)
+          setCvMutation(null)
+        }
       }
     }
   }
@@ -650,9 +707,15 @@ export default function Me() {
           className="mb-5 rounded-2xl bg-danger/10 px-4 py-3 text-sm font-medium text-danger"
         >
           {workspaceError}
+          {!loadingWorkspace && (
+            <button type="button" onClick={loadWorkspace} className="ml-3 font-semibold underline">
+              Thử lại
+            </button>
+          )}
         </div>
       )}
 
+      <fieldset disabled={!workspaceReady} aria-busy={loadingWorkspace} className="m-0 min-w-0 border-0 p-0">
       {/* Header Profile Card (04.01 & 04.07) */}
       <Card className="mb-6 overflow-hidden !p-0">
         <div className="h-20 bg-gradient-to-r from-brand via-[#2a63ff] to-aqua" />
@@ -732,8 +795,8 @@ export default function Me() {
 
       {/* TAB 1: TỔNG QUAN (04.01, 04.02, 04.03) */}
       {tab === "Tổng quan" && (
-        <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
-          <div className="space-y-6">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="min-w-0 space-y-6">
             {/* 04.02 — Manage Self-Introduction */}
             <Card title="Giới thiệu bản thân">
               {introError && (
@@ -785,34 +848,30 @@ export default function Me() {
               aside={
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-sky px-3 py-1 text-xs font-semibold text-brand">
-                    {portfolioItems.length}/{MAX_PORTFOLIO_ITEMS} mục
+                    {portfolioItems.length} mục
                   </span>
-                  {portfolioItems.length < MAX_PORTFOLIO_ITEMS && (
-                    <>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="!px-3.5 !py-1.5 !text-xs"
-                        onClick={() => {
-                          setPortfolioError("")
-                          setPortfolioMode(portfolioMode === "file" ? null : "file")
-                        }}
-                      >
-                        + Tải Ảnh/Video
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="!px-3.5 !py-1.5 !text-xs"
-                        onClick={() => {
-                          setPortfolioError("")
-                          setPortfolioMode(portfolioMode === "link" ? null : "link")
-                        }}
-                      >
-                        + Thêm Liên kết
-                      </Button>
-                    </>
-                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="!px-3.5 !py-1.5 !text-xs"
+                    onClick={() => {
+                      setPortfolioError("")
+                      setPortfolioMode(portfolioMode === "file" ? null : "file")
+                    }}
+                  >
+                    + Tải Ảnh/Video
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="!px-3.5 !py-1.5 !text-xs"
+                    onClick={() => {
+                      setPortfolioError("")
+                      setPortfolioMode(portfolioMode === "link" ? null : "link")
+                    }}
+                  >
+                    + Thêm Liên kết
+                  </Button>
                 </div>
               }
             >
@@ -878,7 +937,7 @@ export default function Me() {
                     )}
                   </div>
                   <Field
-                    label="Chú thích / Mô tả ngắn (tối đa 200 ký tự)"
+                    label="Chú thích / Mô tả ngắn (tối đa 500 ký tự)"
                     placeholder="Ví dụ: Chứng chỉ TOEIC 750+ hoặc ảnh sự kiện CLB"
                     maxLength={MAX_CAPTION_LENGTH}
                     value={portfolioCaption}
@@ -930,7 +989,7 @@ export default function Me() {
                     required
                   />
                   <Field
-                    label="Chú thích / Mô tả ngắn (tối đa 200 ký tự)"
+                    label="Chú thích / Mô tả ngắn (tối đa 500 ký tự)"
                     placeholder="Ví dụ: Dự án thiết kế poster cho sự kiện trường"
                     maxLength={MAX_CAPTION_LENGTH}
                     value={portfolioCaption}
@@ -1045,7 +1104,7 @@ export default function Me() {
                 </ul>
               ) : (
                 <p className="text-sm text-ink-soft">
-                  Chưa có sản phẩm Portfolio nào. Bạn có thể tải ảnh chứng chỉ, video giới thiệu hoặc gắn liên kết dự án thực tế (tối đa 10 mục).
+                  Chưa có sản phẩm Portfolio nào. Bạn có thể tải ảnh chứng chỉ, video giới thiệu hoặc gắn liên kết dự án thực tế.
                 </p>
               )}
             </Card>
@@ -1095,12 +1154,22 @@ export default function Me() {
               ) : undefined
             }
           >
-            {skillsError && (
+            {(skillsError || skillOptionsError) && (
               <p
                 role="alert"
                 className="mb-4 rounded-xl bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger"
               >
-                {skillsError}
+                {skillsError || skillOptionsError}
+                {skillOptionsError && (
+                  <button
+                    type="button"
+                    onClick={loadSkillOptions}
+                    disabled={loadingSkillOptions}
+                    className="ml-3 font-semibold underline"
+                  >
+                    Thử tải lại danh mục
+                  </button>
+                )}
               </p>
             )}
 
@@ -1162,15 +1231,18 @@ export default function Me() {
 
             <form
               onSubmit={handleAddSkillFromCatalog}
-              className="mt-5 grid gap-3 border-t border-rule pt-5 sm:grid-cols-[1fr_200px_auto]"
+              className="mt-5 grid min-w-0 gap-3 border-t border-rule pt-5 sm:grid-cols-[minmax(0,1fr)_200px_auto]"
             >
               <select
                 aria-label="Chọn kỹ năng từ danh mục"
                 value={selectedSkillId}
+                disabled={loadingSkillOptions || Boolean(skillOptionsError) || savingSkills}
                 onChange={(e) => setSelectedSkillId(e.target.value)}
                 className={areaCls}
               >
-                <option value="">-- Chọn kỹ năng từ danh mục hệ thống --</option>
+                <option value="">
+                  {loadingSkillOptions ? "Đang tải danh mục..." : "-- Chọn kỹ năng từ danh mục hệ thống --"}
+                </option>
                 {availableSkillChoices.map((opt) => (
                   <option key={opt.skillId} value={opt.skillId}>
                     {opt.name}
@@ -1195,7 +1267,7 @@ export default function Me() {
 
               <Button
                 type="submit"
-                disabled={savingSkills || !selectedSkillId}
+                disabled={savingSkills || loadingSkillOptions || Boolean(skillOptionsError) || !selectedSkillId}
                 className="shrink-0"
               >
                 {savingSkills ? "Đang lưu..." : "Thêm kỹ năng"}
@@ -1275,7 +1347,7 @@ export default function Me() {
           aside={
             <Button
               onClick={() => file.current?.click()}
-              disabled={uploadingCv}
+              disabled={cvBusy}
               className="!px-5 !py-2"
             >
               {uploadingCv
@@ -1291,6 +1363,7 @@ export default function Me() {
             type="file"
             accept=".pdf,application/pdf"
             onChange={uploadCv}
+            disabled={cvBusy}
             className="hidden"
           />
 
@@ -1337,7 +1410,7 @@ export default function Me() {
                 <Button
                   type="button"
                   variant="ghost"
-                  disabled={openingCvAccess !== null}
+                  disabled={openingCvAccess !== null || cvBusy}
                   onClick={() => handleOpenCvAccess(false)}
                   className="!px-4 !py-2 !text-xs"
                 >
@@ -1346,7 +1419,7 @@ export default function Me() {
                 <Button
                   type="button"
                   variant="ghost"
-                  disabled={openingCvAccess !== null}
+                  disabled={openingCvAccess !== null || cvBusy}
                   onClick={() => handleOpenCvAccess(true)}
                   className="!px-4 !py-2 !text-xs"
                 >
@@ -1354,6 +1427,7 @@ export default function Me() {
                 </Button>
                 <button
                   type="button"
+                  disabled={cvBusy}
                   onClick={() =>
                     setDel({
                       kind: "cv",
@@ -1379,7 +1453,7 @@ export default function Me() {
                 type="button"
                 variant="ghost"
                 onClick={() => file.current?.click()}
-                disabled={uploadingCv}
+                disabled={cvBusy}
                 className="mt-4 !px-5 !py-2 !text-xs"
               >
                 Chọn tệp PDF từ máy
@@ -1544,7 +1618,7 @@ export default function Me() {
               Hủy
             </Button>
             <Button
-              disabled={deleting}
+              disabled={deleting || (del.kind === "cv" && cvBusy)}
               onClick={confirmDel}
               className="!bg-danger !shadow-none hover:!bg-[#b42318]"
             >
@@ -1553,6 +1627,7 @@ export default function Me() {
           </div>
         </Modal>
       )}
+      </fieldset>
     </SeekerShell>
   )
 }

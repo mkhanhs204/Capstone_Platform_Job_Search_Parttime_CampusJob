@@ -18,8 +18,8 @@ export function SeekerShell({ active, title, intro, children, action }: { active
   if (!user) return null
   return (
     <div className="wash flex-1">
-      <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[260px_1fr] lg:py-14">
-        <aside className="lg:sticky lg:top-24 lg:h-fit">
+      <div className="mx-auto grid min-w-0 max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 px-5 py-10 lg:grid-cols-[260px_minmax(0,1fr)] lg:py-14">
+        <aside className="min-w-0 lg:sticky lg:top-24 lg:h-fit">
           <div className="rounded-[28px] bg-white p-5 shadow-[0_20px_50px_-30px_rgba(29,78,216,.45)]">
             <div className="flex items-center gap-3">
               <span className="grid size-12 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">{initials(user.name)}</span>

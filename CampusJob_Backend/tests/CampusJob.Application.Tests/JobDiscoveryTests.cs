@@ -232,7 +232,7 @@ public class JobDiscoveryTests
                 }
             }
         };
-        shift.Applications.First().ChangeStatus(ApplicationStatus.Confirmed);
+        shift.Applications.First().MoveToTestStatus(ApplicationStatus.Confirmed);
 
         job.JobTimeSlots.Add(shift);
         job.JobRequiredSkills.Add(new JobRequiredSkill

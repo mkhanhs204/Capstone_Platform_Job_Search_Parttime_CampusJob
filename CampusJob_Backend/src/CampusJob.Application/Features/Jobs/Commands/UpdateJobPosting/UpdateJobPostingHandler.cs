@@ -256,9 +256,10 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
 
             // Complete moderation before opening the transaction and consuming publication quota.
-            await _unitOfWork.BeginTransactionAsync(cancellationToken);
+            await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
             try
             {
+                await _jobRepository.ValidateShiftChangesForUpdateAsync(job, nowUtc, cancellationToken);
                 if (publishingFromDraft)
                 {
                     var quota = await _recruiterRepository.GetQuotaByRecruiterIdAsync(recruiterId, cancellationToken);
