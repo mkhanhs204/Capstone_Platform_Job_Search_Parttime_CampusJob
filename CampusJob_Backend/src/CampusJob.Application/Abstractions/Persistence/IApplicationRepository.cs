@@ -1,6 +1,7 @@
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Application.Features.Offers.Models;
+using CampusJob.Application.Features.Offers.DTOs;
 
 namespace CampusJob.Application.Abstractions.Persistence;
 
@@ -16,6 +17,8 @@ public interface IApplicationRepository
     // Requires a READ COMMITTED transaction; locks owner, shifts and applications in stable order.
     Task<OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner, long selectedId,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<IReadOnlyList<OfferExpirationCandidateDto>> GetOfferExpirationCandidatesAsync(DateTime nowUtc, int batchSize,
+        long afterApplicationId = 0, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();

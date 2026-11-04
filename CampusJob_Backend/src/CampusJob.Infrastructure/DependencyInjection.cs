@@ -186,6 +186,12 @@ public static class DependencyInjection
         services.AddScoped<IGoogleAccountRepository, GoogleAccountRepository>();
 
         // Background Workers
+        services.AddOptions<OfferExpirationOptions>()
+            .Bind(configuration.GetSection(OfferExpirationOptions.SectionName))
+            .Validate(options => options.BatchSize is >= 1 and <= 500,
+                "OfferExpiration:BatchSize must be between 1 and 500.")
+            .ValidateOnStart();
+
         services.AddOptions<ApplicationAutoCompletionOptions>()
             .Bind(configuration.GetSection(ApplicationAutoCompletionOptions.SectionName))
             .Validate(options => options.BatchSize is >= 1 and <= 500,

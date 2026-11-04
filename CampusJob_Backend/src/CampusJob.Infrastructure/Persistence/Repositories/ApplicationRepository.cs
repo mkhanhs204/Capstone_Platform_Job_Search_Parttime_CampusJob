@@ -2,6 +2,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Offers.Models;
+using CampusJob.Application.Features.Offers.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
@@ -91,6 +92,27 @@ public class ApplicationRepository : IApplicationRepository
         var entry = _dbContext.Entry(tracked);
         entry.CurrentValues.SetValues(fresh); entry.OriginalValues.SetValues(fresh); entry.State = EntityState.Unchanged;
         return tracked;
+    }
+
+    public async Task<IReadOnlyList<OfferExpirationCandidateDto>> GetOfferExpirationCandidatesAsync(DateTime nowUtc, int batchSize,
+        long afterApplicationId = 0, CancellationToken cancellationToken = default)
+    {
+        if (batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
+        ArgumentOutOfRangeException.ThrowIfNegative(afterApplicationId);
+        if (nowUtc > DateTime.MaxValue.AddHours(-7)) return [];
+        var local = nowUtc.AddHours(7);
+        var date = DateOnly.FromDateTime(local);
+        var time = local.TimeOfDay;
+        var twelveHoursAgo = nowUtc < DateTime.MinValue.AddHours(12) ? DateTime.MinValue : nowUtc.AddHours(-12);
+        // Scan potential expiry and malformed metadata; the locked command is authoritative.
+        // Keyset paging advances past a poisoned row instead of starving later valid offers.
+        return await _dbContext.Applications.AsNoTracking()
+            .Where(item => item.Id > afterApplicationId && item.Status == ApplicationStatus.Offered &&
+                (!item.OfferedAtUtc.HasValue || !item.OfferExpiresAtUtc.HasValue || item.OfferExpiresAtUtc <= nowUtc ||
+                 item.OfferedAtUtc <= twelveHoursAgo || item.JobTimeSlot.WorkDate < date ||
+                 item.JobTimeSlot.WorkDate == date && item.JobTimeSlot.StartTime <= time))
+            .OrderBy(item => item.Id).Take(batchSize)
+            .Select(item => new OfferExpirationCandidateDto(item.Id, item.JobSeekerId)).ToArrayAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
