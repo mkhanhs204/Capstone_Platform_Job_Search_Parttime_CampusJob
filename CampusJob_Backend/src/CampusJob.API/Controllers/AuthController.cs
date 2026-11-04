@@ -6,7 +6,9 @@ using CampusJob.Application.Features.Authentication.Commands.RefreshToken;
 using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
 using CampusJob.Application.Features.Authentication.Commands.ResetPassword;
+using CampusJob.Application.Features.Authentication.Commands.SendPhoneOtp;
 using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
+using CampusJob.Application.Features.Authentication.Commands.VerifyPhoneOtp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -21,6 +23,8 @@ public class AuthController : ControllerBase
     private readonly RegisterHandler _registerHandler;
     private readonly VerifyEmailOtpHandler _verifyEmailOtpHandler;
     private readonly ResendOtpHandler _resendOtpHandler;
+    private readonly SendPhoneOtpHandler? _sendPhoneOtpHandler;
+    private readonly VerifyPhoneOtpHandler? _verifyPhoneOtpHandler;
     private readonly LoginHandler _loginHandler;
     private readonly LogoutHandler _logoutHandler;
     private readonly RefreshTokenHandler _refreshTokenHandler;
@@ -39,7 +43,9 @@ public class AuthController : ControllerBase
         RefreshTokenHandler refreshTokenHandler,
         ForgotPasswordHandler forgotPasswordHandler,
         ResetPasswordHandler resetPasswordHandler,
-        ChangePasswordHandler changePasswordHandler)
+        ChangePasswordHandler changePasswordHandler,
+        SendPhoneOtpHandler? sendPhoneOtpHandler = null,
+        VerifyPhoneOtpHandler? verifyPhoneOtpHandler = null)
     {
         _registerHandler = registerHandler;
         _verifyEmailOtpHandler = verifyEmailOtpHandler;
@@ -50,6 +56,8 @@ public class AuthController : ControllerBase
         _forgotPasswordHandler = forgotPasswordHandler;
         _resetPasswordHandler = resetPasswordHandler;
         _changePasswordHandler = changePasswordHandler;
+        _sendPhoneOtpHandler = sendPhoneOtpHandler;
+        _verifyPhoneOtpHandler = verifyPhoneOtpHandler;
     }
 
     [HttpPost("register")]
@@ -73,6 +81,22 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> ResendOtp([FromBody] ResendOtpCommand command, CancellationToken cancellationToken)
     {
         var result = await _resendOtpHandler.HandleAsync(command, cancellationToken);
+        return Ok(new { Message = result.Value });
+    }
+
+    [HttpPost("send-phone-otp")]
+    [AllowAnonymous]
+    public async Task<IActionResult> SendPhoneOtp([FromBody] SendPhoneOtpCommand command, CancellationToken cancellationToken)
+    {
+        var result = await _sendPhoneOtpHandler!.HandleAsync(command, cancellationToken);
+        return Ok(new { Message = result.Value });
+    }
+
+    [HttpPost("verify-phone")]
+    [AllowAnonymous]
+    public async Task<IActionResult> VerifyPhone([FromBody] VerifyPhoneOtpCommand command, CancellationToken cancellationToken)
+    {
+        var result = await _verifyPhoneOtpHandler!.HandleAsync(command, cancellationToken);
         return Ok(new { Message = result.Value });
     }
 

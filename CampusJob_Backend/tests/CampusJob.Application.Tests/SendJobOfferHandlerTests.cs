@@ -25,6 +25,7 @@ public class SendJobOfferHandlerTests
 
     private SendJobOfferHandler CreateHandler()
     {
+        _appRepo.CurrentJob = () => _jobRepo.JobToReturn;
         return new SendJobOfferHandler(_currentUser, _jobRepo, _appRepo, _unitOfWork);
     }
 
@@ -35,6 +36,7 @@ public class SendJobOfferHandlerTests
             Id = jobId,
             RecruiterId = recruiterId,
             Title = title,
+            Status = JobStatus.Open, AiModerationStatus = JobAiModerationStatus.Approved,
             JobTimeSlots = new List<JobTimeSlot>(),
             JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
@@ -56,7 +58,7 @@ public class SendJobOfferHandlerTests
             JobId = jobId,
             WorkDate = DateOnly.FromDateTime(targetVn),
             StartTime = new TimeSpan(targetVn.Hour, targetVn.Minute, 0),
-            EndTime = new TimeSpan(targetVn.Hour, targetVn.Minute, 0).Add(TimeSpan.FromHours(4)),
+            EndTime = new TimeSpan(Math.Min(targetVn.Hour + 4, 23), 59, 0),
             Vacancies = vacancies,
             Applications = new List<ApplicationEntity>()
         };
@@ -77,7 +79,7 @@ public class SendJobOfferHandlerTests
             JobId = jobId,
             WorkDate = DateOnly.FromDateTime(targetVn),
             StartTime = new TimeSpan(targetVn.Hour, targetVn.Minute, 0),
-            EndTime = new TimeSpan(targetVn.Hour, targetVn.Minute, 0).Add(TimeSpan.FromHours(4)),
+            EndTime = new TimeSpan(Math.Min(targetVn.Hour + 4, 23), 59, 0),
             Vacancies = vacancies,
             Applications = new List<ApplicationEntity>()
         };
@@ -102,7 +104,7 @@ public class SendJobOfferHandlerTests
 
         if (status != ApplicationStatus.Pending)
         {
-            app.ChangeStatus(status);
+            app.MoveToTestStatus(status);
         }
 
         if (shift != null && !shift.Applications.Contains(app))
@@ -310,6 +312,7 @@ public class SendJobOfferHandlerTests
         CreateApplication(101, 100, 10, "seeker_c1", ApplicationStatus.Confirmed, shift);
 
         var activeOffer = CreateApplication(102, 100, 10, "seeker_o1", ApplicationStatus.Offered, shift);
+        activeOffer.OfferedAtUtc = DateTime.UtcNow.AddHours(-1);
         activeOffer.OfferExpiresAtUtc = DateTime.UtcNow.AddHours(5);
 
         var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending, shift);
@@ -333,6 +336,7 @@ public class SendJobOfferHandlerTests
         CreateApplication(101, 100, 10, "seeker_c1", ApplicationStatus.Confirmed, shift);
 
         var expiredOffer = CreateApplication(102, 100, 10, "seeker_exp", ApplicationStatus.Offered, shift);
+        expiredOffer.OfferedAtUtc = DateTime.UtcNow.AddHours(-2);
         expiredOffer.OfferExpiresAtUtc = DateTime.UtcNow.AddHours(-1);
 
         var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending, shift);
@@ -487,7 +491,7 @@ public class SendJobOfferHandlerTests
         Assert.NotNull(notif);
         Assert.Equal("seeker_xyz", notif.UserId);
         Assert.Equal("JOB_OFFER_RECEIVED", notif.NotificationType);
-        Assert.Contains("lời mời nhận việc mới", notif.Title);
+        Assert.Equal("New job offer", notif.Title);
         Assert.Contains("Nhân viên Kho", notif.Content);
         Assert.False(notif.IsRead);
 
@@ -672,6 +676,14 @@ public class SendJobOfferHandlerTests
     private sealed class FakeApplicationRepository : IApplicationRepository
     {
         public ApplicationEntity? ApplicationWithShiftToReturn { get; set; }
+        public Func<Job?> CurrentJob { get; set; } = () => null;
+        public Task<CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner, long selectedId, CancellationToken cancellationToken = default)
+        {
+            var item = ApplicationWithShiftToReturn!;
+            item.Job = CurrentJob()!;
+            return Task.FromResult(new CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot(
+                new[] { item }, new[] { item.JobTimeSlot }, item.JobTimeSlot.Applications.ToArray()));
+        }
         public ApplicationEntity? UpdatedApplication { get; private set; }
         public ApplicationStatusHistory? AddedStatusHistory { get; private set; }
         public Notification? AddedNotification { get; private set; }

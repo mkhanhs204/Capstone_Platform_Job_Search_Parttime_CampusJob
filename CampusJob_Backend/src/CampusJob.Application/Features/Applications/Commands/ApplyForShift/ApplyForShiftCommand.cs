@@ -1,7 +1,7 @@
 namespace CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 
-public record ApplyForShiftCommand(
-    string JobSeekerId,
+public sealed record ApplyForShiftCommand(
     long JobTimeSlotId,
-    string? CoverNote
+    string? CoverNote = null,
+    bool AttachCurrentCv = false
 );

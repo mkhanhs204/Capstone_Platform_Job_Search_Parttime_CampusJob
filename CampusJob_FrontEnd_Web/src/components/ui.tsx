@@ -24,13 +24,15 @@ const variants = {
   primary: "bg-brand text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,.7)] hover:-translate-y-0.5 hover:bg-[#1741b8]",
   accent: "bg-sun text-navy shadow-[0_8px_20px_-8px_rgba(255,212,38,.9)] hover:-translate-y-0.5 hover:bg-[#ffdd4d]",
   ghost: "border-2 border-navy/15 bg-white text-navy hover:border-brand hover:text-brand",
+  outline: "border-2 border-brand/30 bg-white text-brand hover:border-brand hover:bg-sky",
+  danger: "bg-danger text-white hover:brightness-95",
 }
 
 export function Button({
   variant = "primary",
   className = "",
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "accent" }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof variants }) {
   return <button {...props} className={`${btnBase} ${variants[variant]} ${className}`} />
 }
 
@@ -222,7 +224,7 @@ export function Header({ route }: { route: string }) {
 export function Footer() {
   const cols = [
     { t: "Khám phá việc làm", l: [["Việc làm mới", "#/jobs"], ["Việc làm theo quận", "#/jobs"], ["Việc làm gia sư", "#/jobs?q=gia+s%C6%B0"], ["Việc làm F&B", "#/jobs?q=ph%E1%BB%A5c+v%E1%BB%A5"]] },
-    { t: "Dành cho sinh viên", l: [["Hướng dẫn viết hồ sơ", "#/info/cv"], ["Quy định an toàn lao động", "#/info/safety"], ["Cộng đồng", "/community"], ["Đăng ký tài khoản", "#/register"]] },
+    { t: "Dành cho ứng viên & NTD", l: [["Hướng dẫn viết hồ sơ", "#/info/cv"], ["Cộng đồng", "/community"], ["Đăng ký ứng viên", "#/register?as=seeker"], ["Đăng ký tuyển dụng", "#/register?as=recruiter"]] },
     { t: "Hỗ trợ & pháp lý", l: [["Trung tâm trợ giúp", "#/info/help"], ["Điều khoản sử dụng", "#/info/terms"], ["Chính sách bảo mật", "#/info/privacy"], ["Khiếu nại & Báo cáo", "#/info/complaint"]] },
   ]
   return (

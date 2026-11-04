@@ -46,10 +46,13 @@ public class SavedJobRepository : ISavedJobRepository
         var query = _dbContext.SavedJobs
             .AsNoTracking()
             .Include(s => s.Job)
+                .ThenInclude(j => j.Category)
+            .Include(s => s.Job)
                 .ThenInclude(j => j.Recruiter)
                     .ThenInclude(r => r.User)
             .Where(s => s.JobSeekerId == jobSeekerId)
-            .OrderByDescending(s => s.SavedAtUtc);
+            .OrderByDescending(s => s.SavedAtUtc)
+            .ThenByDescending(s => s.JobId);
 
         var totalCount = await query.CountAsync(cancellationToken);
 

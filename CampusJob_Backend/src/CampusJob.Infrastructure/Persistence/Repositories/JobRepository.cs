@@ -9,6 +9,27 @@ namespace CampusJob.Infrastructure.Persistence.Repositories;
 
 public class JobRepository : IJobRepository
 {
+    public async Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        if (_dbContext.Database.CurrentTransaction is null) throw new InvalidOperationException("Shift changes require an active transaction.");
+        var ids = await _dbContext.JobTimeSlots.AsNoTracking().Where(shift => shift.JobId == job.Id).Select(shift => shift.Id)
+            .OrderBy(id => id).ToArrayAsync(cancellationToken);
+        foreach (var id in ids)
+        {
+            var current = (await _dbContext.JobTimeSlots.FromSqlInterpolated($"SELECT * FROM job_time_slots WHERE id = {id} FOR UPDATE")
+                .AsNoTracking().ToListAsync(cancellationToken)).Single();
+            var requested = job.JobTimeSlots.SingleOrDefault(shift => shift.Id == id);
+            var applications = _dbContext.Applications.AsNoTracking().Where(item => item.JobTimeSlotId == id);
+            var any = await applications.AnyAsync(cancellationToken);
+            if (requested is null && any) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftCannotBeDeleted);
+            if (requested is null) continue;
+            if (any && (requested.WorkDate != current.WorkDate || requested.StartTime != current.StartTime || requested.EndTime != current.EndTime))
+                throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftTimeCannotBeChanged);
+            var used = await applications.CountAsync(item => item.Status == ApplicationStatus.Confirmed || item.Status == ApplicationStatus.Completed ||
+                item.Status == ApplicationStatus.Offered && (!item.OfferExpiresAtUtc.HasValue || item.OfferExpiresAtUtc > nowUtc), cancellationToken);
+            if (requested.Vacancies < used) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesBelowReservedCount);
+        }
+    }
     private readonly CampusJobDbContext _dbContext;
 
     public JobRepository(CampusJobDbContext dbContext)
@@ -84,9 +105,36 @@ public class JobRepository : IJobRepository
 
     public async Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default)
     {
+        var nowUtc = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(nowUtc);
+
         return await _dbContext.Jobs
+            .AsNoTracking()
+            .Include(j => j.Category)
+            .Include(j => j.Recruiter)
+                .ThenInclude(r => r.User)
             .Include(j => j.JobTimeSlots)
-            .Where(j => j.Status == JobStatus.Open)
+                .ThenInclude(ts => ts.Applications)
+            .Where(j =>
+                //  Trạng thái đang mở
+                j.Status == JobStatus.Open &&
+                // Tin không bị nhà tuyển dụng hoặc admin ẩn đi
+                !j.IsHidden &&
+                //  Kiểm duyệt nội dung phải ở trạng thái APPROVED
+                j.AiModerationStatus == JobAiModerationStatus.Approved &&
+                (j.ManagerModerationStatus == JobManagerModerationStatus.Approved ||
+                 j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired) &&
+                // Tin chưa hết hạn (nếu có đặt ngày hết hạn)
+                (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc) &&
+                // Tồn tại ít nhất 1 ca làm tương lai còn chỗ trống
+                j.JobTimeSlots.Any(ts =>
+                    ts.WorkDate >= today && // Ca làm từ hôm nay trở đi
+                    ts.Vacancies > ts.Applications.Count(a =>
+                        a.Status == ApplicationStatus.Confirmed || // Ứng viên đã được xác nhận đi làm
+                        (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc) // Hoặc đang giữ chỗ offer chưa hết hạn
+                    )
+                )
+            )
             .ToListAsync(cancellationToken);
     }
 

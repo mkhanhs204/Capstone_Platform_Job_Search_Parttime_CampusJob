@@ -267,8 +267,7 @@ export default function App() {
     }
   }, [])
 
-  const t = s.params.get("type")
-
+  const t = s.params.get("type") || s.params.get("as") || s.params.get("role")
   const kind = t === "seeker" || t === "recruiter" ? t : null
 
   let page
@@ -295,7 +294,7 @@ export default function App() {
       break
 
     case "me":
-      page = <Me />
+      page = <Me key={user?.id ?? "anonymous"} />
 
       break
 
@@ -308,7 +307,13 @@ export default function App() {
       page = (
         <Applications
           key={s.params.get("tab")}
-          initialTab={s.params.get("tab") === "saved" ? "saved" : "applied"}
+          initialTab={
+            s.params.get("tab") === "saved"
+              ? "saved"
+              : s.params.get("tab") === "offers"
+                ? "offers"
+                : "applied"
+          }
         />
       )
 

@@ -1,4 +1,4 @@
-﻿namespace CampusJob.Application.Abstractions.Security
+namespace CampusJob.Application.Abstractions.Security
 {
     public record AuthSessionData(
         string SessionId,
@@ -14,7 +14,8 @@
     public enum OtpPurpose
     {
         EmailVerification,
-        PasswordReset
+        PasswordReset,
+        PhoneVerification
 
     }
     public interface IAuthSessionService

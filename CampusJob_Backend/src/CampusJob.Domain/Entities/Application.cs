@@ -1,6 +1,8 @@
 using CampusJob.Domain.Common;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Events;
+using CampusJob.Domain.Exceptions;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Domain.Entities;
 
@@ -31,11 +33,28 @@ public class Application : BaseEntity<long>
     public ICollection<NotificationOutbox> NotificationOutboxes { get; set; } = new List<NotificationOutbox>();
 
     public void ChangeStatus(ApplicationStatus newStatus)
+        => ChangeStatus(newStatus, DateTime.UtcNow);
+
+    public void ChangeStatus(ApplicationStatus newStatus, DateTime occurredAtUtc)
+    {
+        if (!ApplicationTransitionRules.CanTransition(Status, newStatus))
+            throw new InvalidApplicationTransitionException(Status, newStatus);
+        ApplyStatusChange(newStatus, occurredAtUtc);
+    }
+
+    public void ChangeStatus(ApplicationStatus newStatus, DateTime occurredAtUtc, ApplicationTransitionFlow flow)
+    {
+        if (!ApplicationTransitionRules.CanTransition(Status, newStatus, flow))
+            throw new InvalidApplicationTransitionException(Status, newStatus, flow);
+        ApplyStatusChange(newStatus, occurredAtUtc);
+    }
+
+    private void ApplyStatusChange(ApplicationStatus newStatus, DateTime occurredAtUtc)
     {
         if (Status == newStatus) return;
         var previousStatus = Status;
         Status = newStatus;
-        UpdatedAtUtc = DateTime.UtcNow;
+        UpdatedAtUtc = occurredAtUtc;
         AddDomainEvent(new ApplicationStatusChangedEvent(Id, JobSeekerId, previousStatus, newStatus, UpdatedAtUtc));
     }
 }

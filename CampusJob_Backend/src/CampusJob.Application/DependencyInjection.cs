@@ -1,3 +1,10 @@
+using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
+using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
+using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
+using CampusJob.Application.Features.Offers.Commands.RespondToJobOffer;
+using CampusJob.Application.Features.Offers.Commands.ExpireJobOffer;
+using CampusJob.Application.Features.Offers.Queries.GetOfferExpirationCandidates;
+using CampusJob.Application.Features.Jobs.Queries.GetAutoCompletionCandidates;
 using CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminders;
 using CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview;
 using CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow;
@@ -41,6 +48,7 @@ using CampusJob.Application.Features.Analytics.Services;
 using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
+using CampusJob.Application.Features.Applications.Queries.GetApplicationCvAccess;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
 using CampusJob.Application.Features.Authentication.Commands.ChangePassword;
 using CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
@@ -52,6 +60,8 @@ using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
 using CampusJob.Application.Features.Authentication.Commands.ResetPassword;
 using CampusJob.Application.Features.Authentication.Commands.VerifyEmailOtp;
+using CampusJob.Application.Features.Authentication.Commands.SendPhoneOtp;
+using CampusJob.Application.Features.Authentication.Commands.VerifyPhoneOtp;
 using CampusJob.Application.Features.BackupAndRestore;
 using CampusJob.Application.Features.BackupAndRestore;
 using CampusJob.Application.Features.BackupAndRestore.Commands.CreateBackup;
@@ -104,7 +114,7 @@ using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePrevie
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Application.Features.Locations.Commands.ConvertAddress;
 using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
-using CampusJob.Application.Features.Matching.Queries;
+using CampusJob.Application.Features.Matching.Queries.GetMatchingJobs;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
@@ -206,7 +216,13 @@ public static class DependencyInjection
         services.AddScoped<ApplyForShiftHandler>();
         services.AddScoped<WithdrawApplicationHandler>();
         services.AddScoped<GetMyApplicationsHandler>();
+        services.AddScoped<GetMyJobOffersHandler>();
+        services.AddScoped<GetMyJobOfferDetailHandler>();
+        services.AddScoped<RespondToJobOfferHandler>();
+        services.AddScoped<ExpireJobOfferHandler>();
+        services.AddScoped<GetOfferExpirationCandidatesHandler>();
         services.AddScoped<GetApplicationDetailHandler>();
+        services.AddScoped<GetApplicationCvAccessHandler>();
 
         // Job Seekers
         services.AddScoped<GetMyProfileWorkspaceHandler>();
@@ -293,6 +309,8 @@ public static class DependencyInjection
         // Authentication
         services.AddScoped<RegisterHandler>();
         services.AddScoped<VerifyEmailOtpHandler>();
+        services.AddScoped<SendPhoneOtpHandler>();
+        services.AddScoped<VerifyPhoneOtpHandler>();
         services.AddScoped<ResendOtpHandler>();
         services.AddScoped<LoginHandler>();
         services.AddScoped<GoogleLoginHandler>();
@@ -387,6 +405,8 @@ public static class DependencyInjection
         services.AddScoped<ReportCandidateNoShowHandler>();
         services.AddScoped<SubmitCandidateReviewHandler>();
         services.AddScoped<SendPostJobReviewRemindersHandler>();
+        services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
+        services.AddScoped<GetAutoCompletionCandidatesHandler>();
 
         services.AddScoped<ModerationJobContentValidator>();
         services.AddScoped<ModerationJobContentHandler>();

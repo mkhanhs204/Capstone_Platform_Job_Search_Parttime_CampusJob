@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -8,6 +8,7 @@ using CampusJob.Application.Features.Authentication.Services;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Common.Logging;
 using CampusJob.Domain.Entities;
+
 namespace CampusJob.Application.Features.Authentication.Commands.Login
 {
     public class LoginHandler
@@ -30,22 +31,37 @@ namespace CampusJob.Application.Features.Authentication.Commands.Login
         public async Task<Result<AuthTokensResultDto>> HandleAsync(LoginCommand command, CancellationToken cancellationToken = default)
         {
             AuthValidationRules.ValidateLogin(command);
-            var normalizedEmail = command.Email.Trim().ToLowerInvariant();
+            var identifier = command.Identifier.Trim();
+            var normalizedIdentifier = identifier.ToLowerInvariant();
 
-            if (!await _authSessionService.IsLoginAllowedAsync(normalizedEmail, cancellationToken))
+            if (!await _authSessionService.IsLoginAllowedAsync(normalizedIdentifier, cancellationToken))
             {
                 var limited = new AppException(ErrorCode.LoginRateLimitExceeded);
                 await RecordFailureAsync(limited, null);
                 throw limited;
             }
 
-            var user = await _userRepository.GetByEmailWithRoleAsync(normalizedEmail, cancellationToken);
+            var user = await _userRepository.GetByUsernameOrEmailWithRoleAsync(identifier, cancellationToken);
+
+            if (user != null && !string.Equals(user.Email, normalizedIdentifier, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!await _authSessionService.IsLoginAllowedAsync(user.Email.ToLowerInvariant(), cancellationToken))
+                {
+                    var limited = new AppException(ErrorCode.LoginRateLimitExceeded);
+                    await RecordFailureAsync(limited, user);
+                    throw limited;
+                }
+            }
 
             if (user == null
                 || string.IsNullOrWhiteSpace(user.PasswordHash)
                 || !_passwordHasher.VerifyPassword(command.Password, user.PasswordHash))
             {
-                await _authSessionService.RecordFailedLoginAsync(normalizedEmail, cancellationToken);
+                await _authSessionService.RecordFailedLoginAsync(normalizedIdentifier, cancellationToken);
+                if (user != null && !string.Equals(user.Email, normalizedIdentifier, StringComparison.OrdinalIgnoreCase))
+                {
+                    await _authSessionService.RecordFailedLoginAsync(user.Email.ToLowerInvariant(), cancellationToken);
+                }
                 var invalid = new AppException(ErrorCode.InvalidCredentials);
                 await RecordFailureAsync(invalid, user);
                 throw invalid;
@@ -53,7 +69,13 @@ namespace CampusJob.Application.Features.Authentication.Commands.Login
 
             try { AuthSignIn.EnsureActive(user); }
             catch (AppException exception) { await RecordFailureAsync(exception, user); throw; }
-            await _authSessionService.ClearFailedLoginAsync(normalizedEmail, cancellationToken);
+
+            await _authSessionService.ClearFailedLoginAsync(normalizedIdentifier, cancellationToken);
+            if (!string.Equals(user.Email, normalizedIdentifier, StringComparison.OrdinalIgnoreCase))
+            {
+                await _authSessionService.ClearFailedLoginAsync(user.Email.ToLowerInvariant(), cancellationToken);
+            }
+
             return Result<AuthTokensResultDto>.Success(await AuthSignIn.CreateAsync(
                 user, command.ClientType, _tokenService, _authSessionService, cancellationToken));
         }

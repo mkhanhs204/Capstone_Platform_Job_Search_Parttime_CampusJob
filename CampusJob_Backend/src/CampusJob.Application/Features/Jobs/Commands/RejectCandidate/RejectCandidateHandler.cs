@@ -2,6 +2,7 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -61,10 +62,18 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
             var nowUtc = DateTime.UtcNow;
             var previousStatus = application.Status;
 
-            await _unitOfWork.BeginTransactionAsync(cancellationToken);
+            await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
             try
             {
-                application.ChangeStatus(ApplicationStatus.Rejected);
+                var snapshot = await _applicationRepository.GetOfferMutationSnapshotAsync(application.JobSeekerId, application.Id, cancellationToken);
+                application = snapshot.Applications.SingleOrDefault(item => item.Id == command.ApplicationId && item.JobId == command.JobId)
+                    ?? throw new AppException(ErrorCode.ApplicationNotFound);
+                if (application.Status != ApplicationStatus.Pending) throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
+                job = application.Job;
+                if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase)) throw new AppException(ErrorCode.JobForbidden);
+                shift = application.JobTimeSlot;
+                nowUtc = DateTime.UtcNow;
+                ApplicationTransitions.Apply(application, ApplicationStatus.Rejected, nowUtc);
                 application.RespondedAtUtc = nowUtc;
                 application.StatusReason = "RECRUITER_REJECTED";
                 application.UpdatedAtUtc = nowUtc;
@@ -107,7 +116,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
                 };
                 await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
-                var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
+                var (confirmedCount, activeOfferedCount, availableVacancies) = snapshot.Capacity(shift, nowUtc, validateTerms: false);
                 return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
                 {
                     ApplicationId = application.Id,
@@ -127,7 +136,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
             }
             catch
             {
-                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await _unitOfWork.RollbackTransactionAsync(recovery.Token);
                 throw;
             }
         }
