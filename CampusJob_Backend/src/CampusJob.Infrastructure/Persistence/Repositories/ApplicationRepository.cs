@@ -78,7 +78,7 @@ public class ApplicationRepository : IApplicationRepository
         int pageSize,
         CancellationToken cancellationToken = default)
     {
-        var query = _dbContext.Applications.AsNoTracking().Where(a => a.JobId == jobId);
+        var query = _dbContext.Applications.Where(a => a.JobId == jobId);
         if (jobTimeSlotId.HasValue)
         {
             query = query.Where(a => a.JobTimeSlotId == jobTimeSlotId.Value);
@@ -197,7 +197,7 @@ public class ApplicationRepository : IApplicationRepository
     public async Task<Domain.Entities.Application?> GetCandidateApplicationDetailAsync(long jobId, long applicationId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
-            .AsNoTracking()
+            .AsTracking()
             .AsSplitQuery()
             .Include(a => a.Job).ThenInclude(j => j.JobCandidateCriteria)
             .Include(a => a.JobTimeSlot).ThenInclude(ts => ts.Applications)

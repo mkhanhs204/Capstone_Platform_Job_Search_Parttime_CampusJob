@@ -104,10 +104,16 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
   )
 }
 
-const nav = [
+const seekerNav = [
   { label: "Khám phá", href: "#/home", match: ["home", "jobs", "job"] },
   { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"] },
   { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"] },
+  { label: "Cộng đồng", href: "#/community", match: ["community"] },
+]
+
+const publicPortalNav = [
+  { label: "Trang chủ", href: "#/home", match: ["home"] },
+  { label: "Chợ việc làm", href: "#/jobs", match: ["jobs", "job"] },
   { label: "Cộng đồng", href: "#/community", match: ["community"] },
 ]
 
@@ -117,6 +123,7 @@ export function Header({ route }: { route: string }) {
   const [menu, setMenu] = useState(false)
   const { user, notifs } = useStore()
   const unread = notifs.filter((n) => !n.read).length
+  const activeNav = user?.role === "recruiter" ? publicPortalNav : seekerNav
   const search = (e: React.FormEvent) => {
     e.preventDefault()
     window.location.hash = `#/jobs?q=${encodeURIComponent(q)}`
@@ -126,7 +133,7 @@ export function Header({ route }: { route: string }) {
       <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-6 px-5">
         <Logo />
         <nav className="ml-2 hidden items-center gap-0.5 text-sm xl:flex">
-          {nav.map((n) => (
+          {activeNav.map((n) => (
             <a
               key={n.label}
               href={n.href}
@@ -146,22 +153,32 @@ export function Header({ route }: { route: string }) {
           />
         </form>
         {user ? (
-          <div className="relative hidden md:block">
-            <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu tài khoản" className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold hover:border-brand">
-              <span className="relative grid size-8 place-items-center rounded-full bg-sun font-display text-xs font-bold text-navy">
-                {initials(user.name)}
-                {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
-              </span>
-              {user.name.split(" ").pop()}
-            </button>
-            {menu && (
-              <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
-                {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? [["Tổng quan", "/admin"], ["Người dùng", "/admin/users"], ["Nhật ký hệ thống", "/admin/logs"], ["Sao lưu & khôi phục", "/admin/backups"], ["Tài khoản", "/admin/account"]] : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
-                  <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist">{l}</a>
-                ))}
-                <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist">Đăng xuất</button>
-              </div>
+          <div className="hidden items-center gap-2.5 md:flex">
+            {user.role === "recruiter" && (
+              <a
+                href="#/r"
+                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand/90"
+              >
+                🏢 Bảng điều khiển NTD →
+              </a>
             )}
+            <div className="relative">
+              <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu tài khoản" className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold hover:border-brand">
+                <span className="relative grid size-8 place-items-center rounded-full bg-sun font-display text-xs font-bold text-navy">
+                  {initials(user.name)}
+                  {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
+                </span>
+                {user.name.split(" ").pop()}
+              </button>
+              {menu && (
+                <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
+                  {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? [["Tổng quan", "/admin"], ["Người dùng", "/admin/users"], ["Nhật ký hệ thống", "/admin/logs"], ["Sao lưu & khôi phục", "/admin/backups"], ["Tài khoản", "/admin/account"]] : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
+                    <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist">{l}</a>
+                  ))}
+                  <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist">Đăng xuất</button>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="hidden items-center gap-2 md:flex">
@@ -179,7 +196,7 @@ export function Header({ route }: { route: string }) {
       </div>
       {open && (
         <div className="space-y-1 border-t border-rule bg-white px-5 pb-4 pt-2 text-sm font-medium xl:hidden" onClick={() => setOpen(false)}>
-          {[...nav, ...(user ? (user.role === "manager" ? [{ label: "Tổng quan", href: "#/m" }, { label: "Kiểm duyệt tin", href: "#/m/jobs" }, { label: "Báo cáo vi phạm", href: "#/m/reports" }, { label: "Tài khoản", href: "#/m/account" }] : user.role === "admin" ? [{ label: "Tổng quan", href: "/admin" }, { label: "Người dùng", href: "/admin/users" }, { label: "Tài khoản", href: "/admin/account" }] : user.role === "recruiter" ? [{ label: "Bảng điều khiển", href: "#/r" }, { label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: "Gói đăng tin", href: "#/r/packages" }, { label: "Tài khoản", href: "#/r/account" }] : [{ label: "Hồ sơ của tôi", href: "#/me" }, { label: "Thông báo", href: "#/notifications" }, { label: "Tài khoản", href: "#/account" }]) : [{ label: "Đăng nhập", href: "#/login" }, { label: "Đăng ký", href: "#/register" }])].map((l) => (
+          {[...activeNav, ...(user ? (user.role === "manager" ? [{ label: "Tổng quan", href: "#/m" }, { label: "Kiểm duyệt tin", href: "#/m/jobs" }, { label: "Báo cáo vi phạm", href: "#/m/reports" }, { label: "Tài khoản", href: "#/m/account" }] : user.role === "admin" ? [{ label: "Tổng quan", href: "/admin" }, { label: "Người dùng", href: "/admin/users" }, { label: "Tài khoản", href: "/admin/account" }] : user.role === "recruiter" ? [{ label: "🏢 Bảng điều khiển NTD", href: "#/r" }, { label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: "Gói đăng tin", href: "#/r/packages" }, { label: "Tài khoản", href: "#/r/account" }] : [{ label: "Hồ sơ của tôi", href: "#/me" }, { label: "Thông báo", href: "#/notifications" }, { label: "Tài khoản", href: "#/account" }]) : [{ label: "Đăng nhập", href: "#/login" }, { label: "Đăng ký", href: "#/register" }])].map((l) => (
             <a key={l.label} href={l.href} className="block py-2.5">
               {l.label}
             </a>

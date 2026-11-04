@@ -28,6 +28,8 @@ import Schedule from "./pages/seeker/Schedule"
 
 import Candidates from "./pages/recruiter/Candidates"
 
+import RCandidateDetail from "./pages/recruiter/CandidateDetail"
+
 import Company from "./pages/recruiter/Company"
 
 import Dashboard from "./pages/recruiter/Dashboard"
@@ -82,7 +84,7 @@ import Info from "./pages/Info"
 
 import MAccount from "./pages/manager/Account"
 
-import { useStore, update, actions, ractions } from "./store"
+import { useStore, update, actions, ractions, mactions, aactions } from "./store"
 
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
 import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
@@ -204,9 +206,9 @@ export default function App() {
           } else if (role === "recruiter") {
             ractions.fetchCompanyProfile()
             ractions.fetchQuota()
-          } else if (userRole === "manager") {
+          } else if (role === "manager") {
             mactions.fetchPackages()
-          } else if (userRole === "admin") {
+          } else if (role === "admin") {
             aactions.fetchUsers()
             aactions.fetchModerationPolicies()
           }
@@ -325,6 +327,7 @@ export default function App() {
 
     case "r": {
       const num = Number(s.rest[0])
+      const num2 = Number(s.rest[1])
 
       switch (s.arg) {
         case "jobs":
@@ -345,6 +348,10 @@ export default function App() {
 
         case "candidates":
           page = <Candidates />
+          break
+
+        case "candidate":
+          page = <RCandidateDetail key={`${num}-${num2}`} jobId={num} applicationId={num2} />
           break
 
         case "packages":
@@ -498,14 +505,16 @@ export default function App() {
     )
 
   const adminConsole = isA && user?.role === "admin"
+  const recruiterConsole = isR && user?.role === "recruiter"
+  const hidePublicChrome = adminConsole || recruiterConsole
 
   return (
     <div className="flex min-h-screen flex-col">
-      {!adminConsole && <Header route={s.route} />}
+      {!hidePublicChrome && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">
         {blocked || wrongRole ? null : page}
       </div>
-      {!adminConsole && <Footer />}
+      {!hidePublicChrome && <Footer />}
     </div>
   )
 }

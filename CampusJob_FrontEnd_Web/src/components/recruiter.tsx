@@ -45,11 +45,23 @@ export const modLabel: Record<Mod, [string, string]> = {
   REJECTED: ["Bị từ chối", "bg-pink text-[#b4235a]"],
 }
 
-export const Pill = ({ t }: { t: [string, string] }) => (
-  <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${t[1]}`}>
-    {t[0]}
-  </span>
-)
+export const Pill = ({ t }: { t?: [string, string] | string | null }) => {
+  if (!t) return null
+  if (typeof t === "string") {
+    const isApproved = t.toLowerCase().includes("duyệt") && !t.toLowerCase().includes("chờ")
+    const color = isApproved ? "bg-mint text-[#12793a]" : "bg-butter text-[#8a6a00]"
+    return (
+      <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${color}`}>
+        {t}
+      </span>
+    )
+  }
+  return (
+    <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${t[1] || "bg-sky text-brand"}`}>
+      {t[0] || ""}
+    </span>
+  )
+}
 
 export const payOf = (p: Posting) => {
   const f = (n: number) => n.toLocaleString("vi-VN")
@@ -68,6 +80,7 @@ const navIcons: Record<string, ReactNode> = {
 const eyebrow: Record<string, string> = {
   dash: "Không gian tuyển dụng",
   jobs: "Quản lý tuyển dụng",
+  new: "Đăng tin tuyển dụng",
   candidates: "Hồ sơ ứng viên",
   packages: "Dịch vụ đăng tin",
   company: "Thông tin doanh nghiệp",
@@ -86,12 +99,14 @@ export function RecruiterShell({
   intro,
   children,
   action,
+  compact = false,
 }: {
   active: string
   title: string
   intro?: string
   children: ReactNode
   action?: ReactNode
+  compact?: boolean
 }) {
   const { user, recruiter } = useStore()
   const [q, setQ] = useState("")
@@ -99,6 +114,10 @@ export function RecruiterShell({
   if (!user) return null
 
   const current = recruiterNav.find((n) => n.key === active)
+  const breadcrumbLabel =
+    current?.key === "account"
+      ? "Tài khoản"
+      : current?.label ?? (active === "new" ? "Đăng tin tuyển dụng" : title)
 
   const search = (e: React.FormEvent) => {
     e.preventDefault()
@@ -145,7 +164,7 @@ export function RecruiterShell({
           {recruiterNav
             .filter((n) => n.key !== "account")
             .map((n) => {
-              const on = active === n.key
+              const on = active === n.key || (active === "new" && n.key === "jobs")
               return (
                 <a
                   key={n.key}
@@ -169,8 +188,8 @@ export function RecruiterShell({
         <div className="mx-3 mb-2 rounded-[20px] bg-sky/40 p-3.5 text-xs text-navy">
           <div className="flex items-center justify-between font-semibold">
             <span>Số dư tin đăng</span>
-            <a href="#/r/packages" className="text-brand hover:underline font-bold">
-              + Mua
+            <a href="#/r/packages" className="font-bold text-brand hover:underline">
+              + Mua thêm
             </a>
           </div>
           <div className="mt-2 flex items-center justify-between text-ink-soft">
@@ -193,7 +212,7 @@ export function RecruiterShell({
               <b className="block truncate text-sm text-navy">{companyName}</b>
               <small className="flex items-center gap-1 text-xs text-ink-soft">
                 {recruiter.company.verified ? (
-                  <span className="text-[#12793a] font-medium">✓ Đã xác minh</span>
+                  <span className="font-medium text-[#12793a]">✓ Đã xác minh</span>
                 ) : (
                   <span>Chưa xác minh</span>
                 )}
@@ -232,12 +251,35 @@ export function RecruiterShell({
             <p className="truncate text-sm text-ink-soft">
               <a href="#/r" className="hover:text-brand">CampusJob</a>
               <span className="mx-2">/</span>
-              <b className="font-semibold text-navy">
-                {current?.key === "account" ? "Tài khoản" : current?.label}
-              </b>
+              <b className="font-semibold text-navy">{breadcrumbLabel}</b>
             </p>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
+              {/* Cụm chuyển nhanh sang Cổng thông tin chung của dự án */}
+              <div className="hidden items-center gap-1 rounded-full border border-rule bg-snow p-1 text-xs font-semibold text-ink-soft md:flex">
+                <a
+                  href="#/home"
+                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
+                  title="Xem Trang chủ giới thiệu dự án"
+                >
+                  🌐 Trang chủ
+                </a>
+                <a
+                  href="#/jobs"
+                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
+                  title="Xem danh sách việc làm công khai"
+                >
+                  🔍 Chợ việc làm
+                </a>
+                <a
+                  href="#/community"
+                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
+                  title="Truy cập trang Cộng đồng"
+                >
+                  💬 Cộng đồng
+                </a>
+              </div>
+
               <form onSubmit={search} className="relative hidden sm:block">
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft">
                   <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
@@ -263,21 +305,15 @@ export function RecruiterShell({
                 </datalist>
               </form>
 
+              {/* Chỉ hiện Số dư trên màn hình nhỏ (< lg) khi Sidebar trái đang ẩn */}
               <a
                 href="#/r/packages"
-                className="hidden items-center gap-1.5 rounded-full bg-snow px-3.5 py-1.5 text-xs font-semibold text-navy hover:bg-mist sm:flex"
+                className="flex items-center gap-1.5 rounded-full bg-snow px-3.5 py-1.5 text-xs font-semibold text-navy hover:bg-mist lg:hidden"
               >
                 <span>Số dư:</span>
                 <b className="text-brand">{recruiter.quota.normal} thường</b>
                 <span>·</span>
                 <b className="text-[#a24b00]">{recruiter.quota.urgent} khẩn</b>
-              </a>
-
-              <a
-                href="#/r/new"
-                className="hidden rounded-full bg-brand px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand/90 sm:inline-block"
-              >
-                + Đăng tin mới
               </a>
 
               <button
@@ -311,17 +347,25 @@ export function RecruiterShell({
         </header>
 
         {/* Content Canvas */}
-        <main className="min-w-0 flex-1 px-5 py-7 lg:px-8">
+        <main className={`min-w-0 flex-1 px-5 lg:px-8 ${compact ? "py-4" : "py-7"}`}>
           <div className="mx-auto max-w-[1280px]">
-            <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+            <div className={`${compact ? "mb-3.5" : "mb-7"} flex flex-wrap items-end justify-between gap-3`}>
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
                   {eyebrow[active] ?? "Nhà tuyển dụng"}
                 </p>
-                <h1 className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-navy sm:text-4xl">
+                <h1
+                  className={`mt-1 font-display font-extrabold tracking-tight text-navy ${
+                    compact ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl"
+                  }`}
+                >
                   {title}
                 </h1>
-                {intro && <p className="mt-2 max-w-2xl text-ink-soft">{intro}</p>}
+                {intro && (
+                  <p className={`text-ink-soft ${compact ? "mt-1 text-xs" : "mt-2 max-w-2xl"}`}>
+                    {intro}
+                  </p>
+                )}
               </div>
               {action}
             </div>
@@ -333,9 +377,33 @@ export function RecruiterShell({
   )
 }
 
-export function Stars({ value, onChange }: { value: number; onChange?: (n: number) => void }) {
+export function Stars({
+  value,
+  onChange,
+  size = "md",
+}: {
+  value: number
+  onChange?: (n: number) => void
+  size?: "sm" | "md" | "lg" | "xl"
+}) {
+  const sizeCls =
+    size === "sm"
+      ? "text-base leading-none"
+      : size === "lg"
+      ? "text-3xl leading-none"
+      : size === "xl"
+      ? "text-4xl leading-none"
+      : "text-2xl leading-none"
+
+  const gapCls =
+    size === "sm" ? "gap-0.5" : size === "lg" ? "gap-1.5" : size === "xl" ? "gap-2" : "gap-1"
+
   return (
-    <div className="flex gap-1" role={onChange ? "radiogroup" : "img"} aria-label={`${value} trên 5 sao`}>
+    <div
+      className={`flex items-center ${gapCls}`}
+      role={onChange ? "radiogroup" : "img"}
+      aria-label={`${value} trên 5 sao`}
+    >
       {[1, 2, 3, 4, 5].map((n) => (
         <button
           key={n}
@@ -345,8 +413,8 @@ export function Stars({ value, onChange }: { value: number; onChange?: (n: numbe
           aria-checked={value === n}
           aria-label={`${n} sao`}
           onClick={() => onChange?.(n)}
-          className={`text-2xl leading-none ${n <= value ? "text-[#f5b400]" : "text-rule"} ${
-            onChange ? "hover:scale-110" : "cursor-default"
+          className={`${sizeCls} ${n <= value ? "text-[#f5b400]" : "text-rule"} ${
+            onChange ? "hover:scale-115 cursor-pointer transition-transform" : "cursor-default"
           }`}
         >
           ★

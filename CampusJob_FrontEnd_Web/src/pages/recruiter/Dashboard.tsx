@@ -1,15 +1,24 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import {
-  CandidateModal,
   Pill,
   RecruiterShell,
   candLabel,
   modLabel,
 } from "../../components/recruiter"
 import { Empty } from "../../components/seeker"
-import { useStore } from "../../store"
+import { useStore, ractions } from "../../store"
+import {
+  getAiModerationBadge,
+  normalizeApplicationStatus,
+  recruitersApi,
+  type RecruiterJobSummaryDto,
+  type JobCandidateItemDto,
+} from "../../api"
 
 type Range = "today" | "7d" | "30d"
+
+const isJobOpen = (status: unknown): boolean =>
+  status === 1 || String(status).toUpperCase() === "OPEN"
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
@@ -88,9 +97,11 @@ function Kpi({
 }
 
 function LineChart({ values }: { values: number[] }) {
-  const min = Math.min(...values) - 1
-  const max = Math.max(...values) + 1
-  const points = values.map((v, i) => [24 + i * 92, 220 - ((v - min) / (max - min)) * 175])
+  const safeValues = values.length ? values.map((v) => (Number.isFinite(v) ? v : 0)) : [0]
+  const min = Math.min(...safeValues) - 1
+  const max = Math.max(...safeValues) + 1
+  const diff = max - min || 1
+  const points = safeValues.map((v, i) => [24 + i * 92, 220 - ((v - min) / diff) * 175])
   const line = points.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ")
   return (
     <svg viewBox="0 0 600 250" className="h-full w-full overflow-visible" role="img" aria-label="Biểu đồ hồ sơ ứng tuyển">
@@ -125,14 +136,72 @@ function LineChart({ values }: { values: number[] }) {
   )
 }
 
+interface PendingCandidateView extends JobCandidateItemDto {
+  jobTitle: string
+}
+
 export default function Dashboard() {
   const { recruiter: r, user } = useStore()
-  const [openCandId, setOpenCandId] = useState<number | null>(null)
   const [range, setRange] = useState<Range>("7d")
 
-  const openJobs = r.postings.filter((p) => p.status === "OPEN")
-  const pendingCands = r.cands.filter((c) => c.status === "PENDING")
-  const lowQuota = r.quota.normal < 2
+  // Real backend state
+  const [serverJobs, setServerJobs] = useState<RecruiterJobSummaryDto[]>([])
+  const [serverPendingCands, setServerPendingCands] = useState<PendingCandidateView[]>([])
+  const [serverAllCands, setServerAllCands] = useState<JobCandidateItemDto[]>([])
+  const [loading, setLoading] = useState(false)
+
+  const loadDashboardData = async () => {
+    setLoading(true)
+    try {
+      // 1. Fetch quota
+      ractions.fetchQuota().catch(() => {})
+
+      // 2. Fetch jobs
+      const res = await recruitersApi.getMyJobs({ pageNumber: 1, pageSize: 50 })
+      if (res && res.items) {
+        setServerJobs(res.items)
+
+        // 3. Fetch candidates from active jobs for accurate status breakdown & pending queue
+        const jobsWithApps = res.items.filter((j) => (j.totalApplications ?? 0) > 0 || isJobOpen(j.status))
+        const candPromises = jobsWithApps.slice(0, 5).map(async (j) => {
+          try {
+            const cRes = await recruitersApi.getJobCandidates(j.id, { pageSize: 20 })
+            return (cRes.items || []).map((c) => ({ ...c, jobTitle: j.title }))
+          } catch {
+            return []
+          }
+        })
+        const candResults = await Promise.all(candPromises)
+        const allFetched = candResults.flat()
+        setServerAllCands(allFetched)
+
+        const allPending = allFetched
+          .filter((c) => normalizeApplicationStatus(c.status) === "Pending")
+          .sort((a, b) => new Date(b.appliedAtUtc).getTime() - new Date(a.appliedAtUtc).getTime())
+        setServerPendingCands(allPending.slice(0, 5))
+      }
+    } catch (err) {
+      console.warn("Could not load backend dashboard data, relying on local state:", err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadDashboardData()
+  }, [])
+
+  // Unified metrics (prioritizing real backend data, fallback to mock store)
+  const hasServerData = serverJobs.length > 0
+  const openJobsCount = hasServerData
+    ? serverJobs.filter((p) => isJobOpen(p.status)).length
+    : r.postings.filter((p) => isJobOpen(p.status)).length
+
+  const pendingCandsCount = hasServerData
+    ? serverPendingCands.length
+    : r.cands.filter((c) => c.status === "PENDING").length
+
+  const lowQuota = (r?.quota?.normal ?? 0) < 2
 
   // Trend data
   const trendData =
@@ -143,19 +212,38 @@ export default function Dashboard() {
       : [3, 5, 8, 9, 12, 14, 16]
 
   // Status breakdown of candidates
-  const totalCands = r.cands.length || 1
-  const cPending = r.cands.filter((c) => c.status === "PENDING").length
-  const cOffered = r.cands.filter((c) => c.status === "OFFERED").length
-  const cAccepted = r.cands.filter((c) => c.status === "ACCEPTED" || c.status === "COMPLETED").length
-  const cRejected = r.cands.filter((c) => c.status === "REJECTED" || c.status === "NO_SHOW").length
+  const totalCandsCount = hasServerData
+    ? serverAllCands.length || serverJobs.reduce((acc, j) => acc + (j.totalApplications || 0), 0) || 1
+    : r.cands.length || 1
+
+  const cPending = hasServerData
+    ? serverAllCands.filter((c) => normalizeApplicationStatus(c.status) === "Pending").length
+    : r.cands.filter((c) => c.status === "PENDING").length
+
+  const cOffered = hasServerData
+    ? serverAllCands.filter((c) => normalizeApplicationStatus(c.status) === "Offered").length
+    : r.cands.filter((c) => c.status === "OFFERED").length
+
+  const cAccepted = hasServerData
+    ? serverAllCands.filter((c) => {
+        const st = normalizeApplicationStatus(c.status)
+        return st === "Confirmed" || st === "Completed"
+      }).length
+    : r.cands.filter((c) => c.status === "ACCEPTED" || c.status === "COMPLETED").length
+
+  const cRejected = hasServerData
+    ? Math.max(0, serverAllCands.length - cPending - cOffered - cAccepted)
+    : Math.max(0, totalCandsCount - cPending - cOffered - cAccepted)
 
   const candStats = [
-    { label: "Chờ xử lý", count: cPending, pct: Math.round((cPending / totalCands) * 100), color: "#3b82f6" },
-    { label: "Đã mời PV", count: cOffered, pct: Math.round((cOffered / totalCands) * 100), color: "#f59e0b" },
-    { label: "Đã nhận việc", count: cAccepted, pct: Math.round((cAccepted / totalCands) * 100), color: "#10b981" },
-    { label: "Từ chối", count: cRejected, pct: Math.round((cRejected / totalCands) * 100), color: "#ef4444" },
+    { label: "Chờ xử lý", count: cPending, pct: Math.round((cPending / totalCandsCount) * 100) || 0, color: "#3b82f6" },
+    { label: "Đã mời PV", count: cOffered, pct: Math.round((cOffered / totalCandsCount) * 100) || 0, color: "#f59e0b" },
+    { label: "Đã nhận việc", count: cAccepted, pct: Math.round((cAccepted / totalCandsCount) * 100) || 0, color: "#10b981" },
+    { label: "Từ chối", count: cRejected, pct: Math.round((cRejected / totalCandsCount) * 100) || 0, color: "#ef4444" },
   ]
   let offset = 0
+
+  const userDisplayName = user?.name ? user.name.split(" ").pop() : "bạn"
 
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
@@ -197,7 +285,7 @@ export default function Dashboard() {
   return (
     <RecruiterShell
       active="dash"
-      title={`Chào ${user?.name.split(" ").pop() ?? "bạn"}`}
+      title={`Chào ${userDisplayName}`}
       intro="Theo dõi tình hình đăng tin, hồ sơ ứng viên và số dư lượt đăng của doanh nghiệp bạn."
       action={headerActions}
     >
@@ -205,7 +293,7 @@ export default function Dashboard() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           title="Tin đang tuyển"
-          value={openJobs.length}
+          value={openJobsCount}
           sub="Đang mở nhận hồ sơ ứng viên"
           tone="bg-sky"
           icon={
@@ -229,7 +317,7 @@ export default function Dashboard() {
 
         <Kpi
           title="Hồ sơ chờ xử lý"
-          value={pendingCands.length}
+          value={pendingCandsCount}
           sub="Ứng viên mới nộp gần đây"
           tone="bg-butter"
           icon={
@@ -239,7 +327,7 @@ export default function Dashboard() {
             </svg>
           }
           badge={
-            pendingCands.length > 0 ? (
+            pendingCandsCount > 0 ? (
               <Badge color="bg-butter text-[#8a6a00]">Cần xem xét</Badge>
             ) : (
               <Badge>0 hồ sơ</Badge>
@@ -257,7 +345,7 @@ export default function Dashboard() {
 
         <Kpi
           title="Lượt tin thường"
-          value={r.quota.normal}
+          value={r?.quota?.normal ?? 0}
           sub="Dùng cho tin đăng tiêu chuẩn"
           tone="bg-mint"
           icon={
@@ -275,7 +363,7 @@ export default function Dashboard() {
 
         <Kpi
           title="Lượt tin khẩn"
-          value={r.quota.urgent}
+          value={r?.quota?.urgent ?? 0}
           sub="Ưu tiên tuyển gấp hàng đầu"
           tone="bg-pink/20"
           icon={
@@ -300,7 +388,7 @@ export default function Dashboard() {
               !
             </span>
             <span>
-              Số lượt đăng tin thường của bạn sắp hết (còn {r.quota.normal} lượt). Hãy mua thêm gói để tin tuyển dụng không bị gián đoạn.
+              Số lượt đăng tin thường của bạn sắp hết (còn {r?.quota?.normal ?? 0} lượt). Hãy mua thêm gói để tin tuyển dụng không bị gián đoạn.
             </span>
           </div>
           <a
@@ -371,7 +459,7 @@ export default function Dashboard() {
             <div className="absolute inset-0 grid place-content-center text-center">
               <small className="text-xs font-semibold text-ink-soft">Tổng số</small>
               <b className="font-display text-2xl font-extrabold text-navy">
-                {r.cands.length}
+                {totalCandsCount}
               </b>
               <small className="text-xs text-ink-soft">ứng viên</small>
             </div>
@@ -397,31 +485,72 @@ export default function Dashboard() {
             intro="Các ứng viên đang chờ phản hồi phỏng vấn hoặc quyết định tuyển dụng"
             aside={<MoreLink href="#/r/candidates">Xem tất cả</MoreLink>}
           />
-          {pendingCands.length ? (
-            <ul className="mt-4 divide-y divide-rule">
-              {pendingCands.slice(0, 5).map((c) => (
-                <li key={c.id}>
-                  <button
-                    onClick={() => setOpenCandId(c.id)}
-                    className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition hover:text-brand"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-display text-sm font-bold text-navy">
-                        {c.name}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-ink-soft">
-                        {r.postings.find((p) => p.id === c.jobId)?.title} · Ứng tuyển: {c.applied}
-                      </p>
-                    </div>
-                    <Pill t={candLabel[c.status]} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+
+          {hasServerData ? (
+            serverPendingCands.length ? (
+              <ul className="mt-4 divide-y divide-rule">
+                {serverPendingCands.map((c) => (
+                  <li key={c.applicationId}>
+                    <a
+                      href={`#/r/candidate/${c.jobId}/${c.applicationId}`}
+                      className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition hover:text-brand"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate font-display text-sm font-bold text-navy">
+                            {c.fullName}
+                          </p>
+                          {c.aiScreeningStatus === "COMPLETED" && (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                              Khớp {c.matchedCriteriaCount}/{c.totalCriteriaCount} AI
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-ink-soft">
+                          {c.jobTitle} · Ứng tuyển: {c.appliedAtUtc ? new Date(c.appliedAtUtc).toLocaleDateString("vi-VN") : "Hôm nay"}
+                        </p>
+                      </div>
+                      <Pill t="Chờ duyệt" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="py-12 text-center text-sm text-ink-soft">
+                Hiện tại không có hồ sơ nào đang chờ duyệt.
+              </div>
+            )
           ) : (
-            <div className="py-12 text-center text-sm text-ink-soft">
-              Hiện tại không có hồ sơ nào đang chờ duyệt.
-            </div>
+            /* Fallback to mock store if server data is unavailable */
+            r.cands.filter((c) => c.status === "PENDING").length ? (
+              <ul className="mt-4 divide-y divide-rule">
+                {r.cands
+                  .filter((c) => c.status === "PENDING")
+                  .slice(0, 5)
+                  .map((c) => (
+                    <li key={c.id}>
+                      <a
+                        href={`#/r/candidate/${c.jobId}/${c.id}`}
+                        className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition hover:text-brand"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-sm font-bold text-navy">
+                            {c.name}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-ink-soft">
+                            {r.postings.find((p) => p.id === c.jobId)?.title} · Ứng tuyển: {c.applied}
+                          </p>
+                        </div>
+                        <Pill t={candLabel[c.status] || ["Chờ duyệt", "bg-sky text-brand"]} />
+                      </a>
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <div className="py-12 text-center text-sm text-ink-soft">
+                Hiện tại không có hồ sơ nào đang chờ duyệt.
+              </div>
+            )
           )}
         </Panel>
 
@@ -431,39 +560,70 @@ export default function Dashboard() {
             intro="Các vị trí đang hoạt động trên cổng tìm việc"
             aside={<MoreLink href="#/r/jobs">Quản lý tin</MoreLink>}
           />
-          {openJobs.length ? (
-            <ul className="mt-4 divide-y divide-rule">
-              {openJobs.slice(0, 5).map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">
-                  <a href={`#/r/job/${p.id}`} className="min-w-0 hover:text-brand">
-                    <p className="truncate font-display text-sm font-bold text-navy">
-                      {p.title}
-                    </p>
-                    <p className="mt-0.5 text-xs text-ink-soft">
-                      {r.cands.filter((c) => c.jobId === p.id).length} ứng viên đã nộp · Hạn: {p.deadline}
-                    </p>
-                  </a>
-                  <Pill t={modLabel[p.mod]} />
-                </li>
-              ))}
-            </ul>
+          {hasServerData ? (
+            serverJobs.filter((j) => isJobOpen(j.status)).length ? (
+              <ul className="mt-4 divide-y divide-rule">
+                {serverJobs
+                  .filter((j) => isJobOpen(j.status))
+                  .slice(0, 5)
+                  .map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">
+                      <a href={`#/r/job/${p.id}`} className="min-w-0 hover:text-brand">
+                        <p className="truncate font-display text-sm font-bold text-navy">
+                          {p.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-ink-soft">
+                          {p.totalApplications ?? 0} ứng viên đã nộp · {p.totalShifts ?? 0} ca làm ({p.totalVacancies ?? 0} chỉ tiêu)
+                        </p>
+                      </a>
+                      <Pill t={getAiModerationBadge(p.aiModerationStatus)} />
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <div className="py-8">
+                <Empty
+                  title="Chưa có tin tuyển dụng nào đang mở"
+                  text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn sinh viên năng động."
+                  href="#/r/new"
+                  cta="Đăng tin ngay →"
+                />
+              </div>
+            )
           ) : (
-            <div className="py-8">
-              <Empty
-                title="Chưa có tin tuyển dụng nào đang mở"
-                text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn sinh viên năng động."
-                href="#/r/new"
-                cta="Đăng tin ngay →"
-              />
-            </div>
+            /* Fallback to mock store */
+            r.postings.filter((p) => isJobOpen(p.status)).length ? (
+              <ul className="mt-4 divide-y divide-rule">
+                {r.postings
+                  .filter((p) => isJobOpen(p.status))
+                  .slice(0, 5)
+                  .map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">
+                      <a href={`#/r/job/${p.id}`} className="min-w-0 hover:text-brand">
+                        <p className="truncate font-display text-sm font-bold text-navy">
+                          {p.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-ink-soft">
+                          {r.cands.filter((c) => c.jobId === p.id).length} ứng viên đã nộp · Hạn: {p.deadline}
+                        </p>
+                      </a>
+                      <Pill t={modLabel[p.mod] || ["Đang kiểm duyệt", "bg-butter text-[#8a6a00]"]} />
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <div className="py-8">
+                <Empty
+                  title="Chưa có tin tuyển dụng nào đang mở"
+                  text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn sinh viên năng động."
+                  href="#/r/new"
+                  cta="Đăng tin ngay →"
+                />
+              </div>
+            )
           )}
         </Panel>
       </div>
-
-      {/* Candidate Modal */}
-      {openCandId !== null && (
-        <CandidateModal id={openCandId} onClose={() => setOpenCandId(null)} />
-      )}
     </RecruiterShell>
   )
 }

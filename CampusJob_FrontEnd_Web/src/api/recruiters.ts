@@ -64,7 +64,7 @@ export interface CreateJobCriterionPayload {
 
 export interface CreateJobSkillPayload {
   skillId: number
-  minimumLevel?: string | null
+  minimumLevel?: number | string | null
 }
 
 export interface CreateJobPayload {
@@ -124,10 +124,10 @@ export interface RecruiterJobSummaryDto {
   urgent: boolean
   address: string
   salary?: number | null
-  status: "Draft" | "Open" | "Closed" | "Expired" | string
+  status: "Draft" | "Open" | "Closed" | "Expired" | number | string
   isHidden: boolean
-  aiModerationStatus: string
-  managerModerationStatus: string
+  aiModerationStatus: number | string
+  managerModerationStatus: number | string
   createdAtUtc: string
   expiredAtUtc?: string | null
   totalShifts: number
@@ -135,7 +135,7 @@ export interface RecruiterJobSummaryDto {
   totalApplications: number
 }
 
-export interface JobShiftDetailDto {
+export interface RecruiterJobShiftDetailDto {
   id: number
   workDate: string
   startTime: string
@@ -150,7 +150,7 @@ export interface JobShiftDetailDto {
 export interface JobRequiredSkillDetailDto {
   skillId: number
   skillName: string
-  minimumLevel?: string | null
+  minimumLevel?: number | string | null
 }
 
 export interface JobCandidateCriterionDetailDto {
@@ -173,24 +173,25 @@ export interface RecruiterJobDetailDto {
   latitude: number
   longitude: number
   salary?: number | null
-  status: "Draft" | "Open" | "Closed" | "Expired" | string
+  status: "Draft" | "Open" | "Closed" | "Expired" | number | string
   isHidden: boolean
-  aiModerationStatus: string
+  aiModerationStatus: number | string
   aiConfidenceScore?: number | null
-  managerModerationStatus: string
+  managerModerationStatus: number | string
   createdAtUtc: string
   expiredAtUtc?: string | null
-  shifts: JobShiftDetailDto[]
+  shifts: RecruiterJobShiftDetailDto[]
   requiredSkills: JobRequiredSkillDetailDto[]
   candidateCriteria: JobCandidateCriterionDetailDto[]
 }
 
 export interface CreateJobPostingResultDto {
   jobId: number
-  status: string
-  aiModerationStatus: string
-  managerModerationStatus: string
+  status: string | number
+  aiModerationStatus: string | number
+  managerModerationStatus: string | number
   quotaConsumed: boolean
+  message?: string
 }
 
 export interface JobVisibilityResultDto {
@@ -201,56 +202,150 @@ export interface JobVisibilityResultDto {
 
 export interface GetRecruiterJobsQueryParams {
   keyword?: string
-  status?: string
+  status?: string | number
   isHidden?: boolean
+  aiModerationStatus?: string | number
   pageNumber?: number
   pageSize?: number
 }
 
-// --- Candidate Recruitment Workspace Types (Module 10 Part 1) ---
+// --- Module 10 Part 2: AI Criteria Management Types (Task 10.03) ---
+
+export interface JobCriterionStatsItemDto {
+  id: number
+  criterionName: string
+  criterionValue: string
+  isRequired: boolean
+  matchedCount: number
+  noMatchCount: number
+  unknownCount: number
+}
+
+export interface JobCriteriaManagementDto {
+  jobId: number
+  jobStatus: string | number
+  totalApplicationsCount: number
+  isLocked: boolean
+  lockReason?: string | null
+  aiModerationStatus: string | number
+  managerModerationStatus: string | number
+  criteria: JobCriterionStatsItemDto[]
+}
+
+export interface JobCriterionInputDto {
+  id?: number | null
+  criterionName: string
+  criterionValue: string
+  isRequired: boolean
+}
+
+// --- Candidate Recruitment Workspace Types (Module 10 Part 1 & Part 2) ---
 
 export interface GetJobCandidatesQueryParams {
   jobTimeSlotId?: number
-  status?: string
+  status?: string | number
   keyword?: string
   matchedCriterionIds?: number[]
-  matchAllCriteria?: boolean
-  aiScreeningStatus?: string
+  matchMode?: "AND" | "OR"
+  aiScreeningStatus?: string | number
+  onlyRequiredCriteriaMatched?: boolean
   pageNumber?: number
   pageSize?: number
+}
+
+export interface CandidateCriterionBadgeDto {
+  criterionId: number
+  criterionName: string
+  isRequired: boolean
+  matchStatus: "MATCH" | "NO_MATCH" | "UNKNOWN" | "UNPROCESSED" | number | string
 }
 
 export interface JobCandidateItemDto {
   applicationId: number
   jobId: number
   jobTimeSlotId: number
+  workDate: string
+  startTime: string
+  endTime: string
+  // Thống kê sức chứa ca làm
+  shiftVacancies: number
+  shiftConfirmedCount: number
+  shiftActiveOfferedCount: number
+  // Thông tin ứng viên
   jobSeekerId: string
   fullName: string
-  email: string
+  email?: string | null
   phoneNumber?: string | null
   avatarUrl?: string | null
+  skills: string[]
+  // Lịch sử làm việc và uy tín
+  averageRating?: number | null
+  totalReviewsCount: number
+  completedShiftsCount: number
+  noShowCount: number
+  // Trạng thái đơn ứng tuyển và thời hạn Offer
+  status:
+    | "Pending"
+    | "Offered"
+    | "Confirmed"
+    | "Completed"
+    | "Rejected"
+    | "NoShow"
+    | "Withdrawn"
+    | "CancelledConflict"
+    | "OfferExpired"
+    | "Declined"
+    | number
+    | string
+  statusReason?: string | null
+  hasCvSnapshot: boolean
+  appliedAtUtc: string
+  offeredAtUtc?: string | null
+  offerExpiresAtUtc?: string | null
+  confirmedAtUtc?: string | null
+  completedAtUtc?: string | null
+  // AI Screening
+  aiScreeningStatus: "PENDING" | "COMPLETED" | "FAILED" | "NOT_REQUIRED" | number | string
+  matchedCriteriaCount: number
+  totalCriteriaCount: number
+  criteriaResults: CandidateCriterionBadgeDto[]
+  hasReview: boolean
+  // Legacy optional fields for safety
   school?: string | null
   major?: string | null
   academicYear?: string | null
-  averageRating?: number | null
-  totalReviews: number
-  completedCount: number
-  noShowCount: number
-  status: "Pending" | "Offered" | "Confirmed" | "Completed" | "Rejected" | "NoShow" | "Withdrawn" | "CancelledConflict" | "OfferExpired" | "Declined" | string
-  appliedAtUtc: string
-  aiScreeningStatus: "Pending" | "Processing" | "Completed" | "Failed" | "NotRequired" | string
-  shiftWorkDate: string
-  shiftStartTime: string
-  shiftEndTime: string
-  matchedCriteriaCount: number
-  totalCriteriaCount: number
+  totalReviews?: number
+  completedCount?: number
+  shiftWorkDate?: string
+  shiftStartTime?: string
+  shiftEndTime?: string
+}
+
+export interface CandidateSkillItemDto {
+  skillId: number
+  skillName: string
+  proficiencyLevel?: number | string | null
+}
+
+export interface CandidatePortfolioItemDto {
+  id: number
+  mediaType?: number | string
+  mediaUrl: string
+  caption?: string | null
+  title?: string | null
+  displayOrder?: number
 }
 
 export interface CandidateCriterionEvaluationDto {
   criterionId: number
   criterionName: string
+  criterionValue?: string
   isRequired: boolean
-  status: "MATCH" | "NO_MATCH" | "UNKNOWN" | string
+  matchStatus?: "MATCH" | "NO_MATCH" | "UNKNOWN" | number | string | null
+  aiReason?: string | null
+  evaluatedAtUtc?: string | null
+  // Legacy fallback fields
+  status?: string
   reason?: string | null
 }
 
@@ -264,35 +359,65 @@ export interface ApplicationStatusHistoryDto {
   actorUserId?: string | null
 }
 
+export interface CandidateApplicationReviewDto {
+  reviewId: number
+  rating: number
+  comment?: string | null
+  createdAtUtc: string
+}
+
 export interface RecruiterCandidateDetailDto {
   applicationId: number
   jobId: number
   jobTitle: string
   jobTimeSlotId: number
-  shiftWorkDate: string
-  shiftStartTime: string
-  shiftEndTime: string
+  workDate: string
+  startTime: string
+  endTime: string
+  shiftVacancies: number
+  shiftConfirmedCount: number
+  shiftActiveOfferedCount: number
+  status: number | string
+  statusReason?: string | null
+  coverLetter?: string | null
+  cvSnapshotUrl?: string | null
+  appliedAtUtc: string
+  offeredAtUtc?: string | null
+  offerExpiresAtUtc?: string | null
+  respondedAtUtc?: string | null
+  confirmedAtUtc?: string | null
+  completedAtUtc?: string | null
+  // Thông tin ứng viên
   jobSeekerId: string
   fullName: string
-  email: string
+  email?: string | null
   phoneNumber?: string | null
+  gender?: number | string | null
+  dateOfBirth?: string | null
   avatarUrl?: string | null
+  address?: string | null
+  selfIntroduction?: string | null
+  profileVisibility?: number | string
+  // Uy tín và thống kê
+  averageRating?: number | null
+  totalReviewsCount: number
+  completedShiftsCount: number
+  noShowCount: number
+  // Kỹ năng, Portfolio, AI, Lịch sử, Review
+  skills: Array<CandidateSkillItemDto | string>
+  portfolioMedia: CandidatePortfolioItemDto[]
+  aiScreeningStatus: string | number
+  criteriaEvaluations: CandidateCriterionEvaluationDto[]
+  statusHistory: ApplicationStatusHistoryDto[]
+  review?: CandidateApplicationReviewDto | null
+  // Legacy fallback fields
+  shiftWorkDate?: string
+  shiftStartTime?: string
+  shiftEndTime?: string
   school?: string | null
   major?: string | null
   academicYear?: string | null
   bio?: string | null
-  skills: string[]
-  portfolioMedia: Array<{ id: number; mediaUrl: string; title?: string | null }>
-  cvSnapshotUrl?: string | null
-  coverLetter?: string | null
-  status: string
-  statusReason?: string | null
-  appliedAtUtc: string
-  offerExpiresAtUtc?: string | null
-  completedAtUtc?: string | null
-  aiScreeningStatus: string
-  criteriaEvaluations: CandidateCriterionEvaluationDto[]
-  statusHistory: ApplicationStatusHistoryDto[]
 }
 
 export interface CandidateDecisionResultDto {
@@ -300,9 +425,10 @@ export interface CandidateDecisionResultDto {
   jobId: number
   jobTimeSlotId: number
   jobSeekerId: string
-  previousStatus: string
-  currentStatus: string
+  previousStatus: string | number
+  currentStatus: string | number
   statusReason?: string | null
+  offeredAtUtc?: string | null
   offerExpiresAtUtc?: string | null
   completedAtUtc?: string | null
   updatedAtUtc: string
@@ -320,14 +446,152 @@ export interface SubmitCandidateReviewPayload {
 
 export interface ReviewResultDto {
   reviewId: number
-  applicationId: number
-  jobId: number
-  reviewerUserId: string
-  targetUserId: string
-  reviewType: string
+  applicationId?: number
+  jobId?: number
+  reviewerUserId?: string
+  targetUserId?: string
+  reviewType?: string
   rating: number
   comment?: string | null
   createdAtUtc: string
+}
+
+// --- Enum Normalizers & Badge Helpers (BE C# Integer <-> String) ---
+
+export type NormalizedJobStatus = "Draft" | "Open" | "Closed" | "Expired"
+
+export function normalizeJobStatus(status: unknown): NormalizedJobStatus {
+  if (status === 0 || status === "0") return "Draft"
+  if (status === 1 || status === "1") return "Open"
+  if (status === 2 || status === "2") return "Closed"
+  if (status === 3 || status === "3") return "Expired"
+  const upper = String(status ?? "").toUpperCase()
+  if (upper === "DRAFT") return "Draft"
+  if (upper === "OPEN") return "Open"
+  if (upper === "CLOSED") return "Closed"
+  if (upper === "EXPIRED") return "Expired"
+  return "Draft"
+}
+
+export function getJobStatusBadge(status: unknown): [string, string] {
+  const norm = normalizeJobStatus(status)
+  switch (norm) {
+    case "Open":
+      return ["Đang tuyển", "bg-mint text-[#12793a]"]
+    case "Draft":
+      return ["Bản nháp", "bg-mist text-ink-soft"]
+    case "Closed":
+      return ["Đã đóng", "bg-pink text-[#b4235a]"]
+    case "Expired":
+      return ["Hết hạn", "bg-mist text-ink-soft"]
+  }
+}
+
+export function getAiModerationBadge(status: unknown): [string, string] {
+  if (status === 0 || status === "0") return ["AI: Không yêu cầu", "bg-mist text-ink-soft"]
+  if (status === 1 || status === "1") return ["AI: Đang quét", "bg-butter text-[#8a6a00]"]
+  if (status === 2 || status === "2") return ["AI: Hợp lệ", "bg-mint text-[#12793a]"]
+  if (status === 3 || status === "3") return ["AI: Gắn cờ", "bg-pink text-[#b4235a]"]
+  const upper = String(status ?? "").toUpperCase()
+  if (upper === "PASSED" || upper === "APPROVED") return ["AI: Hợp lệ", "bg-mint text-[#12793a]"]
+  if (upper === "FLAGGED") return ["AI: Gắn cờ", "bg-pink text-[#b4235a]"]
+  if (upper === "PENDING") return ["AI: Đang quét", "bg-butter text-[#8a6a00]"]
+  return ["AI: Không yêu cầu", "bg-mist text-ink-soft"]
+}
+
+export function getManagerModerationBadge(status: unknown): [string, string] {
+  if (status === 0 || status === "0") return ["Tự động duyệt", "bg-sky text-brand"]
+  if (status === 1 || status === "1") return ["Chờ Manager duyệt", "bg-butter text-[#8a6a00]"]
+  if (status === 2 || status === "2") return ["Manager: Đã duyệt", "bg-mint text-[#12793a]"]
+  if (status === 3 || status === "3") return ["Manager: Từ chối", "bg-pink text-[#b4235a]"]
+  const upper = String(status ?? "").toUpperCase()
+  if (upper === "APPROVED") return ["Manager: Đã duyệt", "bg-mint text-[#12793a]"]
+  if (upper === "REJECTED") return ["Manager: Từ chối", "bg-pink text-[#b4235a]"]
+  if (upper === "PENDING") return ["Chờ Manager duyệt", "bg-butter text-[#8a6a00]"]
+  return ["Tự động duyệt", "bg-sky text-brand"]
+}
+
+export type NormalizedApplicationStatus =
+  | "Pending"
+  | "Offered"
+  | "Confirmed"
+  | "Completed"
+  | "Rejected"
+  | "NoShow"
+  | "Withdrawn"
+  | "CancelledConflict"
+  | "OfferExpired"
+  | "Declined"
+
+export function normalizeApplicationStatus(status: unknown): NormalizedApplicationStatus {
+  if (status === 0 || status === "0") return "Pending"
+  if (status === 1 || status === "1") return "Offered"
+  if (status === 2 || status === "2") return "Confirmed"
+  if (status === 3 || status === "3") return "Declined"
+  if (status === 4 || status === "4") return "OfferExpired"
+  if (status === 5 || status === "5") return "CancelledConflict"
+  if (status === 6 || status === "6") return "Rejected"
+  if (status === 7 || status === "7") return "Withdrawn"
+  if (status === 8 || status === "8") return "Completed"
+  if (status === 9 || status === "9") return "NoShow"
+  const upper = String(status ?? "").toUpperCase()
+  if (upper === "PENDING") return "Pending"
+  if (upper === "OFFERED") return "Offered"
+  if (upper === "CONFIRMED") return "Confirmed"
+  if (upper === "DECLINED") return "Declined"
+  if (upper === "OFFEREXPIRED" || upper === "OFFER_EXPIRED") return "OfferExpired"
+  if (upper === "CANCELLEDCONFLICT" || upper === "CANCELLED_CONFLICT") return "CancelledConflict"
+  if (upper === "REJECTED") return "Rejected"
+  if (upper === "WITHDRAWN") return "Withdrawn"
+  if (upper === "COMPLETED") return "Completed"
+  if (upper === "NOSHOW" || upper === "NO_SHOW") return "NoShow"
+  return "Pending"
+}
+
+export function getApplicationStatusBadge(status: unknown): [string, string] {
+  const norm = normalizeApplicationStatus(status)
+  switch (norm) {
+    case "Pending":
+      return ["Chờ duyệt", "bg-sky text-brand"]
+    case "Offered":
+      return ["Đã gửi lời mời", "bg-butter text-[#8a6a00]"]
+    case "Confirmed":
+      return ["Đã chốt ca", "bg-mint text-[#12793a]"]
+    case "Completed":
+      return ["Hoàn thành", "bg-lilac text-[#5b34c9]"]
+    case "Rejected":
+      return ["Đã từ chối", "bg-pink text-[#b4235a]"]
+    case "NoShow":
+      return ["Vắng mặt (No-Show)", "bg-pink text-[#b4235a]"]
+    case "Withdrawn":
+      return ["Đã rút đơn", "bg-mist text-ink-soft"]
+    case "CancelledConflict":
+      return ["Hủy do trùng ca", "bg-mist text-ink-soft"]
+    case "OfferExpired":
+      return ["Hết hạn lời mời", "bg-mist text-ink-soft"]
+    case "Declined":
+      return ["Từ chối lời mời", "bg-pink text-[#b4235a]"]
+  }
+}
+
+export function normalizeCriterionMatchStatus(status: unknown): "MATCH" | "NO_MATCH" | "UNKNOWN" {
+  if (status === 0 || status === "0") return "MATCH"
+  if (status === 1 || status === "1") return "NO_MATCH"
+  if (status === 2 || status === "2") return "UNKNOWN"
+  const upper = String(status ?? "").toUpperCase()
+  if (upper === "MATCH") return "MATCH"
+  if (upper === "NO_MATCH" || upper === "NOMATCH") return "NO_MATCH"
+  return "UNKNOWN"
+}
+
+export function getProficiencyLabel(level: unknown): string {
+  if (level === 2 || level === "2" || String(level ?? "").toUpperCase() === "ADVANCED") {
+    return "Nâng cao"
+  }
+  if (level === 1 || level === "1" || String(level ?? "").toUpperCase() === "INTERMEDIATE") {
+    return "Trung cấp"
+  }
+  return "Cơ bản"
 }
 
 export const recruitersApi = {
@@ -403,11 +667,56 @@ export const recruitersApi = {
     return data
   },
 
-  // --- Candidate Recruitment Workspace (Module 10 Part 1) ---
-  async getJobCandidates(jobId: number, params?: GetJobCandidatesQueryParams): Promise<PaginatedResult<JobCandidateItemDto>> {
-    const { data } = await apiClient.get<PaginatedResult<JobCandidateItemDto>>(`/jobs/${jobId}/candidates`, {
-      params,
+  // --- Module 10 Part 2: AI Criteria Management (Task 10.03) ---
+  async getJobCriteria(jobId: number): Promise<JobCriteriaManagementDto> {
+    const { data } = await apiClient.get<JobCriteriaManagementDto>(`/jobs/${jobId}/criteria`)
+    return data
+  },
+
+  async updateJobCriteria(jobId: number, criteria: JobCriterionInputDto[]): Promise<JobCriteriaManagementDto> {
+    const { data } = await apiClient.put<JobCriteriaManagementDto>(`/jobs/${jobId}/criteria`, {
+      criteria,
     })
+    return data
+  },
+
+  // --- Candidate Recruitment Workspace (Module 10 Part 1 & Task 10.04) ---
+  async getJobCandidates(jobId: number, params?: GetJobCandidatesQueryParams): Promise<PaginatedResult<JobCandidateItemDto>> {
+    const searchParams = new URLSearchParams()
+    if (params) {
+      if (params.jobTimeSlotId !== undefined && params.jobTimeSlotId > 0) {
+        searchParams.append("jobTimeSlotId", String(params.jobTimeSlotId))
+      }
+      if (params.status !== undefined && params.status !== "") {
+        searchParams.append("status", String(params.status))
+      }
+      if (params.keyword?.trim()) {
+        searchParams.append("keyword", params.keyword.trim())
+      }
+      if (params.matchedCriterionIds && params.matchedCriterionIds.length > 0) {
+        for (const cid of params.matchedCriterionIds) {
+          searchParams.append("matchedCriterionIds", String(cid))
+        }
+      }
+      if (params.matchMode) {
+        searchParams.append("matchMode", params.matchMode)
+      }
+      if (params.aiScreeningStatus !== undefined && params.aiScreeningStatus !== "") {
+        searchParams.append("aiScreeningStatus", String(params.aiScreeningStatus))
+      }
+      if (params.onlyRequiredCriteriaMatched !== undefined) {
+        searchParams.append("onlyRequiredCriteriaMatched", String(params.onlyRequiredCriteriaMatched))
+      }
+      if (params.pageNumber !== undefined) {
+        searchParams.append("pageNumber", String(params.pageNumber))
+      }
+      if (params.pageSize !== undefined) {
+        searchParams.append("pageSize", String(params.pageSize))
+      }
+    }
+    const queryStr = searchParams.toString()
+    const url = queryStr ? `/jobs/${jobId}/candidates?${queryStr}` : `/jobs/${jobId}/candidates`
+    const { data } = await apiClient.get<PaginatedResult<JobCandidateItemDto>>(url)
     return data
   },
 
@@ -421,9 +730,9 @@ export const recruitersApi = {
     return data
   },
 
-  async rejectCandidate(jobId: number, applicationId: number, reason: string): Promise<CandidateDecisionResultDto> {
+  async rejectCandidate(jobId: number, applicationId: number, reason?: string | null): Promise<CandidateDecisionResultDto> {
     const { data } = await apiClient.post<CandidateDecisionResultDto>(`/jobs/${jobId}/applications/${applicationId}/reject`, {
-      reason,
+      reason: reason?.trim() || null,
     })
     return data
   },
