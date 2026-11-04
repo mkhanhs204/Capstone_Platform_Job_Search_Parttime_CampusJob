@@ -5,6 +5,7 @@ export interface SavedJobDto {
   title: string
   companyName: string
   companyAvatarUrl?: string
+  categoryName?: string | null
   address: string
   salaryPerHour?: number
   urgent: boolean

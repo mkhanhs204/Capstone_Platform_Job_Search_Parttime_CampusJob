@@ -282,6 +282,40 @@ public sealed class ErrorCode
     public static readonly ErrorCode CandidateFilterPaginationInvalid =
         new(3013, "PageNumber must be at least 1 and PageSize must be between 1 and 50.", ErrorType.Validation);
 
+    public static readonly ErrorCode ApplicationHistoryPaginationInvalid =
+        new(3017, "PageNumber must be at least 1, PageSize must be between 1 and 50, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
+
+    public static readonly ErrorCode ApplicationHistoryStatusInvalid =
+        new(3018, "The application status filter is invalid.", ErrorType.Validation);
+
+    public static readonly ErrorCode ApplicationCvSnapshotNotFound =
+        new(3019, "No CV snapshot was submitted with this application.", ErrorType.NotFound);
+
+    public static readonly ErrorCode ApplicationAlreadyExists =
+        new(3020, "You have already applied to this shift.", ErrorType.Conflict);
+    public static readonly ErrorCode ApplicationShiftUnavailable =
+        new(3021, "The selected shift has already started or has an invalid time range.", ErrorType.Conflict);
+    public static readonly ErrorCode ApplicationConfirmedShiftConflict =
+        new(3022, "The selected shift overlaps another confirmed shift.", ErrorType.Conflict);
+    public static readonly ErrorCode ApplicationShiftIdInvalid =
+        new(3023, "JobTimeSlotId must be greater than zero.", ErrorType.Validation);
+    public static readonly ErrorCode ApplicationCoverNoteTooLong =
+        new(3024, "Cover note cannot exceed 1000 characters.", ErrorType.Validation);
+    public static readonly ErrorCode ApplicationConcurrencyConflict =
+        new(3025, "The application has changed. Reload it before trying again.", ErrorType.Conflict);
+    public static readonly ErrorCode OfferInboxPaginationInvalid =
+        new(3026, "PageNumber must be at least 1, PageSize must be between 1 and 50, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
+    public static readonly ErrorCode OfferInboxStatusInvalid =
+        new(3027, "The offer inbox status filter is invalid.", ErrorType.Validation);
+    public static readonly ErrorCode OfferTermsInvalid =
+        new(3028, "The offer or reservation has invalid terms. Reload or request data repair.", ErrorType.Conflict);
+    public static readonly ErrorCode OfferResponseExpired =
+        new(3029, "The offer response deadline has been reached.", ErrorType.Conflict);
+    public static readonly ErrorCode OfferImpactChanged =
+        new(3030, "The confirmation impact has changed. Review the latest impact before confirming.", ErrorType.Conflict);
+    public static readonly ErrorCode OfferImpactVersionRequired =
+        new(3031, "A valid impact version from the offer detail is required.", ErrorType.Validation);
+
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
         new(4001, "The job posting was not found.", ErrorType.NotFound);

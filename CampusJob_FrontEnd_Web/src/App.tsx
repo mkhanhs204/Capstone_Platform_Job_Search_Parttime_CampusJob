@@ -82,7 +82,7 @@ import Info from "./pages/Info"
 
 import MAccount from "./pages/manager/Account"
 
-import { useStore, update, actions, ractions, aactions, mactions } from "./store"
+import { useStore, update, actions, ractions, mactions, aactions } from "./store"
 
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
 import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
@@ -285,7 +285,7 @@ export default function App() {
       break
 
     case "me":
-      page = <Me />
+      page = <Me key={user?.id ?? "anonymous"} />
 
       break
 
@@ -298,7 +298,13 @@ export default function App() {
       page = (
         <Applications
           key={s.params.get("tab")}
-          initialTab={s.params.get("tab") === "saved" ? "saved" : "applied"}
+          initialTab={
+            s.params.get("tab") === "saved"
+              ? "saved"
+              : s.params.get("tab") === "offers"
+                ? "offers"
+                : "applied"
+          }
         />
       )
 

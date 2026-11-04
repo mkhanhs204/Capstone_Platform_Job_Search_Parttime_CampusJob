@@ -2,6 +2,7 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
@@ -61,7 +62,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
             await _unitOfWork.BeginTransactionAsync(cancellationToken);
             try
             {
-                application.ChangeStatus(ApplicationStatus.Completed);
+                ApplicationTransitions.Apply(application, ApplicationStatus.Completed, nowUtc);
                 application.CompletedAtUtc = nowUtc;
                 application.StatusReason = "SHIFT_COMPLETED";
                 application.UpdatedAtUtc = nowUtc;

@@ -24,13 +24,15 @@ const variants = {
   primary: "bg-brand text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,.7)] hover:-translate-y-0.5 hover:bg-[#1741b8]",
   accent: "bg-sun text-navy shadow-[0_8px_20px_-8px_rgba(255,212,38,.9)] hover:-translate-y-0.5 hover:bg-[#ffdd4d]",
   ghost: "border-2 border-navy/15 bg-white text-navy hover:border-brand hover:text-brand",
+  outline: "border-2 border-brand/30 bg-white text-brand hover:border-brand hover:bg-sky",
+  danger: "bg-danger text-white hover:brightness-95",
 }
 
 export function Button({
   variant = "primary",
   className = "",
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "accent" }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof variants }) {
   return <button {...props} className={`${btnBase} ${variants[variant]} ${className}`} />
 }
 

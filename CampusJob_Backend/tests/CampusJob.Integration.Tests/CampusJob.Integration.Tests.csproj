@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="CampusJob.Tests.Shared" />
+    <Compile Include="..\Shared\ApplicationTestStates.cs" Link="Support\ApplicationTestStates.cs" />
   </ItemGroup>
 
   <ItemGroup>
