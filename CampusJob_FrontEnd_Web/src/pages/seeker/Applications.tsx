@@ -1,27 +1,636 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  AI_SCREENING_STATUS_META,
+  APPLICATION_STATUS_FILTER_OPTIONS,
+  APPLICATION_STATUS_META,
+  CRITERIA_MATCH_STATUS_META,
+  OFFER_STATUS_FILTER_OPTIONS,
+  applicationsApi,
+  canWithdrawApplication,
+  formatOfferRemainingVi,
+  formatShiftSalaryVi,
+  formatShiftWindowVi,
+  formatStatusReasonVi,
+  formatUtcDateTimeVi,
+  getApplicationErrorMessage,
+  getOfferErrorMessage,
+   evaluateLiveOfferWindow,
+  isConflictImpactAcknowledged,
+  isOfferImpactChangedError,
+  offersApi,
+  type ApplicationDetailDto,
+  type ApplicationStatus,
+  type ApplicationSummaryDto,
+  type OfferDetailDto,
+  type OfferInboxFilterStatus,
+  type OfferInboxItemDto,
+} from "../../api"
 import { JobCard } from "../../components/JobCard"
-import { Card, Empty, Modal, SeekerShell } from "../../components/seeker"
+import { Card, Empty, Modal, SeekerShell, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
-import { jobs, payText, type Job } from "../../data"
-import { actions, useStore, type AppStatus } from "../../store"
+import { jobs, type Job } from "../../data"
+import { actions, useStore } from "../../store"
 
-const tone: Record<AppStatus, string> = {
-  "Đã gửi": "bg-sky text-brand",
-  "Đã xem hồ sơ": "bg-lilac text-[#5b34c9]",
-  "Mời phỏng vấn": "bg-butter text-[#8a6a00]",
-  "Đã nhận": "bg-mint text-[#12793a]",
-  "Không phù hợp": "bg-pink text-[#b4235a]",
-  "Đã rút": "bg-mist text-ink-soft",
-}
+const PAGE_SIZE = 10
 
-export default function Applications({ initialTab }: { initialTab: "applied" | "saved" }) {
-  const { apps, saved, savedItems } = useStore()
-  const [tab, setTab] = useState(initialTab)
-  const [wd, setWd] = useState<number | null>(null)
+const QUICK_STATUS_FILTERS: ReadonlyArray<{ value: "" | ApplicationStatus; label: string }> = [
+  { value: "", label: "Tất cả" },
+  { value: "PENDING", label: "Chờ duyệt" },
+  { value: "OFFERED", label: "Nhận lời mời" },
+  { value: "CONFIRMED", label: "Đã chốt ca" },
+  { value: "COMPLETED", label: "Hoàn thành" },
+  { value: "WITHDRAWN", label: "Đã rút" },
+]
+
+export default function Applications({
+  initialTab,
+}: {
+  initialTab: "applied" | "offers" | "saved"
+}) {
+  const { user, saved, savedItems } = useStore()
+  const userId = user?.id
+  const [tab, setTab] = useState<"applied" | "offers" | "saved">(initialTab)
+
+  // Request & session guards (prevent cross-account cache bleed — F02 pattern)
+  const requestScope = useRef(0)
+  const listRequestRef = useRef(0)
+  const detailRequestRef = useRef(0)
+  const withdrawLockRef = useRef(false)
+  const offerListRequestRef = useRef(0)
+  const offerDetailRequestRef = useRef(0)
+  const offerRespondLockRef = useRef(false)
+
+  // 09.01 — Paginated application history state
+  const [items, setItems] = useState<ApplicationSummaryDto[]>([])
+  const [pageNumber, setPageNumber] = useState(1)
+  const [totalCount, setTotalCount] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const [hasPreviousPage, setHasPreviousPage] = useState(false)
+  const [hasNextPage, setHasNextPage] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<"" | ApplicationStatus>("")
+  const [loadingList, setLoadingList] = useState(true)
+  const [listError, setListError] = useState("")
+  const [bannerSuccess, setBannerSuccess] = useState("")
+
+  // 09.02 — Application detail modal & CV snapshot state
+  const [selectedAppId, setSelectedAppId] = useState<number | null>(null)
+  const [detail, setDetail] = useState<ApplicationDetailDto | null>(null)
+  const [loadingDetail, setLoadingDetail] = useState(false)
+  const [detailError, setDetailError] = useState("")
+  const [openingCvAction, setOpeningCvAction] = useState<"view" | "download" | null>(null)
+  const [cvAccessError, setCvAccessError] = useState("")
+
+  // 09.04 — Withdraw confirmation modal state
+  const [withdrawTarget, setWithdrawTarget] = useState<{
+    id: number
+    jobTitle: string
+    companyName: string
+    workDate: string
+    startTime: string
+    endTime: string
+  } | null>(null)
+  const [withdrawing, setWithdrawing] = useState(false)
+  const [withdrawError, setWithdrawError] = useState("")
+
+  // 11.01 — Paginated job offer inbox state
+  const [offerItems, setOfferItems] = useState<OfferInboxItemDto[]>([])
+  const [offerPageNumber, setOfferPageNumber] = useState(1)
+  const [offerTotalCount, setOfferTotalCount] = useState(0)
+  const [offerTotalPages, setOfferTotalPages] = useState(0)
+  const [offerHasPreviousPage, setOfferHasPreviousPage] = useState(false)
+  const [offerHasNextPage, setOfferHasNextPage] = useState(false)
+  const [offerStatusFilter, setOfferStatusFilter] = useState<OfferInboxFilterStatus>("")
+  const [loadingOffers, setLoadingOffers] = useState(true)
+  const [offerListError, setOfferListError] = useState("")
+
+  // 11.02 & 11.03 — Job offer detail, conflict impact & confirm/decline modal state
+  const [selectedOfferId, setSelectedOfferId] = useState<number | null>(null)
+  const [offerDetail, setOfferDetail] = useState<OfferDetailDto | null>(null)
+  const [offerLoadedAtClientMs, setOfferLoadedAtClientMs] = useState<number>(() => Date.now())
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now())
+  const [loadingOfferDetail, setLoadingOfferDetail] = useState(false)
+  const [offerDetailError, setOfferDetailError] = useState("")
+  const [offerActionType, setOfferActionType] = useState<"confirm" | "decline" | null>(null)
+  const [offerActionError, setOfferActionError] = useState("")
+  const [offerImpactReloadedNotice, setOfferImpactReloadedNotice] = useState("")
+  const [acknowledgedImpactVersion, setAcknowledgedImpactVersion] = useState<string | null>(null)
+  const [confirmingDecline, setConfirmingDecline] = useState(false)
 
   useEffect(() => {
+    setTab(initialTab)
+  }, [initialTab])
+
+  const isCurrentRequest = useCallback(
+    (scope: number) => requestScope.current === scope && actions.isCurrentUser(userId),
+    [userId],
+  )
+
+  const loadApplications = useCallback(
+    async (targetPage: number = pageNumber, targetStatus: "" | ApplicationStatus = statusFilter) => {
+      if (!userId || !actions.isCurrentUser(userId)) {
+        setLoadingList(false)
+        return
+      }
+      const scope = requestScope.current
+      const reqId = ++listRequestRef.current
+      setLoadingList(true)
+      setListError("")
+
+      try {
+        const page = await applicationsApi.getMyApplications({
+          pageNumber: targetPage,
+          pageSize: PAGE_SIZE,
+          status: targetStatus || null,
+        })
+        if (!isCurrentRequest(scope) || listRequestRef.current !== reqId) return
+
+        // If the user withdrew the last item on a later page, step back one page automatically
+        if (page.items.length === 0 && targetPage > 1 && page.totalCount > 0) {
+          const fallbackPage = Math.min(targetPage - 1, Math.max(1, page.totalPages))
+          setPageNumber(fallbackPage)
+          return
+        }
+
+        setItems(page.items)
+        setPageNumber(page.pageNumber)
+        setTotalCount(page.totalCount)
+        setTotalPages(page.totalPages)
+        setHasPreviousPage(page.hasPreviousPage)
+        setHasNextPage(page.hasNextPage)
+      } catch (err) {
+        if (!isCurrentRequest(scope) || listRequestRef.current !== reqId) return
+        setItems([])
+        setListError(getApplicationErrorMessage(err))
+      } finally {
+        if (isCurrentRequest(scope) && listRequestRef.current === reqId) {
+          setLoadingList(false)
+        }
+      }
+    },
+    [isCurrentRequest, pageNumber, statusFilter, userId],
+  )
+
+  const loadOffers = useCallback(
+    async (
+      targetPage: number = offerPageNumber,
+      targetStatus: OfferInboxFilterStatus = offerStatusFilter,
+    ) => {
+      if (!userId || !actions.isCurrentUser(userId)) {
+        setLoadingOffers(false)
+        return
+      }
+      const scope = requestScope.current
+      const reqId = ++offerListRequestRef.current
+      setLoadingOffers(true)
+      setOfferListError("")
+
+      try {
+        const page = await offersApi.getMyOffers({
+          pageNumber: targetPage,
+          pageSize: PAGE_SIZE,
+          status: targetStatus || null,
+        })
+        if (!isCurrentRequest(scope) || offerListRequestRef.current !== reqId) return
+
+        if (page.items.length === 0 && targetPage > 1 && page.totalCount > 0) {
+          const fallbackPage = Math.min(targetPage - 1, Math.max(1, page.totalPages))
+          setOfferPageNumber(fallbackPage)
+          return
+        }
+
+        setOfferItems(page.items)
+        setOfferPageNumber(page.pageNumber)
+        setOfferTotalCount(page.totalCount)
+        setOfferTotalPages(page.totalPages)
+        setOfferHasPreviousPage(page.hasPreviousPage)
+        setOfferHasNextPage(page.hasNextPage)
+      } catch (err) {
+        if (!isCurrentRequest(scope) || offerListRequestRef.current !== reqId) return
+        setOfferItems([])
+        setOfferListError(getOfferErrorMessage(err))
+      } finally {
+        if (isCurrentRequest(scope) && offerListRequestRef.current === reqId) {
+          setLoadingOffers(false)
+        }
+      }
+    },
+    [isCurrentRequest, offerPageNumber, offerStatusFilter, userId],
+  )
+
+  const loadDetail = useCallback(
+    async (applicationId: number) => {
+      if (!userId || !actions.isCurrentUser(userId)) return
+      const scope = requestScope.current
+      const reqId = ++detailRequestRef.current
+      setLoadingDetail(true)
+      setDetailError("")
+      setCvAccessError("")
+
+      try {
+        const data = await applicationsApi.getApplicationDetail(applicationId)
+        if (!isCurrentRequest(scope) || detailRequestRef.current !== reqId) return
+        setDetail(data)
+      } catch (err) {
+        if (!isCurrentRequest(scope) || detailRequestRef.current !== reqId) return
+        setDetail(null)
+        setDetailError(getApplicationErrorMessage(err))
+      } finally {
+        if (isCurrentRequest(scope) && detailRequestRef.current === reqId) {
+          setLoadingDetail(false)
+        }
+      }
+    },
+    [isCurrentRequest, userId],
+  )
+
+  const loadOfferDetail = useCallback(
+    async (offerId: number, preserveActionError: boolean = false) => {
+      if (!userId || !actions.isCurrentUser(userId)) return
+      const scope = requestScope.current
+      const reqId = ++offerDetailRequestRef.current
+      setLoadingOfferDetail(true)
+      setOfferDetailError("")
+      setAcknowledgedImpactVersion(null)
+      if (!preserveActionError) {
+        setOfferActionError("")
+        setOfferImpactReloadedNotice("")
+      }
+
+      try {
+        const data = await offersApi.getOfferDetail(offerId)
+        if (!isCurrentRequest(scope) || offerDetailRequestRef.current !== reqId) return
+        const receivedAtMs = Date.now()
+        setOfferLoadedAtClientMs(receivedAtMs)
+        setNowTickMs(receivedAtMs)
+        setAcknowledgedImpactVersion(null)
+        setOfferDetail(data)
+      } catch (err) {
+        if (!isCurrentRequest(scope) || offerDetailRequestRef.current !== reqId) return
+        setOfferDetail(null)
+        setAcknowledgedImpactVersion(null)
+        setOfferDetailError(getOfferErrorMessage(err))
+      } finally {
+        if (isCurrentRequest(scope) && offerDetailRequestRef.current === reqId) {
+          setLoadingOfferDetail(false)
+        }
+      }
+    },
+    [isCurrentRequest, userId],
+  )
+
+  // Reset state on account switch / logout and load fresh data
+  useEffect(() => {
+    requestScope.current += 1
+    listRequestRef.current += 1
+    detailRequestRef.current += 1
+    withdrawLockRef.current = false
+    offerListRequestRef.current += 1
+    offerDetailRequestRef.current += 1
+    offerRespondLockRef.current = false
+
+    setItems([])
+    setPageNumber(1)
+    setTotalCount(0)
+    setTotalPages(0)
+    setHasPreviousPage(false)
+    setHasNextPage(false)
+    setStatusFilter("")
+    setListError("")
+    setBannerSuccess("")
+    setSelectedAppId(null)
+    setDetail(null)
+    setDetailError("")
+    setCvAccessError("")
+    setOpeningCvAction(null)
+    setWithdrawTarget(null)
+    setWithdrawing(false)
+    setWithdrawError("")
+
+    setOfferItems([])
+    setOfferPageNumber(1)
+    setOfferTotalCount(0)
+    setOfferTotalPages(0)
+    setOfferHasPreviousPage(false)
+    setOfferHasNextPage(false)
+    setOfferStatusFilter("")
+    setOfferListError("")
+    setSelectedOfferId(null)
+    setOfferDetail(null)
+    setOfferDetailError("")
+    setOfferActionType(null)
+    setOfferActionError("")
+    setOfferImpactReloadedNotice("")
+    setAcknowledgedImpactVersion(null)
+    setConfirmingDecline(false)
+
+    if (!userId) {
+      setLoadingList(false)
+      setLoadingOffers(false)
+      return
+    }
+
     actions.fetchSavedJobs()
-  }, [])
+    return () => {
+      requestScope.current += 1
+    }
+  }, [userId])
+
+  useEffect(() => {
+    if (!userId) return
+    void loadApplications(pageNumber, statusFilter)
+  }, [userId, pageNumber, statusFilter, loadApplications])
+
+  useEffect(() => {
+    if (!userId) return
+    void loadOffers(offerPageNumber, offerStatusFilter)
+  }, [userId, offerPageNumber, offerStatusFilter, loadOffers])
+
+  // Real-time countdown ticker (1s) so offer deadlines and action buttons update automatically
+  useEffect(() => {
+    const hasActiveDeadline =
+      selectedOfferId !== null ||
+      selectedAppId !== null ||
+      items.some((i) => i.status === "OFFERED") ||
+      offerItems.some((o) => o.status === "OFFERED")
+    if (!hasActiveDeadline) return
+
+    setNowTickMs(Date.now())
+    const timer = window.setInterval(() => {
+      setNowTickMs(Date.now())
+    }, 1000)
+
+    return () => {
+      window.clearInterval(timer)
+    }
+  }, [selectedOfferId, selectedAppId, items, offerItems])
+
+  const handleFilterChange = (nextStatus: "" | ApplicationStatus) => {
+    setBannerSuccess("")
+    if (nextStatus === statusFilter) {
+      void loadApplications(1, nextStatus)
+      return
+    }
+    setPageNumber(1)
+    setStatusFilter(nextStatus)
+  }
+
+  const handleOfferFilterChange = (nextStatus: OfferInboxFilterStatus) => {
+    setBannerSuccess("")
+    if (nextStatus === offerStatusFilter) {
+      void loadOffers(1, nextStatus)
+      return
+    }
+    setOfferPageNumber(1)
+    setOfferStatusFilter(nextStatus)
+  }
+
+  const openDetailModal = (applicationId: number) => {
+    if (selectedOfferId !== null) {
+      offerDetailRequestRef.current += 1
+      setSelectedOfferId(null)
+      setOfferDetail(null)
+      setOfferDetailError("")
+      setOfferActionError("")
+      setOfferImpactReloadedNotice("")
+      setAcknowledgedImpactVersion(null)
+      setConfirmingDecline(false)
+    }
+    setSelectedAppId(applicationId)
+    setDetail(null)
+    setDetailError("")
+    setCvAccessError("")
+    void loadDetail(applicationId)
+  }
+
+  const closeDetailModal = () => {
+    detailRequestRef.current += 1
+    setSelectedAppId(null)
+    setDetail(null)
+    setDetailError("")
+    setCvAccessError("")
+    setOpeningCvAction(null)
+  }
+
+  const openOfferModal = (applicationId: number) => {
+    if (selectedAppId !== null) {
+      closeDetailModal()
+    }
+    setSelectedOfferId(applicationId)
+    setOfferDetail(null)
+    setOfferDetailError("")
+    setOfferActionError("")
+    setOfferImpactReloadedNotice("")
+    setAcknowledgedImpactVersion(null)
+    setConfirmingDecline(false)
+    void loadOfferDetail(applicationId)
+  }
+
+  const closeOfferModal = () => {
+    if (offerActionType !== null) return
+    offerDetailRequestRef.current += 1
+    setSelectedOfferId(null)
+    setOfferDetail(null)
+    setOfferDetailError("")
+    setOfferActionError("")
+    setOfferImpactReloadedNotice("")
+    setAcknowledgedImpactVersion(null)
+    setConfirmingDecline(false)
+  }
+
+  const handleConfirmOffer = async () => {
+    if (!offerDetail || offerRespondLockRef.current || loadingOfferDetail) return
+    const liveWindow = evaluateLiveOfferWindow(offerDetail, offerLoadedAtClientMs, Date.now())
+    if (liveWindow.isExpired || !liveWindow.canConfirm) {
+      setOfferActionError("Lời mời nhận ca đã hết thời hạn phản hồi hoặc không còn khả dụng.")
+      return
+    }
+    const impactVersion = offerDetail.impact.impactVersion
+    const affectedCount = offerDetail.impact.affectedApplications.length
+    if (
+      affectedCount > 0 &&
+      !isConflictImpactAcknowledged(acknowledgedImpactVersion, impactVersion)
+    ) {
+      setOfferActionError(
+        `Vui lòng tích chọn đồng ý tự động rút/hủy ${affectedCount} đơn trùng lịch trước khi xác nhận nhận ca.`,
+      )
+      return
+    }
+
+    const scope = requestScope.current
+    const targetId = offerDetail.applicationId
+    offerRespondLockRef.current = true
+    setOfferActionType("confirm")
+    setOfferActionError("")
+    setOfferImpactReloadedNotice("")
+    setBannerSuccess("")
+
+    try {
+      const res = await offersApi.confirmOffer(targetId, impactVersion)
+      if (!isCurrentRequest(scope)) return
+
+      const closedCount = res.affectedApplicationIds.length
+      setSelectedOfferId(null)
+      setOfferDetail(null)
+      setAcknowledgedImpactVersion(null)
+      setConfirmingDecline(false)
+      setBannerSuccess(
+        closedCount > 0
+          ? `Đã xác nhận nhận ca thành công! Hệ thống đã tự động đóng ${closedCount} đơn/lời mời trùng khung giờ.`
+          : "Đã xác nhận nhận ca làm việc thành công!",
+      )
+      await Promise.all([
+        loadOffers(offerPageNumber, offerStatusFilter),
+        loadApplications(pageNumber, statusFilter),
+      ])
+    } catch (err) {
+      if (!isCurrentRequest(scope)) return
+      const errMsg = getOfferErrorMessage(err)
+      setOfferActionError(errMsg)
+      setAcknowledgedImpactVersion(null)
+
+      if (isOfferImpactChangedError(err)) {
+        setOfferImpactReloadedNotice(
+          "Danh sách đơn trùng lịch vừa được cập nhật mới nhất. Vui lòng kiểm tra lại tác động bên dưới và xác nhận lại.",
+        )
+      }
+      await Promise.all([
+        loadOfferDetail(targetId, true),
+        loadOffers(offerPageNumber, offerStatusFilter),
+        loadApplications(pageNumber, statusFilter),
+      ])
+    } finally {
+      if (isCurrentRequest(scope)) {
+        offerRespondLockRef.current = false
+        setOfferActionType(null)
+      }
+    }
+  }
+
+  const handleDeclineOffer = async () => {
+    if (!offerDetail || offerRespondLockRef.current || loadingOfferDetail) return
+    const liveWindow = evaluateLiveOfferWindow(offerDetail, offerLoadedAtClientMs, Date.now())
+    if (liveWindow.isExpired || !liveWindow.canDecline) {
+      setOfferActionError("Lời mời nhận ca đã hết thời hạn phản hồi.")
+      setConfirmingDecline(false)
+      return
+    }
+    const scope = requestScope.current
+    const targetId = offerDetail.applicationId
+    offerRespondLockRef.current = true
+    setOfferActionType("decline")
+    setOfferActionError("")
+    setOfferImpactReloadedNotice("")
+    setBannerSuccess("")
+
+    try {
+      await offersApi.declineOffer(targetId)
+      if (!isCurrentRequest(scope)) return
+
+      setSelectedOfferId(null)
+      setOfferDetail(null)
+      setAcknowledgedImpactVersion(null)
+      setConfirmingDecline(false)
+      setBannerSuccess("Đã từ chối lời mời nhận ca làm việc.")
+      await Promise.all([
+        loadOffers(offerPageNumber, offerStatusFilter),
+        loadApplications(pageNumber, statusFilter),
+      ])
+    } catch (err) {
+      if (!isCurrentRequest(scope)) return
+      setOfferActionError(getOfferErrorMessage(err))
+      setConfirmingDecline(false)
+      await Promise.all([
+        loadOfferDetail(targetId, true),
+        loadOffers(offerPageNumber, offerStatusFilter),
+        loadApplications(pageNumber, statusFilter),
+      ])
+    } finally {
+      if (isCurrentRequest(scope)) {
+        offerRespondLockRef.current = false
+        setOfferActionType(null)
+      }
+    }
+  }
+
+  const handleOpenCvSnapshot = async (applicationId: number, download: boolean) => {
+    if (openingCvAction) return
+    const scope = requestScope.current
+    const mode = download ? "download" : "view"
+    setOpeningCvAction(mode)
+    setCvAccessError("")
+
+    try {
+      const res = await applicationsApi.getApplicationCvAccess(applicationId, download)
+      if (!isCurrentRequest(scope)) return
+      if (res?.accessUrl) {
+        window.open(res.accessUrl, "_blank", "noopener,noreferrer")
+      } else {
+        setCvAccessError("Không nhận được đường dẫn truy cập CV hợp lệ.")
+      }
+    } catch (err) {
+      if (!isCurrentRequest(scope)) return
+      setCvAccessError(getApplicationErrorMessage(err))
+    } finally {
+      if (isCurrentRequest(scope)) {
+        setOpeningCvAction(null)
+      }
+    }
+  }
+
+  const promptWithdraw = (target: {
+    id: number
+    jobTitle: string
+    companyName: string
+    workDate: string
+    startTime: string
+    endTime: string
+  }) => {
+    setWithdrawError("")
+    setWithdrawTarget(target)
+  }
+
+  const closeWithdrawModal = () => {
+    if (withdrawing) return
+    setWithdrawTarget(null)
+    setWithdrawError("")
+  }
+
+  const confirmWithdraw = async () => {
+    if (!withdrawTarget || withdrawLockRef.current) return
+    const scope = requestScope.current
+    const targetId = withdrawTarget.id
+    withdrawLockRef.current = true
+    setWithdrawing(true)
+    setWithdrawError("")
+    setBannerSuccess("")
+
+    try {
+      await applicationsApi.withdrawApplication(targetId)
+      if (!isCurrentRequest(scope)) return
+      setWithdrawTarget(null)
+      setBannerSuccess("Đã rút đơn ứng tuyển thành công.")
+      await Promise.all([
+        loadApplications(pageNumber, statusFilter),
+        loadOffers(offerPageNumber, offerStatusFilter),
+      ])
+      if (selectedAppId === targetId) {
+        await loadDetail(targetId)
+      }
+    } catch (err) {
+      if (!isCurrentRequest(scope)) return
+      setWithdrawError(getApplicationErrorMessage(err))
+      // Refresh list and detail so stale UI updates if status changed on server
+      void loadApplications(pageNumber, statusFilter)
+      if (selectedAppId === targetId) {
+        void loadDetail(targetId)
+      }
+    } finally {
+      if (isCurrentRequest(scope)) {
+        withdrawLockRef.current = false
+        setWithdrawing(false)
+      }
+    }
+  }
 
   const savedJobs: Job[] = saved
     .map((id) => {
@@ -43,58 +652,499 @@ export default function Applications({ initialTab }: { initialTab: "applied" | "
           time: "Ca linh hoạt",
           days: "Thỏa thuận",
           address: serverItem.address,
-          desc: "",
-          req: "",
+          desc: [],
+          req: [],
           urgent: serverItem.urgent,
           posted: new Date(serverItem.savedAtUtc).toLocaleDateString("vi-VN"),
           slots: 1,
+          tagline: serverItem.companyName,
+          deadline: "Đang tuyển",
         }
       }
       return null
     })
     .filter((j): j is Job => j !== null)
 
+  const liveOfferWindow = evaluateLiveOfferWindow(
+    offerDetail,
+    offerLoadedAtClientMs,
+    nowTickMs,
+  )
+  const currentOfferImpactVersion = offerDetail?.impact.impactVersion ?? ""
+  const isOfferImpactAcknowledged = isConflictImpactAcknowledged(
+    acknowledgedImpactVersion,
+    currentOfferImpactVersion,
+  )
+
   return (
-    <SeekerShell active="applications" title="Ứng tuyển & Đã lưu" intro="Theo dõi trạng thái hồ sơ và quay lại những tin bạn đã đánh dấu.">
-      <div role="tablist" className="mb-6 flex gap-2">
-        {([["applied", `Đã ứng tuyển (${apps.length})`], ["saved", `Đã lưu (${savedJobs.length})`]] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${tab === k ? "bg-navy text-white" : "bg-white text-ink-soft hover:text-brand"}`}>
+    <SeekerShell
+      active="applications"
+      title="Ứng tuyển & Lời mời nhận ca"
+      intro="Theo dõi trạng thái đơn ứng tuyển, phản hồi lời mời nhận ca và quản lý các tin đã đánh dấu."
+    >
+      {/* Top-level tab switcher */}
+      <div role="tablist" className="mb-6 flex flex-wrap gap-2">
+        {(
+          [
+            ["applied", `Đã ứng tuyển (${totalCount})`],
+            ["offers", `Lời mời nhận ca (${offerTotalCount})`],
+            ["saved", `Đã lưu (${savedJobs.length})`],
+          ] as const
+        ).map(([k, l]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${
+              tab === k ? "bg-navy text-white" : "bg-white text-ink-soft hover:text-brand"
+            }`}
+          >
             {l}
           </button>
         ))}
       </div>
 
-      {tab === "applied" &&
-        (apps.length ? (
-          <ul className="space-y-4">
-            {apps.map((a) => {
-              const j = jobs.find((x) => x.id === a.jobId)
-              if (!j) return null
-              const active = a.status !== "Đã rút" && a.status !== "Không phù hợp" && a.status !== "Đã nhận"
-              return (
-                <li key={a.jobId}>
-                  <Card className="!p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <a href={`#/job/${j.id}`} className="font-display text-lg font-semibold hover:text-brand">{j.title}</a>
-                        <p className="text-sm text-ink-soft">{j.company} · {j.district} · {payText(j)}</p>
-                      </div>
-                      <span className={`rounded-full px-3 py-1 text-xs font-bold ${tone[a.status]}`}>{a.status}</span>
-                    </div>
-                    <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-ink-soft">
-                      <span>Nộp ngày {a.at}</span>
-                      <span>CV: {a.cv}</span>
-                      {a.status === "Mời phỏng vấn" && <span className="font-semibold text-[#8a6a00]">Nhà tuyển dụng đang chờ bạn xác nhận lịch</span>}
-                      {active && <button onClick={() => setWd(j.id)} className="ml-auto font-semibold text-danger hover:underline">Rút hồ sơ</button>}
-                    </div>
-                  </Card>
-                </li>
-              )
-            })}
-          </ul>
-        ) : (
-          <Empty title="Bạn chưa ứng tuyển vị trí nào" text="Tìm một ca làm khớp lịch và gửi hồ sơ chỉ với vài thao tác." href="#/jobs" cta="Khám phá việc làm →" />
-        ))}
+      {bannerSuccess && (
+        <div
+          role="status"
+          className="mb-5 flex items-center justify-between gap-3 rounded-2xl bg-mint px-4 py-3 text-sm font-semibold text-[#12793a]"
+        >
+          <span>{bannerSuccess}</span>
+          <button
+            type="button"
+            onClick={() => setBannerSuccess("")}
+            className="text-xs underline"
+          >
+            Ẩn
+          </button>
+        </div>
+      )}
+
+      {tab === "applied" && (
+        <div>
+          {/* Filter controls (09.01) */}
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            {QUICK_STATUS_FILTERS.map((f) => (
+              <button
+                key={f.value || "ALL"}
+                type="button"
+                aria-pressed={statusFilter === f.value}
+                onClick={() => handleFilterChange(f.value)}
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                  statusFilter === f.value
+                    ? "bg-brand text-white"
+                    : "bg-white text-ink-soft hover:bg-mist hover:text-navy"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+
+            <select
+              aria-label="Lọc theo trạng thái đơn"
+              value={statusFilter}
+              onChange={(e) => handleFilterChange(e.target.value as "" | ApplicationStatus)}
+              className={`${areaCls} !w-auto !py-1.5 text-sm sm:ml-auto`}
+            >
+              {APPLICATION_STATUS_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value || "ALL"} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {listError && (
+            <div
+              role="alert"
+              className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-danger/10 px-4 py-3 text-sm font-medium text-danger"
+            >
+              <span>{listError}</span>
+              <button
+                type="button"
+                onClick={() => void loadApplications(pageNumber, statusFilter)}
+                className="font-semibold underline"
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+
+          {loadingList ? (
+            <Card className="!p-8 text-center">
+              <p className="font-display text-base font-semibold text-navy">
+                Đang tải lịch sử ứng tuyển...
+              </p>
+              <p className="mt-1 text-sm text-ink-soft">
+                Vui lòng chờ trong giây lát để đồng bộ dữ liệu ca làm việc.
+              </p>
+            </Card>
+          ) : items.length > 0 ? (
+            <>
+              <ul className="space-y-4">
+                {items.map((item) => {
+                  const meta = APPLICATION_STATUS_META[item.status]
+                  const canWithdraw = canWithdrawApplication(item.status)
+                  const offerCountdown =
+                    item.status === "OFFERED"
+                      ? formatOfferRemainingVi(item.offerExpiresAtUtc, nowTickMs)
+                      : null
+
+                  return (
+                    <li key={item.id}>
+                      <Card className="!p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <a
+                              href={`#/job/${item.jobId}`}
+                              className="font-display text-lg font-bold text-navy hover:text-brand"
+                            >
+                              {item.jobTitle || `Tin tuyển dụng #${item.jobId}`}
+                            </a>
+                            <p className="mt-0.5 text-sm text-ink-soft">
+                              <span className="font-semibold text-ink">{item.companyName}</span>
+                              {" · "}
+                              {formatShiftWindowVi(item.workDate, item.startTime, item.endTime)}
+                              {" · "}
+                              <span className="font-medium text-navy">
+                                {formatShiftSalaryVi(item.salary)}
+                              </span>
+                            </p>
+                          </div>
+                          <span
+                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${meta.badgeClass}`}
+                          >
+                            {meta.label}
+                          </span>
+                        </div>
+
+                        {offerCountdown && (
+                          <p className="mt-3 rounded-2xl bg-butter px-3.5 py-2 text-xs font-semibold text-[#8a6a00]">
+                            {offerCountdown} (Hạn: {formatUtcDateTimeVi(item.offerExpiresAtUtc)})
+                          </p>
+                        )}
+
+                        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule/70 pt-3 text-sm text-ink-soft">
+                          <span>Nộp lúc: {formatUtcDateTimeVi(item.appliedAtUtc)}</span>
+                          <span>Mã ca: #{item.jobTimeSlotId}</span>
+
+                          <div className="ml-auto flex flex-wrap items-center gap-4">
+                            {item.status === "OFFERED" && (
+                              <button
+                                type="button"
+                                onClick={() => openOfferModal(item.id)}
+                                className="rounded-full bg-butter px-3.5 py-1 text-xs font-bold text-[#8a6a00] hover:bg-butter/80"
+                              >
+                                Phản hồi lời mời
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openDetailModal(item.id)}
+                              className="font-semibold text-brand hover:underline"
+                            >
+                              Xem chi tiết
+                            </button>
+                            {canWithdraw && (
+                              <button
+                                type="button"
+                                disabled={withdrawing}
+                                onClick={() =>
+                                  promptWithdraw({
+                                    id: item.id,
+                                    jobTitle: item.jobTitle,
+                                    companyName: item.companyName,
+                                    workDate: item.workDate,
+                                    startTime: item.startTime,
+                                    endTime: item.endTime,
+                                  })
+                                }
+                                className="font-semibold text-danger hover:underline disabled:opacity-50"
+                              >
+                                Rút hồ sơ
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </Card>
+                    </li>
+                  )
+                })}
+              </ul>
+
+              {/* Pagination bar */}
+              {totalPages > 1 && (
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-3.5 text-sm shadow-sm">
+                  <span className="text-ink-soft">
+                    Trang <strong className="text-navy">{pageNumber}</strong> / {totalPages} · Tổng{" "}
+                    <strong className="text-navy">{totalCount}</strong> đơn ứng tuyển
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={!hasPreviousPage || loadingList}
+                      onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
+                      className="!px-4 !py-1.5 text-xs"
+                    >
+                      ← Trang trước
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={!hasNextPage || loadingList}
+                      onClick={() => setPageNumber((p) => p + 1)}
+                      className="!px-4 !py-1.5 text-xs"
+                    >
+                      Trang sau →
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : statusFilter ? (
+            <Card className="!p-8 text-center">
+              <p className="font-display text-lg font-bold text-navy">
+                Không có đơn ứng tuyển ở trạng thái “{APPLICATION_STATUS_META[statusFilter].label}”
+              </p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-ink-soft">
+                Hãy thử chuyển về bộ lọc “Tất cả” để xem toàn bộ lịch sử ứng tuyển của bạn.
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => handleFilterChange("")}
+                className="mt-4 !px-5 !py-2 text-xs"
+              >
+                Xem tất cả trạng thái
+              </Button>
+            </Card>
+          ) : (
+            <Empty
+              title="Bạn chưa ứng tuyển vị trí nào"
+              text="Tìm một ca làm khớp lịch và gửi hồ sơ chỉ với vài thao tác."
+              href="#/jobs"
+              cta="Khám phá việc làm →"
+            />
+          )}
+        </div>
+      )}
+
+      {/* 11.01 — Job Offer Inbox Tab */}
+      {tab === "offers" && (
+        <div>
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            {OFFER_STATUS_FILTER_OPTIONS.map((f) => (
+              <button
+                key={f.value || "ALL_OFFERS"}
+                type="button"
+                aria-pressed={offerStatusFilter === f.value}
+                onClick={() => handleOfferFilterChange(f.value)}
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                  offerStatusFilter === f.value
+                    ? "bg-brand text-white"
+                    : "bg-white text-ink-soft hover:bg-mist hover:text-navy"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {offerListError && (
+            <div
+              role="alert"
+              className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-danger/10 px-4 py-3 text-sm font-medium text-danger"
+            >
+              <span>{offerListError}</span>
+              <button
+                type="button"
+                onClick={() => void loadOffers(offerPageNumber, offerStatusFilter)}
+                className="font-semibold underline"
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+
+          {loadingOffers ? (
+            <Card className="!p-8 text-center">
+              <p className="font-display text-base font-semibold text-navy">
+                Đang tải hộp thư lời mời nhận ca...
+              </p>
+              <p className="mt-1 text-sm text-ink-soft">
+                Vui lòng chờ trong giây lát để kiểm tra thời hạn và xung đột lịch ca làm việc.
+              </p>
+            </Card>
+          ) : offerItems.length > 0 ? (
+            <>
+              <ul className="space-y-4">
+                {offerItems.map((offer) => {
+                  const meta = APPLICATION_STATUS_META[offer.status]
+                  const offerDeadlineMs = offer.effectiveDeadlineUtc
+                    ? new Date(offer.effectiveDeadlineUtc).getTime()
+                    : NaN
+                  const isCardOfferExpired =
+                    offer.isExpired ||
+                    (!Number.isNaN(offerDeadlineMs) && nowTickMs >= offerDeadlineMs)
+                  const deadlineText = offer.effectiveDeadlineUtc
+                    ? formatOfferRemainingVi(offer.effectiveDeadlineUtc, nowTickMs)
+                    : null
+                  const canRespondNow =
+                    !isCardOfferExpired && (offer.canConfirm || offer.canDecline)
+
+                  return (
+                    <li key={offer.applicationId}>
+                      <Card className="!p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <a
+                              href={`#/job/${offer.jobId}`}
+                              className="font-display text-lg font-bold text-navy hover:text-brand"
+                            >
+                              {offer.jobTitle || `Tin tuyển dụng #${offer.jobId}`}
+                            </a>
+                            <p className="mt-0.5 text-sm text-ink-soft">
+                              <span className="font-semibold text-ink">{offer.companyName}</span>
+                              {" · "}
+                              {formatShiftWindowVi(offer.workDate, offer.startTime, offer.endTime)}
+                              {" · "}
+                              <span className="font-medium text-navy">
+                                {formatShiftSalaryVi(offer.salary)}
+                              </span>
+                            </p>
+                          </div>
+                          <span
+                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${meta.badgeClass}`}
+                          >
+                            {meta.label}
+                          </span>
+                        </div>
+
+                        {/* Offer deadline & conflict banners */}
+                        {!offer.hasValidOfferTerms && (
+                          <p className="mt-3 rounded-2xl bg-peach px-3.5 py-2 text-xs font-semibold text-[#a24b00]">
+                            Thông tin thời hạn lời mời chưa hợp lệ. Vui lòng xem chi tiết hoặc tải lại dữ liệu.
+                          </p>
+                        )}
+
+                        {offer.hasValidOfferTerms &&
+                          offer.status === "OFFERED" &&
+                          offer.effectiveDeadlineUtc && (
+                            <p
+                              className={`mt-3 rounded-2xl px-3.5 py-2 text-xs font-semibold ${
+                                isCardOfferExpired
+                                  ? "bg-peach text-[#a24b00]"
+                                  : "bg-butter text-[#8a6a00]"
+                              }`}
+                            >
+                              {isCardOfferExpired
+                                ? "Lời mời đã quá thời hạn phản hồi"
+                                : deadlineText}{" "}
+                              (Hạn hiệu lực: {formatUtcDateTimeVi(offer.effectiveDeadlineUtc)})
+                            </p>
+                          )}
+
+                        {offer.hasConfirmedShiftConflict && offer.status === "OFFERED" && (
+                          <p className="mt-2.5 rounded-2xl bg-danger/10 px-3.5 py-2 text-xs font-semibold text-danger">
+                            Ca làm việc này bị trùng khung giờ với một ca khác bạn đã chốt — bạn chỉ có thể xem chi tiết hoặc từ chối lời mời.
+                          </p>
+                        )}
+
+                        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule/70 pt-3 text-sm text-ink-soft">
+                          {offer.offeredAtUtc && (
+                            <span>Nhận lời mời: {formatUtcDateTimeVi(offer.offeredAtUtc)}</span>
+                          )}
+                          {offer.respondedAtUtc && (
+                            <span>Phản hồi lúc: {formatUtcDateTimeVi(offer.respondedAtUtc)}</span>
+                          )}
+                          <span>Mã ca: #{offer.jobTimeSlotId}</span>
+
+                          <div className="ml-auto flex flex-wrap items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => openDetailModal(offer.applicationId)}
+                              className="text-xs font-semibold text-ink-soft hover:text-brand hover:underline"
+                            >
+                              Hồ sơ đã nộp
+                            </button>
+                            <Button
+                              type="button"
+                              variant={canRespondNow ? "primary" : "ghost"}
+                              onClick={() => openOfferModal(offer.applicationId)}
+                              className="!px-4 !py-1.5 text-xs"
+                            >
+                              {canRespondNow
+                                ? "Xem & Phản hồi lời mời"
+                                : "Chi tiết lời mời & Tác động"}
+                            </Button>
+                          </div>
+                        </div>
+                      </Card>
+                    </li>
+                  )
+                })}
+              </ul>
+
+              {offerTotalPages > 1 && (
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-3.5 text-sm shadow-sm">
+                  <span className="text-ink-soft">
+                    Trang <strong className="text-navy">{offerPageNumber}</strong> /{" "}
+                    {offerTotalPages} · Tổng{" "}
+                    <strong className="text-navy">{offerTotalCount}</strong> lời mời
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={!offerHasPreviousPage || loadingOffers}
+                      onClick={() => setOfferPageNumber((p) => Math.max(1, p - 1))}
+                      className="!px-4 !py-1.5 text-xs"
+                    >
+                      ← Trang trước
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={!offerHasNextPage || loadingOffers}
+                      onClick={() => setOfferPageNumber((p) => p + 1)}
+                      className="!px-4 !py-1.5 text-xs"
+                    >
+                      Trang sau →
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : offerStatusFilter ? (
+            <Card className="!p-8 text-center">
+              <p className="font-display text-lg font-bold text-navy">
+                Không có lời mời nhận ca ở trạng thái “{APPLICATION_STATUS_META[offerStatusFilter].label}”
+              </p>
+              <p className="mx-auto mt-1 max-w-md text-sm text-ink-soft">
+                Hãy chuyển về bộ lọc “Tất cả lời mời” để kiểm tra toàn bộ hộp thư lời mời của bạn.
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => handleOfferFilterChange("")}
+                className="mt-4 !px-5 !py-2 text-xs"
+              >
+                Xem tất cả lời mời
+              </Button>
+            </Card>
+          ) : (
+            <Empty
+              title="Chưa có lời mời nhận ca nào"
+              text="Khi nhà tuyển dụng gửi lời mời nhận ca cho đơn ứng tuyển của bạn, lời mời sẽ xuất hiện tại đây."
+              href="#/jobs"
+              cta="Khám phá việc làm →"
+            />
+          )}
+        </div>
+      )}
 
       {tab === "saved" &&
         (savedJobs.length ? (
@@ -102,20 +1152,725 @@ export default function Applications({ initialTab }: { initialTab: "applied" | "
             {savedJobs.map((j) => (
               <li key={j.id}>
                 <JobCard j={j} />
-                <button onClick={() => actions.toggleSave(j.id)} className="mt-2 pl-3 text-sm font-semibold text-danger hover:underline">Bỏ lưu</button>
+                <button
+                  type="button"
+                  onClick={() => actions.toggleSave(j.id)}
+                  className="mt-2 pl-3 text-sm font-semibold text-danger hover:underline"
+                >
+                  Bỏ lưu
+                </button>
               </li>
             ))}
           </ul>
         ) : (
-          <Empty title="Chưa có tin nào được lưu" text="Nhấn “Lưu tin” trên trang chi tiết để xem lại sau." href="#/jobs" cta="Xem việc làm →" />
+          <Empty
+            title="Chưa có tin nào được lưu"
+            text="Nhấn “Lưu tin” trên trang chi tiết để xem lại sau."
+            href="#/jobs"
+            cta="Xem việc làm →"
+          />
         ))}
 
-      {wd !== null && (
-        <Modal title="Rút hồ sơ ứng tuyển" onClose={() => setWd(null)}>
-          <p className="text-ink-soft">Nhà tuyển dụng sẽ không còn xem xét hồ sơ của bạn cho vị trí này.</p>
+      {/* 09.02 — Application Detail Modal */}
+      {selectedAppId !== null && (
+        <Modal title="Chi tiết đơn ứng tuyển" onClose={closeDetailModal}>
+          {loadingDetail ? (
+            <div className="py-8 text-center">
+              <p className="font-display text-base font-semibold text-navy">
+                Đang tải chi tiết đơn #{selectedAppId}...
+              </p>
+              <p className="mt-1 text-sm text-ink-soft">Vui lòng chờ trong giây lát.</p>
+            </div>
+          ) : detailError ? (
+            <div role="alert" className="rounded-2xl bg-danger/10 p-4 text-sm text-danger">
+              <p className="font-semibold">{detailError}</p>
+              <div className="mt-3 flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void loadDetail(selectedAppId)}
+                  className="!px-4 !py-1.5 text-xs"
+                >
+                  Thử lại
+                </Button>
+              </div>
+            </div>
+          ) : detail ? (
+            <div className="space-y-5">
+              {/* Company & Job Header */}
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  {detail.companyLogoUrl ? (
+                    <img
+                      src={detail.companyLogoUrl}
+                      alt={detail.companyName}
+                      className="size-12 shrink-0 rounded-2xl border border-rule object-cover"
+                    />
+                  ) : (
+                    <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sky font-display text-sm font-bold text-brand">
+                      {initials(detail.companyName || "CJ")}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <a
+                      href={`#/job/${detail.jobId}`}
+                      onClick={closeDetailModal}
+                      className="block truncate font-display text-lg font-bold text-navy hover:text-brand"
+                    >
+                      {detail.jobTitle}
+                    </a>
+                    <p className="truncate text-sm text-ink-soft">
+                      {detail.companyName}
+                      {detail.companyWebsiteUrl && (
+                        <>
+                          {" · "}
+                          <a
+                            href={detail.companyWebsiteUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-brand hover:underline"
+                          >
+                            Website ↗
+                          </a>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${APPLICATION_STATUS_META[detail.status].badgeClass}`}
+                >
+                  {APPLICATION_STATUS_META[detail.status].label}
+                </span>
+              </div>
+
+              <p className="rounded-2xl bg-sky/70 px-4 py-2.5 text-xs leading-relaxed text-ink-soft">
+                {APPLICATION_STATUS_META[detail.status].description}
+              </p>
+
+              {detail.status === "OFFERED" && detail.offerExpiresAtUtc && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-butter px-4 py-3 text-xs font-semibold text-[#8a6a00]">
+                  <div>
+                    <p>{formatOfferRemainingVi(detail.offerExpiresAtUtc, nowTickMs)}</p>
+                    <p className="mt-0.5 font-normal">
+                      Hạn chót phản hồi: {formatUtcDateTimeVi(detail.offerExpiresAtUtc)}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={() => openOfferModal(detail.id)}
+                    className="!px-4 !py-1.5 text-xs"
+                  >
+                    Phản hồi lời mời →
+                  </Button>
+                </div>
+              )}
+
+              {/* Shift & Application Facts */}
+              <dl className="grid gap-3 rounded-2xl bg-snow p-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs text-ink-soft">Ca làm việc (#{detail.jobTimeSlotId})</dt>
+                  <dd className="mt-0.5 font-semibold text-navy">
+                    {formatShiftWindowVi(detail.workDate, detail.startTime, detail.endTime)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-soft">Mức lương ca</dt>
+                  <dd className="mt-0.5 font-semibold text-navy">
+                    {formatShiftSalaryVi(detail.salary)}
+                  </dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-ink-soft">Địa điểm làm việc</dt>
+                  <dd className="mt-0.5 font-medium text-ink">{detail.address || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-soft">Nộp hồ sơ lúc</dt>
+                  <dd className="mt-0.5 font-medium">{formatUtcDateTimeVi(detail.appliedAtUtc)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-soft">Cập nhật lần cuối</dt>
+                  <dd className="mt-0.5 font-medium">{formatUtcDateTimeVi(detail.updatedAtUtc)}</dd>
+                </div>
+                {detail.confirmedAtUtc && (
+                  <div>
+                    <dt className="text-xs text-ink-soft">Chốt ca lúc</dt>
+                    <dd className="mt-0.5 font-medium">
+                      {formatUtcDateTimeVi(detail.confirmedAtUtc)}
+                    </dd>
+                  </div>
+                )}
+                {detail.completedAtUtc && (
+                  <div>
+                    <dt className="text-xs text-ink-soft">Hoàn thành lúc</dt>
+                    <dd className="mt-0.5 font-medium">
+                      {formatUtcDateTimeVi(detail.completedAtUtc)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              {/* Cover Note */}
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                  Lời nhắn gửi nhà tuyển dụng
+                </h3>
+                <p className="mt-1.5 whitespace-pre-line rounded-2xl bg-snow p-3.5 text-sm leading-relaxed text-ink">
+                  {detail.coverNote ? detail.coverNote : "Không có lời nhắn đính kèm."}
+                </p>
+              </div>
+
+              {/* CV Snapshot Section (UC-28, BR-34) */}
+              <div className="rounded-2xl border border-rule p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-navy">CV đã nộp cùng đơn</h3>
+                    <p className="text-xs text-ink-soft">
+                      {detail.hasCvSnapshot
+                        ? "Bản chụp CV tại thời điểm ứng tuyển được lưu bất biến cho đơn này."
+                        : "Đơn ứng tuyển này được gửi không đính kèm tệp CV."}
+                    </p>
+                  </div>
+                  {detail.hasCvSnapshot && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={openingCvAction !== null}
+                        onClick={() => void handleOpenCvSnapshot(detail.id, false)}
+                        className="!px-4 !py-1.5 text-xs"
+                      >
+                        {openingCvAction === "view" ? "Đang mở..." : "Xem CV"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        disabled={openingCvAction !== null}
+                        onClick={() => void handleOpenCvSnapshot(detail.id, true)}
+                        className="!px-4 !py-1.5 text-xs"
+                      >
+                        {openingCvAction === "download" ? "Đang tải..." : "Tải xuống"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                {cvAccessError && (
+                  <p role="alert" className="mt-2 text-xs font-medium text-danger">
+                    {cvAccessError}
+                  </p>
+                )}
+              </div>
+
+              {/* AI Screening & Criteria Evaluation */}
+              {(detail.aiScreeningStatus || detail.criteriaResults.length > 0) && (
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                      Đối chiếu tiêu chí tuyển dụng
+                    </h3>
+                    {detail.aiScreeningStatus && (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${AI_SCREENING_STATUS_META[detail.aiScreeningStatus].badgeClass}`}
+                      >
+                        {AI_SCREENING_STATUS_META[detail.aiScreeningStatus].label}
+                      </span>
+                    )}
+                  </div>
+                  {detail.criteriaResults.length > 0 ? (
+                    <ul className="mt-2 space-y-2">
+                      {detail.criteriaResults.map((c) => {
+                        const matchMeta = CRITERIA_MATCH_STATUS_META[c.matchStatus]
+                        return (
+                          <li
+                            key={c.criterionId}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-snow px-3.5 py-2.5 text-sm"
+                          >
+                            <span className="font-medium text-ink">{c.criterionName}</span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${matchMeta.badgeClass}`}
+                            >
+                              {matchMeta.label}
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-ink-soft">
+                      Chưa có kết quả đánh giá chi tiết từng tiêu chí.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Status History Timeline */}
+              {detail.statusHistory.length > 0 && (
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                    Lịch sử cập nhật trạng thái
+                  </h3>
+                  <ol className="mt-2.5 space-y-2.5 border-l-2 border-rule pl-4">
+                    {detail.statusHistory.map((h) => {
+                      const newMeta = APPLICATION_STATUS_META[h.newStatus]
+                      const reasonText = formatStatusReasonVi(h.reasonCode)
+                      return (
+                        <li key={h.id} className="text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 font-bold ${newMeta.badgeClass}`}
+                            >
+                              {newMeta.label}
+                            </span>
+                            <span className="text-ink-soft">
+                              {formatUtcDateTimeVi(h.createdAtUtc)}
+                            </span>
+                          </div>
+                          {reasonText && <p className="mt-1 text-ink-soft">{reasonText}</p>}
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </div>
+              )}
+
+              {/* Modal Footer Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+                <a
+                  href={`#/job/${detail.jobId}`}
+                  onClick={closeDetailModal}
+                  className="text-sm font-semibold text-brand hover:underline"
+                >
+                  Xem tin tuyển dụng →
+                </a>
+                <div className="flex items-center gap-2">
+                  {detail.status === "OFFERED" && (
+                    <Button
+                      type="button"
+                      onClick={() => openOfferModal(detail.id)}
+                      className="!px-4 !py-2 text-xs"
+                    >
+                      Phản hồi lời mời
+                    </Button>
+                  )}
+                  {canWithdrawApplication(detail.status) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={withdrawing}
+                      onClick={() =>
+                        promptWithdraw({
+                          id: detail.id,
+                          jobTitle: detail.jobTitle,
+                          companyName: detail.companyName,
+                          workDate: detail.workDate,
+                          startTime: detail.startTime,
+                          endTime: detail.endTime,
+                        })
+                      }
+                      className="!border-danger/30 !px-4 !py-2 text-xs !text-danger hover:!border-danger"
+                    >
+                      Rút hồ sơ
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={closeDetailModal}
+                    className="!px-5 !py-2 text-xs"
+                  >
+                    Đóng
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </Modal>
+      )}
+
+      {/* 11.02 & 11.03 — Offer Detail, Conflict Impact & Response Modal */}
+      {selectedOfferId !== null && (
+        <Modal title="Chi tiết lời mời nhận ca & Kiểm tra trùng lịch" onClose={closeOfferModal}>
+          {loadingOfferDetail && !offerDetail ? (
+            <div className="py-8 text-center">
+              <p className="font-display text-base font-semibold text-navy">
+                Đang tải chi tiết lời mời #{selectedOfferId} và kiểm tra xung đột lịch...
+              </p>
+              <p className="mt-1 text-sm text-ink-soft">Vui lòng chờ trong giây lát.</p>
+            </div>
+          ) : offerDetailError && !offerDetail ? (
+            <div role="alert" className="rounded-2xl bg-danger/10 p-4 text-sm text-danger">
+              <p className="font-semibold">{offerDetailError}</p>
+              <div className="mt-3 flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void loadOfferDetail(selectedOfferId)}
+                  className="!px-4 !py-1.5 text-xs"
+                >
+                  Thử lại
+                </Button>
+              </div>
+            </div>
+          ) : offerDetail ? (
+            <div className="space-y-5">
+              {/* Header */}
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <a
+                    href={`#/job/${offerDetail.jobId}`}
+                    onClick={closeOfferModal}
+                    className="block font-display text-lg font-bold text-navy hover:text-brand"
+                  >
+                    {offerDetail.jobTitle || `Tin tuyển dụng #${offerDetail.jobId}`}
+                  </a>
+                  <p className="mt-0.5 text-sm font-medium text-ink-soft">
+                    {offerDetail.companyName}
+                  </p>
+                </div>
+                <span
+                  className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${APPLICATION_STATUS_META[offerDetail.status].badgeClass}`}
+                >
+                  {APPLICATION_STATUS_META[offerDetail.status].label}
+                </span>
+              </div>
+
+              {/* Deadline & Terms Banner */}
+              {!offerDetail.hasValidOfferTerms ? (
+                <div
+                  role="alert"
+                  className="rounded-2xl bg-peach px-4 py-3 text-xs font-semibold text-[#a24b00]"
+                >
+                  Điều khoản thời hạn của lời mời này không hợp lệ hoặc cần được đồng bộ lại.
+                </div>
+              ) : offerDetail.effectiveDeadlineUtc ? (
+                <div
+                  className={`rounded-2xl px-4 py-3 text-xs font-semibold ${
+                    liveOfferWindow.isExpired
+                      ? "bg-peach text-[#a24b00]"
+                      : offerDetail.status === "OFFERED"
+                        ? "bg-butter text-[#8a6a00]"
+                        : "bg-sky/70 text-ink-soft"
+                  }`}
+                >
+                  {offerDetail.status === "OFFERED" && (
+                    <p>
+                      {liveOfferWindow.isExpired
+                        ? "Lời mời nhận ca đã hết thời hạn phản hồi"
+                        : liveOfferWindow.countdownText}
+                    </p>
+                  )}
+                  <p className={offerDetail.status === "OFFERED" ? "mt-0.5 font-normal" : ""}>
+                    Hạn chót hiệu lực: {formatUtcDateTimeVi(offerDetail.effectiveDeadlineUtc)}
+                  </p>
+                </div>
+              ) : null}
+
+              {/* Shift Facts */}
+              <dl className="grid gap-3 rounded-2xl bg-snow p-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs text-ink-soft">Ca làm việc (#{offerDetail.jobTimeSlotId})</dt>
+                  <dd className="mt-0.5 font-semibold text-navy">
+                    {formatShiftWindowVi(
+                      offerDetail.workDate,
+                      offerDetail.startTime,
+                      offerDetail.endTime,
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-soft">Mã đơn ứng tuyển</dt>
+                  <dd className="mt-0.5 font-semibold text-navy">#{offerDetail.applicationId}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-ink-soft">Địa điểm làm việc</dt>
+                  <dd className="mt-0.5 font-medium text-ink">{offerDetail.address || "—"}</dd>
+                </div>
+              </dl>
+
+              {/* Blocking Confirmed Applications Alert (11.02) */}
+              {offerDetail.impact.blockingConfirmedApplications.length > 0 && (
+                <div
+                  role="alert"
+                  className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger"
+                >
+                  <h3 className="font-display text-sm font-bold">
+                    Không thể xác nhận do trùng ca làm việc đã chốt (
+                    {offerDetail.impact.blockingConfirmedApplications.length} ca)
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed">
+                    Khung giờ của lời mời này bị chồng lấn với ca làm việc bạn đã xác nhận trước đó.
+                    Bạn chỉ có thể từ chối lời mời này:
+                  </p>
+                  <ul className="mt-2.5 space-y-2">
+                    {offerDetail.impact.blockingConfirmedApplications.map((b) => (
+                      <li
+                        key={b.applicationId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 px-3 py-2 text-xs text-ink"
+                      >
+                        <div>
+                          <span className="font-bold text-navy">
+                            #{b.applicationId} · {b.jobTitle}
+                          </span>{" "}
+                          <span className="text-ink-soft">({b.companyName})</span>
+                          <p className="mt-0.5 text-ink-soft">
+                            {formatShiftWindowVi(b.workDate, b.startTime, b.endTime)}
+                          </p>
+                        </div>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-bold ${APPLICATION_STATUS_META[b.status].badgeClass}`}
+                        >
+                          {APPLICATION_STATUS_META[b.status].label}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Affected Overlapping Applications Preview (11.02 & 11.05) */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                    Đánh giá tác động trùng lịch ca làm việc
+                  </h3>
+                  {loadingOfferDetail && (
+                    <span className="text-xs font-medium text-brand">Đang cập nhật...</span>
+                  )}
+                </div>
+
+                {offerImpactReloadedNotice && (
+                  <p
+                    role="status"
+                    className="mt-2 rounded-2xl bg-sky px-3.5 py-2.5 text-xs font-semibold text-brand"
+                  >
+                    {offerImpactReloadedNotice}
+                  </p>
+                )}
+
+                {offerDetail.impact.affectedApplications.length > 0 ? (
+                  <div className="mt-2 rounded-2xl border border-[#e0b800] bg-butter/60 p-4">
+                    <p className="text-xs font-bold text-[#8a6a00]">
+                      Có {offerDetail.impact.affectedApplications.length} đơn ứng tuyển / lời mời
+                      khác trùng khung giờ với ca này:
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                      Nếu bạn xác nhận nhận ca này, hệ thống sẽ tự động cập nhật trạng thái các đơn
+                      trùng giờ bên dưới trong cùng một giao dịch:
+                    </p>
+                    <ul className="mt-3 space-y-2">
+                      {offerDetail.impact.affectedApplications.map((aff) => {
+                        const currentMeta = APPLICATION_STATUS_META[aff.status]
+                        const targetStatus =
+                          aff.resultingStatus ??
+                          (aff.status === "PENDING" ? "WITHDRAWN" : "CANCELLED_CONFLICT")
+                        const nextMeta = APPLICATION_STATUS_META[targetStatus]
+
+                        return (
+                          <li
+                            key={aff.applicationId}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3.5 py-2.5 text-xs shadow-sm"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold text-navy">
+                                #{aff.applicationId} · {aff.jobTitle}
+                              </p>
+                              <p className="mt-0.5 text-ink-soft">
+                                {aff.companyName} ·{" "}
+                                {formatShiftWindowVi(aff.workDate, aff.startTime, aff.endTime)}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 font-bold ${currentMeta.badgeClass}`}
+                              >
+                                {currentMeta.shortLabel}
+                              </span>
+                              <span className="font-bold text-ink-soft">→</span>
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 font-bold ${nextMeta.badgeClass}`}
+                              >
+                                {nextMeta.label}
+                              </span>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+
+                    {liveOfferWindow.canConfirm && (
+                      <label
+                        className={`mt-3.5 flex items-start gap-2.5 rounded-xl bg-white/90 p-3 text-xs font-medium text-navy ${
+                          loadingOfferDetail || offerActionType !== null
+                            ? "cursor-not-allowed opacity-60"
+                            : "cursor-pointer"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={loadingOfferDetail || offerActionType !== null}
+                          checked={isOfferImpactAcknowledged}
+                          onChange={(e) => {
+                            if (loadingOfferDetail || offerActionType !== null) return
+                            setAcknowledgedImpactVersion(
+                              e.target.checked && currentOfferImpactVersion
+                                ? currentOfferImpactVersion
+                                : null,
+                            )
+                            if (e.target.checked) setOfferActionError("")
+                          }}
+                          className="mt-0.5 size-4 shrink-0 accent-brand"
+                        />
+                        <span>
+                          Tôi đã kiểm tra danh sách trên và đồng ý để hệ thống tự động rút/hủy{" "}
+                          <strong>{offerDetail.impact.affectedApplications.length}</strong> đơn
+                          trùng khung giờ khi xác nhận nhận ca này.
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-2 rounded-2xl bg-mint/60 px-4 py-3 text-xs font-semibold text-[#12793a]">
+                    Không có đơn ứng tuyển đang chờ duyệt hay lời mời nhận ca nào khác bị trùng
+                    khung giờ với ca làm việc này.
+                  </div>
+                )}
+              </div>
+
+              {offerActionError && (
+                <div
+                  role="alert"
+                  className="rounded-2xl bg-danger/10 px-4 py-3 text-xs font-semibold text-danger"
+                >
+                  {offerActionError}
+                </div>
+              )}
+
+              {/* Decline Inline Confirmation Prompt */}
+              {confirmingDecline && liveOfferWindow.canDecline && (
+                <div className="rounded-2xl border border-danger/30 bg-danger/5 p-4">
+                  <p className="text-xs font-bold text-navy">
+                    Bạn có chắc chắn muốn từ chối lời mời nhận ca này?
+                  </p>
+                  <p className="mt-1 text-xs text-ink-soft">
+                    Sau khi từ chối, lời mời sẽ chuyển sang trạng thái{" "}
+                    <strong>Đã từ chối lời mời</strong> và suất làm việc sẽ được nhường cho ứng viên
+                    khác.
+                  </p>
+                  <div className="mt-3 flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={offerActionType !== null || loadingOfferDetail}
+                      onClick={() => setConfirmingDecline(false)}
+                      className="!px-4 !py-1.5 text-xs"
+                    >
+                      Quay lại
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={offerActionType !== null || loadingOfferDetail}
+                      onClick={() => void handleDeclineOffer()}
+                      className="!bg-danger !px-4 !py-1.5 text-xs !text-white hover:!bg-danger/90"
+                    >
+                      {offerActionType === "decline" ? "Đang từ chối..." : "Xác nhận từ chối"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Modal Footer Actions (11.03) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+                <button
+                  type="button"
+                  disabled={offerActionType !== null}
+                  onClick={() => openDetailModal(offerDetail.applicationId)}
+                  className="text-xs font-semibold text-brand hover:underline disabled:opacity-50"
+                >
+                  Xem hồ sơ ứng tuyển & CV đã nộp →
+                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {liveOfferWindow.canDecline && !confirmingDecline && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={offerActionType !== null || loadingOfferDetail}
+                      onClick={() => {
+                        setOfferActionError("")
+                        setConfirmingDecline(true)
+                      }}
+                      className="!border-danger/30 !px-4 !py-2 text-xs !text-danger hover:!border-danger"
+                    >
+                      Từ chối lời mời
+                    </Button>
+                  )}
+                  {liveOfferWindow.canConfirm && (
+                    <Button
+                      type="button"
+                      disabled={offerActionType !== null || loadingOfferDetail}
+                      onClick={() => void handleConfirmOffer()}
+                      className="!px-5 !py-2 text-xs"
+                    >
+                      {offerActionType === "confirm"
+                        ? "Đang xác nhận..."
+                        : "Xác nhận nhận ca"}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={offerActionType !== null}
+                    onClick={closeOfferModal}
+                    className="!px-4 !py-2 text-xs"
+                  >
+                    Đóng
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </Modal>
+      )}
+
+      {/* 09.04 — Withdraw Confirmation Modal */}
+      {withdrawTarget !== null && (
+        <Modal title="Rút hồ sơ ứng tuyển" onClose={closeWithdrawModal}>
+          <p className="text-sm leading-relaxed text-ink-soft">
+            Bạn có chắc chắn muốn rút đơn ứng tuyển cho vị trí{" "}
+            <strong className="text-navy">{withdrawTarget.jobTitle}</strong> tại{" "}
+            <strong className="text-navy">{withdrawTarget.companyName}</strong> (ca{" "}
+            <strong className="text-navy">
+              {formatShiftWindowVi(
+                withdrawTarget.workDate,
+                withdrawTarget.startTime,
+                withdrawTarget.endTime,
+              )}
+            </strong>
+            )?
+          </p>
+          <p className="mt-2 text-xs text-ink-soft">
+            Sau khi rút, đơn ứng tuyển sẽ chuyển sang trạng thái <strong>Đã rút hồ sơ</strong> và
+            nhà tuyển dụng sẽ không còn tiếp tục xét duyệt đơn này.
+          </p>
+          {withdrawError && (
+            <p
+              role="alert"
+              className="mt-3 rounded-2xl bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger"
+            >
+              {withdrawError}
+            </p>
+          )}
           <div className="mt-6 flex justify-end gap-3">
-            <Button variant="ghost" onClick={() => setWd(null)}>Giữ lại</Button>
-            <Button onClick={() => { actions.withdraw(wd); setWd(null) }}>Xác nhận rút</Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={withdrawing}
+              onClick={closeWithdrawModal}
+            >
+              Giữ lại
+            </Button>
+            <Button type="button" disabled={withdrawing} onClick={() => void confirmWithdraw()}>
+              {withdrawing ? "Đang xử lý..." : "Xác nhận rút"}
+            </Button>
           </div>
         </Modal>
       )}
