@@ -38,7 +38,7 @@ react(),
       strictPort: true,
       proxy: {
         '/api': {
-          target: process.env.VITE_API_URL || env.VITE_API_URL || 'http://127.0.0.1:5000',
+          target: process.env.VITE_API_URL || env.VITE_API_URL || 'https://localhost:7087',
           changeOrigin: true,
           secure: false,
         },
