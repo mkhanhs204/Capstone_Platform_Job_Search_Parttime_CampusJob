@@ -204,9 +204,9 @@ export default function App() {
           } else if (role === "recruiter") {
             ractions.fetchCompanyProfile()
             ractions.fetchQuota()
-          } else if (userRole === "manager") {
+          } else if (role === "manager") {
             mactions.fetchPackages()
-          } else if (userRole === "admin") {
+          } else if (role === "admin") {
             aactions.fetchUsers()
             aactions.fetchModerationPolicies()
           }
@@ -509,3 +509,4 @@ export default function App() {
     </div>
   )
 }
+

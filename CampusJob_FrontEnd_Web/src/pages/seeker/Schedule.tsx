@@ -555,7 +555,7 @@ export default function Schedule() {
       ) : matchingJobs.length > 0 ? (
         <ul className="grid gap-4 md:grid-cols-2">
           {matchingJobs.map((m) => {
-            const percent = Math.round(m.matchScore * 100)
+            const percent = Math.round(m.matchScore > 1 ? m.matchScore : m.matchScore * 100)
             const isHighMatch = percent >= 80
             const isGoodMatch = percent >= 60
 
