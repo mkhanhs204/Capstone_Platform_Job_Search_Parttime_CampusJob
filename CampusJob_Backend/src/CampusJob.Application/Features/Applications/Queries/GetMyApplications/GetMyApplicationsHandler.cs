@@ -20,14 +20,17 @@ public class GetMyApplicationsHandler
         var dtos = applications.Select(a => new ApplicationDto(
             a.Id,
             a.JobSeekerId,
+            a.JobId != 0 ? a.JobId : (a.JobTimeSlot?.JobId ?? 0),
             a.JobTimeSlotId,
             a.JobTimeSlot?.Job?.Title ?? string.Empty,
+            a.JobTimeSlot?.Job?.Recruiter?.CompanyName ?? string.Empty,
             a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
             a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
             a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
             a.JobTimeSlot?.Job?.Salary ?? 0,
             a.Status,
-            a.AppliedAtUtc
+            a.AppliedAtUtc,
+            a.OfferExpiresAtUtc
         )).ToList();
 
         return Result<IReadOnlyList<ApplicationDto>>.Success(dtos);

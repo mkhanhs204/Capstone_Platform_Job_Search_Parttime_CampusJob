@@ -22,7 +22,7 @@ flowchart TD
     S0["Chặng 0: Chuẩn bị dữ liệu mẫu trên MySQL\n(Job OPEN + 2 Ca làm + Ứng viên + CV + Đơn ứng tuyển PENDING)"] --> S1
     S1["Chặng 1 (Task 10.01 - UC-43, UC-44): API Xem Candidate Workspace của Recruiter\nGET /api/jobs/{jobId}/candidates\nLọc theo Ca làm, Trạng thái, Từ khóa + Thống kê Uy tín & Tóm tắt AI"] --> S2
     S2["Chặng 2 (Task 10.02 - UC-45): API Xem Chi Tiết Hồ Sơ Ứng Viên & Đơn Ứng Tuyển\nGET /api/jobs/{jobId}/applications/{applicationId}\nKiểm tra Ownership + Xem Kỹ năng, Portfolio, CV Snapshot, Chi tiết từng tiêu chí AI & Lịch sử trạng thái"] --> S3
-    S3["Chặng 3 (Task 10.05 - UC-46): API Gửi Lời Mời Nhận Việc (Send Job Offer)\nPOST /api/jobs/{jobId}/applications/{applicationId}/offer\nKiểm tra chỉ tiêu (Reserved < Vacancies) + Hạn 12h (Min(Now+12h, ShiftStart)) + Ghi History & Outbox"] --> S4
+    S3["Chặng 3 (Task 10.05 - UC-46): API Gửi Lời Mời Nhận Việc (Send Job Offer)\nPOST /api/jobs/{jobId}/applications/{applicationId}/offer\nKiểm tra chỉ tiêu (Reserved < Vacancies) + Hạn 12h (Min(Now+12h, ShiftStart)) + Ghi History & Outbox\n+ Phản hồi Offer sinh viên (POST /api/offers/{id}/accept & reject)"] --> S4
     S4["Chặng 4 (Task 10.06 - UC-49): API Từ Chối Ứng Viên (Reject Candidate)\nPOST /api/jobs/{jobId}/applications/{applicationId}/reject\nChuyển PENDING -> REJECTED + Không tốn chỉ tiêu + Ghi History & Outbox"] --> S5
     S5["Chặng 5 (Task 10.07 - UC-47): API Xác Nhận Hoàn Thành Ca Làm & Auto-Complete 72h\nPOST /api/jobs/{jobId}/applications/{applicationId}/complete & Worker\nCONFIRMED -> COMPLETED sau ca làm hoặc tự động sau 72h + Mở khóa Review"] --> S6
     S6["Chặng 6 (Task 10.08 - UC-48): API Báo Cáo Ứng Viên Bỏ Ca (Report Candidate No-Show)\nPOST /api/jobs/{jobId}/applications/{applicationId}/no-show\nChỉ áp dụng cho đơn CONFIRMED vắng mặt -> NO_SHOW + Ghi nhận vi phạm uy tín"] --> S7
@@ -1441,6 +1441,173 @@ public class SendJobOfferHandler
 - Gọi `POST /api/jobs/{jobId}/applications/{applicationId}/offer`.
 - Kiểm tra kết quả trả về: `currentStatus = "Offered"`, `offerExpiresAtUtc` đúng bằng 12 tiếng sau (hoặc bằng giờ bắt đầu ca nếu ca bắt đầu trong vòng chưa đầy 12 tiếng), và `shiftActiveOfferedCount` tăng thêm `1`!
 - Kiểm tra bảng `application_status_history`, `notification`, `notification_outbox` trong MySQL: đã sinh đủ 1 dòng lịch sử và thông báo!
+
+---
+
+#### Bước 3.5: Luồng Phản Hồi Lời Mời Nhận Việc Của Sinh Viên (Đồng Ý / Từ Chối) & Đồng Bộ DTO Đơn Ứng Tuyển
+
+> [!IMPORTANT]
+> **Khép Kín Vòng Đời Lời Mời Nhận Việc 12 Giờ (SDD Mục IV.3.1 & IV.3.4):**
+> Sau khi Recruiter phát hành Offer ở Chặng 3, trạng thái đơn chuyển thành `OFFERED` (giữ 1 chỗ tạm thời). Để quy trình tuyển dụng không bị "treo" chờ Worker quét hết hạn, sinh viên có thể chủ động phản hồi sớm:
+> - **Đồng ý nhận việc (`accept`)**: Chuyển trạng thái đơn sang `CONFIRMED`, chốt lịch làm việc chính thức.
+> - **Từ chối nhận việc (`reject`)**: Chuyển trạng thái đơn sang `REJECTED`, giải phóng chỉ tiêu giữ chỗ (`ActiveReserved`) để ca làm mở lại vị trí tuyển cho ứng viên khác.
+
+##### 1. Hoàn thiện API Tiếp Nhận Quyết Định Offer trên `OffersController.cs`
+Mở file [`src/CampusJob.API/Controllers/OffersController.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.API/Controllers/OffersController.cs), inject `IApplicationRepository` và `IUnitOfWork`, cập nhật logic xác nhận và từ chối lưu trực tiếp vào CSDL:
+
+```csharp
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Domain.Enums;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CampusJob.API.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class OffersController : ControllerBase
+{
+    private readonly IApplicationRepository _applicationRepository;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public OffersController(IApplicationRepository applicationRepository, IUnitOfWork unitOfWork)
+    {
+        _applicationRepository = applicationRepository;
+        _unitOfWork = unitOfWork;
+    }
+
+    /// <summary>
+    /// Sinh viên chấp nhận lời mời nhận việc trước hạn 12 giờ (OFFERED -> CONFIRMED).
+    /// </summary>
+    [HttpPost("{id:long}/accept")]
+    public async Task<IActionResult> AcceptOffer(long id, CancellationToken cancellationToken)
+    {
+        var app = await _applicationRepository.GetByIdAsync(id, cancellationToken);
+        if (app is null)
+            return NotFound(new { Message = "Đơn ứng tuyển không tồn tại." });
+
+        if (app.Status != ApplicationStatus.Offered)
+            return BadRequest(new { Message = "Chỉ có thể đồng ý khi đơn ở trạng thái Được mời nhận việc (Offered)." });
+
+        app.ChangeStatus(ApplicationStatus.Confirmed);
+        app.ConfirmedAtUtc = DateTime.UtcNow;
+        app.RespondedAtUtc = DateTime.UtcNow;
+        app.StatusReason = "SEEKER_ACCEPTED_OFFER";
+
+        await _applicationRepository.UpdateAsync(app, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { Id = id, Status = "Confirmed" });
+    }
+
+    /// <summary>
+    /// Sinh viên từ chối lời mời nhận việc (OFFERED -> REJECTED, giải phóng chỉ tiêu ca làm).
+    /// </summary>
+    [HttpPost("{id:long}/reject")]
+    public async Task<IActionResult> RejectOffer(long id, CancellationToken cancellationToken)
+    {
+        var app = await _applicationRepository.GetByIdAsync(id, cancellationToken);
+        if (app is null)
+            return NotFound(new { Message = "Đơn ứng tuyển không tồn tại." });
+
+        if (app.Status != ApplicationStatus.Offered)
+            return BadRequest(new { Message = "Chỉ có thể từ chối khi đơn ở trạng thái Được mời nhận việc (Offered)." });
+
+        app.ChangeStatus(ApplicationStatus.Rejected);
+        app.RespondedAtUtc = DateTime.UtcNow;
+        app.StatusReason = "SEEKER_REJECTED_OFFER";
+
+        await _applicationRepository.UpdateAsync(app, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { Id = id, Status = "Rejected" });
+    }
+}
+```
+
+##### 2. Mở Rộng DTO Danh Sách Đơn Ứng Tuyển (`ApplicationDto.cs`)
+Để giao diện ứng viên hiển thị được tên nhà tuyển dụng, đường dẫn xem bài đăng, và mốc thời gian đếm ngược 12h, mở [`src/CampusJob.Application/Features/Applications/DTOs/ApplicationDto.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Applications/DTOs/ApplicationDto.cs) và bổ sung 3 trường `JobId`, `CompanyName`, `OfferExpiresAtUtc`:
+
+```csharp
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Features.Applications.DTOs;
+
+public record ApplicationDto(
+    long Id,
+    string JobSeekerId,
+    long JobId,
+    long JobTimeSlotId,
+    string JobTitle,
+    string CompanyName,
+    DateOnly WorkDate,
+    TimeSpan StartTime,
+    TimeSpan EndTime,
+    decimal SalaryPerHour,
+    ApplicationStatus Status,
+    DateTime CreatedAtUtc,
+    DateTime? OfferExpiresAtUtc = null
+);
+```
+
+##### 3. Cập Nhật Handler Truy Vấn Đơn Của Tôi (`GetMyApplicationsHandler.cs`)
+Mở file [`src/CampusJob.Application/Features/Applications/Queries/GetMyApplications/GetMyApplicationsHandler.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Applications/Queries/GetMyApplications/GetMyApplicationsHandler.cs) và map các trường dữ liệu thực tế từ Entity sang DTO:
+
+```csharp
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Applications.DTOs;
+
+namespace CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+
+public class GetMyApplicationsHandler
+{
+    private readonly IApplicationRepository _applicationRepository;
+
+    public GetMyApplicationsHandler(IApplicationRepository applicationRepository)
+    {
+        _applicationRepository = applicationRepository;
+    }
+
+    public async Task<Result<IReadOnlyList<ApplicationDto>>> HandleAsync(GetMyApplicationsQuery query, CancellationToken cancellationToken = default)
+    {
+        var applications = await _applicationRepository.GetBySeekerIdAsync(query.JobSeekerId, cancellationToken);
+
+        var dtos = applications.Select(a => new ApplicationDto(
+            a.Id,
+            a.JobSeekerId,
+            a.JobId != 0 ? a.JobId : (a.JobTimeSlot?.JobId ?? 0),
+            a.JobTimeSlotId,
+            a.JobTimeSlot?.Job?.Title ?? string.Empty,
+            a.JobTimeSlot?.Job?.Recruiter?.CompanyName ?? string.Empty,
+            a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
+            a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
+            a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+            a.JobTimeSlot?.Job?.Salary ?? 0,
+            a.Status,
+            a.AppliedAtUtc,
+            a.OfferExpiresAtUtc
+        )).ToList();
+
+        return Result<IReadOnlyList<ApplicationDto>>.Success(dtos);
+    }
+}
+```
+
+##### 4. Cập Nhật Truy Vấn Persistence (`ApplicationRepository.cs`)
+Mở [`src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs), tại hàm `GetBySeekerIdAsync`, bổ sung eager loading `.ThenInclude(j => j.Recruiter)` và sắp xếp `.OrderByDescending(a => a.AppliedAtUtc)`:
+
+```csharp
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Applications
+            .Include(a => a.JobTimeSlot)
+                .ThenInclude(ts => ts.Job)
+                    .ThenInclude(j => j.Recruiter)
+            .Where(a => a.JobSeekerId == seekerId)
+            .OrderByDescending(a => a.AppliedAtUtc)
+            .ToListAsync(cancellationToken);
+    }
+```
 
 ---
 

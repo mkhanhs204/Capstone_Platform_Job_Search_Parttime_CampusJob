@@ -4,7 +4,7 @@ import { Modal, areaCls } from "../components/seeker"
 import { Button, linkBtn } from "../components/ui"
 import { jobs as mockJobs, payText } from "../data"
 import { actions, useStore } from "../store"
-import { jobsApi, type JobDetailDto } from "../api"
+import { jobsApi, applicationsApi, getErrorMessage, type JobDetailDto } from "../api"
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -34,12 +34,14 @@ export default function JobDetail({ id }: { id: number }) {
   const [copied, setCopied] = useState(false)
   const { user, saved, apps, profile } = useStore()
   const [modal, setModal] = useState<null | "apply" | "report">(null)
+  const [selectedShiftId, setSelectedShiftId] = useState<number>(0)
   const [cv, setCv] = useState("")
   const [note, setNote] = useState("")
   const [reason, setReason] = useState("")
   const [detail, setDetail] = useState("")
   const [err, setErr] = useState("")
   const [done, setDone] = useState("")
+  const [submitting, setSubmitting] = useState(false)
 
   // Fetch real job detail from API
   useEffect(() => {
@@ -48,7 +50,13 @@ export default function JobDetail({ id }: { id: number }) {
 
     jobsApi.getJobDetail(id)
       .then((data) => {
-        if (isMounted) setJobDetail(data)
+        if (isMounted) {
+          setJobDetail(data)
+          if (data.shifts && data.shifts.length > 0) {
+            const avail = data.shifts.find((s) => s.remainingVacancies > 0) || data.shifts[0]
+            setSelectedShiftId(avail.id)
+          }
+        }
       })
       .catch((error) => {
         console.warn(`Job ${id} not found in backend or API error, checking local mock:`, error)
@@ -120,11 +128,31 @@ export default function JobDetail({ id }: { id: number }) {
     setErr("")
   }
 
-  const submitApply = () => {
+  const submitApply = async () => {
     if (!cvName) return setErr("Vui lòng tải CV trong hồ sơ trước khi ứng tuyển.")
-    actions.apply(id, cvName, note, title)
-    close()
-    setDone("Đã gửi hồ sơ ứng tuyển thành công.")
+    if (jobDetail?.shifts && jobDetail.shifts.length > 0 && !selectedShiftId) {
+      return setErr("Vui lòng chọn một ca làm việc bạn muốn ứng tuyển.")
+    }
+
+    setSubmitting(true)
+    setErr("")
+
+    try {
+      if (user?.id && selectedShiftId) {
+        await applicationsApi.apply({
+          jobSeekerId: user.id,
+          jobTimeSlotId: selectedShiftId,
+          coverNote: note.trim() || undefined,
+        })
+      }
+      actions.apply(id, cvName, note, title)
+      close()
+      setDone("Đã gửi hồ sơ ứng tuyển ca làm thành công.")
+    } catch (error) {
+      setErr(getErrorMessage(error))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const submitReport = () => {
@@ -390,7 +418,59 @@ export default function JobDetail({ id }: { id: number }) {
           <p className="text-sm font-semibold text-navy">{title}</p>
           <p className="text-xs text-ink-soft">{company}</p>
 
-          <label className="mt-5 block text-sm font-semibold">
+          {/* Chọn ca làm việc */}
+          {jobDetail?.shifts && jobDetail.shifts.length > 0 && (
+            <fieldset className="mt-4">
+              <legend className="text-sm font-semibold text-navy">Chọn ca làm việc ứng tuyển *</legend>
+              <div className="mt-2 space-y-2 max-h-44 overflow-y-auto pr-1">
+                {jobDetail.shifts.map((s) => {
+                  const isFull = s.remainingVacancies <= 0
+                  return (
+                    <label
+                      key={s.id}
+                      className={`flex cursor-pointer items-center justify-between rounded-xl border p-2.5 text-sm transition-all ${
+                        selectedShiftId === s.id
+                          ? "border-brand bg-sky/60 shadow-xs"
+                          : isFull
+                          ? "border-rule/50 bg-mist/40 opacity-60 cursor-not-allowed"
+                          : "border-rule bg-white hover:border-brand/40"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="radio"
+                          name="shiftSelect"
+                          disabled={isFull}
+                          checked={selectedShiftId === s.id}
+                          onChange={() => setSelectedShiftId(s.id)}
+                          className="accent-[var(--color-brand)]"
+                        />
+                        <div>
+                          <p className="font-semibold text-navy">
+                            {new Date(s.workDate).toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })}
+                          </p>
+                          <p className="text-xs font-mono text-ink-soft">
+                            ⏰ {s.startTime.slice(0, 5)} – {s.endTime.slice(0, 5)}
+                          </p>
+                        </div>
+                      </div>
+                      <div>
+                        {isFull ? (
+                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-600">Hết chỗ</span>
+                        ) : (
+                          <span className="rounded-full bg-mint px-2 py-0.5 text-[11px] font-bold text-[#12793a]">
+                            Còn {s.remainingVacancies}/{s.vacancies} chỗ
+                          </span>
+                        )}
+                      </div>
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
+          )}
+
+          <label className="mt-4 block text-sm font-semibold text-navy">
             CV gửi kèm
             <select
               value={cvName}
@@ -404,12 +484,12 @@ export default function JobDetail({ id }: { id: number }) {
             </select>
           </label>
 
-          <label className="mt-4 block text-sm font-semibold">
+          <label className="mt-4 block text-sm font-semibold text-navy">
             Lời nhắn cho nhà tuyển dụng (không bắt buộc)
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              rows={4}
+              rows={3}
               maxLength={300}
               className={`${areaCls} mt-1.5`}
               placeholder="Giới thiệu ngắn gọn kinh nghiệm và các khung giờ bạn có thể nhận ca."
@@ -423,8 +503,10 @@ export default function JobDetail({ id }: { id: number }) {
           )}
 
           <div className="mt-6 flex justify-end gap-3">
-            <Button variant="ghost" onClick={close}>Hủy</Button>
-            <Button onClick={submitApply}>Gửi hồ sơ ứng tuyển</Button>
+            <Button variant="ghost" onClick={close} disabled={submitting}>Hủy</Button>
+            <Button onClick={submitApply} disabled={submitting}>
+              {submitting ? "Đang gửi hồ sơ..." : "Gửi hồ sơ ứng tuyển"}
+            </Button>
           </div>
         </Modal>
       )}

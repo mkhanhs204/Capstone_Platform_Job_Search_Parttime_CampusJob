@@ -34,7 +34,9 @@ public class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Job)
+                    .ThenInclude(j => j.Recruiter)
             .Where(a => a.JobSeekerId == seekerId)
+            .OrderByDescending(a => a.AppliedAtUtc)
             .ToListAsync(cancellationToken);
     }
 

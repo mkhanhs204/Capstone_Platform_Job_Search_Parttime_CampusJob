@@ -3,14 +3,17 @@ import { apiClient } from "./client"
 export interface ApplicationDto {
   id: number
   jobSeekerId: string
+  jobId: number
   jobTimeSlotId: number
   jobTitle: string
+  companyName: string
   workDate: string
   startTime: string
   endTime: string
   salaryPerHour: number
   status: "Pending" | "Offered" | "Confirmed" | "Completed" | "Rejected" | "NoShow" | "Withdrawn" | string
   createdAtUtc: string
+  offerExpiresAtUtc?: string | null
 }
 
 export interface ApplicationDetailDto {
@@ -56,11 +59,11 @@ export const applicationsApi = {
     })
   },
 
-  async acceptOffer(offerId: number): Promise<void> {
-    await apiClient.post(`/offers/${offerId}/accept`)
+  async acceptOffer(applicationId: number): Promise<void> {
+    await apiClient.post(`/offers/${applicationId}/accept`)
   },
 
-  async rejectOffer(offerId: number): Promise<void> {
-    await apiClient.post(`/offers/${offerId}/reject`)
+  async rejectOffer(applicationId: number): Promise<void> {
+    await apiClient.post(`/offers/${applicationId}/reject`)
   },
 }
