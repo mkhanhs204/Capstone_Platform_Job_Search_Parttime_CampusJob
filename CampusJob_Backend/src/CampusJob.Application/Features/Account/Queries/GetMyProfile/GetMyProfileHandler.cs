@@ -43,7 +43,8 @@ public class GetMyProfileHandler
             Role: user.Role?.Name ?? "UNKNOWN",
             AccountStatus: user.AccountStatus.ToString(),
             IsEmailVerified: user.EmailVerifiedAtUtc.HasValue,
-            CreatedAtUtc: user.CreatedAtUtc
+            CreatedAtUtc: user.CreatedAtUtc,
+            IsPhoneVerified: user.PhoneVerifiedAtUtc.HasValue
         );
 
         return Result<UserProfileDto>.Success(dto);

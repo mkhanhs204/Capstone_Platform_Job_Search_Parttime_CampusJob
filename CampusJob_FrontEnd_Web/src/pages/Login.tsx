@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react"
-
 import { actions } from "../store"
-
 import { authApi, mapBackendRoleToFrontend, getErrorMessage } from "../api"
-
 import {
   AuthLayout,
   Button,
@@ -11,23 +8,16 @@ import {
   NoteBar,
   PasswordField,
 } from "../components/ui"
-
 import GoogleSignIn from "../components/GoogleSignIn"
-
 import type { AuthTokensResultDto } from "../api"
 import { adminLoginDestination, navigate } from "../routing"
 
 export default function Login({ next }: { next: string | null }) {
   const [email, setEmail] = useState("")
-
   const [password, setPassword] = useState("")
-
   const [remember, setRemember] = useState(false)
-
-  const [errors, setErrors] = useState<{ email?: string ; password?: string }>({})
-
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
   const [formError, setFormError] = useState("")
-
   const [authNotice] = useState(() => sessionStorage.getItem("cjs_auth_notice"))
 
   useEffect(() => {
@@ -35,21 +25,17 @@ export default function Login({ next }: { next: string | null }) {
   }, [])
 
   const [pending, setPending] = useState(false)
-
   const [done, setDone] = useState(false)
 
   function completeLogin(authResult: AuthTokensResultDto) {
     actions.setAuthSession(authResult)
-
     setDone(true)
 
     const userRole = mapBackendRoleToFrontend(authResult.user.role)
-
     const destinations: Record<string, string> = {
       schedule: "#/schedule",
       applications: "#/applications",
       saved: "#/applications?tab=saved",
-
       preferences: "#/preferences",
       notifications: "#/notifications",
       account: "#/account",
@@ -72,57 +58,43 @@ export default function Login({ next }: { next: string | null }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-
     if (pending) return
 
     const n: typeof errors = {}
-
-    if (!email.trim()) n.email = "Vui lòng nhập email."
-    else if (!/^\S+@\S+\.\S+$/.test(email))
+    const trimmedInput = email.trim()
+    if (!trimmedInput) {
+      n.email = "Vui lòng nhập tên đăng nhập hoặc email."
+    } else if (trimmedInput.includes("@") && !/^\S+@\S+\.\S+$/.test(trimmedInput)) {
       n.email = "Email chưa đúng định dạng."
-
+    }
     if (!password) n.password = "Vui lòng nhập mật khẩu."
 
     setErrors(n)
-
     setFormError("")
-
     if (Object.keys(n).length) return
 
     setPending(true)
-
     try {
       // 1. Gửi request đăng nhập tới ASP.NET Core Backend
-
       const authResult = await authApi.login({
-        email: email.trim(),
-
+        usernameOrEmail: trimmedInput,
+        email: trimmedInput,
         password,
-
         clientType: "WEB",
       })
 
       // 2. Lưu phiên đăng nhập & Access Token vào Store
-
       actions.setAuthSession(authResult)
-
       setDone(true)
 
       const userRole = mapBackendRoleToFrontend(authResult.user?.role)
-
       const map: Record<string, string> = {
         schedule: "#/schedule",
-
         applications: "#/applications",
-
         saved: "#/applications?tab=saved",
-
         preferences: "#/preferences",
-
         notifications: "#/notifications",
-
         account: "#/account",
-
         me: "#/me",
       }
 
@@ -150,12 +122,10 @@ export default function Login({ next }: { next: string | null }) {
       "Tìm kiếm và theo dõi cơ hội phù hợp",
       "Khám phá việc làm part-time, trợ giảng và ca làm linh hoạt theo thời khóa biểu sinh viên.",
     ],
-
     [
       "Quản lý hồ sơ và hoạt động tài khoản",
       "Theo dõi tiến độ ứng tuyển, lịch phỏng vấn và trạng thái phê duyệt hồ sơ theo thời gian thực.",
     ],
-
     [
       "Truy cập chức năng theo vai trò của bạn",
       "Hệ thống tự động phân quyền Người tìm việc, Nhà tuyển dụng hoặc Quản trị viên sau khi xác thực.",
@@ -238,14 +208,11 @@ export default function Login({ next }: { next: string | null }) {
                 {formError}
               </p>
             )}
-            <p className="text-xs text-ink-soft">
-              Quyền truy cập được xác định từ tài khoản đăng nhập.
-            </p>
             <Field
-              label="Email *"
-              type="email"
-              autoComplete="email"
-              placeholder="example@email.com"
+              label="Tên đăng nhập hoặc Email *"
+              type="text"
+              autoComplete="username"
+              placeholder="Nhập tên đăng nhập hoặc email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               error={errors.email}
@@ -294,7 +261,7 @@ export default function Login({ next }: { next: string | null }) {
       </p>
       <p className="mt-5 text-center text-xs leading-relaxed text-ink-soft">
         Hệ thống tự động nhận diện quyền hạn sinh viên, giảng viên hoặc đơn vị
-        tuyển dụng tương ứng với email.
+        tuyển dụng tương ứng với tài khoản.
       </p>
     </AuthLayout>
   )
