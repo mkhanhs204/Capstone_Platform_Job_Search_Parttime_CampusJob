@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
@@ -187,7 +190,12 @@ public class JobsController : ControllerBase
         long id,
         CancellationToken cancellationToken = default)
     {
-        var result = await _getJobDetailHandler.HandleAsync(new GetJobDetailQuery(id), cancellationToken);
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        var viewerKey = User.Identity?.IsAuthenticated == true && !string.IsNullOrWhiteSpace(userId)
+            ? $"u:{userId}"
+            : $"g:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{HttpContext?.Connection.RemoteIpAddress}|{Request?.Headers.UserAgent}")))}";
+
+        var result = await _getJobDetailHandler.HandleAsync(new GetJobDetailQuery(id, viewerKey), cancellationToken);
         return Ok(result.Value);
     }
 

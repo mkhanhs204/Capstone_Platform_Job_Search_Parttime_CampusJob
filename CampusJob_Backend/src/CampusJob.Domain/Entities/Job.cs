@@ -23,6 +23,9 @@ public class Job : BaseEntity<long>
     public string? AiModerationResultJson { get; set; }
     public JobManagerModerationStatus ManagerModerationStatus { get; set; } = JobManagerModerationStatus.NotRequired;
     public Guid Version { get; set; } = Guid.NewGuid();
+    public int ViewCount { get; set; } = 0;
+    public double FeaturedScore { get; set; } = 0;
+    public DateTime? FeaturedScoreUpdatedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? ExpiredAtUtc { get; set; }
     public Recruiter Recruiter { get; set; } = null!;

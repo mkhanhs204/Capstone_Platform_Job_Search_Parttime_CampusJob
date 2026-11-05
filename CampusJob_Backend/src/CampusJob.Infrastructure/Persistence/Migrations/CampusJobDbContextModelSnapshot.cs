@@ -499,6 +499,16 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("expired_at");
 
+                    b.Property<double>("FeaturedScore")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("double")
+                        .HasDefaultValue(0.0)
+                        .HasColumnName("featured_score");
+
+                    b.Property<DateTime?>("FeaturedScoreUpdatedAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("featured_score_updated_at");
+
                     b.Property<bool>("IsHidden")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")
@@ -556,12 +566,21 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("version");
 
+                    b.Property<int>("ViewCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("view_count");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("CreatedAtUtc")
                         .HasDatabaseName("idx_jobs_created_at");
+
+                    b.HasIndex("FeaturedScore")
+                        .HasDatabaseName("idx_jobs_featured_score");
 
                     b.HasIndex("Location")
                         .HasDatabaseName("idx_jobs_location")
@@ -1713,6 +1732,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TargetType", "TargetId")
                         .HasDatabaseName("idx_report_target");
+
+                    b.HasIndex("TargetType", "TargetId", "Status")
+                        .HasDatabaseName("idx_report_target_status");
 
                     b.ToTable("report", (string)null);
                 });

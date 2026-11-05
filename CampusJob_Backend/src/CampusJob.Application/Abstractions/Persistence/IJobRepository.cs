@@ -9,6 +9,7 @@ public interface IJobRepository
     Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
     Task<Job?> GetJobDetailAsync(long id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
     Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit = 6, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(Array.Empty<Job>());
+    Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit, int maxJobsPerRecruiter, CancellationToken cancellationToken = default) => GetFeaturedJobsAsync(limit, cancellationToken);
     Task<IReadOnlyList<Category>> GetAllCategoriesAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Category>>(Array.Empty<Category>());
     Task<bool> IsJobSavedBySeekerAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default) => Task.FromResult(false);
     Task<bool> HasSeekerAppliedAsync(long jobId, string jobSeekerId, CancellationToken cancellationToken = default) => Task.FromResult(false);
@@ -30,5 +31,17 @@ public interface IJobRepository
     Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
     Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(Array.Empty<Job>());
 
+    Task<IReadOnlyList<FeaturedScoreInputDto>> GetFeaturedScoreInputsAsync(
+        DateTime nowUtc, long afterId, int batchSize, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<FeaturedScoreInputDto>>(Array.Empty<FeaturedScoreInputDto>());
 
+    Task UpdateFeaturedScoresAsync(
+        IReadOnlyDictionary<long, double> scores, DateTime nowUtc, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    Task<int> ResetIneligibleFeaturedScoresAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
+        => Task.FromResult(0);
+
+    Task IncrementViewCountAsync(long jobId, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
 }

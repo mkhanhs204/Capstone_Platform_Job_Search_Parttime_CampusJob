@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Jobs.Commands.RecalculateFeaturedScores;
 using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
@@ -367,6 +368,7 @@ public static class DependencyInjection
         // Jobs 
         services.AddScoped<GetRecruiterCandidateDetailHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
+        services.AddScoped<RecalculateFeaturedScoresHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();
         services.AddScoped<UpdateJobPostingValidator>();
         services.AddScoped<UpdateJobPostingHandler>();

@@ -1,3 +1,4 @@
+using System.Globalization;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
@@ -60,10 +61,19 @@ public class JobRepository : IJobRepository
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit = 6, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit = 6, CancellationToken cancellationToken = default)
+        => GetFeaturedJobsAsync(limit, maxJobsPerRecruiter: 2, cancellationToken);
+
+    public async Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(
+        int limit,
+        int maxJobsPerRecruiter,
+        CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
-        return await _dbContext.Jobs
+        var effectiveMaxPerRecruiter = maxJobsPerRecruiter <= 0 ? int.MaxValue : maxJobsPerRecruiter;
+        var candidateLimit = Math.Max(limit, limit * 4);
+
+        var candidates = await _dbContext.Jobs
             .AsNoTracking()
             .Include(j => j.Category)
             .Include(j => j.Recruiter)
@@ -74,10 +84,31 @@ public class JobRepository : IJobRepository
                      && !j.IsHidden
                      && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > now))
             .Where(JobPublicationRules.ModerationApproved)
-            .OrderByDescending(j => j.Urgent)
+            .OrderByDescending(j => j.FeaturedScore)
             .ThenByDescending(j => j.CreatedAtUtc)
-            .Take(limit)
+            .Take(candidateLimit)
+            .AsSplitQuery()
             .ToListAsync(cancellationToken);
+
+        var perRecruiter = new Dictionary<string, int>(StringComparer.Ordinal);
+        var result = new List<Job>(limit);
+        foreach (var job in candidates)
+        {
+            perRecruiter.TryGetValue(job.RecruiterId, out var count);
+            if (count >= effectiveMaxPerRecruiter)
+            {
+                continue;
+            }
+
+            perRecruiter[job.RecruiterId] = count + 1;
+            result.Add(job);
+            if (result.Count == limit)
+            {
+                break;
+            }
+        }
+
+        return result;
     }
 
     public async Task<IReadOnlyList<Category>> GetAllCategoriesAsync(CancellationToken cancellationToken = default)
@@ -305,4 +336,112 @@ public class JobRepository : IJobRepository
             .ToListAsync(cancellationToken);
         return ids.ToHashSet();
     }
+
+    public async Task<IReadOnlyList<FeaturedScoreInputDto>> GetFeaturedScoreInputsAsync(
+        DateTime nowUtc,
+        long afterId,
+        int batchSize,
+        CancellationToken cancellationToken = default)
+    {
+        var today = DateOnly.FromDateTime(nowUtc);
+        var jobRows = await _dbContext.Jobs
+            .AsNoTracking()
+            .Where(j => j.Id > afterId
+                     && j.Status == JobStatus.Open
+                     && !j.IsHidden
+                     && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc))
+            .Where(JobPublicationRules.ModerationApproved)
+            .OrderBy(j => j.Id)
+            .Take(batchSize)
+            .Select(j => new
+            {
+                j.Id,
+                j.Urgent,
+                j.CreatedAtUtc,
+                ValidApplicationCount = j.Applications.Count(a =>
+                    a.Status != ApplicationStatus.Withdrawn &&
+                    a.Status != ApplicationStatus.CancelledConflict),
+                SaveCount = j.SavedJobs.Count(),
+                j.ViewCount,
+                HasAvailableShift = j.JobTimeSlots.Any(s =>
+                    s.WorkDate >= today &&
+                    s.Vacancies > s.Applications.Count(a =>
+                        a.Status == ApplicationStatus.Confirmed ||
+                        (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc))),
+                RecruiterIsVerified = j.Recruiter.IsVerified
+            })
+            .ToListAsync(cancellationToken);
+
+        if (jobRows.Count == 0)
+        {
+            return Array.Empty<FeaturedScoreInputDto>();
+        }
+
+        var targetIds = jobRows.Select(x => x.Id.ToString(CultureInfo.InvariantCulture)).ToList();
+        var reportCounts = await _dbContext.Reports
+            .AsNoTracking()
+            .Where(r => r.TargetType == ReportTargetType.Job
+                     && targetIds.Contains(r.TargetId)
+                     && (r.Status == ReportStatus.Accepted
+                      || r.Status == ReportStatus.Pending
+                      || r.Status == ReportStatus.InReview))
+            .GroupBy(r => r.TargetId)
+            .Select(g => new
+            {
+                TargetId = g.Key,
+                ConfirmedCount = g.Count(r => r.Status == ReportStatus.Accepted),
+                PendingCount = g.Count(r => r.Status == ReportStatus.Pending || r.Status == ReportStatus.InReview)
+            })
+            .ToDictionaryAsync(x => x.TargetId, cancellationToken);
+
+        var results = new List<FeaturedScoreInputDto>(jobRows.Count);
+        foreach (var row in jobRows)
+        {
+            var key = row.Id.ToString(CultureInfo.InvariantCulture);
+            reportCounts.TryGetValue(key, out var reports);
+            results.Add(new FeaturedScoreInputDto(
+                row.Id,
+                row.Urgent,
+                row.CreatedAtUtc,
+                row.ValidApplicationCount,
+                row.SaveCount,
+                row.ViewCount,
+                row.HasAvailableShift,
+                row.RecruiterIsVerified,
+                reports?.ConfirmedCount ?? 0,
+                reports?.PendingCount ?? 0));
+        }
+
+        return results;
+    }
+
+    public async Task UpdateFeaturedScoresAsync(
+        IReadOnlyDictionary<long, double> scores,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        foreach (var (jobId, score) in scores)
+        {
+            await _dbContext.Jobs
+                .Where(j => j.Id == jobId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(j => j.FeaturedScore, score)
+                    .SetProperty(j => j.FeaturedScoreUpdatedAtUtc, nowUtc), cancellationToken);
+        }
+    }
+
+    public Task<int> ResetIneligibleFeaturedScoresAsync(
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+        => _dbContext.Jobs
+            .Where(j => j.FeaturedScore != 0
+                     && (j.Status != JobStatus.Open
+                      || j.IsHidden
+                      || (j.ExpiredAtUtc != null && j.ExpiredAtUtc <= nowUtc)))
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.FeaturedScore, 0d), cancellationToken);
+
+    public Task IncrementViewCountAsync(long jobId, CancellationToken cancellationToken = default)
+        => _dbContext.Jobs
+            .Where(j => j.Id == jobId)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.ViewCount, j => j.ViewCount + 1), cancellationToken);
 }
