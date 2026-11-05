@@ -20,6 +20,7 @@ export const recruiterNav = [
   { key: "candidates", label: "Ứng viên", href: "#/r/candidates" },
   { key: "packages", label: "Gói đăng tin", href: "#/r/packages" },
   { key: "company", label: "Hồ sơ công ty", href: "#/r/company" },
+  { key: "notifications", label: "Thông báo", href: "#/notifications" },
   { key: "account", label: "Tài khoản", href: "#/r/account" },
 ]
 
@@ -62,6 +63,7 @@ const navIcons: Record<string, ReactNode> = {
   candidates: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></>,
   packages: <><path d="m16.5 9.4-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><polyline points="3.27 6.96 12 12.01 20.73 6.96" /><line x1="12" y1="22.08" x2="12" y2="12" /></>,
   company: <><path d="M4 20V6l8-3v17M12 9h8v11M8 8h.01M8 12h.01M8 16h.01M16 13h.01M16 17h.01M2 20h20" /></>,
+  notifications: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
   account: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l2 2M14 9l2 2" /></>,
 }
 
@@ -71,6 +73,7 @@ const eyebrow: Record<string, string> = {
   candidates: "Hồ sơ ứng viên",
   packages: "Dịch vụ đăng tin",
   company: "Thông tin doanh nghiệp",
+  notifications: "Cập nhật mới",
   account: "Tài khoản cá nhân",
 }
 
@@ -93,7 +96,8 @@ export function RecruiterShell({
   children: ReactNode
   action?: ReactNode
 }) {
-  const { user, recruiter } = useStore()
+  const { user, recruiter, notifs } = useStore()
+  const unread = notifs.filter((n) => !n.read).length
   const [q, setQ] = useState("")
 
   if (!user) return null
@@ -159,7 +163,12 @@ export function RecruiterShell({
                 >
                   <NavSvg k={n.key} />
                   <span>{n.label}</span>
-                  {on && <span className="absolute right-3 h-4 w-1 rounded-full bg-sun" />}
+                  {n.key === "notifications" && unread > 0 && (
+                    <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${on ? "bg-sun text-navy" : "bg-brand text-white"}`}>
+                      {unread}
+                    </span>
+                  )}
+                  {on && n.key !== "notifications" && <span className="absolute right-3 h-4 w-1 rounded-full bg-sun" />}
                 </a>
               )
             })}
@@ -262,6 +271,23 @@ export function RecruiterShell({
                   ))}
                 </datalist>
               </form>
+
+              <a
+                href="#/notifications"
+                title="Thông báo"
+                aria-label="Thông báo"
+                className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-brand hover:text-brand"
+              >
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </svg>
+                {unread > 0 && (
+                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                )}
+              </a>
 
               <a
                 href="#/r/packages"

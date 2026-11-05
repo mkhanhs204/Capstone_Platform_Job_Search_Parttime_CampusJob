@@ -541,4 +541,8 @@ new(
             7504,
             "The selected backup is not ready for restoration.",
             ErrorType.Conflict);
+
+    // --- 9000-9099: Notifications ---
+    public static readonly ErrorCode NotificationNotFound =
+        new(9001, "The requested notification was not found.", ErrorType.NotFound);
 }

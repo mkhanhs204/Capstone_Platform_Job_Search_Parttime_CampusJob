@@ -148,22 +148,47 @@ export function Header({ route }: { route: string }) {
           />
         </form>
         {user ? (
-          <div className="relative hidden md:block">
-            <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu tài khoản" className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold hover:border-brand">
-              <span className="relative grid size-8 place-items-center rounded-full bg-sun font-display text-xs font-bold text-navy">
-                {initials(user.name)}
-                {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
-              </span>
-              {user.name.split(" ").pop()}
-            </button>
-            {menu && (
-              <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
-                {(user.role === "manager" ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], ["Tài khoản", "#/m/account"]] : user.role === "admin" ? [["Tổng quan", "/admin"], ["Người dùng", "/admin/users"], ["Nhật ký hệ thống", "/admin/logs"], ["Sao lưu & khôi phục", "/admin/backups"], ["Tài khoản", "/admin/account"]] : user.role === "recruiter" ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], ["Tài khoản", "#/r/account"]] : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]).map(([l, h]) => (
-                  <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist">{l}</a>
-                ))}
-                <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist">Đăng xuất</button>
-              </div>
-            )}
+          <div className="relative hidden items-center gap-2 md:flex">
+            <a
+              href="#/notifications"
+              title="Thông báo"
+              aria-label="Thông báo"
+              className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-brand hover:text-brand"
+            >
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+              </svg>
+              {unread > 0 && (
+                <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                  {unread > 99 ? "99+" : unread}
+                </span>
+              )}
+            </a>
+            <div className="relative">
+              <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu tài khoản" className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold hover:border-brand">
+                <span className="relative grid size-8 place-items-center rounded-full bg-sun font-display text-xs font-bold text-navy">
+                  {initials(user.name)}
+                  {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
+                </span>
+                {user.name.split(" ").pop()}
+              </button>
+              {menu && (
+                <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
+                  {(user.role === "manager"
+                    ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/m/account"]]
+                    : user.role === "admin"
+                    ? [["Tổng quan", "/admin"], ["Người dùng", "/admin/users"], ["Nhật ký hệ thống", "/admin/logs"], ["Sao lưu & khôi phục", "/admin/backups"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "/admin/account"]]
+                    : user.role === "recruiter"
+                    ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/r/account"]]
+                    : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]
+                  ).map(([l, h]) => (
+                    <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist">{l}</a>
+                  ))}
+                  <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist">Đăng xuất</button>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="hidden items-center gap-2 md:flex">
@@ -181,7 +206,42 @@ export function Header({ route }: { route: string }) {
       </div>
       {open && (
         <div className="space-y-1 border-t border-rule bg-white px-5 pb-4 pt-2 text-sm font-medium xl:hidden" onClick={() => setOpen(false)}>
-          {[...nav, ...(user ? (user.role === "manager" ? [{ label: "Tổng quan", href: "#/m" }, { label: "Kiểm duyệt tin", href: "#/m/jobs" }, { label: "Báo cáo vi phạm", href: "#/m/reports" }, { label: "Tài khoản", href: "#/m/account" }] : user.role === "admin" ? [{ label: "Tổng quan", href: "/admin" }, { label: "Người dùng", href: "/admin/users" }, { label: "Tài khoản", href: "/admin/account" }] : user.role === "recruiter" ? [{ label: "Bảng điều khiển", href: "#/r" }, { label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: "Gói đăng tin", href: "#/r/packages" }, { label: "Tài khoản", href: "#/r/account" }] : [{ label: "Hồ sơ của tôi", href: "#/me" }, { label: "Thông báo", href: "#/notifications" }, { label: "Tài khoản", href: "#/account" }]) : [{ label: "Đăng nhập", href: "#/login" }, { label: "Đăng ký", href: "#/register" }])].map((l) => (
+          {[
+            ...nav,
+            ...(user
+              ? user.role === "manager"
+                ? [
+                    { label: "Tổng quan", href: "#/m" },
+                    { label: "Kiểm duyệt tin", href: "#/m/jobs" },
+                    { label: "Báo cáo vi phạm", href: "#/m/reports" },
+                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "#/notifications" },
+                    { label: "Tài khoản", href: "#/m/account" },
+                  ]
+                : user.role === "admin"
+                ? [
+                    { label: "Tổng quan", href: "/admin" },
+                    { label: "Người dùng", href: "/admin/users" },
+                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "#/notifications" },
+                    { label: "Tài khoản", href: "/admin/account" },
+                  ]
+                : user.role === "recruiter"
+                ? [
+                    { label: "Bảng điều khiển", href: "#/r" },
+                    { label: "Tin tuyển dụng", href: "#/r/jobs" },
+                    { label: "Gói đăng tin", href: "#/r/packages" },
+                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "#/notifications" },
+                    { label: "Tài khoản", href: "#/r/account" },
+                  ]
+                : [
+                    { label: "Hồ sơ của tôi", href: "#/me" },
+                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "#/notifications" },
+                    { label: "Tài khoản", href: "#/account" },
+                  ]
+              : [
+                  { label: "Đăng nhập", href: "#/login" },
+                  { label: "Đăng ký", href: "#/register" },
+                ]),
+          ].map((l) => (
             <a key={l.label} href={l.href} className="block py-2.5">
               {l.label}
             </a>
