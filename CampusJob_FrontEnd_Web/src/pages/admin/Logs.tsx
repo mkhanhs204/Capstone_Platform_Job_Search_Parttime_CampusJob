@@ -7,7 +7,6 @@ import { Button } from "../../components/ui"
 import { validateDateRange } from "./formValidation"
 import { adminApi, type Params } from "../../api/admin"
 import {
-  CursorNav,
   DataState,
   dateRange,
   downloadCsv,
@@ -144,7 +143,8 @@ export default function Logs() {
   const [eventType, setEventType] = useState("")
   const [fromDate, setFromDate] = useState("")
   const [toDate, setToDate] = useState("")
-  const [cursors, setCursors] = useState<(number | undefined)[]>([undefined])
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [open, setOpen] = useState<number | null>(null)
   const [live, setLive] = useState(false)
   const [sortDir, setSortDir] = useState<SortDir>("desc")
@@ -153,15 +153,14 @@ export default function Logs() {
   const [catalogSearch, setCatalogSearch] = useState("")
   const [catalogCategory, setCatalogCategory] = useState("ALL")
 
-  const afterId = cursors[cursors.length - 1]
   const dateErrors = validateDateRange({ fromDate, toDate }, "", false)
   const datesValid = Object.keys(dateErrors).length === 0
 
   const params: Params = {
     search,
     eventType,
-    afterId,
-    limit: 20,
+    pageNumber: page,
+    pageSize,
   }
 
   if (fromDate && datesValid)
@@ -178,14 +177,51 @@ export default function Logs() {
       datesValid
         ? adminApi.logs(params, signal)
         : Promise.reject(new Error("Vui lòng chọn khoảng ngày hợp lệ.")),
-    [search, eventType, fromDate, toDate, afterId],
+    [search, eventType, fromDate, toDate, page, pageSize],
   )
 
   useEffect(() => {
-    if (!live || cursors.length !== 1) return
+    if (!live || page !== 1) return
     const timer = setInterval(query.reload, 30000)
     return () => clearInterval(timer)
-  }, [live, cursors.length, query.reload])
+  }, [live, page, query.reload])
+
+  const totalCount = query.data?.totalCount ?? 0
+  const totalPages = Math.max(1, query.data?.totalPages ?? Math.ceil(totalCount / pageSize))
+
+  useEffect(() => {
+    if (query.data && totalCount > 0 && page > totalPages) {
+      setPage(totalPages)
+    }
+  }, [query.data, totalCount, page, totalPages])
+
+  const fromIndex = totalCount === 0 ? 0 : (page - 1) * pageSize + 1
+  const toIndex = Math.min(page * pageSize, totalCount)
+
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1)
+    }
+    const pages: (number | "ellipsis")[] = []
+    if (page <= 4) {
+      for (let i = 1; i <= 5; i++) pages.push(i)
+      pages.push("ellipsis")
+      pages.push(totalPages)
+    } else if (page >= totalPages - 3) {
+      pages.push(1)
+      pages.push("ellipsis")
+      for (let i = totalPages - 4; i <= totalPages; i++) pages.push(i)
+    } else {
+      pages.push(1)
+      pages.push("ellipsis")
+      pages.push(page - 1)
+      pages.push(page)
+      pages.push(page + 1)
+      pages.push("ellipsis")
+      pages.push(totalPages)
+    }
+    return pages
+  }, [page, totalPages])
 
   const sortedItems = useMemo(() => {
     const raw = [...(query.data?.items ?? [])]
@@ -215,7 +251,7 @@ export default function Logs() {
       setFromDate(r.fromDate)
       setToDate(r.toDate)
     }
-    setCursors([undefined])
+    setPage(1)
   }
 
   const clearAllFilters = () => {
@@ -224,7 +260,7 @@ export default function Logs() {
     setEventType("")
     setFromDate("")
     setToDate("")
-    setCursors([undefined])
+    setPage(1)
   }
 
   const copyEventCode = async (e: React.MouseEvent, id: number, code: string) => {
@@ -240,7 +276,7 @@ export default function Logs() {
 
   const selectEventCodeFromCatalog = (code: string) => {
     setEventType(code)
-    setCursors([undefined])
+    setPage(1)
     setShowEventCatalogModal(false)
   }
 
@@ -280,7 +316,7 @@ export default function Logs() {
             variant="ghost"
             disabled={query.loading}
             onClick={() => {
-              setCursors([undefined])
+              setPage(1)
               query.reload()
             }}
           >
@@ -292,7 +328,7 @@ export default function Logs() {
             type="button"
             disabled={!sortedItems.length}
             onClick={() =>
-              downloadCsv("nhat-ky-he-thong-trang-" + cursors.length + ".csv", [
+              downloadCsv("nhat-ky-he-thong-trang-" + page + ".csv", [
                 [
                   "ID",
                   "Thời gian UTC",
@@ -335,7 +371,7 @@ export default function Logs() {
           onSubmit={(event) => {
             event.preventDefault()
             setSearch(draft.trim())
-            setCursors([undefined])
+            setPage(1)
           }}
         >
           {/* Hàng 1: Ô tìm kiếm chung + Nút Tra cứu mã sự kiện + Nút Tìm kiếm */}
@@ -363,7 +399,7 @@ export default function Logs() {
                   onClear={() => {
                     setDraft("")
                     setSearch("")
-                    setCursors([undefined])
+                    setPage(1)
                     searchInputRef.current?.focus()
                   }}
                 />
@@ -387,7 +423,7 @@ export default function Logs() {
                   type="button"
                   onClick={() => {
                     setEventType("")
-                    setCursors([undefined])
+                    setPage(1)
                   }}
                   className="p-1 rounded-md hover:bg-[#DBEAFE] text-[#64748B] hover:text-[#1E293B] cursor-pointer ml-0.5 transition"
                   title="Bỏ lọc mã sự kiện"
@@ -443,7 +479,7 @@ export default function Logs() {
                 max={toDate || undefined}
                 onChange={(e) => {
                   setFromDate(e.target.value)
-                  setCursors([undefined])
+                  setPage(1)
                 }}
                 className="h-7 rounded border border-transparent bg-transparent px-1.5 text-xs font-medium text-[#111827] outline-none focus:border-[#2563EB] focus:bg-white"
               />
@@ -456,7 +492,7 @@ export default function Logs() {
                 min={fromDate || undefined}
                 onChange={(e) => {
                   setToDate(e.target.value)
-                  setCursors([undefined])
+                  setPage(1)
                 }}
                 className="h-7 rounded border border-transparent bg-transparent px-1.5 text-xs font-medium text-[#111827] outline-none focus:border-[#2563EB] focus:bg-white"
               />
@@ -490,10 +526,21 @@ export default function Logs() {
 
         {/* Đếm sự kiện & trạng thái trang */}
         <div className="my-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3">
-          <span className="text-xs text-[#64748B]">
-            Trang <b className="font-semibold text-[#111827]">{cursors.length}</b> · Hiển thị{" "}
-            <b className="font-semibold text-[#111827]">{sortedItems.length}</b> sự kiện
-          </span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+            <span>
+              Trang <b className="font-semibold text-[#111827]">{page}</b> /{" "}
+              <b className="font-semibold text-[#111827]">{totalPages}</b>
+            </span>
+            <span>·</span>
+            <span>
+              Tổng <b className="font-semibold text-[#111827]">{totalCount.toLocaleString("vi-VN")}</b> sự kiện
+            </span>
+            {totalCount > 0 && (
+              <span className="text-[#94A3B8]">
+                (Hiển thị {fromIndex} - {toIndex})
+              </span>
+            )}
+          </div>
           {hasFilters && (
             <button
               type="button"
@@ -643,13 +690,116 @@ export default function Logs() {
               </div>
             )}
 
-            <CursorNav
-              cursors={cursors}
-              next={query.data.nextAfterId}
-              hasMore={query.data.hasMore}
-              loading={query.loading}
-              onChange={setCursors}
-            />
+            {/* Thanh phân trang chuẩn */}
+            {totalCount > 0 && (
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-[#E2E8F0] pt-4 text-xs">
+                {/* Bên trái: Số dòng trên mỗi trang & Thông tin hiển thị */}
+                <div className="flex flex-wrap items-center gap-3 text-[#64748B]">
+                  <div className="flex items-center gap-1.5">
+                    <span>Số dòng/trang:</span>
+                    <select
+                      aria-label="Số dòng trên mỗi trang"
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value))
+                        setPage(1)
+                      }}
+                      className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#111827] outline-none transition focus:border-[#2563EB] cursor-pointer"
+                    >
+                      <option value={10}>10</option>
+                      <option value={20}>20</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                    </select>
+                  </div>
+                  <span className="hidden sm:inline text-[#CBD5E1]">|</span>
+                  <span className="text-[#475569]">
+                    Hiển thị <b className="font-semibold text-[#111827]">{fromIndex}</b> -{" "}
+                    <b className="font-semibold text-[#111827]">{toIndex}</b> trong tổng số{" "}
+                    <b className="font-semibold text-[#111827]">{totalCount.toLocaleString("vi-VN")}</b> sự kiện
+                  </span>
+                </div>
+
+                {/* Bên phải: Cụm nút điều hướng trang */}
+                <div className="flex flex-wrap items-center gap-1">
+                  {/* Nút về trang đầu */}
+                  <button
+                    type="button"
+                    title="Trang đầu"
+                    aria-label="Trang đầu"
+                    disabled={page <= 1 || query.loading}
+                    onClick={() => setPage(1)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  >
+                    «
+                  </button>
+
+                  {/* Nút trang trước */}
+                  <button
+                    type="button"
+                    title="Trang trước"
+                    aria-label="Trang trước"
+                    disabled={page <= 1 || query.loading}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  >
+                    ‹ Trước
+                  </button>
+
+                  {/* Các nút số trang */}
+                  {pageNumbers.map((p, idx) =>
+                    p === "ellipsis" ? (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="inline-flex h-8 w-7 items-center justify-center text-[#94A3B8]"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={`page-${p}`}
+                        type="button"
+                        aria-label={`Trang ${p}`}
+                        aria-current={p === page ? "page" : undefined}
+                        disabled={query.loading}
+                        onClick={() => setPage(p)}
+                        className={
+                          p === page
+                            ? "inline-flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#2563EB] px-2.5 font-bold text-white shadow-xs"
+                            : "inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] cursor-pointer"
+                        }
+                      >
+                        {p}
+                      </button>
+                    ),
+                  )}
+
+                  {/* Nút trang sau */}
+                  <button
+                    type="button"
+                    title="Trang sau"
+                    aria-label="Trang sau"
+                    disabled={page >= totalPages || query.loading}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  >
+                    Sau ›
+                  </button>
+
+                  {/* Nút đến trang cuối */}
+                  <button
+                    type="button"
+                    title="Trang cuối"
+                    aria-label="Trang cuối"
+                    disabled={page >= totalPages || query.loading}
+                    onClick={() => setPage(totalPages)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  >
+                    »
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </Card>
@@ -694,7 +844,7 @@ export default function Logs() {
                   type="button"
                   onClick={() => {
                     setEventType("")
-                    setCursors([undefined])
+                    setPage(1)
                     setShowEventCatalogModal(false)
                   }}
                   className="rounded px-2.5 py-1 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2] transition cursor-pointer"

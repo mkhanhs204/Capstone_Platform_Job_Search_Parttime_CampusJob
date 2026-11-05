@@ -17,6 +17,17 @@ export interface CursorPage<T> {
   hasMore: boolean
   nextAfterId: number | null
 }
+export interface SystemLogPageDto {
+  items: SystemLog[]
+  totalCount: number
+  pageNumber: number
+  pageSize: number
+  totalPages: number
+  hasNextPage: boolean
+  hasPreviousPage: boolean
+  hasMore: boolean
+  nextAfterId: number | null
+}
 export interface AdminUser {
   id: string
   username: string
@@ -230,7 +241,7 @@ export const adminApi = {
   setUserStatus: (id: string, status: AccountStatus, reason: string) =>
     apiClient.patch(userPath(id) + "/status", { userId: id, status, reason }),
   logs: (params: Params, signal?: AbortSignal) =>
-    get<CursorPage<SystemLog>>("/admin/system-logs", params, signal),
+    get<SystemLogPageDto>("/admin/system-logs", params, signal),
   log: (id: number, signal?: AbortSignal) =>
     get<SystemLogDetail>("/admin/system-logs/" + id, undefined, signal),
   logReport: (params: Params, signal?: AbortSignal) =>
