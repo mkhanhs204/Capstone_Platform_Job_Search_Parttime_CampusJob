@@ -37,6 +37,8 @@ public class MatchingCoordinator : IMatchingCoordinator
         var weeklySchedules = (IReadOnlyList<JobSeekerSchedule>)Array.Empty<JobSeekerSchedule>();
         var specificBusyDates = (IReadOnlyList<JobSeekerSpecificBusyDate>)Array.Empty<JobSeekerSpecificBusyDate>();
 
+        var seekerLocation = new GeoLocation(query.Latitude, query.Longitude);
+
         if (!string.IsNullOrWhiteSpace(query.JobSeekerId))
         {
             prefs = await _jobSeekerRepository.GetPreferencesAsync(query.JobSeekerId, cancellationToken);
@@ -46,6 +48,15 @@ public class MatchingCoordinator : IMatchingCoordinator
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             weeklySchedules = await _jobSeekerRepository.GetWeeklySchedulesWithSlotsAsync(query.JobSeekerId, cancellationToken);
             specificBusyDates = await _jobSeekerRepository.GetUpComingSpecificBusyDateAsync(query.JobSeekerId, today, cancellationToken);
+
+            if (seekerLocation.Latitude == 0 && seekerLocation.Longitude == 0)
+            {
+                var profile = await _jobSeekerRepository.GetProfileWorkspaceAsync(query.JobSeekerId, cancellationToken);
+                if (profile?.Location != null)
+                {
+                    seekerLocation = new GeoLocation(profile.Location.Y, profile.Location.X);
+                }
+            }
         }
 
         // Chuẩn bị thông số trọng số
@@ -55,16 +66,17 @@ public class MatchingCoordinator : IMatchingCoordinator
         var weightCat = (double)(prefs?.WeightCategory ?? 1.0m);
         var expectedSalary = prefs?.ExpectedSalaryMin ?? query.PreferredSalary;
 
-        var seekerLocation = new GeoLocation(query.Latitude, query.Longitude);
         var results = new List<MatchingJobDto>();
 
         foreach (var job in activeJobs)
         {
             var jobLocation = job.Location != null ? new GeoLocation(job.Location.Y, job.Location.X) : new GeoLocation(0, 0);
-            var distanceKm = seekerLocation.CalculateDistanceKm(jobLocation);
+            var hasLocationInfo = (seekerLocation.Latitude != 0 || seekerLocation.Longitude != 0) &&
+                                  (jobLocation.Latitude != 0 || jobLocation.Longitude != 0);
+            var distanceKm = hasLocationInfo ? seekerLocation.CalculateDistanceKm(jobLocation) : 0.0;
 
-            // Hard filter 1: Nếu xa hơn bán kính tối đa cho phép thì loại bỏ ngay
-            if (distanceKm > maxDistanceKm) continue;
+            // Hard filter 1: Nếu xa hơn bán kính tối đa cho phép thì loại bỏ ngay (chỉ lọc khi có dữ liệu vị trí)
+            if (hasLocationInfo && distanceKm > maxDistanceKm) continue;
 
             // Kiểm tra trùng ngành nghề
             var isCatMatch = preferredCatIds.Contains(job.CategoryId) ||
