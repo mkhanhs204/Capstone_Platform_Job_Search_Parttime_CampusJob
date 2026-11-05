@@ -15,9 +15,6 @@ import {
   vietnamDate,
 } from "../../components/adminData"
 
-const categories = ["Hệ thống", "Xác thực", "Thay đổi dữ liệu", "Bảo mật"]
-const levels = ["Thông tin", "Cảnh báo", "Lỗi", "Nghiêm trọng"]
-
 export interface EventTypeInfo {
   code: string
   name: string
@@ -98,33 +95,6 @@ export const SYSTEM_EVENT_TYPES: EventTypeInfo[] = [
   { code: "RATE_LIMITED", name: "Vượt giới hạn tần suất", category: "Bảo mật", description: "Yêu cầu bị chặn (429) do gửi quá nhiều lượt trong khoảng thời gian ngắn" },
 ]
 
-const enumLabel = (value: number | string, labels: string[]) =>
-  typeof value === "number" ? (labels[value] ?? String(value)) : value
-
-const levelIndex = (value: number | string): number => {
-  if (typeof value === "number") return value
-  const upper = String(value).toUpperCase()
-  if (upper === "CRITICAL" || value === "Nghiêm trọng") return 3
-  if (upper === "ERROR" || value === "Lỗi") return 2
-  if (upper === "WARNING" || value === "Cảnh báo") return 1
-  const idx = levels.indexOf(String(value))
-  return idx >= 0 ? idx : 0
-}
-
-const levelBadgeStyle: Record<number, string> = {
-  0: "bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]",
-  1: "bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]",
-  2: "bg-[#FEE2E2] text-[#B91C1C] border border-[#FECACA]",
-  3: "bg-[#7F1D1D] text-white border border-[#991B1B]",
-}
-
-const categoryDotColor: Record<string, string> = {
-  "Hệ thống": "bg-[#2563EB]",
-  "Xác thực": "bg-[#0D9488]",
-  "Thay đổi dữ liệu": "bg-[#7C3AED]",
-  "Bảo mật": "bg-[#D97706]",
-}
-
 function splitDateTimeParts(value?: string | null): { time: string; date: string } {
   if (!value) return { time: "—", date: "" }
   const d = new Date(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/i.test(value) ? value : value + "Z")
@@ -164,112 +134,6 @@ function formatActorDisplay(name?: string | null, userId?: string | null): { ema
   return { email: clean, isSystem: clean === "Hệ thống" }
 }
 
-function CustomFilterDropdown<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: T
-  options: { value: T; label: string }[]
-  onChange: (val: T) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside)
-    return () => document.removeEventListener("mousedown", handleClickOutside)
-  }, [])
-
-  const selectedOption = options.find((o) => o.value === value)
-  const displayLabel = selectedOption?.label || label
-
-  return (
-    <div className="relative" ref={ref}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className={`inline-flex h-10 items-center justify-between gap-2.5 rounded-lg border bg-white px-3.5 text-sm font-medium transition cursor-pointer ${
-          value
-            ? "border-[#2563EB] text-[#1D4ED8] bg-[#EFF6FF]/40 shadow-xs ring-2 ring-[#2563EB]/15"
-            : open
-              ? "border-[#2563EB] text-[#111827] ring-2 ring-[#2563EB]/15"
-              : "border-[#E2E8F0] text-[#111827] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]"
-        }`}
-      >
-        <span>{displayLabel}</span>
-        <svg
-          viewBox="0 0 20 20"
-          className={`size-4 shrink-0 text-[#64748B] transition-transform duration-150 ${
-            open ? "rotate-180 text-[#2563EB]" : ""
-          }`}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m5 7.5 5 5 5-5" />
-        </svg>
-      </button>
-
-      {open && (
-        <div
-          role="listbox"
-          className="absolute left-0 top-full z-40 mt-1.5 min-w-44 w-max rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl"
-        >
-          {options.map((option) => {
-            const isSelected = option.value === value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                onClick={() => {
-                  onChange(option.value)
-                  setOpen(false)
-                }}
-                className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer ${
-                  isSelected
-                    ? "bg-[#EFF6FF] text-[#1D4ED8] font-semibold"
-                    : "text-[#111827] hover:bg-[#F8FAFC]"
-                }`}
-              >
-                <span>{option.label}</span>
-                {isSelected && (
-                  <svg
-                    viewBox="0 0 20 20"
-                    className="size-4 shrink-0 text-[#2563EB]"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                )}
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
-type SortKey = "time" | "level"
 type SortDir = "asc" | "desc"
 
 export default function Logs() {
@@ -277,15 +141,12 @@ export default function Logs() {
 
   const [draft, setDraft] = useState("")
   const [search, setSearch] = useState("")
-  const [category, setCategory] = useState("")
-  const [level, setLevel] = useState("")
   const [eventType, setEventType] = useState("")
   const [fromDate, setFromDate] = useState("")
   const [toDate, setToDate] = useState("")
   const [cursors, setCursors] = useState<(number | undefined)[]>([undefined])
   const [open, setOpen] = useState<number | null>(null)
   const [live, setLive] = useState(false)
-  const [sortKey, setSortKey] = useState<SortKey>("time")
   const [sortDir, setSortDir] = useState<SortDir>("desc")
   const [copiedId, setCopiedId] = useState<number | null>(null)
   const [showEventCatalogModal, setShowEventCatalogModal] = useState(false)
@@ -298,8 +159,6 @@ export default function Logs() {
 
   const params: Params = {
     search,
-    category: category || undefined,
-    level: level || undefined,
     eventType,
     afterId,
     limit: 20,
@@ -319,7 +178,7 @@ export default function Logs() {
       datesValid
         ? adminApi.logs(params, signal)
         : Promise.reject(new Error("Vui lòng chọn khoảng ngày hợp lệ.")),
-    [search, category, level, eventType, fromDate, toDate, afterId],
+    [search, eventType, fromDate, toDate, afterId],
   )
 
   useEffect(() => {
@@ -331,29 +190,19 @@ export default function Logs() {
   const sortedItems = useMemo(() => {
     const raw = [...(query.data?.items ?? [])]
     raw.sort((a, b) => {
-      let cmp = 0
-      if (sortKey === "level") {
-        cmp = levelIndex(a.level) - levelIndex(b.level)
-      } else {
-        const tA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
-        const tB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
-        cmp = tA - tB
-      }
+      const tA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
+      const tB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
+      let cmp = tA - tB
       if (cmp === 0) {
         cmp = a.id - b.id
       }
       return sortDir === "asc" ? cmp : -cmp
     })
     return raw
-  }, [query.data?.items, sortKey, sortDir])
+  }, [query.data?.items, sortDir])
 
-  const toggleSort = (key: SortKey) => {
-    if (sortKey === key) {
-      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
-    } else {
-      setSortKey(key)
-      setSortDir("desc")
-    }
+  const toggleSort = () => {
+    setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
   }
 
   const applyPresetDays = (days: number) => {
@@ -373,8 +222,6 @@ export default function Logs() {
     setDraft("")
     setSearch("")
     setEventType("")
-    setCategory("")
-    setLevel("")
     setFromDate("")
     setToDate("")
     setCursors([undefined])
@@ -412,7 +259,7 @@ export default function Logs() {
   }, [catalogCategory, catalogSearch])
 
   const hasFilters = Boolean(
-    draft || search || eventType || category || level || fromDate || toDate,
+    draft || search || eventType || fromDate || toDate,
   )
 
   return (
@@ -450,8 +297,6 @@ export default function Logs() {
                   "ID",
                   "Thời gian UTC",
                   "Sự kiện",
-                  "Danh mục",
-                  "Mức độ",
                   "Người thực hiện (Email)",
                   "Nội dung",
                 ],
@@ -459,8 +304,6 @@ export default function Logs() {
                   log.id,
                   log.createdAtUtc,
                   log.eventType,
-                  enumLabel(log.category, categories),
-                  enumLabel(log.level, levels),
                   formatActorDisplay(log.actorDisplayName, log.actorUserId).email,
                   log.message,
                 ]),
@@ -587,36 +430,8 @@ export default function Logs() {
             )}
           </div>
 
-          {/* Hàng 2: Dropdown Danh mục, Mức độ, Chọn ngày & Presets */}
+          {/* Hàng 2: Chọn khoảng ngày & Presets */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Custom dropdown Danh mục */}
-            <CustomFilterDropdown
-              label="Tất cả danh mục"
-              value={category}
-              options={[
-                { value: "", label: "Tất cả danh mục" },
-                ...categories.map((c, idx) => ({ value: String(idx), label: c })),
-              ]}
-              onChange={(val) => {
-                setCategory(val)
-                setCursors([undefined])
-              }}
-            />
-
-            {/* Custom dropdown Mức độ */}
-            <CustomFilterDropdown
-              label="Tất cả mức độ"
-              value={level}
-              options={[
-                { value: "", label: "Tất cả mức độ" },
-                ...levels.map((l, idx) => ({ value: String(idx), label: l })),
-              ]}
-              onChange={(val) => {
-                setLevel(val)
-                setCursors([undefined])
-              }}
-            />
-
             {/* Khung chọn ngày */}
             <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1 shadow-2xs">
               <span className="text-xs font-medium text-[#64748B]">Từ</span>
@@ -673,41 +488,21 @@ export default function Logs() {
           )}
         </form>
 
-        {/* Thanh Chip lọc nhanh mức độ & Đếm sự kiện */}
-        <div className="my-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              ["", "Tất cả"],
-              ["0", "Thông tin"],
-              ["1", "Cảnh báo"],
-              ["2", "Lỗi"],
-              ["3", "Nghiêm trọng"],
-            ].map(([val, text]) => {
-              const active = level === val
-              return (
-                <button
-                  key={text}
-                  type="button"
-                  onClick={() => {
-                    setLevel(val)
-                    setCursors([undefined])
-                  }}
-                  className={`rounded-full border px-3.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                    active
-                      ? "border-[#2563EB] bg-[#2563EB] text-white shadow-xs"
-                      : "border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#CBD5E1] hover:text-[#111827]"
-                  }`}
-                >
-                  {text}
-                </button>
-              )
-            })}
-          </div>
-
+        {/* Đếm sự kiện & trạng thái trang */}
+        <div className="my-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3">
           <span className="text-xs text-[#64748B]">
             Trang <b className="font-semibold text-[#111827]">{cursors.length}</b> · Hiển thị{" "}
             <b className="font-semibold text-[#111827]">{sortedItems.length}</b> sự kiện
           </span>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#DC2626] hover:underline cursor-pointer"
+            >
+              ✕ Xóa bộ lọc
+            </button>
+          )}
         </div>
 
         <DataState loading={query.loading} error={query.error} retry={query.reload} />
@@ -719,57 +514,34 @@ export default function Logs() {
                 <table className="w-full min-w-[900px] text-left text-sm">
                   <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold uppercase tracking-wide text-[#64748B]">
                     <tr>
-                      <th className="w-[130px] whitespace-nowrap px-4 py-3.5">
+                      <th className="w-[140px] whitespace-nowrap px-4 py-3.5">
                         <button
                           type="button"
-                          onClick={() => toggleSort("time")}
+                          onClick={toggleSort}
                           className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-[#64748B] hover:text-[#111827] cursor-pointer"
                         >
                           Thời gian
                           <span className="text-[#2563EB]">
-                            {sortKey === "time" ? (sortDir === "asc" ? "↑" : "↓") : "↕"}
+                            {sortDir === "asc" ? "↑" : "↓"}
                           </span>
                         </button>
                       </th>
-                      <th className="w-[190px] whitespace-nowrap px-4 py-3.5">Sự kiện</th>
-                      <th className="w-[140px] whitespace-nowrap px-4 py-3.5">Danh mục</th>
-                      <th className="w-[125px] whitespace-nowrap px-4 py-3.5">
-                        <button
-                          type="button"
-                          onClick={() => toggleSort("level")}
-                          className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-[#64748B] hover:text-[#111827] cursor-pointer"
-                        >
-                          Mức độ
-                          <span className="text-[#2563EB]">
-                            {sortKey === "level" ? (sortDir === "asc" ? "↑" : "↓") : "↕"}
-                          </span>
-                        </button>
-                      </th>
-                      <th className="w-[210px] whitespace-nowrap px-4 py-3.5">Người thực hiện (Gmail)</th>
+                      <th className="w-[220px] whitespace-nowrap px-4 py-3.5">Sự kiện</th>
+                      <th className="w-[240px] whitespace-nowrap px-4 py-3.5">Người thực hiện (Gmail)</th>
                       <th className="px-4 py-3.5">Nội dung</th>
                       <th className="w-[120px] whitespace-nowrap px-4 py-3.5 text-right">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]">
                     {sortedItems.map((log) => {
-                      const catLabel = enumLabel(log.category, categories)
-                      const lvlIdx = levelIndex(log.level)
-                      const lvlLabel = enumLabel(log.level, levels)
                       const { time, date } = splitDateTimeParts(log.createdAtUtc)
                       const actorInfo = formatActorDisplay(log.actorDisplayName, log.actorUserId)
-
-                      const rowHighlight =
-                        lvlIdx >= 2
-                          ? "border-l-[3px] border-l-[#DC2626] bg-[#FEF2F2]/30 hover:bg-[#FEF2F2]/60"
-                          : lvlIdx === 1
-                            ? "border-l-[3px] border-l-[#F59E0B] bg-[#FFFBEB]/30 hover:bg-[#FFFBEB]/60"
-                            : "hover:bg-[#F8FAFC]"
 
                       return (
                         <tr
                           key={log.id}
                           onClick={() => setOpen(log.id)}
-                          className={`group cursor-pointer transition-colors ${rowHighlight}`}
+                          className="group cursor-pointer transition-colors hover:bg-[#F8FAFC]"
                         >
                           {/* Thời gian */}
                           <td className="whitespace-nowrap px-4 py-3">
@@ -802,20 +574,7 @@ export default function Logs() {
                             </div>
                           </td>
 
-                          {/* Danh mục */}
-                          <td className="whitespace-nowrap px-4 py-3">
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F1F5F9] px-2.5 py-1 text-xs font-medium text-[#475569]">
-                              <span className={`size-1.5 rounded-full ${categoryDotColor[catLabel] ?? "bg-[#64748B]"}`} />
-                              {catLabel}
-                            </span>
-                          </td>
 
-                          {/* Mức độ */}
-                          <td className="whitespace-nowrap px-4 py-3">
-                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${levelBadgeStyle[lvlIdx] ?? levelBadgeStyle[0]}`}>
-                              {lvlLabel}
-                            </span>
-                          </td>
 
                           {/* Người thực hiện (Gmail) */}
                           <td className="whitespace-nowrap px-4 py-3">
