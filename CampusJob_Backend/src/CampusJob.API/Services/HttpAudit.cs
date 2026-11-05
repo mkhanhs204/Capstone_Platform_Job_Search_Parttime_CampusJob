@@ -19,7 +19,7 @@ public static class HttpAudit
         var authenticated = context.User.Identity?.IsAuthenticated == true && !anonymous;
         var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
         return new(actor?.Id ?? (authenticated ? context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.User.FindFirstValue("sub") : null),
-            actor?.Name ?? (authenticated ? context.User.FindFirstValue(ClaimTypes.Name) ?? context.User.FindFirstValue(ClaimTypes.Email) ?? context.User.FindFirstValue("email") : null),
+            actor?.Name ?? (authenticated ? context.User.FindFirstValue(ClaimTypes.Email) ?? context.User.FindFirstValue("email") ?? context.User.FindFirstValue(ClaimTypes.Name) : null),
             context.Connection.RemoteIpAddress?.ToString(), context.TraceIdentifier, context.Request.Method,
             route is null ? "/api/{unmatched}" : "/" + route.TrimStart('/'), "API");
     }

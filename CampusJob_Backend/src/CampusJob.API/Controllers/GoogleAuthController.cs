@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Security;
+using CampusJob.Application.Abstractions.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CampusJob.Application.Common.Exceptions;
@@ -68,7 +68,7 @@ public sealed class GoogleAuthController(
         Response.Headers["Cache-Control"] = "no-store";
         if (result.Auth is { } auth)
         {
-            HttpContext.Features.Set(new AuditActor(auth.User.Id, auth.User.FullName ?? auth.User.Username));
+            HttpContext.Features.Set(new AuditActor(auth.User.Id, auth.User.Email ?? auth.User.FullName ?? auth.User.Username));
             Response.Cookies.Append("__Host-cjs_rt", auth.RefreshToken, new CookieOptions
             {
                 HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/",

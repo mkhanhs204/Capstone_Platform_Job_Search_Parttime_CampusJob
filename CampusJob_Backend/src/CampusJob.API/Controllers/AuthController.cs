@@ -107,7 +107,7 @@ public class AuthController : ControllerBase
         var result = await _loginHandler.HandleAsync(command, cancellationToken);
         var data = result.Value;
 
-        HttpContext.Features.Set(new AuditActor(data.User.Id, data.User.FullName ?? data.User.Username));
+        HttpContext.Features.Set(new AuditActor(data.User.Id, data.User.Email ?? data.User.FullName ?? data.User.Username));
 
         SetRefreshTokenCookie(data.RefreshToken, data.RefreshTokenExpiresAtUtc);
 
