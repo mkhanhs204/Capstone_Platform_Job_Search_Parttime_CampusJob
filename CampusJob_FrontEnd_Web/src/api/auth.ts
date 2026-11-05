@@ -339,6 +339,12 @@ export const authApi = {
     const res = await apiClient.get<UserProfileDto>("/Account/profile", {
       signal,
     })
+    if (res.data && res.data.gender !== undefined && res.data.gender !== null) {
+      const g = res.data.gender as any
+      if (g === 1 || g === "1" || g === "FEMALE" || g === "Female") res.data.gender = "Female" as any
+      else if (g === 2 || g === "2" || g === "OTHER" || g === "Other") res.data.gender = "Other" as any
+      else res.data.gender = "Male" as any
+    }
 
     return res.data
   },
@@ -354,9 +360,22 @@ export const authApi = {
 
     dateOfBirth?: string
 
-    gender?: string
+    gender?: any
   }): Promise<UserProfileDto> {
-    const res = await apiClient.put<UserProfileDto>("/Account/profile", payload)
+    const body: Record<string, any> = { ...payload }
+    if (body.gender !== undefined && body.gender !== null) {
+      const g = body.gender
+      if (g === "Female" || g === "FEMALE" || g === 1 || g === "1") body.gender = 1
+      else if (g === "Other" || g === "OTHER" || g === 2 || g === "2") body.gender = 2
+      else body.gender = 0
+    }
+    const res = await apiClient.put<UserProfileDto>("/Account/profile", body)
+    if (res.data && res.data.gender !== undefined && res.data.gender !== null) {
+      const g = res.data.gender as any
+      if (g === 1 || g === "1" || g === "FEMALE" || g === "Female") res.data.gender = "Female" as any
+      else if (g === 2 || g === "2" || g === "OTHER" || g === "Other") res.data.gender = "Other" as any
+      else res.data.gender = "Male" as any
+    }
 
     return res.data
   },
