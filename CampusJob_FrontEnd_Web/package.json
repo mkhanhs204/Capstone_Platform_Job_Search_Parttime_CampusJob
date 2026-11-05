@@ -8,6 +8,10 @@
     "build": "vite build",
     "test:admin": "node --test tests/admin-api.test.mjs",
     "test:jobseekers": "node --test tests/job-seeker-api.test.mjs",
+    "test:preferences-e2e": "node scripts/test-preferences-e2e.mjs",
+    "test:schedule-e2e": "node scripts/test-schedule-e2e.mjs",
+    "test:matching-e2e": "node scripts/test-matching-jobs-e2e.mjs",
+    "test:jobs-e2e": "node scripts/test-jobs-discovery-e2e.mjs",
     "preview": "vite preview",
     "format": "oxfmt"
   },
@@ -23,6 +27,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.0",
     "oxfmt": "^0.2.0",
+    "puppeteer-core": "^25.16.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
     "vite": "^8.0.5"
