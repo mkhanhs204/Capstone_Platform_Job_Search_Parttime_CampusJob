@@ -10,19 +10,12 @@ import { navigate } from "../routing"
 
 export const adminNav = [
   { key: "dash", label: "Tổng quan", href: "/admin" },
-
   { key: "users", label: "Người dùng", href: "/admin/users" },
-
   { key: "moderation", label: "Kiểm duyệt nội dung", href: "/admin/moderation" },
-
   { key: "logs", label: "Nhật ký hệ thống", href: "/admin/logs" },
-
   { key: "reports", label: "Báo cáo quản trị", href: "/admin/reports" },
-
   { key: "backups", label: "Sao lưu & khôi phục", href: "/admin/backups" },
-
-  { key: "notifications", label: "Thông báo hệ thống", href: "/admin/notifications" },
-
+{ key: "notifications", label: "Thông báo hệ thống", href: "/admin/notifications" },
   { key: "account", label: "Đổi mật khẩu", href: "/admin/account" },
 ]
 
@@ -90,7 +83,8 @@ const navIcons: Record<string, ReactNode> = {
 
   notifications: (
     <>
-      <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 20h4" />
+<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
     </>
   ),
 
@@ -107,7 +101,7 @@ const eyebrow: Record<string, string> = {
   users: "",
   moderation: "",
   logs: "",
-  reports: "PHÂN TÍCH & THỐNG KÊ",
+reports: "PHÂN TÍCH & THỐNG KÊ",
   backups: "AN TOÀN DỮ LIỆU",
   notifications: "TRUYỀN THÔNG ĐA KÊNH",
   account: "BẢO MẬT TÀI KHOẢN",
@@ -141,8 +135,8 @@ export function AdminShell({
   children: ReactNode
   action?: ReactNode
 }) {
-  const { user } = useStore()
-
+  const { user, notifs } = useStore()
+  const unread = notifs.filter((n) => !n.read).length
   const [q, setQ] = useState("")
   const [searchError, setSearchError] = useState("")
   const consoleSearchRef = useRef<HTMLInputElement>(null)
@@ -212,7 +206,7 @@ export function AdminShell({
                       : "font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#111827]"
                   }`}
                 >
-                  {on && (
+{on && (
                     <span className="absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-brand" />
                   )}
                   <span className={on ? "text-brand" : ""}><NavSvg k={n.key} /></span>
@@ -348,13 +342,14 @@ export function AdminShell({
                 {searchError && <p id="admin-search-error" role="alert" className="absolute right-0 top-full mt-1 w-64 rounded-xl border border-danger/30 bg-white p-2 text-xs text-danger shadow-lg">{searchError}</p>}
               </form>
               <a
-                href="/admin/logs"
-                aria-label="Thông báo hệ thống"
+href="#/notifications"
+                title="Thông báo"
+                aria-label="Thông báo"
                 className="relative grid size-9 place-items-center rounded-lg border border-rule bg-white text-ink-soft hover:bg-mist hover:text-navy"
               >
                 <svg
                   viewBox="0 0 24 24"
-                  className="size-[18px]"
+                  className="size-5"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="1.8"
@@ -362,9 +357,16 @@ export function AdminShell({
                   strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 20h4" />
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                 </svg>
-                <span className="absolute right-2 top-2 size-1.5 rounded-full bg-brand ring-2 ring-white" />
+{unread > 0 ? (
+                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                ) : (
+                  <span className="absolute right-2 top-2 size-1.5 rounded-full bg-brand ring-2 ring-white" />
+                )}
               </a>
               <button
                 onClick={logout}

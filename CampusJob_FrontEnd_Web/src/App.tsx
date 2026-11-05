@@ -88,14 +88,8 @@ import { useStore, update, actions, ractions, mactions, aactions } from "./store
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
 import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
 
-const guarded = [
-  "me",
-  "schedule",
-  "applications",
-  "preferences",
-  "notifications",
-  "account",
-]
+const seekerOnly = ["me", "schedule", "applications", "preferences", "account"]
+const guarded = [...seekerOnly, "notifications"]
 
 function parse() {
   return parseAppLocation(window.location)
@@ -119,7 +113,6 @@ export default function App() {
   const isM = s.route === "m"
 
   const blocked = (guarded.includes(s.route) || isR || isA || isM) && !user
-
   const home =
     user?.role === "admin"
       ? "/admin"
@@ -134,7 +127,7 @@ export default function App() {
     ((isR && user.role !== "recruiter") ||
       (isA && user.role !== "admin") ||
       (isM && user.role !== "manager") ||
-      (guarded.includes(s.route) &&
+      (seekerOnly.includes(s.route) &&
         user.role !== undefined &&
         user.role !== "seeker"))
 
@@ -199,6 +192,8 @@ export default function App() {
             },
           }))
 
+          actions.fetchNotifications()
+
           if (role === "seeker") {
             actions.fetchNotifications(profile.id)
             actions.fetchSavedJobs()
@@ -210,6 +205,7 @@ export default function App() {
           } else if (role === "manager") {
             actions.fetchNotifications(profile.id)
             mactions.fetchPackages()
+            mactions.fetchTransactions()
           } else if (role === "admin") {
             actions.fetchNotifications(profile.id)
             aactions.fetchUsers()
@@ -508,15 +504,20 @@ export default function App() {
       </div>
     )
 
-  const adminConsole = isA && user?.role === "admin"
+  const isDashboard =
+    isA ||
+    isR ||
+    isM ||
+    (s.route === "notifications" && !!user && user.role !== "seeker")
 
   return (
     <div className="flex min-h-screen flex-col">
-      {!adminConsole && <Header route={s.route} />}
+      {!isDashboard && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">
         {blocked || wrongRole ? null : page}
       </div>
-      {!adminConsole && <Footer />}
+      {!isDashboard && <Footer />}
     </div>
   )
 }
+

@@ -1,0 +1,143 @@
+{
+  "scenarios": [
+    {
+      "name": "TC1: Khởi tạo Danh mục Việc làm ban đầu & Phân trang (Trang 1 / 2, 6 việc/trang)",
+      "status": "passed",
+      "details": {
+        "pageTitle": "Việc làm part-time sinh viên",
+        "totalJobsBadge": "12 việc làm",
+        "paginationIndicator": "Trang 1 / 2",
+        "jobsOnPage1": 6,
+        "firstPageCardTitles": [
+          "Lập trình viên React & TypeScript Part-time",
+          "Nhân viên hỗ trợ Sự kiện & Hội thảo",
+          "Nhân viên Barista pha chế cà phê sinh viên",
+          "Nhân viên Bán hàng & Thu ngân Part-time",
+          "Nhân viên Trông coi & Bán sách tại nhà sách",
+          "Nhân viên Phụ bếp & Bưng bê cơm văn phòng"
+        ],
+        "screenshot": "01_jobs_initial_load.png"
+      },
+      "time": "2026-11-04T03:34:29.666Z"
+    },
+    {
+      "name": "TC2: Tìm kiếm Việc làm theo Từ khóa (\"Barista\") & Render Chip lọc",
+      "status": "passed",
+      "details": {
+        "searchKeyword": "Barista",
+        "appliedFilterChip": "Từ khóa: \"Barista\"\n×\nBỏ lọc",
+        "matchedJobsCount": "1 việc làm",
+        "matchedCardTitles": [
+          "Nhân viên Barista pha chế cà phê sinh viên"
+        ],
+        "screenshot": "02_keyword_search_barista.png"
+      },
+      "time": "2026-11-04T03:34:31.243Z"
+    },
+    {
+      "name": "TC3: Xóa Filter Chip (\"×\") & Tự động phục hồi Danh sách việc làm ban đầu",
+      "status": "passed",
+      "details": {
+        "activeChipsRemaining": 0,
+        "restoredCount": "12 việc làm",
+        "restoredPagination": "Trang 1 / 2",
+        "screenshot": "03_clear_filter_chip.png"
+      },
+      "time": "2026-11-04T03:34:32.460Z"
+    },
+    {
+      "name": "TC4: Lọc Việc làm theo Khu vực / Quận huyện (\"Cầu Giấy\")",
+      "status": "passed",
+      "details": {
+        "selectedArea": "Cầu Giấy",
+        "areaFilterChip": "Khu vực: Cầu Giấy\n×\nBỏ lọc",
+        "jobsInAreaCount": "3 việc làm",
+        "screenshot": "04_area_filter_cau_giay.png"
+      },
+      "time": "2026-11-04T03:34:33.699Z"
+    },
+    {
+      "name": "TC5: Lọc Nâng cao theo Ngành nghề (\"Thiết kế và công nghệ\")",
+      "status": "passed",
+      "details": {
+        "selectedCategory": "Thiết kế và công nghệ",
+        "categoryFilterChip": "Ngành: Thiết kế và công nghệ\n×\nBỏ lọc",
+        "matchedJobsCount": "2 việc làm",
+        "matchedJobTitles": [
+          "Lập trình viên React & TypeScript Part-time",
+          "Thiết kế Đồ họa Social Media & Banner"
+        ],
+        "screenshot": "05_category_filter_design.png"
+      },
+      "time": "2026-11-04T03:34:35.948Z"
+    },
+    {
+      "name": "TC6: Lọc Việc làm theo Mức lương (\"Trên 40.000đ/giờ\")",
+      "status": "passed",
+      "details": {
+        "selectedSalaryRange": "Trên 40.000đ/giờ",
+        "salaryFilterChip": "Trên 40.000đ/giờ\n×\nBỏ lọc",
+        "highPayingJobsCount": "6 việc làm",
+        "salariesSample": [
+          "70.000đ/giờ",
+          "40.000đ/giờ",
+          "50.000đ/giờ",
+          "85.000đ/giờ",
+          "45.000đ/giờ",
+          "55.000đ/giờ"
+        ],
+        "screenshot": "06_salary_range_high.png"
+      },
+      "time": "2026-11-04T03:34:37.768Z"
+    },
+    {
+      "name": "TC7: Sắp xếp Danh mục theo \"Lương cao nhất\" (Thứ tự giảm dần chính xác)",
+      "status": "passed",
+      "details": {
+        "sortBy": "pay (Lương cao nhất)",
+        "rank1Job": {
+          "title": "Gia sư Tiếng Anh giao tiếp cho học sinh",
+          "salary": "85.000đ/giờ"
+        },
+        "rank2Job": {
+          "title": "Lập trình viên React & TypeScript Part-time",
+          "salary": "70.000đ/giờ"
+        },
+        "screenshot": "07_sorted_by_salary_desc.png"
+      },
+      "time": "2026-11-04T03:34:39.757Z"
+    },
+    {
+      "name": "TC8: Điều khiển Phân trang (Trang 1 -> Trang 2, Nút số & Nút ‹ / ›)",
+      "status": "passed",
+      "details": {
+        "page2Indicator": "Trang 2 / 2",
+        "button2HighlightedActive": true,
+        "jobsOnPage2Count": 6,
+        "nextButtonDisabledOnLastPage": true,
+        "backToPage1Verified": "Trang 1 / 2",
+        "screenshot": "08_pagination_page_2.png"
+      },
+      "time": "2026-11-04T03:34:41.755Z"
+    },
+    {
+      "name": "TC9: Hiển thị Empty State khi không có kết quả & Phục hồi qua nút \"Xóa tất cả bộ lọc\"",
+      "status": "passed",
+      "details": {
+        "emptyTitle": "Không tìm thấy công việc phù hợp",
+        "emptySubtitle": "Hãy thử bỏ bớt bộ lọc hoặc tìm kiếm với từ khóa khác.",
+        "clearButtonPresent": true,
+        "restoredAfterClear": "12 việc làm",
+        "screenshot": "09_jobs_empty_state.png"
+      },
+      "time": "2026-11-04T03:34:44.911Z"
+    }
+  ],
+  "summary": {
+    "total": 9,
+    "passed": 9,
+    "failed": 0
+  },
+  "startTime": "2026-11-04T03:34:26.218Z",
+  "endTime": "2026-11-04T03:34:44.911Z"
+}

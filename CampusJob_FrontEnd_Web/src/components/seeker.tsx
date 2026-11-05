@@ -79,13 +79,14 @@ export function SeekerShell({ active, title, intro, children, action }: { active
   )
 }
 
-export function Card({ title, aside, children, className = "" }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({ title, aside, action, children, className = "" }: { title?: string; aside?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
+  const headerRight = aside ?? action
   return (
     <section className={`rounded-[28px] border border-white bg-white p-6 shadow-[0_20px_50px_-34px_rgba(29,78,216,.5)] ${className}`}>
-      {(title || aside) && (
+      {(title || headerRight) && (
         <div className="mb-4 flex items-center justify-between gap-3">
           {title && <h2 className="font-display text-lg font-bold text-navy">{title}</h2>}
-          {aside}
+          {headerRight}
         </div>
       )}
       {children}
