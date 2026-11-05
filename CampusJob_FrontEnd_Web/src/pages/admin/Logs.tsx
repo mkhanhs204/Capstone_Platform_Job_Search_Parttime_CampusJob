@@ -21,56 +21,81 @@ const levels = ["Thông tin", "Cảnh báo", "Lỗi", "Nghiêm trọng"]
 export interface EventTypeInfo {
   code: string
   name: string
-  category: "Xác thực" | "Hệ thống" | "Sao lưu" | "Kiểm duyệt" | "Bảo mật"
+  category: "Xác thực" | "Hệ thống" | "Sao lưu" | "Kiểm duyệt" | "Ứng tuyển" | "Thanh toán" | "Bảo mật"
   description: string
 }
 
 export const SYSTEM_EVENT_TYPES: EventTypeInfo[] = [
-  // Xác thực & Người dùng
-  { code: "LOGIN_SUCCESS", name: "Đăng nhập thành công", category: "Xác thực", description: "Người dùng đăng nhập thành công vào hệ thống" },
-  { code: "LOGIN_FAILED", name: "Đăng nhập thất bại", category: "Xác thực", description: "Nhập sai email hoặc mật khẩu" },
-  { code: "LOGIN_REJECTED", name: "Đăng nhập bị từ chối", category: "Xác thực", description: "Tài khoản bị khóa hoặc chưa được xác thực" },
-  { code: "LOGIN_RATE_BLOCKED", name: "Bị chặn do thử quá nhiều", category: "Xác thực", description: "Vượt quá giới hạn số lần đăng nhập sai" },
-  { code: "USER_LOGOUT", name: "Đăng xuất", category: "Xác thực", description: "Người dùng chủ động đăng xuất phiên làm việc" },
-  { code: "TOKEN_REFRESHED", name: "Làm mới phiên", category: "Xác thực", description: "Cấp phát access token mới qua refresh token" },
-  { code: "SESSION_REVOKED", name: "Thu hồi phiên", category: "Xác thực", description: "Hủy bỏ phiên làm việc của người dùng" },
-  { code: "EMAIL_VERIFIED", name: "Xác minh Email", category: "Xác thực", description: "Xác thực địa chỉ email thành công qua mã OTP" },
-  { code: "USER_CREATED", name: "Đăng ký tài khoản", category: "Xác thực", description: "Tài khoản người dùng mới được tạo thành công" },
-  { code: "USER_UPDATED", name: "Cập nhật tài khoản", category: "Xác thực", description: "Thay đổi thông tin hồ sơ tài khoản" },
-  { code: "USER_ROLE_CHANGED", name: "Thay đổi vai trò", category: "Xác thực", description: "Phân quyền hoặc đổi vai trò người dùng" },
-  { code: "ACCOUNT_STATUS_CHANGED", name: "Đổi trạng thái tài khoản", category: "Xác thực", description: "Khóa, mở khóa hoặc đình chỉ tài khoản" },
+  // 1. Xác thực & Tài khoản
+  { code: "LOGIN_SUCCESS", name: "Đăng nhập thành công", category: "Xác thực", description: "Người dùng đăng nhập thành công vào hệ thống (Local hoặc Google OAuth)" },
+  { code: "LOGIN_FAILED", name: "Đăng nhập thất bại", category: "Xác thực", description: "Nhập sai email hoặc mật khẩu không chính xác" },
+  { code: "LOGIN_REJECTED", name: "Đăng nhập bị từ chối", category: "Xác thực", description: "Tài khoản bị khóa, đình chỉ hoặc chưa được kích hoạt" },
+  { code: "USER_LOGOUT", name: "Đăng xuất", category: "Xác thực", description: "Người dùng chủ động đăng xuất khỏi phiên làm việc hiện tại" },
+  { code: "TOKEN_REFRESHED", name: "Làm mới phiên", category: "Xác thực", description: "Gia hạn phiên đăng nhập thành công qua Refresh Token" },
+  { code: "EMAIL_VERIFIED", name: "Xác thực Email", category: "Xác thực", description: "Xác minh địa chỉ email thành công thông qua mã OTP" },
+  { code: "PASSWORD_CHANGED", name: "Đổi mật khẩu", category: "Xác thực", description: "Người dùng thay đổi mật khẩu tài khoản thành công" },
+  { code: "PASSWORD_RESET", name: "Đặt lại mật khẩu", category: "Xác thực", description: "Khôi phục hoặc đặt lại mật khẩu mới qua liên kết/OTP" },
+  { code: "USER_CREATED", name: "Tạo tài khoản", category: "Xác thực", description: "Tài khoản người dùng mới được khởi tạo trên hệ thống" },
+  { code: "USER_DELETED", name: "Xóa tài khoản", category: "Xác thực", description: "Tài khoản người dùng bị xóa khỏi hệ thống" },
+  { code: "USER_ROLE_CHANGED", name: "Thay đổi vai trò", category: "Xác thực", description: "Phân quyền quản trị hoặc thay đổi vai trò (ADMIN, RECRUITER, JOBSEEKER)" },
+  { code: "ACCOUNT_STATUS_CHANGED", name: "Đổi trạng thái tài khoản", category: "Xác thực", description: "Kích hoạt, tạm khóa hoặc đình chỉ tài khoản người dùng" },
 
-  // Hệ thống & Background Worker
-  { code: "JOB_STARTED", name: "Tác vụ nền bắt đầu", category: "Hệ thống", description: "Background worker bắt đầu một chu kỳ quét dữ liệu" },
-  { code: "JOB_COMPLETED", name: "Tác vụ nền hoàn thành", category: "Hệ thống", description: "Background worker hoàn tất chu kỳ xử lý" },
-  { code: "JOB_FAILED", name: "Tác vụ nền gặp lỗi", category: "Hệ thống", description: "Lỗi phát sinh khi thực thi tác vụ nền" },
-  { code: "WORKER_STARTED", name: "Khởi động Worker", category: "Hệ thống", description: "Dịch vụ tác vụ nền được khởi động khi chạy app" },
-  { code: "SYSTEM_ERROR", name: "Lỗi hệ thống", category: "Hệ thống", description: "Ngoại lệ hoặc lỗi máy chủ (500) không mong muốn" },
-  { code: "SYSTEM_WARNING", name: "Cảnh báo hệ thống", category: "Hệ thống", description: "Cảnh báo tài nguyên hoặc tác vụ xử lý bất thường" },
-  { code: "SYSTEM_HEALTH_CHECK", name: "Kiểm tra sức khỏe", category: "Hệ thống", description: "Định kỳ kiểm tra trạng thái hoạt động của hệ thống" },
-  { code: "SYSTEM_RECOVERED", name: "Hệ thống khôi phục", category: "Hệ thống", description: "Dịch vụ đã hoạt động bình thường trở lại" },
-  { code: "EXTERNAL_SERVICE_FAILED", name: "Lỗi dịch vụ bên ngoài", category: "Hệ thống", description: "Lỗi kết nối tích hợp bên thứ ba (AI, SMS, PayOS)" },
+  // 2. Hệ thống & Tác vụ ngầm
+  { code: "SYSTEM_ERROR", name: "Lỗi hệ thống", category: "Hệ thống", description: "Ngoại lệ máy chủ (HTTP 500) hoặc lỗi dịch vụ chưa xử lý" },
+  { code: "WORKER_STARTED", name: "Worker khởi động", category: "Hệ thống", description: "Tiến trình chạy ngầm (AI Moderation, Expiration, Outbox) được khởi động" },
+  { code: "JOB_STARTED", name: "Bắt đầu tác vụ nền", category: "Hệ thống", description: "Background job bắt đầu chu kỳ quét và xử lý nghiệp vụ" },
+  { code: "JOB_COMPLETED", name: "Hoàn tất tác vụ nền", category: "Hệ thống", description: "Background job hoàn tất chu kỳ xử lý dữ liệu nền" },
+  { code: "JOB_FAILED", name: "Tác vụ nền gặp lỗi", category: "Hệ thống", description: "Lỗi phát sinh trong quá trình thực thi tác vụ nền" },
+  { code: "JOB_CANCELLED", name: "Tác vụ nền bị hủy", category: "Hệ thống", description: "Tác vụ nền dừng theo yêu cầu của hệ thống hoặc tiến trình" },
+  { code: "EXTERNAL_SERVICE_FAILED", name: "Lỗi dịch vụ ngoài", category: "Hệ thống", description: "Gọi dịch vụ tích hợp bên thứ ba thất bại (Gemini AI, Resend, TrackAsia)" },
 
-  // Sao lưu & Khôi phục
-  { code: "BACKUP_REQUESTED", name: "Yêu cầu sao lưu", category: "Sao lưu", description: "Admin gửi yêu cầu sao lưu cơ sở dữ liệu" },
-  { code: "BACKUP_STARTED", name: "Bắt đầu sao lưu", category: "Sao lưu", description: "Tiến trình mysqldump tạo bản sao lưu bắt đầu chạy" },
-  { code: "BACKUP_COMPLETED", name: "Sao lưu thành công", category: "Sao lưu", description: "Tệp sao lưu .sql.gz đã được tạo và lưu trữ an toàn" },
-  { code: "RESTORE_REQUESTED", name: "Yêu cầu khôi phục", category: "Sao lưu", description: "Admin gửi lệnh khôi phục dữ liệu từ bản sao lưu" },
-  { code: "RESTORE_STARTED", name: "Bắt đầu khôi phục", category: "Sao lưu", description: "Tiến trình nạp cơ sở dữ liệu từ file sao lưu bắt đầu" },
-  { code: "RESTORE_COMPLETED", name: "Khôi phục thành công", category: "Sao lưu", description: "Khôi phục dữ liệu MySQL hoàn tất thành công" },
+  // 3. Sao lưu & Khôi phục dữ liệu
+  { code: "BACKUP_REQUESTED", name: "Yêu cầu sao lưu", category: "Sao lưu", description: "Quản trị viên gửi yêu cầu tạo bản sao lưu cơ sở dữ liệu MySQL" },
+  { code: "BACKUP_STARTED", name: "Bắt đầu sao lưu", category: "Sao lưu", description: "Tiến trình mysqldump tạo tệp nén .sql.gz bắt đầu chạy" },
+  { code: "BACKUP_COMPLETED", name: "Sao lưu thành công", category: "Sao lưu", description: "Tệp sao lưu cơ sở dữ liệu được tạo và lưu trữ an toàn" },
+  { code: "BACKUP_FAILED", name: "Sao lưu thất bại", category: "Sao lưu", description: "Tiến trình sao lưu gặp lỗi hoặc vượt quá thời gian lease" },
+  { code: "BACKUP_RECOVERY_FAILED", name: "Phục hồi sao lưu thất bại", category: "Sao lưu", description: "Các tác vụ sao lưu hết hạn vượt quá số lần thử lại tối đa" },
+  { code: "RESTORE_REQUESTED", name: "Yêu cầu khôi phục", category: "Sao lưu", description: "Quản trị viên gửi yêu cầu khôi phục cơ sở dữ liệu từ file sao lưu" },
+  { code: "RESTORE_STARTED", name: "Bắt đầu khôi phục", category: "Sao lưu", description: "Tiến trình nạp dữ liệu từ bản sao lưu bắt đầu thực thi" },
+  { code: "RESTORE_COMPLETED", name: "Khôi phục thành công", category: "Sao lưu", description: "Dữ liệu cơ sở dữ liệu đã được khôi phục nguyên vẹn" },
+  { code: "RESTORE_RECOVERY_FAILED", name: "Phục hồi tác vụ khôi phục thất bại", category: "Sao lưu", description: "Đánh dấu thất bại cho tác vụ khôi phục đã quá hạn xử lý" },
 
-  // Kiểm duyệt & Chính sách
-  { code: "AI_POLICY_CREATED", name: "Tạo chính sách AI", category: "Kiểm duyệt", description: "Thêm luật kiểm duyệt AI tự động mới" },
-  { code: "AI_POLICY_UPDATED", name: "Cập nhật chính sách AI", category: "Kiểm duyệt", description: "Thay đổi ngưỡng điểm hoặc hành động kiểm duyệt AI" },
-  { code: "AI_POLICY_STATUS_CHANGED", name: "Bật/Tắt chính sách AI", category: "Kiểm duyệt", description: "Kích hoạt hoặc tạm ngưng quy tắc kiểm duyệt AI" },
-  { code: "COMMUNITY_POST_FLAGGED", name: "Bài viết bị gắn cờ", category: "Kiểm duyệt", description: "Bài viết cộng đồng vi phạm tiêu chuẩn bị đánh dấu" },
-  { code: "POST_VISIBILITY_CHANGED", name: "Thay đổi hiển thị bài viết", category: "Kiểm duyệt", description: "Ẩn hoặc hiển thị lại bài viết cộng đồng" },
-  { code: "JOB_UPDATED", name: "Cập nhật tin việc làm", category: "Kiểm duyệt", description: "Thông tin ca làm / tin tuyển dụng được chỉnh sửa" },
+  // 4. Kiểm duyệt & Báo cáo vi phạm
+  { code: "MODERATION_ACTION", name: "Quyết định kiểm duyệt", category: "Kiểm duyệt", description: "Quản trị viên thực hiện hành động duyệt/từ chối/khóa nội dung" },
+  { code: "COMMUNITY_POST_FLAGGED", name: "Bài viết bị gắn cờ", category: "Kiểm duyệt", description: "Bài viết cộng đồng vi phạm quy tắc bị gắn cờ cảnh báo tự động" },
+  { code: "AI_MODERATION_RESULT", name: "Kết quả kiểm duyệt AI", category: "Kiểm duyệt", description: "Hệ thống AI chấm điểm và đưa ra khuyến nghị kiểm duyệt nội dung" },
+  { code: "AI_POLICY_CREATED", name: "Tạo chính sách AI", category: "Kiểm duyệt", description: "Thêm mới quy tắc hoặc ngưỡng kiểm duyệt AI tự động" },
+  { code: "AI_POLICY_UPDATED", name: "Cập nhật chính sách AI", category: "Kiểm duyệt", description: "Thay đổi ngưỡng tự tin, phạm vi hoặc hành động kiểm duyệt AI" },
+  { code: "AI_POLICY_DELETED", name: "Xóa chính sách AI", category: "Kiểm duyệt", description: "Xóa bỏ một quy tắc kiểm duyệt AI khỏi hệ thống" },
+  { code: "REPORT_CREATED", name: "Báo cáo vi phạm mới", category: "Kiểm duyệt", description: "Người dùng gửi báo cáo vi phạm đối với bài viết, tin tuyển dụng hoặc đánh giá" },
+  { code: "REPORT_STATUS_CHANGED", name: "Đổi trạng thái báo cáo", category: "Kiểm duyệt", description: "Cập nhật tiến độ xử lý báo cáo vi phạm (Đang xử lý, Đã giải quyết)" },
+  { code: "POST_VISIBILITY_CHANGED", name: "Thay đổi hiển thị bài viết", category: "Kiểm duyệt", description: "Ẩn hoặc hiển thị lại bài viết trên diễn đàn cộng đồng" },
+  { code: "REVIEW_VISIBILITY_CHANGED", name: "Thay đổi hiển thị đánh giá", category: "Kiểm duyệt", description: "Ẩn hoặc mở lại đánh giá của người dùng" },
+  { code: "JOB_MODERATION_CHANGED", name: "Duyệt tin tuyển dụng", category: "Kiểm duyệt", description: "Người quản lý duyệt hoặc từ chối tin tuyển dụng việc làm" },
 
-  // Bảo mật
-  { code: "ACCESS_DENIED", name: "Từ chối truy cập", category: "Bảo mật", description: "Truy cập tài nguyên không đủ quyền (401/403)" },
-  { code: "API_RATE_LIMITED", name: "Vượt giới hạn tần suất", category: "Bảo mật", description: "Gửi quá nhiều yêu cầu API trong thời gian ngắn (429)" },
-  { code: "SUSPICIOUS_REQUEST", name: "Yêu cầu đáng ngờ", category: "Bảo mật", description: "Phát hiện payload hoặc hành vi truy cập bất thường" },
+  // 5. Ứng tuyển & Ca làm việc
+  { code: "APPLICATION_CREATED", name: "Nộp hồ sơ ứng tuyển", category: "Ứng tuyển", description: "Sinh viên nộp đơn ứng tuyển vào ca làm việc của tin tuyển dụng" },
+  { code: "APPLICATION_STATUS_CHANGED", name: "Đổi trạng thái ứng tuyển", category: "Ứng tuyển", description: "Hồ sơ ứng tuyển chuyển trạng thái trong quy trình tuyển dụng" },
+  { code: "OFFER_SENT", name: "Gửi lời mời nhận việc", category: "Ứng tuyển", description: "Nhà tuyển dụng gửi offer kèm thời hạn phản hồi cho ứng viên" },
+  { code: "APPLICATION_OFFERED", name: "Thông báo lời mời nhận việc", category: "Ứng tuyển", description: "Hệ thống tạo thông báo lời mời nhận việc gửi đến ứng viên" },
+  { code: "OFFER_CONFIRMED", name: "Xác nhận nhận việc", category: "Ứng tuyển", description: "Ứng viên đồng ý nhận việc và xác nhận ca làm" },
+  { code: "APPLICATION_COMPLETED", name: "Hoàn thành ca làm", category: "Ứng tuyển", description: "Xác nhận ứng viên đã hoàn thành công việc theo ca" },
+  { code: "APPLICATION_REJECTED", name: "Từ chối ứng tuyển", category: "Ứng tuyển", description: "Nhà tuyển dụng từ chối hồ sơ ứng viên" },
+  { code: "APPLICATION_NO_SHOW", name: "Ứng viên vắng mặt (No-show)", category: "Ứng tuyển", description: "Báo cáo ứng viên không đến làm việc đúng lịch đã cam kết" },
+  { code: "APPLICATION_WITHDRAWN", name: "Rút hồ sơ ứng tuyển", category: "Ứng tuyển", description: "Ứng viên chủ động hủy hoặc rút lại đơn ứng tuyển" },
+  { code: "APPLICATION_OFFER_EXPIRED", name: "Lời mời quá hạn", category: "Ứng tuyển", description: "Lời mời nhận việc hết hạn phản hồi do ứng viên không xác nhận" },
+  { code: "SHIFT_ASSIGNMENT_CANCELLED", name: "Hủy phân công do trùng ca", category: "Ứng tuyển", description: "Tự động hủy ca làm do trùng lịch với công việc khác đã nhận" },
+
+  // 6. Thanh toán & Gói dịch vụ
+  { code: "PAYMENT_STATUS_CHANGED", name: "Đổi trạng thái thanh toán", category: "Thanh toán", description: "Trạng thái đơn hàng thanh toán chuyển sang Đã thanh toán hoặc Hủy" },
+  { code: "PAYMENT_EVENT_RECORDED", name: "Ghi nhận sự kiện thanh toán", category: "Thanh toán", description: "Webhook thanh toán từ cổng PayOS được tiếp nhận và lưu vết" },
+  { code: "POSTING_QUOTA_CHANGED", name: "Thay đổi hạn mức đăng tin", category: "Thanh toán", description: "Cộng số lượt đăng tin thường/gấp khi mua gói hoặc trừ khi đăng bài" },
+  { code: "PAYMENT_WEBHOOK_URL_VERIFIED", name: "Xác thực URL Webhook", category: "Thanh toán", description: "Cổng PayOS gửi yêu cầu xác thực webhook URL" },
+  { code: "PAYMENT_WEBHOOK_REJECTED", name: "Từ chối Webhook thanh toán", category: "Thanh toán", description: "Chữ ký webhook PayOS không hợp lệ hoặc dữ liệu bị giả mạo" },
+
+  // 7. Bảo mật hệ thống
+  { code: "ACCESS_DENIED", name: "Từ chối truy cập", category: "Bảo mật", description: "Yêu cầu bị từ chối do chưa đăng nhập (401) hoặc không đủ quyền (403)" },
+  { code: "RATE_LIMITED", name: "Vượt giới hạn tần suất", category: "Bảo mật", description: "Yêu cầu bị chặn (429) do gửi quá nhiều lượt trong khoảng thời gian ngắn" },
 ]
 
 const enumLabel = (value: number | string, labels: string[]) =>
@@ -249,14 +274,12 @@ type SortDir = "asc" | "desc"
 
 export default function Logs() {
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const eventInputRef = useRef<HTMLInputElement>(null)
 
   const [draft, setDraft] = useState("")
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("")
   const [level, setLevel] = useState("")
   const [eventType, setEventType] = useState("")
-  const [eventDraft, setEventDraft] = useState("")
   const [fromDate, setFromDate] = useState("")
   const [toDate, setToDate] = useState("")
   const [cursors, setCursors] = useState<(number | undefined)[]>([undefined])
@@ -349,7 +372,6 @@ export default function Logs() {
   const clearAllFilters = () => {
     setDraft("")
     setSearch("")
-    setEventDraft("")
     setEventType("")
     setCategory("")
     setLevel("")
@@ -370,7 +392,6 @@ export default function Logs() {
   }
 
   const selectEventCodeFromCatalog = (code: string) => {
-    setEventDraft(code)
     setEventType(code)
     setCursors([undefined])
     setShowEventCatalogModal(false)
@@ -391,7 +412,7 @@ export default function Logs() {
   }, [catalogCategory, catalogSearch])
 
   const hasFilters = Boolean(
-    draft || search || eventDraft || eventType || category || level || fromDate || toDate,
+    draft || search || eventType || category || level || fromDate || toDate,
   )
 
   return (
@@ -471,11 +492,10 @@ export default function Logs() {
           onSubmit={(event) => {
             event.preventDefault()
             setSearch(draft.trim())
-            setEventType(eventDraft.trim())
             setCursors([undefined])
           }}
         >
-          {/* Hàng 1: Ô tìm kiếm chung + Ô nhập mã sự kiện (có gợi ý datalist & nút tra cứu) + Nút Tìm kiếm */}
+          {/* Hàng 1: Ô tìm kiếm chung + Nút Tra cứu mã sự kiện + Nút Tìm kiếm */}
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Ô tìm kiếm nội dung / người thực hiện */}
             <div className="relative min-w-64 flex-1">
@@ -507,59 +527,46 @@ export default function Logs() {
               )}
             </div>
 
-            {/* Ô nhập mã sự kiện với nút Tra cứu mã & datalist tự động gợi ý */}
-            <div className="relative flex w-full sm:w-72 items-center">
-              <input
-                ref={eventInputRef}
-                list="event-codes-datalist"
-                aria-label="Mã sự kiện"
-                maxLength={100}
-                placeholder="Mã sự kiện (VD: LOGIN_SUCCESS)"
-                className="h-10 w-full rounded-l-lg border border-r-0 border-[#E2E8F0] bg-white px-3.5 pr-8 font-mono text-xs font-medium text-[#111827] placeholder:font-sans placeholder:text-sm placeholder:text-[#94A3B8] outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
-                value={eventDraft}
-                onChange={(e) => setEventDraft(e.target.value.toUpperCase())}
-              />
-              <datalist id="event-codes-datalist">
-                {SYSTEM_EVENT_TYPES.map((e) => (
-                  <option key={e.code} value={e.code}>
-                    {e.name}
-                  </option>
-                ))}
-              </datalist>
-
-              {(eventDraft || eventType) && (
+            {/* Tra cứu sự kiện: Không có ô nhập text, chỉ dùng nút Tra cứu và Chip hiển thị mã đã chọn */}
+            {eventType ? (
+              <div className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#2563EB]/40 bg-[#EFF6FF] px-3 text-xs font-medium text-[#1E40AF] shadow-2xs">
+                <span className="text-[#64748B]">Sự kiện:</span>
+                <span className="font-mono font-bold text-[#1D4ED8] bg-white px-2 py-0.5 rounded border border-[#BFDBFE]">{eventType}</span>
                 <button
                   type="button"
-                  aria-label="Xóa mã sự kiện"
+                  onClick={() => setShowEventCatalogModal(true)}
+                  className="text-[#2563EB] hover:text-[#1D4ED8] hover:underline font-semibold text-xs ml-0.5 cursor-pointer"
+                  title="Đổi mã sự kiện khác"
+                >
+                  Đổi
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
-                    setEventDraft("")
                     setEventType("")
                     setCursors([undefined])
-                    eventInputRef.current?.focus()
                   }}
-                  className="absolute right-12 text-[#94A3B8] hover:text-[#111827] cursor-pointer"
+                  className="p-1 rounded-md hover:bg-[#DBEAFE] text-[#64748B] hover:text-[#1E293B] cursor-pointer ml-0.5 transition"
+                  title="Bỏ lọc mã sự kiện"
+                  aria-label="Bỏ lọc mã sự kiện"
                 >
-                  <svg viewBox="0 0 20 20" className="size-4" fill="currentColor">
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clipRule="evenodd" />
+                  <svg viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 5l10 10M15 5L5 15" />
                   </svg>
                 </button>
-              )}
-
-              {/* Nút mở bảng tra cứu mã sự kiện */}
+              </div>
+            ) : (
               <button
                 type="button"
                 onClick={() => setShowEventCatalogModal(true)}
-                title="Bảng tra cứu mã sự kiện"
-                aria-label="Tra cứu mã sự kiện"
-                className="inline-flex h-10 items-center justify-center gap-1 whitespace-nowrap rounded-r-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#2563EB] transition hover:bg-[#EFF6FF] hover:border-[#2563EB] cursor-pointer shrink-0"
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#334155] shadow-2xs transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC] hover:text-[#0F172A] cursor-pointer"
               >
-                <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-                  <circle cx="10" cy="10" r="7" />
-                  <path d="M10 8.5v4M10 6.5h.01" />
+                <svg viewBox="0 0 20 20" className="size-4 text-[#2563EB]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 6h12M4 10h12M4 14h8" />
                 </svg>
-                Tra cứu
+                <span>Tra cứu mã sự kiện</span>
               </button>
-            </div>
+            )}
 
             {/* Nút Tìm kiếm */}
             <button
@@ -916,14 +923,38 @@ export default function Logs() {
               </svg>
             </div>
 
+            {/* Hiển thị sự kiện đang lọc (nếu có) */}
+            {eventType && (
+              <div className="flex items-center justify-between rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-[#64748B]">Đang lọc theo:</span>
+                  <span className="font-mono font-bold text-[#1D4ED8] bg-white px-2 py-0.5 rounded border border-[#BFDBFE]">{eventType}</span>
+                  <span className="text-[#334155] font-medium">({SYSTEM_EVENT_TYPES.find((e) => e.code === eventType)?.name ?? "Sự kiện"})</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEventType("")
+                    setCursors([undefined])
+                    setShowEventCatalogModal(false)
+                  }}
+                  className="rounded px-2.5 py-1 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2] transition cursor-pointer"
+                >
+                  Bỏ lọc sự kiện này
+                </button>
+              </div>
+            )}
+
             {/* Tabs danh mục trong modal */}
             <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2E8F0] pb-2 text-xs">
               {[
                 ["ALL", "Tất cả"],
-                ["Xác thực", "Xác thực & Người dùng"],
+                ["Xác thực", "Xác thực & Tài khoản"],
                 ["Hệ thống", "Hệ thống & Worker"],
                 ["Sao lưu", "Sao lưu & Khôi phục"],
                 ["Kiểm duyệt", "Kiểm duyệt & Bài viết"],
+                ["Ứng tuyển", "Ứng tuyển & Ca làm"],
+                ["Thanh toán", "Thanh toán & Gói tin"],
                 ["Bảo mật", "Bảo mật"],
               ].map(([catKey, catName]) => {
                 const isActive = catalogCategory === catKey
@@ -967,10 +998,17 @@ export default function Logs() {
 
                     <button
                       type="button"
-                      onClick={() => selectEventCodeFromCatalog(ev.code)}
-                      className="shrink-0 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1D4ED8] cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        selectEventCodeFromCatalog(ev.code)
+                      }}
+                      className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-xs transition cursor-pointer ${
+                        ev.code === eventType
+                          ? "bg-[#1D4ED8] text-white"
+                          : "bg-[#2563EB] text-white hover:bg-[#1D4ED8]"
+                      }`}
                     >
-                      Chọn lọc mã này
+                      {ev.code === eventType ? "Đang chọn" : "Chọn lọc mã này"}
                     </button>
                   </div>
                 ))

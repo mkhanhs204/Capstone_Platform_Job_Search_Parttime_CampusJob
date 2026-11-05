@@ -80,53 +80,58 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     (log.TraceId != null &&
                      log.TraceId.Contains(search)) ||
                     (log.RequestPath != null &&
-                     log.RequestPath.Contains(search)));
+                     log.RequestPath.Contains(search)) ||
+                    (log.ActorUserId != null &&
+                     context.Users.Any(u => u.Id == log.ActorUserId && u.Email.Contains(search))));
             }
 
-            return await query
+            var logsQuery = query
                 .OrderByDescending(log => log.Id)
-                .Take(take)
-                .Select(log => new SystemLogListItemDto
-                {
-                    Id = log.Id,
-                    EventType = log.EventType,
-                    Category = log.Category,
-                    Level = log.Level,
-                    Message = log.Message,
-                    ActorUserId = log.ActorUserId,
-                    ActorDisplayName = log.ActorDisplayName,
-                    TraceId = log.TraceId,
-                    StatusCode = log.StatusCode,
-                    CreatedAtUtc = log.CreatedAtUtc
-                })
-                .ToListAsync(cancellationToken);
-                
+                .Take(take);
+
+            return await (from log in logsQuery
+                          join user in context.Users.AsNoTracking() on log.ActorUserId equals user.Id into userGroup
+                          from u in userGroup.DefaultIfEmpty()
+                          select new SystemLogListItemDto
+                          {
+                              Id = log.Id,
+                              EventType = log.EventType,
+                              Category = log.Category,
+                              Level = log.Level,
+                              Message = log.Message,
+                              ActorUserId = log.ActorUserId,
+                              ActorDisplayName = (u != null && !string.IsNullOrEmpty(u.Email)) ? u.Email : log.ActorDisplayName,
+                              TraceId = log.TraceId,
+                              StatusCode = log.StatusCode,
+                              CreatedAtUtc = log.CreatedAtUtc
+                          })
+                          .ToListAsync(cancellationToken);
         }
 
         public Task<SystemLogDetailDto?> GetLogDetailAsync(long id, CancellationToken cancellationToken = default)
         {
-            return context.SystemLogs
-       .AsNoTracking()
-       .Where(log => log.Id == id)
-       .Select(log => new SystemLogDetailDto
-       {
-           Id = log.Id,
-           ActorUserId = log.ActorUserId,
-           ActorDisplayName = log.ActorDisplayName,
-           EventType = log.EventType,
-           Category = log.Category,
-           Level = log.Level,
-           Message = log.Message,
-           Source = log.Source,
-           TraceId = log.TraceId,
-           RequestMethod = log.RequestMethod,
-           RequestPath = log.RequestPath,
-           StatusCode = log.StatusCode,
-           DurationMilliseconds = log.DurationMilliseconds,
-           DetailsJson = log.DetailsJson,
-           CreatedAtUtc = log.CreatedAtUtc
-       })
-       .SingleOrDefaultAsync(cancellationToken);
+            return (from log in context.SystemLogs.AsNoTracking().Where(log => log.Id == id)
+                    join user in context.Users.AsNoTracking() on log.ActorUserId equals user.Id into userGroup
+                    from u in userGroup.DefaultIfEmpty()
+                    select new SystemLogDetailDto
+                    {
+                        Id = log.Id,
+                        ActorUserId = log.ActorUserId,
+                        ActorDisplayName = (u != null && !string.IsNullOrEmpty(u.Email)) ? u.Email : log.ActorDisplayName,
+                        EventType = log.EventType,
+                        Category = log.Category,
+                        Level = log.Level,
+                        Message = log.Message,
+                        Source = log.Source,
+                        TraceId = log.TraceId,
+                        RequestMethod = log.RequestMethod,
+                        RequestPath = log.RequestPath,
+                        StatusCode = log.StatusCode,
+                        DurationMilliseconds = log.DurationMilliseconds,
+                        DetailsJson = log.DetailsJson,
+                        CreatedAtUtc = log.CreatedAtUtc
+                    })
+                    .SingleOrDefaultAsync(cancellationToken);
         }
 
         public async Task<SystemLogReportDto> GetSystemLogReportAsync(
