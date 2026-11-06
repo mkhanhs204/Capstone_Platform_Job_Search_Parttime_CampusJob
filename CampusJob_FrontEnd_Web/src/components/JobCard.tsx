@@ -40,7 +40,7 @@ export function JobCard({ j }: { j: Job | JobSummaryDto | SavedJobDto }) {
   const location = dto ? j.address : `${j.district}, Hà Nội`
   const isUrgent = dto ? j.urgent : false
 
-  const isSaved = saved.includes(id)
+  const isSaved = saved.includes(id) || (dto && Boolean(j.isSaved))
   const initials = company ? company.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() : "CJ"
 
   const payDisplay = dto

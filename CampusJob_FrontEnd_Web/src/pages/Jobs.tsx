@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react"
 import { JobCard } from "../components/JobCard"
-import { districts, hourly, jobs as mockJobs } from "../data"
+import { JobSearchBox } from "../components/JobSearchBox"
+import { hourly, jobs as mockJobs } from "../data"
 import { categoriesApi, jobsApi, type CategoryDto, type JobSearchQuery, type JobSummaryDto } from "../api"
+import { useStore } from "../store"
+import { saveSearchKeyword } from "../utils/jobSearchHelper"
 
 const PER = 6
 const times = ["Buổi sáng", "Buổi chiều", "Buổi tối"]
@@ -15,7 +18,12 @@ const pays = [
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase()
 
 export default function Jobs({ params }: { params: URLSearchParams }) {
-  const [q, setQ] = useState(params.get("q") ?? "")
+  const state = useStore()
+  const userKey = state.user?.id || state.user?.email || "guest"
+
+  const initialQ = params.get("q") ?? ""
+  const [q, setQ] = useState(initialQ)
+  const [debouncedQ, setDebouncedQ] = useState(initialQ)
   const [area, setArea] = useState(params.get("area") ?? "")
   const [selectedCatId, setSelectedCatId] = useState<number | undefined>(undefined)
   const [selectedCatName, setSelectedCatName] = useState<string>(params.get("cat") ?? "")
@@ -31,6 +39,26 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [totalCount, setTotalCount] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
+
+  // Lưu từ khóa từ URL vào lịch sử nếu người dùng điều hướng từ link có sẵn ?q=...
+  useEffect(() => {
+    const urlQuery = params.get("q")?.trim()
+    if (urlQuery) {
+      saveSearchKeyword(urlQuery, userKey)
+    }
+  }, [params, userKey])
+
+  // Debounce từ khóa lọc danh sách việc làm để mượt mà khi người dùng đang gõ
+  useEffect(() => {
+    if (!q.trim()) {
+      setDebouncedQ("")
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQ(q)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [q])
 
   // 1. Tải danh sách ngành nghề thực tế từ backend
   useEffect(() => {
@@ -52,7 +80,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       // ignore
     })
     return () => { isMounted = false }
-  }, [])
+  }, [params])
 
   // 2. Tải danh sách việc làm theo bộ lọc và phân trang từ API
   useEffect(() => {
@@ -60,7 +88,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     setLoading(true)
 
     const query: JobSearchQuery = {
-      keyword: q.trim() || (area ? area : undefined),
+      keyword: debouncedQ.trim() || (area ? area : undefined),
       categoryId: selectedCatId,
       minSalary: pay === "mid" ? 25000 : pay === "high" ? 40000 : undefined,
       maxSalary: pay === "low" ? 25000 : pay === "mid" ? 40000 : undefined,
@@ -85,7 +113,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         // Fallback demo local filtering
         let r = mockJobs.filter((j) => {
           const hay = fold(`${j.title} ${j.company} ${j.tagline} ${j.cat} ${j.district}`)
-          if (q && !fold(q).split(" ").every((w) => hay.includes(w))) return false
+          if (debouncedQ && !fold(debouncedQ).split(" ").every((w) => hay.includes(w))) return false
           if (area && j.district !== area) return false
           if (selectedCatName && j.cat !== selectedCatName) return false
           if (ts.length && !ts.includes(j.time)) return false
@@ -108,7 +136,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       })
 
     return () => { isMounted = false }
-  }, [q, area, selectedCatId, selectedCatName, pay, ts, sh, sort, page])
+  }, [debouncedQ, area, selectedCatId, selectedCatName, pay, ts, sh, sort, page])
 
   const toggleCategory = (cat: CategoryDto) => {
     if (selectedCatId === cat.id) {
@@ -127,7 +155,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   }
 
   const chips: [string, () => void][] = [
-    ...(q ? [[`Từ khóa: "${q}"`, () => setQ("")] as [string, () => void]] : []),
+    ...(q ? [[`Từ khóa: "${q}"`, () => { setQ(""); setDebouncedQ("") }] as [string, () => void]] : []),
     ...(area ? [[`Khu vực: ${area}`, () => setArea("")] as [string, () => void]] : []),
     ...(selectedCatName ? [[`Ngành: ${selectedCatName}`, () => { setSelectedCatId(undefined); setSelectedCatName("") }] as [string, () => void]] : []),
     ...(pay ? [[pays.find((p) => p[0] === pay)![1], () => setPay("")] as [string, () => void]] : []),
@@ -137,6 +165,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
   const clear = () => {
     setQ("")
+    setDebouncedQ("")
     setArea("")
     setSelectedCatId(undefined)
     setSelectedCatName("")
@@ -176,44 +205,26 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         <span className="text-xs text-ink-soft font-mono">Dữ liệu thời gian thực</span>
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
+      <JobSearchBox
+        variant="page"
+        value={q}
+        onChange={(nextVal) => {
+          setQ(nextVal)
           setPage(1)
         }}
-        className="mt-6 grid gap-2 rounded-3xl border border-rule bg-white p-2 sm:grid-cols-[1fr_auto_auto]"
-      >
-        <input
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value)
-            setPage(1)
-          }}
-          placeholder="Tìm công việc, chức danh, công ty…"
-          aria-label="Tìm kiếm việc làm"
-          className="rounded-2xl px-4 py-3 text-[15px] placeholder:text-ink-soft/60 focus:outline-none"
-        />
-        <select
-          value={area}
-          onChange={(e) => {
-            setArea(e.target.value)
-            setPage(1)
-          }}
-          aria-label="Khu vực"
-          className="bg-transparent px-3 text-sm focus:outline-none sm:border-l sm:border-rule"
-        >
-          <option value="">Tất cả khu vực (Hà Nội)</option>
-          {districts.map((d) => (
-            <option key={d} value={d}>{d}</option>
-          ))}
-        </select>
-        <button
-          type="submit"
-          className="rounded-full bg-brand px-7 py-3 text-sm font-semibold text-white hover:bg-[#1741b8] transition-colors"
-        >
-          Tìm kiếm →
-        </button>
-      </form>
+        area={area}
+        onAreaChange={(nextArea) => {
+          setArea(nextArea)
+          setPage(1)
+        }}
+        onSubmitSearch={(finalKeyword, finalArea) => {
+          setQ(finalKeyword)
+          setDebouncedQ(finalKeyword)
+          setArea(finalArea)
+          setPage(1)
+        }}
+        categories={categoriesList}
+      />
 
       {chips.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
