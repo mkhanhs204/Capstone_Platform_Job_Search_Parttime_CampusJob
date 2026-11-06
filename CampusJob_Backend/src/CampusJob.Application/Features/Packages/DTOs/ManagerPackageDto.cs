@@ -10,4 +10,5 @@ public record ManagerPackageDto(
     int? NormalPostLimit,
     int? UrgentPostLimit,
     bool IsActive,
-    int TotalPurchases = 0);
+    int TotalPurchases = 0,
+    string? Description = null);

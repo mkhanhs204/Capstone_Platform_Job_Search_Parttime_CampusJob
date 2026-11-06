@@ -72,7 +72,8 @@ public class TogglePackageVisibilityHandler
             package.NormalPostLimit,
             package.UrgentPostLimit,
             package.IsActive,
-            TotalPurchases: 0);
+            TotalPurchases: 0,
+            Description: package.Description);
 
         return Result<ManagerPackageDto>.Success(dto);
     }

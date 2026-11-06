@@ -11,5 +11,6 @@ public class Package : BaseEntity<long>
     public int? NormalPostLimit { get; set; }
     public int? UrgentPostLimit { get; set; }
     public bool IsActive { get; set; } = true;
+    public string? Description { get; set; }
     public ICollection<RecruiterPackagePurchase> RecruiterPackagePurchases { get; set; } = new List<RecruiterPackagePurchase>();
 }
