@@ -310,15 +310,6 @@ export interface JobCandidateItemDto {
   totalCriteriaCount: number
   criteriaResults: CandidateCriterionBadgeDto[]
   hasReview: boolean
-  // Legacy optional fields for safety
-  school?: string | null
-  major?: string | null
-  academicYear?: string | null
-  totalReviews?: number
-  completedCount?: number
-  shiftWorkDate?: string
-  shiftStartTime?: string
-  shiftEndTime?: string
 }
 
 export interface CandidateSkillItemDto {
@@ -366,6 +357,25 @@ export interface CandidateApplicationReviewDto {
   createdAtUtc: string
 }
 
+export interface CandidateHistoricalReviewDto {
+  reviewId: number
+  rating: number
+  comment?: string | null
+  createdAtUtc: string
+  jobId: number
+  jobTitle: string
+  companyName: string
+  companyLogoUrl?: string | null
+  isCompanyVerified: boolean
+  isCurrentRecruiter: boolean
+}
+
+export interface CandidateHistoricalReviewsResponseDto {
+  averageRating?: number | null
+  totalReviewsCount: number
+  reviews: CandidateHistoricalReviewDto[]
+}
+
 export interface RecruiterCandidateDetailDto {
   applicationId: number
   jobId: number
@@ -410,14 +420,6 @@ export interface RecruiterCandidateDetailDto {
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
   statusHistory: ApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null
-  // Legacy fallback fields
-  shiftWorkDate?: string
-  shiftStartTime?: string
-  shiftEndTime?: string
-  school?: string | null
-  major?: string | null
-  academicYear?: string | null
-  bio?: string | null
 }
 
 export interface CandidateDecisionResultDto {
@@ -751,6 +753,13 @@ export const recruitersApi = {
 
   async reviewCandidate(jobId: number, applicationId: number, payload: SubmitCandidateReviewPayload): Promise<ReviewResultDto> {
     const { data } = await apiClient.post<ReviewResultDto>(`/jobs/${jobId}/applications/${applicationId}/review`, payload)
+    return data
+  },
+
+  async getCandidateReviews(jobId: number, applicationId: number): Promise<CandidateHistoricalReviewsResponseDto> {
+    const { data } = await apiClient.get<CandidateHistoricalReviewsResponseDto>(
+      `/jobs/${jobId}/applications/${applicationId}/candidate-reviews`
+    )
     return data
   },
 }

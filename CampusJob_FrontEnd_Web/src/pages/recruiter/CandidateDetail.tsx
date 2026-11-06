@@ -10,6 +10,8 @@ import {
   normalizeCriterionMatchStatus,
   recruitersApi,
   type RecruiterCandidateDetailDto,
+  type CandidateHistoricalReviewDto,
+  type CandidateHistoricalReviewsResponseDto,
 } from "../../api"
 
 interface CandidateDetailProps {
@@ -43,6 +45,21 @@ function getStarLabel(rating: number): string {
   return "Không hài lòng"
 }
 
+function formatDateVi(iso: string | null | undefined): string {
+  if (!iso) return "—"
+  try {
+    const d = new Date(iso)
+    if (isNaN(d.getTime())) return iso
+    return d.toLocaleDateString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    })
+  } catch {
+    return iso
+  }
+}
+
 function formatAiTaskStatus(status: unknown): [string, string] {
   if (status === 0 || status === "0" || String(status ?? "").toUpperCase() === "NOT_REQUIRED") {
     return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
@@ -74,6 +91,41 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const [rating, setRating] = useState(5)
   const [reviewComment, setReviewComment] = useState("")
   const [showReviewModal, setShowReviewModal] = useState(false)
+
+  // Lịch sử đánh giá từ các NTD khác (Lazy Loading)
+  const [showReviewsModal, setShowReviewsModal] = useState(false)
+  const [reviewsData, setReviewsData] = useState<CandidateHistoricalReviewsResponseDto | null>(null)
+  const [reviewsLoading, setReviewsLoading] = useState(false)
+  const [reviewsError, setReviewsError] = useState("")
+
+  const handleOpenReviewsModal = async () => {
+    setShowReviewsModal(true)
+    if (!reviewsData && !reviewsLoading) {
+      setReviewsLoading(true)
+      setReviewsError("")
+      try {
+        const res = await recruitersApi.getCandidateReviews(jobId, applicationId)
+        setReviewsData(res)
+      } catch (e) {
+        setReviewsError(getErrorMessage(e))
+      } finally {
+        setReviewsLoading(false)
+      }
+    }
+  }
+
+  const handleRefreshReviews = async () => {
+    setReviewsLoading(true)
+    setReviewsError("")
+    try {
+      const res = await recruitersApi.getCandidateReviews(jobId, applicationId)
+      setReviewsData(res)
+    } catch (e) {
+      setReviewsError(getErrorMessage(e))
+    } finally {
+      setReviewsLoading(false)
+    }
+  }
 
   const fetchDetail = async () => {
     if (!jobId || !applicationId) {
@@ -193,6 +245,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       setReviewComment("")
       setShowReviewModal(false)
       setActionSuccess("Đã gửi đánh giá cho ứng viên thành công.")
+      setReviewsData(null)
       await fetchDetail()
     } catch (e) {
       setActionError(getErrorMessage(e))
@@ -237,10 +290,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const isConfirmed = normStatus === "Confirmed"
   const isCompleted = normStatus === "Completed"
 
-  const workDateStr = detail.workDate || detail.shiftWorkDate || ""
-  const startTimeStr = detail.startTime || detail.shiftStartTime || ""
-  const endTimeStr = detail.endTime || detail.shiftEndTime || ""
-  const introText = detail.selfIntroduction || detail.bio || ""
+  const workDateStr = detail.workDate || ""
+  const startTimeStr = detail.startTime || ""
+  const endTimeStr = detail.endTime || ""
+  const introText = detail.selfIntroduction || ""
   const genderLabel = formatGender(detail.gender)
 
   const shiftVacancies = detail.shiftVacancies || 0
@@ -360,16 +413,29 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
             {/* 3 Thẻ thống kê uy tín */}
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
-              <div className="rounded-2xl border border-rule bg-snow/60 p-4">
-                <span className="block text-xs font-medium text-ink-soft">Điểm đánh giá</span>
-                <div className="mt-1.5 flex items-baseline gap-2">
-                  <span className="font-display text-2xl font-extrabold text-[#b88700]">
-                    ★ {detail.averageRating ? detail.averageRating.toFixed(1) : "—"}
-                  </span>
-                  <span className="text-xs text-ink-soft">
-                    ({detail.totalReviewsCount ?? 0} lượt)
-                  </span>
+              <div className="flex flex-col justify-between rounded-2xl border border-rule bg-snow/60 p-4">
+                <div>
+                  <span className="block text-xs font-medium text-ink-soft">Điểm đánh giá</span>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="font-display text-2xl font-extrabold text-[#b88700]">
+                      ★ {detail.averageRating ? detail.averageRating.toFixed(1) : "—"}
+                    </span>
+                    <span className="text-xs text-ink-soft">
+                      ({detail.totalReviewsCount ?? 0} lượt)
+                    </span>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenReviewsModal()}
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline focus:outline-none"
+                >
+                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                  </svg>
+                  <span>Xem lịch sử nhận xét</span>
+                  <span aria-hidden="true">&rarr;</span>
+                </button>
               </div>
 
               <div className="rounded-2xl border border-rule bg-snow/60 p-4">
@@ -1042,6 +1108,193 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 {submitting ? "Đang gửi..." : "Gửi đánh giá"}
               </Button>
             </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* POPUP MODAL LỊCH SỬ ĐÁNH GIÁ TỪ CÁC NHÀ TUYỂN DỤNG KHÁC */}
+      {showReviewsModal && (
+        <Modal
+          title="Lịch sử đánh giá ứng viên"
+          className="max-w-2xl"
+          onClose={() => setShowReviewsModal(false)}
+        >
+          <div className="space-y-5">
+            {/* Header info / Summary */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-snow border border-rule p-4">
+              <div className="flex items-center gap-3">
+                {detail.avatarUrl ? (
+                  <img
+                    src={detail.avatarUrl}
+                    alt={detail.fullName}
+                    className="size-12 shrink-0 rounded-2xl object-cover border border-rule"
+                  />
+                ) : (
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">
+                    {initials(detail.fullName || "Ứng viên")}
+                  </span>
+                )}
+                <div>
+                  <h3 className="font-display text-base font-bold text-navy">{detail.fullName}</h3>
+                  <p className="text-xs text-ink-soft">
+                    {detail.email || "Ứng viên tìm việc"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="text-right">
+                  <div className="flex items-center gap-1.5 justify-end">
+                    <span className="font-display text-2xl font-extrabold text-[#b88700]">
+                      ★ {reviewsData?.averageRating ? reviewsData.averageRating.toFixed(1) : (detail.averageRating ? detail.averageRating.toFixed(1) : "—")}
+                    </span>
+                    <span className="text-xs font-semibold text-ink-soft">/ 5</span>
+                  </div>
+                  <span className="text-xs text-ink-soft">
+                    {reviewsData ? `${reviewsData.totalReviewsCount} đánh giá` : "Đang tính..."}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  title="Tải lại danh sách"
+                  disabled={reviewsLoading}
+                  onClick={() => void handleRefreshReviews()}
+                  className="rounded-full border border-rule p-2 text-ink-soft hover:border-brand hover:text-brand transition-colors disabled:opacity-50"
+                >
+                  <svg className={`h-4 w-4 ${reviewsLoading ? "animate-spin" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Error banner if any */}
+            {reviewsError && (
+              <div className="flex items-center justify-between rounded-xl bg-danger/10 p-3 text-xs font-semibold text-danger">
+                <span>⚠️ {reviewsError}</span>
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshReviews()}
+                  className="underline hover:text-danger/80"
+                >
+                  Thử lại
+                </button>
+              </div>
+            )}
+
+            {/* Loading Skeleton */}
+            {reviewsLoading && (
+              <div className="space-y-3 py-4">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="animate-pulse rounded-2xl border border-rule p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-full bg-mist" />
+                      <div className="flex-1 space-y-1.5">
+                        <div className="h-4 w-1/3 rounded bg-mist" />
+                        <div className="h-3 w-1/4 rounded bg-mist" />
+                      </div>
+                      <div className="h-4 w-16 rounded bg-mist" />
+                    </div>
+                    <div className="h-3 w-2/3 rounded bg-mist" />
+                    <div className="h-12 rounded-xl bg-mist" />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Empty state: No reviews overall */}
+            {!reviewsLoading && reviewsData && reviewsData.reviews.length === 0 && (
+              <div className="py-12 text-center">
+                <div className="mx-auto grid size-16 place-items-center rounded-full bg-snow text-3xl">
+                  💬
+                </div>
+                <h4 className="mt-4 font-display text-base font-bold text-navy">
+                  Chưa có đánh giá nào
+                </h4>
+                <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-ink-soft">
+                  Ứng viên này hiện chưa có phản hồi hay đánh giá nào từ các nhà tuyển dụng trên hệ thống.
+                </p>
+              </div>
+            )}
+
+            {/* Reviews list */}
+            {!reviewsLoading && reviewsData && reviewsData.reviews.length > 0 && (
+              <div className="space-y-3.5 max-h-[60vh] overflow-y-auto pr-1">
+                {reviewsData.reviews.map((rev) => (
+                  <div
+                    key={rev.reviewId}
+                    className={`rounded-2xl border p-4 transition-all ${
+                      rev.isCurrentRecruiter
+                        ? "border-brand/40 bg-sky/20"
+                        : "border-rule bg-white hover:border-brand/30"
+                    }`}
+                  >
+                    {/* Recruiter info header */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        {rev.companyLogoUrl ? (
+                          <img
+                            src={rev.companyLogoUrl}
+                            alt={rev.companyName}
+                            className="size-9 rounded-full object-cover border border-rule"
+                          />
+                        ) : (
+                          <span className="grid size-9 place-items-center rounded-full bg-navy font-display text-xs font-bold text-sun">
+                            {initials(rev.companyName || "NTD")}
+                          </span>
+                        )}
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-display text-sm font-bold text-navy">
+                              {rev.companyName}
+                            </span>
+                            {rev.isCompanyVerified && (
+                              <span className="inline-flex items-center text-[10px] font-bold text-[#12793a] bg-mint px-1.5 py-0.5 rounded-full">
+                                ✓ Đã xác thực
+                              </span>
+                            )}
+                            {rev.isCurrentRecruiter && (
+                              <span className="inline-flex items-center text-[10px] font-bold text-brand bg-sky px-1.5 py-0.5 rounded-full">
+                                Đánh giá từ bạn
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-ink-soft">
+                            {rev.jobTitle}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="shrink-0 text-xs text-ink-soft">
+                        {formatDateVi(rev.createdAtUtc)}
+                      </span>
+                    </div>
+
+                    {/* Rating stars & label */}
+                    <div className="mt-3 flex items-center gap-2">
+                      <Stars value={rev.rating} size="sm" />
+                      <span className="text-xs font-bold text-[#b88700]">
+                        {rev.rating}/5
+                      </span>
+                      <span className="text-xs font-medium text-ink-soft">
+                        · {getStarLabel(rev.rating)}
+                      </span>
+                    </div>
+
+                    {/* Comment text */}
+                    {rev.comment?.trim() ? (
+                      <div className="mt-2.5 rounded-xl border border-rule/60 bg-snow/80 p-3 text-xs leading-relaxed text-ink italic">
+                        &ldquo;{rev.comment.trim()}&rdquo;
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs italic text-ink-soft/70">
+                        (Nhà tuyển dụng không để lại nhận xét chi tiết)
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </Modal>
       )}

@@ -489,7 +489,6 @@ export default function Candidates() {
               const workDateStr = c.workDate || c.shiftWorkDate || ""
               const startTimeStr = c.startTime || c.shiftStartTime || ""
               const endTimeStr = c.endTime || c.shiftEndTime || ""
-              const reviewsCount = c.totalReviewsCount ?? c.totalReviews ?? 0
               const completedCount = c.completedShiftsCount ?? c.completedCount ?? 0
               const detailHref = `#/r/candidate/${c.jobId || selectedJobId}/${c.applicationId}`
 
@@ -519,9 +518,6 @@ export default function Candidates() {
                             >
                               {c.fullName}
                             </a>
-                            <span className="font-mono text-xs text-ink-soft">
-                              #{c.applicationId}
-                            </span>
                             {c.hasCvSnapshot && (
                               <span className="rounded-md bg-sky px-2 py-0.5 text-[11px] font-semibold text-brand">
                                 Có CV
@@ -530,13 +526,12 @@ export default function Candidates() {
                           </div>
 
                           <p className="text-xs text-ink-soft truncate">
-                            {c.email || "Chưa có email"}
-                            {c.phoneNumber ? ` · ${c.phoneNumber}` : ""}
+                            {c.phoneNumber || c.email || "Chưa có liên hệ"}
                           </p>
 
                           <div className="flex flex-wrap items-center gap-2.5 text-xs text-ink-soft">
                             <span className="font-semibold text-[#b88700]">
-                              ★ {c.averageRating ? c.averageRating.toFixed(1) : "—"} ({reviewsCount})
+                              ★ {c.averageRating ? c.averageRating.toFixed(1) : "—"}
                             </span>
                             <span>·</span>
                             <span className="font-medium text-[#12793a]">
@@ -629,19 +624,28 @@ export default function Candidates() {
                           </div>
                         ) : normStatus === "Completed" ? (
                           <div className="flex flex-col items-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setModalError("")
-                                setRating(5)
-                                setReviewComment("")
-                                setActionModal({ type: "review", cand: c })
-                              }}
-                              className="rounded-full bg-[#5b34c9] px-3 py-1 text-xs font-bold text-white hover:bg-[#4828a1] shadow-sm transition-all whitespace-nowrap cursor-pointer flex items-center gap-1"
-                              title="Bấm để chấm sao và gửi nhận xét đánh giá trực tiếp"
-                            >
-                              <span>★</span> Đánh giá & feedback
-                            </button>
+                            {c.hasReview ? (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-full bg-lilac/30 border border-lilac px-2.5 py-0.5 text-xs font-semibold text-[#5b34c9]"
+                                title="Hồ sơ này đã được bạn gửi đánh giá"
+                              >
+                                <span>✓</span> Đã đánh giá
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalError("")
+                                  setRating(5)
+                                  setReviewComment("")
+                                  setActionModal({ type: "review", cand: c })
+                                }}
+                                className="rounded-full bg-[#5b34c9] px-3 py-1 text-xs font-bold text-white hover:bg-[#4828a1] shadow-sm transition-all whitespace-nowrap cursor-pointer flex items-center gap-1"
+                                title="Bấm để chấm sao và gửi nhận xét đánh giá trực tiếp"
+                              >
+                                <span>★</span> Đánh giá & feedback
+                              </button>
+                            )}
                             <a
                               href={detailHref}
                               className="text-[11px] font-semibold text-ink-soft hover:text-brand transition-colors"

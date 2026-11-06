@@ -9,6 +9,8 @@ using CampusJob.Application.Features.Jobs.Commands.UpdateJobCriteria;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Reviews.DTOs;
+using CampusJob.Application.Features.Reviews.Queries.GetCandidateHistoricalReviews;
 using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCriteria;
@@ -35,6 +37,7 @@ public class JobsController : ControllerBase
     private readonly GetFeaturedJobsHandler _getFeaturedJobsHandler;
     private readonly GetJobCandidatesHandler _getJobCandidatesHandler;
     private readonly GetRecruiterCandidateDetailHandler _getRecruiterCandidateDetailHandler;
+    private readonly GetCandidateHistoricalReviewsHandler _getCandidateHistoricalReviewsHandler;
     private readonly SendJobOfferHandler _sendJobOfferHandler;
     private readonly RejectCandidateHandler _rejectCandidateHandler;
     private readonly ConfirmJobCompletionHandler _confirmJobCompletionHandler;
@@ -46,7 +49,8 @@ public class JobsController : ControllerBase
 
     public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler,
         GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler, UpdateJobVisibilityHandler updateJobVisibilityHandler, GetJobDetailHandler getJobDetailHandler,
-        GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobCandidatesHandler getJobCandidatesHandler, GetRecruiterCandidateDetailHandler getRecruiterCandidateDetailHandler, SendJobOfferHandler sendJobOfferHandler,
+        GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobCandidatesHandler getJobCandidatesHandler, GetRecruiterCandidateDetailHandler getRecruiterCandidateDetailHandler,
+        GetCandidateHistoricalReviewsHandler getCandidateHistoricalReviewsHandler, SendJobOfferHandler sendJobOfferHandler,
          RejectCandidateHandler rejectCandidateHandler, ConfirmJobCompletionHandler confirmJobCompletionHandler, ReportCandidateNoShowHandler reportCandidateNoShowHandler, SubmitCandidateReviewHandler submitCandidateReviewHandler,
         GetJobsListHandler getJobsListHandler, GetJobCriteriaHandler getJobCriteriaHandler, UpdateJobCriteriaHandler updateJobCriteriaHandler)
     {
@@ -59,6 +63,7 @@ public class JobsController : ControllerBase
         _getFeaturedJobsHandler = getFeaturedJobsHandler;
         _getJobCandidatesHandler = getJobCandidatesHandler;
         _getRecruiterCandidateDetailHandler = getRecruiterCandidateDetailHandler;
+        _getCandidateHistoricalReviewsHandler = getCandidateHistoricalReviewsHandler;
         _sendJobOfferHandler = sendJobOfferHandler;
         _rejectCandidateHandler = rejectCandidateHandler;
         _confirmJobCompletionHandler = confirmJobCompletionHandler;
@@ -226,6 +231,22 @@ public class JobsController : ControllerBase
     {
         var query = new GetRecruiterCandidateDetailQuery(jobId, applicationId);
         var result = await _getRecruiterCandidateDetailHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpGet("{jobId:long}/applications/{applicationId:long}/candidate-reviews")]
+    [ProducesResponseType(typeof(CandidateHistoricalReviewsResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CandidateHistoricalReviewsResponseDto>> GetCandidateHistoricalReviews(
+        [FromRoute] long jobId,
+        [FromRoute] long applicationId,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new GetCandidateHistoricalReviewsQuery(jobId, applicationId);
+        var result = await _getCandidateHistoricalReviewsHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
     }
 
