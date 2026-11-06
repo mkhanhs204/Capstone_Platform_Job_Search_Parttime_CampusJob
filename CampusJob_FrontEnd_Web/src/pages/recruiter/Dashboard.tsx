@@ -147,6 +147,7 @@ export default function Dashboard() {
   // Real backend state
   const [serverJobs, setServerJobs] = useState<RecruiterJobSummaryDto[]>([])
   const [serverPendingCands, setServerPendingCands] = useState<PendingCandidateView[]>([])
+  const [serverPendingTotalCount, setServerPendingTotalCount] = useState<number>(0)
   const [serverAllCands, setServerAllCands] = useState<JobCandidateItemDto[]>([])
   const [loading, setLoading] = useState(false)
 
@@ -178,6 +179,7 @@ export default function Dashboard() {
         const allPending = allFetched
           .filter((c) => normalizeApplicationStatus(c.status) === "Pending")
           .sort((a, b) => new Date(b.appliedAtUtc).getTime() - new Date(a.appliedAtUtc).getTime())
+        setServerPendingTotalCount(allPending.length)
         setServerPendingCands(allPending.slice(0, 5))
       }
     } catch (err) {
@@ -198,7 +200,7 @@ export default function Dashboard() {
     : r.postings.filter((p) => isJobOpen(p.status)).length
 
   const pendingCandsCount = hasServerData
-    ? serverPendingCands.length
+    ? serverPendingTotalCount
     : r.cands.filter((c) => c.status === "PENDING").length
 
   const lowQuota = (r?.quota?.normal ?? 0) < 2
@@ -235,11 +237,18 @@ export default function Dashboard() {
     ? Math.max(0, serverAllCands.length - cPending - cOffered - cAccepted)
     : Math.max(0, totalCandsCount - cPending - cOffered - cAccepted)
 
+  const approvalRate =
+    serverAllCands.length > 0
+      ? Math.round((cAccepted / serverAllCands.length) * 100)
+      : totalCandsCount > 1
+      ? Math.round((cAccepted / totalCandsCount) * 100)
+      : 88
+
   const candStats = [
-    { label: "Chờ xử lý", count: cPending, pct: Math.round((cPending / totalCandsCount) * 100) || 0, color: "#3b82f6" },
-    { label: "Đã mời PV", count: cOffered, pct: Math.round((cOffered / totalCandsCount) * 100) || 0, color: "#f59e0b" },
-    { label: "Đã nhận việc", count: cAccepted, pct: Math.round((cAccepted / totalCandsCount) * 100) || 0, color: "#10b981" },
-    { label: "Từ chối", count: cRejected, pct: Math.round((cRejected / totalCandsCount) * 100) || 0, color: "#ef4444" },
+    { label: "Chờ duyệt", count: cPending, pct: Math.round((cPending / totalCandsCount) * 100) || 0, color: "#3b82f6" },
+    { label: "Đã gửi lời mời", count: cOffered, pct: Math.round((cOffered / totalCandsCount) * 100) || 0, color: "#f59e0b" },
+    { label: "Đã chốt ca", count: cAccepted, pct: Math.round((cAccepted / totalCandsCount) * 100) || 0, color: "#10b981" },
+    { label: "Đã từ chối", count: cRejected, pct: Math.round((cRejected / totalCandsCount) * 100) || 0, color: "#ef4444" },
   ]
   let offset = 0
 
@@ -335,11 +344,14 @@ export default function Dashboard() {
           }
         >
           <div className="flex justify-between text-xs text-ink-soft">
-            <span>Tỷ lệ duyệt</span>
-            <b className="text-navy">88%</b>
+            <span>Tỷ lệ chốt ca</span>
+            <b className="text-navy">{approvalRate}%</b>
           </div>
-          <div className="mt-2 h-2 rounded-full bg-white/80">
-            <div className="h-full w-[88%] rounded-full bg-[#8a6a00]" />
+          <div className="mt-2 h-2 rounded-full bg-white/80 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#8a6a00] transition-all duration-300"
+              style={{ width: `${Math.min(100, Math.max(approvalRate, 4))}%` }}
+            />
           </div>
         </Kpi>
 
@@ -362,16 +374,26 @@ export default function Dashboard() {
         </Kpi>
 
         <Kpi
-          title="Lượt tin khẩn"
+          title="Lượt tin gấp"
           value={r?.quota?.urgent ?? 0}
           sub="Ưu tiên tuyển gấp hàng đầu"
-          tone="bg-pink/20"
+          tone="bg-rose-50/70 border border-rose-100"
           icon={
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            <svg viewBox="0 0 24 24" className="size-4 fill-rose-600 text-rose-600" aria-hidden="true">
+              <path
+                fillRule="evenodd"
+                d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.176 7.547 7.547 0 0 1-1.708-1.349.75.75 0 0 0-1.227.671C5.642 12.188 7.375 17 12 17c.338 0 .67-.025.996-.073a5.556 5.556 0 0 1-.806-2.427c-.035-.357.2-.676.549-.738a5.215 5.215 0 0 0 2.91-1.745c.243-.298.24-.73-.02-.999a4.42 4.42 0 0 1-1.042-1.928.75.75 0 0 0-.91-.565c-.389.096-.78.147-1.177.153a7.587 7.587 0 0 1 1.707-4.144.75.75 0 0 0-.244-1.248Z"
+                clipRule="evenodd"
+              />
+              <path d="M15.82 8.76a.75.75 0 0 0-.974.225 6.22 6.22 0 0 0-.756 1.637.75.75 0 0 0 1.25.755c.343-.377.625-.806.837-1.272a.75.75 0 0 0-.357-1.345Z" />
+              <path
+                fillRule="evenodd"
+                d="M12 18.5c-3.59 0-6.5-2.91-6.5-6.5 0-1.26.36-2.43.98-3.42C5.55 10.37 5 12.38 5 14.5 5 18.64 8.13 22 12 22s7-3.36 7-7.5c0-1.22-.29-2.38-.81-3.4-.64 1.13-1.6 2.06-2.77 2.68.05.24.08.48.08.72 0 3.59-2.91 6.5-6.5 6.5Z"
+                clipRule="evenodd"
+              />
             </svg>
           }
-          badge={<Badge color="bg-pink text-[#b4235a]">Ưu tiên cao</Badge>}
+          badge={<Badge color="bg-rose-100 text-rose-700">Ưu tiên cao</Badge>}
         >
           <div className="flex justify-between rounded-2xl bg-white/70 px-3 py-2 text-xs text-ink-soft">
             <span>Hiển thị</span>
@@ -507,7 +529,14 @@ export default function Dashboard() {
                           )}
                         </div>
                         <p className="mt-0.5 truncate text-xs text-ink-soft">
-                          {c.jobTitle} · Ứng tuyển: {c.appliedAtUtc ? new Date(c.appliedAtUtc).toLocaleDateString("vi-VN") : "Hôm nay"}
+                          {c.jobTitle} · Ứng tuyển:{" "}
+                          {c.appliedAtUtc
+                            ? new Date(c.appliedAtUtc).toLocaleDateString("vi-VN", {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                              })
+                            : "Hôm nay"}
                         </p>
                       </div>
                       <Pill t="Chờ duyệt" />

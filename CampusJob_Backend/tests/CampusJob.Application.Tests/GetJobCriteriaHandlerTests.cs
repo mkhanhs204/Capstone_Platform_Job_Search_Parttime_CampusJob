@@ -109,7 +109,7 @@ public class GetJobCriteriaHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.True(result.Value.IsLocked);
-        Assert.Contains("Closed or expired", result.Value.LockReason);
+        Assert.Contains("đã đóng hoặc đã hết hạn", result.Value.LockReason);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class GetJobCriteriaHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.True(result.Value.IsLocked);
-        Assert.Contains("applications have already been submitted", result.Value.LockReason);
+        Assert.Contains("đã có ứng viên nộp hồ sơ", result.Value.LockReason);
         Assert.Equal(1, result.Value.TotalApplicationsCount);
     }
 

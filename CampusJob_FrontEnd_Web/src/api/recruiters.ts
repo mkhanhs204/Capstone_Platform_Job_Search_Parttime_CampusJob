@@ -200,6 +200,12 @@ export interface JobVisibilityResultDto {
   updatedAtUtc: string
 }
 
+export interface CloseJobPostingResultDto {
+  jobId: number
+  status: "Closed" | string
+  message: string
+}
+
 export interface GetRecruiterJobsQueryParams {
   keyword?: string
   status?: string | number
@@ -490,26 +496,39 @@ export function getJobStatusBadge(status: unknown): [string, string] {
 }
 
 export function getAiModerationBadge(status: unknown): [string, string] {
-  if (status === 0 || status === "0") return ["AI: Không yêu cầu", "bg-mist text-ink-soft"]
-  if (status === 1 || status === "1") return ["AI: Đang quét", "bg-butter text-[#8a6a00]"]
-  if (status === 2 || status === "2") return ["AI: Hợp lệ", "bg-mint text-[#12793a]"]
-  if (status === 3 || status === "3") return ["AI: Gắn cờ", "bg-pink text-[#b4235a]"]
   const upper = String(status ?? "").toUpperCase()
-  if (upper === "PASSED" || upper === "APPROVED") return ["AI: Hợp lệ", "bg-mint text-[#12793a]"]
-  if (upper === "FLAGGED") return ["AI: Gắn cờ", "bg-pink text-[#b4235a]"]
-  if (upper === "PENDING") return ["AI: Đang quét", "bg-butter text-[#8a6a00]"]
-  return ["AI: Không yêu cầu", "bg-mist text-ink-soft"]
+  if (status === 0 || status === "0" || upper === "PENDING") {
+    return ["AI: Đang quét", "bg-butter text-[#8a6a00]"]
+  }
+  if (status === 1 || status === "1" || upper === "PASSED" || upper === "APPROVED") {
+    return ["AI: Hợp lệ", "bg-mint text-[#12793a]"]
+  }
+  if (status === 2 || status === "2" || upper === "FLAGGED") {
+    return ["AI: Gắn cờ", "bg-pink text-[#b4235a]"]
+  }
+  if (status === 3 || status === "3" || upper === "REJECTED") {
+    return ["AI: Từ chối", "bg-danger text-white"]
+  }
+  return ["AI: Hợp lệ", "bg-mint text-[#12793a]"]
 }
 
 export function getManagerModerationBadge(status: unknown): [string, string] {
-  if (status === 0 || status === "0") return ["Tự động duyệt", "bg-sky text-brand"]
-  if (status === 1 || status === "1") return ["Chờ Manager duyệt", "bg-butter text-[#8a6a00]"]
-  if (status === 2 || status === "2") return ["Manager: Đã duyệt", "bg-mint text-[#12793a]"]
-  if (status === 3 || status === "3") return ["Manager: Từ chối", "bg-pink text-[#b4235a]"]
   const upper = String(status ?? "").toUpperCase()
-  if (upper === "APPROVED") return ["Manager: Đã duyệt", "bg-mint text-[#12793a]"]
-  if (upper === "REJECTED") return ["Manager: Từ chối", "bg-pink text-[#b4235a]"]
-  if (upper === "PENDING") return ["Chờ Manager duyệt", "bg-butter text-[#8a6a00]"]
+  if (status === 0 || status === "0" || upper === "NOT_REQUIRED") {
+    return ["Tự động duyệt", "bg-sky text-brand"]
+  }
+  if (status === 1 || status === "1" || upper === "PENDING") {
+    return ["Chờ Quản trị duyệt", "bg-butter text-[#8a6a00]"]
+  }
+  if (status === 2 || status === "2" || upper === "APPROVED") {
+    return ["Quản trị đã duyệt", "bg-mint text-[#12793a]"]
+  }
+  if (status === 3 || status === "3" || upper === "REJECTED") {
+    return ["Quản trị từ chối", "bg-pink text-[#b4235a]"]
+  }
+  if (status === 4 || status === "4" || upper === "CHANGES_REQUESTED") {
+    return ["Cần chỉnh sửa", "bg-amber-100 text-amber-900 border border-amber-300 font-bold"]
+  }
   return ["Tự động duyệt", "bg-sky text-brand"]
 }
 
@@ -666,6 +685,12 @@ export const recruitersApi = {
     const { data } = await apiClient.patch<JobVisibilityResultDto>(`/jobs/${id}/visibility`, {
       isHidden,
     })
+    return data
+  },
+
+  // Module 08: Dong tin tuyen dung (Close Job Posting)
+  async closeJob(id: number): Promise<CloseJobPostingResultDto> {
+    const { data } = await apiClient.post<CloseJobPostingResultDto>(`/jobs/${id}/close`)
     return data
   },
 

@@ -103,7 +103,7 @@ export default function JobDetail({ id }: { id: number }) {
     ? `${Number(jobDetail.salaryPerHour).toLocaleString("vi-VN")}đ/giờ`
     : mockJ ? payText(mockJ) : "Lương thỏa thuận"
   const deadline = jobDetail?.expiredAtUtc
-    ? new Date(jobDetail.expiredAtUtc).toLocaleDateString("vi-VN")
+    ? `${new Date(jobDetail.expiredAtUtc).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} · ${new Date(jobDetail.expiredAtUtc).toLocaleDateString("vi-VN")}`
     : mockJ ? mockJ.deadline : "Đang tuyển dụng"
   const descItems = jobDetail
     ? jobDetail.description.split("\n").map(s => s.trim()).filter(Boolean)

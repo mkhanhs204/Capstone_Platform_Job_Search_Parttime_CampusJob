@@ -328,6 +328,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode SavedJobNotFound =
         new(4012, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
 
+    public static readonly ErrorCode OnlyOpenJobCanBeClosed =
+        new(4016, "Only open job postings can be closed.", ErrorType.Validation);
+
+    public static readonly ErrorCode CannotCloseModeratedJob =
+        new(4017, "Cannot close a job posting that is currently under moderation review or requires changes.", ErrorType.Validation);
+
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =
         new(5001, "Recruiter profile not found.", ErrorType.NotFound);

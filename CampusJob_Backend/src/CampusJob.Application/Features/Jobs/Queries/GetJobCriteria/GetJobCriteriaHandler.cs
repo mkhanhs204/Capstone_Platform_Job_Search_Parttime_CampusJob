@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -47,11 +47,11 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
             string? lockReason = null;
             if (isStatusClosedOrExpired)
             {
-                lockReason = "Closed or expired job postings cannot edit custom screening criteria.";
+                lockReason = "Tin tuyển dụng đã đóng hoặc đã hết hạn nên không thể chỉnh sửa tiêu chí sàng lọc AI.";
             }
             else if (totalApps > 0)
             {
-                lockReason = "Custom AI screening criteria are locked because candidate applications have already been submitted.";
+                lockReason = "Bộ tiêu chí AI đã được khóa cố định vì tin tuyển dụng đã có ứng viên nộp hồ sơ.";
             }
             // Gom ket qua danh gia AI tren cac don ung tuyen cua Job theo CriterionId
             var allResultsByCriterionId = job.Applications

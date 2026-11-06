@@ -81,7 +81,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.CreateJobPosting
                         var current = ordered[i];
                         var next = ordered[i + 1];
 
-                        // Hai khoảng nửa mở [Start1, End1) và [Start2, End2) giao nhau khi Start1 < End2 && Start2 < End1
+                        // Hai khoang nua mo [Start1, End1) va [Start2, End2) giao nhau khi Start1 < End2 && Start2 < End1
                         if (current.Shift.StartTime < next.Shift.EndTime && next.Shift.StartTime < current.Shift.EndTime)
                         {
                             shiftErrors.Add(

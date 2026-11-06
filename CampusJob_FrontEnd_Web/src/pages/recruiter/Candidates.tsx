@@ -24,7 +24,7 @@ const PRIMARY_STATUS_TABS = [
 ] as const
 
 const SECONDARY_STATUS_OPTIONS = [
-  ["NoShow", "Vắng mặt (No-Show)"],
+  ["NoShow", "Vắng mặt"],
   ["Withdrawn", "Đã rút đơn"],
   ["OfferExpired", "Hết hạn lời mời"],
   ["Declined", "Ứng viên từ chối"],
@@ -322,7 +322,7 @@ export default function Candidates() {
           </form>
         </div>
 
-        {/* Hàng 2: Tabs trạng thái chính & Dropdown tiến trình AI */}
+        {/* Hàng 2: Tabs trạng thái tinh gọn & Đếm tổng số */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule/70 pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {PRIMARY_STATUS_TABS.map(([k, l]) => (
@@ -350,10 +350,10 @@ export default function Candidates() {
                 setStatusFilter(e.target.value || "ALL")
                 setPage(1)
               }}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold outline-none transition-colors ${
+              className={`rounded-full border px-3 py-1 text-xs font-semibold outline-none transition-colors cursor-pointer ${
                 isSecondaryStatus
                   ? "border-navy bg-navy text-white"
-                  : "border-rule bg-white text-ink-soft"
+                  : "border-rule bg-white text-ink-soft hover:border-brand"
               }`}
             >
               <option value="">Trạng thái khác...</option>
@@ -371,13 +371,13 @@ export default function Candidates() {
               setAiFilter(e.target.value)
               setPage(1)
             }}
-            className="rounded-full border border-rule bg-white px-3 py-1 text-xs font-semibold text-ink-soft outline-none hover:border-brand transition-colors"
+            className="rounded-full border border-rule bg-white px-3 py-1 text-xs font-semibold text-ink-soft outline-none hover:border-brand transition-colors cursor-pointer"
           >
             <option value="ALL">Tiến trình AI: Tất cả</option>
             <option value="Completed">Đã phân tích AI</option>
             <option value="Pending">Đang chờ AI</option>
+            <option value="Processing">Đang xử lý AI</option>
             <option value="Failed">AI gián đoạn</option>
-            <option value="NotRequired">Không yêu cầu AI</option>
           </select>
         </div>
 
@@ -442,7 +442,7 @@ export default function Candidates() {
                       setPage(1)
                     }}
                     className="bg-transparent font-bold text-navy outline-none text-xs cursor-pointer"
-                    title="AND: ứng viên phải thỏa mãn tất cả tiêu chí đã chọn. OR: chỉ cần thỏa ít nhất 1 tiêu chí."
+                    title="Chế độ lọc kết hợp: đạt tất cả tiêu chí hoặc chỉ cần đạt ít nhất một tiêu chí."
                   >
                     <option value="AND">Phải đạt đủ cả {selectedCriterionIds.length} tiêu chí</option>
                     <option value="OR">Chỉ cần đạt 1 trong {selectedCriterionIds.length} tiêu chí</option>
@@ -464,7 +464,7 @@ export default function Candidates() {
                   }}
                   className="size-3.5 rounded accent-[var(--color-brand)] cursor-pointer"
                 />
-                <span className="text-xs">Chỉ lấy ứng viên đạt tiêu chí sao đỏ (*)</span>
+                <span className="text-xs">Chỉ hiện ứng viên đạt tiêu chí bắt buộc (*)</span>
               </label>
             </div>
           </div>
@@ -486,10 +486,10 @@ export default function Candidates() {
             {candidates.map((c) => {
               const pill = getApplicationStatusBadge(c.status)
               const normStatus = normalizeApplicationStatus(c.status)
-              const workDateStr = c.workDate || c.shiftWorkDate || ""
-              const startTimeStr = c.startTime || c.shiftStartTime || ""
-              const endTimeStr = c.endTime || c.shiftEndTime || ""
-              const completedCount = c.completedShiftsCount ?? c.completedCount ?? 0
+              const workDateStr = c.workDate || ""
+              const startTimeStr = c.startTime || ""
+              const endTimeStr = c.endTime || ""
+              const completedCount = c.completedShiftsCount ?? 0
               const detailHref = `#/r/candidate/${c.jobId || selectedJobId}/${c.applicationId}`
 
               return (
@@ -643,7 +643,7 @@ export default function Candidates() {
                                 className="rounded-full bg-[#5b34c9] px-3 py-1 text-xs font-bold text-white hover:bg-[#4828a1] shadow-sm transition-all whitespace-nowrap cursor-pointer flex items-center gap-1"
                                 title="Bấm để chấm sao và gửi nhận xét đánh giá trực tiếp"
                               >
-                                <span>★</span> Đánh giá & feedback
+                                <span>★</span> Đánh giá & nhận xét
                               </button>
                             )}
                             <a
@@ -736,14 +736,7 @@ export default function Candidates() {
               )}
               <div className="min-w-0 flex-1">
                 <p className="font-display font-bold text-navy text-sm">
-                  {actionModal.cand.fullName}{" "}
-                  <span className="font-mono text-xs font-normal text-ink-soft">
-                    #{actionModal.cand.applicationId}
-                  </span>
-                </p>
-                <p className="text-xs text-ink-soft truncate">
-                  {actionModal.cand.email || "Chưa có email"}
-                  {actionModal.cand.phoneNumber ? ` · ${actionModal.cand.phoneNumber}` : ""}
+                  {actionModal.cand.fullName}
                 </p>
               </div>
             </div>

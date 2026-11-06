@@ -11,7 +11,7 @@
 
 ---
 
-## 🗺️ Lộ Trình 6 Chặng Thực Hành
+## 🗺️ Lộ Trình 7 Chặng Thực Hành
 
 ```mermaid
 flowchart TD
@@ -21,7 +21,8 @@ flowchart TD
     S3["Chặng 3: API Xem chi tiết tin tuyển dụng của Recruiter (GET /api/jobs/{id}/manage)\nKiểm tra Resource Ownership + Xem chi tiết từng ca làm, kỹ năng, tiêu chí AI"] --> S4
     S4["Chặng 4: API Chỉnh sửa tin tuyển dụng & ca làm (PUT /api/jobs/{id})\nBảo vệ ca làm đã có ứng viên nộp đơn + Tự động kích hoạt AI Re-moderation khi đổi nội dung"] --> S5
     S5["Chặng 5: API Ẩn / Hiện tin tuyển dụng (PATCH /api/jobs/{id}/visibility)\nTách biệt cờ is_hidden với job_status + Chặn tự mở ẩn khi tin bị từ chối kiểm duyệt"] --> S6
-    S6["Chặng 6: Xử lý tin tuyển dụng hết hạn tự động (JobExpirationWorker)\nHiểu cách dùng IServiceScopeFactory trong BackgroundService quét định kỳ 5 phút/lần"]
+    S6["Chặng 6: Xử lý tin tuyển dụng hết hạn tự động (JobExpirationWorker)\nHiểu cách dùng IServiceScopeFactory trong BackgroundService quét định kỳ 5 phút/lần"] --> S7
+    S7["Chặng 7: API Đóng tin tuyển dụng (POST /api/jobs/{id}/close)\nChỉ đóng khi tin OPEN + Kiểm tra Resource Ownership + Chuyển status sang CLOSED"]
 ```
 
 ---
@@ -2017,7 +2018,8 @@ public class UpdateJobVisibilityHandler
 
 #### Bước 5.2: Đăng ký DI và thêm Endpoint `PATCH /api/jobs/{id:long}/visibility` vào `JobsController`
 1. Trong `src/CampusJob.Application/DependencyInjection.cs`:
-   - Thêm `using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;`
+   - Thêm `using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Application.Features.Jobs.Commands.CloseJobPosting;`
    - Đăng ký:
 ```csharp
         services.AddScoped<UpdateJobVisibilityHandler>();
@@ -2286,9 +2288,211 @@ info: CampusJob.Infrastructure.BackgroundJobs.JobExpirationWorker[0]
 
 ---
 
-## 📄 Phụ Lục: Toàn Bộ Code Hoàn Chỉnh Của `JobsController.cs` Sau 6 Chặng
+---
 
-Sau khi đi qua đủ 6 chặng, file `src/CampusJob.Api/Controllers/JobsController.cs` của bạn sẽ trông gọn gàng, sạch sẽ và chuẩn Clean Architecture như sau:
+## 🛑 CHẶNG 7: API Đóng Tin Tuyển Dụng (`POST /api/jobs/{id:long}/close`)
+
+### 🧠 1. Hiểu luồng logic của API Đóng tin tuyển dụng
+
+Khi một công việc đã tuyển đủ chỉ tiêu hoặc nhà tuyển dụng muốn ngừng tiếp nhận thêm đơn ứng tuyển ngay lập tức trước ngày hết hạn tự nhiên, họ sẽ thực hiện thao tác **Đóng tin tuyển dụng** (`JobStatus.Closed`).
+
+```mermaid
+sequenceDiagram
+    participant Client as Recruiter (Swagger/React)
+    participant Controller as JobsController
+    participant Handler as CloseJobPostingHandler
+    participant JobRepo as JobRepository
+    participant UoW as UnitOfWork
+    participant DB as MySQL Database
+
+    Client->>Controller: POST /api/jobs/{id}/close (Bearer JWT)
+    Controller->>Handler: HandleAsync(CloseJobPostingCommand(id))
+    Handler->>Handler: Kiểm tra Authentication & UserId
+    Handler->>JobRepo: GetByIdAsync(id)
+    JobRepo-->>Handler: Trả về đối tượng Job
+    Handler->>Handler: Kiểm tra Resource Ownership (job.RecruiterId == recruiterId)
+    Handler->>Handler: Kiểm tra trạng thái: job.Status == JobStatus.Open?
+    alt Tin không ở trạng thái Open (Draft, Expired, Closed)
+        Handler-->>Controller: Ném AppException(ErrorCode.OnlyOpenJobCanBeClosed [4016])
+        Controller-->>Client: 400 Bad Request
+    else Tin hợp lệ (Open)
+        Handler->>Handler: job.Status = JobStatus.Closed
+        Handler->>JobRepo: UpdateAsync(job)
+        Handler->>UoW: SaveChangesAsync()
+        UoW->>DB: UPDATE jobs SET status = 'CLOSED' WHERE id = @id
+        Handler-->>Controller: CloseJobPostingResultDto(id, Closed, Message)
+        Controller-->>Client: 200 OK
+    end
+```
+
+> [!IMPORTANT]
+> **3 quy tắc vàng của trạng thái ĐÃ ĐÓNG (CLOSED):**
+> 1. **Chỉ tin `OPEN` hợp lệ mới được phép đóng:** Không thể đóng tin đang là `DRAFT` (chưa xuất bản), đã `EXPIRED` (hết hạn), hoặc đang bị tạm giữ kiểm duyệt (`CHANGES_REQUESTED`, `PENDING`, `REJECTED`). Cố tình thao tác sẽ trả về mã lỗi `4016` (`OnlyOpenJobCanBeClosed`) hoặc `4017` (`CannotCloseModeratedJob`).
+> 2. **Bảo toàn dữ liệu ứng viên & ca làm:** Khi tin chuyển sang `CLOSED`, tất cả các đơn ứng tuyển (`applications`) và ca làm việc (`job_time_slots`) hiện tại vẫn được bảo toàn nguyên vẹn để tiếp tục quy trình phỏng vấn, duyệt ứng viên hoặc hoàn thành công việc.
+> 3. **Bất biến với chỉnh sửa:** Theo quy định tại Chặng 4 (`PUT /api/jobs/{id}`), tin đã ở trạng thái `CLOSED` sẽ không thể chỉnh sửa (`ErrorCode 4006 - JobStatusNotEditable`).
+
+---
+
+### 💻 2. Các bước code cho Chặng 7
+
+#### Bước 7.1: Thêm mã lỗi nghiệp vụ vào `ErrorCode.cs`
+File: `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`
+```csharp
+    public static readonly ErrorCode OnlyOpenJobCanBeClosed =
+        new(4016, "Only open job postings can be closed.", ErrorType.Validation);
+
+    public static readonly ErrorCode CannotCloseModeratedJob =
+        new(4017, "Cannot close a job posting that is currently under moderation review or requires changes.", ErrorType.Validation);
+```
+
+#### Bước 7.2: Tạo Command và DTO kết quả
+File: `src/CampusJob.Application/Features/Jobs/Commands/CloseJobPosting/CloseJobPostingCommand.cs`
+```csharp
+namespace CampusJob.Application.Features.Jobs.Commands.CloseJobPosting;
+
+public record CloseJobPostingCommand(long JobId);
+```
+
+File: `src/CampusJob.Application/Features/Jobs/DTOs/CloseJobPostingResultDto.cs`
+```csharp
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Features.Jobs.DTOs;
+
+public record CloseJobPostingResultDto(
+    long JobId,
+    JobStatus Status,
+    string Message
+);
+```
+
+#### Bước 7.3: Viết Handler xử lý nghiệp vụ (`CloseJobPostingHandler.cs`)
+File: `src/CampusJob.Application/Features/Jobs/Commands/CloseJobPosting/CloseJobPostingHandler.cs`
+```csharp
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Features.Jobs.Commands.CloseJobPosting;
+
+public class CloseJobPostingHandler
+{
+    private readonly ICurrentUser _currentUser;
+    private readonly IJobRepository _jobRepository;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public CloseJobPostingHandler(
+        ICurrentUser currentUser,
+        IJobRepository jobRepository,
+        IUnitOfWork unitOfWork)
+    {
+        _currentUser = currentUser;
+        _jobRepository = jobRepository;
+        _unitOfWork = unitOfWork;
+    }
+
+    public async Task<Result<CloseJobPostingResultDto>> HandleAsync(CloseJobPostingCommand command, CancellationToken cancellationToken = default)
+    {
+        // 1. Kiem tra xac thuc nguoi dung
+        var recruiterId = _currentUser.UserId;
+        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
+            throw new AppException(ErrorCode.AuthenticationRequired);
+
+        // 2. Kiem tra tin ton tai
+        var job = await _jobRepository.GetByIdAsync(command.JobId, cancellationToken);
+        if (job is null)
+            throw new AppException(ErrorCode.JobNotFound);
+
+        // 3. Kiem tra quyen so huu tin tuyen dung
+        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.Ordinal))
+            throw new AppException(ErrorCode.JobForbidden);
+
+        // 4. Rang buoc nghiep vu: Chi cho phep dong tin khi tin dang o trang thai Open
+        if (job.Status != JobStatus.Open)
+        {
+            throw new AppException(ErrorCode.OnlyOpenJobCanBeClosed);
+        }
+
+        // 5. Chan dong tin khi tin dang bi tam giu kiem duyet hoac yeu cau chinh sua
+        if (job.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested ||
+            job.ManagerModerationStatus == JobManagerModerationStatus.Pending ||
+            job.ManagerModerationStatus == JobManagerModerationStatus.Rejected)
+        {
+            throw new AppException(ErrorCode.CannotCloseModeratedJob);
+        }
+
+        // 6. Cap nhat trang thai sang Closed va luu thay doi
+        job.Status = JobStatus.Closed;
+        await _jobRepository.UpdateAsync(job, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // 7. Tra ve ket qua thanh cong
+        return Result<CloseJobPostingResultDto>.Success(new CloseJobPostingResultDto(
+            job.Id,
+            job.Status,
+            "Job posting has been closed successfully."));
+    }
+}
+```
+
+#### Bước 7.4: Đăng ký Dependency Injection
+File: `src/CampusJob.Application/DependencyInjection.cs`
+```csharp
+        services.AddScoped<CloseJobPostingHandler>();
+```
+
+#### Bước 7.5: Thêm Action Endpoint vào `JobsController.cs`
+File: `src/CampusJob.API/Controllers/JobsController.cs`
+```csharp
+    // POST /api/jobs/{id:long}/close
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPost("{id:long}/close")]
+    [ProducesResponseType(typeof(CloseJobPostingResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CloseJobPostingResultDto>> CloseJob(
+        [FromRoute] long id,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _closeJobPostingHandler.HandleAsync(new CloseJobPostingCommand(id), cancellationToken);
+        return Ok(result.Value);
+    }
+```
+
+#### Bước 7.6: Viết Unit Test kiểm thử (`CloseJobPostingHandlerTests.cs`)
+File: `tests/CampusJob.Application.Tests/CloseJobPostingHandlerTests.cs`
+Kiểm thử 5 kịch bản then chốt:
+1. `HandleAsync_ShouldThrowAppException_WhenUserIsNotAuthenticated`: Chặn khi chưa đăng nhập $\rightarrow$ `401`.
+2. `HandleAsync_ShouldThrowAppException_WhenJobNotFound`: Chặn khi `JobId` không tồn tại $\rightarrow$ `404`.
+3. `HandleAsync_ShouldThrowAppException_WhenJobBelongsToDifferentRecruiter`: Chặn khi người gọi không phải chủ sở hữu $\rightarrow$ `403`.
+4. `HandleAsync_ShouldThrowAppException_WhenJobIsNotOpen`: Chặn khi tin là `Draft`, `Closed`, `Expired` $\rightarrow$ `400` (`Code 4016`).
+5. `HandleAsync_ShouldCloseJobSuccessfully_WhenJobIsOpenAndOwner`: Đóng thành công tin `Open` $\rightarrow$ `200` (`Status = Closed`).
+
+---
+
+### 🧪 3. Chạy thử ngay Chặng 7 trên Swagger!
+
+1. Mở Swagger `http://localhost:5042/swagger`, chọn `POST /api/jobs/{id}/close` với `id` của tin đang tuyển (`OPEN`).
+2. Nhận kết quả `200 OK`:
+```json
+{
+  "jobId": 100,
+  "status": "Closed",
+  "message": "Job posting has been closed successfully."
+}
+```
+3. Thử gọi lại `POST /api/jobs/{id}/close` lần 2: nhận ngay `400 Bad Request` với mã lỗi `4016` (`"Only open job postings can be closed."`).
+4. Thử gọi `PUT /api/jobs/{id}` để sửa tin vừa đóng: nhận ngay `400 Bad Request` với mã lỗi `4006` (`"Closed or expired job postings cannot be edited."`).
+
+
+## 📄 Phụ Lục: Toàn Bộ Code Hoàn Chỉnh Của `JobsController.cs` Sau 7 Chặng
+
+Sau khi đi qua đủ 7 chặng, file `src/CampusJob.Api/Controllers/JobsController.cs` của bạn sẽ trông gọn gàng, sạch sẽ và chuẩn Clean Architecture như sau:
 
 ```csharp
 // File: src/CampusJob.Api/Controllers/JobsController.cs
@@ -2313,19 +2517,22 @@ public class JobsController : ControllerBase
     private readonly GetRecruiterJobDetailHandler _getRecruiterJobDetailHandler;
     private readonly UpdateJobPostingHandler _updateJobPostingHandler;
     private readonly UpdateJobVisibilityHandler _updateJobVisibilityHandler;
+    private readonly CloseJobPostingHandler _closeJobPostingHandler;
 
     public JobsController(
         CreateJobPostingHandler createJobPostingHandler,
         GetRecruiterJobsHandler getRecruiterJobsHandler,
         GetRecruiterJobDetailHandler getRecruiterJobDetailHandler,
         UpdateJobPostingHandler updateJobPostingHandler,
-        UpdateJobVisibilityHandler updateJobVisibilityHandler)
+        UpdateJobVisibilityHandler updateJobVisibilityHandler,
+        CloseJobPostingHandler closeJobPostingHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
         _getRecruiterJobDetailHandler = getRecruiterJobDetailHandler;
         _updateJobPostingHandler = updateJobPostingHandler;
         _updateJobVisibilityHandler = updateJobVisibilityHandler;
+        _closeJobPostingHandler = closeJobPostingHandler;
     }
 
     [HttpGet]
@@ -2448,7 +2655,7 @@ public class JobsController : ControllerBase
 
 ---
 
-## 🎉 Bảng Tổng Kết Sự Tiến Hóa Qua 6 Chặng
+## 🎉 Bảng Tổng Kết Sự Tiến Hóa Qua 7 Chặng
 
 | Chặng | API / Worker hoàn thành | Use Case & SDD | Kiến thức & Kỹ thuật cốt lõi bạn đã nắm vững |
 | :--- | :--- | :--- | :--- |
@@ -2458,3 +2665,4 @@ public class JobsController : ControllerBase
 | **Chặng 4** | `PUT /api/jobs/{id}` | UC-54, UC-50<br>SDD IV.4.3 | Kỹ thuật **Collection Diffing** theo `Shift.Id`; bảo vệ các ca làm việc và tiêu chí AI đã có ứng viên nộp đơn (`409 Conflict`); tự động đặt lại `AiModerationStatus = PENDING` khi nội dung văn bản thay đổi; hỗ trợ xuất bản từ `DRAFT` sang `OPEN`. |
 | **Chặng 5** | `PATCH /api/jobs/{id}/visibility` | UC-57<br>SDD 3.16 | Tách biệt cờ hiển thị `IsHidden` khỏi vòng đời `JobStatus`; ngăn chặn Recruiter tự ý mở ẩn khi tin đăng đã bị từ chối bởi AI hoặc Manager. |
 | **Chặng 6** | `JobExpirationWorker`<br>`ExpireOverdueJobsHandler` | SDD III.3.3 | Cách dùng `IServiceScopeFactory` bên trong `BackgroundService` (Singleton) để gọi Handler/Repository (Scoped) định kỳ mỗi 5 phút nhằm chuyển các tin `OPEN` quá hạn sang `EXPIRED`. |
+| **Chặng 7** | `POST /api/jobs/{id:long}/close` | SDD 3.16 | Kiểm tra quyền sở hữu (`Resource Ownership`); ràng buộc chuyển đổi trạng thái vòng đời tin đăng chỉ cho phép đóng khi tin đang `OPEN` (`ErrorCode 4016`); chuyển trạng thái tin sang `CLOSED` và lưu database an toàn. |

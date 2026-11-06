@@ -66,7 +66,7 @@ public class UpdateJobCriteriaHandler
 
         bool criteriaChanged = JobCriteriaRules.HasCriteriaChanged(job.JobCandidateCriteria, incomingTuples);
 
-        // UC-50 A2: Khi đã có ứng viên nộp đơn, khóa cứng không cho phép thay đổi bộ tiêu chí AI
+        // Khi da co ung vien nop don, khoa cung khong cho phep thay doi bo tieu chi AI
         if (job.Applications.Count > 0)
         {
             if (criteriaChanged)
@@ -80,7 +80,7 @@ public class UpdateJobCriteriaHandler
             return Result<JobCriteriaManagementDto>.Success(GetJobCriteriaHandler.MapToDto(job));
         }
 
-        // Cập nhật danh sách tiêu chí mới
+        // Cap nhat danh sach tieu chi moi
         job.JobCandidateCriteria.Clear();
         foreach (var item in incomingCriteria)
         {
@@ -93,7 +93,7 @@ public class UpdateJobCriteriaHandler
             });
         }
 
-        // Nếu Job đang OPEN và tiêu chí thay đổi, chạy lại AI Moderation trước khi lưu DB
+        // Neu Job dang OPEN va tieu chi thay doi, chay lai AI Moderation truoc khi luu DB
         if (job.Status == JobStatus.Open)
         {
             var moderationResult = await _analyzeJobHandler.HandleAsync(

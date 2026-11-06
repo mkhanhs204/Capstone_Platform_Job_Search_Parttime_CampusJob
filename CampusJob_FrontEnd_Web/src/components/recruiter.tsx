@@ -96,6 +96,7 @@ const NavSvg = ({ k, c = "size-[18px]" }: { k: string; c?: string }) => (
 export function RecruiterShell({
   active,
   title,
+  titleClassName,
   intro,
   children,
   action,
@@ -103,6 +104,7 @@ export function RecruiterShell({
 }: {
   active: string
   title: string
+  titleClassName?: string
   intro?: string
   children: ReactNode
   action?: ReactNode
@@ -197,7 +199,7 @@ export function RecruiterShell({
             <b className="text-navy">{recruiter.quota.normal} lượt</b>
           </div>
           <div className="mt-1 flex items-center justify-between text-ink-soft">
-            <span>Tin khẩn:</span>
+            <span>Tin gấp:</span>
             <b className="text-[#a24b00]">{recruiter.quota.urgent} lượt</b>
           </div>
         </div>
@@ -355,9 +357,9 @@ export function RecruiterShell({
                   {eyebrow[active] ?? "Nhà tuyển dụng"}
                 </p>
                 <h1
-                  className={`mt-1 font-display font-extrabold tracking-tight text-navy ${
-                    compact ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl"
-                  }`}
+                  className={`mt-1 font-display font-extrabold tracking-tight ${
+                    titleClassName || "text-navy"
+                  } ${compact ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl"}`}
                 >
                   {title}
                 </h1>

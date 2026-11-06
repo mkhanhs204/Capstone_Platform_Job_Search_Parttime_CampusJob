@@ -34,7 +34,53 @@ function formatStatusReason(reason: string | null | undefined): string | null {
   if (r === "CANDIDATE_NO_SHOW") return "Ứng viên không đến nhận ca (vắng mặt)."
   if (r === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
   if (r === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
+  if (r === "RECRUITER_REJECTED") return "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển."
+  if (r === "RECRUITER_SENT_OFFER") return "Đã gửi lời mời nhận việc cho ứng viên."
+  if (r === "CANDIDATE_ACCEPTED") return "Ứng viên đã đồng ý nhận việc."
+  if (r === "CANDIDATE_DECLINED") return "Ứng viên đã từ chối lời mời nhận việc."
   return reason
+}
+
+function formatHistoryDetails(details?: string | null, reasonCode?: string | null): string {
+  const text = (details || "").trim()
+
+  // 1. Ánh xạ các câu tiếng Anh phổ biến từ database
+  if (text.includes("Recruiter confirmed that the candidate completed the scheduled work shift")) {
+    return "Nhà tuyển dụng đã xác nhận ứng viên hoàn thành ca làm việc theo đúng lịch."
+  }
+  if (text.includes("System automatically marked the work shift as completed after 72 hours")) {
+    return "Hệ thống tự động xác nhận hoàn thành ca làm việc (sau 72 giờ kết thúc ca làm)."
+  }
+  if (text === "Rejected by recruiter." || reasonCode === "RECRUITER_REJECTED") {
+    return text === "Rejected by recruiter." ? "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển." : text
+  }
+  if (text.startsWith("Job offer issued. Expires at")) {
+    const timeMatch = text.match(/Expires at\s+([^\s]+)/i)
+    if (timeMatch && timeMatch[1]) {
+      const dt = new Date(timeMatch[1])
+      const timeStr = !isNaN(dt.getTime())
+        ? dt.toLocaleString("vi-VN", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : timeMatch[1]
+      return `Đã gửi lời mời nhận việc. Hạn phản hồi: ${timeStr}.`
+    }
+    return "Đã gửi lời mời nhận việc cho ứng viên."
+  }
+
+  // 2. Nếu có reasonCode mà text chưa có hoặc là mã code
+  if (reasonCode === "SHIFT_COMPLETED") return "Đã hoàn thành ca làm việc theo đúng lịch."
+  if (reasonCode === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca làm)."
+  if (reasonCode === "CANDIDATE_NO_SHOW") return text || "Ứng viên không có mặt tại ca làm việc (vắng mặt)."
+  if (reasonCode === "RECRUITER_SENT_OFFER") return text || "Nhà tuyển dụng đã gửi lời mời nhận việc."
+  if (reasonCode === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
+  if (reasonCode === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
+
+  return text
 }
 
 function getStarLabel(rating: number): string {
@@ -61,19 +107,23 @@ function formatDateVi(iso: string | null | undefined): string {
 }
 
 function formatAiTaskStatus(status: unknown): [string, string] {
-  if (status === 0 || status === "0" || String(status ?? "").toUpperCase() === "NOT_REQUIRED") {
+  const upper = String(status ?? "").toUpperCase()
+  if (status === 0 || status === "0" || upper === "NOT_REQUIRED") {
     return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
   }
-  if (status === 1 || status === "1" || String(status ?? "").toUpperCase() === "PENDING") {
-    return ["Đang phân tích AI", "bg-butter text-[#8a6a00]"]
+  if (upper === "PENDING") {
+    return ["Đang chờ phân tích AI", "bg-butter text-[#8a6a00]"]
   }
-  if (status === 2 || status === "2" || String(status ?? "").toUpperCase() === "COMPLETED") {
+  if (status === 1 || status === "1" || upper === "PROCESSING") {
+    return ["Đang xử lý AI", "bg-sky text-brand"]
+  }
+  if (status === 2 || status === "2" || upper === "COMPLETED") {
     return ["Đã phân tích AI", "bg-mint text-[#12793a]"]
   }
-  if (status === 3 || status === "3" || String(status ?? "").toUpperCase() === "FAILED") {
+  if (status === 3 || status === "3" || upper === "FAILED") {
     return ["AI gián đoạn", "bg-pink text-[#b4235a]"]
   }
-  return [String(status ?? "Không yêu cầu"), "bg-mist text-ink-soft"]
+  return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
 }
 
 export default function RCandidateDetail({ jobId, applicationId }: CandidateDetailProps) {
@@ -154,9 +204,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     setActionError("")
     setActionSuccess("")
     try {
-      const res = await recruitersApi.sendJobOffer(jobId, applicationId)
+      await recruitersApi.sendJobOffer(jobId, applicationId)
       setActionPrompt("")
-      setActionSuccess(res.message || "Đã gửi lời mời nhận việc thành công.")
+      setActionSuccess("Đã gửi lời mời nhận việc thành công.")
       await fetchDetail()
     } catch (e) {
       setActionError(getErrorMessage(e))
@@ -174,10 +224,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     setActionError("")
     setActionSuccess("")
     try {
-      const res = await recruitersApi.rejectCandidate(jobId, applicationId, reason.trim() || null)
+      await recruitersApi.rejectCandidate(jobId, applicationId, reason.trim() || null)
       setActionPrompt("")
       setReason("")
-      setActionSuccess(res.message || "Đã từ chối đơn ứng tuyển.")
+      setActionSuccess("Đã từ chối đơn ứng tuyển thành công.")
       await fetchDetail()
     } catch (e) {
       setActionError(getErrorMessage(e))
@@ -191,9 +241,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     setActionError("")
     setActionSuccess("")
     try {
-      const res = await recruitersApi.confirmJobCompletion(jobId, applicationId)
+      await recruitersApi.confirmJobCompletion(jobId, applicationId)
       setActionPrompt("")
-      setActionSuccess(res.message || "Đã xác nhận hoàn thành ca làm việc.")
+      setActionSuccess("Đã xác nhận hoàn thành ca làm việc thành công.")
       await fetchDetail()
       // Tự động mở Modal Đánh giá & Chấm sao ngay sau khi hoàn thành ca
       setShowReviewModal(true)
@@ -217,10 +267,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     setActionError("")
     setActionSuccess("")
     try {
-      const res = await recruitersApi.reportCandidateNoShow(jobId, applicationId, reason.trim())
+      await recruitersApi.reportCandidateNoShow(jobId, applicationId, reason.trim())
       setActionPrompt("")
       setReason("")
-      setActionSuccess(res.message || "Đã ghi nhận ứng viên vắng mặt.")
+      setActionSuccess("Đã ghi nhận ứng viên vắng mặt thành công.")
       await fetchDetail()
     } catch (e) {
       setActionError(getErrorMessage(e))
@@ -318,7 +368,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       title={detail.fullName}
       intro={`Mã đơn #${detail.applicationId} · Ứng tuyển vị trí "${
         detail.jobTitle || `Tin #${detail.jobId}`
-      }" · Nộp ngày ${new Date(detail.appliedAtUtc).toLocaleDateString("vi-VN")}`}
+      }" · Nộp ngày ${formatDateVi(detail.appliedAtUtc)}`}
       action={
         <div className="flex flex-wrap items-center gap-2.5">
           <a
@@ -394,7 +444,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     <p className="mt-1 text-sm font-semibold text-navy">
                       {genderLabel || "Chưa rõ"}
                       {detail.dateOfBirth
-                        ? ` · ${new Date(detail.dateOfBirth).toLocaleDateString("vi-VN")}`
+                        ? ` · ${formatDateVi(detail.dateOfBirth)}`
                         : ""}
                     </p>
                   </div>
@@ -580,7 +630,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
               <div className="border-t border-rule pt-5">
                 <span className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                  Tệp CV lúc nộp đơn (Snapshot)
+                  Tệp CV lúc nộp đơn
                 </span>
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rule bg-snow p-4">
                   <div>
@@ -617,7 +667,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   <div className="mt-4 overflow-hidden rounded-2xl border border-rule bg-white">
                     <iframe
                       src={detail.cvSnapshotUrl}
-                      title="CV Snapshot Preview"
+                      title="Xem CV ứng viên"
                       className="h-[560px] w-full"
                     />
                   </div>
@@ -666,9 +716,63 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
         {/* CỘT PHẢI (1/3): Quyết định tuyển dụng, Ca làm việc & Lịch sử */}
         <div className="space-y-6">
-          {/* 5. Quyết định tuyển dụng */}
+          {/* 5. Quyết định tuyển dụng & Ngữ cảnh ca làm việc */}
           <Card title="Quyết định tuyển dụng" aside={<Pill t={statusBadge} />}>
             <div className="space-y-4">
+              {/* Thông tin ca làm việc đăng ký & Tiến độ chỉ tiêu */}
+              <div className="rounded-2xl bg-snow border border-rule p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-ink-soft">Ca làm đăng ký</span>
+                  <span className="font-bold text-navy">
+                    {workDateStr
+                      ? new Date(workDateStr).toLocaleDateString("vi-VN", {
+                          weekday: "short",
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "numeric",
+                        })
+                      : "Chưa rõ"}{" "}
+                    ·{" "}
+                    <span className="font-mono text-brand">
+                      {startTimeStr.slice(0, 5)} – {endTimeStr.slice(0, 5)}
+                    </span>
+                  </span>
+                </div>
+
+                {shiftVacancies > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-rule">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-ink-soft">Tiến độ lấp đầy ca</span>
+                      <b className="text-navy">
+                        {shiftConfirmed}/{shiftVacancies} chỉ tiêu
+                      </b>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-mist">
+                      <div
+                        className="h-full rounded-full bg-[#12793a] transition-all"
+                        style={{ width: `${shiftFillPct}%` }}
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 pt-0.5 text-center text-xs">
+                      <div className="rounded-xl bg-white border border-rule py-1 px-1.5">
+                        <span className="block text-[10px] text-ink-soft">Đã chốt</span>
+                        <b className="text-[#12793a]">{shiftConfirmed}</b>
+                      </div>
+                      <div className="rounded-xl bg-white border border-rule py-1 px-1.5">
+                        <span className="block text-[10px] text-ink-soft">Chờ phản hồi</span>
+                        <b className="text-[#8a6a00]">{shiftOffered}</b>
+                      </div>
+                      <div className="rounded-xl bg-white border border-rule py-1 px-1.5">
+                        <span className="block text-[10px] text-ink-soft">Còn trống</span>
+                        <b className={shiftAvailable === 0 ? "text-danger" : "text-brand"}>
+                          {shiftAvailable}
+                        </b>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {isOffered && (
                 <div className="rounded-2xl border border-butter bg-butter/20 p-4 text-xs leading-relaxed text-[#8a6a00]">
                   <b>Đang chờ ứng viên phản hồi lời mời.</b>
@@ -790,7 +894,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         }}
                         className="w-full justify-center !text-danger border border-rule"
                       >
-                        Báo vắng mặt (No-Show)
+                        Báo vắng mặt
                       </Button>
                     </div>
                   )}
@@ -848,7 +952,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           disabled={submitting}
                           className="!py-1.5 text-xs !bg-danger"
                         >
-                          {submitting ? "Đang xử lý..." : "Xác nhận No-Show"}
+                          {submitting ? "Đang xử lý..." : "Xác nhận vắng mặt"}
                         </Button>
                       </div>
                     </div>
@@ -912,7 +1016,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           <span>★</span> Đánh giá từ bạn
                         </div>
                         <span className="font-mono text-[11px] text-ink-soft">
-                          {new Date(detail.review.createdAtUtc).toLocaleDateString("vi-VN")}
+                          {formatDateVi(detail.review.createdAtUtc)}
                         </span>
                       </div>
                       <div className="space-y-1.5">
@@ -935,9 +1039,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           </p>
                         )}
                       </div>
-                      <p className="border-t border-rule pt-2 text-[10px] text-ink-soft">
-                        🔒 Đánh giá đã được lưu vĩnh viễn vào hồ sơ uy tín (SRS UC-61).
-                      </p>
                     </div>
                   )}
                 </div>
@@ -951,65 +1052,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             </div>
           </Card>
 
-          {/* 6. Ca làm việc đăng ký */}
-          <Card title="Ca làm việc đăng ký">
-            <div className="space-y-4 text-sm">
-              <div className="rounded-2xl bg-snow p-4 space-y-2 border border-rule">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-ink-soft">Ngày làm việc</span>
-                  <b className="text-navy">
-                    {workDateStr
-                      ? new Date(workDateStr).toLocaleDateString("vi-VN", {
-                          weekday: "short",
-                          day: "2-digit",
-                          month: "2-digit",
-                          year: "numeric",
-                        })
-                      : "Chưa rõ"}
-                  </b>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-ink-soft">Khung giờ</span>
-                  <b className="font-mono text-navy">
-                    {startTimeStr.slice(0, 5)} – {endTimeStr.slice(0, 5)}
-                  </b>
-                </div>
-              </div>
-
-              {shiftVacancies > 0 && (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-ink-soft">Tiến độ lấp đầy ca</span>
-                    <b className="text-navy">
-                      {shiftConfirmed}/{shiftVacancies} chỉ tiêu
-                    </b>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-mist">
-                    <div
-                      className="h-full rounded-full bg-[#12793a] transition-all"
-                      style={{ width: `${shiftFillPct}%` }}
-                    />
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 pt-1 text-center text-xs">
-                    <div className="rounded-xl bg-snow border border-rule p-2">
-                      <span className="block text-[10px] text-ink-soft">Đã chốt</span>
-                      <b className="text-[#12793a]">{shiftConfirmed}</b>
-                    </div>
-                    <div className="rounded-xl bg-snow border border-rule p-2">
-                      <span className="block text-[10px] text-ink-soft">Chờ Offer</span>
-                      <b className="text-[#8a6a00]">{shiftOffered}</b>
-                    </div>
-                    <div className="rounded-xl bg-snow border border-rule p-2">
-                      <span className="block text-[10px] text-ink-soft">Còn trống</span>
-                      <b className="text-brand">{shiftAvailable}</b>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </Card>
-
-          {/* 7. Lịch sử trạng thái */}
+          {/* 6. Lịch sử trạng thái */}
           <Card title="Lịch sử xử lý đơn">
             {detail.statusHistory && detail.statusHistory.length > 0 ? (
               <div className="space-y-3">
@@ -1031,7 +1074,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           })}
                         </span>
                       </div>
-                      {h.details && <p className="text-ink leading-relaxed">{h.details}</p>}
+                      {formatHistoryDetails(h.details, h.reasonCode) && (
+                        <p className="text-ink leading-relaxed">
+                          {formatHistoryDetails(h.details, h.reasonCode)}
+                        </p>
+                      )}
                     </div>
                   )
                 })}
@@ -1136,9 +1183,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 )}
                 <div>
                   <h3 className="font-display text-base font-bold text-navy">{detail.fullName}</h3>
-                  <p className="text-xs text-ink-soft">
-                    {detail.email || "Ứng viên tìm việc"}
-                  </p>
                 </div>
               </div>
 

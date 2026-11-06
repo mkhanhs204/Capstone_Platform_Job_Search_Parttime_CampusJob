@@ -57,43 +57,31 @@ export default function JobForm({ id }: { id?: number }) {
   // Form Fields
   const [title, setTitle] = useState("")
   const [categoryId, setCategoryId] = useState<number>(1)
-  const [address, setAddress] = useState(r.company.address || "")
+  const [address, setAddress] = useState("")
   const [latitude, setLatitude] = useState<string>("")
   const [longitude, setLongitude] = useState<string>("")
-  const [salary, setSalary] = useState<string>("25000")
+  const [showGps, setShowGps] = useState(false)
+  const [salary, setSalary] = useState<string>("")
   const [urgent, setUrgent] = useState(false)
   const [desc, setDesc] = useState("")
   const [req, setReq] = useState("")
-  const [deadline, setDeadline] = useState("")
+  const [deadlineDate, setDeadlineDate] = useState("")
+  const [deadlineTime, setDeadlineTime] = useState("23:59")
 
   // Skills (JobRequiredSkills)
   const [selectedSkills, setSelectedSkills] = useState<SelectedSkill[]>([])
 
   // Shifts (JobTimeSlots)
-  const tomorrowStr = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
-  const [shifts, setShifts] = useState<ShiftFormItem[]>([
-    {
-      workDate: tomorrowStr,
-      startTime: "08:00:00",
-      endTime: "12:00:00",
-      vacancies: 2,
-    },
-  ])
+  const [shifts, setShifts] = useState<ShiftFormItem[]>([])
 
-  // New Shift inputs
-  const [newShiftDate, setNewShiftDate] = useState(tomorrowStr)
-  const [newShiftStart, setNewShiftStart] = useState("08:00")
-  const [newShiftEnd, setNewShiftEnd] = useState("12:00")
-  const [newShiftVacancies, setNewShiftVacancies] = useState(2)
+  // New Shift inputs - Khởi tạo rỗng, không điền sẵn dữ liệu mẫu
+  const [newShiftDate, setNewShiftDate] = useState("")
+  const [newShiftStart, setNewShiftStart] = useState("")
+  const [newShiftEnd, setNewShiftEnd] = useState("")
+  const [newShiftVacancies, setNewShiftVacancies] = useState<number | "">("")
 
   // AI Screening Criteria
-  const [criteria, setCriteria] = useState<CriterionFormItem[]>([
-    {
-      criterionName: "Kinh nghiệm làm việc",
-      criterionValue: "Có kinh nghiệm thực tế tối thiểu 3 tháng hoặc đã từng làm công việc tương đương.",
-      isRequired: true,
-    },
-  ])
+  const [criteria, setCriteria] = useState<CriterionFormItem[]>([])
 
   // New Criterion inputs
   const [newCritName, setNewCritName] = useState("")
@@ -135,13 +123,23 @@ export default function JobForm({ id }: { id?: number }) {
           if (job.latitude !== undefined && job.latitude !== null && job.longitude !== undefined && job.longitude !== null) {
             setLatitude(String(job.latitude))
             setLongitude(String(job.longitude))
+            setShowGps(true)
           }
           setSalary(job.salary !== undefined && job.salary !== null ? String(job.salary) : "")
           setUrgent(job.urgent)
           setDesc(job.description)
           setReq(job.requirements || "")
           if (job.expiredAtUtc) {
-            setDeadline(job.expiredAtUtc.slice(0, 10))
+            const expDate = new Date(job.expiredAtUtc)
+            if (!isNaN(expDate.getTime())) {
+              const y = expDate.getFullYear()
+              const m = String(expDate.getMonth() + 1).padStart(2, "0")
+              const d = String(expDate.getDate()).padStart(2, "0")
+              const hh = String(expDate.getHours()).padStart(2, "0")
+              const mm = String(expDate.getMinutes()).padStart(2, "0")
+              setDeadlineDate(`${y}-${m}-${d}`)
+              setDeadlineTime(`${hh}:${mm}`)
+            }
           }
 
           // Load existing required skills
@@ -211,6 +209,7 @@ export default function JobForm({ id }: { id?: number }) {
     existingJob && existingJob.shifts?.some((s) => s.hasApplications || s.totalApplications > 0)
   )
   const isExistingOpenJob = Boolean(existingJob && normalizeJobStatus(existingJob.status) === "Open")
+  const totalVacancies = shifts.reduce((acc, s) => acc + s.vacancies, 0)
 
   // Skills handlers
   const toggleSkill = (skill: { id: number; name: string }) => {
@@ -254,7 +253,8 @@ export default function JobForm({ id }: { id?: number }) {
       setErr((prev) => ({ ...prev, shift: "Giờ kết thúc phải lớn hơn giờ bắt đầu trong cùng ngày." }))
       return
     }
-    if (newShiftVacancies < 1) {
+    const vac = typeof newShiftVacancies === "number" ? newShiftVacancies : Number(newShiftVacancies)
+    if (!vac || vac < 1) {
       setErr((prev) => ({ ...prev, shift: "Số lượng tuyển tối thiểu là 1 người." }))
       return
     }
@@ -277,7 +277,7 @@ export default function JobForm({ id }: { id?: number }) {
         workDate: newShiftDate,
         startTime: normStart,
         endTime: normEnd,
-        vacancies: newShiftVacancies,
+        vacancies: vac,
       },
     ])
     setErr((prev) => {
@@ -285,6 +285,9 @@ export default function JobForm({ id }: { id?: number }) {
       delete copy.shift
       return copy
     })
+    setNewShiftStart("")
+    setNewShiftEnd("")
+    setNewShiftVacancies("")
   }
 
   const updateShiftVacancies = (index: number, newVac: number) => {
@@ -432,8 +435,21 @@ export default function JobForm({ id }: { id?: number }) {
       minimumLevel: s.minimumLevel === "ADVANCED" ? 2 : s.minimumLevel === "INTERMEDIATE" ? 1 : 0,
     }))
 
-    // Convert deadline YYYY-MM-DD to end-of-day UTC ISO string so it is always in the future
-    const expiredIso = deadline ? new Date(`${deadline}T23:59:59`).toISOString() : null
+    // Chuyển đổi hạn chót (Ngày + Giờ:Phút) sang UTC ISO string
+    let expiredIso: string | null = null
+    if (deadlineDate) {
+      const time = deadlineTime && deadlineTime.trim() ? deadlineTime.trim() : "23:59"
+      const d = new Date(`${deadlineDate}T${time.length === 5 ? `${time}:00` : time}`)
+      if (!isNaN(d.getTime())) {
+        if (d.getTime() <= Date.now()) {
+          setErr((prev) => ({ ...prev, deadline: "Hạn chót nhận hồ sơ phải lớn hơn thời điểm hiện tại." }))
+          setMsg("Hạn chót nhận hồ sơ phải lớn hơn thời điểm hiện tại.")
+          setSubmitting(false)
+          return
+        }
+        expiredIso = d.toISOString()
+      }
+    }
 
     try {
       if (id) {
@@ -515,23 +531,15 @@ export default function JobForm({ id }: { id?: number }) {
       active="new"
       title={id ? `Chỉnh sửa: ${existingJob?.title || title}` : "Đăng tin tuyển dụng theo ca"}
       intro="Nhập thông tin chi tiết về vị trí, các ca làm việc cụ thể, kỹ năng cần thiết và tiêu chí sàng lọc tự động bằng AI."
-    >
-      {/* Thanh thông tin Số dư Quota hiện tại (SRS 7.2) */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-white px-5 py-3.5 text-sm shadow-sm">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="font-semibold text-navy">Số dư lượt đăng tin của bạn:</span>
-          <span className="rounded-full bg-mint px-3 py-1 text-xs font-bold text-[#12793a]">
-            Lượt tin thường: {r?.quota?.normal ?? 0}
-          </span>
-          <span className="rounded-full bg-pink/30 px-3 py-1 text-xs font-bold text-[#b4235a]">
-            Lượt tin gấp: {r?.quota?.urgent ?? 0}
-          </span>
-        </div>
-        <a href="#/r/packages" className="text-xs font-bold text-brand hover:underline">
-          + Mua thêm gói đăng tin
+      action={
+        <a
+          href={id ? `#/r/job/${id}` : "#/r/jobs"}
+          className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors shadow-sm"
+        >
+          ← Danh sách tin
         </a>
-      </div>
-
+      }
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -540,539 +548,766 @@ export default function JobForm({ id }: { id?: number }) {
         className="space-y-6"
       >
         {msg && (
-          <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm font-semibold text-danger">
-            ⚠️ {msg}
+          <div className="flex items-center justify-between rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm font-semibold text-danger">
+            <span>⚠️ {msg}</span>
+            <button
+              type="button"
+              onClick={() => setMsg("")}
+              className="text-xs font-bold text-danger hover:underline ml-3"
+            >
+              Đóng
+            </button>
           </div>
         )}
 
-        {/* Khối 1: Thông tin cơ bản */}
-        <Card title="1. Thông tin chung về vị trí">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <Field
-                label={`Tiêu đề công việc * (${title.length}/150)`}
-                placeholder="VD: Tuyển nhân viên phục vụ ca linh hoạt cho quán cà phê"
-                maxLength={150}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                error={err.title}
-              />
-            </div>
+        <div className="grid gap-6 xl:grid-cols-[1fr_360px] items-start">
+          {/* ===================== CỘT CHÍNH (MAIN CONTENT ~ 68%) ===================== */}
+          <div className="space-y-6">
+            {/* 1. Thông tin chung về vị trí */}
+            <div id="sec-info">
+              <Card title="1. Thông tin chung về vị trí">
+                <div className="space-y-4">
+                  <Field
+                    label="Tiêu đề công việc *"
+                    right={<span className="text-xs font-normal text-ink-soft">{title.length}/150</span>}
+                    placeholder="Nhập tiêu đề công việc..."
+                    maxLength={150}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    error={err.title}
+                  />
 
-            <div className="sm:col-span-2">
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold">Ngành nghề tuyển dụng *</span>
-                <select
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(Number(e.target.value))}
-                  className={areaCls}
-                >
-                  {categoriesList.length > 0
-                    ? categoriesList.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))
-                    : defaultCategories.map((c, i) => (
-                        <option key={c} value={i + 1}>
-                          {c}
-                        </option>
-                      ))}
-                </select>
-              </label>
-            </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-1.5 block text-sm font-semibold text-navy">Ngành nghề tuyển dụng *</span>
+                      <select
+                        value={categoryId}
+                        onChange={(e) => setCategoryId(Number(e.target.value))}
+                        className={areaCls}
+                      >
+                        {categoriesList.length > 0
+                          ? categoriesList.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))
+                          : defaultCategories.map((c, i) => (
+                              <option key={c} value={i + 1}>
+                                {c}
+                              </option>
+                            ))}
+                      </select>
+                    </label>
 
-            <div className="sm:col-span-2">
-              <Field
-                label={`Địa chỉ nơi làm việc cụ thể * (${address.length}/255)`}
-                placeholder="Số nhà, tên đường, phường/xã, quận/huyện, thành phố"
-                maxLength={255}
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                error={err.address}
-              />
-            </div>
+                    <Field
+                      label="Mức lương theo giờ (VNĐ/giờ)"
+                      type="number"
+                      min={0}
+                      step={1000}
+                      placeholder="Để trống nếu thỏa thuận"
+                      value={salary}
+                      onChange={(e) => setSalary(e.target.value)}
+                      error={err.salary}
+                    />
+                  </div>
 
-            {/* Tọa độ GPS tùy chọn */}
-            <div className="sm:col-span-2 rounded-2xl border border-rule bg-snow p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-ink-soft">
-                  📍 Tọa độ GPS bản đồ (Tùy chọn — hỗ trợ tìm việc theo bán kính)
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLatitude("10.8411")
-                      setLongitude("106.8099")
-                    }}
-                    className="rounded-lg border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-brand hover:bg-sky"
-                  >
-                    Mẫu TP.HCM (Khu CNC)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLatitude("21.0285")
-                      setLongitude("105.8542")
-                    }}
-                    className="rounded-lg border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-brand hover:bg-sky"
-                  >
-                    Mẫu Hà Nội
-                  </button>
-                  {(latitude || longitude) && (
+                  <Field
+                    label="Địa chỉ nơi làm việc cụ thể *"
+                    right={<span className="text-xs font-normal text-ink-soft">{address.length}/255</span>}
+                    placeholder="Số nhà, tên đường, phường/xã, quận/huyện, thành phố"
+                    maxLength={255}
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    error={err.address}
+                  />
+
+                  {/* Tọa độ GPS bản đồ - Giữ lại theo yêu cầu nhưng thu gọn trong accordion */}
+                  <div className="rounded-2xl border border-rule bg-snow/80 overflow-hidden transition-all">
                     <button
                       type="button"
-                      onClick={() => {
-                        setLatitude("")
-                        setLongitude("")
-                      }}
-                      className="rounded-lg border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-danger hover:bg-red-50"
+                      onClick={() => setShowGps(!showGps)}
+                      className="w-full flex items-center justify-between p-3.5 text-left hover:bg-mist/70 transition"
                     >
-                      Xóa tọa độ
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm">📍</span>
+                        <span className="text-xs font-bold uppercase tracking-wider text-navy">
+                          Tọa độ GPS bản đồ {latitude && longitude ? `(${Number(latitude).toFixed(4)}, ${Number(longitude).toFixed(4)})` : ""}
+                        </span>
+                        {latitude && longitude && (
+                          <span className="rounded-full bg-mint/40 px-2 py-0.5 text-[10px] font-bold text-[#12793a]">
+                            Đã ghim
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs font-semibold text-brand">
+                        {showGps ? "Thu gọn ▲" : (latitude || longitude ? "Xem & Sửa ▼" : "Mở rộng ▼")}
+                      </span>
                     </button>
-                  )}
+
+                    {showGps && (
+                      <div className="p-4 pt-1 border-t border-rule/60 bg-white space-y-3">
+                        <div className="flex items-center justify-between">
+                          <p className="text-[11px] text-ink-soft">
+                            Hỗ trợ sinh viên tìm việc theo bán kính khoảng cách gần trường học hoặc nơi cư trú.
+                          </p>
+                          {(latitude || longitude) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLatitude("")
+                                setLongitude("")
+                              }}
+                              className="text-xs font-semibold text-danger hover:underline"
+                            >
+                              Xóa tọa độ
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-ink-soft mb-1">Vĩ độ (Latitude)</label>
+                            <input
+                              type="number"
+                              step="any"
+                              placeholder="Nhập vĩ độ..."
+                              value={latitude}
+                              onChange={(e) => setLatitude(e.target.value)}
+                              className={`${areaCls} !py-2 text-xs`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-ink-soft mb-1">Kinh độ (Longitude)</label>
+                            <input
+                              type="number"
+                              step="any"
+                              placeholder="Nhập kinh độ..."
+                              value={longitude}
+                              onChange={(e) => setLongitude(e.target.value)}
+                              className={`${areaCls} !py-2 text-xs`}
+                            />
+                          </div>
+                        </div>
+                        {err.gps && <p className="text-xs font-semibold text-danger">{err.gps}</p>}
+                      </div>
+                    )}
+                  </div>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm font-semibold text-navy">Mô tả công việc & Nhiệm vụ *</span>
+                    <textarea
+                      rows={4}
+                      placeholder="Mô tả cụ thể các nhiệm vụ sinh viên sẽ thực hiện trong ca làm việc..."
+                      value={desc}
+                      onChange={(e) => setDesc(e.target.value)}
+                      className={areaCls}
+                    />
+                    {err.desc && <span className="mt-1 block text-xs text-danger">{err.desc}</span>}
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm font-semibold text-navy">Yêu cầu khác đối với sinh viên</span>
+                    <textarea
+                      rows={3}
+                      placeholder="Trang phục, tác phong, tính đúng giờ, kỹ năng giao tiếp..."
+                      value={req}
+                      onChange={(e) => setReq(e.target.value)}
+                      className={areaCls}
+                    />
+                  </label>
                 </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="Vĩ độ / Latitude (-90 đến 90), VD: 10.8411"
-                  value={latitude}
-                  onChange={(e) => setLatitude(e.target.value)}
-                  className={`${areaCls} !py-2 text-xs bg-white`}
-                />
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="Kinh độ / Longitude (-180 đến 180), VD: 106.8099"
-                  value={longitude}
-                  onChange={(e) => setLongitude(e.target.value)}
-                  className={`${areaCls} !py-2 text-xs bg-white`}
-                />
-              </div>
-              {err.gps && <p className="mt-1.5 text-xs font-semibold text-danger">{err.gps}</p>}
+              </Card>
             </div>
 
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-sm font-semibold">Mô tả công việc & Nhiệm vụ *</span>
-              <textarea
-                rows={4}
-                placeholder="Mô tả cụ thể các nhiệm vụ sinh viên sẽ thực hiện trong ca làm việc..."
-                value={desc}
-                onChange={(e) => setDesc(e.target.value)}
-                className={areaCls}
-              />
-              {err.desc && <span className="mt-1 block text-xs text-danger">{err.desc}</span>}
-            </label>
+            {/* 2. Kỹ năng yêu cầu từ danh mục */}
+            <div id="sec-skills">
+              <Card
+                title="2. Kỹ năng yêu cầu từ danh mục"
+                aside={
+                  <span className="rounded-full bg-snow px-3 py-1 text-xs font-semibold text-ink-soft">
+                    Đã chọn {selectedSkills.length} kỹ năng
+                  </span>
+                }
+              >
+                <p className="mb-4 text-xs text-ink-soft">
+                  Chọn các kỹ năng cố định từ danh mục hệ thống kèm cấp độ tối thiểu để tự động đối chiếu với hồ sơ sinh viên.
+                </p>
 
-            <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-sm font-semibold">Yêu cầu khác đối với sinh viên (Tùy chọn)</span>
-              <textarea
-                rows={3}
-                placeholder="Trang phục, tác phong, tính đúng giờ, kỹ năng giao tiếp..."
-                value={req}
-                onChange={(e) => setReq(e.target.value)}
-                className={areaCls}
-              />
-            </label>
+                <div className="mb-4">
+                  <span className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
+                    Chọn kỹ năng từ danh mục:
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {AVAILABLE_SKILLS.map((sk) => {
+                      const isSelected = selectedSkills.some((s) => s.skillId === sk.id)
+                      return (
+                        <button
+                          key={sk.id}
+                          type="button"
+                          onClick={() => toggleSkill(sk)}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                            isSelected
+                              ? "bg-brand text-white shadow-sm ring-2 ring-brand/20"
+                              : "border border-rule bg-white text-navy hover:bg-mist"
+                          }`}
+                        >
+                          <span>{isSelected ? "✓" : "+"}</span>
+                          <span>{sk.name}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
 
-            <Field
-              label="Mức lương theo giờ (VNĐ/giờ) — Để trống nếu thỏa thuận"
-              type="number"
-              min={0}
-              step={1000}
-              placeholder="VD: 25000"
-              value={salary}
-              onChange={(e) => setSalary(e.target.value)}
-              error={err.salary}
-            />
+                {selectedSkills.length > 0 ? (
+                  <div className="mt-4 space-y-2.5">
+                    <span className="block text-xs font-bold uppercase tracking-wider text-ink-soft">
+                      Cấp độ tối thiểu yêu cầu:
+                    </span>
+                    <div className="divide-y divide-rule rounded-2xl border border-rule bg-snow px-4 py-1.5">
+                      {selectedSkills.map((sk) => (
+                        <div
+                          key={sk.skillId}
+                          className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                        >
+                          <span className="font-semibold text-sm text-navy">{sk.skillName}</span>
+                          <div className="flex items-center gap-2.5">
+                            <label className="text-xs text-ink-soft">Yêu cầu:</label>
+                            <select
+                              value={sk.minimumLevel}
+                              onChange={(e) =>
+                                updateSkillLevel(
+                                  sk.skillId,
+                                  e.target.value as "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
+                                )
+                              }
+                              className="rounded-xl border border-rule bg-white px-3 py-1.5 text-xs font-semibold text-navy focus:border-brand focus:outline-none"
+                            >
+                              <option value="BEGINNER">Cơ bản</option>
+                              <option value="INTERMEDIATE">Trung cấp</option>
+                              <option value="ADVANCED">Nâng cao</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => removeSkill(sk.skillId)}
+                              className="rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-red-50"
+                              title="Xóa kỹ năng này"
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-rule p-4 text-center text-xs text-ink-soft">
+                    Chưa chọn kỹ năng nào. Nhấn vào các kỹ năng ở trên nếu công việc có yêu cầu kỹ năng cụ thể.
+                  </div>
+                )}
+              </Card>
+            </div>
 
-            <Field
-              label="Hạn chót nhận hồ sơ (Tùy chọn)"
-              type="date"
-              min={new Date().toISOString().slice(0, 10)}
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-            />
+            {/* 3. Lịch các ca làm việc cụ thể */}
+            <div id="sec-shifts">
+              <Card
+                title="3. Lịch các ca làm việc cụ thể"
+                aside={
+                  <span className="rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand">
+                    {shifts.length} ca · Tuyển {totalVacancies} người
+                  </span>
+                }
+              >
+                <p className="mb-4 text-xs text-ink-soft">
+                  Mỗi công việc có thể chia thành nhiều ca. Các ca làm việc trong cùng 1 ngày không được trùng khung giờ. Đối với ca đã có sinh viên nộp đơn, ngày/giờ sẽ được khóa cố định và chỉ cho phép điều chỉnh số lượng chỉ tiêu.
+                </p>
+
+                {/* Form thêm ca nhanh */}
+                <div className="rounded-2xl border border-sky/60 bg-sky/20 p-4">
+                  <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-navy">+ Thêm ca làm việc mới</h4>
+                  <div className="grid gap-3 sm:grid-cols-4 sm:items-end">
+                    <div>
+                      <label className="block text-xs font-semibold text-ink-soft mb-1">Ngày làm việc</label>
+                      <input
+                        type="date"
+                        min={new Date().toISOString().slice(0, 10)}
+                        value={newShiftDate}
+                        onChange={(e) => setNewShiftDate(e.target.value)}
+                        className={`${areaCls} !py-1.5 text-sm bg-white`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-ink-soft mb-1">Bắt đầu</label>
+                      <input
+                        type="time"
+                        value={newShiftStart}
+                        onChange={(e) => setNewShiftStart(e.target.value)}
+                        className={`${areaCls} !py-1.5 text-sm bg-white`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-ink-soft mb-1">Kết thúc</label>
+                      <input
+                        type="time"
+                        value={newShiftEnd}
+                        onChange={(e) => setNewShiftEnd(e.target.value)}
+                        className={`${areaCls} !py-1.5 text-sm bg-white`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-ink-soft mb-1">Số lượng tuyển</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          placeholder="Số người"
+                          value={newShiftVacancies}
+                          onChange={(e) =>
+                            setNewShiftVacancies(e.target.value === "" ? "" : Math.max(1, Number(e.target.value)))
+                          }
+                          className={`${areaCls} !py-1.5 !px-2.5 text-sm placeholder:text-xs flex-1 min-w-0 bg-white`}
+                        />
+                        <Button
+                          type="button"
+                          onClick={addShift}
+                          className="!py-1.5 !px-3 text-xs whitespace-nowrap shrink-0"
+                        >
+                          Thêm ca
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                  {err.shift && <p className="mt-2 text-xs font-semibold text-danger">⚠️ {err.shift}</p>}
+                </div>
+
+                {/* Danh sách ca đã tạo */}
+                {shifts.length > 0 ? (
+                  <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
+                    {shifts.map((s, index) => {
+                      const minVac = Math.max(1, (s.confirmedCount ?? 0) + (s.activeOfferedCount ?? 0))
+                      return (
+                        <div key={s.id ?? `new-${index}`} className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <span className="rounded-lg bg-sky px-2.5 py-1 text-xs font-bold text-brand">
+                              Ca {index + 1}
+                            </span>
+                            <span className="font-semibold text-sm text-navy">{s.workDate}</span>
+                            <span className="text-xs font-mono text-ink-soft">
+                              ⏰ {s.startTime.slice(0, 5)} - {s.endTime.slice(0, 5)}
+                            </span>
+                            {s.hasApplications && (
+                              <span className="rounded-full bg-butter/50 px-2.5 py-0.5 text-[11px] font-bold text-[#8a6a00]">
+                                🔒 Đã có {s.totalApplications ?? 1} đơn (Đã tuyển: {s.confirmedCount ?? 0}, Đang đề nghị:{" "}
+                                {s.activeOfferedCount ?? 0})
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <label className="flex items-center gap-1.5 text-xs text-navy">
+                              <span>Chỉ tiêu:</span>
+                              <input
+                                type="number"
+                                min={minVac}
+                                max={200}
+                                value={s.vacancies}
+                                onChange={(e) => updateShiftVacancies(index, Number(e.target.value))}
+                                className="w-16 rounded-lg border border-rule bg-snow px-2 py-1 text-center text-xs font-bold text-navy"
+                              />
+                              <span>người</span>
+                            </label>
+
+                            {s.hasApplications ? (
+                              <span
+                                className="text-xs text-ink-soft italic"
+                                title="Ca đã có ứng viên nộp đơn nên không thể xóa"
+                              >
+                                Không thể xóa
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => removeShift(index)}
+                                className="text-xs font-semibold text-danger hover:underline"
+                              >
+                                Xóa ca
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="mt-4 rounded-2xl border border-dashed border-rule p-4 text-center text-xs text-ink-soft">
+                    Chưa có ca làm việc nào. Vui lòng chọn ngày, giờ và bấm <b>"+ Thêm ca"</b> ở trên.
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            {/* 4. Tiêu chí sàng lọc CV tự động bằng AI */}
+            <div id="sec-criteria">
+              <Card
+                title="4. Tiêu chí sàng lọc CV tự động bằng AI"
+                aside={
+                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
+                    ✨ {criteria.length}/5 tiêu chí AI
+                  </span>
+                }
+              >
+                <p className="mb-4 text-xs text-ink-soft">
+                  Thiết lập tối đa <b>5 tiêu chí</b> để Trợ lý AI tự động phân tích CV ứng viên và trả về kết quả đối chiếu (Đạt / Không đạt / Chưa rõ).
+                </p>
+
+                {jobHasApplications ? (
+                  <div className="mb-4 rounded-2xl border border-butter bg-butter/20 p-3.5 text-xs font-semibold text-[#8a6a00]">
+                    🔒 <b>Bộ tiêu chí AI đã được khóa:</b> Tin tuyển dụng này đã có ứng viên nộp hồ sơ nên không thể thêm/sửa/xóa tiêu chí nhằm đảm bảo tính công bằng giữa các ứng viên.
+                  </div>
+                ) : (
+                  /* Form thêm tiêu chí mới */
+                  <div className="rounded-2xl border border-violet-200 bg-violet-50/50 p-4">
+                    <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-violet-900">
+                      + Thêm tiêu chí sàng lọc mới
+                    </h4>
+                    <div className="space-y-3">
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="sm:col-span-2">
+                          <Field
+                            label="Tên tiêu chí *"
+                            right={<span className="text-xs font-normal text-ink-soft">{newCritName.length}/150</span>}
+                            placeholder="Nhập tên tiêu chí..."
+                            maxLength={150}
+                            value={newCritName}
+                            onChange={(e) => setNewCritName(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-ink-soft mb-1">Mức độ ưu tiên</label>
+                          <label className="flex items-center gap-2 mt-3.5 cursor-pointer text-xs font-semibold">
+                            <input
+                              type="checkbox"
+                              checked={newCritRequired}
+                              onChange={(e) => setNewCritRequired(e.target.checked)}
+                              className="size-4 accent-[var(--color-brand)]"
+                            />
+                            <span className={newCritRequired ? "text-danger" : "text-ink-soft"}>
+                              {newCritRequired ? "Bắt buộc đáp ứng" : "Ưu tiên (Không bắt buộc)"}
+                            </span>
+                          </label>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-ink-soft">
+                          <span>Mô tả yêu cầu cụ thể *</span>
+                          <span className="font-normal">{newCritValue.length}/500</span>
+                        </div>
+                        <textarea
+                          rows={2}
+                          maxLength={500}
+                          placeholder="Nhập mô tả chi tiết yêu cầu đối với tiêu chí này..."
+                          value={newCritValue}
+                          onChange={(e) => setNewCritValue(e.target.value)}
+                          className={`${areaCls} !py-2 text-sm bg-white`}
+                        />
+                      </div>
+
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          onClick={addCriterion}
+                          disabled={criteria.length >= 5}
+                          className="!py-1.5 !px-4 text-xs"
+                        >
+                          {criteria.length >= 5 ? "Đã đạt tối đa 5 tiêu chí" : "Thêm tiêu chí"}
+                        </Button>
+                      </div>
+                    </div>
+                    {err.crit && <p className="mt-2 text-xs font-semibold text-danger">⚠️ {err.crit}</p>}
+                  </div>
+                )}
+
+                {/* Danh sách tiêu chí đã tạo */}
+                {criteria.length > 0 ? (
+                  <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
+                    {criteria.map((c, index) => (
+                      <div key={c.id ?? `crit-${index}`} className="flex items-start justify-between p-3.5">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm text-navy">{c.criterionName}</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                c.isRequired
+                                ? "bg-red-50 text-danger border border-red-200"
+                                : "bg-snow text-ink-soft border border-rule"
+                              }`}
+                            >
+                              {c.isRequired ? "Bắt buộc" : "Ưu tiên"}
+                            </span>
+                          </div>
+                          <p className="text-xs text-ink-soft">{c.criterionValue}</p>
+                        </div>
+                        {!jobHasApplications && (
+                          <button
+                            type="button"
+                            onClick={() => removeCriterion(index)}
+                            className="text-xs font-semibold text-danger hover:underline ml-4"
+                          >
+                            Xóa
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-4 rounded-2xl border border-dashed border-rule p-4 text-center text-xs text-ink-soft">
+                    Chưa thiết lập tiêu chí nào. Bạn có thể thêm tiêu chí ở trên hoặc để trống nếu công việc không có tiêu chí sàng lọc đặc thù.
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            {/* Điều hướng thoát nhẹ nhàng ở chân cột chính (không lặp lại nút Submit) */}
+            <div className="pt-1">
+              <a
+                href={id ? `#/r/job/${id}` : "#/r/jobs"}
+                className="text-xs font-medium text-ink-soft hover:text-navy hover:underline transition"
+              >
+                ← Hủy bỏ và quay lại danh sách tin
+              </a>
+            </div>
           </div>
 
-          <label className="mt-5 flex cursor-pointer items-center gap-3 rounded-2xl border border-sun/60 bg-sun/15 p-4 text-sm">
-            <input
-              type="checkbox"
-              checked={urgent}
-              onChange={(e) => setUrgent(e.target.checked)}
-              className="size-4 accent-[var(--color-brand)]"
-            />
-            <span>
-              <b className="text-navy">Đánh dấu Tuyển gấp (Urgent)</b> — Tin được gắn huy hiệu nổi bật và ưu tiên xuất hiện đầu danh sách việc làm (Sử dụng 1 lượt tin gấp khi xuất bản).
-            </span>
-          </label>
-        </Card>
+          {/* ===================== CỘT PHẢI (STICKY PUBLISHING SIDEBAR ~ 32%) ===================== */}
+          <div className="space-y-5 xl:sticky xl:top-20">
+            {/* Card Xuất bản tin tuyển dụng */}
+            <Card title="Xuất bản tin tuyển dụng">
+              <div className="space-y-4">
+                {/* Thông tin số dư lượt đăng hoặc chế độ sửa */}
+                {!id ? (
+                  <div className="rounded-2xl border border-rule/80 bg-snow/80 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-ink-soft">
+                        Hạn ngạch khả dụng
+                      </span>
+                      <a
+                        href="#/r/packages"
+                        className="text-xs font-semibold text-brand hover:underline"
+                      >
+                        + Mua thêm
+                      </a>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-center">
+                      <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2.5">
+                        <span className="block text-[11px] font-semibold text-emerald-800">
+                          Tin thường
+                        </span>
+                        <b className="mt-0.5 block text-lg font-extrabold text-emerald-700">
+                          {r?.quota?.normal ?? 0}
+                        </b>
+                        <span className="text-[10px] text-emerald-600">lượt khả dụng</span>
+                      </div>
+                      <div className="rounded-xl border border-rose-200/80 bg-rose-50/70 p-2.5">
+                        <span className="block text-[11px] font-semibold text-rose-800">
+                          Tin gấp
+                        </span>
+                        <b className="mt-0.5 block text-lg font-extrabold text-rose-700">
+                          {r?.quota?.urgent ?? 0}
+                        </b>
+                        <span className="text-[10px] text-rose-600">lượt khả dụng</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-sky/60 bg-sky/20 p-3.5 text-xs text-navy">
+                    <div className="flex items-center gap-1.5 font-bold mb-1">
+                      <span>ℹ️ Chế độ chỉnh sửa</span>
+                    </div>
+                    <p className="text-[11px] text-ink-soft leading-relaxed">
+                      Cập nhật thông tin trực tiếp, không tính thêm lượt đăng tin của gói.
+                    </p>
+                  </div>
+                )}
 
-        {/* Khối 2: Kỹ năng yêu cầu */}
-        <Card
-          title="2. Kỹ năng yêu cầu từ danh mục"
-          aside={
-            <span className="rounded-full bg-snow px-3 py-1 text-xs font-semibold text-ink-soft">
-              Đã chọn {selectedSkills.length} kỹ năng
-            </span>
-          }
-        >
-          <p className="mb-4 text-xs text-ink-soft">
-            Chọn các kỹ năng cố định từ danh mục hệ thống kèm cấp độ tối thiểu để tự động đối chiếu với hồ sơ sinh viên.
-          </p>
-
-          <div className="mb-4">
-            <span className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
-              Danh mục kỹ năng hệ thống (Bấm để chọn / bỏ chọn):
-            </span>
-            <div className="flex flex-wrap gap-2.5">
-              {AVAILABLE_SKILLS.map((sk) => {
-                const isSelected = selectedSkills.some((s) => s.skillId === sk.id)
-                return (
-                  <button
-                    key={sk.id}
-                    type="button"
-                    onClick={() => toggleSkill(sk)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                      isSelected
-                        ? "bg-brand text-white shadow-sm"
-                        : "border border-rule bg-white text-navy hover:bg-mist"
+                {/* Đánh dấu Tin tuyển gấp */}
+                <div
+                  className={`rounded-2xl border-2 p-3.5 transition-all duration-200 ${
+                    isExistingOpenJob
+                      ? "cursor-not-allowed border-rule bg-snow/70 opacity-80"
+                      : urgent
+                      ? "border-rose-500 bg-gradient-to-r from-rose-50 via-orange-50/50 to-rose-50 shadow-md ring-2 ring-rose-300/50"
+                      : "border-rose-200/80 bg-rose-50/30 hover:border-rose-300 hover:bg-rose-50/60"
+                  }`}
+                >
+                  <label
+                    className={`flex items-center gap-3 select-none ${
+                      isExistingOpenJob ? "cursor-not-allowed" : "cursor-pointer"
                     }`}
                   >
-                    <span>{isSelected ? "✓" : "+"}</span>
-                    <span>{sk.name}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {selectedSkills.length > 0 ? (
-            <div className="mt-4 space-y-2.5">
-              <span className="block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                Cấp độ tối thiểu yêu cầu:
-              </span>
-              <div className="divide-y divide-rule rounded-2xl border border-rule bg-snow px-4 py-2">
-                {selectedSkills.map((sk) => (
-                  <div
-                    key={sk.skillId}
-                    className="flex flex-wrap items-center justify-between gap-3 py-2.5"
-                  >
-                    <span className="font-semibold text-sm text-navy">{sk.skillName}</span>
-                    <div className="flex items-center gap-2.5">
-                      <label className="text-xs text-ink-soft">Yêu cầu:</label>
-                      <select
-                        value={sk.minimumLevel}
-                        onChange={(e) =>
-                          updateSkillLevel(
-                            sk.skillId,
-                            e.target.value as "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
-                          )
-                        }
-                        className="rounded-xl border border-rule bg-white px-3 py-1.5 text-xs font-semibold text-navy focus:border-brand focus:outline-none"
+                    <input
+                      type="checkbox"
+                      checked={urgent}
+                      disabled={isExistingOpenJob}
+                      onChange={(e) => setUrgent(e.target.checked)}
+                      className="size-5 rounded border-2 border-rose-300 text-rose-600 accent-rose-600 focus:ring-rose-500 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                    />
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      {/* Ngọn lửa SVG sắc nét, chuẩn UI chuyên nghiệp */}
+                      <svg
+                        viewBox="0 0 24 24"
+                        className={`size-5 shrink-0 transition-transform duration-200 ${
+                          urgent ? "scale-110 fill-rose-600 text-rose-600" : "fill-rose-500 text-rose-500"
+                        }`}
+                        aria-hidden="true"
                       >
-                        <option value="BEGINNER">Cơ bản (Beginner)</option>
-                        <option value="INTERMEDIATE">Trung cấp (Intermediate)</option>
-                        <option value="ADVANCED">Nâng cao (Advanced)</option>
-                      </select>
+                        <path
+                          fillRule="evenodd"
+                          d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.176 7.547 7.547 0 0 1-1.708-1.349.75.75 0 0 0-1.227.671C5.642 12.188 7.375 17 12 17c.338 0 .67-.025.996-.073a5.556 5.556 0 0 1-.806-2.427c-.035-.357.2-.676.549-.738a5.215 5.215 0 0 0 2.91-1.745c.243-.298.24-.73-.02-.999a4.42 4.42 0 0 1-1.042-1.928.75.75 0 0 0-.91-.565c-.389.096-.78.147-1.177.153a7.587 7.587 0 0 1 1.707-4.144.75.75 0 0 0-.244-1.248Z"
+                          clipRule="evenodd"
+                        />
+                        <path d="M15.82 8.76a.75.75 0 0 0-.974.225 6.22 6.22 0 0 0-.756 1.637.75.75 0 0 0 1.25.755c.343-.377.625-.806.837-1.272a.75.75 0 0 0-.357-1.345Z" />
+                        <path
+                          fillRule="evenodd"
+                          d="M12 18.5c-3.59 0-6.5-2.91-6.5-6.5 0-1.26.36-2.43.98-3.42C5.55 10.37 5 12.38 5 14.5 5 18.64 8.13 22 12 22s7-3.36 7-7.5c0-1.22-.29-2.38-.81-3.4-.64 1.13-1.6 2.06-2.77 2.68.05.24.08.48.08.72 0 3.59-2.91 6.5-6.5 6.5Z"
+                          clipRule="evenodd"
+                        />
+                      </svg>
+                      <span
+                        className={`text-sm font-bold whitespace-nowrap transition-colors ${
+                          urgent ? "text-rose-800" : "text-navy"
+                        }`}
+                      >
+                        Tin tuyển gấp
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider shrink-0 transition-colors ${
+                          urgent
+                            ? "bg-rose-600 text-white shadow-sm"
+                            : "bg-rose-100 text-rose-700"
+                        }`}
+                      >
+                        Ưu tiên
+                      </span>
+                    </div>
+                  </label>
+                  {isExistingOpenJob && (
+                    <p className="mt-1.5 pl-8 text-[11px] text-amber-700 italic">
+                      🔒 Cố định loại tin khi bài đăng đang mở.
+                    </p>
+                  )}
+                </div>
+
+                {/* Hạn chót nhận hồ sơ (Ngày & Giờ:Phút) */}
+                <div>
+                  <label className="block text-xs font-semibold text-ink-soft mb-1.5">
+                    Hạn chót nhận hồ sơ
+                  </label>
+                  <div className="grid grid-cols-[1.5fr_1fr] gap-2">
+                    <div>
+                      <input
+                        type="date"
+                        min={new Date().toISOString().slice(0, 10)}
+                        value={deadlineDate}
+                        onChange={(e) => {
+                          setDeadlineDate(e.target.value)
+                          if (!deadlineTime) setDeadlineTime("23:59")
+                          setErr((prev) => {
+                            const copy = { ...prev }
+                            delete copy.deadline
+                            return copy
+                          })
+                        }}
+                        className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full`}
+                        title="Ngày hết hạn nhận hồ sơ"
+                      />
+                    </div>
+                    <div>
+                      <input
+                        type="time"
+                        value={deadlineTime}
+                        onChange={(e) => {
+                          setDeadlineTime(e.target.value)
+                          setErr((prev) => {
+                            const copy = { ...prev }
+                            delete copy.deadline
+                            return copy
+                          })
+                        }}
+                        disabled={!deadlineDate}
+                        className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-50 disabled:cursor-not-allowed`}
+                        title="Giờ chót nhận hồ sơ"
+                      />
+                    </div>
+                  </div>
+                  {err.deadline && (
+                    <span className="mt-1 block text-xs font-semibold text-danger">{err.deadline}</span>
+                  )}
+                  {deadlineDate && (
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-ink-soft">
+                      <span>
+                        Chốt lúc: <b className="text-navy">{deadlineTime || "23:59"}</b> ngày{" "}
+                        <b className="text-navy">{deadlineDate.split("-").reverse().join("/")}</b>
+                      </span>
                       <button
                         type="button"
-                        onClick={() => removeSkill(sk.skillId)}
-                        className="rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-red-50"
-                        title="Xóa kỹ năng này"
+                        onClick={() => {
+                          setDeadlineDate("")
+                          setDeadlineTime("23:59")
+                          setErr((prev) => {
+                            const copy = { ...prev }
+                            delete copy.deadline
+                            return copy
+                          })
+                        }}
+                        className="text-danger hover:underline text-[10px] font-semibold"
                       >
                         Xóa
                       </button>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-rule p-4 text-center text-xs text-ink-soft">
-              Chưa chọn kỹ năng nào. Nhấn vào các kỹ năng ở trên nếu công việc có yêu cầu kỹ năng cụ thể.
-            </div>
-          )}
-        </Card>
-
-        {/* Khối 3: Danh sách ca làm việc */}
-        <Card
-          title="3. Lịch các ca làm việc cụ thể"
-          aside={
-            <span className="rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand">
-              {shifts.length} ca · Tổng chỉ tiêu {shifts.reduce((acc, s) => acc + s.vacancies, 0)} người
-            </span>
-          }
-        >
-          <p className="mb-4 text-xs text-ink-soft">
-            Mỗi công việc có thể chia thành nhiều ca. Các ca làm việc trong cùng 1 ngày không được trùng khung giờ. Đối với ca đã có sinh viên nộp đơn, ngày/giờ sẽ được khóa cố định và chỉ cho phép điều chỉnh số lượng chỉ tiêu.
-          </p>
-
-          {/* Form thêm ca nhanh */}
-          <div className="rounded-2xl border border-rule bg-snow p-4">
-            <h4 className="mb-3 text-sm font-bold text-navy">+ Thêm ca làm việc mới</h4>
-            <div className="grid gap-3 sm:grid-cols-4 sm:items-end">
-              <div>
-                <label className="block text-xs font-semibold text-ink-soft mb-1">Ngày làm việc</label>
-                <input
-                  type="date"
-                  min={new Date().toISOString().slice(0, 10)}
-                  value={newShiftDate}
-                  onChange={(e) => setNewShiftDate(e.target.value)}
-                  className={`${areaCls} !py-1.5 text-sm`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-soft mb-1">Bắt đầu</label>
-                <input
-                  type="time"
-                  value={newShiftStart}
-                  onChange={(e) => setNewShiftStart(e.target.value)}
-                  className={`${areaCls} !py-1.5 text-sm`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-soft mb-1">Kết thúc</label>
-                <input
-                  type="time"
-                  value={newShiftEnd}
-                  onChange={(e) => setNewShiftEnd(e.target.value)}
-                  className={`${areaCls} !py-1.5 text-sm`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-soft mb-1">Số lượng tuyển</label>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={newShiftVacancies}
-                    onChange={(e) => setNewShiftVacancies(Number(e.target.value))}
-                    className={`${areaCls} !py-1.5 text-sm w-20`}
-                  />
-                  <Button type="button" onClick={addShift} className="!py-1.5 !px-3 text-xs whitespace-nowrap">
-                    Thêm ca
-                  </Button>
-                </div>
-              </div>
-            </div>
-            {err.shift && <p className="mt-2 text-xs font-semibold text-danger">⚠️ {err.shift}</p>}
-          </div>
-
-          {/* Danh sách ca đã tạo */}
-          {shifts.length > 0 && (
-            <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
-              {shifts.map((s, index) => {
-                const minVac = Math.max(1, (s.confirmedCount ?? 0) + (s.activeOfferedCount ?? 0))
-                return (
-                  <div key={s.id ?? `new-${index}`} className="flex flex-wrap items-center justify-between gap-3 p-3.5">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="rounded-lg bg-sky px-2.5 py-1 text-xs font-bold text-brand">
-                        Ca #{index + 1}
-                      </span>
-                      <span className="font-semibold text-sm text-navy">{s.workDate}</span>
-                      <span className="text-xs font-mono text-ink-soft">
-                        ⏰ {s.startTime.slice(0, 5)} - {s.endTime.slice(0, 5)}
-                      </span>
-                      {s.hasApplications && (
-                        <span className="rounded-full bg-butter/50 px-2.5 py-0.5 text-[11px] font-bold text-[#8a6a00]">
-                          🔒 Đã có {s.totalApplications ?? 1} đơn (Đã chốt: {s.confirmedCount ?? 0}, Giữ chỗ:{" "}
-                          {s.activeOfferedCount ?? 0})
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <label className="flex items-center gap-1.5 text-xs text-navy">
-                        <span>Chỉ tiêu:</span>
-                        <input
-                          type="number"
-                          min={minVac}
-                          max={200}
-                          value={s.vacancies}
-                          onChange={(e) => updateShiftVacancies(index, Number(e.target.value))}
-                          className="w-16 rounded-lg border border-rule bg-snow px-2 py-1 text-center text-xs font-bold text-navy"
-                        />
-                        <span>người</span>
-                      </label>
-
-                      {s.hasApplications ? (
-                        <span
-                          className="text-xs text-ink-soft italic"
-                          title="Ca đã có ứng viên nộp đơn nên không thể xóa"
-                        >
-                          Không thể xóa
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => removeShift(index)}
-                          className="text-xs font-semibold text-danger hover:underline"
-                        >
-                          Xóa ca
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </Card>
-
-        {/* Khối 4: Tiêu chí sàng lọc ứng viên (Gemini AI Screening Criteria) */}
-        <Card
-          title="4. Tiêu chí sàng lọc ứng viên bằng Gemini AI"
-          aside={
-            <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
-              ✨ {criteria.length}/5 tiêu chí AI
-            </span>
-          }
-        >
-          <p className="mb-4 text-xs text-ink-soft">
-            Thiết lập tối đa <b>5 tiêu chí</b> để Gemini AI tự động phân tích CV ứng viên và trả về kết quả đối chiếu (Đạt / Không đạt / Chưa rõ).
-          </p>
-
-          {jobHasApplications ? (
-            <div className="mb-4 rounded-2xl border border-butter bg-butter/20 p-3.5 text-xs font-semibold text-[#8a6a00]">
-              🔒 <b>Bộ tiêu chí AI đã được khóa cố định (Quy tắc BR-23):</b> Tin tuyển dụng này đã có ứng viên nộp hồ sơ nên không thể thêm/sửa/xóa tiêu chí AI nhằm đảm bảo tính công bằng giữa các ứng viên.
-            </div>
-          ) : (
-            /* Form thêm tiêu chí mới */
-            <div className="rounded-2xl border border-violet-200 bg-violet-50/50 p-4">
-              <h4 className="mb-3 text-sm font-bold text-violet-900">
-                + Thêm tiêu chí sàng lọc mới
-              </h4>
-              <div className="space-y-3">
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-ink-soft mb-1">
-                      Tên tiêu chí ({newCritName.length}/150) *
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={150}
-                      placeholder="VD: Kỹ năng ngoại ngữ, Kinh nghiệm Barista, Thái độ làm việc..."
-                      value={newCritName}
-                      onChange={(e) => setNewCritName(e.target.value)}
-                      className={`${areaCls} !py-2 text-sm`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-ink-soft mb-1">Mức độ ưu tiên</label>
-                    <label className="flex items-center gap-2 mt-2 cursor-pointer text-xs font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={newCritRequired}
-                        onChange={(e) => setNewCritRequired(e.target.checked)}
-                        className="size-4 accent-[var(--color-brand)]"
-                      />
-                      <span className={newCritRequired ? "text-danger" : "text-ink-soft"}>
-                        {newCritRequired ? "Bắt buộc đáp ứng" : "Ưu tiên (Không bắt buộc)"}
-                      </span>
-                    </label>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-ink-soft mb-1">
-                    Mô tả chi tiết tiêu chí để AI Gemini đọc và đối chiếu trong CV ({newCritValue.length}/500) *
-                  </label>
-                  <textarea
-                    rows={2}
-                    maxLength={500}
-                    placeholder="VD: Ứng viên cần có chứng chỉ IELTS 6.0 trở lên hoặc giao tiếp tiếng Anh cơ bản..."
-                    value={newCritValue}
-                    onChange={(e) => setNewCritValue(e.target.value)}
-                    className={`${areaCls} !py-2 text-sm`}
-                  />
-                </div>
-
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    onClick={addCriterion}
-                    disabled={criteria.length >= 5}
-                    className="!py-1.5 !px-4 text-xs"
-                  >
-                    {criteria.length >= 5 ? "Đã đạt tối đa 5 tiêu chí" : "Thêm tiêu chí AI"}
-                  </Button>
-                </div>
-              </div>
-              {err.crit && <p className="mt-2 text-xs font-semibold text-danger">⚠️ {err.crit}</p>}
-            </div>
-          )}
-
-          {/* Danh sách tiêu chí đã tạo */}
-          {criteria.length > 0 && (
-            <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
-              {criteria.map((c, index) => (
-                <div key={c.id ?? `crit-${index}`} className="flex items-start justify-between p-3.5">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-navy">{c.criterionName}</span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          c.isRequired
-                            ? "bg-red-50 text-danger border border-red-200"
-                            : "bg-snow text-ink-soft border border-rule"
-                        }`}
-                      >
-                        {c.isRequired ? "Bắt buộc" : "Ưu tiên"}
-                      </span>
-                    </div>
-                    <p className="text-xs text-ink-soft">{c.criterionValue}</p>
-                  </div>
-                  {!jobHasApplications && (
-                    <button
-                      type="button"
-                      onClick={() => removeCriterion(index)}
-                      className="text-xs font-semibold text-danger hover:underline ml-4"
-                    >
-                      Xóa
-                    </button>
                   )}
                 </div>
-              ))}
-            </div>
-          )}
-        </Card>
 
-        {/* Nút Submit / Lưu nháp */}
-        <div className="flex flex-wrap items-center justify-end gap-3 pt-4">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => (window.location.hash = id ? `#/r/job/${id}` : "#/r/jobs")}
-            disabled={submitting}
-          >
-            Hủy bỏ
-          </Button>
+                {/* Cụm nút bấm hành động duy nhất trên trang */}
+                <div className="space-y-2 pt-2">
+                  <Button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full !py-2.5 text-sm font-bold shadow-md hover:shadow-lg transition"
+                  >
+                    {submitting
+                      ? "Đang xử lý..."
+                      : id
+                      ? isExistingOpenJob
+                        ? "Lưu cập nhật tin"
+                        : "Xuất bản tin tuyển dụng"
+                      : "Đăng tin tuyển dụng ngay"}
+                  </Button>
 
-          {!isExistingOpenJob && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => void submit(false)}
-              disabled={submitting}
-            >
-              {submitting ? "Đang lưu..." : "Lưu bản nháp (Không trừ Quota)"}
-            </Button>
-          )}
+                  {!isExistingOpenJob && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => void submit(false)}
+                      disabled={submitting}
+                      className="w-full !py-2 text-xs font-semibold"
+                    >
+                      {submitting ? "Đang lưu..." : "Lưu bản nháp"}
+                    </Button>
+                  )}
 
-          <Button type="submit" disabled={submitting}>
-            {submitting
-              ? "Đang xử lý..."
-              : id
-              ? isExistingOpenJob
-                ? "Lưu cập nhật tin tuyển dụng"
-                : "Xuất bản tin tuyển dụng"
-              : "Đăng tin tuyển dụng ngay"}
-          </Button>
+                  <div className="text-center pt-1">
+                    <a
+                      href={id ? `#/r/job/${id}` : "#/r/jobs"}
+                      className="text-xs text-ink-soft hover:text-navy hover:underline transition"
+                    >
+                      Hủy bỏ
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          </div>
         </div>
       </form>
     </RecruiterShell>
