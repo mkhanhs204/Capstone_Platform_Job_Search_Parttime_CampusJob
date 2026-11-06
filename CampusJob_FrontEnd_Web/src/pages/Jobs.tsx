@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react"
 import { JobCard } from "../components/JobCard"
 import { districts, hourly, jobs as mockJobs } from "../data"
+import { AdministrativeSelect } from "../components/AdministrativeSelect"
+import { getDistrictByCode, getProvinceByCode } from "../data/administrative"
 import { categoriesApi, jobsApi, type CategoryDto, type JobSearchQuery, type JobSummaryDto } from "../api"
 
 const PER = 6
@@ -16,7 +18,8 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/
 
 export default function Jobs({ params }: { params: URLSearchParams }) {
   const [q, setQ] = useState(params.get("q") ?? "")
-  const [area, setArea] = useState(params.get("area") ?? "")
+  const [provinceCode, setProvinceCode] = useState(params.get("province") ?? (params.get("area") ? "01" : "01"))
+  const [districtCode, setDistrictCode] = useState(params.get("district") ?? "")
   const [selectedCatId, setSelectedCatId] = useState<number | undefined>(undefined)
   const [selectedCatName, setSelectedCatName] = useState<string>(params.get("cat") ?? "")
   const [pay, setPay] = useState("")
@@ -59,8 +62,13 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     let isMounted = true
     setLoading(true)
 
+    const selectedDist = getDistrictByCode(provinceCode, districtCode)
+    const distName = selectedDist ? selectedDist.name.replace(/^Quận |^Huyện |^Thị xã |^Thành phố /, "") : ""
+
     const query: JobSearchQuery = {
-      keyword: q.trim() || (area ? area : undefined),
+      keyword: q.trim() || undefined,
+      provinceCode: provinceCode || undefined,
+      districtCode: districtCode || undefined,
       categoryId: selectedCatId,
       minSalary: pay === "mid" ? 25000 : pay === "high" ? 40000 : undefined,
       maxSalary: pay === "low" ? 25000 : pay === "mid" ? 40000 : undefined,
@@ -86,7 +94,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         let r = mockJobs.filter((j) => {
           const hay = fold(`${j.title} ${j.company} ${j.tagline} ${j.cat} ${j.district}`)
           if (q && !fold(q).split(" ").every((w) => hay.includes(w))) return false
-          if (area && j.district !== area) return false
+          if (distName && !fold(j.district).includes(fold(distName))) return false
           if (selectedCatName && j.cat !== selectedCatName) return false
           if (ts.length && !ts.includes(j.time)) return false
           if (sh.length && !sh.includes(j.shiftType)) return false
@@ -108,7 +116,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       })
 
     return () => { isMounted = false }
-  }, [q, area, selectedCatId, selectedCatName, pay, ts, sh, sort, page])
+  }, [q, provinceCode, districtCode, selectedCatId, selectedCatName, pay, ts, sh, sort, page])
 
   const toggleCategory = (cat: CategoryDto) => {
     if (selectedCatId === cat.id) {
@@ -128,7 +136,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
   const chips: [string, () => void][] = [
     ...(q ? [[`Từ khóa: "${q}"`, () => setQ("")] as [string, () => void]] : []),
-    ...(area ? [[`Khu vực: ${area}`, () => setArea("")] as [string, () => void]] : []),
+    ...(districtCode
+      ? [[`Khu vực: ${getDistrictByCode(provinceCode, districtCode)?.name ?? districtCode}`, () => { setDistrictCode(""); setPage(1); }] as [string, () => void]]
+      : provinceCode && provinceCode !== "01"
+      ? [[`Tỉnh/Thành: ${getProvinceByCode(provinceCode)?.name ?? provinceCode}`, () => { setProvinceCode("01"); setDistrictCode(""); setPage(1); }] as [string, () => void]]
+      : []),
     ...(selectedCatName ? [[`Ngành: ${selectedCatName}`, () => { setSelectedCatId(undefined); setSelectedCatName("") }] as [string, () => void]] : []),
     ...(pay ? [[pays.find((p) => p[0] === pay)![1], () => setPay("")] as [string, () => void]] : []),
     ...ts.map((c) => [c, () => toggle(ts, setTs, c)] as [string, () => void]),
@@ -137,7 +149,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
   const clear = () => {
     setQ("")
-    setArea("")
+    setProvinceCode("01")
+    setDistrictCode("")
     setSelectedCatId(undefined)
     setSelectedCatName("")
     setPay("")
@@ -181,7 +194,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           e.preventDefault()
           setPage(1)
         }}
-        className="mt-6 grid gap-2 rounded-3xl border border-rule bg-white p-2 sm:grid-cols-[1fr_auto_auto]"
+        className="mt-6 flex flex-col gap-2 rounded-3xl border border-rule bg-white p-2 sm:flex-row sm:items-center"
       >
         <input
           value={q}
@@ -191,22 +204,22 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           }}
           placeholder="Tìm công việc, chức danh, công ty…"
           aria-label="Tìm kiếm việc làm"
-          className="rounded-2xl px-4 py-3 text-[15px] placeholder:text-ink-soft/60 focus:outline-none"
+          className="min-w-0 flex-1 rounded-2xl px-4 py-3 text-[15px] placeholder:text-ink-soft/60 focus:outline-none"
         />
-        <select
-          value={area}
-          onChange={(e) => {
-            setArea(e.target.value)
+        <AdministrativeSelect
+          provinceCode={provinceCode}
+          districtCode={districtCode}
+          onProvinceChange={(p) => {
+            setProvinceCode(p)
+            setDistrictCode("")
             setPage(1)
           }}
-          aria-label="Khu vực"
-          className="bg-transparent px-3 text-sm focus:outline-none sm:border-l sm:border-rule"
-        >
-          <option value="">Tất cả khu vực (Hà Nội)</option>
-          {districts.map((d) => (
-            <option key={d} value={d}>{d}</option>
-          ))}
-        </select>
+          onDistrictChange={(d) => {
+            setDistrictCode(d)
+            setPage(1)
+          }}
+          layout="search-bar"
+        />
         <button
           type="submit"
           className="rounded-full bg-brand px-7 py-3 text-sm font-semibold text-white hover:bg-[#1741b8] transition-colors"
@@ -301,7 +314,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         <div>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm">
-              <strong>{totalCount} việc làm</strong> {q || area || selectedCatId || pay ? "phù hợp" : "đang mở tuyển dụng"}
+              <strong>{totalCount} việc làm</strong> {q || districtCode || selectedCatId || pay ? "phù hợp" : "đang mở tuyển dụng"}
               <span className="ml-2 rounded bg-mist px-2 py-0.5 font-mono text-xs text-ink-soft">
                 Trang {page} / {totalPages}
               </span>

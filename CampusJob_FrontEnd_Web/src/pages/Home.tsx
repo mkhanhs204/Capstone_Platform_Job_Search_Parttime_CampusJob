@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react"
 import { JobCard } from "../components/JobCard"
 import { linkBtn } from "../components/ui"
+import { useStore } from "../store"
 import { districts, jobs } from "../data"
+import { AdministrativeSelect } from "../components/AdministrativeSelect"
 import { jobsApi, type JobSummaryDto } from "../api/jobs"
 import { categoriesApi, type CategoryDto } from "../api/categories"
 
@@ -36,11 +38,13 @@ const visualPresets = [
   { match: "giao hàng", bg: "bg-peach", fg: "text-[#b4531a]", photo: "1648577735298-385ccb9755c0", alt: "Bạn trẻ cầm máy ảnh" },
 ]
 
-const chips = [["Part-time", ""], ["Gần trường", ""], ["Ca tối", "tối"], ["Gia sư", "gia sư"], ["Phục vụ", "phục vụ"], ["Linh hoạt giờ", "linh hoạt"]]
+const chips = [["Phục vụ", "phục vụ"], ["Thu ngân", "thu ngân"], ["Pha chế", "pha chế"], ["Gia sư", "gia sư"], ["Ca tối", "tối"], ["Linh hoạt giờ", "linh hoạt"]]
 
 export default function Home() {
+  const { user } = useStore()
   const [q, setQ] = useState("")
-  const [area, setArea] = useState("")
+  const [provinceCode, setProvinceCode] = useState("01")
+  const [districtCode, setDistrictCode] = useState("")
 
   const [totalJobsCount, setTotalJobsCount] = useState<number>(jobs.length)
   const [featuredJobs, setFeaturedJobs] = useState<JobSummaryDto[]>([])
@@ -122,7 +126,8 @@ export default function Home() {
     e.preventDefault()
     const p = new URLSearchParams()
     if (q) p.set("q", q)
-    if (area) p.set("area", area)
+    if (provinceCode) p.set("province", provinceCode)
+    if (districtCode) p.set("district", districtCode)
     window.location.hash = `#/jobs?${p}`
   }
 
@@ -131,7 +136,7 @@ export default function Home() {
       <section className="wash relative">
         <div className="mx-auto grid max-w-6xl items-center gap-8 px-5 pb-16 pt-12 lg:grid-cols-[1.1fr_0.9fr] lg:pb-24 lg:pt-16">
           <div className="relative z-10">
-            <p className="mb-4 font-hand text-xl text-brand">{totalJobsCount} tin đang tuyển tại Hà Nội</p>
+            <p className="mb-4 font-hand text-xl text-brand">{totalJobsCount} tin tuyển dụng đang mở</p>
             <h1 className="font-display text-[2.75rem] font-extrabold leading-[1.02] tracking-tight text-navy sm:text-6xl lg:text-[4.25rem]">
               Việc thật,
               <br />
@@ -141,12 +146,12 @@ export default function Home() {
               Tìm việc <span className="marker font-semibold text-navy">part-time khớp lịch học</span>, gần trường và minh bạch mức lương. Tích lũy kinh nghiệm, kiếm thêm thu nhập ngay từ năm nhất.
             </p>
 
-            <form onSubmit={go} className="mt-8 flex max-w-xl flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] sm:flex-row sm:items-center sm:rounded-full">
+            <form onSubmit={go} className="mt-8 flex max-w-2xl flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] sm:flex-row sm:items-center sm:rounded-full">
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Vị trí, từ khóa, công ty" aria-label="Từ khóa" className="min-w-0 flex-1 rounded-full px-5 py-3 text-[15px] placeholder:text-ink-soft/60 focus:outline-none" />
-              <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Khu vực" className="rounded-full bg-transparent px-3 py-3 text-sm text-ink-soft focus:outline-none sm:border-l sm:border-rule">
-                <option value="">Cả Hà Nội</option>
-                {districts.map((d) => <option key={d}>{d}</option>)}
-              </select>
+              <AdministrativeSelect provinceCode={provinceCode} districtCode={districtCode} onProvinceChange={setProvinceCode} onDistrictChange={setDistrictCode} layout="search-bar" />
+
+
+
               <button className="rounded-full bg-brand px-7 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1741b8]">Tìm việc</button>
             </form>
 
@@ -169,9 +174,9 @@ export default function Home() {
               cơ hội lớn hơn.
             </span>
             <span className="floaty absolute -right-1 top-10 z-20 rotate-6 rounded-3xl bg-aqua px-5 py-3 font-display text-lg font-extrabold uppercase leading-tight text-navy shadow-lg" style={{ ["--r" as string]: "6deg" }}>
-              Người tốt,
+              Việc thật,
               <br />
-              việc tốt
+              lương thật
             </span>
             <div className="absolute bottom-6 right-0 z-20 rounded-2xl bg-white px-4 py-3 shadow-xl">
               <p className="font-display text-2xl font-extrabold text-brand">{totalJobsCount}</p>
@@ -197,7 +202,7 @@ export default function Home() {
                 <div className="relative flex h-full w-[52%] flex-col justify-between p-6">
                   <div>
                     <h3 className={`font-display text-xl font-bold leading-tight ${c.fg}`}>{c.name}</h3>
-                    <p className="mt-1 text-sm text-navy/60">{c.count > 0 ? `${c.count}+ việc làm` : "Đang cập nhật"}</p>
+                    <p className="mt-1 text-sm text-navy/60">{c.count >= 10 ? `${c.count}+ việc làm` : c.count > 0 ? `${c.count} việc làm` : "Đang mở tuyển"}</p>
                   </div>
                   <span className="grid size-10 place-items-center rounded-full bg-white text-lg text-navy shadow-sm transition-transform group-hover:translate-x-1">→</span>
                 </div>
@@ -220,7 +225,7 @@ export default function Home() {
           </div>
           <ol className="mt-12 grid gap-6 md:grid-cols-3">
             {[
-              ["Tạo hồ sơ", "Cho chúng tôi biết trường, kỹ năng và khung giờ rảnh của bạn.", "bg-ice text-brand"],
+              ["Tạo hồ sơ", "Khai báo kỹ năng, khu vực và khung giờ rảnh của bạn.", "bg-ice text-brand"],
               ["Tìm & ứng tuyển", "Lọc theo quận, mức lương, ca làm rồi ứng tuyển chỉ với một chạm.", "bg-butter text-[#8a6a00]"],
               ["Đi làm & phát triển", "Nhận lịch phỏng vấn, đi làm và tích lũy kinh nghiệm thực tế.", "bg-mint text-[#12793a]"],
             ].map(([t, d, cl], i) => (
@@ -282,12 +287,36 @@ export default function Home() {
           <div className="absolute bottom-0 right-24 hidden size-24 rounded-full bg-aqua/80 md:block" />
           <div className="relative grid items-center gap-10 md:grid-cols-[1.2fr_1fr]">
             <div>
-              <span className="inline-block -rotate-2 bg-sun px-3 py-1 font-hand text-lg text-navy">Mới</span>
-              <h2 className="mt-4 font-display text-3xl font-extrabold leading-tight sm:text-4xl">Mang cơ hội theo bạn mọi nơi</h2>
-              <p className="mt-3 max-w-md text-white/85">Tạo tài khoản để lưu việc yêu thích, khai báo lịch rảnh/bận và nhận gợi ý ca làm khớp thời khóa biểu.</p>
+              <span className="inline-block -rotate-2 bg-sun px-3 py-1 font-hand text-lg text-navy">
+                {user ? "Tiện ích" : "Mới"}
+              </span>
+              <h2 className="mt-4 font-display text-3xl font-extrabold leading-tight sm:text-4xl">
+                {user ? `Chào mừng trở lại, ${user.name}!` : "Mang cơ hội theo bạn mọi nơi"}
+              </h2>
+              <p className="mt-3 max-w-md text-white/85">
+                {user
+                  ? user.role === "recruiter"
+                    ? "Đăng tin tuyển dụng nhanh chóng, quản lý ứng viên và kết nối sinh viên tiềm năng ngay hôm nay."
+                    : "Lưu lại việc làm yêu thích, cập nhật lịch rảnh/bận và nhận gợi ý ca làm khớp thời khóa biểu."
+                  : "Tạo tài khoản để lưu việc yêu thích, khai báo lịch rảnh/bận và nhận gợi ý ca làm khớp thời khóa biểu."}
+              </p>
               <div className="mt-7 flex flex-wrap gap-3">
-                <a href="#/register" className={linkBtn("accent")}>Tạo tài khoản miễn phí</a>
-                <a href="#/login" className="inline-flex items-center rounded-full border-2 border-white/60 px-6 py-3 text-sm font-semibold hover:bg-white hover:text-brand">Đăng nhập</a>
+                {!user ? (
+                  <>
+                    <a href="#/register" className={linkBtn("accent")}>Tạo tài khoản miễn phí</a>
+                    <a href="#/login" className="inline-flex items-center rounded-full border-2 border-white/60 px-6 py-3 text-sm font-semibold hover:bg-white hover:text-brand">Đăng nhập</a>
+                  </>
+                ) : user.role === "recruiter" ? (
+                  <>
+                    <a href="#/r/job/new" className={linkBtn("accent")}>+ Đăng tin tuyển dụng</a>
+                    <a href="#/r/jobs" className="inline-flex items-center rounded-full border-2 border-white/60 px-6 py-3 text-sm font-semibold hover:bg-white hover:text-brand">Quản lý tin đăng</a>
+                  </>
+                ) : (
+                  <>
+                    <a href="#/jobs" className={linkBtn("accent")}>Khám phá việc làm</a>
+                    <a href="#/schedule" className="inline-flex items-center rounded-full border-2 border-white/60 px-6 py-3 text-sm font-semibold hover:bg-white hover:text-brand">Xem lịch cá nhân</a>
+                  </>
+                )}
               </div>
             </div>
             <div className="relative hidden h-60 md:block">

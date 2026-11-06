@@ -3,8 +3,8 @@ import { useStore } from "../store"
 
 export const seekerNav = [
   { key: "me", label: "Hồ sơ của tôi", href: "#/me", hint: "Giới thiệu, kỹ năng, CV" },
-  { key: "schedule", label: "Lịch rảnh / bận", href: "#/schedule", hint: "Khung giờ làm việc" },
-  { key: "applications", label: "Ứng tuyển & Đã lưu", href: "#/applications", hint: "Theo dõi trạng thái" },
+  { key: "schedule", label: "Lịch cá nhân", href: "#/schedule", hint: "Khung giờ làm việc" },
+  { key: "applications", label: "Việc của tôi", href: "#/applications", hint: "Theo dõi trạng thái" },
   { key: "preferences", label: "Tiêu chí tìm việc", href: "#/preferences", hint: "Ngành, khu vực, lương" },
   { key: "notifications", label: "Thông báo", href: "#/notifications", hint: "Cập nhật mới" },
   { key: "account", label: "Tài khoản", href: "#/account", hint: "Thông tin & mật khẩu" },
@@ -25,7 +25,7 @@ export function SeekerShell({ active, title, intro, children, action }: { active
               <span className="grid size-12 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">{initials(user.name)}</span>
               <div className="min-w-0">
                 <p className="truncate font-display font-semibold">{user.name}</p>
-                <p className="truncate text-xs text-ink-soft">Sinh viên · {user.school}</p>
+                <p className="truncate text-xs text-ink-soft">{user.school ? "Sinh viên · " + user.school : "Ứng viên tìm việc"}</p>
               </div>
             </div>
             <nav className="-mx-1 mt-5 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:pb-0" aria-label="Chức năng người tìm việc">

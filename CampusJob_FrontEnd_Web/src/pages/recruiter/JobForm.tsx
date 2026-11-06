@@ -2,14 +2,39 @@ import { useState } from "react"
 import { RecruiterShell } from "../../components/recruiter"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
-import { categories, districts } from "../../data"
+import { categories } from "../../data"
+import { AdministrativeSelect } from "../../components/AdministrativeSelect"
+import { getDistrictByCode } from "../../data/administrative"
 import { ractions, useStore, type Posting } from "../../store"
 
 export default function JobForm({ id }: { id?: number }) {
   const { recruiter: r } = useStore()
   const ex = id ? r.postings.find((p) => p.id === id) : undefined
   const [f, setF] = useState<Posting>(
-    ex ?? { id: Math.max(0, ...r.postings.map((p) => p.id)) + 1, title: "", cat: categories[0], district: districts[0], address: r.company.address, min: 25000, max: 30000, unit: "giờ", shift: "", days: "", slots: 1, urgent: false, desc: "", req: "", status: "DRAFT", hidden: false, mod: "PENDING", created: new Date().toLocaleDateString("vi-VN"), deadline: "", criteria: [] },
+    ex ?? {
+      id: Math.max(0, ...r.postings.map((p) => p.id)) + 1,
+      title: "",
+      cat: categories[0],
+      district: "Cầu Giấy",
+      provinceCode: "01",
+      districtCode: "005",
+      address: r.company.address || "",
+      min: 25000,
+      max: 30000,
+      unit: "giờ",
+      shift: "",
+      days: "",
+      slots: 1,
+      urgent: false,
+      desc: "",
+      req: "",
+      status: "DRAFT",
+      hidden: false,
+      mod: "PENDING",
+      created: new Date().toLocaleDateString("vi-VN"),
+      deadline: "",
+      criteria: [],
+    },
   )
   const [err, setErr] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState("")
@@ -21,6 +46,8 @@ export default function JobForm({ id }: { id?: number }) {
   const submit = (publish: boolean) => {
     const n: Record<string, string> = {}
     if (!f.title.trim()) n.title = "Vui lòng nhập tiêu đề."
+    if (!f.districtCode) n.district = "Vui lòng chọn Quận / Huyện."
+    if (!f.address.trim()) n.address = "Vui lòng nhập địa chỉ làm việc chi tiết."
     if (publish || isOpen) {
       if (f.desc.trim().length < 20) n.desc = "Mô tả công việc cần ít nhất 20 ký tự."
       if (!f.shift.trim()) n.shift = "Vui lòng nhập ca làm việc."
@@ -38,21 +65,68 @@ export default function JobForm({ id }: { id?: number }) {
   return (
     <RecruiterShell active="jobs" title={id ? "Chỉnh sửa tin" : "Đăng tin tuyển dụng"} intro={isOpen ? "Chỉnh sửa tin đang tuyển không tốn thêm lượt đăng." : `Đăng tin sẽ dùng 1 lượt ${f.urgent ? "tin khẩn" : "tin thường"} (còn ${f.urgent ? r.quota.urgent : r.quota.normal}).`}>
       <form noValidate onSubmit={(e) => e.preventDefault()} className="space-y-6">
-        <Card title="Thông tin chung">
+        <Card title="Thông tin chung & Địa điểm làm việc">
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2"><Field label="Tiêu đề *" value={f.title} onChange={(e) => set("title", e.target.value)} error={err.title} /></div>
-            <label className="block"><span className="mb-1.5 block text-sm font-semibold">Ngành nghề</span>
-              <select value={f.cat} onChange={(e) => set("cat", e.target.value)} className={areaCls}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
-            <label className="block"><span className="mb-1.5 block text-sm font-semibold">Quận / huyện</span>
-              <select value={f.district} onChange={(e) => set("district", e.target.value)} className={areaCls}>{districts.map((c) => <option key={c}>{c}</option>)}</select></label>
-            <div className="sm:col-span-2"><Field label="Địa chỉ làm việc" value={f.address} onChange={(e) => set("address", e.target.value)} /></div>
-            <label className="block sm:col-span-2"><span className="mb-1.5 block text-sm font-semibold">Mô tả công việc *</span>
-              <textarea rows={4} value={f.desc} onChange={(e) => set("desc", e.target.value)} className={areaCls} />
-              {err.desc && <span className="mt-1 block text-xs text-danger">{err.desc}</span>}</label>
-            <label className="block sm:col-span-2"><span className="mb-1.5 block text-sm font-semibold">Yêu cầu ứng viên</span>
-              <textarea rows={3} value={f.req} onChange={(e) => set("req", e.target.value)} className={areaCls} /></label>
+            <div className="sm:col-span-2">
+              <Field label="Tiêu đề *" value={f.title} onChange={(e) => set("title", e.target.value)} error={err.title} placeholder="VD: Nhân viên phục vụ quán cà phê Part-time" />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold">Ngành nghề tuyển dụng</span>
+                <select value={f.cat} onChange={(e) => set("cat", e.target.value)} className={areaCls}>
+                  {categories.map((c) => <option key={c}>{c}</option>)}
+                </select>
+              </label>
+            </div>
+
+            {/* Bộ chọn địa giới hành chính 2 cấp chuẩn */}
+            <div className="sm:col-span-2">
+              <AdministrativeSelect
+                provinceCode={f.provinceCode ?? "01"}
+                districtCode={f.districtCode ?? "005"}
+                provinceLabel="Tỉnh / Thành phố *"
+                districtLabel="Quận / Huyện *"
+                onProvinceChange={(code) => setF((p) => ({ ...p, provinceCode: code, districtCode: "" }))}
+                onDistrictChange={(code) => {
+                  const d = getDistrictByCode(f.provinceCode ?? "01", code)
+                  setF((p) => ({
+                    ...p,
+                    districtCode: code,
+                    district: d ? d.name.replace(/^Quận |^Huyện |^Thị xã |^Thành phố /, "") : "",
+                  }))
+                }}
+                error={{
+                  district: err.district,
+                }}
+              />
+            </div>
+
+            {/* Cấp 3: Địa chỉ chi tiết (nhập tự do: số nhà, tên đường, phường/xã, mốc địa điểm) */}
+            <div className="sm:col-span-2">
+              <Field
+                label="Địa chỉ chi tiết (Cấp 3 - Số nhà, tên đường, phường/xã) *"
+                value={f.address}
+                onChange={(e) => set("address", e.target.value)}
+                placeholder="VD: Số 241 Xuân Thủy, Phường Dịch Vọng Hậu (hoặc Tòa nhà Indochina)"
+                error={err.address}
+                hint="Nhập cụ thể số nhà, ngõ ngách, tên đường để sinh viên dễ dàng định vị khi đi làm."
+              />
+            </div>
+
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-sm font-semibold">Mô tả công việc *</span>
+              <textarea rows={4} value={f.desc} onChange={(e) => set("desc", e.target.value)} className={areaCls} placeholder="Mô tả các đầu việc chính cần thực hiện trong ca..." />
+              {err.desc && <span className="mt-1 block text-xs text-danger">{err.desc}</span>}
+            </label>
+
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-sm font-semibold">Yêu cầu ứng viên</span>
+              <textarea rows={3} value={f.req} onChange={(e) => set("req", e.target.value)} className={areaCls} placeholder="Kỹ năng, thái độ, cam kết thời gian làm việc..." />
+            </label>
           </div>
         </Card>
+
         <Card title="Lương và thời gian">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Lương tối thiểu (đ)" type="number" min={0} value={f.min} onChange={(e) => set("min", Number(e.target.value))} error={err.min} />

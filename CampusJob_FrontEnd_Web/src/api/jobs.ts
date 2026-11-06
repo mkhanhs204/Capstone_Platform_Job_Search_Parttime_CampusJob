@@ -96,6 +96,8 @@ export interface MatchingJobDto {
 
 export interface JobSearchQuery {
   keyword?: string
+  provinceCode?: string
+  districtCode?: string
   categoryId?: number
   minSalary?: number
   maxSalary?: number

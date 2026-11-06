@@ -118,7 +118,6 @@ async function run() {
       const inputs = Array.from(document.querySelectorAll('input'));
       const nameInput = inputs.find((i) => i.placeholder?.includes('Nguyễn Văn A'));
       const phoneInput = inputs.find((i) => i.placeholder?.includes('0912345678'));
-      const schoolInput = inputs.find((i) => i.placeholder?.includes('Quốc gia Hà Nội'));
       const genderSelect = document.querySelector('select');
       const avatarImg = document.querySelector('img[alt*="Ảnh đại diện"]') || document.querySelector('img[alt]');
       const initialsDiv = Array.from(document.querySelectorAll('div')).find((d) =>
@@ -131,7 +130,6 @@ async function run() {
         emailDisabled: emailInput ? emailInput.disabled : false,
         name: nameInput ? nameInput.value : null,
         phone: phoneInput ? phoneInput.value : null,
-        school: schoolInput ? schoolInput.value : null,
         gender: genderSelect ? genderSelect.value : null,
         hasAvatarOrInitials: Boolean(avatarImg || initialsDiv),
       };
@@ -176,12 +174,10 @@ async function run() {
       const nameInput = inputs.find((i) => i.placeholder?.includes('Nguyễn Văn A'));
       const phoneInput = inputs.find((i) => i.placeholder?.includes('0912345678'));
       const dateInput = document.querySelector('input[type="date"]');
-      const schoolInput = inputs.find((i) => i.placeholder?.includes('Quốc gia Hà Nội'));
 
       setReactVal(nameInput, '');
       setReactVal(phoneInput, '12345');
       setReactVal(dateInput, '2024-01-01');
-      setReactVal(schoolInput, '');
 
       // Click submit button của form Thông tin cá nhân
       const saveBtn = Array.from(document.querySelectorAll('button[type="submit"]')).find((b) =>
@@ -204,10 +200,9 @@ async function run() {
     const hasNameError = validationErrors.some((e) => e.includes('Vui lòng nhập họ và tên'));
     const hasPhoneError = validationErrors.some((e) => e.includes('Số điện thoại di động chưa hợp lệ') || e.includes('Số điện thoại'));
     const hasDobError = validationErrors.some((e) => e.includes('Độ tuổi tham gia tìm việc phải từ 15 đến 100 tuổi') || e.includes('tuổi'));
-    const hasSchoolError = validationErrors.some((e) => e.includes('Vui lòng nhập trường đang theo học'));
 
-    if (hasNameError && hasPhoneError && hasDobError && hasSchoolError) {
-      logStep('TC2: Bắt lỗi Validation thông tin cá nhân (Họ tên, SĐT, Ngày sinh, Trường học)', 'passed', {
+    if (hasNameError && hasPhoneError && hasDobError) {
+      logStep('TC2: Bắt lỗi Validation thông tin cá nhân (Họ tên, SĐT, Ngày sinh)', 'passed', {
         validationErrors,
         screenshot: shot2,
       });
@@ -217,7 +212,6 @@ async function run() {
         hasNameError,
         hasPhoneError,
         hasDobError,
-        hasSchoolError,
       });
     }
 
@@ -254,19 +248,13 @@ async function run() {
       const nameInput = inputs.find((i) => i.placeholder?.includes('Nguyễn Văn A'));
       const phoneInput = inputs.find((i) => i.placeholder?.includes('0912345678'));
       const dateInput = document.querySelector('input[type="date"]');
-      const schoolInput = inputs.find((i) => i.placeholder?.includes('Quốc gia Hà Nội'));
-      const majorInput = inputs.find((i) => i.placeholder?.includes('Quản trị kinh doanh'));
       const selects = Array.from(document.querySelectorAll('select'));
       const genderSelect = selects[0];
-      const yearSelect = selects[1];
 
       setReactVal(nameInput, 'Nguyễn Văn Test Updated');
       setReactVal(phoneInput, '0987654321');
       setReactVal(dateInput, '2002-05-15');
-      setReactVal(schoolInput, 'Đại học Quốc gia Hà Nội');
-      setReactVal(majorInput, 'Công nghệ Thông tin');
       setReactSelectVal(genderSelect, 'Female');
-      setReactSelectVal(yearSelect, '3');
 
       const saveBtn = Array.from(document.querySelectorAll('button[type="submit"]')).find((b) =>
         b.innerText.toLowerCase().includes('lưu thay đổi')
@@ -292,14 +280,12 @@ async function run() {
       const nameInput = inputs.find((i) => i.placeholder?.includes('Nguyễn Văn A'));
       const phoneInput = inputs.find((i) => i.placeholder?.includes('0912345678'));
       const dateInput = document.querySelector('input[type="date"]');
-      const schoolInput = inputs.find((i) => i.placeholder?.includes('Quốc gia Hà Nội'));
       const selects = Array.from(document.querySelectorAll('select'));
 
       return {
         name: nameInput?.value,
         phone: phoneInput?.value,
         dob: dateInput?.value,
-        school: schoolInput?.value,
         gender: selects[0]?.value,
       };
     });

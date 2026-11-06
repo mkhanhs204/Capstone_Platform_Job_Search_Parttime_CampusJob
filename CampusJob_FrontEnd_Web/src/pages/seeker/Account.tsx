@@ -13,9 +13,6 @@ export default function Account() {
     phone: user?.phone ?? "",
     dateOfBirth: user?.dateOfBirth ?? "",
     gender: user?.gender ?? "Male",
-    school: user?.school ?? "",
-    major: user?.major ?? "",
-    year: user?.year ?? "1",
   })
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "")
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -93,8 +90,6 @@ export default function Account() {
       if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--
       if (age < 15 || age > 100) n.dateOfBirth = "Độ tuổi tham gia tìm việc phải từ 15 đến 100 tuổi."
     }
-    if (!f.school.trim()) n.school = "Vui lòng nhập trường đang theo học."
-
     setPe(n)
     if (Object.keys(n).length || savingProfile) return setOk("")
 
@@ -109,9 +104,6 @@ export default function Account() {
       actions.account({
         name: f.name.trim(),
         phone: f.phone.trim(),
-        school: f.school.trim(),
-        major: f.major.trim(),
-        year: f.year,
         dateOfBirth: f.dateOfBirth,
         gender: f.gender,
       })
@@ -252,7 +244,7 @@ export default function Account() {
         </Card>
 
         {/* Card Thông tin cá nhân */}
-        <Card title="Thông tin cá nhân & Sinh viên">
+        <Card title="Thông tin cá nhân">
           <form onSubmit={saveProfile} noValidate className="grid gap-4 sm:grid-cols-2">
             <Field
               label="Họ và tên *"
@@ -301,35 +293,6 @@ export default function Account() {
               </select>
               {pe.gender && <p className="mt-1 text-xs text-danger">{pe.gender}</p>}
             </div>
-
-            <Field
-              label="Trường đang theo học *"
-              value={f.school}
-              onChange={(e) => setF({ ...f, school: e.target.value })}
-              error={pe.school}
-              placeholder="VD: Đại học Quốc gia Hà Nội"
-            />
-            <Field
-              label="Ngành học"
-              value={f.major}
-              onChange={(e) => setF({ ...f, major: e.target.value })}
-              placeholder="VD: Quản trị kinh doanh"
-            />
-
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-navy">Năm học</span>
-              <select
-                value={f.year}
-                onChange={(e) => setF({ ...f, year: e.target.value })}
-                className="w-full rounded-xl border border-rule bg-white px-4 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
-              >
-                {["1", "2", "3", "4", "5", "Đã tốt nghiệp"].map((y) => (
-                  <option key={y} value={y}>
-                    {y.startsWith("Đã") ? y : `Sinh viên năm ${y}`}
-                  </option>
-                ))}
-              </select>
-            </label>
 
             <div className="flex items-center gap-4 sm:col-span-2 pt-2">
               <Button type="submit" disabled={savingProfile}>

@@ -108,8 +108,8 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
 
 const nav = [
   { label: "Khám phá", href: "#/home", match: ["home", "jobs", "job"] },
-  { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"] },
-  { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"] },
+  { label: "Lịch cá nhân", href: "#/schedule", match: ["schedule"] },
+  { label: "Việc của tôi", href: "#/applications", match: ["applications"] },
   { label: "Cộng đồng", href: "#/community", match: ["community"] },
 ]
 
@@ -138,15 +138,19 @@ export function Header({ route }: { route: string }) {
             </a>
           ))}
         </nav>
-        <form onSubmit={search} className="ml-auto hidden md:block xl:ml-auto">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Tìm ca làm nhanh…"
-            aria-label="Tìm ca làm nhanh"
-            className="w-48 rounded-full border-2 border-rule bg-snow px-4 py-2 text-sm placeholder:text-ink-soft/60 focus:border-brand focus:bg-white focus:outline-none"
-          />
-        </form>
+        {route !== "home" && route !== "" ? (
+          <form onSubmit={search} className="ml-auto hidden md:block xl:ml-auto">
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Tìm ca làm nhanh…"
+              aria-label="Tìm ca làm nhanh"
+              className="w-48 rounded-full border-2 border-rule bg-snow px-4 py-2 text-sm placeholder:text-ink-soft/60 focus:border-brand focus:bg-white focus:outline-none"
+            />
+          </form>
+        ) : (
+          <div className="ml-auto hidden md:block" />
+        )}
         {user ? (
           <div className="relative hidden md:block">
             <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu tài khoản" className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold hover:border-brand">

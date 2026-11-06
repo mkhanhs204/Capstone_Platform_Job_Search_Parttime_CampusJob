@@ -37,7 +37,7 @@ export function JobCard({ j }: { j: Job | JobSummaryDto | SavedJobDto }) {
   const company = dto ? j.companyName : j.company
   const avatar = dto ? j.companyAvatarUrl : undefined
   const category = dto ? j.categoryName || "Việc làm" : j.cat
-  const location = dto ? j.address : `${j.district}, Hà Nội`
+  const location = dto ? j.address : (j.district ? `${j.district}` : "Toàn quốc")
   const isUrgent = dto ? j.urgent : false
 
   const isSaved = saved.includes(id)
