@@ -86,14 +86,14 @@ export default function JobForm({ id }: { id?: number }) {
                 provinceCode={f.provinceCode ?? "01"}
                 districtCode={f.districtCode ?? "005"}
                 provinceLabel="Tỉnh / Thành phố *"
-                districtLabel="Quận / Huyện *"
+                districtLabel="Phường / Xã / Khu vực *"
                 onProvinceChange={(code) => setF((p) => ({ ...p, provinceCode: code, districtCode: "" }))}
                 onDistrictChange={(code) => {
                   const d = getDistrictByCode(f.provinceCode ?? "01", code)
                   setF((p) => ({
                     ...p,
                     districtCode: code,
-                    district: d ? d.name.replace(/^Quận |^Huyện |^Thị xã |^Thành phố /, "") : "",
+                    district: d ? d.name.replace(/^Quận |^Huyện |^Thị xã |^Thành phố |^Phường |^Xã |^Đặc khu /, "") : "",
                   }))
                 }}
                 error={{
@@ -102,15 +102,15 @@ export default function JobForm({ id }: { id?: number }) {
               />
             </div>
 
-            {/* Cấp 3: Địa chỉ chi tiết (nhập tự do: số nhà, tên đường, phường/xã, mốc địa điểm) */}
+            {/* Cấp 3: Địa chỉ chi tiết (nhập tự do: số nhà, tên đường, mốc địa điểm) */}
             <div className="sm:col-span-2">
               <Field
-                label="Địa chỉ chi tiết (Cấp 3 - Số nhà, tên đường, phường/xã) *"
+                label="Địa chỉ cụ thể (Số nhà, tên đường, tòa nhà...) *"
                 value={f.address}
                 onChange={(e) => set("address", e.target.value)}
-                placeholder="VD: Số 241 Xuân Thủy, Phường Dịch Vọng Hậu (hoặc Tòa nhà Indochina)"
+                placeholder="VD: Số 241 Xuân Thủy, Tòa nhà Indochina Plaza"
                 error={err.address}
-                hint="Nhập cụ thể số nhà, ngõ ngách, tên đường để sinh viên dễ dàng định vị khi đi làm."
+                hint="Nhập cụ thể số nhà, ngõ ngách, tên đường để ứng viên dễ dàng định vị khi đến làm việc."
               />
             </div>
 

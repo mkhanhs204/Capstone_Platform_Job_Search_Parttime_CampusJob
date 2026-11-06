@@ -27,7 +27,7 @@ export function AdministrativeSelect({
   provinceLabel,
   districtLabel,
   provincePlaceholder = "Tất cả Tỉnh / Thành",
-  districtPlaceholder = "Tất cả Quận / Huyện",
+  districtPlaceholder = "Tất cả Phường / Xã",
   layout = "grid",
   className = "",
   selectClassName = "w-full rounded-xl border border-rule bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none",
@@ -71,12 +71,12 @@ export function AdministrativeSelect({
           </optgroup>
         </select>
 
-        {/* Quận / Huyện (Reactive theo Tỉnh) */}
+        {/* Phường / Xã / Đơn vị cấp 2 (Reactive theo Tỉnh) */}
         <select
           value={districtCode}
           onChange={(e) => onDistrictChange(e.target.value)}
           disabled={!provinceCode && currentDistricts.length === 0}
-          aria-label="Quận / Huyện"
+          aria-label="Phường / Xã / Đơn vị trực thuộc"
           className="w-full truncate rounded-2xl border border-rule/60 bg-snow/80 px-3 py-2.5 text-sm text-ink focus:border-brand focus:outline-none sm:w-44 sm:rounded-full sm:border-0 sm:border-l sm:border-rule sm:bg-transparent sm:py-3 sm:text-ink-soft disabled:opacity-50"
         >
           <option value="">{districtPlaceholder}</option>
@@ -123,7 +123,7 @@ export function AdministrativeSelect({
         {error?.province && <p className="mt-1 text-xs text-danger">{error.province}</p>}
       </div>
 
-      {/* Cấp 2: Quận / Huyện */}
+      {/* Cấp 2: Phường / Xã / Đơn vị trực thuộc */}
       <div>
         {districtLabel && (
           <label className="mb-1.5 block text-sm font-semibold text-navy">
