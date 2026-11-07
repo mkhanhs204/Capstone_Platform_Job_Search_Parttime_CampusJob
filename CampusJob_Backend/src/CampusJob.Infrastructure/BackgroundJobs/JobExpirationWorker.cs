@@ -86,6 +86,7 @@ public class JobExpirationWorker(
                     var handler = scope.ServiceProvider.GetRequiredService<AutoCompleteOverdueApplicationsHandler>();
                     changed = (await handler.HandleAsync(new(candidate.ApplicationId, candidate.JobSeekerId), cancellationToken)).Value;
                 }
+
                 if (changed) completed++;
                 else skipped++;
             }

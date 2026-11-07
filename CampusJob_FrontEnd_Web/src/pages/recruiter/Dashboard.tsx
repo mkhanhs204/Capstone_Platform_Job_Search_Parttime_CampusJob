@@ -1,15 +1,24 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import {
-  CandidateModal,
   Pill,
   RecruiterShell,
   candLabel,
   modLabel,
 } from "../../components/recruiter"
 import { Empty } from "../../components/seeker"
-import { useStore } from "../../store"
+import { useStore, ractions } from "../../store"
+import {
+  getAiModerationBadge,
+  normalizeApplicationStatus,
+  recruitersApi,
+  type RecruiterJobSummaryDto,
+  type JobCandidateItemDto,
+} from "../../api"
 
 type Range = "today" | "7d" | "30d"
+
+const isJobOpen = (status: unknown): boolean =>
+  status === 1 || String(status).toUpperCase() === "OPEN"
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
@@ -59,6 +68,7 @@ function Kpi({
   icon,
   tone,
   badge,
+  href,
   children,
 }: {
   title: string
@@ -67,13 +77,18 @@ function Kpi({
   icon: ReactNode
   tone: string
   badge?: ReactNode
+  href?: string
   children: ReactNode
 }) {
-  return (
-    <div className={`flex min-h-44 flex-col rounded-[28px] p-5 ${tone}`}>
+  const inner = (
+    <div
+      className={`group flex min-h-44 flex-col rounded-[28px] p-5 ${tone} ${
+        href ? "transition-all duration-200 hover:-translate-y-1 hover:shadow-md cursor-pointer" : ""
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-semibold text-navy">{title}</p>
-        <span className="grid size-9 place-items-center rounded-2xl bg-white/70 text-brand">
+        <p className="text-sm font-semibold text-navy group-hover:text-brand transition-colors">{title}</p>
+        <span className="grid size-9 place-items-center rounded-2xl bg-white/70 text-brand group-hover:bg-white group-hover:shadow-xs transition-all">
           {icon}
         </span>
       </div>
@@ -85,12 +100,22 @@ function Kpi({
       <div className="mt-auto pt-4">{children}</div>
     </div>
   )
+
+  return href ? (
+    <a href={href} className="block no-underline">
+      {inner}
+    </a>
+  ) : (
+    inner
+  )
 }
 
 function LineChart({ values }: { values: number[] }) {
-  const min = Math.min(...values) - 1
-  const max = Math.max(...values) + 1
-  const points = values.map((v, i) => [24 + i * 92, 220 - ((v - min) / (max - min)) * 175])
+  const safeValues = values.length ? values.map((v) => (Number.isFinite(v) ? v : 0)) : [0]
+  const min = Math.min(...safeValues) - 1
+  const max = Math.max(...safeValues) + 1
+  const diff = max - min || 1
+  const points = safeValues.map((v, i) => [24 + i * 92, 220 - ((v - min) / diff) * 175])
   const line = points.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ")
   return (
     <svg viewBox="0 0 600 250" className="h-full w-full overflow-visible" role="img" aria-label="Biểu đồ hồ sơ ứng tuyển">
@@ -125,14 +150,74 @@ function LineChart({ values }: { values: number[] }) {
   )
 }
 
+interface PendingCandidateView extends JobCandidateItemDto {
+  jobTitle: string
+}
+
 export default function Dashboard() {
   const { recruiter: r, user } = useStore()
-  const [openCandId, setOpenCandId] = useState<number | null>(null)
   const [range, setRange] = useState<Range>("7d")
 
-  const openJobs = r.postings.filter((p) => p.status === "OPEN")
-  const pendingCands = r.cands.filter((c) => c.status === "PENDING")
-  const lowQuota = r.quota.normal < 2
+  // Real backend state
+  const [serverJobs, setServerJobs] = useState<RecruiterJobSummaryDto[]>([])
+  const [serverPendingCands, setServerPendingCands] = useState<PendingCandidateView[]>([])
+  const [serverPendingTotalCount, setServerPendingTotalCount] = useState<number>(0)
+  const [serverAllCands, setServerAllCands] = useState<JobCandidateItemDto[]>([])
+  const [loading, setLoading] = useState(false)
+
+  const loadDashboardData = async () => {
+    setLoading(true)
+    try {
+      // 1. Fetch quota
+      ractions.fetchQuota().catch(() => {})
+
+      // 2. Fetch jobs
+      const res = await recruitersApi.getMyJobs({ pageNumber: 1, pageSize: 50 })
+      if (res && res.items) {
+        setServerJobs(res.items)
+
+        // 3. Fetch candidates from active jobs for accurate status breakdown & pending queue
+        const jobsWithApps = res.items.filter((j) => (j.totalApplications ?? 0) > 0 || isJobOpen(j.status))
+        const candPromises = jobsWithApps.slice(0, 5).map(async (j) => {
+          try {
+            const cRes = await recruitersApi.getJobCandidates(j.id, { pageSize: 20 })
+            return (cRes.items || []).map((c) => ({ ...c, jobTitle: j.title }))
+          } catch {
+            return []
+          }
+        })
+        const candResults = await Promise.all(candPromises)
+        const allFetched = candResults.flat()
+        setServerAllCands(allFetched)
+
+        const allPending = allFetched
+          .filter((c) => normalizeApplicationStatus(c.status) === "Pending")
+          .sort((a, b) => new Date(b.appliedAtUtc).getTime() - new Date(a.appliedAtUtc).getTime())
+        setServerPendingTotalCount(allPending.length)
+        setServerPendingCands(allPending.slice(0, 5))
+      }
+    } catch (err) {
+      console.warn("Could not load backend dashboard data, relying on local state:", err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadDashboardData()
+  }, [])
+
+  // Unified metrics (prioritizing real backend data, fallback to mock store)
+  const hasServerData = serverJobs.length > 0
+  const openJobsCount = hasServerData
+    ? serverJobs.filter((p) => isJobOpen(p.status)).length
+    : r.postings.filter((p) => isJobOpen(p.status)).length
+
+  const pendingCandsCount = hasServerData
+    ? serverPendingTotalCount
+    : r.cands.filter((c) => c.status === "PENDING").length
+
+  const lowQuota = (r?.quota?.normal ?? 0) < 2
 
   // Trend data
   const trendData =
@@ -143,19 +228,45 @@ export default function Dashboard() {
       : [3, 5, 8, 9, 12, 14, 16]
 
   // Status breakdown of candidates
-  const totalCands = r.cands.length || 1
-  const cPending = r.cands.filter((c) => c.status === "PENDING").length
-  const cOffered = r.cands.filter((c) => c.status === "OFFERED").length
-  const cAccepted = r.cands.filter((c) => c.status === "ACCEPTED" || c.status === "COMPLETED").length
-  const cRejected = r.cands.filter((c) => c.status === "REJECTED" || c.status === "NO_SHOW").length
+  const totalCandsCount = hasServerData
+    ? serverAllCands.length || serverJobs.reduce((acc, j) => acc + (j.totalApplications || 0), 0) || 1
+    : r.cands.length || 1
+
+  const cPending = hasServerData
+    ? serverAllCands.filter((c) => normalizeApplicationStatus(c.status) === "Pending").length
+    : r.cands.filter((c) => c.status === "PENDING").length
+
+  const cOffered = hasServerData
+    ? serverAllCands.filter((c) => normalizeApplicationStatus(c.status) === "Offered").length
+    : r.cands.filter((c) => c.status === "OFFERED").length
+
+  const cAccepted = hasServerData
+    ? serverAllCands.filter((c) => {
+        const st = normalizeApplicationStatus(c.status)
+        return st === "Confirmed" || st === "Completed"
+      }).length
+    : r.cands.filter((c) => c.status === "ACCEPTED" || c.status === "COMPLETED").length
+
+  const cRejected = hasServerData
+    ? Math.max(0, serverAllCands.length - cPending - cOffered - cAccepted)
+    : Math.max(0, totalCandsCount - cPending - cOffered - cAccepted)
+
+  const approvalRate =
+    serverAllCands.length > 0
+      ? Math.round((cAccepted / serverAllCands.length) * 100)
+      : totalCandsCount > 1
+      ? Math.round((cAccepted / totalCandsCount) * 100)
+      : 88
 
   const candStats = [
-    { label: "Chờ xử lý", count: cPending, pct: Math.round((cPending / totalCands) * 100), color: "#3b82f6" },
-    { label: "Đã mời PV", count: cOffered, pct: Math.round((cOffered / totalCands) * 100), color: "#f59e0b" },
-    { label: "Đã nhận việc", count: cAccepted, pct: Math.round((cAccepted / totalCands) * 100), color: "#10b981" },
-    { label: "Từ chối", count: cRejected, pct: Math.round((cRejected / totalCands) * 100), color: "#ef4444" },
+    { label: "Chờ duyệt", count: cPending, pct: Math.round((cPending / totalCandsCount) * 100) || 0, color: "#3b82f6" },
+    { label: "Đã gửi lời mời", count: cOffered, pct: Math.round((cOffered / totalCandsCount) * 100) || 0, color: "#f59e0b" },
+    { label: "Đã chốt ca", count: cAccepted, pct: Math.round((cAccepted / totalCandsCount) * 100) || 0, color: "#10b981" },
+    { label: "Đã từ chối", count: cRejected, pct: Math.round((cRejected / totalCandsCount) * 100) || 0, color: "#ef4444" },
   ]
   let offset = 0
+
+  const userDisplayName = user?.name ? user.name.split(" ").pop() : "bạn"
 
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
@@ -197,15 +308,16 @@ export default function Dashboard() {
   return (
     <RecruiterShell
       active="dash"
-      title={`Chào ${user?.name.split(" ").pop() ?? "bạn"}`}
+      title={`Chào ${userDisplayName}`}
       intro="Theo dõi tình hình đăng tin, hồ sơ ứng viên và số dư lượt đăng của doanh nghiệp bạn."
       action={headerActions}
     >
       {/* 4 Modern KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
+          href="#/r/jobs"
           title="Tin đang tuyển"
-          value={openJobs.length}
+          value={openJobsCount}
           sub="Đang mở nhận hồ sơ ứng viên"
           tone="bg-sky"
           icon={
@@ -228,8 +340,9 @@ export default function Dashboard() {
         </Kpi>
 
         <Kpi
+          href="#/r/candidates"
           title="Hồ sơ chờ xử lý"
-          value={pendingCands.length}
+          value={pendingCandsCount}
           sub="Ứng viên mới nộp gần đây"
           tone="bg-butter"
           icon={
@@ -239,7 +352,7 @@ export default function Dashboard() {
             </svg>
           }
           badge={
-            pendingCands.length > 0 ? (
+            pendingCandsCount > 0 ? (
               <Badge color="bg-butter text-[#8a6a00]">Cần xem xét</Badge>
             ) : (
               <Badge>0 hồ sơ</Badge>
@@ -247,17 +360,21 @@ export default function Dashboard() {
           }
         >
           <div className="flex justify-between text-xs text-ink-soft">
-            <span>Tỷ lệ duyệt</span>
-            <b className="text-navy">88%</b>
+            <span>Tỷ lệ chốt ca</span>
+            <b className="text-navy">{approvalRate}%</b>
           </div>
-          <div className="mt-2 h-2 rounded-full bg-white/80">
-            <div className="h-full w-[88%] rounded-full bg-[#8a6a00]" />
+          <div className="mt-2 h-2 rounded-full bg-white/80 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#8a6a00] transition-all duration-300"
+              style={{ width: `${Math.min(100, Math.max(approvalRate, 4))}%` }}
+            />
           </div>
         </Kpi>
 
         <Kpi
+          href="#/r/packages"
           title="Lượt tin thường"
-          value={r.quota.normal}
+          value={r?.quota?.normal ?? 0}
           sub="Dùng cho tin đăng tiêu chuẩn"
           tone="bg-mint"
           icon={
@@ -274,16 +391,27 @@ export default function Dashboard() {
         </Kpi>
 
         <Kpi
-          title="Lượt tin khẩn"
-          value={r.quota.urgent}
+          href="#/r/packages"
+          title="Lượt tin gấp"
+          value={r?.quota?.urgent ?? 0}
           sub="Ưu tiên tuyển gấp hàng đầu"
-          tone="bg-pink/20"
+          tone="bg-rose-50/70 border border-rose-100"
           icon={
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            <svg viewBox="0 0 24 24" className="size-4 fill-rose-600 text-rose-600" aria-hidden="true">
+              <path
+                fillRule="evenodd"
+                d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.176 7.547 7.547 0 0 1-1.708-1.349.75.75 0 0 0-1.227.671C5.642 12.188 7.375 17 12 17c.338 0 .67-.025.996-.073a5.556 5.556 0 0 1-.806-2.427c-.035-.357.2-.676.549-.738a5.215 5.215 0 0 0 2.91-1.745c.243-.298.24-.73-.02-.999a4.42 4.42 0 0 1-1.042-1.928.75.75 0 0 0-.91-.565c-.389.096-.78.147-1.177.153a7.587 7.587 0 0 1 1.707-4.144.75.75 0 0 0-.244-1.248Z"
+                clipRule="evenodd"
+              />
+              <path d="M15.82 8.76a.75.75 0 0 0-.974.225 6.22 6.22 0 0 0-.756 1.637.75.75 0 0 0 1.25.755c.343-.377.625-.806.837-1.272a.75.75 0 0 0-.357-1.345Z" />
+              <path
+                fillRule="evenodd"
+                d="M12 18.5c-3.59 0-6.5-2.91-6.5-6.5 0-1.26.36-2.43.98-3.42C5.55 10.37 5 12.38 5 14.5 5 18.64 8.13 22 12 22s7-3.36 7-7.5c0-1.22-.29-2.38-.81-3.4-.64 1.13-1.6 2.06-2.77 2.68.05.24.08.48.08.72 0 3.59-2.91 6.5-6.5 6.5Z"
+                clipRule="evenodd"
+              />
             </svg>
           }
-          badge={<Badge color="bg-pink text-[#b4235a]">Ưu tiên cao</Badge>}
+          badge={<Badge color="bg-rose-100 text-rose-700">Ưu tiên cao</Badge>}
         >
           <div className="flex justify-between rounded-2xl bg-white/70 px-3 py-2 text-xs text-ink-soft">
             <span>Hiển thị</span>
@@ -300,7 +428,7 @@ export default function Dashboard() {
               !
             </span>
             <span>
-              Số lượt đăng tin thường của bạn sắp hết (còn {r.quota.normal} lượt). Hãy mua thêm gói để tin tuyển dụng không bị gián đoạn.
+              Số lượt đăng tin thường của bạn sắp hết (còn {r?.quota?.normal ?? 0} lượt). Hãy mua thêm gói để tin tuyển dụng không bị gián đoạn.
             </span>
           </div>
           <a
@@ -371,7 +499,7 @@ export default function Dashboard() {
             <div className="absolute inset-0 grid place-content-center text-center">
               <small className="text-xs font-semibold text-ink-soft">Tổng số</small>
               <b className="font-display text-2xl font-extrabold text-navy">
-                {r.cands.length}
+                {totalCandsCount}
               </b>
               <small className="text-xs text-ink-soft">ứng viên</small>
             </div>
@@ -397,31 +525,79 @@ export default function Dashboard() {
             intro="Các ứng viên đang chờ phản hồi phỏng vấn hoặc quyết định tuyển dụng"
             aside={<MoreLink href="#/r/candidates">Xem tất cả</MoreLink>}
           />
-          {pendingCands.length ? (
-            <ul className="mt-4 divide-y divide-rule">
-              {pendingCands.slice(0, 5).map((c) => (
-                <li key={c.id}>
-                  <button
-                    onClick={() => setOpenCandId(c.id)}
-                    className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition hover:text-brand"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-display text-sm font-bold text-navy">
-                        {c.name}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-ink-soft">
-                        {r.postings.find((p) => p.id === c.jobId)?.title} · Ứng tuyển: {c.applied}
-                      </p>
-                    </div>
-                    <Pill t={candLabel[c.status]} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+
+          {hasServerData ? (
+            serverPendingCands.length ? (
+              <ul className="mt-4 divide-y divide-rule">
+                {serverPendingCands.map((c) => (
+                  <li key={c.applicationId}>
+                    <a
+                      href={`#/r/candidate/${c.jobId}/${c.applicationId}`}
+                      className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition hover:text-brand"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate font-display text-sm font-bold text-navy">
+                            {c.fullName}
+                          </p>
+                          {c.aiScreeningStatus === "COMPLETED" && (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                              Khớp {c.matchedCriteriaCount}/{c.totalCriteriaCount} AI
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-ink-soft">
+                          {c.jobTitle} · Ứng tuyển:{" "}
+                          {c.appliedAtUtc
+                            ? new Date(c.appliedAtUtc).toLocaleDateString("vi-VN", {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                              })
+                            : "Hôm nay"}
+                        </p>
+                      </div>
+                      <Pill t="Chờ duyệt" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="py-12 text-center text-sm text-ink-soft">
+                Hiện tại không có hồ sơ nào đang chờ duyệt.
+              </div>
+            )
           ) : (
-            <div className="py-12 text-center text-sm text-ink-soft">
-              Hiện tại không có hồ sơ nào đang chờ duyệt.
-            </div>
+            /* Fallback to mock store if server data is unavailable */
+            r.cands.filter((c) => c.status === "PENDING").length ? (
+              <ul className="mt-4 divide-y divide-rule">
+                {r.cands
+                  .filter((c) => c.status === "PENDING")
+                  .slice(0, 5)
+                  .map((c) => (
+                    <li key={c.id}>
+                      <a
+                        href={`#/r/candidate/${c.jobId}/${c.id}`}
+                        className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition hover:text-brand"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-sm font-bold text-navy">
+                            {c.name}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-ink-soft">
+                            {r.postings.find((p) => p.id === c.jobId)?.title} · Ứng tuyển: {c.applied}
+                          </p>
+                        </div>
+                        <Pill t={candLabel[c.status] || ["Chờ duyệt", "bg-sky text-brand"]} />
+                      </a>
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <div className="py-12 text-center text-sm text-ink-soft">
+                Hiện tại không có hồ sơ nào đang chờ duyệt.
+              </div>
+            )
           )}
         </Panel>
 
@@ -431,39 +607,70 @@ export default function Dashboard() {
             intro="Các vị trí đang hoạt động trên cổng tìm việc"
             aside={<MoreLink href="#/r/jobs">Quản lý tin</MoreLink>}
           />
-          {openJobs.length ? (
-            <ul className="mt-4 divide-y divide-rule">
-              {openJobs.slice(0, 5).map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">
-                  <a href={`#/r/job/${p.id}`} className="min-w-0 hover:text-brand">
-                    <p className="truncate font-display text-sm font-bold text-navy">
-                      {p.title}
-                    </p>
-                    <p className="mt-0.5 text-xs text-ink-soft">
-                      {r.cands.filter((c) => c.jobId === p.id).length} ứng viên đã nộp · Hạn: {p.deadline}
-                    </p>
-                  </a>
-                  <Pill t={modLabel[p.mod]} />
-                </li>
-              ))}
-            </ul>
+          {hasServerData ? (
+            serverJobs.filter((j) => isJobOpen(j.status)).length ? (
+              <ul className="mt-4 divide-y divide-rule">
+                {serverJobs
+                  .filter((j) => isJobOpen(j.status))
+                  .slice(0, 5)
+                  .map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">
+                      <a href={`#/r/job/${p.id}`} className="min-w-0 hover:text-brand">
+                        <p className="truncate font-display text-sm font-bold text-navy">
+                          {p.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-ink-soft">
+                          {p.totalApplications ?? 0} ứng viên đã nộp · {p.totalShifts ?? 0} ca làm ({p.totalVacancies ?? 0} chỉ tiêu)
+                        </p>
+                      </a>
+                      <Pill t={getAiModerationBadge(p.aiModerationStatus)} />
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <div className="py-8">
+                <Empty
+                  title="Chưa có tin tuyển dụng nào đang mở"
+                  text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn sinh viên năng động."
+                  href="#/r/new"
+                  cta="Đăng tin ngay →"
+                />
+              </div>
+            )
           ) : (
-            <div className="py-8">
-              <Empty
-                title="Chưa có tin tuyển dụng nào đang mở"
-                text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn sinh viên năng động."
-                href="#/r/new"
-                cta="Đăng tin ngay →"
-              />
-            </div>
+            /* Fallback to mock store */
+            r.postings.filter((p) => isJobOpen(p.status)).length ? (
+              <ul className="mt-4 divide-y divide-rule">
+                {r.postings
+                  .filter((p) => isJobOpen(p.status))
+                  .slice(0, 5)
+                  .map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">
+                      <a href={`#/r/job/${p.id}`} className="min-w-0 hover:text-brand">
+                        <p className="truncate font-display text-sm font-bold text-navy">
+                          {p.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-ink-soft">
+                          {r.cands.filter((c) => c.jobId === p.id).length} ứng viên đã nộp · Hạn: {p.deadline}
+                        </p>
+                      </a>
+                      <Pill t={modLabel[p.mod] || ["Đang kiểm duyệt", "bg-butter text-[#8a6a00]"]} />
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <div className="py-8">
+                <Empty
+                  title="Chưa có tin tuyển dụng nào đang mở"
+                  text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn sinh viên năng động."
+                  href="#/r/new"
+                  cta="Đăng tin ngay →"
+                />
+              </div>
+            )
           )}
         </Panel>
       </div>
-
-      {/* Candidate Modal */}
-      {openCandId !== null && (
-        <CandidateModal id={openCandId} onClose={() => setOpenCandId(null)} />
-      )}
     </RecruiterShell>
   )
 }

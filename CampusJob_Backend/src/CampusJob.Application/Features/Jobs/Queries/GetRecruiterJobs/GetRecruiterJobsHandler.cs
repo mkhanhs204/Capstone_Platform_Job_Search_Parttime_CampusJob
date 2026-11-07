@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
@@ -47,6 +47,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs
                 Urgent = j.Urgent,
                 Address = j.Address,
                 Salary = j.Salary,
+                SalaryType = j.SalaryType,
                 Status = j.Status,
                 IsHidden = j.IsHidden,
                 AiModerationStatus = j.AiModerationStatus,

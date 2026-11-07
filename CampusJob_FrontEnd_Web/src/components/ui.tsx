@@ -106,10 +106,16 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
   )
 }
 
-const nav = [
+const seekerNav = [
   { label: "Khám phá", href: "#/home", match: ["home", "jobs", "job"] },
   { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"] },
   { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"] },
+  { label: "Cộng đồng", href: "#/community", match: ["community"] },
+]
+
+const publicPortalNav = [
+  { label: "Trang chủ", href: "#/home", match: ["home"] },
+  { label: "Chợ việc làm", href: "#/jobs", match: ["jobs", "job"] },
   { label: "Cộng đồng", href: "#/community", match: ["community"] },
 ]
 
@@ -119,6 +125,7 @@ export function Header({ route }: { route: string }) {
   const [menu, setMenu] = useState(false)
   const { user, notifs } = useStore()
   const unread = notifs.filter((n) => !n.read).length
+  const activeNav = user?.role === "recruiter" ? publicPortalNav : seekerNav
   const search = (e: React.FormEvent) => {
     e.preventDefault()
     window.location.hash = `#/jobs?q=${encodeURIComponent(q)}`
@@ -128,7 +135,7 @@ export function Header({ route }: { route: string }) {
       <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-6 px-5">
         <Logo />
         <nav className="ml-2 hidden items-center gap-0.5 text-sm xl:flex">
-          {nav.map((n) => (
+          {activeNav.map((n) => (
             <a
               key={n.label}
               href={n.href}
@@ -148,7 +155,15 @@ export function Header({ route }: { route: string }) {
           />
         </form>
         {user ? (
-          <div className="relative hidden items-center gap-2 md:flex">
+          <div className="relative hidden items-center gap-2.5 md:flex">
+            {user.role === "recruiter" && (
+              <a
+                href="#/r"
+                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand/90"
+              >
+                🏢 Bảng điều khiển NTD →
+              </a>
+            )}
             <a
               href="#/notifications"
               title="Thông báo"
@@ -175,6 +190,7 @@ export function Header({ route }: { route: string }) {
               </button>
               {menu && (
                 <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
+
                   {(user.role === "manager"
                     ? [["Tổng quan", "#/m"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/m/account"]]
                     : user.role === "admin"
@@ -206,6 +222,7 @@ export function Header({ route }: { route: string }) {
       </div>
       {open && (
         <div className="space-y-1 border-t border-rule bg-white px-5 pb-4 pt-2 text-sm font-medium xl:hidden" onClick={() => setOpen(false)}>
+
           {[
             ...nav,
             ...(user

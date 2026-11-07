@@ -6,7 +6,7 @@ import path from 'node:path'
 import siteConfiguration from './.figma/make/site.json'
 
 
-// Vite config — https://vitejs.dev/config/
+// Vite config â€” https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
@@ -37,7 +37,7 @@ react(),
       strictPort: true,
       proxy: {
         '/api': {
-          target: process.env.VITE_API_URL || env.VITE_API_URL || 'http://127.0.0.1:5000',
+          target: process.env.VITE_API_URL || env.VITE_API_URL || 'http://127.0.0.1:5042',
           changeOrigin: true,
           secure: false,
         },
