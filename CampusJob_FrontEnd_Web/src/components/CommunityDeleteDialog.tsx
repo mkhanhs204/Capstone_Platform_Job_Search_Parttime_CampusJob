@@ -6,6 +6,19 @@ function TrashIcon({ className = "size-6" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg>
 }
 
+function cleanPreviewText(content: string) {
+  if (!content) return ""
+  if (content.includes("<") && content.includes(">")) {
+    try {
+      const doc = new DOMParser().parseFromString(content, "text/html")
+      return doc.body.textContent?.trim() || ""
+    } catch {
+      return content.replace(/<[^>]+>/g, " ").trim()
+    }
+  }
+  return content
+}
+
 export default function CommunityDeleteDialog({ post, busy, onCancel, onConfirm }: {
   post: { authorName: string; content: string; createdAtUtc: string }
   busy: boolean
@@ -45,7 +58,7 @@ export default function CommunityDeleteDialog({ post, busy, onCancel, onConfirm 
 
           <div className="mt-4 rounded-xl border border-rule bg-snow p-3.5">
             <div className="flex items-center gap-2.5"><span className={`grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold ${avatarTone(post.authorName)}`}>{initials(post.authorName)}</span><div className="min-w-0"><p className="truncate text-xs font-semibold text-navy">{post.authorName}</p><p className="mt-0.5 text-[11px] text-ink-soft/75">{formatCommunityTime(post.createdAtUtc)}</p></div></div>
-            <p className="mt-2.5 line-clamp-3 whitespace-pre-line break-words text-[13px] leading-5 text-ink-soft">{post.content}</p>
+            <p className="mt-2.5 line-clamp-3 whitespace-pre-line break-words text-[13px] leading-5 text-ink-soft">{cleanPreviewText(post.content)}</p>
           </div>
 
           <div id="delete-post-warning" className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-danger/20 bg-pink/60 px-3.5 py-2.5 text-[12px] leading-5 text-danger"><svg viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3ZM12 9v5M12 17h.01" /></svg><p>Bình luận và lượt thích cũng sẽ bị xóa.<br /><span className="font-semibold">Thao tác này không thể hoàn tác.</span></p></div>

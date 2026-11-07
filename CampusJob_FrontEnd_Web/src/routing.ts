@@ -14,9 +14,9 @@ export function canonicalAppUrl(location: BrowserLocation): string {
     const query = question < 0 ? "" : hashPath.slice(question)
     return "/community" + path.replace(/^community(?=\/|$)/, "").replace(/\/$/, "") + query
   }
+  if (location.hash && location.pathname !== "/") return "/" + location.hash
   if (/^\/community(?:\/|\?|$)/.test(location.pathname))
     return location.pathname.replace(/\/$/, "") || "/community"
-  if (location.hash && location.pathname !== "/") return "/" + location.hash
   if (/^\/admin(?:\/|$)/.test(location.pathname))
     return location.pathname.replace(/\/$/, "") + location.search
   return location.pathname + location.search + location.hash
@@ -50,10 +50,10 @@ export function navigate(target: string, replace = false) {
 }
 
 export function adminLoginDestination(next: string | null): string {
-  if (!next || /[#\\]/.test(next)) return "/admin"
+  if (!next || /[#\\]/.test(next)) return "/"
   const candidate = next.replace(/^\//, "").replace(/^a(?=\/|\?|$)/, "admin")
   const path = candidate.split("?")[0]
   return /^admin(?:\/(?:users|moderation|logs|reports|backups|notifications|account))?$/.test(path)
     ? "/" + candidate
-    : "/admin"
+    : "/"
 }

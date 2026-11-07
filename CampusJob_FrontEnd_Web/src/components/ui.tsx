@@ -129,7 +129,13 @@ function AdminHeaderIcon({ href }: { href: string }) {
 }
 
 const adminAccountLinks = [
-  { label: "Truy cập trang quản trị", href: "/admin" },
+  { label: "Tổng quan quản trị", href: "/admin" },
+  { label: "Quản lý người dùng", href: "/admin/users" },
+  { label: "Kiểm duyệt nội dung", href: "/admin/moderation" },
+  { label: "Báo cáo vi phạm", href: "/admin/reports" },
+  { label: "Nhật ký hệ thống", href: "/admin/logs" },
+  { label: "Sao lưu & khôi phục", href: "/admin/backups" },
+  { label: "Đổi mật khẩu", href: "/admin/account" },
 ]
 
 export function Header({ route }: { route: string }) {
@@ -148,36 +154,40 @@ export function Header({ route }: { route: string }) {
     <header className="sticky top-0 z-30 border-b border-rule/70 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-6 px-5">
         <Logo />
-        <nav aria-label="Điều hướng chính" className="ml-2 hidden items-center gap-0.5 text-sm xl:flex">
-          {headerNav.map((n) => (
-            <a
-              key={n.label}
-              href={n.href}
-              aria-current={n.match.includes(route) ? "page" : undefined}
-              className={`relative flex items-center gap-2 whitespace-nowrap ${isAdmin ? "rounded-2xl" : "rounded-full"} px-4 py-2 font-medium transition-colors ${n.match.includes(route) ? (isAdmin ? "bg-brand/5 text-brand" : "bg-sky text-brand") : "text-ink-soft hover:bg-mist hover:text-navy"}`}
-            >
-              {isAdmin && <AdminHeaderIcon href={n.href} />}
-              {n.label}
-              {isAdmin && n.match.includes(route) && <span className="absolute bottom-0 left-1/2 h-0.5 w-5 -translate-x-1/2 rounded-full bg-brand" />}
-            </a>
-          ))}
+        <nav aria-label="Điều hướng chính" className="ml-2 hidden items-center gap-1 text-sm lg:flex">
+          {headerNav.map((n) => {
+            const active = n.match.includes(route)
+            return (
+              <a
+                key={n.label}
+                href={n.href}
+                aria-current={active ? "page" : undefined}
+                className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 font-medium transition-colors ${active ? "bg-sky text-brand font-semibold shadow-2xs" : "text-ink-soft hover:bg-mist hover:text-navy"}`}
+              >
+                {isAdmin && <AdminHeaderIcon href={n.href} />}
+                <span>{n.label}</span>
+              </a>
+            )
+          })}
         </nav>
-        {!isAdmin && <form onSubmit={search} className="ml-auto hidden md:block xl:ml-auto">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Tìm ca làm nhanh…"
-            aria-label="Tìm ca làm nhanh"
-            className="w-48 rounded-full border-2 border-rule bg-snow px-4 py-2 text-sm placeholder:text-ink-soft/60 focus:border-brand focus:bg-white focus:outline-none"
-          />
-        </form>}
+        {!isAdmin && (
+          <form onSubmit={search} className="ml-auto hidden md:block lg:ml-auto">
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Tìm ca làm nhanh…"
+              aria-label="Tìm ca làm nhanh"
+              className="w-48 rounded-full border-2 border-rule bg-snow px-4 py-2 text-sm placeholder:text-ink-soft/60 focus:border-brand focus:bg-white focus:outline-none"
+            />
+          </form>
+        )}
         {user ? (
-          <div className="relative hidden items-center gap-2 md:flex">
-            <a
-              href="#/notifications"
+          <div className={`relative hidden items-center gap-3 md:flex ${isAdmin ? "ml-auto" : ""}`}>
+                        <a
+              href={isAdmin ? "/admin/notifications" : "#/notifications"}
               title="Thông báo"
               aria-label="Thông báo"
-              className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-brand hover:text-brand"
+              className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft transition hover:border-brand hover:text-brand"
             >
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
@@ -190,15 +200,20 @@ export function Header({ route }: { route: string }) {
               )}
             </a>
             <div className="relative">
-              <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Menu tài khoản" className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold hover:border-brand">
+              <button
+                onClick={() => setMenu(!menu)}
+                aria-expanded={menu}
+                aria-label="Menu tài khoản"
+                className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold transition hover:border-brand cursor-pointer"
+              >
                 <span className={`relative grid size-8 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(user.name)}`}>
                   {initials(user.name)}
                   {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
                 </span>
-                {isAdmin ? "Quản trị viên" : user.name.split(" ").pop()}
+                <span>{isAdmin ? "Quản trị viên" : user.name.split(" ").pop()}</span>
               </button>
               {menu && (
-                <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl" onClick={() => setMenu(false)}>
+                <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl z-50 animate-in fade-in zoom-in-95 duration-100" onClick={() => setMenu(false)}>
                   {(user.role === "manager"
                     ? [["Tổng quan", "#/m"], ["Cộng đồng", "/community"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/m/account"]]
                     : user.role === "admin"
@@ -207,9 +222,9 @@ export function Header({ route }: { route: string }) {
                     ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/r/account"]]
                     : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]
                   ).map(([l, h]) => (
-                    <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist">{l}</a>
+                    <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist transition">{l}</a>
                   ))}
-                  <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist">Đăng xuất</button>
+                  <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist cursor-pointer transition">Đăng xuất</button>
                 </div>
               )}
             </div>
@@ -224,14 +239,14 @@ export function Header({ route }: { route: string }) {
             </a>
           </div>
         )}
-        <button className="ml-auto rounded-full border-2 border-rule px-4 py-1.5 text-sm font-semibold xl:hidden" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <button className="ml-auto rounded-full border-2 border-rule px-4 py-1.5 text-sm font-semibold lg:hidden" onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? "Đóng" : "Menu"}
         </button>
       </div>
       {open && (
-        <div className="space-y-1 border-t border-rule bg-white px-5 pb-4 pt-2 text-sm font-medium xl:hidden" onClick={() => setOpen(false)}>
+        <div className="space-y-1 border-t border-rule bg-white px-5 pb-4 pt-2 text-sm font-medium lg:hidden" onClick={() => setOpen(false)}>
           {[
-            ...(isAdmin ? [] : nav),
+            ...(isAdmin ? adminHeaderNav : nav),
             ...(user
               ? user.role === "manager"
                 ? [
@@ -242,7 +257,7 @@ export function Header({ route }: { route: string }) {
                     { label: "Tài khoản", href: "#/m/account" },
                   ]
                 : user.role === "admin"
-                ? [...adminHeaderNav, ...adminAccountLinks]
+                ? adminAccountLinks
                 : user.role === "recruiter"
                 ? [
                     { label: "Bảng điều khiển", href: "#/r" },
@@ -253,6 +268,7 @@ export function Header({ route }: { route: string }) {
                   ]
                 : [
                     { label: "Hồ sơ của tôi", href: "#/me" },
+                    { label: "Tiêu chí tìm việc", href: "#/preferences" },
                     { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "#/notifications" },
                     { label: "Tài khoản", href: "#/account" },
                   ]
@@ -265,7 +281,7 @@ export function Header({ route }: { route: string }) {
               {l.label}
             </a>
           ))}
-          {isAdmin && (
+          {user && (
             <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="block w-full border-t border-rule py-2.5 text-left font-semibold text-danger">
               Đăng xuất
             </button>

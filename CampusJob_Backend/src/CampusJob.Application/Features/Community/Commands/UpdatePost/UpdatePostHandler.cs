@@ -42,6 +42,7 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
             decision.ApplyTo(post);
             post.Content = command.Content!;
             post.Type = command.Type!.Value;
+            post.CreatedAtUtc = DateTime.UtcNow;
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 

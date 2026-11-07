@@ -97,7 +97,7 @@ const navIcons: Record<string, ReactNode> = {
 }
 
 const eyebrow: Record<string, string> = {
-  dash: "TỔNG QUAN HỆ THỐNG",
+  dash: "SYSTEM HEALTH",
   users: "",
   moderation: "",
   logs: "",
@@ -283,12 +283,12 @@ export function AdminShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-rule bg-snow/85 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-4 px-5 lg:px-8">
-            <p className="truncate text-sm text-ink-soft">
-              <a href="/admin" className="hover:text-brand">
+            <p className="truncate text-sm text-[#64748B]">
+              <a href="/admin" className="font-medium text-[#64748B] hover:text-[#2563EB]">
                 CampusJob
               </a>
-              <span className="mx-2">/</span>
-              <b className="font-semibold text-navy">
+              <span className="mx-2 text-[#94A3B8]">/</span>
+              <b className="font-bold text-[#0F172A]">
                 {current?.key === "account" ? "Đổi mật khẩu" : current?.label}
               </b>
             </p>
@@ -318,7 +318,7 @@ export function AdminShell({
                   value={q}
                   onChange={(e) => { setQ(e.target.value); setSearchError("") }}
                   placeholder="Tìm trong console…"
-                  className="h-9 w-64 rounded-lg border border-[#E2E8F0] bg-white pl-10 pr-12 text-sm text-[#111827] placeholder:text-[#64748B] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
+                  className="h-10 w-72 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] pl-10 pr-12 text-sm text-[#111827] placeholder:text-[#64748B] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
                 />
                 {q ? (
                   <SearchClearButton
@@ -330,7 +330,7 @@ export function AdminShell({
                     }}
                   />
                 ) : (
-                  <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-white px-1.5 text-[10px] font-semibold text-ink-soft ring-1 ring-rule">
+                  <kbd className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-md border border-[#E2E8F0] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#64748B]">
                     ⌘K
                   </kbd>
                 )}
@@ -342,10 +342,10 @@ export function AdminShell({
                 {searchError && <p id="admin-search-error" role="alert" className="absolute right-0 top-full mt-1 w-64 rounded-xl border border-danger/30 bg-white p-2 text-xs text-danger shadow-lg">{searchError}</p>}
               </form>
               <a
-href="#/notifications"
+                href="/admin/notifications"
                 title="Thông báo"
                 aria-label="Thông báo"
-                className="relative grid size-9 place-items-center rounded-lg border border-rule bg-white text-ink-soft hover:bg-mist hover:text-navy"
+                className="relative grid size-10 place-items-center rounded-full border border-[#E2E8F0] bg-white text-[#334155] shadow-xs hover:bg-[#F8FAFC] transition-colors"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -365,7 +365,7 @@ href="#/notifications"
                     {unread > 99 ? "99+" : unread}
                   </span>
                 ) : (
-                  <span className="absolute right-2 top-2 size-1.5 rounded-full bg-brand ring-2 ring-white" />
+                  <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-[#F59E0B] ring-2 ring-white" />
                 )}
               </a>
               <button
@@ -414,15 +414,15 @@ href="#/notifications"
             <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
               <div>
                 {sectionLabel && (
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#2563EB]">
                     {sectionLabel}
                   </p>
                 )}
-                <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight text-navy sm:text-[28px]">
+                <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#0F172A] sm:text-4xl">
                   {title}
                 </h1>
                 {intro && (
-                  <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">{intro}</p>
+                  <p className="mt-1.5 max-w-2xl text-sm font-medium text-[#64748B]">{intro}</p>
                 )}
               </div>
               {action}

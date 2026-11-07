@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AdminShell } from "../../components/admin"
+import AdminDropdown, { type DropdownOption } from "../../components/AdminDropdown"
 import { Pill } from "../../components/recruiter"
 import { Card, Modal, Toggle, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
@@ -35,19 +36,19 @@ const scopeLabel: Record<PolicyScope, string> = {
 
 const actionOptions: [PolicyModerationAction, string][] = [
   ["PENDING_REVIEW", "Chờ Quản lý duyệt thủ công"],
-  ["FLAG", "Gắn cờ cảnh báo vi phạm"],
+  ["FLAG", "Cảnh báo tài khoản vi phạm (quá 5 lần khóa)"],
   ["HIDE", "Tự động ẩn nội dung"],
 ]
 
 const actionPill: Record<PolicyModerationAction, [string, string]> = {
   PENDING_REVIEW: ["Chờ duyệt thủ công", "bg-[#FEF3C7] text-[#92400E]"],
-  FLAG: ["Gắn cờ cảnh báo", "bg-[#FFEDD5] text-[#C2410C]"],
+  FLAG: ["Cảnh báo tài khoản", "bg-[#FFEDD5] text-[#C2410C]"],
   HIDE: ["Tự động ẩn / Chặn", "bg-[#FEE2E2] text-[#B91C1C]"],
 }
 
 const actionDescription: Record<PolicyModerationAction, string> = {
   PENDING_REVIEW: "chuyển vào hàng đợi chờ quản lý duyệt thủ công",
-  FLAG: "tự động gắn cờ cảnh báo trên nội dung",
+  FLAG: "tự động gắn cờ cảnh báo tài khoản (vi phạm quá 5 lần sẽ bị khóa vĩnh viễn)",
   HIDE: "tự động ẩn nội dung khỏi danh sách công khai",
 }
 
@@ -71,6 +72,48 @@ export default function Moderation() {
   const [toast, setToast] = useState<{ policyId: number; ruleName: string; previousActive: boolean; currentActive: boolean } | null>(null)
 
   const [edit, setEdit] = useState<AIModerationPolicyDto | "new" | null>(null)
+
+  const scopeFilterOptions: DropdownOption<"" | PolicyScope>[] = useMemo(
+    () => [
+      { value: "", label: "Mọi phạm vi" },
+      { value: "ALL", label: "Tất cả nội dung" },
+      { value: "JOB", label: "Tin tuyển dụng" },
+      { value: "POST", label: "Bài viết" },
+      { value: "COMMENT", label: "Bình luận" },
+      { value: "REVIEW", label: "Đánh giá" },
+    ],
+    [],
+  )
+
+  const actionFilterOptions: DropdownOption<"" | PolicyModerationAction>[] = useMemo(
+    () => [
+      { value: "", label: "Mọi hành động" },
+      { value: "HIDE", label: "Tự động ẩn / Chặn" },
+      { value: "FLAG", label: "Cảnh báo tài khoản" },
+      { value: "PENDING_REVIEW", label: "Chờ người duyệt" },
+    ],
+    [],
+  )
+
+  const statusFilterOptions: DropdownOption<"" | "true" | "false">[] = useMemo(
+    () => [
+      { value: "", label: "Mọi trạng thái" },
+      { value: "true", label: "Đang bật", dotColor: "bg-[#22C55E]" },
+      { value: "false", label: "Đang tắt", dotColor: "bg-[#94A3B8]" },
+    ],
+    [],
+  )
+
+  const sortOptions: DropdownOption<SortBy>[] = useMemo(
+    () => [
+      { value: "active_newest", label: "Sắp xếp: Mới nhất" },
+      { value: "threshold_desc", label: "Ngưỡng AI: Cao → Thấp" },
+      { value: "threshold_asc", label: "Ngưỡng AI: Thấp → Cao" },
+      { value: "name_asc", label: "Tên quy tắc: A → Z" },
+    ],
+    [],
+  )
+
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -189,7 +232,7 @@ export default function Moderation() {
     <AdminShell
       active="moderation"
       title="Kiểm duyệt nội dung"
-      intro="Quản lý quy tắc và ngưỡng độ tin cậy AI để tự động sàng lọc bài viết, bình luận, tin tuyển dụng và đánh giá."
+      intro="Quản lý quy tắc và ngưỡng độ tin cậy AI để tự động sàng lọc nội dung. Tài khoản bị cảnh báo vi phạm quá 5 lần sẽ tự động bị khóa vĩnh viễn."
     >
       {/* Thanh tóm tắt tổng quan tình trạng quy tắc */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3">
@@ -251,86 +294,49 @@ export default function Moderation() {
             )}
           </div>
 
-          {/* Select Phạm vi */}
-          <div className="relative">
-            <select
-              aria-label="Lọc phạm vi"
-              value={scope}
-              onChange={(e) => {
-                setScope(e.target.value as typeof scope)
-                setPage(1)
-              }}
-              className="h-10 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3.5 pr-9 text-sm font-medium text-[#111827] outline-none transition hover:border-[#CBD5E1] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 cursor-pointer"
-            >
-              <option value="">Mọi phạm vi</option>
-              {scopes.map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </select>
-            <svg viewBox="0 0 20 20" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#64748B]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m5 7.5 5 5 5-5" />
-            </svg>
-          </div>
+          {/* Dropdown Phạm vi */}
+          <AdminDropdown
+            ariaLabel="Lọc phạm vi"
+            value={scope}
+            onChange={(val) => {
+              setScope(val)
+              setPage(1)
+            }}
+            options={scopeFilterOptions}
+            menuWidth="w-56"
+          />
 
-          {/* Select Hành động */}
-          <div className="relative">
-            <select
-              aria-label="Lọc hành động"
-              value={actionFilter}
-              onChange={(e) => setActionFilter(e.target.value as typeof actionFilter)}
-              className="h-10 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3.5 pr-9 text-sm font-medium text-[#111827] outline-none transition hover:border-[#CBD5E1] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 cursor-pointer"
-            >
-              <option value="">Mọi hành động</option>
-              {actionOptions.map(([k]) => (
-                <option key={k} value={k}>
-                  {actionPill[k][0]}
-                </option>
-              ))}
-            </select>
-            <svg viewBox="0 0 20 20" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#64748B]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m5 7.5 5 5 5-5" />
-            </svg>
-          </div>
+          {/* Dropdown Hành động */}
+          <AdminDropdown
+            ariaLabel="Lọc hành động"
+            value={actionFilter}
+            onChange={(val) => {
+              setActionFilter(val)
+            }}
+            options={actionFilterOptions}
+            menuWidth="w-60"
+          />
 
-          {/* Select Trạng thái */}
-          <div className="relative">
-            <select
-              aria-label="Lọc trạng thái"
-              value={activeFilter}
-              onChange={(e) => {
-                setActiveFilter(e.target.value as typeof activeFilter)
-                setPage(1)
-              }}
-              className="h-10 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3.5 pr-9 text-sm font-medium text-[#111827] outline-none transition hover:border-[#CBD5E1] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 cursor-pointer"
-            >
-              <option value="">Mọi trạng thái</option>
-              <option value="true">Đang bật</option>
-              <option value="false">Đang tắt</option>
-            </select>
-            <svg viewBox="0 0 20 20" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#64748B]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m5 7.5 5 5 5-5" />
-            </svg>
-          </div>
+          {/* Dropdown Trạng thái */}
+          <AdminDropdown
+            ariaLabel="Lọc trạng thái"
+            value={activeFilter}
+            onChange={(val) => {
+              setActiveFilter(val)
+              setPage(1)
+            }}
+            options={statusFilterOptions}
+            menuWidth="w-48"
+          />
 
-          {/* Select Sắp xếp */}
-          <div className="relative">
-            <select
-              aria-label="Sắp xếp quy tắc"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortBy)}
-              className="h-10 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3.5 pr-9 text-sm font-medium text-[#111827] outline-none transition hover:border-[#CBD5E1] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 cursor-pointer"
-            >
-              <option value="active_newest">Sắp xếp: Mới nhất</option>
-              <option value="threshold_desc">Ngưỡng AI: Cao → Thấp</option>
-              <option value="threshold_asc">Ngưỡng AI: Thấp → Cao</option>
-              <option value="name_asc">Tên quy tắc: A → Z</option>
-            </select>
-            <svg viewBox="0 0 20 20" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#64748B]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m5 7.5 5 5 5-5" />
-            </svg>
-          </div>
+          {/* Dropdown Sắp xếp */}
+          <AdminDropdown
+            ariaLabel="Sắp xếp quy tắc"
+            value={sortBy}
+            onChange={(val) => setSortBy(val)}
+            options={sortOptions}
+            menuWidth="w-56"
+          />
 
           {/* Nút Xóa bộ lọc */}
           {hasFilters && (
@@ -522,6 +528,21 @@ export default function Moderation() {
   )
 }
 
+
+const modalScopeOptions: DropdownOption<PolicyScope>[] = [
+  { value: "ALL", label: "Tất cả nội dung" },
+  { value: "JOB", label: "Tin tuyển dụng" },
+  { value: "POST", label: "Bài viết" },
+  { value: "COMMENT", label: "Bình luận" },
+  { value: "REVIEW", label: "Đánh giá" },
+]
+
+const modalActionOptions: DropdownOption<PolicyModerationAction>[] = [
+  { value: "PENDING_REVIEW", label: "Chờ Quản lý duyệt thủ công" },
+  { value: "FLAG", label: "Cảnh báo tài khoản người đăng (quá 5 lần khóa vĩnh viễn)" },
+  { value: "HIDE", label: "Tự động ẩn nội dung" },
+]
+
 function PolicyForm({
   policy,
   onClose,
@@ -603,16 +624,16 @@ function PolicyForm({
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block">
+          <div>
             <span className="mb-1.5 block text-sm font-semibold">Phạm vi áp dụng</span>
-            <select value={scope} onChange={(e) => setScope(e.target.value as PolicyScope)} className={areaCls}>
-              {scopes.map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </label>
+            <AdminDropdown
+              ariaLabel="Phạm vi áp dụng"
+              value={scope}
+              onChange={(val) => setScope(val)}
+              options={modalScopeOptions}
+              className="w-full"
+            />
+          </div>
 
           <Field
             label="Ngưỡng độ tin cậy AI (%) *"
@@ -627,16 +648,16 @@ function PolicyForm({
           />
         </div>
 
-        <label className="block">
+        <div>
           <span className="mb-1.5 block text-sm font-semibold">Hành động khi AI phát hiện</span>
-          <select value={action} onChange={(e) => setAction(e.target.value as PolicyModerationAction)} className={areaCls}>
-            {actionOptions.map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
+          <AdminDropdown
+            ariaLabel="Hành động khi AI phát hiện"
+            value={action}
+            onChange={(val) => setAction(val)}
+            options={modalActionOptions}
+            className="w-full"
+          />
+        </div>
 
         <label className="flex items-center justify-between pt-1 text-sm font-semibold">
           Kích hoạt ngay

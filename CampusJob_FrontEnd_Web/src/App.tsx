@@ -247,7 +247,9 @@ export default function App() {
       const link = event.target instanceof Element ? event.target.closest("a") : null
       if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
       const url = new URL(link.href)
-      if (url.origin !== window.location.origin || !/^\/(admin|community)(?:\/|$)/.test(url.pathname)) return
+      const isCurrentManaged = /^\/(admin|community)(?:\/|$)/.test(window.location.pathname)
+      const isTargetManaged = /^\/(admin|community)(?:\/|$)/.test(url.pathname)
+      if (url.origin !== window.location.origin || (!isCurrentManaged && !isTargetManaged)) return
       event.preventDefault()
       navigate(url.pathname + url.search + url.hash)
     }
@@ -321,7 +323,7 @@ export default function App() {
       break
 
     case "notifications":
-      page = <Notifications />
+      page = user?.role === "admin" ? <AdminNotifications /> : <Notifications />
 
       break
 
@@ -393,6 +395,10 @@ export default function App() {
 
         case "backups":
           page = <Backups />
+          break
+
+        case "notifications":
+          page = <AdminNotifications />
           break
 
         case "account":

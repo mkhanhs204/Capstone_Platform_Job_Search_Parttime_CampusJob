@@ -23,13 +23,7 @@
   --font-display: 'Lexend', 'Be Vietnam Pro', system-ui, sans-serif;
   --font-sans: 'Be Vietnam Pro', system-ui, sans-serif;
   --font-hand: 'Pangolin', 'Be Vietnam Pro', cursive;
-}
-
-html {
-  scrollbar-width: none;
-}
-html::-webkit-scrollbar {
-  display: none;
+  --font-facebook: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 body {
@@ -42,6 +36,43 @@ body {
 ::selection {
   background: var(--color-sun);
   color: var(--color-ink);
+}
+
+.rich-text-content ::selection,
+.rich-text-content::selection {
+  background-color: rgba(37, 99, 235, 0.22) !important;
+  color: inherit !important;
+}
+
+.rich-text-content ol {
+  list-style-type: decimal !important;
+  padding-left: 1.5rem !important;
+  margin-top: 0.5rem !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.rich-text-content ul {
+  list-style-type: disc !important;
+  padding-left: 1.5rem !important;
+  margin-top: 0.5rem !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.rich-text-content li {
+  display: list-item !important;
+  margin-top: 0.2rem !important;
+  margin-bottom: 0.2rem !important;
+}
+
+.rich-text-content blockquote {
+  display: block !important;
+  border-left: 4px solid var(--color-brand) !important;
+  background-color: #f8fafc !important;
+  padding: 0.5rem 1rem !important;
+  margin: 0.75rem 0 !important;
+  font-style: italic !important;
+  color: #475569 !important;
+  border-radius: 0 0.5rem 0.5rem 0 !important;
 }
 
 :focus-visible {
@@ -152,4 +183,9 @@ body {
 }
 .theme-pro .bg-sun:hover {
   background-color: #1D4ED8;
+}
+
+
+.font-facebook {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
 }
