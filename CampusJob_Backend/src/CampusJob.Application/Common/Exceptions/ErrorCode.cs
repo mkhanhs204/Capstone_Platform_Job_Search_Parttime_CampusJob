@@ -1,4 +1,4 @@
-namespace CampusJob.Application.Common.Exceptions;
+﻿namespace CampusJob.Application.Common.Exceptions;
 
 public sealed class ErrorCode
 {

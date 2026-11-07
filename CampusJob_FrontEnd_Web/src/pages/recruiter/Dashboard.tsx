@@ -68,6 +68,7 @@ function Kpi({
   icon,
   tone,
   badge,
+  href,
   children,
 }: {
   title: string
@@ -76,13 +77,18 @@ function Kpi({
   icon: ReactNode
   tone: string
   badge?: ReactNode
+  href?: string
   children: ReactNode
 }) {
-  return (
-    <div className={`flex min-h-44 flex-col rounded-[28px] p-5 ${tone}`}>
+  const inner = (
+    <div
+      className={`group flex min-h-44 flex-col rounded-[28px] p-5 ${tone} ${
+        href ? "transition-all duration-200 hover:-translate-y-1 hover:shadow-md cursor-pointer" : ""
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-semibold text-navy">{title}</p>
-        <span className="grid size-9 place-items-center rounded-2xl bg-white/70 text-brand">
+        <p className="text-sm font-semibold text-navy group-hover:text-brand transition-colors">{title}</p>
+        <span className="grid size-9 place-items-center rounded-2xl bg-white/70 text-brand group-hover:bg-white group-hover:shadow-xs transition-all">
           {icon}
         </span>
       </div>
@@ -93,6 +99,14 @@ function Kpi({
       <p className="mt-1 text-xs text-ink-soft">{sub}</p>
       <div className="mt-auto pt-4">{children}</div>
     </div>
+  )
+
+  return href ? (
+    <a href={href} className="block no-underline">
+      {inner}
+    </a>
+  ) : (
+    inner
   )
 }
 
@@ -301,6 +315,7 @@ export default function Dashboard() {
       {/* 4 Modern KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
+          href="#/r/jobs"
           title="Tin đang tuyển"
           value={openJobsCount}
           sub="Đang mở nhận hồ sơ ứng viên"
@@ -325,6 +340,7 @@ export default function Dashboard() {
         </Kpi>
 
         <Kpi
+          href="#/r/candidates"
           title="Hồ sơ chờ xử lý"
           value={pendingCandsCount}
           sub="Ứng viên mới nộp gần đây"
@@ -356,6 +372,7 @@ export default function Dashboard() {
         </Kpi>
 
         <Kpi
+          href="#/r/packages"
           title="Lượt tin thường"
           value={r?.quota?.normal ?? 0}
           sub="Dùng cho tin đăng tiêu chuẩn"
@@ -374,6 +391,7 @@ export default function Dashboard() {
         </Kpi>
 
         <Kpi
+          href="#/r/packages"
           title="Lượt tin gấp"
           value={r?.quota?.urgent ?? 0}
           sub="Ưu tiên tuyển gấp hàng đầu"

@@ -54,7 +54,7 @@ public class CloseJobPostingHandler
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<CloseJobPostingResultDto>.Success(new CloseJobPostingResultDto(
-            job.Id,
+            job.Id, 
             job.Status,
             "Job posting has been closed successfully."));
     }

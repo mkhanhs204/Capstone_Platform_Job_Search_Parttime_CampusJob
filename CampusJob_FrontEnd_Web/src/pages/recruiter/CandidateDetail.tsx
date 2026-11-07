@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
 import { Card, Modal, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
@@ -259,6 +259,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       setActionError("Vui lòng nhập ghi chú xác nhận ứng viên vắng mặt.")
       return
     }
+    if (reason.trim().length < 5) {
+      setActionError("Lý do báo vắng mặt cần ít nhất 5 ký tự để đảm bảo tính minh bạch.")
+      return
+    }
     if (reason.trim().length > 500) {
       setActionError("Lý do báo vắng mặt không được vượt quá 500 ký tự.")
       return
@@ -345,6 +349,21 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const endTimeStr = detail.endTime || ""
   const introText = detail.selfIntroduction || ""
   const genderLabel = formatGender(detail.gender)
+
+  const shiftEndMs = useMemo(() => {
+    if (!workDateStr || !endTimeStr) return null
+    try {
+      const [h, m] = endTimeStr.slice(0, 5).split(":").map(Number)
+      const [y, mon, d] = workDateStr.split("-").map(Number)
+      return new Date(y, mon - 1, d, h, m).getTime()
+    } catch {
+      return null
+    }
+  }, [workDateStr, endTimeStr])
+
+  const nowMs = Date.now()
+  const isShiftEnded = shiftEndMs !== null ? nowMs >= shiftEndMs : true
+  const isGraceExpired = shiftEndMs !== null ? nowMs > (shiftEndMs + 72 * 60 * 60 * 1000) : false
 
   const shiftVacancies = detail.shiftVacancies || 0
   const shiftConfirmed = detail.shiftConfirmedCount || 0
@@ -878,11 +897,26 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               {/* Hành động khi Confirmed */}
               {isConfirmed && (
                 <div className="space-y-3">
+                  {!isShiftEnded && (
+                    <div className="rounded-2xl border border-sky/40 bg-sky/20 p-3.5 text-xs text-brand leading-relaxed">
+                      <b>Ca làm việc chưa kết thúc.</b> Bạn có thể xác nhận hoàn thành hoặc báo vắng mặt sau khi ca làm việc kết thúc lúc{" "}
+                      <b>{endTimeStr.slice(0, 5)}</b> ngày{" "}
+                      <b>{formatDateVi(workDateStr)}</b>.
+                    </div>
+                  )}
+
+                  {isGraceExpired && (
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-800 leading-relaxed">
+                      <b>Đã quá hạn 72 giờ sau khi ca làm kết thúc.</b> Đơn ứng tuyển này đã được chuyển sang quy trình tự động xử lý bởi hệ thống.
+                    </div>
+                  )}
+
                   {actionPrompt === "" && (
                     <div className="grid gap-2.5">
                       <Button
                         onClick={() => setActionPrompt("complete")}
-                        className="w-full justify-center"
+                        disabled={!isShiftEnded || isGraceExpired}
+                        className="w-full justify-center disabled:opacity-50"
                       >
                         Xác nhận hoàn thành ca
                       </Button>
@@ -892,7 +926,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           setReason("")
                           setActionPrompt("noshow")
                         }}
-                        className="w-full justify-center !text-danger border border-rule"
+                        disabled={!isShiftEnded || isGraceExpired}
+                        className="w-full justify-center !text-danger border border-rule disabled:opacity-50"
                       >
                         Báo vắng mặt
                       </Button>

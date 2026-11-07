@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Rules;
 
@@ -6,7 +8,9 @@ namespace CampusJob.Application.Features.Jobs;
 public static class JobCriteriaValidationRules
 {
     public const int MaxCriteriaPerJob = JobCriteriaRules.MaxCriteriaPerJob;
+    public const int MinCriterionNameLength = 2;
     public const int MaxCriterionNameLength = 150;
+    public const int MinCriterionValueLength = 2;
     public const int MaxCriterionValueLength = 500;
 
     public static void ValidateCriteria<T>(
@@ -38,7 +42,9 @@ public static class JobCriteriaValidationRules
             }
             else
             {
-                if (name.Length > MaxCriterionNameLength)
+                if (name.Length < MinCriterionNameLength)
+                    itemErrors.Add($"Criterion #{i + 1}: CriterionName must be at least {MinCriterionNameLength} characters.");
+                else if (name.Length > MaxCriterionNameLength)
                     itemErrors.Add($"Criterion #{i + 1}: CriterionName cannot exceed {MaxCriterionNameLength} characters.");
 
                 if (!seenNames.Add(name))
@@ -49,9 +55,12 @@ public static class JobCriteriaValidationRules
             {
                 itemErrors.Add($"Criterion #{i + 1}: CriterionValue is required.");
             }
-            else if (value.Length > MaxCriterionValueLength)
+            else
             {
-                itemErrors.Add($"Criterion #{i + 1}: CriterionValue cannot exceed {MaxCriterionValueLength} characters.");
+                if (value.Length < MinCriterionValueLength)
+                    itemErrors.Add($"Criterion #{i + 1}: CriterionValue must be at least {MinCriterionValueLength} characters.");
+                else if (value.Length > MaxCriterionValueLength)
+                    itemErrors.Add($"Criterion #{i + 1}: CriterionValue cannot exceed {MaxCriterionValueLength} characters.");
             }
         }
 

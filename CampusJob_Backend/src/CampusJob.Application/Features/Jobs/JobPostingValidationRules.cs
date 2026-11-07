@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CampusJob.Application.Features.Jobs.DTOs;
+
+namespace CampusJob.Application.Features.Jobs;
+
+public static class JobPostingValidationRules
+{
+    public const int MinTitleLength = 5;
+    public const int MaxTitleLength = 150;
+
+    public const int MinDescriptionLength = 10;
+    public const int MaxDescriptionLength = 2000;
+
+    public const int MaxRequirementsLength = 2000;
+
+    public const int MinAddressLength = 5;
+    public const int MaxAddressLength = 255;
+
+    public const decimal MinSalary = 10_000m;
+    public const decimal MaxSalary = 100_000_000m;
+
+    public static readonly TimeSpan MinShiftDuration = TimeSpan.FromHours(1);
+    public static readonly TimeSpan MaxShiftDuration = TimeSpan.FromHours(16);
+
+    public const int MinShiftVacancies = 1;
+    public const int MaxShiftVacancies = 100;
+    public const int MaxShiftsPerJob = 50;
+
+    public static void ValidateCoreFields(
+        string? title,
+        string? description,
+        string? requirements,
+        string? address,
+        decimal? salary,
+        double? latitude,
+        double? longitude,
+        Dictionary<string, string[]> errors)
+    {
+        // Tieu de
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            errors["Title"] = ["Job title is required."];
+        }
+        else
+        {
+            var trimmedTitle = title.Trim();
+            if (trimmedTitle.Length < MinTitleLength)
+                errors["Title"] = [$"Job title must be at least {MinTitleLength} characters."];
+            else if (trimmedTitle.Length > MaxTitleLength)
+                errors["Title"] = [$"Job title cannot exceed {MaxTitleLength} characters."];
+        }
+
+        // Mo ta cong viec
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            errors["Description"] = ["Job description is required."];
+        }
+        else
+        {
+            var trimmedDesc = description.Trim();
+            if (trimmedDesc.Length < MinDescriptionLength)
+                errors["Description"] = [$"Job description must be at least {MinDescriptionLength} characters."];
+            else if (trimmedDesc.Length > MaxDescriptionLength)
+                errors["Description"] = [$"Job description cannot exceed {MaxDescriptionLength} characters."];
+        }
+
+        // Yeu cau cong viec (tuy chon, toi da 2000 ky tu)
+        if (!string.IsNullOrWhiteSpace(requirements) && requirements.Trim().Length > MaxRequirementsLength)
+        {
+            errors["Requirements"] = [$"Requirements cannot exceed {MaxRequirementsLength} characters."];
+        }
+
+        // Dia chi lam viec
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            errors["Address"] = ["Workplace address is required."];
+        }
+        else
+        {
+            var trimmedAddress = address.Trim();
+            if (trimmedAddress.Length < MinAddressLength)
+                errors["Address"] = [$"Workplace address must be at least {MinAddressLength} characters."];
+            else if (trimmedAddress.Length > MaxAddressLength)
+                errors["Address"] = [$"Workplace address cannot exceed {MaxAddressLength} characters."];
+        }
+
+        // Muc luong (neu nhap: 10.000 - 100.000.000 VND/gio, so nguyen)
+        if (salary.HasValue)
+        {
+            if (decimal.Truncate(salary.Value) != salary.Value)
+            {
+                errors["Salary"] = ["Salary must be a whole integer amount without decimals."];
+            }
+            else if (salary.Value < MinSalary || salary.Value > MaxSalary)
+            {
+                errors["Salary"] = [$"Salary must be between {MinSalary:N0} and {MaxSalary:N0} VNĐ/hour."];
+            }
+        }
+
+        // Toa do GPS (cung co hoac cung rong)
+        if (latitude.HasValue != longitude.HasValue)
+        {
+            errors["Location"] = ["Both Latitude and Longitude must be provided together, or both omitted."];
+        }
+        else if (latitude.HasValue && longitude.HasValue)
+        {
+            if (latitude.Value is < -90 or > 90)
+                errors["Latitude"] = ["Latitude must be between -90 and 90."];
+            if (longitude.Value is < -180 or > 180)
+                errors["Longitude"] = ["Longitude must be between -180 and 180."];
+        }
+    }
+
+    public static void ValidateShifts<TShift>(
+        IReadOnlyList<TShift>? shifts,
+        bool isCreate,
+        Dictionary<string, string[]> errors) where TShift : IJobShiftInput
+    {
+        if (shifts is null || shifts.Count == 0)
+        {
+            errors["Shifts"] = ["At least one work shift (job_time_slot) is required."];
+            return;
+        }
+
+        if (shifts.Count > MaxShiftsPerJob)
+        {
+            errors["Shifts"] = [$"A job posting cannot contain more than {MaxShiftsPerJob} work shifts."];
+            return;
+        }
+
+        var shiftErrors = new List<string>();
+        var nowUtc = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(nowUtc);
+
+        // Kiem tra duplicate Id neu co
+        var duplicateShiftIds = shifts
+            .Where(s => s.Id.HasValue)
+            .GroupBy(s => s.Id!.Value)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToList();
+
+        if (duplicateShiftIds.Count > 0)
+            shiftErrors.Add($"Duplicate shift Id(s) in request: {string.Join(", ", duplicateShiftIds)}.");
+
+        for (int i = 0; i < shifts.Count; i++)
+        {
+            var shift = shifts[i];
+
+            // Ca moi khong duoc o qua khu
+            if ((isCreate || !shift.Id.HasValue) && shift.WorkDate < today)
+                shiftErrors.Add($"Shift #{i + 1}: WorkDate ({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
+
+            if (shift.StartTime < TimeSpan.Zero || shift.EndTime > TimeSpan.FromHours(24) || shift.StartTime >= shift.EndTime)
+            {
+                shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) must be strictly earlier than EndTime ({shift.EndTime}) within the same day.");
+            }
+            else
+            {
+                var duration = shift.EndTime - shift.StartTime;
+                if (duration < MinShiftDuration)
+                    shiftErrors.Add($"Shift #{i + 1}: Shift duration must be at least 1 hour ({duration.TotalMinutes} minutes provided).");
+                else if (duration > MaxShiftDuration)
+                    shiftErrors.Add($"Shift #{i + 1}: Shift duration cannot exceed 16 hours ({duration.TotalHours:0.#} hours provided).");
+            }
+
+            if (shift.Vacancies < MinShiftVacancies || shift.Vacancies > MaxShiftVacancies)
+                shiftErrors.Add($"Shift #{i + 1}: Vacancies must be an integer between {MinShiftVacancies} and {MaxShiftVacancies}.");
+        }
+
+        // Kiem tra cac ca cung 1 ngay khong duoc giao nhau
+        var shiftsByDate = shifts.Select((s, index) => new { Shift = s, Index = index + 1 }).GroupBy(x => x.Shift.WorkDate);
+        foreach (var dateGroup in shiftsByDate)
+        {
+            var ordered = dateGroup.OrderBy(x => x.Shift.StartTime).ToList();
+            for (int i = 0; i < ordered.Count - 1; i++)
+            {
+                var current = ordered[i];
+                var next = ordered[i + 1];
+
+                if (current.Shift.StartTime < next.Shift.EndTime && next.Shift.StartTime < current.Shift.EndTime)
+                {
+                    shiftErrors.Add(
+                        $"Shift #{current.Index} and Shift #{next.Index} on {dateGroup.Key:yyyy-MM-dd} overlap ({current.Shift.StartTime:hh\\:mm}-{current.Shift.EndTime:hh\\:mm} vs {next.Shift.StartTime:hh\\:mm}-{next.Shift.EndTime:hh\\:mm}).");
+                }
+            }
+        }
+
+        if (shiftErrors.Count > 0)
+            errors["Shifts"] = shiftErrors.ToArray();
+    }
+
+    public static void ValidateDeadline<TShift>(
+        DateTime? expiredAtUtc,
+        IReadOnlyList<TShift>? shifts,
+        Dictionary<string, string[]> errors) where TShift : IJobShiftInput
+    {
+        if (!expiredAtUtc.HasValue)
+            return;
+
+        var nowUtc = DateTime.UtcNow;
+        if (expiredAtUtc.Value <= nowUtc)
+        {
+            errors["ExpiredAtUtc"] = ["Job expiration time must be in the future."];
+            return;
+        }
+
+        // Expiration date must be in the future (BR-11, BR-12)
+    }
+
+    public static void ValidateSkills<TSkill>(
+        IReadOnlyList<TSkill>? skills,
+        Dictionary<string, string[]> errors) where TSkill : IJobSkillInput
+    {
+        if (skills is not { Count: > 0 })
+            return;
+
+        var duplicateSkills = skills
+            .GroupBy(s => s.SkillId)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToList();
+
+        if (duplicateSkills.Count > 0)
+            errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
+    }
+}

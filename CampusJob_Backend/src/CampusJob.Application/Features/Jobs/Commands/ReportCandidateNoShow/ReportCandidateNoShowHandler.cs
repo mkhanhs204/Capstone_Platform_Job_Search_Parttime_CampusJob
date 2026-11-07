@@ -1,4 +1,4 @@
-using CampusJob.Application.Abstractions.Common;
+﻿using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;

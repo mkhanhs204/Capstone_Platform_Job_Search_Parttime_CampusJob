@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import { Card, Empty } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
@@ -63,6 +63,19 @@ export default function RJobs() {
   useEffect(() => {
     void fetchJobs()
   }, [filter, visibilityFilter, page])
+
+  const isInitialMount = useRef(true)
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false
+      return
+    }
+    const timer = setTimeout(() => {
+      setPage(1)
+      void fetchJobs(keyword)
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [keyword])
 
   useEffect(() => {
     const handleClickOutside = () => setOpenMenuJobId(null)
