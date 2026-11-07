@@ -24,6 +24,7 @@ public class RejectCandidateHandlerTests
 
     private RejectCandidateHandler CreateHandler()
     {
+        _appRepo.CurrentJob = () => _jobRepo.JobToReturn;
         return new RejectCandidateHandler(_currentUser, _jobRepo, _appRepo, _unitOfWork);
     }
 
@@ -76,7 +77,7 @@ public class RejectCandidateHandlerTests
 
         if (status != ApplicationStatus.Pending)
         {
-            app.ChangeStatus(status);
+            app.MoveToTestStatus(status);
         }
 
         if (shift != null && !shift.Applications.Contains(app))
@@ -560,6 +561,14 @@ public class RejectCandidateHandlerTests
     private sealed class FakeApplicationRepository : IApplicationRepository
     {
         public ApplicationEntity? ApplicationWithShiftToReturn { get; set; }
+        public Func<Job?> CurrentJob { get; set; } = () => null;
+        public Task<CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner, long selectedId, CancellationToken cancellationToken = default)
+        {
+            var item = ApplicationWithShiftToReturn!;
+            item.Job = CurrentJob()!;
+            return Task.FromResult(new CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot(
+                new[] { item }, new[] { item.JobTimeSlot }, item.JobTimeSlot.Applications.ToArray()));
+        }
         public ApplicationEntity? UpdatedApplication { get; private set; }
         public ApplicationStatusHistory? AddedStatusHistory { get; private set; }
         public Notification? AddedNotification { get; private set; }

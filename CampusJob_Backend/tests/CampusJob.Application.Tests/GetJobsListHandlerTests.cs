@@ -342,7 +342,7 @@ public class GetJobsListHandlerTests
             JobTimeSlotId = slotId,
             JobSeekerId = $"seeker-{id}"
         };
-        app.ChangeStatus(status);
+        app.MoveToTestStatus(status);
         return app;
     }
 

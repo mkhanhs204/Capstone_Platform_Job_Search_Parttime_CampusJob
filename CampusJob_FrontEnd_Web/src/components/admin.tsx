@@ -10,17 +10,12 @@ import { navigate } from "../routing"
 
 export const adminNav = [
   { key: "dash", label: "Tổng quan", href: "/admin" },
-
   { key: "users", label: "Người dùng", href: "/admin/users" },
-
   { key: "moderation", label: "Kiểm duyệt nội dung", href: "/admin/moderation" },
-
   { key: "logs", label: "Nhật ký hệ thống", href: "/admin/logs" },
-
   { key: "reports", label: "Báo cáo quản trị", href: "/admin/reports" },
-
   { key: "backups", label: "Sao lưu & khôi phục", href: "/admin/backups" },
-
+  { key: "notifications", label: "Thông báo", href: "#/notifications" },
   { key: "account", label: "Đổi mật khẩu", href: "/admin/account" },
 ]
 
@@ -86,6 +81,13 @@ const navIcons: Record<string, ReactNode> = {
     </>
   ),
 
+  notifications: (
+    <>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </>
+  ),
+
   account: (
     <>
       <circle cx="8" cy="15" r="4" />
@@ -101,6 +103,7 @@ const eyebrow: Record<string, string> = {
   logs: "",
   reports: "Analytics",
   backups: "Data continuity",
+  notifications: "System notifications",
   account: "Account security",
 }
 
@@ -132,8 +135,8 @@ export function AdminShell({
   children: ReactNode
   action?: ReactNode
 }) {
-  const { user } = useStore()
-
+  const { user, notifs } = useStore()
+  const unread = notifs.filter((n) => !n.read).length
   const [q, setQ] = useState("")
   const [searchError, setSearchError] = useState("")
   const consoleSearchRef = useRef<HTMLInputElement>(null)
@@ -204,8 +207,17 @@ export function AdminShell({
                   }`}
                 >
                   <NavSvg k={n.key} />
-                  {n.label}
-                  {on && (
+                  <span>{n.label}</span>
+                  {n.key === "notifications" && unread > 0 && (
+                    <span
+                      className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        on ? "bg-sun text-navy" : "bg-brand text-white"
+                      }`}
+                    >
+                      {unread}
+                    </span>
+                  )}
+                  {on && n.key !== "notifications" && (
                     <span className="absolute right-3 h-4 w-1 rounded-full bg-sun" />
                   )}
                 </a>
@@ -321,13 +333,14 @@ export function AdminShell({
                 {searchError && <p id="admin-search-error" role="alert" className="absolute right-0 top-full mt-1 w-64 rounded-xl border border-danger/30 bg-white p-2 text-xs text-danger shadow-lg">{searchError}</p>}
               </form>
               <a
-                href="/admin/logs"
-                aria-label="Thông báo hệ thống"
+                href="#/notifications"
+                title="Thông báo"
+                aria-label="Thông báo"
                 className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-navy hover:border-brand hover:text-brand"
               >
                 <svg
                   viewBox="0 0 24 24"
-                  className="size-[18px]"
+                  className="size-5"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="1.8"
@@ -335,9 +348,14 @@ export function AdminShell({
                   strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 20h4" />
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                 </svg>
-                <span className="absolute right-2 top-2 size-2 rounded-full bg-sun ring-2 ring-white" />
+                {unread > 0 && (
+                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                )}
               </a>
               <button
                 onClick={logout}

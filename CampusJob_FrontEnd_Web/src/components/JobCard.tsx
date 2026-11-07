@@ -1,5 +1,6 @@
 import { payText, type Job } from "../data"
 import type { JobSummaryDto } from "../api/jobs"
+import type { SavedJobDto } from "../api/savedJobs"
 import { actions, useStore } from "../store"
 
 const logoTint: Record<string, string> = {
@@ -9,10 +10,6 @@ const logoTint: Record<string, string> = {
   "Giao hàng": "bg-mint text-[#12793a]",
   "Sự kiện": "bg-ice text-brand",
   "Văn phòng": "bg-peach text-[#b4531a]",
-}
-
-function isDto(j: Job | JobSummaryDto): j is JobSummaryDto {
-  return "companyName" in j
 }
 
 function formatPosted(dateStr: string): string {
@@ -30,19 +27,20 @@ function formatPosted(dateStr: string): string {
   }
 }
 
-export function JobCard({ j }: { j: Job | JobSummaryDto }) {
+export function JobCard({ j }: { j: Job | JobSummaryDto | SavedJobDto }) {
   const { saved, user } = useStore()
-  const dto = isDto(j)
+  const dto = "companyName" in j
+  const savedDto = "jobId" in j
 
-  const id = j.id
+  const id = savedDto ? Number(j.jobId) : j.id
   const title = j.title
   const company = dto ? j.companyName : j.company
   const avatar = dto ? j.companyAvatarUrl : undefined
-  const category = dto ? j.categoryName : j.cat
+  const category = dto ? j.categoryName || "Việc làm" : j.cat
   const location = dto ? j.address : `${j.district}, Hà Nội`
   const isUrgent = dto ? j.urgent : false
 
-  const isSaved = saved.includes(id) || (dto && j.isSaved)
+  const isSaved = saved.includes(id)
   const initials = company ? company.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() : "CJ"
 
   const payDisplay = dto
@@ -51,19 +49,20 @@ export function JobCard({ j }: { j: Job | JobSummaryDto }) {
       : "Lương thỏa thuận"
     : payText(j)
 
-  const shiftBadge = dto
+  const shiftBadge = savedDto ? null : dto
     ? j.availableShiftsCount > 0
       ? `${j.availableShiftsCount} ca còn chỗ`
       : "Hết ca"
     : j.shiftType
 
-  const timeBadge = dto
+  const timeBadge = savedDto ? null : dto
     ? j.nextStartTime && j.nextEndTime
       ? `${j.nextStartTime.slice(0, 5)} - ${j.nextEndTime.slice(0, 5)}`
       : "Giờ linh hoạt"
     : j.shift
 
-  const postedText = dto ? formatPosted(j.createdAtUtc) : j.posted
+  const postedText = savedDto ? `Đã lưu ${new Date(j.savedAtUtc).toLocaleDateString("vi-VN")}` : dto ? formatPosted(j.createdAtUtc) : j.posted
+  const closed = savedDto && (j.isExpired || j.jobStatus.toUpperCase() !== "OPEN")
 
   const handleToggleSave = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -114,7 +113,9 @@ export function JobCard({ j }: { j: Job | JobSummaryDto }) {
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
             </svg>
           </button>
-          {isUrgent ? (
+          {closed ? (
+            <span className="rounded-full bg-mist px-2 py-0.5 text-[11px] font-semibold text-ink-soft">{j.isExpired ? "Đã hết hạn" : "Đã đóng"}</span>
+          ) : isUrgent ? (
             <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-600">Tuyển gấp</span>
           ) : (
             <span className="rounded-full bg-mint px-2 py-0.5 text-[11px] font-semibold text-[#12793a]">Đang tuyển</span>
@@ -123,8 +124,8 @@ export function JobCard({ j }: { j: Job | JobSummaryDto }) {
       </div>
       <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
         <span className="rounded-full bg-lilac/70 px-3 py-1.5 text-[#4c27b8]">{payDisplay}</span>
-        <span className="rounded-full bg-sky px-3 py-1.5 text-brand">{shiftBadge}</span>
-        <span className="rounded-full bg-mist px-3 py-1.5 text-ink-soft">{timeBadge}</span>
+        {shiftBadge && <span className="rounded-full bg-sky px-3 py-1.5 text-brand">{shiftBadge}</span>}
+        {timeBadge && <span className="rounded-full bg-mist px-3 py-1.5 text-ink-soft">{timeBadge}</span>}
       </div>
       <div className="mt-4 flex items-center justify-between text-sm">
         <span className="text-ink-soft">{postedText}</span>

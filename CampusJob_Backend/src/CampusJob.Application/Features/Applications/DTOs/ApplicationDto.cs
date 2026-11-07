@@ -12,8 +12,12 @@ public record ApplicationDto(
     DateOnly WorkDate,
     TimeSpan StartTime,
     TimeSpan EndTime,
-    decimal SalaryPerHour,
+    decimal? Salary,
     ApplicationStatus Status,
-    DateTime CreatedAtUtc,
+    DateTime AppliedAtUtc,
     DateTime? OfferExpiresAtUtc = null
-);
+)
+{
+    public string RecruiterName => CompanyName;
+    public DateTime CreatedAtUtc => AppliedAtUtc;
+}

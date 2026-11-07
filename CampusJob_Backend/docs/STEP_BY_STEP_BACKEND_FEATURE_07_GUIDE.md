@@ -54,7 +54,7 @@ flowchart TD
 Một công việc chỉ được coi là "Active & Eligible" (đủ điều kiện để gợi ý hoặc hiển thị cho ứng viên) khi thỏa mãn **toàn bộ 5 điều kiện**:
 1. **Trạng thái bài đăng**: `Status == JobStatus.Open`.
 2. **Không bị ẩn thủ công**: `!IsHidden`.
-3. **Đã được phê duyệt nội dung**: 
+3. **Đã được phê duyệt nội dung**:
    - `AiModerationStatus == JobAiModerationStatus.Approved`
    - VÀ `ManagerModerationStatus` là `Approved` hoặc `NotRequired`.
 4. **Hạn đăng/nộp hồ sơ còn hiệu lực**: `ExpiredAtUtc == null || ExpiredAtUtc > DateTime.UtcNow`.

@@ -1,0 +1,673 @@
+import { beforeEach, test } from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync, existsSync } from "node:fs"
+import { registerHooks } from "node:module"
+import ts from "typescript"
+import axios, { AxiosError } from "axios"
+
+// Exercise the real store and API adapter without a server or database.
+const sourceRoot = new URL("../src/", import.meta.url).href
+registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.startsWith(sourceRoot) && specifier.startsWith(".") && !/\.[a-z]+$/i.test(specifier)) {
+      const candidate = new URL(specifier + ".ts", context.parentURL)
+      if (existsSync(candidate)) return next(candidate.href, context)
+      const index = new URL(specifier + "/index.ts", context.parentURL)
+      if (existsSync(index)) return next(index.href, context)
+    }
+    return next(specifier, context)
+  },
+  load(url, context, next) {
+    if (url.startsWith(sourceRoot) && new URL(url).pathname.endsWith(".ts")) {
+      return {
+        format: "module",
+        shortCircuit: true,
+        source: ts.transpileModule(
+          readFileSync(new URL(url), "utf8").replaceAll("import.meta.env", "({ VITE_API_BASE_URL: '' })"),
+          { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } },
+        ).outputText,
+      }
+    }
+    return next(url, context)
+  },
+})
+
+const user = (id) => ({ id, role: "seeker", name: id, email: id + "@example.test", phone: "", school: "", major: "", year: "" })
+const values = new Map([
+  ["cjs_access_token", "test-token"],
+  ["cjs-state-v1", JSON.stringify({ user: user("legacy"), profile: { intro: "another account's cached introduction", exps: [{ id: 1 }] } })],
+])
+globalThis.localStorage = {
+  getItem: (key) => values.get(key) ?? null,
+  setItem: (key, value) => values.set(key, String(value)),
+  removeItem: (key) => values.delete(key),
+}
+globalThis.window = Object.assign(new EventTarget(), { location: { hash: "" } })
+const { actions, update } = await import("../src/store.ts")
+const { apiClient } = await import("../src/api/client.ts")
+const { jobSeekersApi } = await import("../src/api/jobSeekers.ts")
+const {
+  applicationsApi,
+  canWithdrawApplication,
+  formatStatusReasonVi,
+  getApplicationErrorMessage,
+  isCvNotFoundError,
+  isJobNotFoundError,
+  isTerminalApplicationStatus,
+  mapApplicationStatusToQueryParam,
+  normalizeApplicationStatus,
+} = await import("../src/api/applications.ts")
+const {
+  evaluateLiveOfferWindow,
+  getOfferErrorCode,
+  getOfferErrorMessage,
+  isConflictImpactAcknowledged,
+  isOfferImpactChangedError,
+  offersApi,
+} = await import("../src/api/offers.ts")
+function snapshot(updateState = update) {
+  let result
+  updateState((s) => { result = s; return s })
+  return result
+}
+const legacyProfile = snapshot().profile
+let calls = []
+function response(config, data, status = 200) {
+  const result = { config, data, status, statusText: String(status), headers: {} }
+  if (status >= 400) throw new AxiosError("HTTP " + status, undefined, config, undefined, result)
+  return result
+}
+function adapter(handle = (config) => response(config, { items: [], availableGridSlots: [], weeklySchedule: [], specificBusyDates: [] })) {
+  const run = async (config) => { calls.push(config); return handle(config) }
+  apiClient.defaults.adapter = run
+  axios.defaults.adapter = run
+}
+beforeEach(() => {
+  values.clear()
+  update((s) => ({ ...s, user: null }))
+  values.set("cjs_access_token", "token-a")
+  update((s) => ({ ...s, user: user("a") }))
+  calls = []
+  adapter()
+})
+
+test("legacy caches without an owner never restore a profile or demo experience", () => {
+  assert.deepEqual(legacyProfile, { intro: "", skills: [], exps: [], cvs: [], defaultCv: null, published: false })
+})
+
+test("switching accounts discards the previous introduction, skills, experience and CV", () => {
+  actions.profile({ intro: "A only", skills: ["A skill"], exps: [{ id: 1 }], cvs: [{ id: 2 }], defaultCv: 2, published: true }, "a")
+  update((s) => ({ ...s, user: user("b") }))
+  assert.equal(snapshot().profileOwnerId, "b")
+  assert.deepEqual(snapshot().profile, legacyProfile)
+})
+
+test("a delayed write owned by A cannot overwrite B's profile", () => {
+  update((s) => ({ ...s, user: user("b") }))
+  actions.profile({ intro: "B only" }, "b")
+  actions.profile({ intro: "late response from A" }, "a")
+  assert.equal(snapshot().profile.intro, "B only")
+})
+
+test("logout removes profile data even when the logout request fails", async () => {
+  actions.profile({ intro: "private A", cvs: [{ id: 1 }] }, "a")
+  adapter((config) => response(config, {}, 503))
+  await actions.logout()
+  assert.equal(snapshot().user, null)
+  assert.equal(snapshot().profileOwnerId, null)
+  assert.deepEqual(snapshot().profile, legacyProfile)
+  assert.equal(values.get("cjs_access_token"), undefined)
+  actions.profile({ intro: "late response" }, "a")
+  assert.equal(snapshot().profile.intro, "")
+})
+
+test("session expiry through the shared store also clears the profile", () => {
+  actions.profile({ intro: "private A" }, "a")
+  update((s) => ({ ...s, user: null }))
+  assert.deepEqual(JSON.parse(values.get("cjs-state-v1")).profile, legacyProfile)
+})
+
+test("updating the same account preserves its local experience", () => {
+  actions.profile({ intro: "A", exps: [{ id: 7, role: "QA" }] }, "a")
+  update((s) => ({ ...s, user: { ...s.user, name: "Updated name" } }))
+  assert.equal(snapshot().profile.intro, "A")
+  assert.equal(snapshot().profile.exps[0].id, 7)
+})
+
+test("persisted profiles are only restored for their recorded owner", async () => {
+  values.set("cjs-state-v1", JSON.stringify({ user: user("b"), profileOwnerId: "a", profile: { intro: "A only" } }))
+  const reloaded = await import("../src/store.ts?wrong-owner")
+  assert.deepEqual(snapshot(reloaded.update).profile, legacyProfile)
+})
+
+test("a new auth session for B cannot inherit A's profile or missing phone number", () => {
+  update((s) => ({ ...s, user: { ...user("a"), phone: "0900000001" } }))
+  actions.profile({ intro: "private A" }, "a")
+  actions.setAuthSession({ accessToken: "token-b", user: { id: "b", role: "JOBSEEKER", username: "b", fullName: "B", email: "b@example.test", phoneNumber: null } })
+  assert.equal(snapshot().user.id, "b")
+  assert.equal(snapshot().user.phone, "")
+  assert.equal(snapshot().profile.intro, "")
+})
+
+test("a profile write for the current owner persists its ownership", () => {
+  actions.profile({ intro: "A only" }, "a")
+  const cached = JSON.parse(values.get("cjs-state-v1"))
+  assert.equal(cached.profileOwnerId, "a")
+  assert.equal(cached.profile.intro, "A only")
+})
+
+test("catalog server failures reject while a successful empty catalog is empty", async () => {
+  adapter((config) => response(config, { detail: "catalog unavailable" }, 500))
+  await assert.rejects(jobSeekersApi.getSkillOptions(), (err) => err.response.status === 500)
+  adapter((config) => response(config, []))
+  assert.deepEqual(await jobSeekersApi.getSkillOptions(), [])
+})
+
+test("workspace normalizes backend enum values without inventing a CV", async () => {
+  adapter((config) => response(config, { jobSeekerId: "a", profileVisibility: 1, currentCv: null, skills: [{ skillId: 11, name: "QA", proficiencyLevel: 0 }], portfolioMedia: [{ id: 4, mediaType: 1, mediaUrl: "https://example.test/video" }] }))
+  const result = await jobSeekersApi.getMyProfile()
+  assert.equal(result.profileVisibility, "HIDDEN")
+  assert.equal(result.skills[0].proficiencyLevel, "BEGINNER")
+  assert.equal(result.portfolioMedia[0].mediaType, "VIDEO")
+  assert.equal(result.currentCv, null)
+  assert.equal(calls[0].headers.Authorization, "Bearer token-a")
+})
+
+test("replacing skills sends numeric proficiency and preserves an empty list for deletion", async () => {
+  adapter((config) => response(config, []))
+  await jobSeekersApi.updateMySkills({ skills: [{ skillId: 11, proficiencyLevel: "ADVANCED" }] })
+  assert.deepEqual(JSON.parse(calls[0].data), { skills: [{ skillId: 11, proficiencyLevel: 2 }] })
+  await jobSeekersApi.updateMySkills({ skills: [] })
+  assert.deepEqual(JSON.parse(calls[1].data), { skills: [] })
+})
+
+test("portfolio captions up to the backend limit reach the API intact", async () => {
+  adapter((config) => response(config, { id: 1, mediaType: 2, ...JSON.parse(config.data), displayOrder: 0 }, 201))
+  const caption = "x".repeat(500)
+  const result = await jobSeekersApi.addPortfolioLink({ url: "https://example.test/portfolio", caption })
+  assert.equal(result.caption, caption)
+})
+
+test("CV view and download request separate short-lived access URLs", async () => {
+  adapter((config) => response(config, { accessUrl: "https://example.test/private", expiresAtUtc: "2026-11-02T10:00:00Z" }))
+  await jobSeekersApi.getCurrentCvAccess(false)
+  await jobSeekersApi.getCurrentCvAccess(true)
+  assert.equal(calls[0].params.download, false)
+  assert.equal(calls[1].params.download, true)
+  assert(calls.every((c) => c.url === "/job-seekers/me/profile/cv/access"))
+})
+
+test("09.01 & 09.05 — application history normalizes numeric 10-state statuses and maps query filters to C# enum names", async () => {
+  adapter((config) =>
+    response(config, {
+      items: [
+        {
+          id: 501,
+          jobId: 12,
+          jobTimeSlotId: 34,
+          jobTitle: "Trợ giảng",
+          companyName: "CJS Lab",
+          workDate: "2026-11-15",
+          startTime: "08:00:00",
+          endTime: "12:00:00",
+          salary: null,
+          status: 4,
+          appliedAtUtc: "2026-11-01T10:00:00Z",
+          offerExpiresAtUtc: "2026-11-02T10:00:00Z",
+        },
+      ],
+      pageNumber: 2,
+      pageSize: 10,
+      totalCount: 11,
+      totalPages: 2,
+      hasPreviousPage: true,
+      hasNextPage: false,
+    }),
+  )
+
+  const page = await applicationsApi.getMyApplications({
+    pageNumber: 2,
+    pageSize: 10,
+    status: "OFFER_EXPIRED",
+  })
+
+  assert.equal(calls[0].url, "/applications/my-applications")
+  assert.deepEqual(calls[0].params, {
+    pageNumber: 2,
+    pageSize: 10,
+    status: "OfferExpired",
+  })
+  assert.equal(page.items[0].status, "OFFER_EXPIRED")
+  assert.equal(page.items[0].startTime, "08:00")
+  assert.equal(page.items[0].endTime, "12:00")
+  assert.equal(page.items[0].salary, null)
+  assert.equal(mapApplicationStatusToQueryParam("CANCELLED_CONFLICT"), "CancelledConflict")
+  assert.equal(mapApplicationStatusToQueryParam("NO_SHOW"), "NoShow")
+})
+
+test("09.02 — application detail normalizes AI screening, criteria results, status history and CV snapshot access", async () => {
+  adapter((config) => {
+    if (config.url === "/applications/501") {
+      return response(config, {
+        id: 501,
+        jobId: 12,
+        jobTimeSlotId: 34,
+        jobTitle: "Trợ giảng",
+        jobDescription: "Hỗ trợ lớp học",
+        address: "Cầu Giấy, Hà Nội",
+        companyName: "CJS Lab",
+        companyLogoUrl: null,
+        companyWebsiteUrl: "https://example.test",
+        workDate: "2026-11-15",
+        startTime: "08:00:00",
+        endTime: "12:00:00",
+        salary: 45000,
+        coverNote: "Em có thể đi làm đúng giờ",
+        status: 1,
+        appliedAtUtc: "2026-11-01T10:00:00Z",
+        updatedAtUtc: "2026-11-01T11:00:00Z",
+        offeredAtUtc: "2026-11-01T11:00:00Z",
+        offerExpiresAtUtc: "2026-11-01T23:00:00Z",
+        respondedAtUtc: null,
+        confirmedAtUtc: null,
+        completedAtUtc: null,
+        hasCvSnapshot: true,
+        aiScreeningStatus: 2,
+        statusHistory: [
+          { id: 1, oldStatus: null, newStatus: "PENDING", reasonCode: "INITIAL_APPLICATION", createdAtUtc: "2026-11-01T10:00:00Z" },
+          { id: 2, oldStatus: "PENDING", newStatus: 1, reasonCode: null, createdAtUtc: "2026-11-01T11:00:00Z" },
+        ],
+        criteriaResults: [
+          { criterionId: 90, criterionName: "Kinh nghiệm", matchStatus: 0, evaluatedAtUtc: "2026-11-01T10:05:00Z" },
+        ],
+      })
+    }
+    return response(config, { accessUrl: "https://example.test/cv-snapshot", expiresAtUtc: "2026-11-04T10:00:00Z" })
+  })
+
+  const detail = await applicationsApi.getApplicationDetail(501)
+  assert.equal(detail.status, "OFFERED")
+  assert.equal(detail.aiScreeningStatus, "COMPLETED")
+  assert.equal(detail.hasCvSnapshot, true)
+  assert.equal(detail.statusHistory[0].oldStatus, null)
+  assert.equal(detail.statusHistory[1].newStatus, "OFFERED")
+  assert.equal(detail.criteriaResults[0].matchStatus, "MATCH")
+
+  const viewAccess = await applicationsApi.getApplicationCvAccess(501, false)
+  const downloadAccess = await applicationsApi.getApplicationCvAccess(501, true)
+  assert.equal(viewAccess.accessUrl, "https://example.test/cv-snapshot")
+  assert.equal(downloadAccess.accessUrl, "https://example.test/cv-snapshot")
+  assert.equal(calls[1].params.download, false)
+  assert.equal(calls[2].params.download, true)
+})
+
+test("09.03, 09.04, 09.05 & 09.06 — applyForShift, withdrawApplication, state machine guards and error translation", async () => {
+  adapter((config) => {
+    if (config.method === "post" && config.url === "/applications") {
+      return response(config, 777, 201)
+    }
+    if (config.method === "post" && config.url === "/applications/777/withdraw") {
+      return response(config, "", 204)
+    }
+    return response(config, {})
+  })
+
+  const createdId = await applicationsApi.applyForShift({
+    jobTimeSlotId: 34,
+    coverNote: "  Sẵn sàng nhận ca  ",
+    attachCurrentCv: true,
+  })
+  assert.equal(createdId, 777)
+  assert.deepEqual(JSON.parse(calls[0].data), {
+    jobTimeSlotId: 34,
+    coverNote: "Sẵn sàng nhận ca",
+    attachCurrentCv: true,
+  })
+
+  await applicationsApi.withdrawApplication(777)
+  assert.equal(calls[1].url, "/applications/777/withdraw")
+
+  // Only PENDING can be manually withdrawn via UC-41
+  assert.equal(canWithdrawApplication("PENDING"), true)
+  for (const status of [
+    "OFFERED",
+    "CONFIRMED",
+    "DECLINED",
+    "OFFER_EXPIRED",
+    "CANCELLED_CONFLICT",
+    "REJECTED",
+    "WITHDRAWN",
+    "COMPLETED",
+    "NO_SHOW",
+  ]) {
+    assert.equal(canWithdrawApplication(normalizeApplicationStatus(status)), false)
+  }
+
+  assert.equal(isTerminalApplicationStatus("PENDING"), false)
+  assert.equal(isTerminalApplicationStatus("OFFERED"), false)
+  assert.equal(isTerminalApplicationStatus("CONFIRMED"), false)
+  assert.equal(isTerminalApplicationStatus("WITHDRAWN"), true)
+  assert.equal(isTerminalApplicationStatus("COMPLETED"), true)
+
+  // Duplicate shift (3020) and confirmed schedule conflict (3022) translate to Vietnamese
+  adapter((config) => response(config, { Code: 3020, Detail: "You have already applied to this shift." }, 409))
+  await assert.rejects(
+    applicationsApi.applyForShift({ jobTimeSlotId: 34 }),
+    (err) => {
+      assert.equal(getApplicationErrorMessage(err), "Bạn đã ứng tuyển vào ca làm việc này rồi.")
+      return true
+    },
+  )
+
+  // Timeline reason code JOBSEEKER_APPLIED translates to Vietnamese
+  assert.equal(formatStatusReasonVi("JOBSEEKER_APPLIED"), "Ứng viên nộp hồ sơ ứng tuyển")
+  assert.equal(formatStatusReasonVi("RECRUITER_SENT_OFFER"), "Nhà tuyển dụng gửi lời mời nhận ca")
+  assert.equal(formatStatusReasonVi("RECRUITER_REJECTED"), "Nhà tuyển dụng từ chối hồ sơ")
+
+  // Public job detail loads from GET /jobs/{id}, never invents fallback shifts on 503, and distinguishes 404 vs 503 for CV & Job
+  adapter((config) =>
+    response(config, {
+      id: 1,
+      title: "Phục vụ bàn ca tối",
+      description: "Đón khách\nBưng bê đồ uống",
+      requirements: "Nhanh nhẹn\nĐúng giờ",
+      urgent: true,
+      address: "Cầu Giấy, Hà Nội",
+      latitude: 21.03,
+      longitude: 105.79,
+      salaryPerHour: 35000,
+      createdAtUtc: "2026-11-01T00:00:00Z",
+      expiredAtUtc: "2026-11-30T00:00:00Z",
+      categoryId: 2,
+      categoryName: "F&B",
+      recruiter: {
+        id: "rec-1",
+        companyName: "The Coffee Campus",
+        companyAddress: "Cầu Giấy, Hà Nội",
+        avatarUrl: null,
+      },
+      shifts: [
+        {
+          id: 5001,
+          workDate: "2026-11-18",
+          startTime: "18:00:00",
+          endTime: "22:00:00",
+          vacancies: 3,
+          remainingVacancies: 2,
+        },
+      ],
+      requiredSkills: [{ skillId: 1, skillName: "Giao tiếp", minimumLevel: "Beginner" }],
+      candidateCriteria: [],
+      isSaved: false,
+      hasApplied: false,
+    }),
+  )
+  const jobDetail = await applicationsApi.getPublicJobDetail(1)
+  assert.equal(jobDetail.id, 1)
+  assert.equal(jobDetail.title, "Phục vụ bàn ca tối")
+  assert.equal(jobDetail.recruiter.companyName, "The Coffee Campus")
+  assert.equal(jobDetail.salaryPerHour, 35000)
+  assert.equal(jobDetail.shifts.length, 1)
+  assert.equal(jobDetail.shifts[0].id, 5001)
+  assert.equal(jobDetail.shifts[0].startTime, "18:00")
+
+  // 503 on GET /jobs/1 rejects (does not fabricate shifts or report 404)
+  adapter((config) => response(config, { Detail: "Service Unavailable" }, 503))
+  await assert.rejects(
+    applicationsApi.getPublicJobDetail(1),
+    (err) => {
+      assert.equal(isJobNotFoundError(err), false)
+      return true
+    },
+  )
+
+  // 404 vs 503 on CV check
+  adapter((config) => response(config, { Code: 2031, Detail: "Current CV was not found." }, 404))
+  await assert.rejects(
+    jobSeekersApi.getCurrentCv(),
+    (err) => {
+      assert.equal(isCvNotFoundError(err), true)
+      return true
+    },
+  )
+
+  adapter((config) => response(config, { Detail: "Service Unavailable" }, 503))
+  await assert.rejects(
+    jobSeekersApi.getCurrentCv(),
+    (err) => {
+      assert.equal(isCvNotFoundError(err), false)
+      return true
+    },
+  )
+})
+
+test("11.01 — getMyOffers normalizes offer inbox items and maps status filter query params", async () => {
+  adapter((config) =>
+    response(config, {
+      items: [
+        {
+          applicationId: 801,
+          jobId: 40,
+          jobTimeSlotId: 120,
+          jobTitle: "Nhân viên phục vụ sự kiện",
+          recruiterId: "rec-01",
+          companyName: "Event Pro VN",
+          workDate: "2026-11-20",
+          startTime: "13:00:00",
+          endTime: "17:00:00",
+          salary: 50000,
+          status: 1,
+          offeredAtUtc: "2026-11-04T01:00:00Z",
+          offerExpiresAtUtc: "2026-11-04T13:00:00Z",
+          effectiveDeadlineUtc: "2026-11-04T13:00:00Z",
+          respondedAtUtc: null,
+          confirmedAtUtc: null,
+          hasValidOfferTerms: true,
+          isExpired: false,
+          hasConfirmedShiftConflict: false,
+          canConfirm: true,
+          canDecline: true,
+        },
+        {
+          applicationId: 802,
+          jobId: 41,
+          jobTimeSlotId: 121,
+          jobTitle: "Trợ giảng tiếng Anh",
+          recruiterId: "rec-02",
+          companyName: "Campus English",
+          workDate: "2026-11-20",
+          startTime: "14:00:00",
+          endTime: "18:00:00",
+          salary: 65000,
+          status: "CancelledConflict",
+          offeredAtUtc: "2026-11-03T08:00:00Z",
+          offerExpiresAtUtc: "2026-11-03T20:00:00Z",
+          effectiveDeadlineUtc: "2026-11-03T20:00:00Z",
+          respondedAtUtc: "2026-11-03T10:00:00Z",
+          confirmedAtUtc: null,
+          hasValidOfferTerms: true,
+          isExpired: false,
+          hasConfirmedShiftConflict: true,
+          canConfirm: false,
+          canDecline: false,
+        },
+      ],
+      pageNumber: 1,
+      pageSize: 10,
+      totalCount: 2,
+      totalPages: 1,
+      hasPreviousPage: false,
+      hasNextPage: false,
+    }),
+  )
+
+  const page = await offersApi.getMyOffers({ pageNumber: 1, pageSize: 10, status: "OFFERED" })
+  assert.equal(calls[0].url, "/offers/my-offers")
+  assert.deepEqual(calls[0].params, { pageNumber: 1, pageSize: 10, status: "Offered" })
+  assert.equal(page.items.length, 2)
+  assert.equal(page.items[0].applicationId, 801)
+  assert.equal(page.items[0].status, "OFFERED")
+  assert.equal(page.items[0].startTime, "13:00")
+  assert.equal(page.items[0].endTime, "17:00")
+  assert.equal(page.items[0].canConfirm, true)
+  assert.equal(page.items[1].status, "CANCELLED_CONFLICT")
+  assert.equal(page.items[1].hasConfirmedShiftConflict, true)
+})
+
+test("11.02 — getOfferDetail normalizes impactVersion, affectedApplications and blockingConfirmedApplications", async () => {
+  const sampleImpactVersion = "a".repeat(64)
+  adapter((config) =>
+    response(config, {
+      applicationId: 801,
+      jobId: 40,
+      jobTimeSlotId: 120,
+      jobTitle: "Nhân viên phục vụ sự kiện",
+      companyName: "Event Pro VN",
+      address: "Quận 1, TP.HCM",
+      workDate: "2026-11-20",
+      startTime: "13:00:00",
+      endTime: "17:00:00",
+      status: "Offered",
+      effectiveDeadlineUtc: "2026-11-04T13:00:00Z",
+      serverTimeUtc: "2026-11-04T03:00:00Z",
+      hasValidOfferTerms: true,
+      isExpired: false,
+      canConfirm: true,
+      canDecline: true,
+      impact: {
+        impactVersion: sampleImpactVersion,
+        affectedApplications: [
+          {
+            applicationId: 810,
+            jobId: 50,
+            jobTimeSlotId: 150,
+            jobTitle: "Phụ bếp ca chiều",
+            companyName: "Bếp Xanh",
+            workDate: "2026-11-20",
+            startTime: "15:00:00",
+            endTime: "19:00:00",
+            status: 0,
+            resultingStatus: 7,
+          },
+          {
+            applicationId: 811,
+            jobId: 51,
+            jobTimeSlotId: 151,
+            jobTitle: "Thu ngân cửa hàng",
+            companyName: "MiniMart",
+            workDate: "2026-11-20",
+            startTime: "12:00:00",
+            endTime: "16:00:00",
+            status: "Offered",
+            resultingStatus: "CancelledConflict",
+          },
+        ],
+        blockingConfirmedApplications: [],
+      },
+    }),
+  )
+
+  const detail = await offersApi.getOfferDetail(801)
+  assert.equal(calls[0].url, "/offers/801")
+  assert.equal(detail.status, "OFFERED")
+  assert.equal(detail.impact.impactVersion, sampleImpactVersion)
+  assert.equal(detail.impact.affectedApplications.length, 2)
+  assert.equal(detail.impact.affectedApplications[0].status, "PENDING")
+  assert.equal(detail.impact.affectedApplications[0].resultingStatus, "WITHDRAWN")
+  assert.equal(detail.impact.affectedApplications[1].status, "OFFERED")
+  assert.equal(detail.impact.affectedApplications[1].resultingStatus, "CANCELLED_CONFLICT")
+  assert.equal(detail.impact.blockingConfirmedApplications.length, 0)
+})
+
+test("11.03 & 11.05 — confirmOffer, declineOffer, impactVersion conflict detection (3030) and error messages", async () => {
+  const sampleImpactVersion = "b".repeat(64)
+  adapter((config) => {
+    if (config.method === "post" && config.url === "/offers/801/confirm") {
+      return response(config, {
+        applicationId: 801,
+        status: 2,
+        respondedAtUtc: "2026-11-04T03:05:00Z",
+        confirmedAtUtc: "2026-11-04T03:05:00Z",
+        isReplay: false,
+        affectedApplicationIds: [810, 811],
+      })
+    }
+    if (config.method === "post" && config.url === "/offers/802/decline") {
+      return response(config, {
+        applicationId: 802,
+        status: "Declined",
+        respondedAtUtc: "2026-11-04T03:06:00Z",
+        confirmedAtUtc: null,
+        isReplay: false,
+        affectedApplicationIds: [],
+      })
+    }
+    return response(config, {})
+  })
+
+  const confirmed = await offersApi.confirmOffer(801, sampleImpactVersion)
+  assert.equal(calls[0].url, "/offers/801/confirm")
+  assert.deepEqual(JSON.parse(calls[0].data), { impactVersion: sampleImpactVersion })
+  assert.equal(confirmed.status, "CONFIRMED")
+  assert.equal(confirmed.isReplay, false)
+  assert.deepEqual(confirmed.affectedApplicationIds, [810, 811])
+
+  const declined = await offersApi.declineOffer(802)
+  assert.equal(calls[1].url, "/offers/802/decline")
+  assert.equal(declined.status, "DECLINED")
+  assert.deepEqual(declined.affectedApplicationIds, [])
+
+  // Status reason labels for Group 11
+  assert.equal(formatStatusReasonVi("OFFER_CONFIRMED"), "Ứng viên xác nhận nhận ca làm việc")
+  assert.equal(formatStatusReasonVi("OFFER_DECLINED"), "Ứng viên từ chối lời mời nhận ca")
+  assert.equal(formatStatusReasonVi("AUTO_WITHDRAWN_CONFLICT"), "Hệ thống tự động rút đơn do trùng lịch với ca đã chốt")
+  assert.equal(formatStatusReasonVi("AUTO_CANCELLED_CONFLICT"), "Hệ thống tự động hủy lời mời do trùng lịch với ca đã chốt")
+
+  // 3030 OfferImpactChanged detection & localized error message
+  adapter((config) =>
+    response(
+      config,
+      { Code: 3030, Detail: "The confirmation impact has changed. Review the latest impact before confirming." },
+      409,
+    ),
+  )
+  await assert.rejects(
+    offersApi.confirmOffer(801, sampleImpactVersion),
+    (err) => {
+      assert.equal(getOfferErrorCode(err), 3030)
+      assert.equal(isOfferImpactChangedError(err), true)
+      assert.equal(
+        getOfferErrorMessage(err),
+        "Danh sách đơn trùng lịch vừa thay đổi. Hệ thống đã tải lại tác động mới nhất, vui lòng kiểm tra lại trước khi xác nhận.",
+      )
+      return true
+    },
+  )
+
+  // Version-bound acknowledgment invalidates when impactVersion changes after 3030 reload
+  const versionV1 = "a".repeat(64)
+  const versionV2 = "c".repeat(64)
+  assert.equal(isConflictImpactAcknowledged(versionV1, versionV1), true)
+  assert.equal(isConflictImpactAcknowledged(versionV1, versionV2), false)
+  assert.equal(isConflictImpactAcknowledged(null, versionV2), false)
+
+  // Live offer window advances with elapsed time and disables confirm/decline once deadline is reached
+  const offerSnapshot = {
+    isExpired: false,
+    canConfirm: true,
+    canDecline: true,
+    serverTimeUtc: "2026-11-04T12:59:00Z",
+    effectiveDeadlineUtc: "2026-11-04T13:00:00Z",
+  }
+  const beforeExpiry = evaluateLiveOfferWindow(offerSnapshot, 1000, 30_000)
+  assert.equal(beforeExpiry.isExpired, false)
+  assert.equal(beforeExpiry.canConfirm, true)
+  assert.equal(beforeExpiry.canDecline, true)
+  assert.equal(beforeExpiry.countdownText, "Còn 1 phút để phản hồi lời mời")
+
+  const afterExpiry = evaluateLiveOfferWindow(offerSnapshot, 1000, 62_000)
+  assert.equal(afterExpiry.isExpired, true)
+  assert.equal(afterExpiry.canConfirm, false)
+  assert.equal(afterExpiry.canDecline, false)
+  assert.equal(afterExpiry.countdownText, "Lời mời đã hết hạn phản hồi")
+})

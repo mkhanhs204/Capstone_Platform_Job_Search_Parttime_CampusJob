@@ -28,8 +28,6 @@ import Schedule from "./pages/seeker/Schedule"
 
 import Candidates from "./pages/recruiter/Candidates"
 
-import RCandidateDetail from "./pages/recruiter/CandidateDetail"
-
 import Company from "./pages/recruiter/Company"
 
 import Dashboard from "./pages/recruiter/Dashboard"
@@ -89,14 +87,8 @@ import { useStore, update, actions, ractions, mactions, aactions } from "./store
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
 import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
 
-const guarded = [
-  "me",
-  "schedule",
-  "applications",
-  "preferences",
-  "notifications",
-  "account",
-]
+const seekerOnly = ["me", "schedule", "applications", "preferences", "account"]
+const guarded = [...seekerOnly, "notifications"]
 
 function parse() {
   return parseAppLocation(window.location)
@@ -120,7 +112,6 @@ export default function App() {
   const isM = s.route === "m"
 
   const blocked = (guarded.includes(s.route) || isR || isA || isM) && !user
-
   const home =
     user?.role === "admin"
       ? "/admin"
@@ -135,7 +126,7 @@ export default function App() {
     ((isR && user.role !== "recruiter") ||
       (isA && user.role !== "admin") ||
       (isM && user.role !== "manager") ||
-      (guarded.includes(s.route) &&
+      (seekerOnly.includes(s.route) &&
         user.role !== undefined &&
         user.role !== "seeker"))
 
@@ -200,6 +191,8 @@ export default function App() {
             },
           }))
 
+          actions.fetchNotifications()
+
           if (role === "seeker") {
             actions.fetchSavedJobs()
             actions.fetchSchedule()
@@ -208,6 +201,7 @@ export default function App() {
             ractions.fetchQuota()
           } else if (role === "manager") {
             mactions.fetchPackages()
+            mactions.fetchTransactions()
           } else if (role === "admin") {
             aactions.fetchUsers()
             aactions.fetchModerationPolicies()
@@ -291,7 +285,7 @@ export default function App() {
       break
 
     case "me":
-      page = <Me />
+      page = <Me key={user?.id ?? "anonymous"} />
 
       break
 
@@ -304,7 +298,13 @@ export default function App() {
       page = (
         <Applications
           key={s.params.get("tab")}
-          initialTab={s.params.get("tab") === "saved" ? "saved" : "applied"}
+          initialTab={
+            s.params.get("tab") === "saved"
+              ? "saved"
+              : s.params.get("tab") === "offers"
+                ? "offers"
+                : "applied"
+          }
         />
       )
 
@@ -327,7 +327,6 @@ export default function App() {
 
     case "r": {
       const num = Number(s.rest[0])
-      const num2 = Number(s.rest[1])
 
       switch (s.arg) {
         case "jobs":
@@ -348,10 +347,6 @@ export default function App() {
 
         case "candidates":
           page = <Candidates />
-          break
-
-        case "candidate":
-          page = <RCandidateDetail key={`${num}-${num2}`} jobId={num} applicationId={num2} />
           break
 
         case "packages":
@@ -504,17 +499,20 @@ export default function App() {
       </div>
     )
 
-  const adminConsole = isA && user?.role === "admin"
-  const recruiterConsole = isR && user?.role === "recruiter"
-  const hidePublicChrome = adminConsole || recruiterConsole
+  const isDashboard =
+    isA ||
+    isR ||
+    isM ||
+    (s.route === "notifications" && !!user && user.role !== "seeker")
 
   return (
     <div className="flex min-h-screen flex-col">
-      {!hidePublicChrome && <Header route={s.route} />}
+      {!isDashboard && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">
         {blocked || wrongRole ? null : page}
       </div>
-      {!hidePublicChrome && <Footer />}
+      {!isDashboard && <Footer />}
     </div>
   )
 }
+

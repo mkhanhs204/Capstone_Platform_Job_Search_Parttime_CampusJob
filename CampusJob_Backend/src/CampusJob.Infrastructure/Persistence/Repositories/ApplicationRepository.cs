@@ -1,11 +1,15 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Offers.Models;
+using CampusJob.Application.Features.Offers.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using System.Linq;
+using Microsoft.EntityFrameworkCore.Storage;
+using MySqlConnector;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
@@ -29,6 +33,88 @@ public class ApplicationRepository : IApplicationRepository
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
     }
 
+    public async Task<OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner, long selectedId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_dbContext.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.ReadCommitted)
+            throw new InvalidOperationException("Offer mutation reads require a READ COMMITTED transaction.");
+        try
+        {
+            var parents = await _dbContext.JobSeekers.FromSqlInterpolated($"SELECT * FROM jobseeker WHERE id = {owner} FOR UPDATE")
+                .AsNoTracking().ToListAsync(cancellationToken);
+            if (parents.Count == 0) return new([], [], []);
+            // Own active rows cannot be inserted by compliant writers while the parent is locked.
+            var ids = await _dbContext.Applications.AsNoTracking().Where(item => item.JobSeekerId == owner &&
+                (item.Id == selectedId || item.Status == ApplicationStatus.Pending || item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed))
+                .Select(item => item.JobTimeSlotId).Distinct().OrderBy(id => id).ToArrayAsync(cancellationToken);
+            var shifts = new List<JobTimeSlot>();
+            foreach (var id in ids)
+            {
+                var rows = await _dbContext.JobTimeSlots.FromSqlInterpolated($"SELECT * FROM job_time_slots WHERE id = {id} FOR UPDATE")
+                    .AsNoTracking().ToListAsync(cancellationToken);
+                if (rows.Count > 0) shifts.Add(Refresh(rows[0]));
+            }
+            var jobs = new Dictionary<long, Job>();
+            foreach (var id in shifts.Select(shift => shift.JobId).Distinct().OrderBy(id => id))
+            {
+                var rows = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {id} FOR SHARE")
+                    .AsNoTracking().ToListAsync(cancellationToken);
+                if (rows.Count == 0) continue;
+                var job = Refresh(rows[0]);
+                await _dbContext.Entry(job).Reference(item => item.Recruiter).LoadAsync(cancellationToken);
+                jobs.Add(id, job);
+            }
+            var ownRows = await _dbContext.Applications.FromSqlInterpolated($"SELECT * FROM applications WHERE jobseeker_id = {owner} AND (id = {selectedId} OR status IN ('PENDING','OFFERED','CONFIRMED')) ORDER BY id FOR UPDATE")
+                .AsNoTracking().ToListAsync(cancellationToken);
+            var own = ownRows.Select(Refresh).ToArray();
+            foreach (var item in own)
+            {
+                item.JobTimeSlot = shifts.Single(shift => shift.Id == item.JobTimeSlotId);
+                item.Job = jobs[item.JobId];
+            }
+            var reservations = await _dbContext.Applications.AsNoTracking().Where(item => ids.Contains(item.JobTimeSlotId) &&
+                (item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed || item.Status == ApplicationStatus.Completed))
+                .ToListAsync(cancellationToken);
+            foreach (var item in reservations) item.JobTimeSlot = shifts.Single(shift => shift.Id == item.JobTimeSlotId);
+            return new(own, shifts, reservations);
+        }
+        catch (MySqlException error) when (error.Number is 1205 or 1213)
+        { throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ApplicationConcurrencyConflict); }
+    }
+
+    private T Refresh<T>(T fresh) where T : class
+    {
+        var key = _dbContext.Entry(fresh).Metadata.FindPrimaryKey()!;
+        var values = key.Properties.Select(property => _dbContext.Entry(fresh).Property(property.Name).CurrentValue).ToArray();
+        var tracked = _dbContext.Set<T>().Local.FirstOrDefault(item => key.Properties.Select((property, index) =>
+            Equals(_dbContext.Entry(item).Property(property.Name).CurrentValue, values[index])).All(equal => equal));
+        if (tracked is null) { _dbContext.Attach(fresh); return fresh; }
+        var entry = _dbContext.Entry(tracked);
+        entry.CurrentValues.SetValues(fresh); entry.OriginalValues.SetValues(fresh); entry.State = EntityState.Unchanged;
+        return tracked;
+    }
+
+    public async Task<IReadOnlyList<OfferExpirationCandidateDto>> GetOfferExpirationCandidatesAsync(DateTime nowUtc, int batchSize,
+        long afterApplicationId = 0, CancellationToken cancellationToken = default)
+    {
+        if (batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
+        ArgumentOutOfRangeException.ThrowIfNegative(afterApplicationId);
+        if (nowUtc > DateTime.MaxValue.AddHours(-7)) return [];
+        var local = nowUtc.AddHours(7);
+        var date = DateOnly.FromDateTime(local);
+        var time = local.TimeOfDay;
+        var twelveHoursAgo = nowUtc < DateTime.MinValue.AddHours(12) ? DateTime.MinValue : nowUtc.AddHours(-12);
+        // Scan potential expiry and malformed metadata; the locked command is authoritative.
+        // Keyset paging advances past a poisoned row instead of starving later valid offers.
+        return await _dbContext.Applications.AsNoTracking()
+            .Where(item => item.Id > afterApplicationId && item.Status == ApplicationStatus.Offered &&
+                (!item.OfferedAtUtc.HasValue || !item.OfferExpiresAtUtc.HasValue || item.OfferExpiresAtUtc <= nowUtc ||
+                 item.OfferedAtUtc <= twelveHoursAgo || item.JobTimeSlot.WorkDate < date ||
+                 item.JobTimeSlot.WorkDate == date && item.JobTimeSlot.StartTime <= time))
+            .OrderBy(item => item.Id).Take(batchSize)
+            .Select(item => new OfferExpirationCandidateDto(item.Id, item.JobSeekerId)).ToArrayAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
@@ -38,6 +124,113 @@ public class ApplicationRepository : IApplicationRepository
             .Where(a => a.JobSeekerId == seekerId)
             .OrderByDescending(a => a.AppliedAtUtc)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
+        string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        // History remains available when the posting is hidden or no longer public.
+        var query = _dbContext.Applications.AsNoTracking()
+            .Where(application => application.JobSeekerId == jobSeekerId);
+
+        if (status.HasValue)
+            query = query.Where(application => application.Status == status.Value);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Include(application => application.JobTimeSlot)
+                .ThenInclude(shift => shift.Job)
+                    .ThenInclude(job => job.Recruiter)
+            .OrderByDescending(application => application.AppliedAtUtc)
+            .ThenByDescending(application => application.Id)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public async Task<(IReadOnlyList<OfferInboxEntry> Items, int TotalCount)> GetMyOffersPagedAsync(
+        string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        // Keep history for hidden/expired jobs. Offer-only states also identify legacy rows with missing timestamps.
+        var query = _dbContext.Applications.AsNoTracking().Where(application => application.JobSeekerId == jobSeekerId &&
+            (application.OfferedAtUtc.HasValue || application.Status == ApplicationStatus.Offered ||
+             application.Status == ApplicationStatus.Declined || application.Status == ApplicationStatus.OfferExpired ||
+             application.Status == ApplicationStatus.CancelledConflict ||
+             application.ApplicationStatusHistories.Any(history => history.NewStatus == "OFFERED" || history.OldStatus == "OFFERED")));
+        if (status.HasValue) query = query.Where(application => application.Status == status.Value);
+        var count = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Include(application => application.Job).ThenInclude(job => job.Recruiter)
+            .Include(application => application.JobTimeSlot)
+            .OrderByDescending(application => application.OfferedAtUtc).ThenByDescending(application => application.Id)
+            .Skip((pageNumber - 1) * pageSize).Take(pageSize)
+            .Select(application => new OfferInboxEntry(application, _dbContext.Applications.Any(other =>
+                other.JobSeekerId == jobSeekerId && other.Id != application.Id && other.Status == ApplicationStatus.Confirmed &&
+                other.JobTimeSlot.WorkDate == application.JobTimeSlot.WorkDate &&
+                other.JobTimeSlot.StartTime < application.JobTimeSlot.EndTime &&
+                application.JobTimeSlot.StartTime < other.JobTimeSlot.EndTime)))
+            .ToListAsync(cancellationToken);
+        return (items, count);
+    }
+
+    public Task<Domain.Entities.Application?> GetMyApplicationDetailAsync(long applicationId, string jobSeekerId,
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.Applications.AsNoTracking()
+            .Include(application => application.Job)
+                .ThenInclude(job => job.Recruiter)
+            .Include(application => application.JobTimeSlot)
+            .Include(application => application.ApplicationStatusHistories)
+            .Include(application => application.ApplicationCriteriaResults)
+                .ThenInclude(result => result.Criterion)
+            .Include(application => application.AiScreeningTask)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(application => application.Id == applicationId && application.JobSeekerId == jobSeekerId,
+                cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetMyOverlappingApplicationsAsync(string owner,
+        DateOnly date, TimeSpan start, TimeSpan end, CancellationToken cancellationToken = default) =>
+        await _dbContext.Applications.AsNoTracking().Include(item => item.Job).ThenInclude(job => job.Recruiter)
+            .Include(item => item.JobTimeSlot)
+            .Where(item => item.JobSeekerId == owner &&
+                (item.Status == ApplicationStatus.Pending || item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed) &&
+                item.JobTimeSlot.WorkDate == date && item.JobTimeSlot.StartTime < end && start < item.JobTimeSlot.EndTime)
+            .OrderBy(item => item.Id).ToListAsync(cancellationToken);
+
+    public async Task<Domain.Entities.Application?> GetMyApplicationForUpdateAsync(long applicationId, string jobSeekerId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Application mutation reads require an active transaction.");
+        var alreadyTracked = _dbContext.Applications.Local.Any(application => application.Id == applicationId);
+        var rows = await _dbContext.Applications
+            .FromSqlInterpolated($"SELECT * FROM applications WHERE id = {applicationId} AND jobseeker_id = {jobSeekerId} FOR UPDATE")
+            .AsTracking().ToListAsync(cancellationToken);
+        var application = rows.SingleOrDefault();
+        if (application is null) return null;
+        // Refresh original values too if this context previously read an older state.
+        if (alreadyTracked) await _dbContext.Entry(application).ReloadAsync(cancellationToken);
+        await _dbContext.Entry(application).Reference(item => item.Job).LoadAsync(cancellationToken);
+        await _dbContext.Entry(application).Reference(item => item.JobTimeSlot).LoadAsync(cancellationToken);
+        if (alreadyTracked && application.JobTimeSlot is not null)
+            await _dbContext.Entry(application.JobTimeSlot).ReloadAsync(cancellationToken);
+        return application;
+    }
+
+    public async Task<(bool Exists, string? CvSnapshotUrl)> GetMyApplicationCvSnapshotAsync(long applicationId, string jobSeekerId,
+        CancellationToken cancellationToken = default)
+    {
+        var application = await _dbContext.Applications.AsNoTracking()
+            .Where(application => application.Id == applicationId && application.JobSeekerId == jobSeekerId)
+            .Select(application => new { application.CvSnapshotUrl })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return application is null ? (false, null) : (true, application.CvSnapshotUrl);
     }
 
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetByTimeSlotIdAsync(long timeSlotId, CancellationToken cancellationToken = default)
@@ -56,7 +249,9 @@ public class ApplicationRepository : IApplicationRepository
 
     public Task UpdateAsync(Domain.Entities.Application application, CancellationToken cancellationToken = default)
     {
-        _dbContext.Applications.Update(application);
+        // Update the application only: marking its entire tracked graph modified would also
+        // overwrite shared jobs/shifts and invalidate their unrelated concurrency versions.
+        _dbContext.Entry(application).State = EntityState.Modified;
         return Task.CompletedTask;
     }
 
@@ -65,6 +260,24 @@ public class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications
             .AnyAsync(a => a.JobSeekerId == seekerId && a.JobTimeSlotId == timeSlotId, cancellationToken);
     }
+
+    public Task<bool> HasConfirmedShiftConflictAsync(string jobSeekerId, DateOnly workDate, TimeSpan startTime, TimeSpan endTime,
+        CancellationToken cancellationToken = default) =>
+        _dbContext.Applications.AsNoTracking().AnyAsync(application =>
+            application.JobSeekerId == jobSeekerId && application.Status == ApplicationStatus.Confirmed &&
+            application.JobTimeSlot.WorkDate == workDate &&
+            application.JobTimeSlot.StartTime < endTime && application.JobTimeSlot.EndTime > startTime,
+            cancellationToken);
+
+    public Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+        long jobId,
+        long? jobTimeSlotId,
+        ApplicationStatus? status,
+        string? keyword,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken = default) =>
+        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, null, false, null, pageNumber, pageSize, cancellationToken);
 
     public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
         long jobId,
@@ -261,26 +474,29 @@ public class ApplicationRepository : IApplicationRepository
     }
 
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetConfirmedApplicationsOverdueForCompletionAsync(
-        DateTime shiftEndedBeforeUtc,
-        int batchSize = 50,
-        CancellationToken cancellationToken = default)
+        DateTime shiftEndedBeforeUtc, int batchSize = 50, CancellationToken cancellationToken = default,
+        long afterApplicationId = 0)
     {
-        // Quy doi moc shiftEndedBeforeUtc sang gio Viet Nam (UTC+7) de so sanh voi WorkDate va EndTime cua ca lam
-        var cutoffVietnamLocal = shiftEndedBeforeUtc.AddHours(7);
-        var cutoffDate = DateOnly.FromDateTime(cutoffVietnamLocal);
-        var cutoffTime = cutoffVietnamLocal.TimeOfDay;
-
-        return await _dbContext.Applications
-            .Include(a => a.Job)
-            .Include(a => a.JobTimeSlot)
-            .Where(a =>
-                a.Status == ApplicationStatus.Confirmed &&
-                a.JobTimeSlot != null &&
-                (a.JobTimeSlot.WorkDate < cutoffDate ||
-                 (a.JobTimeSlot.WorkDate == cutoffDate && a.JobTimeSlot.EndTime <= cutoffTime)))
-            .OrderBy(a => a.JobTimeSlot.WorkDate)
-            .ThenBy(a => a.JobTimeSlot.EndTime)
-            .ThenBy(a => a.Id)
+        if (batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
+        ArgumentOutOfRangeException.ThrowIfNegative(afterApplicationId);
+        // Compare date/time columns to a Vietnam-local cutoff, retaining Hoang's query strategy.
+        if (shiftEndedBeforeUtc > DateTime.MaxValue.AddHours(-7)) return [];
+        var localCutoff = shiftEndedBeforeUtc.AddHours(7);
+        var cutoffDate = DateOnly.FromDateTime(localCutoff);
+        var cutoffTime = localCutoff.TimeOfDay;
+        // Parameterize 24:00:00: this provider formats a one-day TimeSpan SQL literal as 00:00:00.
+        var endOfDay = TimeSpan.FromDays(1);
+        return await _dbContext.Applications.AsNoTracking()
+            .Where(application => application.Status == ApplicationStatus.Confirmed &&
+                application.Id > afterApplicationId && application.JobTimeSlot != null &&
+                application.JobTimeSlot.WorkDate != DateOnly.MinValue &&
+                application.JobTimeSlot.StartTime >= TimeSpan.Zero &&
+                application.JobTimeSlot.EndTime < endOfDay &&
+                application.JobTimeSlot.StartTime < application.JobTimeSlot.EndTime &&
+                (application.JobTimeSlot.WorkDate < cutoffDate ||
+                 (application.JobTimeSlot.WorkDate == cutoffDate && application.JobTimeSlot.EndTime <= cutoffTime)))
+            // Keyset continuation lets a scheduler advance past failed candidates within a scan.
+            .OrderBy(application => application.Id)
             .Take(batchSize)
             .ToListAsync(cancellationToken);
     }

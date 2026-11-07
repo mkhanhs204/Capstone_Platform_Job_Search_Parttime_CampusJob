@@ -25,7 +25,10 @@ import {
   type AIModerationPolicyDto,
   type PolicyModerationAction,
   managerPackagesApi,
+  managerTransactionsApi,
   packagesApi,
+  notificationsApi,
+  type NotificationDto,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -121,6 +124,7 @@ export type State = {
   seekerPreferences: JobSeekerPreferencesDto | null
   prefs: { cats: string[]; districts: string[]; minPay: number; shiftType: string; alert: boolean }
   profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null; published: boolean }
+  profileOwnerId: string | null
   notifs: Notif[]
   reports: { jobId: number; reason: string; at: string }[]
 }
@@ -181,6 +185,16 @@ export function mapUserDtoToSysUser(dto: UserAccountDto): SysUser {
   }
 }
 
+
+export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
+  return {
+    id: dto.id,
+    title: dto.title,
+    body: dto.content,
+    at: formatUtcDateVi(dto.createdAtUtc),
+    read: dto.isRead,
+  }
+}
 export function mapPolicyDtoToRule(dto: AIModerationPolicyDto): Rule {
   return {
     id: dto.id,
@@ -250,6 +264,10 @@ const managerSeed: ManagerState = {
   ],
 }
 
+function emptyProfile(): State["profile"] {
+  return { intro: "", skills: [], exps: [], cvs: [], defaultCv: null, published: false }
+}
+
 const initial: State = {
   manager: managerSeed,
   admin: adminSeed,
@@ -265,14 +283,8 @@ const initial: State = {
   scheduleOverview: null,
   seekerPreferences: null,
   prefs: { cats: ["Phục vụ", "Gia sư"], districts: ["Cầu Giấy"], minPay: 25000, shiftType: "Tất cả", alert: true },
-  profile: {
-    intro: "Sinh viên năm hai, hướng ngoại và đúng giờ. Mình muốn tìm ca tối gần trường để vừa đi học vừa tích lũy kinh nghiệm phục vụ và giao tiếp với khách hàng.",
-    skills: ["Giao tiếp", "Làm việc nhóm", "Tiếng Anh giao tiếp", "Excel cơ bản"],
-    exps: [{ id: 1, role: "Tình nguyện viên sự kiện", org: "CLB Truyền thông trường", period: "09/2025 – 12/2025", desc: "Đón tiếp khách mời và hỗ trợ check-in cho sự kiện hơn 300 người." }],
-    cvs: [{ id: 1, name: "CV_Nguyen_Minh_Anh.pdf", size: "412 KB", at: "02/02/2026" }],
-    defaultCv: 1,
-    published: true,
-  },
+  profile: emptyProfile(),
+  profileOwnerId: null,
   notifs: [
     { id: 3, title: "Moon Cafe mời bạn phỏng vấn", body: "Nhà tuyển dụng đã chấp nhận hồ sơ cho vị trí Nhân viên phục vụ ca tối. Vui lòng xác nhận lịch.", at: "Hôm nay", read: false, href: "#/applications" },
     { id: 2, title: "Có 3 việc mới khớp lịch rảnh của bạn", body: "Các ca tối ở Cầu Giấy vừa được đăng.", at: "Hôm qua", read: false, href: "#/schedule" },
@@ -295,6 +307,10 @@ try {
       parsed.admin.rules = []
     }
     state = { ...initial, ...parsed }
+    // Old caches did not record ownership. Never reuse those profiles for a session.
+    if (!state.user?.id || state.profileOwnerId !== state.user.id || !localStorage.getItem("cjs_access_token")) {
+      state = { ...state, profile: emptyProfile(), profileOwnerId: state.user?.id ?? null }
+    }
   }
 } catch {
   /* ignore corrupted storage */
@@ -303,7 +319,24 @@ try {
 const subs = new Set<() => void>()
 
 export function update(fn: (s: State) => State) {
-  state = fn(state)
+  const next = fn(state)
+  const ownerId = next.user?.id ?? null
+  const accountChanged = ownerId !== (state.user?.id ?? null)
+    || next.user?.email !== state.user?.email
+    || next.user?.role !== state.user?.role
+  state = accountChanged || next.profileOwnerId !== ownerId
+    ? {
+        ...next,
+        profile: emptyProfile(),
+        profileOwnerId: ownerId,
+        saved: [],
+        savedItems: [],
+        scheduleOverview: null,
+        seekerPreferences: null,
+        busy: [],
+        prefs: initial.prefs,
+      }
+    : next
   try {
     localStorage.setItem(KEY, JSON.stringify(state))
   } catch {
@@ -323,6 +356,9 @@ export function useStore(): State {
 }
 
 export const actions = {
+  isCurrentUser(userId: string | undefined): boolean {
+    return Boolean(userId && state.user?.id === userId && state.profileOwnerId === userId)
+  },
   setAuthSession(tokens: AuthTokensResultDto) {
     if (tokens.accessToken) {
       localStorage.setItem("cjs_access_token", tokens.accessToken)
@@ -341,18 +377,18 @@ export const actions = {
     update((s) => ({
       ...s,
       user: {
-        ...(s.user?.role === role ? s.user : demo),
+        ...(s.user?.id === u.id && s.user?.role === role ? s.user : demo),
         id: u.id,
         role,
         name: u.fullName || u.username,
         email: u.email,
-        phone: u.phoneNumber || s.user?.phone || demo.phone,
-        dateOfBirth: u.dateOfBirth,
-        gender: u.gender,
+        phone: u.phoneNumber || (s.user?.id === u.id ? s.user?.phone : "") || "",
         avatarUrl: u.avatarUrl,
         accountStatus: u.accountStatus,
       } as State["user"],
     }))
+
+    actions.fetchNotifications()
 
     if (role === "seeker") {
       actions.fetchSavedJobs()
@@ -362,6 +398,7 @@ export const actions = {
       ractions.fetchQuota()
     } else if (role === "manager") {
       mactions.fetchPackages()
+      mactions.fetchTransactions()
     } else if (role === "admin") {
       aactions.fetchUsers()
       aactions.fetchModerationPolicies()
@@ -395,8 +432,10 @@ export const actions = {
   async fetchUserProfile() {
     try {
       const token = localStorage.getItem("cjs_access_token")
-      if (!token) return null
+      const userId = state.user?.id
+      if (!token || !actions.isCurrentUser(userId)) return null
       const p = await authApi.getMyProfile()
+      if (!actions.isCurrentUser(userId) || p.id !== userId) return null
       update((s) => ({
         ...s,
         user: s.user
@@ -418,13 +457,21 @@ export const actions = {
   async fetchSavedJobs() {
     try {
       const token = localStorage.getItem("cjs_access_token")
-      if (!token) return
-      const res = await savedJobsApi.getMySavedJobs(1, 100)
-      const ids = res.items.map((x) => Number(x.jobId))
+      const userId = state.user?.id
+      if (!token || !actions.isCurrentUser(userId)) return
+      const items: SavedJobDto[] = []
+      let page = 1
+      while (true) {
+        const result = await savedJobsApi.getMySavedJobs(page, 50)
+        if (!actions.isCurrentUser(userId)) return
+        items.push(...result.items)
+        if (!result.hasNextPage || result.items.length === 0) break
+        page += 1
+      }
       update((s) => ({
         ...s,
-        saved: ids,
-        savedItems: res.items,
+        saved: items.map((item) => Number(item.jobId)),
+        savedItems: items,
       }))
     } catch {
       // Keep local mock if API fails
@@ -433,12 +480,12 @@ export const actions = {
   async toggleSave(id: number) {
     const isSaved = state.saved.includes(id)
     const token = localStorage.getItem("cjs_access_token")
+    const userId = state.user?.id
 
     // Optimistic Update
     update((s) => ({
       ...s,
       saved: isSaved ? s.saved.filter((x) => x !== id) : [id, ...s.saved],
-      savedItems: isSaved ? s.savedItems.filter((x) => Number(x.jobId) !== id) : s.savedItems,
     }))
 
     if (token) {
@@ -447,9 +494,10 @@ export const actions = {
           await savedJobsApi.removeSavedJob(id)
         } else {
           await savedJobsApi.saveJob(id)
-          actions.fetchSavedJobs()
+          if (actions.isCurrentUser(userId)) void actions.fetchSavedJobs()
         }
       } catch {
+        if (!actions.isCurrentUser(userId)) return
         // Rollback on server error
         update((s) => ({
           ...s,
@@ -461,8 +509,10 @@ export const actions = {
   async fetchSchedule() {
     try {
       const token = localStorage.getItem("cjs_access_token")
-      if (!token) return
+      const userId = state.user?.id
+      if (!token || !actions.isCurrentUser(userId)) return
       const overview = await schedulesApi.getMySchedule()
+      if (!actions.isCurrentUser(userId)) return
       const busyKeys = mapBackendToBusyKeys(overview)
       update((s) => ({
         ...s,
@@ -476,15 +526,17 @@ export const actions = {
   async fetchPreferences() {
     try {
       const token = localStorage.getItem("cjs_access_token")
-      if (!token) return null
+      const userId = state.user?.id
+      if (!token || !actions.isCurrentUser(userId)) return null
       const prefs = await preferencesApi.getMyPreferences()
+      if (!actions.isCurrentUser(userId)) return null
       update((s) => ({
         ...s,
         seekerPreferences: prefs,
         prefs: {
           ...s.prefs,
           cats: prefs.preferredCategories.map((c) => c.categoryName),
-          minPay: prefs.expectedSalaryMin ? Number(prefs.expectedSalaryMin) : s.prefs.minPay,
+          minPay: Number(prefs.expectedSalaryMin ?? 0),
         },
       }))
       return prefs
@@ -494,15 +546,17 @@ export const actions = {
   },
   async updatePreferences(cmd: UpdateJobSeekerPreferencesCommand) {
     const token = localStorage.getItem("cjs_access_token")
-    if (!token) return null
+    const userId = state.user?.id
+    if (!token || !actions.isCurrentUser(userId)) return null
     const updated = await preferencesApi.updateMyPreferences(cmd)
+    if (!actions.isCurrentUser(userId)) return null
     update((s) => ({
       ...s,
       seekerPreferences: updated,
       prefs: {
         ...s.prefs,
         cats: updated.preferredCategories.map((c) => c.categoryName),
-        minPay: updated.expectedSalaryMin ? Number(updated.expectedSalaryMin) : s.prefs.minPay,
+        minPay: Number(updated.expectedSalaryMin ?? 0),
       },
     }))
     return updated
@@ -569,10 +623,44 @@ export const actions = {
   },
   withdraw: (jobId: number) => update((s) => ({ ...s, apps: s.apps.map((a) => (a.jobId === jobId ? { ...a, status: "Đã rút" } : a)) })),
   prefs: (p: Partial<State["prefs"]>) => update((s) => ({ ...s, prefs: { ...s.prefs, ...p } })),
-  profile: (p: Partial<State["profile"]>) => update((s) => ({ ...s, profile: { ...s.profile, ...p } })),
+  profile: (p: Partial<State["profile"]>, ownerId: string | undefined = state.user?.id) => {
+    if (!actions.isCurrentUser(ownerId)) return
+    update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
+  },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  read: (id: number) => update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
-  readAll: () => update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) })),
+  async fetchNotifications(isRead?: boolean) {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await notificationsApi.getNotifications({ isRead, pageNumber: 1, pageSize: 50 })
+      const mapped = res.items.map(mapNotificationDtoToNotif)
+      update((s) => ({ ...s, notifs: mapped }))
+    } catch {
+      // Keep local mock if API fails
+    }
+  },
+  async read(id: number) {
+    update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) }))
+    const token = localStorage.getItem("cjs_access_token")
+    if (token) {
+      try {
+        await notificationsApi.markAsRead(id)
+      } catch {
+        // ignore
+      }
+    }
+  },
+  async readAll() {
+    update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) }))
+    const token = localStorage.getItem("cjs_access_token")
+    if (token) {
+      try {
+        await notificationsApi.markAllAsRead()
+      } catch {
+        // ignore
+      }
+    }
+  },
   report: (jobId: number, reason: string) =>
     update((s) => ({
       ...s,
@@ -773,6 +861,26 @@ export const mactions = {
   },
   setUser(id: string, status: AcctStatus, reason: string) {
     update((s) => ({ ...s, manager: hist(s.manager, "Đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. ${reason}`), admin: log({ ...s.admin, users: s.admin.users.map((x) => (x.id === id ? { ...x, status, reason } : x)) }, "Quản lý đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. Lý do: ${reason}.`, "ADMIN", "manager") }))
+  },
+  async fetchTransactions() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await managerTransactionsApi.getTransactions({ pageNumber: 1, pageSize: 50 })
+      mgr((m) => ({
+        ...m,
+        tx: res.transactions.items.map((t) => ({
+          order: t.orderCode ? `#${t.orderCode}` : `TX-${t.purchaseId}`,
+          recruiter: t.companyName && t.companyName !== "string" ? t.companyName : (t.recruiterId ? `NTD #${t.recruiterId.slice(0, 8)}` : "Nhà tuyển dụng"),
+          pkg: t.packageName || "Gói dịch vụ",
+          price: t.pricePaid,
+          status: (t.status as Purchase["status"]) || "PENDING",
+          at: formatUtcDateVi(t.purchasedAtUtc),
+        })),
+      }))
+    } catch {
+      // Keep local tx if API fails
+    }
   },
   async fetchPackages() {
     try {

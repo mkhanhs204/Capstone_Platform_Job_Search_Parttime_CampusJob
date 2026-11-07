@@ -10,5 +10,6 @@ public record SavedJobDto(
     bool Urgent,
     string JobStatus,
     bool IsExpired,
-    DateTime SavedAtUtc
+    DateTime SavedAtUtc,
+    string? CategoryName = null
 );

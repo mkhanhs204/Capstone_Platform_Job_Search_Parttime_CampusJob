@@ -219,7 +219,7 @@ export default function Schedule() {
       {/* 1. LƯỚI THỜI KHÓA BIỂU 60 PHÚT (SRS MỤC 6.2) */}
       <Card
         title="Lịch bận cố định hàng tuần (Lưới 60 phút)"
-        action={
+        aside={
           <div className="flex items-center gap-3">
             {saved && (
               <span role="status" className="flex items-center gap-1 text-xs font-semibold text-[#12793a]">
@@ -366,7 +366,7 @@ export default function Schedule() {
       <Card
         className="mt-6"
         title="Lịch bận đột xuất & Lịch thi"
-        action={
+        aside={
           <Button
             variant="accent"
             onClick={() => setOpenAddDate(true)}
@@ -555,7 +555,7 @@ export default function Schedule() {
       ) : matchingJobs.length > 0 ? (
         <ul className="grid gap-4 md:grid-cols-2">
           {matchingJobs.map((m) => {
-            const percent = Math.round(m.matchScore * 100)
+            const percent = Math.round(m.matchScore > 1 ? m.matchScore : m.matchScore * 100)
             const isHighMatch = percent >= 80
             const isGoodMatch = percent >= 60
 

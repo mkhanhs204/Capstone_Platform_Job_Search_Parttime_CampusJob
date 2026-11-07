@@ -1,70 +1,95 @@
-﻿using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Time;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
+using Microsoft.Extensions.Logging;
 
 namespace CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 
-public class ApplyForShiftHandler
+public class ApplyForShiftHandler(
+    IApplicationRepository applicationRepository,
+    IShiftRepository shiftRepository,
+    IUnitOfWork unitOfWork,
+    ApplyForShiftValidator validator,
+    ICurrentUser currentUser,
+    IUserRepository userRepository,
+    IJobSeekerCvRepository cvRepository,
+    IProtectedDocumentStorage storage,
+    IClock clock,
+    ILogger<ApplyForShiftHandler>? logger = null)
 {
-    private readonly IApplicationRepository _applicationRepository;
-    private readonly IShiftRepository _shiftRepository;
-    private readonly IUnitOfWork _unitOfWork;
-    private readonly ApplyForShiftValidator _validator;
-
-    public ApplyForShiftHandler(
-        IApplicationRepository applicationRepository,
-        IShiftRepository shiftRepository,
-        IUnitOfWork unitOfWork,
-        ApplyForShiftValidator validator)
-    {
-        _applicationRepository = applicationRepository;
-        _shiftRepository = shiftRepository;
-        _unitOfWork = unitOfWork;
-        _validator = validator;
-    }
-
     public async Task<Result<long>> HandleAsync(ApplyForShiftCommand command, CancellationToken cancellationToken = default)
     {
-        _validator.Validate(command);
+        var userId = currentUser.UserId;
+        if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
+            throw new AppException(ErrorCode.AuthenticationRequired);
+        validator.Validate(command);
+        var user = await userRepository.GetByIdWithRoleAsync(userId, cancellationToken);
+        if (user is null || user.AccountStatus != AccountStatus.Active)
+            throw new AppException(ErrorCode.AccountBlockedOrInactive);
 
-        var shift = await _shiftRepository.GetByIdAsync(command.JobTimeSlotId, cancellationToken);
-        if (shift == null)
-            throw new NotFoundException("JobTimeSlot", command.JobTimeSlotId);
-
-        if (shift.Job is null || !JobPublicationRules.IsPublic(shift.Job, DateTime.UtcNow))
-            throw new AppException(ErrorCode.JobNotFound);
-
-        var alreadyApplied = await _applicationRepository.HasAlreadyAppliedAsync(command.JobSeekerId, command.JobTimeSlotId, cancellationToken);
-        if (alreadyApplied)
-            return Result<long>.Failure("You have already applied for this shift.");
-
-        var application = new Domain.Entities.Application
+        await unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
         {
-            JobSeekerId = command.JobSeekerId,
-            JobTimeSlotId = command.JobTimeSlotId,
-            JobId = shift.JobId,
-            CoverLetter = command.CoverNote
-        };
+            // Same owner lock as CV mutations; confirmation writers must share this lock order.
+            var profile = await cvRepository.GetForUpdateAsync(userId, cancellationToken);
+            if (profile is null) throw new AppException(ErrorCode.JobSeekerNotFound);
+            var shift = await shiftRepository.GetByIdAsync(command.JobTimeSlotId, cancellationToken);
+            if (shift is null) throw new AppException(ErrorCode.JobShiftNotFound);
+            var now = clock.UtcNow;
+            if (shift.Job is null || !JobPublicationRules.IsPublic(shift.Job, now))
+                throw new AppException(ErrorCode.JobNotFound);
+            if (shift.WorkDate == DateOnly.MinValue || shift.StartTime < TimeSpan.Zero ||
+                shift.EndTime >= TimeSpan.FromDays(1) || shift.StartTime >= shift.EndTime ||
+                now >= VietnamTimeHelper.GetShiftStartUtc(shift))
+                throw new AppException(ErrorCode.ApplicationShiftUnavailable);
+            if (await applicationRepository.HasAlreadyAppliedAsync(userId, shift.Id, cancellationToken))
+                throw new AppException(ErrorCode.ApplicationAlreadyExists);
+            if (await applicationRepository.HasConfirmedShiftConflictAsync(
+                userId, shift.WorkDate, shift.StartTime, shift.EndTime, cancellationToken))
+                throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
 
-        // Neu lob co tieu chi loc AI, tu dong xep hang AIScreeningTask
-        var nowUtc = DateTime.UtcNow;
-        if (shift.Job.JobCandidateCriteria is { Count: > 0 })
-        {
-            application.AiScreeningTask = new AiScreeningTask
+
+            string? snapshot = null;
+            if (command.AttachCurrentCv)
             {
-                Status = AiScreeningTaskStatus.Pending,
-                RetryCount = 0,
-                CreatedAtUtc = nowUtc,
-                UpdatedAtUtc = nowUtc
+                snapshot = profile.JobSeekerCv?.FileUrl;
+                if (string.IsNullOrWhiteSpace(snapshot)) throw new AppException(ErrorCode.CvNotFound);
+                // Cloudinary validates/signs locally, without network I/O. Never persist the signed URL.
+                await storage.CreateReadAccessAsync(snapshot, userId, false, cancellationToken);
+            }
+            var application = new Domain.Entities.Application
+            {
+                JobSeekerId = userId, JobTimeSlotId = shift.Id, JobId = shift.JobId,
+                CoverLetter = string.IsNullOrWhiteSpace(command.CoverNote) ? null : command.CoverNote.Trim(),
+                CvSnapshotUrl = snapshot, AppliedAtUtc = now, UpdatedAtUtc = now, StatusReason = "JOBSEEKER_APPLIED"
             };
+            application.ApplicationStatusHistories.Add(new ApplicationStatusHistory
+            {
+                ActorUserId = userId, NewStatus = "PENDING", ReasonCode = "JOBSEEKER_APPLIED", CreatedAtUtc = now
+            });
+            // Queue screening in the same transaction; processing is asynchronous.
+            if (shift.Job.JobCandidateCriteria.Count > 0)
+                application.AiScreeningTask = new AiScreeningTask
+                {
+                    Status = AiScreeningTaskStatus.Pending, CreatedAtUtc = now, UpdatedAtUtc = now
+                };
+            await applicationRepository.AddAsync(application, cancellationToken);
+            await unitOfWork.CommitTransactionAsync(cancellationToken);
+            return Result<long>.Success(application.Id);
         }
-
-        await _applicationRepository.AddAsync(application, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result<long>.Success(application.Id);
+        catch
+        {
+            // Request cancellation must not prevent rollback; preserve the original exception.
+            using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try { await unitOfWork.RollbackTransactionAsync(recovery.Token); }
+            catch (Exception rollbackError) { logger?.LogError(rollbackError, "Application transaction rollback failed."); }
+            throw;
+        }
     }
 }

@@ -2,6 +2,16 @@ using CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScre
 using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCriteria;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobCriteria;
+using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
+using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
+using CampusJob.Application.Features.Offers.Commands.RespondToJobOffer;
+using CampusJob.Application.Features.Offers.Commands.ExpireJobOffer;
+using CampusJob.Application.Features.Offers.Queries.GetOfferExpirationCandidates;
+using CampusJob.Application.Features.Jobs.Queries.GetAutoCompletionCandidates;
+using CampusJob.Application.Features.Notifications.Commands.MarkAllNotificationsAsRead;
+using CampusJob.Application.Features.Notifications.Commands.MarkNotificationAsRead;
+using CampusJob.Application.Features.Notifications.Queries.GetNotifications;
+using CampusJob.Application.Features.Notifications.Queries.GetUnreadNotificationCount;
 using CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminders;
 using CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview;
 using CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow;
@@ -39,6 +49,7 @@ using CampusJob.Application.Features.Analytics.Services;
 using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
+using CampusJob.Application.Features.Applications.Queries.GetApplicationCvAccess;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
 using CampusJob.Application.Features.Authentication.Commands.ChangePassword;
 using CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
@@ -187,7 +198,13 @@ public static class DependencyInjection
         services.AddScoped<ApplyForShiftHandler>();
         services.AddScoped<WithdrawApplicationHandler>();
         services.AddScoped<GetMyApplicationsHandler>();
+        services.AddScoped<GetMyJobOffersHandler>();
+        services.AddScoped<GetMyJobOfferDetailHandler>();
+        services.AddScoped<RespondToJobOfferHandler>();
+        services.AddScoped<ExpireJobOfferHandler>();
+        services.AddScoped<GetOfferExpirationCandidatesHandler>();
         services.AddScoped<GetApplicationDetailHandler>();
+        services.AddScoped<GetApplicationCvAccessHandler>();
 
         // Job Seekers
         services.AddScoped<GetMyProfileWorkspaceHandler>();
@@ -376,6 +393,8 @@ public static class DependencyInjection
         services.AddScoped<SubmitCandidateReviewHandler>();
         services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
         services.AddScoped<SendPostJobReviewRemindersHandler>();
+        services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
+        services.AddScoped<GetAutoCompletionCandidatesHandler>();
 
         services.AddScoped<ModerationJobContentValidator>();
         services.AddScoped<ModerationJobContentHandler>();
@@ -384,6 +403,12 @@ public static class DependencyInjection
         services.AddScoped<GetPendingJobsHandler>();
         services.AddScoped<GetHistoryJobsHandler>();
         services.AddScoped<AnalyzeContentPostHandler>();
+
+                // Notifications (UC-13)
+        services.AddScoped<GetNotificationsHandler>();
+        services.AddScoped<GetUnreadNotificationCountHandler>();
+        services.AddScoped<MarkNotificationAsReadHandler>();
+        services.AddScoped<MarkAllNotificationsAsReadHandler>();
         services.AddScoped<CandidateEvaluationInputBuilder>();
         return services;
     }

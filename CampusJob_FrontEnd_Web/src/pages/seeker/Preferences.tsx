@@ -3,14 +3,13 @@ import { Card, Chip, SeekerShell, Toggle } from "../../components/seeker"
 import { categories as fallbackCategoryNames, jobs } from "../../data"
 import { actions, useStore } from "../../store"
 import {
-  preferencesApi,
   type CategoryOptionDto,
-  type JobSeekerPreferencesDto,
   type UpdateJobSeekerPreferencesCommand,
 } from "../../api"
 
 export default function Preferences() {
   const { prefs, user } = useStore()
+  const userId = user?.id
 
   // API State
   const [loading, setLoading] = useState(true)
@@ -33,10 +32,10 @@ export default function Preferences() {
     let isMounted = true
     setLoading(true)
 
-    preferencesApi
-      .getMyPreferences()
-      .then((data: JobSeekerPreferencesDto) => {
+    actions.fetchPreferences()
+      .then((data) => {
         if (!isMounted) return
+        if (!data) throw new Error("Không thể tải tiêu chí tìm việc.")
         setAvailableCategories(data.availableCategories || [])
         setSelectedCategoryIds(data.preferredCategories.map((c) => c.categoryId))
 
@@ -53,10 +52,9 @@ export default function Preferences() {
         setWeightSalary(Number(data.weightSalary) || 1.0)
         setWeightCategory(Number(data.weightCategory) || 1.0)
 
-        // Đồng bộ store
-        actions.setSeekerPreferences?.(data)
       })
       .catch((err) => {
+        if (!isMounted) return
         console.warn("Không thể tải tiêu chí tìm việc từ API, sử dụng dữ liệu cục bộ:", err)
         // Fallback danh mục có sẵn
         const mockOpts: CategoryOptionDto[] = fallbackCategoryNames.map((name, idx) => ({
@@ -77,7 +75,7 @@ export default function Preferences() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [userId])
 
   // Tính toán tỷ lệ phần trăm trọng số
   const totalWeight = useMemo(() => {
@@ -135,15 +133,12 @@ export default function Preferences() {
     }
 
     try {
-      const res = await preferencesApi.updateMyPreferences(command)
-      actions.setSeekerPreferences?.(res)
-      actions.prefs({
-        cats: res.preferredCategories.map((c) => c.categoryName),
-        minPay: res.expectedSalaryMin ? Number(res.expectedSalaryMin) : 0,
-        alert: alertEnabled,
-      })
+      const res = await actions.updatePreferences(command)
+      if (!res || !actions.isCurrentUser(userId)) return
+      actions.prefs({ alert: alertEnabled })
       setFeedback({ type: "success", text: "Đã lưu cài đặt tiêu chí tìm việc thành công!" })
     } catch (err: any) {
+      if (!actions.isCurrentUser(userId)) return
       console.error("Lỗi khi lưu preferences:", err)
       // Thử fallback lưu local nếu API gặp lỗi
       actions.prefs({

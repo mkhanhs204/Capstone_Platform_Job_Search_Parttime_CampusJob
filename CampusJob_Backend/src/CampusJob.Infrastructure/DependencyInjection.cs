@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
@@ -156,7 +157,6 @@ public static class DependencyInjection
                    settings.TimeoutSeconds);
            });
 
-        services.AddScoped<IAIClient, GeminiAIClient>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
@@ -209,6 +209,18 @@ public static class DependencyInjection
         services.AddScoped<IGoogleAccountRepository, GoogleAccountRepository>();
 
         // Background Workers
+        services.AddOptions<OfferExpirationOptions>()
+            .Bind(configuration.GetSection(OfferExpirationOptions.SectionName))
+            .Validate(options => options.BatchSize is >= 1 and <= 500,
+                "OfferExpiration:BatchSize must be between 1 and 500.")
+            .ValidateOnStart();
+
+        services.AddOptions<ApplicationAutoCompletionOptions>()
+            .Bind(configuration.GetSection(ApplicationAutoCompletionOptions.SectionName))
+            .Validate(options => options.BatchSize is >= 1 and <= 500,
+                "ApplicationAutoCompletion:BatchSize must be between 1 and 500.")
+            .ValidateOnStart();
+
         services.AddOptions<BackupOption>()
             .Bind(configuration.GetSection("Backup"))
             .Validate(x => !x.Enabled ||

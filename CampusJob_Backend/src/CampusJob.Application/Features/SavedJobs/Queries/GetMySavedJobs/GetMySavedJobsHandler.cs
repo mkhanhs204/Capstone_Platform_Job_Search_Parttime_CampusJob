@@ -48,7 +48,8 @@ public class GetMySavedJobsHandler
             s.Job.Urgent,
             s.Job.Status.ToString().ToUpperInvariant(),
             s.Job.ExpiredAtUtc != null && s.Job.ExpiredAtUtc <= now,
-            s.SavedAtUtc
+            s.SavedAtUtc,
+            s.Job.Category?.Name
         )).ToList();
 
         var paginated = new PaginatedResult<SavedJobDto>(dtos, totalCount, page, pageSize);

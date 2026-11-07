@@ -1,259 +1,299 @@
 using System.Text.Json;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
+using CampusJob.Application.Features.Jobs.Queries.GetAutoCompletionCandidates;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
-using ApplicationEntity = CampusJob.Domain.Entities.Application;
+using CampusJob.Domain.Events;
+using JobApplication = CampusJob.Domain.Entities.Application;
 
 namespace CampusJob.Application.Tests;
 
 public class AutoCompleteOverdueApplicationsHandlerTests
 {
-    private readonly FakeAutoCompleteApplicationRepository _appRepo = new();
-    private readonly FakeAutoCompleteUnitOfWork _unitOfWork = new();
+    // 2026-11-01 15:00 Vietnam = 08:00 UTC; completion is due on Nov 4 at 08:00 UTC.
+    private static readonly DateTime Due = new(2026, 11, 4, 8, 0, 0, DateTimeKind.Utc);
 
-    private AutoCompleteOverdueApplicationsHandler CreateHandler() =>
-        new(_appRepo, _unitOfWork);
-
-    private static ApplicationEntity CreateConfirmedApplication(
-        long id = 1,
-        long jobId = 100,
-        long shiftId = 10,
-        string seekerId = "seeker_1",
-        string? jobTitle = "Phục vụ quán cà phê",
-        double hoursSinceShiftEnded = 73)
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    public async Task UsesExactSeventyTwoHourBoundaryInVietnamTime(int deltaTicks, bool expected)
     {
-        // Tinh WorkDate va EndTime theo gio Viet Nam (UTC+7) de cach thoi diem hien tai hoursSinceShiftEnded gio
-        var targetEndUtc = DateTime.UtcNow.AddHours(-hoursSinceShiftEnded);
-        var vietnamEndLocal = targetEndUtc.AddHours(7);
-        var workDate = DateOnly.FromDateTime(vietnamEndLocal);
-        var endTime = new TimeSpan(vietnamEndLocal.Hour, vietnamEndLocal.Minute, 0);
-        var startTime = endTime > TimeSpan.FromHours(1)
-            ? endTime.Subtract(TimeSpan.FromHours(1))
-            : TimeSpan.Zero;
-
-        var shift = new JobTimeSlot
-        {
-            Id = shiftId,
-            JobId = jobId,
-            WorkDate = workDate,
-            StartTime = startTime,
-            EndTime = endTime,
-            Vacancies = 2
-        };
-
-        var job = jobTitle is not null
-            ? new Job
-            {
-                Id = jobId,
-                RecruiterId = "recruiter_1",
-                Title = jobTitle
-            }
-            : null;
-
-        var app = new ApplicationEntity
-        {
-            Id = id,
-            JobId = jobId,
-            JobTimeSlotId = shiftId,
-            JobSeekerId = seekerId,
-            Job = job!,
-            JobTimeSlot = shift
-        };
-        app.ChangeStatus(ApplicationStatus.Confirmed);
-        return app;
+        var store = new Store { Now = Due.AddTicks(deltaTicks) };
+        var result = await store.Handler().HandleAsync(new(42, "seeker"));
+        Assert.Equal(expected, result.Value);
+        Assert.Equal(expected ? ApplicationStatus.Completed : ApplicationStatus.Confirmed, store.Item!.Status);
+        Assert.Equal(expected ? 1 : 0, store.Commits);
+        Assert.Equal(expected ? 0 : 1, store.Rollbacks);
+        Assert.Equal(expected ? 1 : 0, store.Histories.Count);
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldReturnZero_WhenNoOverdueConfirmedApplicationsExist()
+    public async Task CompletionIsAtomicSystemActionWithHoangsEventContractAndSingleClock()
     {
-        var handler = CreateHandler();
-
-        var result = await handler.HandleAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(0, result.Value);
-        Assert.Equal(0, _unitOfWork.BeginTransactionCount);
-        Assert.Equal(0, _unitOfWork.CommitTransactionCount);
-    }
-
-    [Fact]
-    public async Task HandleAsync_ShouldTransitionToCompleted_RecordHistoryAndOutbox_WhenShiftEndedMoreThan72HoursAgo()
-    {
-        var app = CreateConfirmedApplication(id: 501, jobId: 200, shiftId: 30, seekerId: "seeker_99", jobTitle: "Pha chế ca sáng", hoursSinceShiftEnded: 73);
-        _appRepo.SeededApplications.Add(app);
-
-        var handler = CreateHandler();
-        var result = await handler.HandleAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(1, result.Value);
-        Assert.Equal(ApplicationStatus.Completed, app.Status);
-        Assert.Equal("AUTO_COMPLETED_AFTER_72H", app.StatusReason);
-        Assert.NotNull(app.CompletedAtUtc);
-
-        Assert.Equal(1, _unitOfWork.BeginTransactionCount);
-        Assert.Equal(1, _unitOfWork.SaveChangesCount);
-        Assert.Equal(1, _unitOfWork.CommitTransactionCount);
-
-        var history = Assert.Single(_appRepo.AddedHistories);
-        Assert.Equal(501, history.ApplicationId);
+        var store = new Store();
+        Assert.True((await store.Handler().HandleAsync(new(42, "seeker"))).Value);
+        var item = store.Item!;
+        Assert.Equal(store.Now, item.CompletedAtUtc);
+        Assert.Equal(store.Now, item.UpdatedAtUtc);
+        Assert.Equal("AUTO_COMPLETED_AFTER_72H", item.StatusReason);
+        Assert.Equal("submitted-cv", item.CvSnapshotUrl);
+        Assert.Equal(store.Now, Assert.IsType<ApplicationStatusChangedEvent>(Assert.Single(item.DomainEvents)).OccurredOnUtc);
+        var history = Assert.Single(store.Histories);
         Assert.Null(history.ActorUserId);
         Assert.Equal("CONFIRMED", history.OldStatus);
         Assert.Equal("COMPLETED", history.NewStatus);
         Assert.Equal("AUTO_COMPLETED_AFTER_72H", history.ReasonCode);
-
-        var (notif, outbox) = Assert.Single(_appRepo.AddedNotificationsWithOutbox);
-        Assert.Equal("seeker_99", notif.UserId);
-        Assert.Equal("SHIFT_COMPLETED", notif.NotificationType);
-        Assert.Contains("Pha chế ca sáng", notif.Content);
-
-        Assert.Equal("APP_STATUS:501:COMPLETED", outbox.EventKey);
+        Assert.Equal(store.Now, history.CreatedAtUtc);
+        var notification = Assert.Single(store.Notifications);
+        Assert.Equal("seeker", notification.UserId);
+        Assert.Equal("SHIFT_COMPLETED", notification.NotificationType);
+        Assert.False(notification.IsRead);
+        var outbox = Assert.Single(store.Outbox);
+        Assert.Equal("APP_STATUS:42:COMPLETED", outbox.EventKey);
         Assert.Equal("APPLICATION_COMPLETED", outbox.EventType);
-        Assert.Equal("seeker_99", outbox.RecipientUserId);
-        Assert.Equal(501, outbox.ApplicationId);
-
-        using var doc = JsonDocument.Parse(outbox.Payload);
-        Assert.True(doc.RootElement.GetProperty("autoCompleted").GetBoolean());
-        Assert.Equal("COMPLETED", doc.RootElement.GetProperty("newStatus").GetString());
-    }
-
-    [Fact]
-    public async Task HandleAsync_ShouldNotAutoComplete_WhenShiftEndedLessThan72HoursAgo()
-    {
-        var app = CreateConfirmedApplication(id: 502, hoursSinceShiftEnded: 70);
-        _appRepo.SeededApplications.Add(app);
-
-        var handler = CreateHandler();
-        var result = await handler.HandleAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(0, result.Value);
-        Assert.Equal(ApplicationStatus.Confirmed, app.Status);
-        Assert.Null(app.CompletedAtUtc);
-        Assert.Empty(_appRepo.AddedHistories);
-        Assert.Empty(_appRepo.AddedNotificationsWithOutbox);
+        Assert.Equal("seeker", outbox.RecipientUserId);
+        Assert.Equal(NotificationOutboxDeliveryStatus.Pending, outbox.DeliveryStatus);
+        Assert.Equal(store.Now, outbox.CreatedAtUtc);
+        using var payload = JsonDocument.Parse(outbox.Payload);
+        Assert.True(payload.RootElement.GetProperty("autoCompleted").GetBoolean());
+        Assert.Equal(store.Now, payload.RootElement.GetProperty("completedAtUtc").GetDateTime());
+        Assert.False(payload.RootElement.TryGetProperty("cvSnapshotUrl", out _));
+        Assert.Equal(new[] { "begin", "owner", "application", "update", "history", "outbox", "commit" }, store.Calls);
+        Assert.Equal(0, store.DirectSaves);
     }
 
     [Theory]
     [InlineData(ApplicationStatus.Pending)]
     [InlineData(ApplicationStatus.Offered)]
+    [InlineData(ApplicationStatus.Declined)]
+    [InlineData(ApplicationStatus.OfferExpired)]
+    [InlineData(ApplicationStatus.CancelledConflict)]
     [InlineData(ApplicationStatus.Rejected)]
+    [InlineData(ApplicationStatus.Withdrawn)]
+    [InlineData(ApplicationStatus.Completed)]
     [InlineData(ApplicationStatus.NoShow)]
-    public async Task HandleAsync_ShouldIgnoreApplication_WhenStatusIsNotConfirmed(ApplicationStatus status)
+    public async Task OtherPersistedStatesAreNeverOverwritten(ApplicationStatus state)
     {
-        var app = CreateConfirmedApplication(id: 503, hoursSinceShiftEnded: 80);
-        app.ChangeStatus(status);
-        _appRepo.SeededApplications.Add(app);
+        var store = new Store { Item = Store.CreateItem(state) };
+        var before = store.Item!.UpdatedAtUtc;
+        Assert.False((await store.Handler().HandleAsync(new(42, "seeker"))).Value);
+        Assert.Equal(state, store.Item.Status);
+        Assert.Equal(before, store.Item.UpdatedAtUtc);
+        AssertNoWrites(store);
+    }
 
-        var handler = CreateHandler();
-        var result = await handler.HandleAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(0, result.Value);
-        Assert.Equal(status, app.Status);
-        Assert.Empty(_appRepo.AddedHistories);
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("owner")]
+    [InlineData("foreign")]
+    [InlineData("shift")]
+    [InlineData("date")]
+    [InlineData("negative-start")]
+    [InlineData("end-24h")]
+    [InlineData("same-time")]
+    [InlineData("overnight")]
+    public async Task MissingOrInvalidDataIsSkippedWithoutPartialWrites(string scenario)
+    {
+        var store = new Store();
+        switch (scenario)
+        {
+            case "missing": store.Item = null; break;
+            case "owner": store.Owner = null; break;
+            case "foreign": store.Item!.JobSeekerId = "other"; break;
+            case "shift": store.Item!.JobTimeSlot = null!; break;
+            case "date": store.Item!.JobTimeSlot.WorkDate = DateOnly.MinValue; break;
+            case "negative-start": store.Item!.JobTimeSlot.StartTime = TimeSpan.FromTicks(-1); break;
+            case "end-24h": store.Item!.JobTimeSlot.EndTime = TimeSpan.FromDays(1); break;
+            case "same-time": store.Item!.JobTimeSlot.StartTime = store.Item.JobTimeSlot.EndTime; break;
+            case "overnight": store.Item!.JobTimeSlot.StartTime = TimeSpan.FromHours(23); break;
+        }
+        Assert.False((await store.Handler().HandleAsync(new(42, "seeker"))).Value);
+        AssertNoWrites(store);
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldRollbackTransactionAndRethrow_WhenRepositoryThrowsException()
+    public async Task ReadsClockAfterLocksAndUsesFreshStatusRatherThanScanStatus()
     {
-        var app = CreateConfirmedApplication(id: 504, hoursSinceShiftEnded: 75);
-        _appRepo.SeededApplications.Add(app);
-        _appRepo.ThrowOnUpdate = true;
+        var store = new Store { Now = Due.AddTicks(-1) };
+        store.AfterOwnerLock = () => store.Now = Due;
+        Assert.True((await store.Handler().HandleAsync(new(42, "seeker"))).Value);
 
-        var handler = CreateHandler();
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.HandleAsync());
-        Assert.Equal(1, _unitOfWork.BeginTransactionCount);
-        Assert.Equal(1, _unitOfWork.RollbackTransactionCount);
-        Assert.Equal(0, _unitOfWork.CommitTransactionCount);
+        var stale = new Store();
+        stale.AfterOwnerLock = () => stale.Item!.MoveToTestStatus(ApplicationStatus.NoShow);
+        Assert.False((await stale.Handler().HandleAsync(new(42, "seeker"))).Value);
+        AssertNoWrites(stale);
     }
 
-    private sealed class FakeAutoCompleteUnitOfWork : IUnitOfWork
+    [Fact]
+    public async Task RepeatedInvocationDoesNotRepeatHistoryOrOutbox()
     {
-        public int BeginTransactionCount { get; private set; }
-        public int CommitTransactionCount { get; private set; }
-        public int RollbackTransactionCount { get; private set; }
-        public int SaveChangesCount { get; private set; }
-
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
-        {
-            SaveChangesCount++;
-            return Task.FromResult(1);
-        }
-
-        public Task BeginTransactionAsync(CancellationToken cancellationToken = default)
-        {
-            BeginTransactionCount++;
-            return Task.CompletedTask;
-        }
-
-        public Task CommitTransactionAsync(CancellationToken cancellationToken = default)
-        {
-            CommitTransactionCount++;
-            return Task.CompletedTask;
-        }
-
-        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
-        {
-            RollbackTransactionCount++;
-            return Task.CompletedTask;
-        }
+        var store = new Store();
+        Assert.True((await store.Handler().HandleAsync(new(42, "seeker"))).Value);
+        Assert.False((await store.Handler().HandleAsync(new(42, "seeker"))).Value);
+        Assert.Single(store.Histories);
+        Assert.Single(store.Notifications);
+        Assert.Single(store.Outbox);
+        Assert.Equal(1, store.Commits);
     }
 
-    private sealed class FakeAutoCompleteApplicationRepository : IApplicationRepository
+    [Theory]
+    [InlineData("history")]
+    [InlineData("outbox")]
+    [InlineData("commit")]
+    public async Task FailureRollsBackWithIndependentTokenAndPreservesOriginalError(string point)
     {
-        public List<ApplicationEntity> SeededApplications { get; } = [];
-        public List<ApplicationStatusHistory> AddedHistories { get; } = [];
-        public List<(Notification Notification, NotificationOutbox Outbox)> AddedNotificationsWithOutbox { get; } = [];
-        public bool ThrowOnUpdate { get; set; }
+        var store = new Store { FailAt = point, RollbackFails = true };
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => store.Handler().HandleAsync(new(42, "seeker")));
+        Assert.Same(store.Failure, error);
+        Assert.Equal(1, store.Rollbacks);
+        Assert.False(store.RollbackToken.IsCancellationRequested);
+        Assert.Equal(0, store.Commits);
+    }
 
-        public Task<IReadOnlyList<ApplicationEntity>> GetConfirmedApplicationsOverdueForCompletionAsync(
-            DateTime shiftEndedBeforeUtc,
-            int batchSize = 50,
-            CancellationToken cancellationToken = default)
+    [Fact]
+    public async Task CancellationWhileWaitingStillRollsBack()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var store = new Store { AfterOwnerLock = cancellation.Cancel };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.Handler().HandleAsync(new(42, "seeker"), cancellation.Token));
+        Assert.Equal(1, store.Rollbacks);
+        Assert.NotEqual(cancellation.Token, store.RollbackToken);
+        Assert.False(store.RollbackToken.IsCancellationRequested);
+        AssertNoWrites(store);
+    }
+
+    [Theory]
+    [InlineData(0, "seeker")]
+    [InlineData(-1, "seeker")]
+    [InlineData(42, "")]
+    [InlineData(42, " ")]
+    public async Task InvalidInternalCommandDoesNotOpenTransaction(long id, string owner)
+    {
+        var store = new Store();
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => store.Handler().HandleAsync(new(id, owner)));
+        Assert.Empty(store.Calls);
+    }
+
+    [Fact]
+    public async Task PreCancelledCommandDoesNotOpenTransaction()
+    {
+        var store = new Store();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.Handler().HandleAsync(new(42, "seeker"), new(true)));
+        Assert.Empty(store.Calls);
+    }
+
+    [Fact]
+    public async Task ScanUsesClockAndKeysetAndReturnsOnlyServerCandidateIdentities()
+    {
+        var store = new Store();
+        var result = await new GetAutoCompletionCandidatesHandler(store, store).HandleAsync(new(10, 40));
+        Assert.Equal(Due.AddHours(-72), store.Cutoff);
+        Assert.Equal(10, store.BatchSize);
+        Assert.Equal(40, store.AfterId);
+        Assert.Equal(new AutoCompletionCandidateDto(42, "seeker"), Assert.Single(result.Value));
+        Assert.Equal(new[] { "scan" }, store.Calls);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(501, 0)]
+    [InlineData(50, -1)]
+    public async Task InvalidInternalScanIsRejectedBeforeQuery(int size, long after)
+    {
+        var store = new Store();
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => new GetAutoCompletionCandidatesHandler(store, store).HandleAsync(new(size, after)));
+        Assert.Empty(store.Calls);
+    }
+
+    private static void AssertNoWrites(Store store)
+    {
+        Assert.Empty(store.Histories);
+        Assert.Empty(store.Notifications);
+        Assert.Empty(store.Outbox);
+        Assert.Equal(0, store.Commits);
+        Assert.DoesNotContain("update", store.Calls);
+    }
+
+    private sealed class Store : IApplicationRepository, IJobSeekerCvRepository, IUnitOfWork, IClock
+    {
+        public DateTime Now { get; set; } = Due;
+        public DateTime UtcNow => Now;
+        public JobSeeker? Owner { get; set; } = new() { Id = "seeker" };
+        public JobApplication? Item { get; set; } = CreateItem();
+        public Action? AfterOwnerLock { get; set; }
+        public List<string> Calls { get; } = [];
+        public List<ApplicationStatusHistory> Histories { get; } = [];
+        public List<Notification> Notifications { get; } = [];
+        public List<NotificationOutbox> Outbox { get; } = [];
+        public int Commits { get; private set; }
+        public int Rollbacks { get; private set; }
+        public int DirectSaves { get; private set; }
+        public string? FailAt { get; set; }
+        public Exception Failure { get; } = new InvalidOperationException("injected failure");
+        public bool RollbackFails { get; set; }
+        public CancellationToken RollbackToken { get; private set; }
+        public DateTime Cutoff { get; private set; }
+        public int BatchSize { get; private set; }
+        public long AfterId { get; private set; }
+        public AutoCompleteOverdueApplicationsHandler Handler() => new(this, this, this, this);
+        public Task BeginTransactionAsync(CancellationToken cancellationToken) { Calls.Add("begin"); return Task.CompletedTask; }
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken) { DirectSaves++; return Task.FromResult(1); }
+        public Task CommitTransactionAsync(CancellationToken cancellationToken)
         {
-            return Task.FromResult<IReadOnlyList<ApplicationEntity>>(SeededApplications.Take(batchSize).ToList());
+            Calls.Add("commit"); ThrowIf("commit"); Commits++; return Task.CompletedTask;
         }
-
-        public Task UpdateAsync(ApplicationEntity application, CancellationToken cancellationToken = default)
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken)
         {
-            if (ThrowOnUpdate)
-                throw new InvalidOperationException("Simulated DB update error.");
-
+            Rollbacks++; RollbackToken = cancellationToken;
+            if (RollbackFails) throw new InvalidOperationException("rollback failed");
             return Task.CompletedTask;
         }
-
-        public Task AddStatusHistoryAsync(ApplicationStatusHistory history, CancellationToken cancellationToken = default)
+        public Task<JobSeeker?> GetForUpdateAsync(string id, CancellationToken cancellationToken)
         {
-            AddedHistories.Add(history);
-            return Task.CompletedTask;
+            Calls.Add("owner"); Assert.Equal("seeker", id); AfterOwnerLock?.Invoke();
+            cancellationToken.ThrowIfCancellationRequested(); return Task.FromResult(Owner);
         }
-
-        public Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
+        public Task<JobApplication?> GetMyApplicationForUpdateAsync(long id, string owner, CancellationToken cancellationToken)
         {
-            AddedNotificationsWithOutbox.Add((notification, outbox));
-            return Task.CompletedTask;
+            Calls.Add("application"); Assert.Equal("owner", Calls[^2]);
+            return Task.FromResult(Item is { } item && item.Id == id && item.JobSeekerId == owner ? item : null);
         }
-
-        public Task<ApplicationEntity?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ApplicationEntity>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ApplicationEntity>> GetByTimeSlotIdAsync(long timeSlotId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task AddAsync(ApplicationEntity application, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<bool> HasAlreadyAppliedAsync(string seekerId, long timeSlotId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<(IReadOnlyList<ApplicationEntity> Items, int TotalCount)> GetJobCandidatesPagedAsync(
-            long jobId,
-            long? jobTimeSlotId,
-            ApplicationStatus? status,
-            string? keyword,
-            IReadOnlyCollection<long>? matchedCriterionIds,
-            bool matchAllCriteria,
-            AiScreeningTaskStatus? aiScreeningStatus,
-            int pageNumber,
-            int pageSize,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<ApplicationEntity?> GetCandidateApplicationDetailAsync(long jobId, long applicationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task UpdateAsync(JobApplication item, CancellationToken cancellationToken) { Calls.Add("update"); return Task.CompletedTask; }
+        public Task AddStatusHistoryAsync(ApplicationStatusHistory history, CancellationToken cancellationToken)
+        { Calls.Add("history"); ThrowIf("history"); Histories.Add(history); return Task.CompletedTask; }
+        public Task AddNotificationWithOutboxAsync(Notification notice, NotificationOutbox outbox, CancellationToken cancellationToken)
+        { Calls.Add("outbox"); ThrowIf("outbox"); Notifications.Add(notice); Outbox.Add(outbox); return Task.CompletedTask; }
+        public Task<IReadOnlyList<JobApplication>> GetConfirmedApplicationsOverdueForCompletionAsync(DateTime cutoff, int size,
+            CancellationToken cancellationToken, long afterApplicationId)
+        {
+            Calls.Add("scan"); Cutoff = cutoff; BatchSize = size; AfterId = afterApplicationId;
+            return Task.FromResult<IReadOnlyList<JobApplication>>([Item!]);
+        }
+        private void ThrowIf(string point) { if (FailAt == point) throw Failure; }
+        public static JobApplication CreateItem(ApplicationStatus state = ApplicationStatus.Confirmed)
+        {
+            var item = new JobApplication
+            {
+                Id = 42, JobSeekerId = "seeker", JobId = 10, JobTimeSlotId = 1, CvSnapshotUrl = "submitted-cv",
+                Job = new Job { Id = 10, RecruiterId = "recruiter", Title = "Test job" },
+                JobTimeSlot = new JobTimeSlot { Id = 1, WorkDate = new(2026, 11, 1), StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(15) }
+            };
+            item.MoveToTestStatus(state);
+            item.ClearDomainEvents();
+            return item;
+        }
+        public Task<JobSeeker?> GetForReadAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public void Remove(JobSeekerCv cv) => throw new NotSupportedException();
+        public Task<JobApplication?> GetByIdAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<JobApplication>> GetBySeekerIdAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<JobApplication>> GetByTimeSlotIdAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task AddAsync(JobApplication item, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> HasAlreadyAppliedAsync(string id, long shift, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<(IReadOnlyList<JobApplication> Items, int TotalCount)> GetJobCandidatesPagedAsync(long id, long? shift, ApplicationStatus? status, string? keyword, int page, int size, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<JobApplication?> GetCandidateApplicationDetailAsync(long job, long application, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

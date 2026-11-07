@@ -1,6 +1,12 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using CampusJob.Application.Common.Models;
+using CampusJob.Application.Features.Offers.DTOs;
+using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
+using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
+using CampusJob.Application.Features.Offers.Commands.RespondToJobOffer;
 
 namespace CampusJob.API.Controllers;
 
@@ -8,53 +14,60 @@ namespace CampusJob.API.Controllers;
 [Route("api/[controller]")]
 public class OffersController : ControllerBase
 {
-    private readonly IApplicationRepository _applicationRepository;
-    private readonly IUnitOfWork _unitOfWork;
 
-    public OffersController(IApplicationRepository applicationRepository, IUnitOfWork unitOfWork)
+    private readonly GetMyJobOffersHandler _getMyOffersHandler;
+    private readonly GetMyJobOfferDetailHandler _getDetailHandler;
+    private readonly RespondToJobOfferHandler _respondHandler;
+
+    public OffersController(GetMyJobOffersHandler getMyOffersHandler, GetMyJobOfferDetailHandler getDetailHandler, RespondToJobOfferHandler respondHandler)
+    { _getMyOffersHandler = getMyOffersHandler; _getDetailHandler = getDetailHandler; _respondHandler = respondHandler; }
+
+    [HttpGet("{id:long}")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    public async Task<ActionResult<OfferDetailDto>> GetDetail(long id, CancellationToken cancellationToken)
     {
-        _applicationRepository = applicationRepository;
-        _unitOfWork = unitOfWork;
+        var result = await _getDetailHandler.HandleAsync(new(id), cancellationToken);
+        return Ok(result.Value);
     }
 
-    [HttpPost("{id:long}/accept")]
-    public async Task<IActionResult> AcceptOffer(long id, CancellationToken cancellationToken)
+    [HttpGet("my-offers")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    [ProducesResponseType(typeof(PaginatedResult<OfferInboxItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PaginatedResult<OfferInboxItemDto>>> GetMyOffers(
+        [FromQuery] GetMyJobOffersQuery query,
+        CancellationToken cancellationToken)
     {
-        var app = await _applicationRepository.GetByIdAsync(id, cancellationToken);
-        if (app is null)
-            return NotFound(new { Message = "Đơn ứng tuyển không tồn tại." });
-
-        if (app.Status != ApplicationStatus.Offered)
-            return BadRequest(new { Message = "Chỉ có thể đồng ý khi đơn ở trạng thái Được mời nhận việc (Offered)." });
-
-        app.ChangeStatus(ApplicationStatus.Confirmed);
-        app.ConfirmedAtUtc = DateTime.UtcNow;
-        app.RespondedAtUtc = DateTime.UtcNow;
-        app.StatusReason = "SEEKER_ACCEPTED_OFFER";
-
-        await _applicationRepository.UpdateAsync(app, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Ok(new { Id = id, Status = "Confirmed" });
+        var result = await _getMyOffersHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
     }
 
-    [HttpPost("{id:long}/reject")]
-    public async Task<IActionResult> RejectOffer(long id, CancellationToken cancellationToken)
+    [HttpPost("{id:long}/confirm")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    [ProducesResponseType(typeof(OfferResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OfferResponseDto>> Confirm(long id, [FromBody] ConfirmJobOfferRequest request, CancellationToken cancellationToken)
     {
-        var app = await _applicationRepository.GetByIdAsync(id, cancellationToken);
-        if (app is null)
-            return NotFound(new { Message = "Đơn ứng tuyển không tồn tại." });
+        var result = await _respondHandler.ConfirmAsync(id, request.ImpactVersion, cancellationToken);
+        return Ok(result.Value);
+    }
 
-        if (app.Status != ApplicationStatus.Offered)
-            return BadRequest(new { Message = "Chỉ có thể từ chối khi đơn ở trạng thái Được mời nhận việc (Offered)." });
-
-        app.ChangeStatus(ApplicationStatus.Rejected);
-        app.RespondedAtUtc = DateTime.UtcNow;
-        app.StatusReason = "SEEKER_REJECTED_OFFER";
-
-        await _applicationRepository.UpdateAsync(app, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Ok(new { Id = id, Status = "Rejected" });
+    [HttpPost("{id:long}/decline")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    [ProducesResponseType(typeof(OfferResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OfferResponseDto>> Decline(long id, CancellationToken cancellationToken)
+    {
+        var result = await _respondHandler.DeclineAsync(id, cancellationToken);
+        return Ok(result.Value);
     }
 }

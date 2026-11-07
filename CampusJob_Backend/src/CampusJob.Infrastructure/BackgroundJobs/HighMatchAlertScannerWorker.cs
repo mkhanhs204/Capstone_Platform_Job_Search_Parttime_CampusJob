@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
 /// <summary>
-/// Worker chạy ngầm định kỳ quét các công việc mới đạt Match Score cao (>= 80%) 
+/// Worker chạy ngầm định kỳ quét các công việc mới đạt Match Score cao (>= 80%)
 /// để gửi thông báo/email cảnh báo cho sinh viên (WBS 07.08).
 /// </summary>
 public class HighMatchAlertScannerWorker : BackgroundService
