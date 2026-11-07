@@ -18,11 +18,11 @@ import {
 import SearchClearButton from "./SearchClearButton"
 
 interface JobSearchBoxProps {
-  variant?: "hero" | "page"
+  variant?: "hero" | "page" | "header"
   value: string
   onChange: (nextValue: string) => void
-  area: string
-  onAreaChange: (nextArea: string) => void
+  area?: string
+  onAreaChange?: (nextArea: string) => void
   onSubmitSearch: (finalKeyword: string, finalArea: string) => void
   featuredJobs?: JobSummaryDto[]
   categories?: CategoryDto[]
@@ -34,7 +34,7 @@ export function JobSearchBox({
   variant = "page",
   value,
   onChange,
-  area,
+  area = "",
   onAreaChange,
   onSubmitSearch,
   featuredJobs: propFeaturedJobs,
@@ -45,11 +45,14 @@ export function JobSearchBox({
   const state = useStore()
   const userKey = state.user?.id || state.user?.email || "guest"
   const isSeeker = state.user?.role === "seeker"
+  const isHero = variant === "hero"
+  const isHeader = variant === "header"
 
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const [isOpen, setIsOpen] = useState(false)
+  const [hasOpenedOnce, setHasOpenedOnce] = useState(!isHeader)
   const [history, setHistory] = useState<SearchHistoryItem[]>(() => getSearchHistory(userKey))
   const [showAllHistory, setShowAllHistory] = useState(false)
   const [refreshSeed, setRefreshSeed] = useState(0)
@@ -63,7 +66,12 @@ export function JobSearchBox({
   const [liveJobs, setLiveJobs] = useState<JobSummaryDto[]>([])
   const [isTypingSearch, setIsTypingSearch] = useState(false)
 
-  // Đồng bộ lịch sử tìm kiếm khi đổi tài khoản hoặc khi có sự kiện cập nhật lịch sử
+  const openDropdown = () => {
+    setIsOpen(true)
+    if (!hasOpenedOnce) setHasOpenedOnce(true)
+  }
+
+  // Đồng bộ lịch sử tìm kiếm khi đổi tài khoản hoặc khi có sự kiện cập nhật lịch sử ở ô tìm kiếm khác
   useEffect(() => {
     const syncHistory = () => {
       setHistory(getSearchHistory(userKey))
@@ -75,6 +83,7 @@ export function JobSearchBox({
 
   // Tải dữ liệu gợi ý nền (Featured Jobs, Categories, Matching Jobs cho Seeker)
   useEffect(() => {
+    if (!hasOpenedOnce) return
     let isMounted = true
 
     if (!propFeaturedJobs || propFeaturedJobs.length === 0) {
@@ -116,7 +125,7 @@ export function JobSearchBox({
     return () => {
       isMounted = false
     }
-  }, [isSeeker, propCategories, propFeaturedJobs])
+  }, [hasOpenedOnce, isSeeker, propCategories, propFeaturedJobs])
 
   // Đóng dropdown khi click ra ngoài
   useEffect(() => {
@@ -254,7 +263,7 @@ export function JobSearchBox({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!isOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-      setIsOpen(true)
+      openDropdown()
       return
     }
 
@@ -326,27 +335,38 @@ export function JobSearchBox({
     )
   }
 
-  const isHero = variant === "hero"
+  const defaultPlaceholder = isHeader
+    ? "Tìm ca làm nhanh…"
+    : isHero
+      ? "Vị trí, từ khóa, công ty…"
+      : "Tìm công việc, chức danh, công ty…"
 
   return (
-    <div ref={containerRef} className={`relative z-30 ${isHero ? "mt-8 max-w-xl" : "mt-6"}`}>
+    <div
+      ref={containerRef}
+      className={`relative ${
+        isHeader ? "z-40" : isHero ? "z-30 mt-8 max-w-xl" : "z-30 mt-6"
+      }`}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault()
           triggerSearch(value, area)
         }}
         className={
-          isHero
-            ? "flex flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] transition-shadow focus-within:ring-2 focus-within:ring-brand/30 sm:flex-row sm:items-center sm:rounded-full"
-            : "grid gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:grid-cols-[1fr_auto_auto]"
+          isHeader
+            ? "flex w-52 items-center rounded-full border-2 border-rule bg-snow transition-all focus-within:w-64 focus-within:border-brand focus-within:bg-white lg:w-60 lg:focus-within:w-72"
+            : isHero
+              ? "flex flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] transition-shadow focus-within:ring-2 focus-within:ring-brand/30 sm:flex-row sm:items-center sm:rounded-full"
+              : "grid gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:grid-cols-[1fr_auto_auto]"
         }
       >
         <div className="relative flex min-w-0 flex-1 items-center">
           <span
             aria-hidden="true"
-            className="pointer-events-none pl-4 text-ink-soft/70"
+            className={`pointer-events-none text-ink-soft/70 ${isHeader ? "pl-3.5" : "pl-4"}`}
           >
-            <svg viewBox="0 0 20 20" className="size-4.5" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg viewBox="0 0 20 20" className={isHeader ? "size-4" : "size-4.5"} fill="none" stroke="currentColor" strokeWidth="2">
               <circle cx="9" cy="9" r="6" />
               <path d="m13.5 13.5 4 4" strokeLinecap="round" />
             </svg>
@@ -354,22 +374,26 @@ export function JobSearchBox({
           <input
             ref={inputRef}
             value={value}
-            onFocus={() => setIsOpen(true)}
-            onClick={() => setIsOpen(true)}
+            onFocus={openDropdown}
+            onClick={openDropdown}
             onChange={(e) => {
               onChange(e.target.value)
-              setIsOpen(true)
+              openDropdown()
               setActiveIndex(-1)
             }}
             onKeyDown={handleKeyDown}
-            placeholder={placeholder ?? (isHero ? "Vị trí, từ khóa, công ty…" : "Tìm công việc, chức danh, công ty…")}
-            aria-label="Tìm kiếm việc làm"
+            placeholder={placeholder ?? defaultPlaceholder}
+            aria-label={isHeader ? "Tìm ca làm nhanh" : "Tìm kiếm việc làm"}
             aria-expanded={isOpen}
             aria-autocomplete="list"
             autoComplete="off"
-            className={`min-w-0 flex-1 bg-transparent pl-2.5 pr-9 py-3 text-[15px] text-navy placeholder:text-ink-soft/60 focus:outline-none ${
-              isHero ? "rounded-full" : "rounded-2xl"
-            }`}
+            className={
+              isHeader
+                ? "min-w-0 flex-1 rounded-full bg-transparent py-2 pl-2 pr-8 text-sm text-navy outline-none placeholder:text-ink-soft/60 focus:outline-none focus-visible:outline-none"
+                : `min-w-0 flex-1 bg-transparent py-3 pl-2.5 pr-9 text-[15px] text-navy outline-none placeholder:text-ink-soft/60 focus:outline-none focus-visible:outline-none ${
+                    isHero ? "rounded-full" : "rounded-2xl"
+                  }`
+            }
           />
           {value && (
             <SearchClearButton
@@ -377,41 +401,45 @@ export function JobSearchBox({
               onClear={() => {
                 onChange("")
                 setActiveIndex(-1)
-                setIsOpen(true)
+                openDropdown()
                 inputRef.current?.focus()
               }}
             />
           )}
         </div>
 
-        <select
-          value={area}
-          onChange={(e) => {
-            onAreaChange(e.target.value)
-          }}
-          aria-label="Khu vực"
-          className={
-            isHero
-              ? "rounded-full bg-transparent px-3 py-3 text-sm text-ink-soft focus:outline-none sm:border-l sm:border-rule"
-              : "bg-transparent px-3 py-2.5 text-sm text-ink focus:outline-none sm:border-l sm:border-rule"
-          }
-        >
-          <option value="">{isHero ? "Cả Hà Nội" : "Tất cả khu vực (Hà Nội)"}</option>
-          {districts.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
+        {!isHeader && (
+          <>
+            <select
+              value={area}
+              onChange={(e) => {
+                onAreaChange?.(e.target.value)
+              }}
+              aria-label="Khu vực"
+              className={
+                isHero
+                  ? "rounded-full bg-transparent px-3 py-3 text-sm text-ink-soft outline-none focus:outline-none focus-visible:outline-none sm:border-l sm:border-rule"
+                  : "bg-transparent px-3 py-2.5 text-sm text-ink outline-none focus:outline-none focus-visible:outline-none sm:border-l sm:border-rule"
+              }
+            >
+              <option value="">{isHero ? "Cả Hà Nội" : "Tất cả khu vực (Hà Nội)"}</option>
+              {districts.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
 
-        <button
-          type="submit"
-          className={`rounded-full bg-brand px-7 text-sm font-semibold text-white transition-colors hover:bg-[#1741b8] ${
-            isHero ? "py-3.5" : "py-3"
-          }`}
-        >
-          {submitLabel ?? (isHero ? "Tìm việc" : "Tìm kiếm →")}
-        </button>
+            <button
+              type="submit"
+              className={`rounded-full bg-brand px-7 text-sm font-semibold text-white transition-colors hover:bg-[#1741b8] ${
+                isHero ? "py-3.5" : "py-3"
+              }`}
+            >
+              {submitLabel ?? (isHero ? "Tìm việc" : "Tìm kiếm →")}
+            </button>
+          </>
+        )}
       </form>
 
       {/* POPUP GỢI Ý & LỊCH SỬ TÌM KIẾM KIỂU TIKTOK */}
@@ -419,7 +447,9 @@ export function JobSearchBox({
         <div
           role="listbox"
           aria-label="Gợi ý và lịch sử tìm kiếm"
-          className="absolute left-0 right-0 top-full mt-2.5 max-h-[78vh] overflow-y-auto rounded-3xl border border-rule bg-white p-4 shadow-[0_24px_64px_-16px_rgba(15,23,42,0.22)]"
+          className={`absolute top-full mt-2.5 max-h-[78vh] overflow-y-auto rounded-3xl border border-rule bg-white p-4 shadow-[0_24px_64px_-16px_rgba(15,23,42,0.22)] ${
+            isHeader ? "right-0 w-[min(92vw,540px)]" : "left-0 right-0"
+          }`}
         >
           {!trimmedValue ? (
             /* ================= TRẠNG THÁI 1: CHƯA GÕ CHỮ (DISCOVERY MODE) ================= */
@@ -515,66 +545,74 @@ export function JobSearchBox({
                         : "Tìm kiếm thịnh hành"}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setRefreshSeed((s) => s + 1)}
-                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-brand transition-colors hover:bg-sky"
-                  >
-                    <span>↻</span> Làm mới
-                  </button>
+                  {discoverySuggestions.length > 0 && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setRefreshSeed((s) => s + 1)}
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-brand transition-colors hover:bg-sky"
+                    >
+                      <span>↻</span> Làm mới
+                    </button>
+                  )}
                 </div>
 
-                <div className="grid gap-1.5 sm:grid-cols-2">
-                  {discoverySuggestions.map((item, idx) => {
-                    const navIdx = visibleHistory.length + idx
-                    const isActive = activeIndex === navIdx
-                    const isTop3 = (item.rank ?? idx + 1) <= 3
+                {discoverySuggestions.length === 0 ? (
+                  <p className="px-2 py-2 text-xs text-ink-soft">
+                    Nhập từ khóa công việc, kỹ năng hoặc tên doanh nghiệp để tìm kiếm nhanh.
+                  </p>
+                ) : (
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {discoverySuggestions.map((item, idx) => {
+                      const navIdx = visibleHistory.length + idx
+                      const isActive = activeIndex === navIdx
+                      const isTop3 = (item.rank ?? idx + 1) <= 3
 
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => triggerSearch(item.keyword, area)}
-                        className={`group flex items-start justify-between gap-2 rounded-2xl px-3 py-2.5 text-left transition-colors ${
-                          isActive ? "bg-sky ring-1 ring-brand/30" : "hover:bg-mist/70"
-                        }`}
-                      >
-                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                          <span
-                            className={`mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-extrabold ${
-                              idx === 0
-                                ? "bg-[#ffe4e6] text-[#e11d48]"
-                                : idx === 1
-                                  ? "bg-[#ffedd5] text-[#ea580c]"
-                                  : idx === 2
-                                    ? "bg-[#fef3c7] text-[#d97706]"
-                                    : "bg-mist text-ink-soft"
-                            }`}
-                          >
-                            {idx + 1}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className={`truncate text-sm ${
-                                isTop3 ? "font-semibold text-navy" : "font-medium text-ink"
-                              } group-hover:text-brand`}
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => triggerSearch(item.keyword, area)}
+                          className={`group flex items-start justify-between gap-2 rounded-2xl px-3 py-2.5 text-left transition-colors ${
+                            isActive ? "bg-sky ring-1 ring-brand/30" : "hover:bg-mist/70"
+                          }`}
+                        >
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <span
+                              className={`mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-extrabold ${
+                                idx === 0
+                                  ? "bg-[#ffe4e6] text-[#e11d48]"
+                                  : idx === 1
+                                    ? "bg-[#ffedd5] text-[#ea580c]"
+                                    : idx === 2
+                                      ? "bg-[#fef3c7] text-[#d97706]"
+                                      : "bg-mist text-ink-soft"
+                              }`}
                             >
-                              {item.keyword}
-                            </p>
-                            {item.subtitle && (
-                              <p className="mt-0.5 truncate text-[11px] text-ink-soft">
-                                {item.subtitle}
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`truncate text-sm ${
+                                  isTop3 ? "font-semibold text-navy" : "font-medium text-ink"
+                                } group-hover:text-brand`}
+                              >
+                                {item.keyword}
                               </p>
-                            )}
+                              {item.subtitle && (
+                                <p className="mt-0.5 truncate text-[11px] text-ink-soft">
+                                  {item.subtitle}
+                                </p>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                        {renderBadge(item.badge)}
-                      </button>
-                    )
-                  })}
-                </div>
+                          {renderBadge(item.badge)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -591,7 +629,7 @@ export function JobSearchBox({
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand text-white text-xs">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand text-xs text-white">
                       🔍
                     </span>
                     <span className="truncate">
@@ -666,7 +704,7 @@ export function JobSearchBox({
                     Việc làm gợi ý nhanh
                   </span>
                   {isTypingSearch && (
-                    <span className="text-[11px] font-medium text-brand animate-pulse">
+                    <span className="animate-pulse text-[11px] font-medium text-brand">
                       Đang tìm...
                     </span>
                   )}
@@ -674,14 +712,14 @@ export function JobSearchBox({
 
                 {autocomplete.quickJobs.length === 0 ? (
                   <p className="px-3 py-2 text-xs text-ink-soft">
-                    Nhấn <strong>Enter</strong> hoặc bấm <strong>Tìm kiếm</strong> để xem toàn bộ kết quả cho “{trimmedValue}”.
+                    Nhấn <strong>Enter</strong> để xem toàn bộ kết quả cho “{trimmedValue}”.
                   </p>
                 ) : (
                   <ul className="space-y-1.5">
                     {autocomplete.quickJobs.map((job) => (
                       <li key={job.id}>
                         <a
-                          href={`#/jobs/${job.id}`}
+                          href={`#/job/${job.id}`}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
                             saveSearchKeyword(trimmedValue || job.title, userKey)

@@ -142,7 +142,8 @@ public sealed class UserAccountDetailRepositoryTests
         {
             Assert.NotNull(updated.RecruiterProfile);
             Assert.False((await context.Recruiters.SingleAsync(row => row.Id == userId)).IsVerified);
-            Assert.Equal(0, (await context.RecruiterQuotas.SingleAsync(row => row.RecruiterId == userId)).NormalPostsRemaining);
+            Assert.Equal(5, (await context.RecruiterQuotas.SingleAsync(row => row.RecruiterId == userId)).NormalPostsRemaining);
+            Assert.Equal(3, (await context.RecruiterQuotas.SingleAsync(row => row.RecruiterId == userId)).UrgentPostsRemaining);
         }
         if (newRole == "JOBSEEKER")
         {

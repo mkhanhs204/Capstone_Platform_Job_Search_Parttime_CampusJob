@@ -148,7 +148,7 @@ const recruiterSeed: State["recruiter"] = {
     verifiedAtUtc: null,
     privacyConsentAtUtc: null,
   },
-  quota: { normal: 4, urgent: 1 },
+  quota: { normal: 5, urgent: 3 },
   postings: [
     { id: 1, title: "Nhân viên phục vụ Part-time", cat: "Phục vụ", district: "Cầu Giấy", address: "25 Trần Thái Tông, Cầu Giấy", min: 25000, max: 30000, unit: "giờ", shift: "Ca tối · 18:00 – 22:00", days: "Thứ 2 – Chủ nhật (4–6 ca/tuần)", slots: 3, urgent: false, desc: "Tiếp đón khách, ghi order bằng máy POS, hỗ trợ pha chế và dọn bàn.", req: "Sinh viên Hà Nội, đúng giờ, làm tối thiểu 4 ca/tuần.", status: "OPEN", hidden: false, mod: "APPROVED", created: "10/02/2026", deadline: "28/02/2026", criteria: [crit(1, "Kinh nghiệm phục vụ", "phục vụ"), crit(2, "Giao tiếp tốt", "giao tiếp", true)] },
     { id: 2, title: "Nhân viên pha chế ca sáng", cat: "Phục vụ", district: "Cầu Giấy", address: "25 Trần Thái Tông, Cầu Giấy", min: 28000, max: 32000, unit: "giờ", shift: "Ca sáng · 07:00 – 11:00", days: "Thứ 2 – Thứ 6", slots: 2, urgent: true, desc: "Pha chế đồ uống theo công thức, giữ quầy bar sạch sẽ.", req: "Ưu tiên có kinh nghiệm pha chế.", status: "OPEN", hidden: false, mod: "APPROVED", created: "12/02/2026", deadline: "25/02/2026", criteria: [crit(3, "Pha chế", "pha chế", true)] },

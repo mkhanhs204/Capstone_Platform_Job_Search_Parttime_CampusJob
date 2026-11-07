@@ -106,8 +106,8 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
                     new RecruiterQuota
                     {
                         RecruiterId = userId,
-                        NormalPostsRemaining = 0,
-                        UrgentPostsRemaining = 0
+                        NormalPostsRemaining = 5,
+                        UrgentPostsRemaining = 3
                     },
                     cancellationToken);
             }
