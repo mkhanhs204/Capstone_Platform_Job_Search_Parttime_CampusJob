@@ -200,6 +200,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 !string.Equals(job.Requirements, newRequirements, StringComparison.Ordinal) ||
                 !string.Equals(job.Address, newAddress, StringComparison.Ordinal) ||
                 job.Salary != command.Salary ||
+                job.SalaryType != command.SalaryType ||
                 !previousCriteria.SetEquals(job.JobCandidateCriteria.Select(criterion =>
                     (criterion.CriterionName, criterion.CriterionValue, criterion.IsRequired)));
 
@@ -223,6 +224,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             job.Requirements = newRequirements;
             job.Address = newAddress;
             job.Salary = command.Salary;
+            job.SalaryType = command.SalaryType;
             job.ExpiredAtUtc = command.ExpiredAtUtc;
 
             if ((job.Status == JobStatus.Open || publishingFromDraft)

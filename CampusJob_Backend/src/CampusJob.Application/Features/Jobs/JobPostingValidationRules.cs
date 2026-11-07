@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Jobs;
 
@@ -18,7 +19,19 @@ public static class JobPostingValidationRules
     public const int MinAddressLength = 5;
     public const int MaxAddressLength = 255;
 
-    public const decimal MinSalary = 10_000m;
+    public const decimal MinHourlySalary = 10_000m;
+    public const decimal MaxHourlySalary = 1_000_000m;
+
+    public const decimal MinShiftSalary = 50_000m;
+    public const decimal MaxShiftSalary = 5_000_000m;
+
+    public const decimal MinDailySalary = 100_000m;
+    public const decimal MaxDailySalary = 10_000_000m;
+
+    public const decimal MinMonthlySalary = 1_000_000m;
+    public const decimal MaxMonthlySalary = 50_000_000m;
+
+    public const decimal MinSalary = MinHourlySalary;
     public const decimal MaxSalary = 100_000_000m;
 
     public static readonly TimeSpan MinShiftDuration = TimeSpan.FromHours(1);
@@ -36,7 +49,8 @@ public static class JobPostingValidationRules
         decimal? salary,
         double? latitude,
         double? longitude,
-        Dictionary<string, string[]> errors)
+        Dictionary<string, string[]> errors,
+        SalaryType salaryType = SalaryType.Hourly)
     {
         // Tieu de
         if (string.IsNullOrWhiteSpace(title))
@@ -86,16 +100,27 @@ public static class JobPostingValidationRules
                 errors["Address"] = [$"Workplace address cannot exceed {MaxAddressLength} characters."];
         }
 
-        // Muc luong (neu nhap: 10.000 - 100.000.000 VND/gio, so nguyen)
+        // Muc luong
         if (salary.HasValue)
         {
             if (decimal.Truncate(salary.Value) != salary.Value)
             {
                 errors["Salary"] = ["Salary must be a whole integer amount without decimals."];
             }
-            else if (salary.Value < MinSalary || salary.Value > MaxSalary)
+            else
             {
-                errors["Salary"] = [$"Salary must be between {MinSalary:N0} and {MaxSalary:N0} VNĐ/hour."];
+                var (min, max, unitName) = salaryType switch
+                {
+                    SalaryType.Shift => (MinShiftSalary, MaxShiftSalary, "VNĐ/shift"),
+                    SalaryType.Daily => (MinDailySalary, MaxDailySalary, "VNĐ/day"),
+                    SalaryType.Monthly => (MinMonthlySalary, MaxMonthlySalary, "VNĐ/month"),
+                    _ => (MinHourlySalary, MaxHourlySalary, "VNĐ/hour")
+                };
+
+                if (salary.Value < min || salary.Value > max)
+                {
+                    errors["Salary"] = [$"Salary for {salaryType} must be between {min:N0} and {max:N0} {unitName}."];
+                }
             }
         }
 

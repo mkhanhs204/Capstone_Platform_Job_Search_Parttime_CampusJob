@@ -11,6 +11,7 @@ import {
   recruitersApi,
   type CreateJobSkillPayload,
   type RecruiterJobDetailDto,
+  type SalaryType,
 } from "../../api"
 import { useStore, ractions } from "../../store"
 
@@ -62,6 +63,7 @@ export default function JobForm({ id }: { id?: number }) {
   const [longitude, setLongitude] = useState<string>("")
   const [showGps, setShowGps] = useState(false)
   const [salary, setSalary] = useState<string>("")
+  const [salaryType, setSalaryType] = useState<SalaryType>("HOURLY")
   const [urgent, setUrgent] = useState(false)
   const [desc, setDesc] = useState("")
   const [req, setReq] = useState("")
@@ -126,6 +128,13 @@ export default function JobForm({ id }: { id?: number }) {
             setShowGps(true)
           }
           setSalary(job.salary !== undefined && job.salary !== null ? String(job.salary) : "")
+          if (job.salaryType !== undefined && job.salaryType !== null) {
+            const stUpper = String(job.salaryType).toUpperCase()
+            if (stUpper === "SHIFT" || stUpper === "1") setSalaryType("SHIFT")
+            else if (stUpper === "DAILY" || stUpper === "2") setSalaryType("DAILY")
+            else if (stUpper === "MONTHLY" || stUpper === "3") setSalaryType("MONTHLY")
+            else setSalaryType("HOURLY")
+          }
           setUrgent(job.urgent)
           setDesc(job.description)
           setReq(job.requirements || "")
@@ -404,11 +413,20 @@ export default function JobForm({ id }: { id?: number }) {
     const parsedSalary = salary.trim() === "" ? null : Number(salary)
     if (parsedSalary !== null) {
       if (Number.isNaN(parsedSalary) || parsedSalary < 0) {
-        n.salary = "Mức lương theo giờ phải lớn hơn hoặc bằng 0 (hoặc để trống nếu thỏa thuận)."
+        n.salary = "Mức lương phải lớn hơn hoặc bằng 0 (hoặc để trống nếu thỏa thuận)."
       } else if (!Number.isInteger(parsedSalary)) {
-        n.salary = "Mức lương theo giờ phải là số nguyên (không có phần thập phân)."
-      } else if (parsedSalary < 10000 || parsedSalary > 100000000) {
-        n.salary = "Mức lương theo giờ phải nằm trong khoảng từ 10.000 đến 100.000.000 VNĐ."
+        n.salary = "Mức lương phải là số nguyên (không có phần thập phân)."
+      } else {
+        const bounds = {
+          HOURLY: { min: 10000, max: 1000000, text: "theo giờ phải nằm trong khoảng từ 10.000 đến 1.000.000 VNĐ." },
+          SHIFT: { min: 50000, max: 5000000, text: "theo ca phải nằm trong khoảng từ 50.000 đến 5.000.000 VNĐ." },
+          DAILY: { min: 100000, max: 10000000, text: "theo ngày phải nằm trong khoảng từ 100.000 đến 10.000.000 VNĐ." },
+          MONTHLY: { min: 1000000, max: 50000000, text: "theo tháng phải nằm trong khoảng từ 1.000.000 đến 50.000.000 VNĐ." },
+        }[salaryType] || { min: 10000, max: 1000000, text: "theo giờ phải nằm trong khoảng từ 10.000 đến 1.000.000 VNĐ." }
+
+        if (parsedSalary < bounds.min || parsedSalary > bounds.max) {
+          n.salary = `Mức lương ${bounds.text}`
+        }
       }
     }
 
@@ -533,6 +551,7 @@ export default function JobForm({ id }: { id?: number }) {
           latitude: parsedLat,
           longitude: parsedLng,
           salary: parsedSalary,
+          salaryType: salaryType,
           expiredAtUtc: expiredIso,
           publishNow: publish,
           requiredSkills: skillsPayload,
@@ -562,6 +581,7 @@ export default function JobForm({ id }: { id?: number }) {
           latitude: parsedLat,
           longitude: parsedLng,
           salary: parsedSalary,
+          salaryType: salaryType,
           expiredAtUtc: expiredIso,
           publishNow: publish,
           requiredSkills: skillsPayload,
@@ -688,23 +708,79 @@ export default function JobForm({ id }: { id?: number }) {
                       </select>
                     </label>
 
-                    <Field
-                      label="Mức lương theo giờ (VNĐ/giờ)"
-                      type="number"
-                      min={0}
-                      step={1000}
-                      placeholder="Để trống nếu thỏa thuận"
-                      value={salary}
-                      onChange={(e) => setSalary(e.target.value)}
-                      error={err.salary}
-                      right={
-                        salary && Number(salary) > 0 ? (
-                          <span className="text-xs font-bold text-brand">
-                            ≈ {new Intl.NumberFormat("vi-VN").format(Number(salary))} đ/giờ
+                    <div>
+                      <span className="mb-1.5 block text-sm font-semibold text-navy">Mức lương & Đơn vị tính</span>
+                      <div
+                        className={`group flex items-center rounded-2xl border-2 bg-snow transition-all duration-150 ${
+                          err.salary
+                            ? "border-danger ring-2 ring-danger/10 bg-danger/[0.02]"
+                            : "border-rule focus-within:border-brand focus-within:bg-white focus-within:ring-4 focus-within:ring-brand/10 hover:border-brand/40"
+                        }`}
+                      >
+                        {/* Ô nhập số tiền */}
+                        <input
+                          type="number"
+                          min={0}
+                          step={1000}
+                          placeholder="Nhập mức lương (VD: 35.000)..."
+                          value={salary}
+                          onChange={(e) => setSalary(e.target.value)}
+                          className="w-full flex-1 border-0 bg-transparent pl-4 pr-1.5 py-3 text-[15px] font-semibold text-ink placeholder:font-normal placeholder:text-ink-soft/45 focus:outline-none focus:ring-0"
+                        />
+
+                        {/* Ký hiệu tiền tệ Suffix VNĐ */}
+                        <span className="select-none pr-3 text-xs font-bold text-ink-soft/75 uppercase tracking-wide">
+                          VNĐ
+                        </span>
+
+                        {/* Đường kẻ dọc ngăn cách thanh mảnh */}
+                        <div className="h-6 w-px bg-rule shrink-0" />
+
+                        {/* Dropdown Đơn vị tính liền mạch */}
+                        <div className="relative shrink-0 pr-2">
+                          <select
+                            value={salaryType}
+                            onChange={(e) => setSalaryType(e.target.value as SalaryType)}
+                            className="cursor-pointer appearance-none border-0 bg-transparent py-3 pl-3 pr-7 text-xs font-bold uppercase tracking-wider text-navy focus:outline-none focus:ring-0"
+                          >
+                            <option value="HOURLY">/ Giờ</option>
+                            <option value="SHIFT">/ Ca</option>
+                            <option value="DAILY">/ Ngày</option>
+                            <option value="MONTHLY">/ Tháng</option>
+                          </select>
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-ink-soft font-bold">
+                            ▼
                           </span>
-                        ) : undefined
-                      }
-                    />
+                        </div>
+                      </div>
+
+                      {/* Khu vực phản hồi và hướng dẫn */}
+                      <div className="mt-2 min-h-[1.5rem] flex items-center">
+                        {err.salary ? (
+                          <span className="text-xs font-semibold text-danger flex items-center gap-1">
+                            ⚠️ {err.salary}
+                          </span>
+                        ) : salary && Number(salary) > 0 ? (
+                          <div className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-mint/50 px-3 py-1 text-xs font-bold text-[#12793a]">
+                            <span className="size-1.5 rounded-full bg-[#12793a]" />
+                            <span>
+                              Mức lương công bố: {new Intl.NumberFormat("vi-VN").format(Number(salary))}{" "}
+                              {salaryType === "SHIFT"
+                                ? "VNĐ / ca"
+                                : salaryType === "DAILY"
+                                ? "VNĐ / ngày"
+                                : salaryType === "MONTHLY"
+                                ? "VNĐ / tháng"
+                                : "VNĐ / giờ"}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-ink-soft flex items-center gap-1">
+                            💡 Để trống nếu mức lương thỏa thuận trực tiếp khi phỏng vấn.
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   <Field

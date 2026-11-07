@@ -20,7 +20,8 @@ public class CreateJobPostingValidator
             command.Salary,
             command.Latitude,
             command.Longitude,
-            errors);
+            errors,
+            command.SalaryType);
 
         JobPostingValidationRules.ValidateShifts(command.Shifts, isCreate: true, errors);
         JobPostingValidationRules.ValidateDeadline(command.ExpiredAtUtc, command.Shifts, errors);

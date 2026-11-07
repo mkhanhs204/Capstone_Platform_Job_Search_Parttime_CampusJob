@@ -135,9 +135,18 @@ export default function RJobs() {
     }
   }
 
-  const formatSalary = (salary?: number | null) => {
+  const formatSalary = (salary?: number | null, salaryType?: string | unknown) => {
     if (!salary) return "Thỏa thuận"
-    return `${salary.toLocaleString("vi-VN")} đ/giờ`
+    const st = String(salaryType ?? "").toUpperCase()
+    const unit =
+      st === "SHIFT" || st === "1"
+        ? "VNĐ/ca"
+        : st === "DAILY" || st === "2"
+        ? "VNĐ/ngày"
+        : st === "MONTHLY" || st === "3"
+        ? "VNĐ/tháng"
+        : "VNĐ/giờ"
+    return `${salary.toLocaleString("vi-VN")} ${unit}`
   }
 
   return (
@@ -390,7 +399,7 @@ export default function RJobs() {
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-ink-soft">
                           <span className="font-semibold text-navy">{p.categoryName}</span>
                           <span>·</span>
-                          <span className="font-semibold text-[#12793a]">{formatSalary(p.salary)}</span>
+                          <span className="font-semibold text-[#12793a]">{formatSalary(p.salary, p.salaryType)}</span>
                           <span>·</span>
                           <span>{p.address}</span>
                           {p.expiredAtUtc && (

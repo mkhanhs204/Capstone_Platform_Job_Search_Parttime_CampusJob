@@ -879,7 +879,20 @@ export default function RJobDetail({ id }: { id: number }) {
                 <div className="flex items-center justify-between">
                   <span className="text-ink-soft">Mức lương</span>
                   <b className="text-sm text-[#12793a]">
-                    {job.salary ? `${job.salary.toLocaleString("vi-VN")} đ/giờ` : "Thỏa thuận"}
+                    {job.salary
+                      ? `${job.salary.toLocaleString("vi-VN")} ${
+                          (() => {
+                            const st = String(job.salaryType ?? "").toUpperCase()
+                            return st === "SHIFT" || st === "1"
+                              ? "VNĐ/ca"
+                              : st === "DAILY" || st === "2"
+                              ? "VNĐ/ngày"
+                              : st === "MONTHLY" || st === "3"
+                              ? "VNĐ/tháng"
+                              : "VNĐ/giờ"
+                          })()
+                        }`
+                      : "Thỏa thuận"}
                   </b>
                 </div>
 

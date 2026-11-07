@@ -49,6 +49,8 @@ export interface RecruiterEkycVerificationResultDto {
 
 // --- Job Posting Types ---
 
+export type SalaryType = "HOURLY" | "SHIFT" | "DAILY" | "MONTHLY"
+
 export interface CreateJobShiftPayload {
   workDate: string // YYYY-MM-DD
   startTime: string // HH:mm:ss or HH:mm
@@ -77,6 +79,7 @@ export interface CreateJobPayload {
   latitude?: number | null
   longitude?: number | null
   salary?: number | null
+  salaryType?: SalaryType
   expiredAtUtc?: string | null
   publishNow: boolean
   shifts: CreateJobShiftPayload[]
@@ -109,6 +112,7 @@ export interface UpdateJobPayload {
   latitude?: number | null
   longitude?: number | null
   salary?: number | null
+  salaryType?: SalaryType
   expiredAtUtc?: string | null
   publishNow: boolean
   shifts: UpdateJobShiftPayload[]
@@ -124,6 +128,7 @@ export interface RecruiterJobSummaryDto {
   urgent: boolean
   address: string
   salary?: number | null
+  salaryType?: SalaryType | string
   status: "Draft" | "Open" | "Closed" | "Expired" | number | string
   isHidden: boolean
   aiModerationStatus: number | string
@@ -173,6 +178,7 @@ export interface RecruiterJobDetailDto {
   latitude: number
   longitude: number
   salary?: number | null
+  salaryType?: SalaryType | string
   status: "Draft" | "Open" | "Closed" | "Expired" | number | string
   isHidden: boolean
   aiModerationStatus: number | string

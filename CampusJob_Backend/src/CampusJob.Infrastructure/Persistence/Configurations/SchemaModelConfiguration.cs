@@ -257,6 +257,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Location).HasColumnName("location").HasColumnType("point").IsRequired().HasSpatialReferenceSystem(4326);
             builder.HasIndex(e => e.Location).IsSpatial();
             builder.Property(e => e.Salary).HasColumnName("salary").HasColumnType("decimal(12,2)");
+            builder.Property(e => e.SalaryType).HasColumnName("salary_type").HasColumnType("varchar(20)").IsRequired().HasConversion(new DatabaseEnumConverter<SalaryType>()).HasDefaultValue(SalaryType.Hourly);
             builder.Property(e => e.Status).HasColumnName("job_status").HasColumnType("enum('DRAFT','OPEN','CLOSED','EXPIRED')").IsRequired().HasConversion(new DatabaseEnumConverter<JobStatus>()).HasDefaultValue(JobStatus.Draft);
             builder.Property(e => e.IsHidden).HasColumnName("is_hidden").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
             builder.Property(e => e.AiModerationStatus).HasColumnName("ai_moderation_status").HasColumnType("enum('PENDING','APPROVED','FLAGGED','REJECTED')").IsRequired().HasConversion(new DatabaseEnumConverter<JobAiModerationStatus>()).HasDefaultValue(JobAiModerationStatus.Pending);
