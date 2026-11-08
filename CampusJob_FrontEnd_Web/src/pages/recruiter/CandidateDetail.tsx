@@ -350,7 +350,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const introText = detail.selfIntroduction || ""
   const genderLabel = formatGender(detail.gender)
 
-  const shiftEndMs = useMemo(() => {
+  const shiftEndMs = (() => {
     if (!workDateStr || !endTimeStr) return null
     try {
       const [h, m] = endTimeStr.slice(0, 5).split(":").map(Number)
@@ -359,7 +359,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     } catch {
       return null
     }
-  }, [workDateStr, endTimeStr])
+  })()
 
   const nowMs = Date.now()
   const isShiftEnded = shiftEndMs !== null ? nowMs >= shiftEndMs : true
