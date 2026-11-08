@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from "react"
 import { JobCard } from "../components/JobCard"
 import { linkBtn } from "../components/ui"
 import { useStore } from "../store"
-import { districts, jobs } from "../data"
+import { jobs } from "../data"
 import { AdministrativeSelect } from "../components/AdministrativeSelect"
-import { jobsApi, type JobSummaryDto } from "../api/jobs"
+import { jobsApi, type JobSummaryDto, type MatchingJobDto } from "../api/jobs"
 import { categoriesApi, type CategoryDto } from "../api/categories"
 
 const img = (id: string, w: number, h: number) => `https://images.unsplash.com/photo-${id}?w=${w}&h=${h}&fit=crop&auto=format`
@@ -38,7 +38,7 @@ const visualPresets = [
   { match: "giao hàng", bg: "bg-peach", fg: "text-[#b4531a]", photo: "1648577735298-385ccb9755c0", alt: "Bạn trẻ cầm máy ảnh" },
 ]
 
-const chips = [["Phục vụ", "phục vụ"], ["Thu ngân", "thu ngân"], ["Pha chế", "pha chế"], ["Gia sư", "gia sư"], ["Ca tối", "tối"], ["Linh hoạt giờ", "linh hoạt"]]
+const chips = [["🚨 Tuyển gấp", ""], ["Phục vụ", "phục vụ"], ["Thu ngân", "thu ngân"], ["Pha chế", "pha chế"], ["Gia sư", "gia sư"], ["Ca tối", "tối"]]
 
 export default function Home() {
   const { user } = useStore()
@@ -47,15 +47,41 @@ export default function Home() {
   const [districtCode, setDistrictCode] = useState("")
 
   const [totalJobsCount, setTotalJobsCount] = useState<number>(jobs.length)
+  const [urgentJobs, setUrgentJobs] = useState<JobSummaryDto[]>([])
+  const [isLoadingUrgent, setIsLoadingUrgent] = useState(true)
+  const [matchingJobs, setMatchingJobs] = useState<MatchingJobDto[]>([])
+  const [isLoadingMatching, setIsLoadingMatching] = useState(false)
   const [featuredJobs, setFeaturedJobs] = useState<JobSummaryDto[]>([])
   const [isLoadingFeatured, setIsLoadingFeatured] = useState(true)
   const [apiCategories, setApiCategories] = useState<CategoryDto[]>([])
   const [, setIsLoadingCategories] = useState(true)
+  const [showAllCategories, setShowAllCategories] = useState(false)
 
   useEffect(() => {
     let isMounted = true
 
-    // 1. Tải danh sách việc làm nổi bật (Featured Jobs)
+    // 1. Tải danh sách Tin tuyển gấp (Urgent Jobs) — Ưu tiên hiển thị số 1
+    jobsApi.getJobs({ urgent: true, page: 1, pageSize: 4 })
+      .then((res) => {
+        if (!isMounted) return
+        if (res && res.items && res.items.length > 0) {
+          setUrgentJobs(res.items)
+        } else {
+          return jobsApi.getJobs({ page: 1, pageSize: 8 }).then((allRes) => {
+            if (!isMounted || !allRes?.items) return
+            const urg = allRes.items.filter((x) => x.urgent)
+            setUrgentJobs(urg.length > 0 ? urg.slice(0, 4) : allRes.items.slice(0, 2).map((x) => ({ ...x, urgent: true })))
+          })
+        }
+      })
+      .catch((err) => {
+        console.warn("Không thể tải danh sách tin tuyển gấp:", err)
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingUrgent(false)
+      })
+
+    // 2. Tải danh sách việc làm nổi bật (Featured Jobs — giữ nguyên 100%)
     jobsApi.getFeaturedJobs(4)
       .then((data) => {
         if (isMounted && data && data.length > 0) {
@@ -69,7 +95,7 @@ export default function Home() {
         if (isMounted) setIsLoadingFeatured(false)
       })
 
-    // 2. Tải danh mục ngành nghề (Categories)
+    // 3. Tải danh mục ngành nghề (Categories)
     categoriesApi.getCategories()
       .then((data) => {
         if (isMounted && data && data.length > 0) {
@@ -83,7 +109,7 @@ export default function Home() {
         if (isMounted) setIsLoadingCategories(false)
       })
 
-    // 3. Tải tổng số lượng việc làm đang mở (Total Active Jobs)
+    // 4. Tải tổng số lượng việc làm đang mở (Total Active Jobs)
     jobsApi.getActiveJobsCount()
       .then((count) => {
         if (isMounted && count > 0) {
@@ -98,6 +124,33 @@ export default function Home() {
       isMounted = false
     }
   }, [])
+
+  // Tải danh sách AI Matching khi ứng viên đã đăng nhập
+  useEffect(() => {
+    let isMounted = true
+    if (!user || (user.role && user.role !== "seeker")) {
+      setMatchingJobs([])
+      return
+    }
+
+    setIsLoadingMatching(true)
+    jobsApi.getMatchingJobs(4)
+      .then((data) => {
+        if (isMounted && Array.isArray(data)) {
+          setMatchingJobs(data)
+        }
+      })
+      .catch((err) => {
+        console.warn("Không thể tải danh sách việc làm AI Matching:", err)
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingMatching(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [user?.id, user?.role])
 
   // Ghép nối danh mục thực tế từ backend với preset giao diện màu sắc
   const displayCategories: CategoryDisplay[] = useMemo(() => {
@@ -122,6 +175,16 @@ export default function Home() {
     })
   }, [apiCategories])
 
+  const visibleCategories = useMemo(() => {
+    return showAllCategories ? displayCategories : displayCategories.slice(0, 6)
+  }, [displayCategories, showAllCategories])
+
+  const effectiveUrgentJobs = useMemo(() => {
+    return urgentJobs.length > 0
+      ? urgentJobs
+      : [jobs[0], jobs[1]].map((j) => ({ ...j, urgent: true } as unknown as JobSummaryDto))
+  }, [urgentJobs])
+
   const go = (e: React.FormEvent) => {
     e.preventDefault()
     const p = new URLSearchParams()
@@ -133,6 +196,7 @@ export default function Home() {
 
   return (
     <div className="overflow-x-clip">
+      {/* HERO SECTION */}
       <section className="wash relative">
         <div className="mx-auto grid max-w-6xl items-center gap-8 px-5 pb-16 pt-12 lg:grid-cols-[1.1fr_0.9fr] lg:pb-24 lg:pt-16">
           <div className="relative z-10">
@@ -149,15 +213,20 @@ export default function Home() {
             <form onSubmit={go} className="mt-8 flex max-w-2xl flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] sm:flex-row sm:items-center sm:rounded-full">
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Vị trí, từ khóa, công ty" aria-label="Từ khóa" className="min-w-0 flex-1 rounded-full px-5 py-3 text-[15px] placeholder:text-ink-soft/60 focus:outline-none" />
               <AdministrativeSelect provinceCode={provinceCode} districtCode={districtCode} onProvinceChange={setProvinceCode} onDistrictChange={setDistrictCode} layout="search-bar" />
-
-
-
               <button className="rounded-full bg-brand px-7 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1741b8]">Tìm việc</button>
             </form>
 
             <div className="mt-5 flex max-w-xl flex-wrap gap-2">
               {chips.map(([t, k], i) => (
-                <a key={t} href={`#/jobs${k ? `?q=${encodeURIComponent(k)}` : ""}`} className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${i === 0 ? "bg-brand text-white" : "bg-white/80 text-ink-soft hover:bg-white hover:text-brand"}`}>
+                <a
+                  key={t}
+                  href={i === 0 ? "#/jobs?urgent=1" : `#/jobs${k ? `?q=${encodeURIComponent(k)}` : ""}`}
+                  className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                    i === 0
+                      ? "bg-red-600 text-white shadow-xs hover:bg-red-700"
+                      : "bg-white/80 text-ink-soft hover:bg-white hover:text-brand"
+                  }`}
+                >
                   {t}
                 </a>
               ))}
@@ -186,16 +255,172 @@ export default function Home() {
         </div>
       </section>
 
+      {/* SECTION 1 (ƯU TIÊN SỐ 1): VIỆC LÀM TUYỂN GẤP — ĐI LÀM NGAY (BỐ CỤC MỞ, THOÁNG ĐÃNG) */}
+      <section className="mx-auto max-w-6xl px-5 pt-16 pb-12">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-3.5 py-1 text-xs font-bold text-red-700">
+              <span className="size-2 rounded-full bg-red-600 animate-ping" />
+              Ưu tiên · Cần người đi làm ngay
+            </div>
+            <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight text-navy sm:text-3xl">
+              🚨 Việc làm tuyển gấp hôm nay
+            </h2>
+            <p className="mt-1 text-sm text-ink-soft">
+              Các ca làm đang thiếu người gấp, xét duyệt nhanh trong ngày và có thể nhận ca ngay.
+            </p>
+          </div>
+          <a
+            href="#/jobs?urgent=1"
+            className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-5 py-2.5 text-sm font-semibold text-red-600 shadow-2xs transition-all hover:bg-red-600 hover:text-white hover:border-red-600"
+          >
+            Xem tất cả tin tuyển gấp →
+          </a>
+        </div>
+
+        {isLoadingUrgent ? (
+          <div className="grid gap-5 md:grid-cols-2">
+            {[1, 2].map((i) => (
+              <div key={i} className="h-40 animate-pulse rounded-3xl border border-red-100 bg-white p-5" />
+            ))}
+          </div>
+        ) : effectiveUrgentJobs.length === 1 ? (
+          <div className="mx-auto max-w-3xl">
+            <JobCard j={effectiveUrgentJobs[0]} />
+          </div>
+        ) : (
+          <div className="grid gap-5 md:grid-cols-2">
+            {effectiveUrgentJobs.map((j) => (
+              <JobCard key={j.id} j={j} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 2 (ƯU TIÊN SỐ 2): GỢI Ý VIỆC LÀM PHÙ HỢP VỚI BẠN (AI MATCHING - NỀN MỀM FULL-BLEED) */}
+      {(!user || !user.role || user.role === "seeker") && (
+        <section className="border-y border-rule/70 bg-gradient-to-b from-slate-50/70 via-sky-50/20 to-white py-16">
+          <div className="mx-auto max-w-6xl px-5">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-brand/20 bg-brand/5 px-3.5 py-1 text-xs font-bold text-brand">
+                  ✨ AI Matching · Cá nhân hóa theo 4 trọng số
+                </div>
+                <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight text-navy sm:text-3xl">
+                  Việc làm phù hợp nhất với bạn
+                </h2>
+                <p className="mt-1 text-sm text-ink-soft">
+                  Tự động chấm điểm dựa trên Khung giờ nhận việc, Khoảng cách di chuyển, Mức lương kỳ vọng và Ngành nghề yêu thích.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {user && (
+                  <>
+                    <a
+                      href="#/schedule"
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-800 shadow-2xs hover:bg-emerald-50 transition-colors"
+                    >
+                      ⏰ Khung giờ nhận việc
+                    </a>
+                    <a
+                      href="#/preferences"
+                      className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-white px-3.5 py-2 text-xs font-bold text-brand shadow-2xs hover:bg-sky transition-colors"
+                    >
+                      🎯 Chỉnh trọng số AI
+                    </a>
+                  </>
+                )}
+                <a
+                  href="#/jobs?tab=matching"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1741b8]"
+                >
+                  Xem tất cả gợi ý ({matchingJobs.length > 0 ? `${matchingJobs.length}+` : "AI"}) →
+                </a>
+              </div>
+            </div>
+
+            {!user ? (
+              <div className="flex flex-col items-center justify-between gap-6 rounded-3xl border border-brand/20 bg-white p-6 sm:p-8 shadow-xs md:flex-row">
+                <div className="space-y-2">
+                  <p className="font-display text-lg font-bold text-navy">
+                    Đăng nhập để xem điểm % phù hợp cho từng ca làm
+                  </p>
+                  <div className="flex flex-wrap gap-4 text-xs font-medium text-ink-soft">
+                    <span className="flex items-center gap-1 text-emerald-700">
+                      <span className="text-sm">✓</span> Khớp 100% thời khóa biểu
+                    </span>
+                    <span className="flex items-center gap-1 text-emerald-700">
+                      <span className="text-sm">✓</span> Bán kính gần trường / nơi ở
+                    </span>
+                    <span className="flex items-center gap-1 text-emerald-700">
+                      <span className="text-sm">✓</span> Tối ưu theo mức lương kỳ vọng
+                    </span>
+                  </div>
+                </div>
+                <a
+                  href="#/login"
+                  className="shrink-0 rounded-full bg-brand px-7 py-3 text-sm font-semibold text-white shadow-xs hover:bg-[#1741b8] transition-colors"
+                >
+                  Đăng nhập ngay →
+                </a>
+              </div>
+            ) : isLoadingMatching ? (
+              <div className="grid gap-5 md:grid-cols-2">
+                {[1, 2].map((i) => (
+                  <div key={i} className="h-44 animate-pulse rounded-3xl border border-rule bg-white p-5" />
+                ))}
+              </div>
+            ) : matchingJobs.length === 1 ? (
+              <div className="mx-auto max-w-3xl">
+                <JobCard j={matchingJobs[0]} />
+              </div>
+            ) : matchingJobs.length > 1 ? (
+              <div className="grid gap-5 md:grid-cols-2">
+                {matchingJobs.map((m) => (
+                  <JobCard key={m.jobId} j={m} />
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-between gap-4 rounded-3xl border border-dashed border-brand/30 bg-white p-6 sm:flex-row">
+                <div>
+                  <p className="font-display text-lg font-bold text-navy">
+                    Chưa tìm thấy ca làm khớp hoàn toàn với bộ tiêu chí hiện tại
+                  </p>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    Hãy mở rộng thêm khung giờ nhận việc hoặc tăng bán kính di chuyển để AI gợi ý nhiều việc làm hơn.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <a
+                    href="#/schedule"
+                    className="rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    + Mở thêm giờ nhận việc
+                  </a>
+                  <a
+                    href="#/preferences"
+                    className="rounded-full border border-brand/40 bg-white px-5 py-2.5 text-xs font-bold text-brand hover:bg-sky"
+                  >
+                    Chỉnh tiêu chí & bán kính
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 3: KHÁM PHÁ THEO NGÀNH NGHỀ (TỐI ƯU 6 MỤC ĐẦU + NÚT MỞ RỘNG) */}
       <section className="mx-auto max-w-6xl px-5 py-20">
         <div className="mb-10 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-3xl font-extrabold tracking-tight text-navy sm:text-4xl">Khám phá theo ngành nghề</h2>
             <p className="mt-2 text-ink-soft">Chọn loại việc hợp kỹ năng, sở thích và thời khóa biểu của bạn.</p>
           </div>
-          <a href="#/jobs" className="text-sm font-semibold text-brand hover:underline">Xem tất cả ngành nghề →</a>
+          <a href="#/jobs" className="text-sm font-semibold text-brand hover:underline">Xem tất cả việc làm →</a>
         </div>
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {displayCategories.map((c) => (
+          {visibleCategories.map((c) => (
             <li key={c.id ?? c.name}>
               <a href={`#/jobs?cat=${encodeURIComponent(c.queryKey)}`} className={`group relative block h-56 overflow-hidden rounded-[28px] ${c.bg} transition-transform duration-300 hover:-translate-y-1.5`}>
                 <img src={img(c.photo, 420, 460)} alt={c.alt} loading="lazy" className="absolute bottom-0 right-0 h-[88%] w-[52%] rounded-tl-[36px] object-cover transition-transform duration-500 group-hover:scale-105" />
@@ -210,8 +435,21 @@ export default function Home() {
             </li>
           ))}
         </ul>
+
+        {displayCategories.length > 6 && (
+          <div className="mt-8 text-center">
+            <button
+              type="button"
+              onClick={() => setShowAllCategories(!showAllCategories)}
+              className="inline-flex items-center gap-2 rounded-full border border-rule bg-white px-6 py-2.5 text-sm font-semibold text-navy shadow-2xs hover:border-brand hover:text-brand transition-all"
+            >
+              {showAllCategories ? "Thu gọn danh mục ↑" : `+ Xem thêm ${displayCategories.length - 6} ngành nghề khác ↓`}
+            </button>
+          </div>
+        )}
       </section>
 
+      {/* SECTION 4: BẮT ĐẦU VỚI 3 BƯỚC */}
       <section className="relative overflow-hidden bg-snow">
         <div className="mx-auto max-w-6xl px-5 py-20">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -240,6 +478,7 @@ export default function Home() {
         </div>
       </section>
 
+      {/* SECTION 5: VIỆC LÀM NỔI BẬT HÔM NAY (GIỮ NGUYÊN 100%) */}
       <section className="mx-auto max-w-6xl px-5 py-20">
         <div className="mb-10 flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -281,6 +520,7 @@ export default function Home() {
         )}
       </section>
 
+      {/* SECTION 6: BANNER CHÂN TRANG (TỐI ƯU MINH HỌA & KHÔNG LỖI ẢNH) */}
       <section className="px-5 pb-24">
         <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[36px] bg-gradient-to-br from-brand via-[#2a63ff] to-[#19b6e0] px-8 py-14 text-white sm:px-14">
           <div className="absolute -right-10 -top-10 size-56 rounded-full bg-sun/90" />
@@ -319,10 +559,32 @@ export default function Home() {
                 )}
               </div>
             </div>
-            <div className="relative hidden h-60 md:block">
-              <img src={img("1649768453000-07c369a51b36", 360, 420)} alt="Sinh viên cười với sách" loading="lazy" className="absolute left-4 top-0 h-48 w-40 -rotate-6 rounded-lg border-[6px] border-white object-cover shadow-xl" />
-              <img src={img("1507206130118-b5907f817163", 360, 420)} alt="Sinh viên làm việc với laptop" loading="lazy" className="absolute bottom-0 right-4 h-48 w-40 rotate-6 rounded-lg border-[6px] border-white object-cover shadow-xl" />
-              <span className="absolute left-0 top-44 font-hand text-xl text-white">Cơ hội ở khắp nơi</span>
+
+            {/* MINH HỌA TRỰC QUAN GÓC PHẢI - THIẾT KẾ GLASSMORPHISM CHẮC CHẮN */}
+            <div className="relative hidden h-64 md:flex flex-col justify-center items-end pr-4">
+              <div className="w-72 rounded-2xl bg-white/15 backdrop-blur-md border border-white/30 p-4 shadow-2xl transform -rotate-3 hover:rotate-0 transition-all duration-300">
+                <div className="flex items-center gap-3.5">
+                  <span className="grid size-11 place-items-center rounded-xl bg-sun text-navy font-bold text-xl shadow-xs">
+                    ⚡
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-bold text-sun uppercase tracking-wider">Tin tuyển thật</p>
+                    <p className="text-sm font-bold text-white">100% Doanh nghiệp xác thực</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="w-72 rounded-2xl bg-white/20 backdrop-blur-md border border-white/35 p-4 shadow-2xl transform rotate-3 -mt-3 hover:rotate-0 transition-all duration-300">
+                <div className="flex items-center gap-3.5">
+                  <span className="grid size-11 place-items-center rounded-xl bg-aqua text-navy font-bold text-xl shadow-xs">
+                    ⏰
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-bold text-aqua uppercase tracking-wider">Khớp lịch 100%</p>
+                    <p className="text-sm font-bold text-white">Đi làm không trùng giờ học</p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

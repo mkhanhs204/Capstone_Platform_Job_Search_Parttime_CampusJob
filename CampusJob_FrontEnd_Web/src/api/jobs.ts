@@ -92,6 +92,12 @@ export interface MatchingJobDto {
   distanceKm: number
   matchScore: number
   explanation?: ScoreExplanationDto | null
+  urgent?: boolean
+  address?: string | null
+  companyAvatarUrl?: string | null
+  availableShiftsCount?: number
+  nextStartTime?: string | null
+  nextEndTime?: string | null
 }
 
 export interface JobSearchQuery {

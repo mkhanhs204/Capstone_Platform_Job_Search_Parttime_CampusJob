@@ -153,3 +153,98 @@ export function mapBusyKeysToBackend(
 
   return { days }
 }
+
+export const DAY_FULL_NAMES: Record<FrontendDay, string> = {
+  T2: "Thứ Hai",
+  T3: "Thứ Ba",
+  T4: "Thứ Tư",
+  T5: "Thứ Năm",
+  T6: "Thứ Sáu",
+  T7: "Thứ Bảy",
+  CN: "Chủ Nhật",
+}
+
+export interface TimeInterval {
+  startHour: number
+  endHour: number
+  startTime: string // "07:00"
+  endTime: string   // "11:00"
+  duration: number  // 4
+}
+
+export const formatHour = (h: number): string => `${String(h).padStart(2, "0")}:00`
+
+/**
+ * Gộp các slot 60p liền kề trong một ngày thành danh sách các khoảng thời gian (Bận hoặc Rảnh)
+ */
+function buildContiguousIntervals(
+  day: FrontendDay,
+  busySet: Set<string>,
+  targetBusyState: boolean
+): TimeInterval[] {
+  const intervals: TimeInterval[] = []
+  let currentStart: number | null = null
+
+  // Các slot từ 6h sáng đến 21h tối (tương ứng khoảng 06:00 -> 22:00)
+  for (let h = 6; h <= 21; h++) {
+    const key = `${day}-${formatHour(h)}`
+    const isBusy = busySet.has(key)
+
+    if (isBusy === targetBusyState) {
+      if (currentStart === null) {
+        currentStart = h
+      }
+    } else {
+      if (currentStart !== null) {
+        intervals.push({
+          startHour: currentStart,
+          endHour: h,
+          startTime: formatHour(currentStart),
+          endTime: formatHour(h),
+          duration: h - currentStart,
+        })
+        currentStart = null
+      }
+    }
+  }
+
+  if (currentStart !== null) {
+    intervals.push({
+      startHour: currentStart,
+      endHour: 22,
+      startTime: formatHour(currentStart),
+      endTime: formatHour(22),
+      duration: 22 - currentStart,
+    })
+  }
+
+  return intervals
+}
+
+export function getDayBusyIntervals(day: FrontendDay, busySet: Set<string>): TimeInterval[] {
+  return buildContiguousIntervals(day, busySet, true)
+}
+
+export function getDayFreeIntervals(day: FrontendDay, busySet: Set<string>): TimeInterval[] {
+  return buildContiguousIntervals(day, busySet, false)
+}
+
+/**
+ * Tách một khoảng giờ [startHour, endHour) cho danh sách các ngày thành mảng keys: ["T2-07:00", ...]
+ */
+export function expandIntervalToKeys(
+  days: FrontendDay[],
+  startHour: number,
+  endHour: number
+): string[] {
+  const keys: string[] = []
+  if (endHour <= startHour) return keys
+  for (const d of days) {
+    for (let h = startHour; h < endHour; h++) {
+      if (h >= 6 && h <= 21) {
+        keys.push(`${d}-${formatHour(h)}`)
+      }
+    }
+  }
+  return keys
+}

@@ -12,14 +12,17 @@ public class MatchingCoordinator : IMatchingCoordinator
 {
     private readonly IJobRepository _jobRepository;
     private readonly IJobSeekerRepository _jobSeekerRepository;
+    private readonly IApplicationRepository? _applicationRepository;
     private readonly MatchingScoreCalculator _calculator;
 
     public MatchingCoordinator(
         IJobRepository jobRepository,
-        IJobSeekerRepository jobSeekerRepository)
+        IJobSeekerRepository jobSeekerRepository,
+        IApplicationRepository? applicationRepository = null)
     {
         _jobRepository = jobRepository;
         _jobSeekerRepository = jobSeekerRepository;
+        _applicationRepository = applicationRepository;
         _calculator = new MatchingScoreCalculator();
     }
 
@@ -31,13 +34,16 @@ public class MatchingCoordinator : IMatchingCoordinator
         var activeJobs = await _jobRepository.GetActiveJobsAsync(cancellationToken);
         if (activeJobs.Count == 0) return Array.Empty<MatchingJobDto>();
 
-        // 2. Tải tùy chọn Preferences và lịch bận của ứng viên (nếu có JobSeekerId)
+        // 2. Tải tùy chọn Preferences, lịch cá nhân và các ca đã chốt (CONFIRMED) của ứng viên
         JobSeekerPreference? prefs = null;
         var preferredCatIds = new HashSet<int>();
         var weeklySchedules = (IReadOnlyList<JobSeekerSchedule>)Array.Empty<JobSeekerSchedule>();
         var specificBusyDates = (IReadOnlyList<JobSeekerSpecificBusyDate>)Array.Empty<JobSeekerSpecificBusyDate>();
+        var confirmedShifts = (IReadOnlyList<JobTimeSlot>)Array.Empty<JobTimeSlot>();
 
         var seekerLocation = new GeoLocation(query.Latitude, query.Longitude);
+        var now = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(now.AddHours(7));
 
         if (!string.IsNullOrWhiteSpace(query.JobSeekerId))
         {
@@ -45,9 +51,17 @@ public class MatchingCoordinator : IMatchingCoordinator
             var preferredCategories = await _jobSeekerRepository.GetPreferredCategoriesWithDetailAsync(query.JobSeekerId, cancellationToken);
             preferredCatIds = preferredCategories.Select(pc => pc.CategoryId).ToHashSet();
 
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
             weeklySchedules = await _jobSeekerRepository.GetWeeklySchedulesWithSlotsAsync(query.JobSeekerId, cancellationToken);
             specificBusyDates = await _jobSeekerRepository.GetUpComingSpecificBusyDateAsync(query.JobSeekerId, today, cancellationToken);
+
+            if (_applicationRepository != null)
+            {
+                var seekerApps = await _applicationRepository.GetBySeekerIdAsync(query.JobSeekerId, cancellationToken);
+                confirmedShifts = seekerApps
+                    .Where(a => a.Status == ApplicationStatus.Confirmed && a.JobTimeSlot != null && a.JobTimeSlot.WorkDate >= today)
+                    .Select(a => a.JobTimeSlot!)
+                    .ToList();
+            }
 
             if (seekerLocation.Latitude == 0 && seekerLocation.Longitude == 0)
             {
@@ -64,6 +78,7 @@ public class MatchingCoordinator : IMatchingCoordinator
         var weightDist = (double)(prefs?.WeightDistance ?? 1.0m);
         var weightSal = (double)(prefs?.WeightSalary ?? 1.0m);
         var weightCat = (double)(prefs?.WeightCategory ?? 1.0m);
+        var weightSched = (double)(prefs?.WeightSchedule ?? 1.0m);
         var expectedSalary = prefs?.ExpectedSalaryMin ?? query.PreferredSalary;
 
         var results = new List<MatchingJobDto>();
@@ -82,8 +97,12 @@ public class MatchingCoordinator : IMatchingCoordinator
             var isCatMatch = preferredCatIds.Contains(job.CategoryId) ||
                              (query.PreferredCategory != null && string.Equals(job.Category?.Name, query.PreferredCategory, StringComparison.OrdinalIgnoreCase));
 
-            // Tính tỷ lệ rảnh lịch (Availability Ratio)
-            var availabilityRatio = CalculateAvailabilityRatio(job.JobTimeSlots, weeklySchedules, specificBusyDates);
+            // Tính tỷ lệ rảnh lịch (Availability Ratio) có loại trừ cả những ca làm đã chốt (CONFIRMED)
+            var availabilityRatio = CalculateAvailabilityRatio(
+                job.JobTimeSlots,
+                weeklySchedules,
+                specificBusyDates,
+                confirmedShifts);
 
             // Hard filter 2: Nếu xung đột 100% các ca làm việc thì không gợi ý
             if (availabilityRatio <= 0.0 && job.JobTimeSlots.Count > 0) continue;
@@ -100,8 +119,28 @@ public class MatchingCoordinator : IMatchingCoordinator
                 weightDistance: weightDist,
                 weightSalary: weightSal,
                 weightCategory: weightCat,
-                weightSchedule: 1.0,
+                weightSchedule: weightSched,
                 maxDistanceKm: maxDistanceKm);
+
+            var nextShift = job.JobTimeSlots
+                .Where(s => s.WorkDate >= today)
+                .OrderBy(s => s.WorkDate)
+                .ThenBy(s => s.StartTime)
+                .FirstOrDefault()
+                ?? job.JobTimeSlots
+                    .OrderBy(s => s.WorkDate)
+                    .ThenBy(s => s.StartTime)
+                    .FirstOrDefault();
+
+            var availableShiftsCount = job.JobTimeSlots.Count(s =>
+            {
+                var occupied = s.Applications != null
+                    ? s.Applications.Count(a =>
+                        a.Status == ApplicationStatus.Confirmed ||
+                        (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now))
+                    : 0;
+                return s.Vacancies > occupied;
+            });
 
             results.Add(new MatchingJobDto(
                 JobId: job.Id,
@@ -111,21 +150,35 @@ public class MatchingCoordinator : IMatchingCoordinator
                 SalaryPerHour: salary,
                 DistanceKm: Math.Round(distanceKm, 2),
                 MatchScore: Math.Round(scoreExp.TotalScore * 100, 1), // Thang điểm 0 - 100
-                Explanation: scoreExp
+                Explanation: scoreExp,
+                Urgent: job.Urgent,
+                Address: job.Address,
+                CompanyAvatarUrl: job.Recruiter?.LogoUrl ?? job.Recruiter?.User?.AvatarUrl,
+                AvailableShiftsCount: availableShiftsCount,
+                NextStartTime: nextShift?.StartTime,
+                NextEndTime: nextShift?.EndTime
             ));
         }
 
-        // Sắp xếp theo MatchScore giảm dần và lấy số lượng theo Limit
-        return results.OrderByDescending(x => x.MatchScore).Take(query.Limit).ToList();
+        // Sắp xếp theo MatchScore giảm dần, nếu bằng điểm thì ưu tiên tin Tuyển gấp (Urgent), và lấy số lượng theo Limit
+        return results
+            .OrderByDescending(x => x.MatchScore)
+            .ThenByDescending(x => x.Urgent)
+            .Take(query.Limit)
+            .ToList();
     }
 
     /// <summary>
-    /// Đối chiếu các ca làm việc của Job với Lịch bận theo tuần và Lịch bận đột xuất của sinh viên
+    /// Đối chiếu các ca làm việc của Job với:
+    /// - Các ca làm việc đã chốt (CONFIRMED) của ứng viên
+    /// - Lịch nghỉ đột xuất theo ngày (Specific Busy Date)
+    /// - Lịch nhận việc cố định trong tuần (Weekly Schedule)
     /// </summary>
     private static double CalculateAvailabilityRatio(
         ICollection<JobTimeSlot> jobSlots,
         IReadOnlyList<JobSeekerSchedule> weeklySchedules,
-        IReadOnlyList<JobSeekerSpecificBusyDate> specificBusyDates)
+        IReadOnlyList<JobSeekerSpecificBusyDate> specificBusyDates,
+        IReadOnlyList<JobTimeSlot> confirmedShifts)
     {
         if (jobSlots == null || jobSlots.Count == 0) return 1.0;
 
@@ -134,8 +187,17 @@ public class MatchingCoordinator : IMatchingCoordinator
         {
             bool isBusy = false;
 
-            // 1. Kiểm tra lịch bận đột xuất (Specific Busy Date)
-            if (specificBusyDates.Any(b =>
+            // 1. Kiểm tra trùng giờ với ca làm việc ứng viên đã chốt (CONFIRMED)
+            if (confirmedShifts.Any(cs =>
+                cs.WorkDate == slot.WorkDate &&
+                slot.StartTime < cs.EndTime &&
+                slot.EndTime > cs.StartTime))
+            {
+                isBusy = true;
+            }
+
+            // 2. Kiểm tra lịch nghỉ đột xuất (Specific Busy Date)
+            if (!isBusy && specificBusyDates.Any(b =>
                 b.BusyDate == slot.WorkDate &&
                 b.TimeSlot != null &&
                 slot.StartTime < b.TimeSlot.EndTime &&
@@ -144,7 +206,7 @@ public class MatchingCoordinator : IMatchingCoordinator
                 isBusy = true;
             }
 
-            // 2. Kiểm tra lịch bận định kỳ trong tuần (Weekly Schedule)
+            // 3. Kiểm tra lịch cố định trong tuần (Weekly Schedule)
             if (!isBusy)
             {
                 var dayOfWeek = (ScheduleDay)(int)slot.WorkDate.DayOfWeek;

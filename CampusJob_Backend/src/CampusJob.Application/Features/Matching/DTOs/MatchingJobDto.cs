@@ -10,5 +10,11 @@ public record MatchingJobDto(
     decimal SalaryPerHour,
     double DistanceKm,
     double MatchScore,
-    ScoreExplanation? Explanation = null
+    ScoreExplanation? Explanation = null,
+    bool Urgent = false,
+    string? Address = null,
+    string? CompanyAvatarUrl = null,
+    int AvailableShiftsCount = 0,
+    TimeSpan? NextStartTime = null,
+    TimeSpan? NextEndTime = null
 );
