@@ -528,6 +528,16 @@ export interface ReviewResultDto {
   createdAtUtc: string
 }
 
+export interface CreateReportDto {
+  targetType: "JOB" | "APPLICATION" | "USER" | "REVIEW" | "POST" | "COMMENT" | number
+  targetId: string
+  reason: string
+}
+
+export interface CreateReportResultDto {
+  id: number
+}
+
 // --- Enum Normalizers & Badge Helpers (BE C# Integer <-> String) ---
 
 export type NormalizedJobStatus = "Draft" | "Open" | "Closed" | "Expired"
@@ -677,6 +687,15 @@ export function getProficiencyLabel(level: unknown): string {
     return "Trung cấp"
   }
   return "Cơ bản"
+}
+
+const REPORT_TARGET_TYPE_MAP: Record<string, number> = {
+  USER: 0,
+  JOB: 1,
+  APPLICATION: 2,
+  REVIEW: 3,
+  POST: 4,
+  COMMENT: 5,
 }
 
 export const recruitersApi = {
@@ -861,6 +880,22 @@ export const recruitersApi = {
     const { data } = await apiClient.get<CandidateHistoricalReviewsResponseDto>(
       `/jobs/${jobId}/applications/${applicationId}/candidate-reviews`
     )
+    return data
+  },
+
+  /**
+   * Gửi báo cáo sự cố hoặc vi phạm (POST /api/reports)
+   */
+  async createReport(dto: CreateReportDto): Promise<CreateReportResultDto> {
+    const numericType =
+      typeof dto.targetType === "number"
+        ? dto.targetType
+        : (REPORT_TARGET_TYPE_MAP[String(dto.targetType).toUpperCase()] ?? 1)
+    const { data } = await apiClient.post<CreateReportResultDto>("/reports", {
+      targetType: numericType,
+      targetId: String(dto.targetId),
+      reason: dto.reason,
+    })
     return data
   },
 }
