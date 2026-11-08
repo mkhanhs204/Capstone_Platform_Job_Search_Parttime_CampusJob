@@ -21,4 +21,7 @@
     <ProjectReference Include="..\CampusJob.Infrastructure\CampusJob.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Update="appsettings.Backup.local.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
 </Project>

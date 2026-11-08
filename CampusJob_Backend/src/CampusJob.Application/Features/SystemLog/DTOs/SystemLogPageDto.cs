@@ -1,8 +1,5 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.SystemLog.DTOs
 {
@@ -13,5 +10,11 @@ namespace CampusJob.Application.Features.SystemLog.DTOs
 
         public bool HasMore { get; init; }
         public long? NextAfterId { get; init; }
+        public int TotalCount { get; init; }
+        public int PageNumber { get; init; } = 1;
+        public int PageSize { get; init; } = 20;
+        public int TotalPages => PageSize > 0 ? (int)Math.Ceiling(TotalCount / (double)PageSize) : 0;
+        public bool HasPreviousPage => PageNumber > 1;
+        public bool HasNextPage => PageNumber < TotalPages;
     }
 }

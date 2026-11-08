@@ -8,6 +8,7 @@ using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Application.Features.Community.Validation;
 using System.Net;
 using System.Text.Json;
 
@@ -22,7 +23,7 @@ public class PostHandlerTests
             yield return new object?[] { update, null, PostType.Experience, ErrorCode.CommunityContentRequired.Code };
             yield return new object?[] { update, "", PostType.Experience, ErrorCode.CommunityContentRequired.Code };
             yield return new object?[] { update, " \t\n", PostType.Experience, ErrorCode.CommunityContentRequired.Code };
-            yield return new object?[] { update, new string('a', 1000 + 1), PostType.Experience, ErrorCode.CommunityContentTooLong.Code };
+            yield return new object?[] { update, new string('a', PostInputRules.MaxContentLength + 1), PostType.Experience, ErrorCode.CommunityContentTooLong.Code };
             yield return new object?[] { update, "Content", null, ErrorCode.CommunityPostTypeRequired.Code };
             yield return new object?[] { update, "Content", (PostType)(-1), ErrorCode.CommunityPostTypeInvalid.Code };
             yield return new object?[] { update, "Content", (PostType)3, ErrorCode.CommunityPostTypeInvalid.Code };
@@ -117,7 +118,7 @@ public class PostHandlerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task CreateAndUpdate_RejectFlaggedContentWithoutSaving(bool update)
+    public async Task CreateAndUpdate_SaveFlaggedContentForReviewWithoutPublishing(bool update)
     {
         var store = new Store();
         store.AiClient.Response = new(
@@ -125,16 +126,13 @@ public class PostHandlerTests
             new[] { new AiFinding("SPAM", 95m, "Repeated advertisement") },
             "Spam detected.");
 
-        var exception = await Assert.ThrowsAsync<AppException>(() =>
-            HandleAsync(store, update, "Repeated advertisement", PostType.Tip));
+        await HandleAsync(store, update, "Repeated advertisement", PostType.Tip);
 
-        Assert.Same(ErrorCode.CommunityAiContentFlagged, exception.ErrorCode);
-        Assert.Equal(ErrorType.Validation, exception.ErrorCode.Type);
-        Assert.Equal("The content may violate community guidelines. Please review and revise it.", exception.Message);
-        Assert.Equal(0, store.Adds);
-        Assert.Equal(0, store.Saves);
-        Assert.Equal("Original", store.Post!.Content);
-        Assert.Equal(PostType.Experience, store.Post.Type);
+        Assert.Equal(update ? 0 : 1, store.Adds);
+        Assert.Equal(1, store.Saves);
+        Assert.True(store.Post!.IsHidden);
+        Assert.Equal(PostModerationStatus.PendingReview, store.Post.ModerationStatus);
+        Assert.Equal(95m, store.Post.AiConfidenceScore);
         Assert.Equal(1, store.AiClient.Calls);
     }
 
@@ -249,7 +247,7 @@ public class PostHandlerTests
         Store store, bool update, string? content, PostType? type, string userId = "author",
         CancellationToken cancellationToken = default)
     {
-        var analyzer = new AnalyzeContentPostHandler(store.AiClient);
+        var analyzer = new AnalyzeContentPostHandler(store.AiClient, store);
         if (update)
         {
             var result = await new UpdatePostHandler(store, store, new UpdatePostCommandValidator(), analyzer)
@@ -261,12 +259,14 @@ public class PostHandlerTests
             var result = await new CreatePostHandler(store, store, new CreatePostCommandValidator(), analyzer)
                 .HandleAsync(new() { Content = content, Type = type }, userId, cancellationToken);
             Assert.True(result.IsSuccess);
-            Assert.Equal(10, result.Value);
+            Assert.Equal(10, result.Value.Id);
         }
     }
 
-    private sealed class Store : IPostRepository, IUnitOfWork
+    private sealed class Store : IPostRepository, IUnitOfWork, IContentModerationPolicyRepository
     {
+        public Task<IReadOnlyList<ModerationRule>> GetActiveAsync(ModerationRuleRuleScope scope, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<ModerationRule>>([new() { Id = 1, RuleScope = ModerationRuleRuleScope.Post, ConfidenceThreshold = 90m, ModerationAction = ModerationRuleModerationAction.PendingReview }]);
         public AiClientStub AiClient { get; } = new();
 
         public Post? Post { get; set; } = new()

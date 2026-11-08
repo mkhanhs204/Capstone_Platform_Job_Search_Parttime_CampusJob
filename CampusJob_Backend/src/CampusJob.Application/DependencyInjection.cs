@@ -362,6 +362,7 @@ public static class DependencyInjection
         services.AddScoped<GetMyProfileHandler>();
         services.AddScoped<UpdateMyProfileHandler>();
         services.AddScoped<UploadAvatarHandler>();
+        services.AddScoped<CampusJob.Application.Features.Community.Commands.UploadPostImage.UploadPostImageHandler>();
 
         // Recruiter Profile & eKYC Verification
         services.AddScoped<GetMyRecruiterProfileHandler>();

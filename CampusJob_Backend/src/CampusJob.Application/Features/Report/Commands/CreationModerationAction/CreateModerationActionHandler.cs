@@ -117,7 +117,11 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
                 {
                     var post = await _moderationRepository.GetPostForModerationAsync(id, cancellationToken)
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
-                    return ChangeVisibility(post.IsHidden, command, hidden => post.IsHidden = hidden);
+                    return ChangeVisibility(post.IsHidden, command, hidden =>
+                    {
+                        post.IsHidden = hidden;
+                        post.ModerationStatus = hidden ? PostModerationStatus.Hidden : PostModerationStatus.Passed;
+                    });
                 }
                 case ReportTargetType.Comment:
                 {

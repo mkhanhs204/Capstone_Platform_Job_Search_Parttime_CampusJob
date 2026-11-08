@@ -4,6 +4,7 @@ using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Domain.Enums;
+using CampusJob.Application.Common.Logging;
 
 namespace CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 
@@ -53,6 +54,7 @@ public class UpdateUserAccountHandler
 
         // 3. Kiểm tra dữ liệu đầu vào
         _validator.Validate(command);
+        using var auditScope = AuditLog.Begin((AuditLog.Current ?? new()) with { Reason = command.Reason?.Trim() });
 
         // 4. Lấy tài khoản thuộc phạm vi được phép sửa
         var allowedRoles = new[]

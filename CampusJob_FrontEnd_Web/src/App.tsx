@@ -56,6 +56,7 @@ import Moderation from "./pages/admin/Moderation"
 import Reports from "./pages/admin/Reports"
 
 import Users from "./pages/admin/Users"
+import AdminNotifications from "./pages/admin/Notifications"
 
 import MDash from "./pages/manager/Dashboard"
 
@@ -87,6 +88,8 @@ import { useStore, update, actions, ractions, mactions, aactions } from "./store
 
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
 import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
+import { RealtimeNotificationToast } from "./components/RealtimeNotificationToast"
+import { initRealtimeNotifications, stopRealtimeNotifications } from "./services/realtimeNotifications"
 
 const seekerOnly = ["me", "schedule", "applications", "preferences", "account"]
 const guarded = [...seekerOnly, "notifications"]
@@ -195,15 +198,19 @@ export default function App() {
           actions.fetchNotifications()
 
           if (role === "seeker") {
+            actions.fetchNotifications(profile.id)
             actions.fetchSavedJobs()
             actions.fetchSchedule()
           } else if (role === "recruiter") {
+            actions.fetchNotifications(profile.id)
             ractions.fetchCompanyProfile()
             ractions.fetchQuota()
           } else if (role === "manager") {
+            actions.fetchNotifications(profile.id)
             mactions.fetchPackages()
             mactions.fetchTransactions()
           } else if (role === "admin") {
+            actions.fetchNotifications(profile.id)
             aactions.fetchUsers()
             aactions.fetchModerationPolicies()
           }
@@ -222,6 +229,17 @@ export default function App() {
       window.removeEventListener("cjs-session-expired", expireSession)
     }
   }, [authRevision])
+
+  useEffect(() => {
+    if (user?.id) {
+      initRealtimeNotifications(user.id)
+    } else {
+      stopRealtimeNotifications()
+    }
+    return () => {
+      stopRealtimeNotifications()
+    }
+  }, [user?.id])
 
   useEffect(() => {
     if (!authReady || authError) return
@@ -243,7 +261,9 @@ export default function App() {
       const link = event.target instanceof Element ? event.target.closest("a") : null
       if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
       const url = new URL(link.href)
-      if (url.origin !== window.location.origin || !/^\/admin(?:\/|$)/.test(url.pathname)) return
+      const isCurrentManaged = /^\/(admin|community)(?:\/|$)/.test(window.location.pathname)
+      const isTargetManaged = /^\/(admin|community)(?:\/|$)/.test(url.pathname)
+      if (url.origin !== window.location.origin || (!isCurrentManaged && !isTargetManaged)) return
       event.preventDefault()
       navigate(url.pathname + url.search + url.hash)
     }
@@ -317,7 +337,7 @@ export default function App() {
       break
 
     case "notifications":
-      page = <Notifications />
+      page = user?.role === "admin" ? <AdminNotifications /> : <Notifications />
 
       break
 
@@ -395,6 +415,10 @@ export default function App() {
           page = <Backups />
           break
 
+        case "notifications":
+          page = <AdminNotifications />
+          break
+
         case "account":
           page = <AAccount />
           break
@@ -426,7 +450,7 @@ export default function App() {
           break
 
         case "community":
-          page = <MCommunity />
+          page = <Community />
           break
 
         case "users":
@@ -512,6 +536,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <RealtimeNotificationToast />
       {!isDashboard && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">
         {blocked || wrongRole ? null : page}

@@ -9,6 +9,7 @@ Tài liệu REST API và Webhooks:
 - [Bộ lọc Community Posts, Reports và Job Moderation](List_Filtering_Guide.md)
 - [Manager/Admin Dashboards và Operational Analytics](Analytics_Implementation_Guide.md)
 - [Hybrid Analytics Aggregator theo ngày Việt Nam (NS-15)](Hybrid_Analytics_Guide.md)
+- [Backup database thủ công: cấu hình, worker MySQL và kiểm thử](Manual_Backup_Guide.md)
 
 ## Quy ước đầu vào Command / Query
 

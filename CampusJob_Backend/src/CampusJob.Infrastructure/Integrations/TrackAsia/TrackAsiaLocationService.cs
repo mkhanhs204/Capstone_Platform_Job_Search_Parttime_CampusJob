@@ -7,6 +7,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Infrastructure.Logging;
+using System.Diagnostics;
 
 namespace CampusJob.Infrastructure.Integrations.TrackAsia;
 
@@ -18,12 +21,14 @@ public class TrackAsiaLocationService : ILocationService
     private readonly bool _newAdmin;
     private readonly bool _includeOldAdmin;
     private readonly ILogger<TrackAsiaLocationService> _logger;
+    private readonly ISystemAudit? _audit;
 
     [ActivatorUtilitiesConstructor]
     public TrackAsiaLocationService(
         HttpClient httpClient,
         IOptions<TrackAsiaSettings> settings,
-        ILogger<TrackAsiaLocationService> logger)
+        ILogger<TrackAsiaLocationService> logger,
+        ISystemAudit? audit = null)
     {
         _httpClient = httpClient;
         var cfg = settings.Value;
@@ -32,12 +37,14 @@ public class TrackAsiaLocationService : ILocationService
         _newAdmin = cfg.NewAdmin;
         _includeOldAdmin = cfg.IncludeOldAdmin;
         _logger = logger;
+        _audit = audit;
     }
 
     public TrackAsiaLocationService(
         HttpClient httpClient,
         IConfiguration configuration,
-        ILogger<TrackAsiaLocationService> logger)
+        ILogger<TrackAsiaLocationService> logger,
+        ISystemAudit? audit = null)
     {
         _httpClient = httpClient;
         _baseUrl = (configuration["TrackAsia:BaseUrl"] ?? "https://maps.track-asia.com").TrimEnd('/');
@@ -45,6 +52,7 @@ public class TrackAsiaLocationService : ILocationService
         _newAdmin = configuration.GetValue("TrackAsia:NewAdmin", true);
         _includeOldAdmin = configuration.GetValue("TrackAsia:IncludeOldAdmin", true);
         _logger = logger;
+        _audit = audit;
     }
 
     public async Task<(double Latitude, double Longitude)?> GeocodeAddressAsync(
@@ -62,6 +70,7 @@ public class TrackAsiaLocationService : ILocationService
         string address,
         CancellationToken cancellationToken = default)
     {
+        var watch = Stopwatch.StartNew();
         if (string.IsNullOrWhiteSpace(address))
             return null;
 
@@ -70,6 +79,7 @@ public class TrackAsiaLocationService : ILocationService
         // Fallback an toàn cho môi trường test offline khi chưa cấu hình API key
         if (string.IsNullOrWhiteSpace(_apiKey) || _apiKey == "YOUR_TRACK_ASIA_API_KEY")
         {
+            await ExternalAudit.FailureAsync(_audit, "TrackAsia", "Geocode", "NOT_CONFIGURED", watch.ElapsedMilliseconds, attempt: 0);
             _logger.LogWarning("TrackAsia API key is not configured. Falling back to default HCMC coordinates.");
             return new GeocodeResultDto(
                 Latitude: 10.77099,
@@ -86,7 +96,8 @@ public class TrackAsiaLocationService : ILocationService
             var includeOldAdminParam = (_newAdmin && _includeOldAdmin) ? "&include_old_admin=true" : string.Empty;
             var url = $"{_baseUrl}/api/v2/geocode/json?address={Uri.EscapeDataString(trimmedAddress)}&key={Uri.EscapeDataString(_apiKey)}&new_admin={newAdminParam}{includeOldAdminParam}&size=1";
 
-            var response = await _httpClient.GetFromJsonAsync<TrackAsiaGeocodeResponse>(url, cancellationToken);
+            var response = await ExternalAudit.RunAsync(_audit, "TrackAsia", "Geocode",
+                () => _httpClient.GetFromJsonAsync<TrackAsiaGeocodeResponse>(url, cancellationToken), cancellationToken);
             if (response?.Status == "OK" && response.Results.Count > 0)
             {
                 var first = response.Results[0];
@@ -101,6 +112,7 @@ public class TrackAsiaLocationService : ILocationService
             }
 
             _logger.LogWarning("TrackAsia Geocoding v2 returned status '{Status}' for address '{Address}'", response?.Status, trimmedAddress);
+            await ExternalAudit.FailureAsync(_audit, "TrackAsia", "Geocode", response?.Status ?? "EMPTY_RESPONSE", watch.ElapsedMilliseconds);
             return null;
         }
         catch (Exception ex)
@@ -117,6 +129,7 @@ public class TrackAsiaLocationService : ILocationService
         double? longitude = null,
         CancellationToken cancellationToken = default)
     {
+        var watch = Stopwatch.StartNew();
         if (string.IsNullOrWhiteSpace(address))
             return null;
 
@@ -127,6 +140,7 @@ public class TrackAsiaLocationService : ILocationService
 
         if (string.IsNullOrWhiteSpace(_apiKey) || _apiKey == "YOUR_TRACK_ASIA_API_KEY")
         {
+            await ExternalAudit.FailureAsync(_audit, "TrackAsia", "ConvertAddress", "NOT_CONFIGURED", watch.ElapsedMilliseconds, attempt: 0);
             _logger.LogWarning("TrackAsia API key is not configured. Returning input address for conversion fallback.");
             return new ConvertAddressResultDto(trimmedAddress, trimmedAddress, normalizedMigrateType);
         }
@@ -143,7 +157,8 @@ public class TrackAsiaLocationService : ILocationService
 
             var url = $"{_baseUrl}/api/v2/place/convert/json?text={Uri.EscapeDataString(trimmedAddress)}&migrate_type={normalizedMigrateType}{latLngParam}&key={Uri.EscapeDataString(_apiKey)}";
 
-            var response = await _httpClient.GetFromJsonAsync<TrackAsiaConvertResponse>(url, cancellationToken);
+            var response = await ExternalAudit.RunAsync(_audit, "TrackAsia", "ConvertAddress",
+                () => _httpClient.GetFromJsonAsync<TrackAsiaConvertResponse>(url, cancellationToken), cancellationToken);
             if (response?.Status == "OK" && response.Results.Count > 0)
             {
                 var first = response.Results[0];
@@ -155,6 +170,7 @@ public class TrackAsiaLocationService : ILocationService
             }
 
             _logger.LogWarning("TrackAsia Convert v2 returned status '{Status}' for address '{Address}'", response?.Status, trimmedAddress);
+            await ExternalAudit.FailureAsync(_audit, "TrackAsia", "ConvertAddress", response?.Status ?? "EMPTY_RESPONSE", watch.ElapsedMilliseconds);
             return null;
         }
         catch (Exception ex)

@@ -112,9 +112,9 @@ export default function Notifications() {
           ))}
         </ul>
       ) : (
-        <Empty
+<Empty
           title="Không có thông báo"
-          text="Khi có cập nhật về hồ sơ hoặc việc làm mới, bạn sẽ thấy ở đây."
+          text="Khi có cập nhật về hệ thống hoặc việc làm mới, bạn sẽ thấy ở đây."
           href="#/jobs"
           cta="Khám phá việc làm →"
         />
