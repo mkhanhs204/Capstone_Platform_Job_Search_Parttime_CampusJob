@@ -382,6 +382,64 @@ export interface CandidateHistoricalReviewDto {
   isCurrentRecruiter: boolean
 }
 
+// --- Recruiter Dashboard DTOs ---
+export interface RecruiterDashboardQuotaDto {
+  normalPostsRemaining: number
+  urgentPostsRemaining: number
+}
+
+export interface RecruiterDashboardPendingCandidateDto {
+  applicationId: number
+  jobId: number
+  jobTitle: string
+  jobSeekerId: string
+  fullName: string
+  avatarUrl?: string | null
+  appliedAtUtc: string
+  aiScreeningStatus?: string | null
+  matchedCriteriaCount: number
+  totalCriteriaCount: number
+}
+
+export interface RecruiterDashboardRecentJobDto {
+  id: number
+  title: string
+  status: number
+  statusName: string
+  createdAtUtc: string
+  totalApplications: number
+  shiftsCount: number
+}
+
+export interface RecruiterDashboardTrendDto {
+  date: string
+  dayLabel: string
+  count: number
+}
+
+export interface RecruiterDashboardDto {
+  openJobsCount: number
+  totalJobsCount: number
+  pendingApplicationsCount: number
+  offeredApplicationsCount: number
+  confirmedApplicationsCount: number
+  completedApplicationsCount: number
+  rejectedApplicationsCount: number
+  totalApplicationsCount: number
+  quota: RecruiterDashboardQuotaDto
+  recentPendingCandidates: RecruiterDashboardPendingCandidateDto[]
+  recentJobs: RecruiterDashboardRecentJobDto[]
+  weeklyTrends: RecruiterDashboardTrendDto[]
+}
+
+export interface GeocodeResultDto {
+  latitude: number
+  longitude: number
+  inputAddress: string
+  formattedAddress?: string | null
+  oldFormattedAddress?: string | null
+}
+
 export interface CandidateHistoricalReviewsResponseDto {
   averageRating?: number | null
   totalReviewsCount: number
@@ -622,6 +680,18 @@ export function getProficiencyLabel(level: unknown): string {
 }
 
 export const recruitersApi = {
+  // --- Recruiter Dashboard ---
+  async getDashboard(): Promise<RecruiterDashboardDto> {
+    const { data } = await apiClient.get<RecruiterDashboardDto>("/dashboards/recruiter")
+    return data
+  },
+
+  // --- Location Geocoding ---
+  async geocodeAddress(address: string): Promise<GeocodeResultDto> {
+    const { data } = await apiClient.post<GeocodeResultDto>("/locations/geocode", { address })
+    return data
+  },
+
   // --- Profile & eKYC ---
   async getMyProfile(): Promise<RecruiterProfileDto> {
     const { data } = await apiClient.get<RecruiterProfileDto>("/recruiters/me/profile")

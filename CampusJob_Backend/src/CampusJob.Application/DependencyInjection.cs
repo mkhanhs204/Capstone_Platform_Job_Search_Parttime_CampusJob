@@ -45,6 +45,7 @@ using CampusJob.Application.Features.Analytics.Queries.GetJobPostingPerformance;
 using CampusJob.Application.Features.Analytics.Queries.GetManagerDashboard;
 using CampusJob.Application.Features.Analytics.Queries.GetOperationalStatistics;
 using CampusJob.Application.Features.Analytics.Queries.GetSystemAdminDashboard;
+using CampusJob.Application.Features.Analytics.Queries.GetRecruiterDashboard;
 using CampusJob.Application.Features.Analytics.Services;
 using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
@@ -181,6 +182,7 @@ public static class DependencyInjection
         services.AddScoped<GetAnalyticsOverviewHandler>();
         services.AddScoped<GetManagerDashboardHandler>();
         services.AddScoped<GetSystemAdminDashboardHandler>();
+        services.AddScoped<GetRecruiterDashboardHandler>();
         services.AddScoped<GetAdminReportHandler>();
         services.AddScoped<GetOperationalStatisticsHandler>();
         services.AddScoped<GetJobPostingPerformanceHandler>();
