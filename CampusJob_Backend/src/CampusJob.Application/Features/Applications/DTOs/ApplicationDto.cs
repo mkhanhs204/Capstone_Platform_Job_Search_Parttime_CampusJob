@@ -4,6 +4,7 @@ namespace CampusJob.Application.Features.Applications.DTOs;
 
 public record ApplicationDto(
     long Id,
+    string JobSeekerId,
     long JobId,
     long JobTimeSlotId,
     string JobTitle,
@@ -14,5 +15,9 @@ public record ApplicationDto(
     decimal? Salary,
     ApplicationStatus Status,
     DateTime AppliedAtUtc,
-    DateTime? OfferExpiresAtUtc
-);
+    DateTime? OfferExpiresAtUtc = null
+)
+{
+    public string RecruiterName => CompanyName;
+    public DateTime CreatedAtUtc => AppliedAtUtc;
+}

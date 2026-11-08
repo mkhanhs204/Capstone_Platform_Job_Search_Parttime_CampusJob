@@ -48,6 +48,7 @@ public record RecruiterJobDetailDto
     public double Latitude { get; init; }
     public double Longitude { get; init; }
     public decimal? Salary { get; init; }
+    public SalaryType SalaryType { get; init; }
     public JobStatus Status { get; init; }
     public bool IsHidden { get; init; }
     public JobAiModerationStatus AiModerationStatus { get; init; }

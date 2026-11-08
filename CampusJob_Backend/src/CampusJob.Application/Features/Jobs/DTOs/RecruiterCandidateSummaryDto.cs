@@ -49,6 +49,16 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public string AiScreeningStatus { get; init; } = "NOT_REQUIRED";
         public int MatchedCriteriaCount { get; init; }
         public int TotalCriteriaCount { get; init; }
+        public IReadOnlyList<CandidateCriterionBadgeDto> CriteriaResults { get; init; } = Array.Empty<CandidateCriterionBadgeDto>();
+
         public bool HasReview { get; init; }
+    }
+
+    public record CandidateCriterionBadgeDto
+    {
+        public long CriterionId { get; init; }
+        public string CriterionName { get; init; } = string.Empty;
+        public bool IsRequired { get; init; }
+        public string MatchStatus { get; init; } = "UNPROCESSED";
     }
 }

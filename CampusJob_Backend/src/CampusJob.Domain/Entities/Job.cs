@@ -16,6 +16,7 @@ public class Job : BaseEntity<long>
     public string Address { get; set; } = string.Empty;
     public Point Location { get; set; } = null!;
     public decimal? Salary { get; set; }
+    public SalaryType SalaryType { get; set; } = SalaryType.Hourly;
     public JobStatus Status { get; set; } = JobStatus.Draft;
     public bool IsHidden { get; set; } = false;
     public JobAiModerationStatus AiModerationStatus { get; set; } = JobAiModerationStatus.Pending;

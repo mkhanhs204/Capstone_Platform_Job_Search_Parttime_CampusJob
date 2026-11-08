@@ -110,7 +110,17 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
   )
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  className = "max-w-lg",
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  className?: string
+}) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose()
     window.addEventListener("keydown", k)
@@ -118,7 +128,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   }, [onClose])
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-navy/50 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[28px] bg-white p-7 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-[90vh] w-full ${className} overflow-y-auto rounded-[28px] bg-white p-7 shadow-2xl`}>
         <div className="mb-5 flex items-start justify-between gap-4">
           <h2 className="font-display text-2xl font-bold text-navy">{title}</h2>
           <button

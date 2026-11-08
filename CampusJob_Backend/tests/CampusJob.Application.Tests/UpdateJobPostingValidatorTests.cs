@@ -563,6 +563,38 @@ public class UpdateJobPostingValidatorTests
         Assert.True(ex.Errors.ContainsKey("CandidateCriteria"));
     }
 
+    [Fact]
+    public void Validate_ShouldThrowValidationException_WhenCandidateCriteriaExceedsLimit()
+    {
+        var command = CreateValidCommand() with
+        {
+            CandidateCriteria = Enumerable.Range(1, 6)
+                .Select(i => new UpdateJobCriterionInput(null, $"Tiêu chí {i}", $"Giá trị {i}", true))
+                .ToList()
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("CandidateCriteria"));
+        Assert.Contains("cannot have more than 5", ex.Errors["CandidateCriteria"][0]);
+    }
+
+    [Fact]
+    public void Validate_ShouldThrowValidationException_WhenDuplicateCriterionNamesExistCaseInsensitive()
+    {
+        var command = CreateValidCommand() with
+        {
+            CandidateCriteria = new List<UpdateJobCriterionInput>
+            {
+                new() { CriterionName = "Chuyên ngành", CriterionValue = "CNTT", IsRequired = true },
+                new() { CriterionName = "chuyên ngành ", CriterionValue = "Kinh tế", IsRequired = false }
+            }
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("CandidateCriteria"));
+        Assert.Contains("Duplicate", ex.Errors["CandidateCriteria"][0]);
+    }
+
     // =========================================================================
     // 11. HỢP LỆ TOÀN DIỆN (SUCCESS CASE)
     // =========================================================================

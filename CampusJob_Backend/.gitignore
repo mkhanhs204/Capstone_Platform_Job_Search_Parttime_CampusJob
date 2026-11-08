@@ -28,3 +28,6 @@
 # OS files
 .DS_Store
 Thumbs.db
+
+# Scratch testing scripts
+scratch/

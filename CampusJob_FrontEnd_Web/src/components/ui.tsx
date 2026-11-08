@@ -106,7 +106,7 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
   )
 }
 
-const nav = [
+const seekerNav = [
   { label: "Khám phá", href: "#/home", match: ["home", "jobs", "job"] },
   { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"] },
   { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"] },
@@ -138,14 +138,21 @@ const adminAccountLinks = [
   { label: "Đổi mật khẩu", href: "/admin/account" },
 ]
 
+const publicPortalNav = [
+  { label: "Trang chủ", href: "#/home", match: ["home"] },
+  { label: "Chợ việc làm", href: "#/jobs", match: ["jobs", "job"] },
+  { label: "Cộng đồng", href: "#/community", match: ["community"] },
+]
+
 export function Header({ route }: { route: string }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState("")
   const [menu, setMenu] = useState(false)
   const { user, notifs } = useStore()
   const isAdmin = user?.role === "admin"
-  const headerNav = isAdmin ? adminHeaderNav : nav
   const unread = notifs.filter((n) => !n.read).length
+  const activeNav = user?.role === "recruiter" ? publicPortalNav : seekerNav
+  const headerNav = isAdmin ? adminHeaderNav : activeNav
   const search = (e: React.FormEvent) => {
     e.preventDefault()
     window.location.hash = `#/jobs?q=${encodeURIComponent(q)}`
@@ -182,8 +189,16 @@ export function Header({ route }: { route: string }) {
           </form>
         )}
         {user ? (
-          <div className={`relative hidden items-center gap-3 md:flex ${isAdmin ? "ml-auto" : ""}`}>
-                        <a
+          <div className={`relative hidden items-center gap-2.5 md:flex ${isAdmin ? "ml-auto" : ""}`}>
+            {user.role === "recruiter" && (
+              <a
+                href="#/r"
+                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand/90"
+              >
+                🏢 Bảng điều khiển NTD →
+              </a>
+            )}
+            <a
               href={isAdmin ? "/admin/notifications" : "#/notifications"}
               title="Thông báo"
               aria-label="Thông báo"
@@ -246,7 +261,7 @@ export function Header({ route }: { route: string }) {
       {open && (
         <div className="space-y-1 border-t border-rule bg-white px-5 pb-4 pt-2 text-sm font-medium lg:hidden" onClick={() => setOpen(false)}>
           {[
-            ...(isAdmin ? adminHeaderNav : nav),
+            ...(isAdmin ? adminHeaderNav : activeNav),
             ...(user
               ? user.role === "manager"
                 ? [

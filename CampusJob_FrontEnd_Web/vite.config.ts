@@ -6,7 +6,7 @@ import path from 'node:path'
 import siteConfiguration from './.figma/make/site.json' with { type: 'json' }
 
 
-// Vite config — https://vitejs.dev/config/
+// Vite config â€” https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.

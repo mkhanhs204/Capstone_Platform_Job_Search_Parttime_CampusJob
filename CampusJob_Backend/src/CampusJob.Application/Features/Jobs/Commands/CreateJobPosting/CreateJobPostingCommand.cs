@@ -19,6 +19,7 @@ public record CreateJobPostingCommand
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
     public decimal? Salary { get; init; }
+    public SalaryType SalaryType { get; init; } = SalaryType.Hourly;
     public DateTime? ExpiredAtUtc { get; init; }
     public bool PublishNow { get; init; }
 

@@ -61,12 +61,63 @@ public sealed class ReviewRepository(CampusJobDbContext context) : IReviewReposi
             }).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<CandidateHistoricalReviewDto>> GetCandidateHistoricalReviewsAsync(
+        string jobSeekerId,
+        string currentRecruiterId,
+        int? take = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = context.Reviews
+            .AsNoTracking()
+            .Where(r => r.JobSeekerId == jobSeekerId && !r.IsHidden)
+            .OrderByDescending(r => r.Id);
+
+        var page = take.HasValue && take.Value > 0 ? query.Take(take.Value) : query;
+
+        var items = await (
+            from review in page
+            join recruiter in context.Recruiters on review.RecruiterId equals recruiter.Id into recruiters
+            from recruiter in recruiters.DefaultIfEmpty()
+            join author in context.Users on review.RecruiterId equals author.Id into authors
+            from author in authors.DefaultIfEmpty()
+            orderby review.Id descending
+            select new
+            {
+                review.Id,
+                review.Rating,
+                review.Comment,
+                review.CreatedAtUtc,
+                JobId = review.Application.JobId,
+                JobTitle = review.Application.Job.Title,
+                review.RecruiterId,
+                CompanyName = recruiter == null ? null : recruiter.CompanyName,
+                CompanyLogo = recruiter == null ? null : recruiter.LogoUrl,
+                IsVerified = recruiter != null && recruiter.IsVerified,
+                AuthorName = author == null ? null : author.FullName ?? author.Username,
+                AuthorAvatar = author == null ? null : author.AvatarUrl
+            }).ToListAsync(cancellationToken);
+
+        return items.Select(x => new CandidateHistoricalReviewDto
+        {
+            ReviewId = x.Id,
+            Rating = (int)x.Rating,
+            Comment = x.Comment,
+            CreatedAtUtc = x.CreatedAtUtc,
+            JobId = x.JobId,
+            JobTitle = x.JobTitle,
+            CompanyName = !string.IsNullOrWhiteSpace(x.CompanyName) ? x.CompanyName : (!string.IsNullOrWhiteSpace(x.AuthorName) ? x.AuthorName : "Nhà tuyển dụng"),
+            CompanyLogoUrl = !string.IsNullOrWhiteSpace(x.CompanyLogo) ? x.CompanyLogo : x.AuthorAvatar,
+            IsCompanyVerified = x.IsVerified,
+            IsCurrentRecruiter = string.Equals(x.RecruiterId, currentRecruiterId, StringComparison.OrdinalIgnoreCase)
+        }).ToList();
+    }
+
     public async Task<bool> ExistsByApplicationIdAsync(long applicationId, CancellationToken cancellationToken = default)
     {
         return await context.Reviews.AnyAsync(r => r.ApplicationId == applicationId, cancellationToken);
     }
 
-    public async Task AddAsync (Domain.Entities.Review review,  CancellationToken cancellationToken = default)
+    public async Task AddAsync(Domain.Entities.Review review, CancellationToken cancellationToken = default)
     {
         await context.Reviews.AddAsync(review, cancellationToken);
     }

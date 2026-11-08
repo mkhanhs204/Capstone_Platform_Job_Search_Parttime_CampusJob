@@ -15,6 +15,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
         public long? JobTimeSlotId { get; init; }
         public ApplicationStatus? Status { get; init; }
         public string? Keyword { get; init; }
+        public IReadOnlyList<long>? MatchedCriterionIds { get; init; }
+        public string? MatchMode { get; init; } = "AND";
+        public AiScreeningTaskStatus? AiScreeningStatus { get; init; }
+        public bool? OnlyRequiredCriteriaMatched { get; init; }
         public int PageNumber { get; init; } = 1;
         public int PageSize { get; init; } = 10;
     }

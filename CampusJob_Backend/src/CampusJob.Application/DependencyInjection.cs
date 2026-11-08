@@ -1,4 +1,7 @@
+using CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScreeningTasks;
 using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
+using CampusJob.Application.Features.Jobs.Queries.GetJobCriteria;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobCriteria;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
 using CampusJob.Application.Features.Offers.Commands.RespondToJobOffer;
@@ -15,10 +18,12 @@ using CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow;
 using CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion;
 using CampusJob.Application.Features.Jobs.Commands.RejectCandidate;
 using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
+using CampusJob.Application.Features.Reviews.Queries.GetCandidateHistoricalReviews;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
 using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Application.Features.Jobs.Commands.CloseJobPosting;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
@@ -364,11 +369,17 @@ public static class DependencyInjection
         services.AddScoped<UpdateMyRecruiterProfileHandler>();
         services.AddScoped<VerifyRecruiterEkycHandler>();
 
-        // Jobs
         // Jobs 
+        services.AddScoped<CandidateEvaluationInputBuilder>();
+        services.AddScoped<ProcessAiScreeningTasksHandler>();
+        services.AddScoped<GetJobCriteriaHandler>();
+        services.AddScoped<UpdateJobCriteriaValidator>();
+        services.AddScoped<UpdateJobCriteriaHandler>();
         services.AddScoped<GetRecruiterCandidateDetailHandler>();
+        services.AddScoped<GetCandidateHistoricalReviewsHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();
+        services.AddScoped<CloseJobPostingHandler>();
         services.AddScoped<UpdateJobPostingValidator>();
         services.AddScoped<UpdateJobPostingHandler>();
         services.AddScoped<CreateJobPostingValidator>();
@@ -381,6 +392,7 @@ public static class DependencyInjection
         services.AddScoped<ConfirmJobCompletionHandler>();
         services.AddScoped<ReportCandidateNoShowHandler>();
         services.AddScoped<SubmitCandidateReviewHandler>();
+        services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
         services.AddScoped<SendPostJobReviewRemindersHandler>();
         services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
         services.AddScoped<GetAutoCompletionCandidatesHandler>();

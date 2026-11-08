@@ -1,3 +1,5 @@
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using CampusJob.Application.Common.Models;
@@ -12,6 +14,7 @@ namespace CampusJob.API.Controllers;
 [Route("api/[controller]")]
 public class OffersController : ControllerBase
 {
+
     private readonly GetMyJobOffersHandler _getMyOffersHandler;
     private readonly GetMyJobOfferDetailHandler _getDetailHandler;
     private readonly RespondToJobOfferHandler _respondHandler;

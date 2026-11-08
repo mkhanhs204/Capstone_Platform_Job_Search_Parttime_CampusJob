@@ -54,6 +54,7 @@ public class ApplyForShiftHandler(
                 userId, shift.WorkDate, shift.StartTime, shift.EndTime, cancellationToken))
                 throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
 
+
             string? snapshot = null;
             if (command.AttachCurrentCv)
             {

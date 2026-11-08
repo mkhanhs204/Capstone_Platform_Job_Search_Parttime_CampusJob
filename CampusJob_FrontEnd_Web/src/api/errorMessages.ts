@@ -32,10 +32,53 @@ const accountErrors = [
   [1034, "Google sign-in has not been configured. Please contact the administrator.", "Đăng nhập bằng Google chưa được cấu hình. Vui lòng liên hệ quản trị viên."],
 ] as const
 
-const byCode = new Map<number, string>(accountErrors.map(([code, , message]) => [code, message]))
+const recruiterErrors = [
+  // --- 03: Candidate Recruitment, Offers, Shifts, Completion, No-Show & Reviews (3001 - 3012) ---
+  [3001, "The application was not found for this job posting.", "Không tìm thấy hồ sơ ứng tuyển này cho tin tuyển dụng."],
+  [3002, "The application cannot be transitioned from its current status.", "Không thể chuyển đổi trạng thái cho hồ sơ ở thời điểm hiện tại."],
+  [3003, "Cannot send a job offer because the work shift has already started or passed.", "Không thể gửi lời mời nhận việc vì ca làm việc đã bắt đầu hoặc đã qua."],
+  [3004, "Cannot send a job offer because all vacancies for this shift are currently confirmed or reserved by active offers.", "Không thể gửi lời mời nhận việc vì ca làm này đã đủ người hoặc các chỉ tiêu đang được giữ chỗ."],
+  [3005, "Cannot confirm completion or report no-show before the scheduled work shift has started.", "Không thể xác nhận hoàn thành hoặc báo vắng mặt trước khi ca làm việc bắt đầu."],
+  [3006, "Cannot confirm job completion before the scheduled work shift has ended.", "Không thể xác nhận hoàn thành ca trước khi thời gian ca làm việc kết thúc."],
+  [3007, "A reason or explanation is required when reporting a candidate no-show.", "Vui lòng nhập lý do khi báo ứng viên vắng mặt (No-Show)."],
+  [3008, "Rejection reason cannot exceed 500 characters.", "Lý do từ chối không được vượt quá 500 ký tự."],
+  [3009, "No-show reason cannot exceed 500 characters.", "Lý do vắng mặt không được vượt quá 500 ký tự."],
+  [3010, "A rating and review can only be submitted after the application reaches COMPLETED status.", "Chỉ có thể gửi đánh giá và nhận xét sau khi ca làm việc đã hoàn thành."],
+  [3011, "A review has already been submitted for this application.", "Hồ sơ ứng tuyển này đã được đánh giá rồi."],
+  [3012, "The review comment cannot exceed 1000 characters.", "Nội dung nhận xét đánh giá không được vượt quá 1000 ký tự."],
+
+  // --- 04: Job Postings, Shifts & Screening Criteria Management (4001 - 4015) ---
+  [4001, "The job posting was not found.", "Không tìm thấy tin tuyển dụng yêu cầu."],
+  [4002, "You do not have permission to modify this job posting.", "Bạn không có quyền chỉnh sửa tin tuyển dụng này."],
+  [4003, "The specified work shift does not belong to this job posting.", "Ca làm việc không thuộc tin tuyển dụng này."],
+  [4004, "The selected category does not exist.", "Ngành nghề đã chọn không tồn tại."],
+  [4005, "One or more selected skills do not exist.", "Một hoặc nhiều kỹ năng đã chọn không tồn tại."],
+  [4006, "Closed or expired job postings cannot be edited.", "Không thể chỉnh sửa tin tuyển dụng đã đóng hoặc hết hạn."],
+  [4007, "Cannot delete a work shift that already has candidate applications.", "Không thể xóa ca làm việc đã có ứng viên nộp hồ sơ."],
+  [4008, "Cannot change the work date, start time, or end time of a shift that already has candidate applications.", "Không thể thay đổi ngày làm hoặc khung giờ của ca đã có ứng viên nộp hồ sơ."],
+  [4009, "Shift vacancies cannot be reduced below the number of confirmed or active offered candidates.", "Không thể giảm chỉ tiêu tuyển dụng xuống dưới số lượng ứng viên đã chốt hoặc đang giữ chỗ."],
+  [4010, "Custom AI screening criteria cannot be altered or removed once applications have been submitted.", "Không thể chỉnh sửa hoặc xóa tiêu chí sàng lọc AI khi tin đã có ứng viên nộp hồ sơ."],
+  [4011, "Cannot unhide a job posting that was rejected by AI or Manager moderation.", "Không thể mở hiển thị tin tuyển dụng đã bị Quản trị viên hoặc AI từ chối phê duyệt."],
+  [4012, "Work shift start time must be before end time, with minimum duration of 1 hour.", "Giờ bắt đầu ca làm phải trước giờ kết thúc và kéo dài ít nhất 1 giờ."],
+  [4013, "Work shift date must be in the future.", "Ngày làm việc của ca phải ở trong tương lai."],
+  [4014, "At least one valid work shift is required to publish a job posting.", "Cần có ít nhất một ca làm việc hợp lệ để xuất bản tin tuyển dụng."],
+  [4015, "An active or draft job posting with this title already exists in your account.", "Tiêu đề tin tuyển dụng này đã tồn tại trong tài khoản của bạn."],
+  [4016, "Only open job postings can be closed.", "Chỉ tin tuyển dụng đang ở trạng thái 'Đang tuyển' mới có thể đóng."],
+  [4017, "Cannot close a job posting that is currently under moderation review or requires changes.", "Không thể đóng tin tuyển dụng đang trong quá trình kiểm duyệt hoặc đang yêu cầu chỉnh sửa."],
+
+  // --- 07: AI Moderation & Reviews (7001 - 7203) ---
+  [7001, "The content was flagged by automated moderation for policy review.", "Nội dung tin tuyển dụng có dấu hiệu vi phạm chính sách cộng đồng, vui lòng kiểm tra lại."],
+  [7002, "The content violates community guidelines and cannot be published.", "Nội dung vi phạm quy chuẩn cộng đồng và không thể xuất bản."],
+  [7201, "Only managers can view all ratings and reviews.", "Bạn không có quyền xem tất cả đánh giá."],
+  [7203, "Rating must be between 1 and 5.", "Điểm đánh giá phải từ 1 đến 5 sao."],
+] as const
+
+const allErrors = [...accountErrors, ...recruiterErrors]
+
+const byCode = new Map<number, string>(allErrors.map(([code, , message]) => [code, message]))
 const byText = new Map<string, string>([
   ["you do not have permission to modify this post.", "Bạn chỉ có thể sửa hoặc xóa bài viết do chính mình đăng."],
-  ...accountErrors.map(([, english, vietnamese]) => [english.toLowerCase(), vietnamese] as [string, string]),
+  ...allErrors.map(([, english, vietnamese]) => [english.toLowerCase(), vietnamese] as [string, string]),
   ["this field is required.", "Vui lòng nhập đầy đủ thông tin bắt buộc."],
   ["invalid email format. please enter a valid email address.", "Email chưa đúng định dạng. Vui lòng kiểm tra lại."],
   ["invalid phone number format. please enter 9-15 digits.", "Số điện thoại chưa hợp lệ. Vui lòng nhập từ 9 đến 15 chữ số."],
@@ -52,6 +95,25 @@ const byText = new Map<string, string>([
   ["forbidden", "Bạn không có quyền thực hiện thao tác này."],
   ["not found", "Không tìm thấy dữ liệu yêu cầu."],
   ["server error", "Máy chủ tạm thời không xử lý được yêu cầu. Vui lòng thử lại."],
+  ["cannot unhide a job posting that was rejected by ai or manager moderation.", "Không thể mở hiển thị tin tuyển dụng đã bị Quản trị viên hoặc AI từ chối phê duyệt."],
+  ["closed or expired job postings cannot edit custom screening criteria.", "Tin tuyển dụng đã đóng hoặc đã hết hạn nên không thể chỉnh sửa tiêu chí sàng lọc AI."],
+  ["custom ai screening criteria are locked because candidate applications have already been submitted.", "Bộ tiêu chí AI đã được khóa cố định vì tin tuyển dụng đã có ứng viên nộp hồ sơ."],
+  ["closed or expired job postings cannot be edited.", "Tin tuyển dụng đã đóng hoặc đã hết hạn nên không thể chỉnh sửa."],
+  ["a valid categoryid greater than 0 is required.", "Vui lòng chọn ngành nghề hợp lệ."],
+  ["job title is required.", "Vui lòng nhập tiêu đề công việc."],
+  ["job title cannot exceed 150 characters.", "Tiêu đề công việc không được vượt quá 150 ký tự."],
+  ["job description is required.", "Vui lòng nhập mô tả công việc."],
+  ["workplace address is required.", "Vui lòng nhập địa điểm làm việc."],
+  ["workplace address cannot exceed 255 characters.", "Địa điểm làm việc không được vượt quá 255 ký tự."],
+  ["both latitude and longitude must be provided together, or both omitted.", "Vui lòng nhập đủ cả Vĩ độ và Kinh độ, hoặc để trống cả hai."],
+  ["latitude must be between -90 and 90.", "Vĩ độ phải nằm trong khoảng từ -90 đến 90."],
+  ["longitude must be between -180 and 180.", "Kinh độ phải nằm trong khoảng từ -180 đến 180."],
+  ["salary must be greater than or equal to 0.", "Mức lương phải lớn hơn hoặc bằng 0."],
+  ["expired date must be in the future.", "Hạn nhận hồ sơ phải ở trong tương lai."],
+  ["at least one shift is required.", "Tin tuyển dụng phải có ít nhất một ca làm việc."],
+  ["shift vacancies must be greater than 0.", "Số lượng tuyển mỗi ca phải lớn hơn 0."],
+  ["shift start time must be before end time.", "Giờ bắt đầu ca phải trước giờ kết thúc."],
+  ["shift work date must be in the future.", "Ngày làm việc của ca phải ở trong tương lai."],
   ["an unexpected error occurred.", "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau."],
 ])
 
@@ -64,6 +126,24 @@ export function localizeErrorText(value: unknown): string | undefined {
   const text = value.trim()
   const known = byText.get(text.toLowerCase())
   if (known) return known
+
   const lengthError = /^The input exceeds the maximum length of (\d+) characters\.$/i.exec(text)
-  return lengthError ? `Thông tin nhập không được vượt quá ${lengthError[1]} ký tự.` : text
+  if (lengthError) return `Thông tin nhập không được vượt quá ${lengthError[1]} ký tự.`
+
+  const invalidValueForField = /^The value '.*?' is not valid for (?:field )?(\w+)\.?$/i.exec(text)
+  if (invalidValueForField) {
+    return `Giá trị lọc hoặc dữ liệu cho trường '${invalidValueForField[1]}' không hợp lệ.`
+  }
+
+  const invalidGeneralValue = /^The value '.*?' is not valid\.?$/i.exec(text)
+  if (invalidGeneralValue) {
+    return "Giá trị lọc hoặc dữ liệu nhập không hợp lệ. Vui lòng kiểm tra lại."
+  }
+
+  const fieldRequired = /^The (?:field )?(\w+) (?:field )?is required\.?$/i.exec(text)
+  if (fieldRequired) {
+    return `Vui lòng nhập đầy đủ trường ${fieldRequired[1]}.`
+  }
+
+  return text
 }
