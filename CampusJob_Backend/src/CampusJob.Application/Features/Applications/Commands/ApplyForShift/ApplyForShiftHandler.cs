@@ -1,6 +1,7 @@
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Time;
@@ -21,6 +22,7 @@ public class ApplyForShiftHandler(
     IJobSeekerCvRepository cvRepository,
     IProtectedDocumentStorage storage,
     IClock clock,
+    IAnomalySpamTracker? spamTracker = null,
     ILogger<ApplyForShiftHandler>? logger = null)
 {
     public async Task<Result<long>> HandleAsync(ApplyForShiftCommand command, CancellationToken cancellationToken = default)
@@ -80,6 +82,13 @@ public class ApplyForShiftHandler(
                 };
             await applicationRepository.AddAsync(application, cancellationToken);
             await unitOfWork.CommitTransactionAsync(cancellationToken);
+
+            // Ghi nhận telemetry hành động để phát hiện spam ngầm (NS-17)
+            if (spamTracker != null)
+            {
+                await spamTracker.RecordActivityAsync(userId, "APPLICATION_SUBMIT", cancellationToken: cancellationToken);
+            }
+
             return Result<long>.Success(application.Id);
         }
         catch

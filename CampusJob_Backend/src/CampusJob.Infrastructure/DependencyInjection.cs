@@ -178,6 +178,7 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
+        services.AddSingleton<IAnomalySpamTracker, RedisAnomalySpamTracker>();
         services.AddScoped<IAIModerationPolicyRepository, AIModerationPolicyRepository>();
 
         services.AddOptions<GoogleAuthOptions>()
@@ -243,6 +244,15 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddScoped<IDatabaseRestoreEngine, MySqlDatabaseRestoreEngine>();
 
+        services.AddOptions<UnverifiedAccountPrunerOptions>()
+            .Bind(configuration.GetSection(UnverifiedAccountPrunerOptions.SectionName));
+
+        services.AddOptions<ExpiredTokenSweeperOptions>()
+            .Bind(configuration.GetSection(ExpiredTokenSweeperOptions.SectionName));
+
+        services.AddOptions<AnomalySpamDetectionOptions>()
+            .Bind(configuration.GetSection(AnomalySpamDetectionOptions.SectionName));
+
         services.AddHostedService<AIScreeningWorker>();
         services.AddHostedService<AIModerationWorker>();
         services.AddHostedService<OfferExpirationWorker>();
@@ -253,6 +263,9 @@ public static class DependencyInjection
         services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();
         services.AddHostedService<HighMatchAlertScannerWorker>();
+        services.AddHostedService<UnverifiedAccountPrunerWorker>();
+        services.AddHostedService<ExpiredTokenSweeperWorker>();
+        services.AddHostedService<AnomalySpamDetectionWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
