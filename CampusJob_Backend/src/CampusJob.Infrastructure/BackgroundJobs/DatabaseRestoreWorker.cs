@@ -212,11 +212,18 @@ public sealed class DatabaseRestoreWorker(
 
             if (tables.Count == 0) return;
 
+            var excludedTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "restore_history",
+                "backup_records",
+                "system_logs"
+            };
+
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("SET FOREIGN_KEY_CHECKS = 0;");
             foreach (var table in tables)
             {
-                if (table.Equals("restore_history", StringComparison.OrdinalIgnoreCase))
+                if (excludedTables.Contains(table))
                     continue;
 
                 sb.AppendLine($"DROP TABLE IF EXISTS `campusjob`.`{table}`;");

@@ -42,6 +42,12 @@ react(),
           changeOrigin: true,
           secure: false,
         },
+        '/hubs': {
+          target: process.env.VITE_API_URL || env.VITE_API_URL || 'https://localhost:7087',
+          changeOrigin: true,
+          secure: false,
+          ws: true,
+        },
       },
       watch: {
         ignored: [

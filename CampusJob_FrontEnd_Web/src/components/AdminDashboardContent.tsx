@@ -92,6 +92,7 @@ const activityTitles: Record<string, string> = {
   ACCOUNT_UPDATED: "Tài khoản được cập nhật", USER_UPDATED: "Tài khoản được cập nhật", PROFILE_UPDATED: "Hồ sơ người dùng được cập nhật",
   POLICY_UPDATED: "Quy tắc kiểm duyệt được cập nhật", AI_POLICY_UPDATED: "Quy tắc kiểm duyệt được cập nhật", AI_MODERATION_POLICY_UPDATED: "Quy tắc kiểm duyệt được cập nhật",
   BACKUP_COMPLETED: "Sao lưu dữ liệu thành công", BACKUP_FAILED: "Sao lưu dữ liệu thất bại", LOGIN_SUCCESS: "Người dùng đăng nhập", LOGIN_FAILED: "Đăng nhập không thành công",
+  LOGIN_REJECTED: "Đăng nhập bị từ chối", SYSTEM_ERROR: "Lỗi hệ thống",
 }
 function ActivityIcon({ event }: { event: string }) {
   let shape: ReactNode = <><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="9" cy="6" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="9" cy="18" r="2" /></>

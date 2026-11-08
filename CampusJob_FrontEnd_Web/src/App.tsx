@@ -87,6 +87,8 @@ import { useStore, update, actions, ractions, mactions, aactions } from "./store
 
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
 import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
+import { RealtimeNotificationToast } from "./components/RealtimeNotificationToast"
+import { initRealtimeNotifications, stopRealtimeNotifications } from "./services/realtimeNotifications"
 
 const seekerOnly = ["me", "schedule", "applications", "preferences", "account"]
 const guarded = [...seekerOnly, "notifications"]
@@ -226,6 +228,17 @@ export default function App() {
       window.removeEventListener("cjs-session-expired", expireSession)
     }
   }, [authRevision])
+
+  useEffect(() => {
+    if (user?.id) {
+      initRealtimeNotifications(user.id)
+    } else {
+      stopRealtimeNotifications()
+    }
+    return () => {
+      stopRealtimeNotifications()
+    }
+  }, [user?.id])
 
   useEffect(() => {
     if (!authReady || authError) return
@@ -518,6 +531,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <RealtimeNotificationToast />
       {!isDashboard && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">
         {blocked || wrongRole ? null : page}

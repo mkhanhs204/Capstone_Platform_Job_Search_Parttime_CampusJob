@@ -141,6 +141,15 @@ public sealed class AdminNotificationsController : ControllerBase
         var query = _db.Users.AsNoTracking()
             .Where(u => u.AccountStatus == AccountStatus.Active || u.AccountStatus == AccountStatus.PendingVerification);
 
+        // Always exclude Admins from receiving broadcast notifications (Admins broadcast announcements to users)
+        query = query.Where(u => u.Role.Name != "ADMIN");
+
+        var currentAdminId = _currentUser.UserId;
+        if (!string.IsNullOrEmpty(currentAdminId))
+        {
+            query = query.Where(u => u.Id != currentAdminId);
+        }
+
         return targetRole switch
         {
             "JOBSEEKER" => query.Where(u => u.Role.Name == "JOBSEEKER"),

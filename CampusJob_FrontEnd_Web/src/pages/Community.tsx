@@ -1046,11 +1046,9 @@ export default function Community() {
                         <time
                           dateTime={post.createdAtUtc}
                           title="Giờ đăng"
-                          className="mt-0.5 flex items-center gap-1.5 text-xs text-[#65676B]"
+                          className="mt-0.5 block text-xs text-[#65676B]"
                         >
-                          <span>{formatRelativeTime(post.createdAtUtc)}</span>
-                          <span className="text-[#65676B]/60 font-bold">·</span>
-                          <Icon name="globe" className="size-3 text-[#65676B]" />
+                          {formatRelativeTime(post.createdAtUtc)}
                         </time>
                       </div>
                     </div>

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.BackupAndRestore.Commands.CreateBackup;
 using CampusJob.Domain.Entities;
@@ -80,6 +81,39 @@ public sealed class DatabaseBackupWorker(
             .GetRequiredService<IDatabaseBackupEngine>();
 
         await EnsureScheduledAsync(db, cancellationToken);
+
+        // Tự động nhận diện bản sao lưu đã có file hoàn chỉnh trên đĩa nhưng worker bị ngắt trước khi kịp cập nhật DB
+        var creatingRecords = await db.BackupRecords
+            .Where(x => x.Status == BackupRecordStatus.Creating)
+            .ToListAsync(cancellationToken);
+
+        foreach (var rec in creatingRecords)
+        {
+            var storageDir = options.Value.StorageDirectory;
+            if (Directory.Exists(storageDir))
+            {
+                var files = Directory.GetFiles(storageDir, $"backup-{rec.Id}-*.sql.gz");
+                if (files.Length > 0)
+                {
+                    var file = new FileInfo(files[0]);
+                    if (file.Exists && file.Length > 0)
+                    {
+                        await using var stream = file.OpenRead();
+                        var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)).ToLowerInvariant();
+                        rec.Status = BackupRecordStatus.Completed;
+                        rec.StorageKey = file.Name;
+                        rec.SizeBytes = file.Length;
+                        rec.Sha256 = hash;
+                        rec.CompletedAtUtc = file.LastWriteTimeUtc;
+                        rec.ExecutionToken = null;
+                        rec.LeaseUntilUtc = null;
+                        rec.ErrorMessage = null;
+                        await db.SaveChangesAsync(cancellationToken);
+                        logger.LogInformation("Recovered completed backup record {Id} from disk file {FileName}.", rec.Id, file.Name);
+                    }
+                }
+            }
+        }
 
         var now = DateTime.UtcNow;
 

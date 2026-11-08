@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { AdminShell, roleLabel, statusLabel } from "../../components/admin"
+import { AdminShell, roleLabel, showAdminToast, statusLabel } from "../../components/admin"
 import { Pill } from "../../components/recruiter"
 import { Card, Modal, areaCls } from "../../components/seeker"
 import { Button, Field, PasswordField } from "../../components/ui"
@@ -339,6 +339,7 @@ export default function Users() {
             setMode(null)
             setPage(1)
             await Promise.all([loadUsers(1), aactions.fetchUsers()])
+            showAdminToast("Đã tạo tài khoản thành công.")
           }}
         />
       )}
@@ -350,6 +351,7 @@ export default function Users() {
           onSaved={async () => {
             setMode(null)
             await refreshAfterMutation(detail.id)
+            showAdminToast("Đã cập nhật thông tin tài khoản thành công.")
           }}
         />
       )}
@@ -364,6 +366,7 @@ export default function Users() {
           onSaved={async () => {
             setMode(null)
             await refreshAfterMutation(viewId)
+            showAdminToast("Đã cập nhật trạng thái tài khoản thành công.")
           }}
         />
       )}

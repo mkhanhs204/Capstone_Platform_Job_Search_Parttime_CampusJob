@@ -133,7 +133,7 @@ export default function AdminLogDetailsDrawer({ id, onClose }: { id: number; onC
               <dt className="text-[#64748B]">Người thực hiện</dt>
               <dd className="break-words text-right font-semibold text-[#111827]">{query.data.actorDisplayName || query.data.actorUserId || "Hệ thống"}</dd>
               <dt className="text-[#64748B]">Nội dung</dt>
-              <dd className="whitespace-pre-wrap break-words text-right text-[#111827]">{query.data.message || "—"}</dd>
+              <dd className="whitespace-pre-wrap break-words text-right text-[#111827]">{query.data.message === "Bài viết khớp quy tắc kiểm duyệt tự động." ? "Bài viết bị gắn cờ." : (query.data.message || "—")}</dd>
             </dl>
           </section>
           <section aria-labelledby={headingId + "-json"}>

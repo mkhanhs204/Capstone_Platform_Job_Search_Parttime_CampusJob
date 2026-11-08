@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { AdminShell } from "../../components/admin"
+import { AdminShell, showAdminToast } from "../../components/admin"
 import SearchClearButton from "../../components/SearchClearButton"
 import AdminLogDetailsDrawer from "../../components/AdminLogDetailsDrawer"
 import { Card, Toggle, Modal } from "../../components/seeker"
@@ -268,6 +268,7 @@ export default function Logs() {
     try {
       await navigator.clipboard.writeText(code)
       setCopiedId(id)
+      showAdminToast(`Đã sao chép mã sự kiện "${code}".`)
       setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800)
     } catch {
       // ignore
@@ -646,7 +647,7 @@ export default function Logs() {
 
                           {/* Nội dung tóm tắt */}
                           <td className="min-w-[200px] max-w-sm break-words px-4 py-3 text-xs leading-relaxed text-[#334155]">
-                            {log.message}
+                            {log.message === "Bài viết khớp quy tắc kiểm duyệt tự động." ? "Bài viết bị gắn cờ." : log.message}
                           </td>
 
                           {/* Nút Xem chi tiết */}

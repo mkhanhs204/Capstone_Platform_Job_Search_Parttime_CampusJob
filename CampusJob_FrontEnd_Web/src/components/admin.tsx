@@ -7,6 +7,9 @@ import type { AcctStatus, SysUser } from "../store"
 
 import { actions, useStore } from "../store"
 import { navigate } from "../routing"
+import { AdminToast, showAdminToast } from "./AdminToast"
+
+export { showAdminToast }
 
 export const adminNav = [
   { key: "dash", label: "Tổng quan", href: "/admin" },
@@ -166,6 +169,7 @@ export function AdminShell({
 
   return (
     <div className="theme-pro flex min-h-screen bg-snow">
+      <AdminToast />
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-[#E2E8F0] bg-white lg:flex">
         <a href="/admin" className="flex items-center gap-3 px-5 py-5">
           <span className="grid size-9 place-items-center rounded-lg bg-[#2563EB] text-white">
@@ -320,7 +324,7 @@ export function AdminShell({
                   placeholder="Tìm trong console…"
                   className="h-10 w-72 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] pl-10 pr-12 text-sm text-[#111827] placeholder:text-[#64748B] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
                 />
-                {q ? (
+                {q && (
                   <SearchClearButton
                     label="Xóa tìm kiếm trong console"
                     onClear={() => {
@@ -329,10 +333,6 @@ export function AdminShell({
                       consoleSearchRef.current?.focus()
                     }}
                   />
-                ) : (
-                  <kbd className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-md border border-[#E2E8F0] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#64748B]">
-                    ⌘K
-                  </kbd>
                 )}
                 <datalist id="admin-nav">
                   {adminNav.map((n) => (
@@ -360,12 +360,10 @@ export function AdminShell({
                   <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
                   <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                 </svg>
-{unread > 0 ? (
+{unread > 0 && (
                   <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
                     {unread > 99 ? "99+" : unread}
                   </span>
-                ) : (
-                  <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-[#F59E0B] ring-2 ring-white" />
                 )}
               </a>
               <button
