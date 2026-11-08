@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -59,11 +59,15 @@ public sealed class CreateRestoreHandler(
             throw new AppException(ErrorCode.BackupNotRestorable);
         }
 
+        var effectiveReason = command.ApplyToPrimary
+            ? "[APPLY_TO_PRIMARY] " + reason
+            : reason;
+
         var restore = new RestoreHistory
         {
             BackupId = backup.Id,
             RequestedByUserId = currentUser.UserId!,
-            Reason = reason,
+            Reason = effectiveReason,
             RequestedAtUtc = DateTime.UtcNow,
             Status = RestoreHistoryStatus.Queued,
             TargetDatabase =

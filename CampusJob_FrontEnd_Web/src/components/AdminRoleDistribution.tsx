@@ -4,10 +4,10 @@ import { number, roleNames } from "./adminData"
 
 const roleOrder = ["JOBSEEKER", "RECRUITER", "MANAGER", "ADMIN"] as const
 const roleColors: Record<string, string> = {
-  JOBSEEKER: "var(--color-brand)",
-  RECRUITER: "var(--color-navy)",
-  MANAGER: "var(--color-ink-soft)",
-  ADMIN: "var(--color-rule)",
+  JOBSEEKER: "#2563EB",
+  RECRUITER: "#60A5FA",
+  MANAGER: "#14B8A6",
+  ADMIN: "#CBD5E1",
 }
 
 export default function AdminRoleDistribution({ totalUsers, roles }: {
@@ -46,7 +46,7 @@ export default function AdminRoleDistribution({ totalUsers, roles }: {
 
       <div className="relative mx-auto my-5 size-48">
         <svg viewBox="0 0 180 180" className="size-full" role="img" aria-label={`Phân bổ ${number(totalUsers)} tài khoản theo vai trò`}>
-          <circle cx="90" cy="90" r="70" fill="none" stroke="var(--color-mist)" strokeWidth="20" />
+          <circle cx="90" cy="90" r="70" fill="none" stroke="#F1F5F9" strokeWidth="20" />
           <g transform="rotate(-90 90 90)">
             {segments.filter(segment => segment.share > 0).map(segment => (
               <circle
@@ -67,9 +67,9 @@ export default function AdminRoleDistribution({ totalUsers, roles }: {
           </g>
         </svg>
         <div className="pointer-events-none absolute inset-[20%] flex flex-col items-center justify-center text-center">
-          <span className="text-[10px] uppercase tracking-wider text-ink-soft">Tổng số</span>
-          <strong className="mt-1 max-w-full truncate font-mono text-2xl font-bold text-navy" title={number(totalUsers)}>{number(totalUsers)}</strong>
-          <span className="mt-1 text-[10px] text-ink-soft">tài khoản</span>
+          <span className="text-[11px] font-medium uppercase tracking-wider text-[#64748B]">Tổng số</span>
+          <strong className="mt-1 max-w-full truncate font-mono text-2xl font-bold text-[#111827]" title={number(totalUsers)}>{number(totalUsers)}</strong>
+          <span className="mt-1 text-[11px] font-medium text-[#64748B]">tài khoản</span>
         </div>
       </div>
 

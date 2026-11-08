@@ -28,7 +28,7 @@ import {
   managerTransactionsApi,
   packagesApi,
   notificationsApi,
-  type NotificationDto,
+type NotificationDto,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -628,11 +628,12 @@ export const actions = {
     update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
   },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  async fetchNotifications(isRead?: boolean) {
+  async fetchNotifications(isRead?: boolean | string) {
     try {
       const token = localStorage.getItem("cjs_access_token")
       if (!token) return
-      const res = await notificationsApi.getNotifications({ isRead, pageNumber: 1, pageSize: 50 })
+      const param = typeof isRead === "boolean" ? isRead : undefined
+      const res = await notificationsApi.getNotifications({ isRead: param, pageNumber: 1, pageSize: 50 })
       const mapped = res.items.map(mapNotificationDtoToNotif)
       update((s) => ({ ...s, notifs: mapped }))
     } catch {

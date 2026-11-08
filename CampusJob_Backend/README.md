@@ -46,4 +46,6 @@ dotnet run --project src/CampusJob.API/CampusJob.API.csproj
 
 Database phải được cập nhật migration trước khi các background worker khởi chạy. Nếu thiếu bảng `daily_analytics_snapshots`, xem [hướng dẫn cập nhật analytics](docs/api/Hybrid_Analytics_Guide.md#migration-và-triển-khai), bao gồm script SQL cho MySQL Workbench/client.
 
+Backup database thủ công qua trang quản trị: xem [cấu hình MySQL backup và luồng thực thi](docs/api/Manual_Backup_Guide.md). Trên Windows local, chạy `scripts/Configure-LocalBackup.ps1` sau khi build API để cấu hình backup trong môi trường Development.
+
 Xem chi tiết kiến trúc tại [CleanArchitecture.md](CleanArchitecture.md).

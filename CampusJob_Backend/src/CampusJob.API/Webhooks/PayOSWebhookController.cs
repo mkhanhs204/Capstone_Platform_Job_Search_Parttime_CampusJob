@@ -2,6 +2,9 @@ using System.Text.Json;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
 using Microsoft.AspNetCore.Mvc;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Common.Logging;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.API.Webhooks;
 
@@ -12,20 +15,24 @@ public class PayOSWebhookController : ControllerBase
     private readonly IPaymentGateway _paymentGateway;
     private readonly ProcessWebhookHandler _processWebhookHandler;
     private readonly ILogger<PayOSWebhookController> _logger;
+    private readonly ISystemAudit? _audit;
 
     public PayOSWebhookController(
         IPaymentGateway paymentGateway,
         ProcessWebhookHandler processWebhookHandler,
-        ILogger<PayOSWebhookController> logger)
+        ILogger<PayOSWebhookController> logger,
+        ISystemAudit? audit = null)
     {
         _paymentGateway = paymentGateway;
         _processWebhookHandler = processWebhookHandler;
         _logger = logger;
+        _audit = audit;
     }
 
     [HttpPost]
     public async Task<IActionResult> HandleWebhook([FromBody] JsonElement payload, [FromHeader(Name = "x-payos-signature")] string? signature)
     {
+        using var providerScope = AuditLog.Begin((AuditLog.Current ?? new()) with { ActorId = null, ActorName = null, Source = "PayOS" });
         _logger.LogInformation("Received PayOS webhook callback.");
         var rawPayload = payload.GetRawText();
 
@@ -78,6 +85,7 @@ public class PayOSWebhookController : ControllerBase
         // PayOS sends a sample webhook (orderCode = 123, description = "VQRIO123") when verifying Webhook URL on my.payos.vn
         if (orderCode == 123 || string.Equals(description, "VQRIO123", StringComparison.OrdinalIgnoreCase))
         {
+            if (_audit is not null) await _audit.WriteAsync(AuditLog.Create("PAYMENT_WEBHOOK_URL_VERIFIED", "Nhận yêu cầu kiểm tra URL webhook PayOS.", new { service = "PayOS", orderCode, outcome = "verification_only" }));
             _logger.LogInformation("PayOS webhook verification test payload received (orderCode=123). Returning 200 OK.");
             return Ok(new { Success = true, Message = "Webhook URL verified successfully." });
         }
@@ -85,6 +93,7 @@ public class PayOSWebhookController : ControllerBase
         var isValid = await _paymentGateway.VerifyWebhookDataAsync(rawPayload, signature ?? string.Empty);
         if (!isValid)
         {
+            if (_audit is not null) await _audit.WriteAsync(AuditLog.Create("PAYMENT_WEBHOOK_REJECTED", "Chữ ký webhook PayOS không hợp lệ.", new { service = "PayOS", orderCode, errorCode = "INVALID_SIGNATURE" }, SystemLogCategory.Security, SystemLogLevel.Warning));
             return BadRequest(new { Message = "Invalid webhook signature" });
         }
 

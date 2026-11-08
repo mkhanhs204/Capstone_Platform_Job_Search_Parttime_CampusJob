@@ -2,12 +2,14 @@ using CampusJob.Domain.Entities;
 using CampusJob.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 using ApplicationEntity = CampusJob.Domain.Entities.Application;
+using CampusJob.Application.Abstractions.Common;
 
 namespace CampusJob.Infrastructure.Persistence;
 
 public partial class CampusJobDbContext : DbContext
 {
-    public CampusJobDbContext(DbContextOptions<CampusJobDbContext> options) : base(options) { }
+    private readonly ISystemAudit? _audit;
+    public CampusJobDbContext(DbContextOptions<CampusJobDbContext> options, ISystemAudit? audit = null) : base(options) { _audit = audit; }
 
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<User> Users => Set<User>();

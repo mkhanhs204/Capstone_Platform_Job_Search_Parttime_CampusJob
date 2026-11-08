@@ -42,6 +42,7 @@ public sealed class CommunityPostEndpointTests : IAsyncLifetime
         builder.Services.AddApplication();
         builder.Services.AddDbContext<CampusJobDbContext>(options => options.UseInMemoryDatabase(databaseName));
         builder.Services.AddScoped<IPostRepository, PostRepository>();
+        builder.Services.AddScoped<IContentModerationPolicyRepository, ContentModerationPolicyRepository>();
         builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         builder.Services.AddSingleton<IAIClient>(_ai);
         builder.Services.AddAuthentication("Test")
@@ -57,6 +58,7 @@ public sealed class CommunityPostEndpointTests : IAsyncLifetime
         await using (var scope = _app.Services.CreateAsyncScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            context.ModerationRules.Add(new() { RuleScope = ModerationRuleRuleScope.Post, ConfidenceThreshold = 90m, ModerationAction = ModerationRuleModerationAction.PendingReview });
             context.Users.AddRange(
                 new User { Id = "author", Username = "author-name", FullName = "Post Author", Email = "author@example.test" },
                 new User { Id = "reader", Username = "reader-name", Email = "reader@example.test" });
@@ -183,7 +185,6 @@ public sealed class CommunityPostEndpointTests : IAsyncLifetime
     [InlineData("invalid", 503, 7406)]
     [InlineData("blocked", 503, 7406)]
     [InlineData("failed", 503, 7406)]
-    [InlineData("flagged", 400, 7405)]
     public async Task AiFailuresReturnExpectedStatusAndNeverSavePost(string failure, int status, int code)
     {
         _client.DefaultRequestHeaders.Add("X-Test-Role", "JOBSEEKER");
@@ -220,6 +221,64 @@ public sealed class CommunityPostEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(0, _ai.Calls);
         Assert.Equal(3, await CountPostsAsync());
+    }
+
+    [Fact]
+    public async Task Detail_ReturnsUtcMarkedTime()
+    {
+        using var response = await _client.GetAsync("/api/community/posts/1");
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.EndsWith("Z", json.RootElement.GetProperty("createdAtUtc").GetString());
+    }
+
+    [Theory]
+    [InlineData(1, "JOBSEEKER", 204, 2)]
+    [InlineData(1, "ADMIN", 204, 2)]
+    [InlineData(3, "JOBSEEKER", 403, 3)]
+    [InlineData(3, "ADMIN", 403, 3)]
+    [InlineData(1, null, 401, 3)]
+    [InlineData(999, "JOBSEEKER", 404, 3)]
+    public async Task Delete_OnlyAllowsTheAuthenticatedAuthor(long id, string? role, int status, int remaining)
+    {
+        if (role is not null) _client.DefaultRequestHeaders.Add("X-Test-Role", role);
+        using var response = await _client.DeleteAsync($"/api/community/posts/{id}");
+        Assert.Equal(status, (int)response.StatusCode);
+        Assert.Equal(remaining, await CountPostsAsync());
+        Assert.Equal(0, _ai.Calls);
+    }
+
+    [Theory]
+    [InlineData(ModerationRuleModerationAction.Flag, "FLAGGED", false)]
+    [InlineData(ModerationRuleModerationAction.PendingReview, "PENDING_REVIEW", true)]
+    [InlineData(ModerationRuleModerationAction.Hide, "HIDDEN", true)]
+    public async Task PostingHonorsPersistedPolicyAndVisibility(ModerationRuleModerationAction action, string status, bool hidden)
+    {
+        _client.DefaultRequestHeaders.Add("X-Test-Role", "JOBSEEKER");
+        await using (var scope = _app.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var rule = await context.ModerationRules.SingleAsync();
+            rule.ModerationAction = action;
+            await context.SaveChangesAsync();
+        }
+        _ai.Response = new(AiAnalysisStatus.Success, [new("MISLEADING_RECRUITMENT", 95, "20 triệu mỗi ngày")], "Cần kiểm tra.");
+        using var response = await _client.PostAsJsonAsync("/api/community/posts", new { content = "20 triệu mỗi ngày", type = 0 });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<CreatePostResultDto>();
+        Assert.Equal(status, created!.ModerationStatus);
+        Assert.False(string.IsNullOrWhiteSpace(created.Message));
+        var mine = await _client.GetFromJsonAsync<CommunityPostsResponseDto>("/api/community/posts/mine?authorId=reader");
+        var own = Assert.Single(mine!.Items.Where(post => post.Id == created.Id));
+        Assert.Equal("author", own.AuthorId);
+        Assert.Equal(status, own.ModerationStatus);
+        Assert.Equal(hidden, own.IsHidden);
+        _client.DefaultRequestHeaders.Remove("X-Test-Role");
+        var publicPosts = await _client.GetFromJsonAsync<CommunityPostsResponseDto>("/api/community/posts");
+        Assert.Equal(!hidden, publicPosts!.Items.Any(post => post.Id == created.Id));
+        using var detail = await _client.GetAsync($"/api/community/posts/{created.Id}");
+        Assert.Equal(hidden ? HttpStatusCode.NotFound : HttpStatusCode.OK, detail.StatusCode);
+        using var denied = await _client.GetAsync("/api/community/posts/mine");
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
     }
 
     private async Task<int> CountPostsAsync()

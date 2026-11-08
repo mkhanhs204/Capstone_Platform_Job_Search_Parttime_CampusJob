@@ -8,7 +8,7 @@ export const managerNav = [
   { key: "jobs", label: "Kiểm duyệt tin", href: "#/m/jobs" },
   { key: "analytics", label: "Phân tích", href: "#/m/analytics" },
   { key: "reports", label: "Báo cáo vi phạm", href: "#/m/reports" },
-  { key: "community", label: "Cộng đồng", href: "#/m/community" },
+  { key: "community", label: "Cộng đồng", href: "/community" },
   { key: "users", label: "Giám sát người dùng", href: "#/m/users" },
   { key: "packages", label: "Gói đăng tin", href: "#/m/packages" },
   { key: "tx", label: "Giao dịch", href: "#/m/tx" },

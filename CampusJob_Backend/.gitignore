@@ -22,6 +22,9 @@
 .env
 *.local.json
 
+# Local database backup credentials and artifacts
+/.local/
+
 # OS files
 .DS_Store
 Thumbs.db

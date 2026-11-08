@@ -8,8 +8,8 @@ import SearchClearButton from "./SearchClearButton"
 import UsersPagination from "./UsersPagination"
 
 const scopes: Record<PolicyScope, string> = { JOB: "Tin tuyển dụng", POST: "Bài cộng đồng", COMMENT: "Bình luận", REVIEW: "Đánh giá", ALL: "Tất cả" }
-const actions: Record<PolicyAction, string> = { FLAG: "Gắn cờ", HIDE: "Ẩn nội dung", PENDING_REVIEW: "Chờ duyệt" }
-const descriptions: Record<PolicyAction, string> = { FLAG: "Gắn cờ để quản trị viên xem xét", HIDE: "Ẩn nội dung có dấu hiệu vi phạm", PENDING_REVIEW: "Chuyển nội dung vào hàng đợi kiểm duyệt" }
+const actions: Record<PolicyAction, string> = { FLAG: "Cảnh báo tài khoản", HIDE: "Ẩn nội dung", PENDING_REVIEW: "Chờ duyệt" }
+const descriptions: Record<PolicyAction, string> = { FLAG: "Cảnh báo tài khoản người vi phạm (quá 5 lần khóa vĩnh viễn)", HIDE: "Ẩn nội dung có dấu hiệu vi phạm", PENDING_REVIEW: "Chuyển nội dung vào hàng đợi kiểm duyệt" }
 const pageSize = 4
 
 export default function AdminModerationContent({ revision, onEdit }: { revision: number; onEdit: (policy: Policy) => void }) {

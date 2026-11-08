@@ -113,12 +113,18 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             var previousStart = nowUtc.AddDays(-14);
             var recent = await contentActions.CountAsync(action => action.CreatedAtUtc >= start && action.CreatedAtUtc <= nowUtc, cancellationToken);
             var previous = await contentActions.CountAsync(action => action.CreatedAtUtc >= previousStart && action.CreatedAtUtc < start, cancellationToken);
-            // AI verdicts are currently persisted for job postings; do not invent counts for other content.
+            var automated = _context.SystemLogs.AsNoTracking().Where(log => log.EventType == "COMMUNITY_POST_FLAGGED");
+            recent += await automated.CountAsync(log => log.CreatedAtUtc >= start && log.CreatedAtUtc <= nowUtc, cancellationToken);
+            previous += await automated.CountAsync(log => log.CreatedAtUtc >= previousStart && log.CreatedAtUtc < start, cancellationToken);
             var jobs = _context.Jobs.AsNoTracking();
             var flagged = await jobs.CountAsync(job => job.AiModerationStatus == JobAiModerationStatus.Flagged, cancellationToken);
             var pending = jobs.Where(job => job.ManagerModerationStatus == JobManagerModerationStatus.Pending);
             var pendingCount = await pending.CountAsync(cancellationToken);
             var highConfidence = await pending.CountAsync(job => job.AiConfidenceScore >= 90m, cancellationToken);
+            var posts = _context.Posts.AsNoTracking();
+            flagged += await posts.CountAsync(post => post.ModerationStatus == PostModerationStatus.Flagged || post.ModerationStatus == PostModerationStatus.PendingReview || post.ModerationStatus == PostModerationStatus.Hidden, cancellationToken);
+            pendingCount += await posts.CountAsync(post => post.ModerationStatus == PostModerationStatus.PendingReview, cancellationToken);
+            highConfidence += await posts.CountAsync(post => post.ModerationStatus == PostModerationStatus.PendingReview && post.AiConfidenceScore >= 90m, cancellationToken);
             return new(total, active, recent, previous, flagged, pendingCount, highConfidence);
         }
 

@@ -10,8 +10,22 @@ namespace CampusJob.Integration.Tests;
 
 public class GeminiAIModerationIntegrationTests
 {
-    [Fact]
-    public async Task ModerateContentAsync_ShouldPostGenerateContentRequestWithApiKey_AndParseFindings()
+    [Theory]
+    [InlineData("")]
+    [InlineData("key\r\ninvalid")]
+    [InlineData("key invalid")]
+    public async Task InvalidApiKey_ReturnsModerationUnavailableWithoutSendingRequest(string key)
+    {
+        using var http = new HttpClient(new StubHttpMessageHandler(_ => throw new Xunit.Sdk.XunitException("Invalid credentials must not be sent.")));
+        var client = new GeminiAIClient(http, Options.Create(new GeminiOptions { ApiKey = key, Model = "test" }));
+        var error = await Assert.ThrowsAsync<CampusJob.Application.Common.Exceptions.AppException>(() => client.ModerateContentAsync("POST", "Nội dung kiểm thử."));
+        Assert.Same(CampusJob.Application.Common.Exceptions.ErrorCode.AiModerationUnavailable, error.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData("gemini-test-key-2026")]
+    [InlineData("  gemini-test-key-2026\r\n")]
+    public async Task ModerateContentAsync_ShouldPostGenerateContentRequestWithApiKey_AndParseFindings(string configuredKey)
     {
         HttpRequestMessage? capturedRequest = null;
         string? capturedApiKey = null;
@@ -54,7 +68,7 @@ public class GeminiAIModerationIntegrationTests
         };
         var options = Options.Create(new GeminiOptions
         {
-            ApiKey = "gemini-test-key-2026",
+            ApiKey = configuredKey,
             Model = "gemini-2.5-flash"
         });
 
@@ -74,6 +88,9 @@ public class GeminiAIModerationIntegrationTests
             .GetProperty("responseFormat").GetProperty("text");
         Assert.Equal("APPLICATION_JSON", output.GetProperty("mimeType").GetString());
         Assert.True(output.GetProperty("schema").GetProperty("properties").TryGetProperty("findings", out _));
+        Assert.Contains("MISLEADING_RECRUITMENT", output.GetProperty("schema").GetProperty("properties")
+            .GetProperty("findings").GetProperty("items").GetProperty("properties").GetProperty("category").GetProperty("enum")
+            .EnumerateArray().Select(item => item.GetString()));
 
         Assert.Equal(AiAnalysisStatus.Success, result.Status);
         Assert.Equal("Phát hiện dấu hiệu thu phí đặt cọc trái phép.", result.Summary);
@@ -81,6 +98,21 @@ public class GeminiAIModerationIntegrationTests
         Assert.Equal("SCAM_DEPOSIT", finding.Category);
         Assert.Equal(96.5m, finding.Confidence);
         Assert.Contains("500k", finding.Evidence);
+    }
+
+    [Fact]
+    public async Task ModerateContentAsyncAcceptsMisleadingRecruitmentFinding()
+    {
+        var analysis = JsonSerializer.Serialize(new { findings = new[] { new { category = "MISLEADING_RECRUITMENT", confidence = 90, evidence = "20 triệu mỗi ngày" } }, summary = "Thu nhập bất thường cần kiểm tra." });
+        var envelope = JsonSerializer.Serialize(new { candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = analysis } } } } } });
+        using var http = new HttpClient(new StubHttpMessageHandler(_ => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(envelope, Encoding.UTF8, "application/json")
+        })) { BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/") };
+        var result = await new GeminiAIClient(http, Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "test" }))
+            .ModerateContentAsync("POST", "20 triệu mỗi ngày");
+        Assert.Equal("MISLEADING_RECRUITMENT", Assert.Single(result.Findings).Category);
+        Assert.Equal(90m, result.Findings[0].Confidence);
     }
 
     [Fact]

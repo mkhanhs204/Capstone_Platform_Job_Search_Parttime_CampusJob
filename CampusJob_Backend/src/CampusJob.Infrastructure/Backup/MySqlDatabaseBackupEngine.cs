@@ -86,6 +86,7 @@ namespace CampusJob.Infrastructure.Backup
                 {
                     createdPartial = true;
 
+                    token.ThrowIfCancellationRequested();
                     started = process.Start();
 
                     if (!started)
@@ -102,11 +103,15 @@ namespace CampusJob.Infrastructure.Backup
                     errors = process.StandardError.BaseStream
                         .CopyToAsync(Stream.Null);
 
+                    var firstByte = new byte[1];
+                    var sqlLength = await process.StandardOutput.BaseStream.ReadAsync(firstByte, token);
                     await using (var gzip = new GZipStream(
                         output,
                         CompressionLevel.Fastest,
                         leaveOpen: true))
                     {
+                        if (sqlLength > 0)
+                            await gzip.WriteAsync(firstByte.AsMemory(0, sqlLength), token);
                         await process.StandardOutput.BaseStream
                             .CopyToAsync(gzip, token);
                     }
@@ -121,6 +126,9 @@ namespace CampusJob.Infrastructure.Backup
                         throw new InvalidOperationException(
                             $"mysqldump failed with exit code {process.ExitCode}.");
                     }
+
+                    if (sqlLength == 0)
+                        throw new InvalidDataException("mysqldump produced no SQL.");
                 }
 
                 // File gzip đã đóng trước khi tính dung lượng và checksum.

@@ -1,4 +1,5 @@
 using System.Net;
+using System.IO.Compression;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -18,6 +19,7 @@ using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Backup;
 using CampusJob.Infrastructure.BackgroundJobs;
+using CampusJob.Infrastructure.Logging;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
@@ -56,18 +58,21 @@ public sealed class RestoreFlowMySqlTests
         });
         var restoreEngine = new CountingEngine(new MySqlDatabaseRestoreEngine(restoreOptions,
             NullLogger<MySqlDatabaseRestoreEngine>.Instance));
+        var backupEngine = new CountingBackupEngine(new MySqlDatabaseBackupEngine(backupOptions,
+            NullLogger<MySqlDatabaseBackupEngine>.Instance));
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(x => x.Listen(IPAddress.Loopback, 0));
         builder.Logging.ClearProviders();
         builder.Services.AddControllers().AddApplicationPart(typeof(RestoresController).Assembly);
         builder.Services.AddApplication();
-        builder.Services.AddScoped<CampusJobDbContext>(_ => database.Context());
+        builder.Services.AddSingleton<ISystemAudit, SystemAudit>();
+        builder.Services.AddScoped<CampusJobDbContext>(provider => database.Context(provider.GetRequiredService<ISystemAudit>()));
         builder.Services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
         builder.Services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         builder.Services.AddSingleton(backupOptions);
-        builder.Services.AddSingleton<IDatabaseBackupEngine, MySqlDatabaseBackupEngine>();
+        builder.Services.AddSingleton<IDatabaseBackupEngine>(backupEngine);
         builder.Services.AddSingleton<IDatabaseRestoreEngine>(restoreEngine);
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -90,9 +95,11 @@ public sealed class RestoreFlowMySqlTests
         Assert.Equal(HttpStatusCode.Accepted, backupResponse.StatusCode);
         var backup = (await backupResponse.Content.ReadFromJsonAsync<CreateBackupResponseDto>(token))!;
         using (var worker = new DatabaseBackupWorker(scopes, backupOptions,
-                   NullLogger<DatabaseBackupWorker>.Instance))
+                   NullLogger<DatabaseBackupWorker>.Instance, app.Services.GetRequiredService<ISystemAudit>()))
+        using (var competingWorker = new DatabaseBackupWorker(scopes, backupOptions,
+                   NullLogger<DatabaseBackupWorker>.Instance, app.Services.GetRequiredService<ISystemAudit>()))
         {
-            await worker.StartAsync(token);
+            await Task.WhenAll(worker.StartAsync(token), competingWorker.StartAsync(token));
             try
             {
                 await WaitForAsync(async () =>
@@ -103,8 +110,67 @@ public sealed class RestoreFlowMySqlTests
                     return item.Status == "COMPLETED";
                 }, token);
             }
-            finally { await worker.StopAsync(CancellationToken.None); }
+            finally { await Task.WhenAll(worker.StopAsync(CancellationToken.None), competingWorker.StopAsync(CancellationToken.None)); }
         }
+
+        Assert.Equal(1, backupEngine.Calls);
+        await using (var db = database.Context())
+        {
+            var completed = await db.BackupRecords.AsNoTracking().SingleAsync(row => row.Id == backup.BackupId, token);
+            Assert.Equal(BackupRecordStatus.Completed, completed.Status);
+            Assert.Equal("admin", completed.RequestedByUserId);
+            Assert.Equal(1, completed.AttemptCount);
+            Assert.NotNull(completed.StartedAtUtc);
+            Assert.True(completed.CompletedAtUtc >= completed.StartedAtUtc);
+            Assert.Null(completed.ErrorMessage);
+            Assert.Null(completed.ExecutionToken);
+            Assert.Null(completed.LeaseUntilUtc);
+            Assert.Matches(@"\Abackup-[1-9][0-9]*-[a-f0-9]{32}\.sql\.gz\z", completed.StorageKey!);
+            var file = Path.Combine(database.DirectoryPath, completed.StorageKey!);
+            var bytes = await File.ReadAllBytesAsync(file, token);
+            Assert.Equal(bytes.LongLength, completed.SizeBytes);
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), completed.Sha256);
+            await using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
+            using var reader = new StreamReader(gzip);
+            Assert.Contains("restore-flow-admin", await reader.ReadToEndAsync(token));
+            var events = await db.SystemLogs.Where(row => row.Source == nameof(DatabaseBackupWorker)).ToListAsync(token);
+            Assert.Single(events, row => row.EventType == "BACKUP_STARTED" && row.ActorUserId == "admin");
+            Assert.Single(events, row => row.EventType == "BACKUP_COMPLETED" && row.DurationMilliseconds >= 0);
+        }
+
+        // A real mysqldump failure must leave a terminal status, safe error and no partial file.
+        backupOptions.Value.DatabaseName = "campusjob_missing_" + Guid.NewGuid().ToString("N");
+        using (var failureResponse = await client.PostAsJsonAsync("/api/admin/backups",
+                   new { BackupName = "Expected dump failure", Reason = "Missing disposable database" }, token))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, failureResponse.StatusCode);
+            var failure = (await failureResponse.Content.ReadFromJsonAsync<CreateBackupResponseDto>(token))!;
+            using var worker = new DatabaseBackupWorker(scopes, backupOptions,
+                NullLogger<DatabaseBackupWorker>.Instance, app.Services.GetRequiredService<ISystemAudit>());
+            await worker.StartAsync(token);
+            try
+            {
+                await WaitForAsync(async () =>
+                {
+                    var item = await client.GetFromJsonAsync<BackupHistoryDto>($"/api/admin/backups/{failure.BackupId}", token);
+                    Assert.NotEqual("COMPLETED", item!.Status);
+                    return item.Status == "FAILED";
+                }, token);
+            }
+            finally { await worker.StopAsync(CancellationToken.None); }
+            await using var db = database.Context();
+            var failed = await db.BackupRecords.AsNoTracking().SingleAsync(row => row.Id == failure.BackupId, token);
+            Assert.NotNull(failed.CompletedAtUtc);
+            Assert.Null(failed.StorageKey);
+            Assert.Null(failed.SizeBytes);
+            Assert.Null(failed.Sha256);
+            Assert.Equal("Backup creation failed. Check server logs.", failed.ErrorMessage);
+            Assert.True(await db.SystemLogs.AnyAsync(row => row.EventType == "BACKUP_FAILED" && row.ActorUserId == "admin", token));
+            Assert.Empty(Directory.GetFiles(database.DirectoryPath, "*.partial"));
+            Assert.Single(Directory.GetFiles(database.DirectoryPath, "*.sql.gz"));
+        }
+        Assert.Equal(2, backupEngine.Calls);
+        backupOptions.Value.DatabaseName = database.SourceName;
 
         var request = await QueueAsync(client, backup.BackupId, token);
         database.TrackTarget(request.TargetDatabase);
@@ -242,6 +308,18 @@ public sealed class RestoreFlowMySqlTests
         }
     }
 
+    private sealed class CountingBackupEngine(IDatabaseBackupEngine inner) : IDatabaseBackupEngine
+    {
+        private int calls;
+        public int Calls => Volatile.Read(ref calls);
+        public bool IsEnabled => inner.IsEnabled;
+        public Task<BackupArtifact> CreateAsync(long backupId, string executionToken, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref calls);
+            return inner.CreateAsync(backupId, executionToken, cancellationToken);
+        }
+    }
+
     private sealed class AdminAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger, UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {
@@ -274,12 +352,12 @@ public sealed class RestoreFlowMySqlTests
             root.Server = "127.0.0.1";
         }
 
-        public CampusJobDbContext Context()
+        public CampusJobDbContext Context(ISystemAudit? audit = null)
         {
             var connection = new MySqlConnectionStringBuilder(root.ConnectionString) { Database = SourceName };
             return new CampusJobDbContext(new DbContextOptionsBuilder<CampusJobDbContext>()
                 .UseMySql(connection.ConnectionString, new MySqlServerVersion(new Version(8, 0, 21)),
-                    x => x.UseNetTopologySuite()).Options);
+                    x => x.UseNetTopologySuite()).AddInterceptors(new AuditTransactionInterceptor()).Options, audit);
         }
 
         public static async Task<DisposableDatabase> CreateAsync()
@@ -293,11 +371,12 @@ public sealed class RestoreFlowMySqlTests
                 await using (var db = database.Context())
                 {
                     await db.Database.MigrateAsync();
-                    db.Roles.Add(new Role { Id = 1, Name = "ADMIN" });
+                    // The baseline migration already seeds roles; use its actual ADMIN ID.
+                    var adminRoleId = await db.Roles.Where(role => role.Name == "ADMIN").Select(role => role.Id).SingleAsync();
                     db.Users.Add(new User
                     {
                         Id = "admin", Username = "restore-flow-admin", Email = "restore-flow@test.local",
-                        RoleId = 1, AccountStatus = AccountStatus.Active, PasswordHash = "test-only"
+                        RoleId = adminRoleId, AccountStatus = AccountStatus.Active, PasswordHash = "test-only"
                     });
                     await db.SaveChangesAsync();
                 }

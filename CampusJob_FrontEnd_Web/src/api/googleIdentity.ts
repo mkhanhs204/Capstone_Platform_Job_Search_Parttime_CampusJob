@@ -5,12 +5,20 @@ interface GoogleIdentityClient {
     client_id: string
     nonce: string
     callback: (response: GoogleCredentialResponse) => void
-    auto_select: boolean
-    ux_mode: "popup"
+    auto_select?: boolean
+    ux_mode?: "popup" | "redirect"
+    context?: "signin" | "signup" | "use"
   }): void
   renderButton(element: HTMLElement, options: {
-    theme: "outline"; size: "large"; text: "continue_with"; shape: "pill"; width: number; locale: "vi"
+    theme?: "outline" | "filled_blue" | "filled_black"
+    size?: "large" | "medium" | "small"
+    text?: "signin_with" | "signup_with" | "continue_with" | "signin"
+    shape?: "rectangular" | "pill" | "circle" | "square"
+    logo_alignment?: "left" | "center"
+    width?: number
+    locale?: string
   }): void
+  prompt(notification?: (notification: any) => void): void
 }
 
 declare global {

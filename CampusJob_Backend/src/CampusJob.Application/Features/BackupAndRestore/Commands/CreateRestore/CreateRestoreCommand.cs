@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -11,5 +11,7 @@ namespace CampusJob.Application.Features.BackupAndRestore.Commands.CreateRestore
         public long BackupId { get; set; }
 
         public string Reason { get; set; } = string.Empty;
+
+        public bool ApplyToPrimary { get; set; } = false;
     }
 }
