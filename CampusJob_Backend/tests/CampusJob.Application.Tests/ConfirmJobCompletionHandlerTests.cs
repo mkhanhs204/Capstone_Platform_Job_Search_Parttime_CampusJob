@@ -632,6 +632,9 @@ public class ConfirmJobCompletionHandlerTests
             long? jobTimeSlotId,
             ApplicationStatus? status,
             string? keyword,
+            IReadOnlyCollection<long>? matchedCriterionIds,
+            bool matchAllCriteria,
+            AiScreeningTaskStatus? aiScreeningStatus,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default)

@@ -16,6 +16,9 @@ public class UpdateUserAccountValidator
         }
 
         // 1. User ID
+        if (command.Reason?.Trim().Length > 1000)
+            errors[nameof(command.Reason)] = ["Lý do không được vượt quá 1000 ký tự."];
+
         if (string.IsNullOrWhiteSpace(command.UserId))
         {
             errors[nameof(command.UserId)] = new[] { "User ID is required." };

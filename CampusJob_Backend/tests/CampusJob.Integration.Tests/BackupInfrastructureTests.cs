@@ -77,6 +77,22 @@ public sealed class BackupInfrastructureTests
     }
 
     [Fact]
+    public async Task CancelledRequest_DoesNotCreateDirectoryOrStartDumpProcess()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "campusjob-cancelled-backup-" + Guid.NewGuid().ToString("N"));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var engine = Engine(new BackupOption
+        {
+            Enabled = true, StorageDirectory = directory, MySqlDumpPath = "must-not-be-started"
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            engine.CreateAsync(1, Guid.NewGuid().ToString("N"), cancellation.Token));
+        Assert.False(Directory.Exists(directory));
+    }
+
+    [Fact]
     public async Task FailedChildProcess_UsesRedirectedStreamsAndCleansPartialFile()
     {
         var directory = Path.Combine(Path.GetTempPath(), "campusjob-engine-test-" + Guid.NewGuid().ToString("N"));

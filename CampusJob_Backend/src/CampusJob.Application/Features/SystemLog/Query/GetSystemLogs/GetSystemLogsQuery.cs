@@ -12,4 +12,6 @@ public sealed class GetSystemLogsQuery
     public DateTime? ToUtc { get; set; }
     public long? AfterId { get; set; }
     public int Limit { get; set; } = 20;
+    public int? PageNumber { get; set; }
+    public int? PageSize { get; set; }
 }

@@ -16,6 +16,7 @@ public record RecruiterJobSummaryDto
     public bool Urgent { get; init; }
     public string Address { get; init; } = string.Empty;
     public decimal? Salary { get; init; }
+    public SalaryType SalaryType { get; init; }
     public JobStatus Status { get; init; }
     public bool IsHidden { get; init; }
     public JobAiModerationStatus AiModerationStatus { get; init; }

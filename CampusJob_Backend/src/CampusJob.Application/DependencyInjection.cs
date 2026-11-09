@@ -1,5 +1,8 @@
 using CampusJob.Application.Features.Jobs.Commands.RecalculateFeaturedScores;
+using CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScreeningTasks;
 using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
+using CampusJob.Application.Features.Jobs.Queries.GetJobCriteria;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobCriteria;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
 using CampusJob.Application.Features.Offers.Commands.RespondToJobOffer;
@@ -16,10 +19,12 @@ using CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow;
 using CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion;
 using CampusJob.Application.Features.Jobs.Commands.RejectCandidate;
 using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
+using CampusJob.Application.Features.Reviews.Queries.GetCandidateHistoricalReviews;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
 using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Application.Features.Jobs.Commands.CloseJobPosting;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
@@ -41,6 +46,7 @@ using CampusJob.Application.Features.Analytics.Queries.GetJobPostingPerformance;
 using CampusJob.Application.Features.Analytics.Queries.GetManagerDashboard;
 using CampusJob.Application.Features.Analytics.Queries.GetOperationalStatistics;
 using CampusJob.Application.Features.Analytics.Queries.GetSystemAdminDashboard;
+using CampusJob.Application.Features.Analytics.Queries.GetRecruiterDashboard;
 using CampusJob.Application.Features.Analytics.Services;
 using CampusJob.Application.Features.Applications.Commands.ApplyForShift;
 using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
@@ -177,6 +183,7 @@ public static class DependencyInjection
         services.AddScoped<GetAnalyticsOverviewHandler>();
         services.AddScoped<GetManagerDashboardHandler>();
         services.AddScoped<GetSystemAdminDashboardHandler>();
+        services.AddScoped<GetRecruiterDashboardHandler>();
         services.AddScoped<GetAdminReportHandler>();
         services.AddScoped<GetOperationalStatisticsHandler>();
         services.AddScoped<GetJobPostingPerformanceHandler>();
@@ -358,6 +365,7 @@ public static class DependencyInjection
         services.AddScoped<GetMyProfileHandler>();
         services.AddScoped<UpdateMyProfileHandler>();
         services.AddScoped<UploadAvatarHandler>();
+        services.AddScoped<CampusJob.Application.Features.Community.Commands.UploadPostImage.UploadPostImageHandler>();
 
         // Recruiter Profile & eKYC Verification
         services.AddScoped<GetMyRecruiterProfileHandler>();
@@ -365,11 +373,17 @@ public static class DependencyInjection
         services.AddScoped<VerifyRecruiterEkycHandler>();
 
         // Jobs
-        // Jobs 
+        services.AddScoped<CandidateEvaluationInputBuilder>();
+        services.AddScoped<ProcessAiScreeningTasksHandler>();
+        services.AddScoped<GetJobCriteriaHandler>();
+        services.AddScoped<UpdateJobCriteriaValidator>();
+        services.AddScoped<UpdateJobCriteriaHandler>();
         services.AddScoped<GetRecruiterCandidateDetailHandler>();
+        services.AddScoped<GetCandidateHistoricalReviewsHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
         services.AddScoped<RecalculateFeaturedScoresHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();
+        services.AddScoped<CloseJobPostingHandler>();
         services.AddScoped<UpdateJobPostingValidator>();
         services.AddScoped<UpdateJobPostingHandler>();
         services.AddScoped<CreateJobPostingValidator>();
@@ -382,8 +396,8 @@ public static class DependencyInjection
         services.AddScoped<ConfirmJobCompletionHandler>();
         services.AddScoped<ReportCandidateNoShowHandler>();
         services.AddScoped<SubmitCandidateReviewHandler>();
-        services.AddScoped<SendPostJobReviewRemindersHandler>();
         services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
+        services.AddScoped<SendPostJobReviewRemindersHandler>();
         services.AddScoped<GetAutoCompletionCandidatesHandler>();
 
         services.AddScoped<ModerationJobContentValidator>();
@@ -394,12 +408,11 @@ public static class DependencyInjection
         services.AddScoped<GetHistoryJobsHandler>();
         services.AddScoped<AnalyzeContentPostHandler>();
 
-                // Notifications (UC-13)
+        // Notifications (UC-13)
         services.AddScoped<GetNotificationsHandler>();
         services.AddScoped<GetUnreadNotificationCountHandler>();
         services.AddScoped<MarkNotificationAsReadHandler>();
         services.AddScoped<MarkAllNotificationsAsReadHandler>();
-        services.AddScoped<CandidateEvaluationInputBuilder>();
         return services;
     }
 }

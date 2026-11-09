@@ -114,15 +114,15 @@ public class GetJobsListHandler
         items = (query.SortBy?.Trim().ToLowerInvariant()) switch
         {
             "salary" => isAsc
-                ? items.OrderBy(x => x.SalaryPerHour ?? 0m).ToList()
-                : items.OrderByDescending(x => x.SalaryPerHour ?? 0m).ToList(),
+                ? items.OrderByDescending(x => x.Urgent).ThenBy(x => x.SalaryPerHour ?? 0m).ToList()
+                : items.OrderByDescending(x => x.Urgent).ThenByDescending(x => x.SalaryPerHour ?? 0m).ToList(),
 
             "distance" when userLoc is not null => isAsc
-                ? items.OrderBy(x => x.DistanceKm ?? double.MaxValue).ToList()
-                : items.OrderByDescending(x => x.DistanceKm ?? 0d).ToList(),
+                ? items.OrderByDescending(x => x.Urgent).ThenBy(x => x.DistanceKm ?? double.MaxValue).ToList()
+                : items.OrderByDescending(x => x.Urgent).ThenByDescending(x => x.DistanceKm ?? 0d).ToList(),
 
             _ => isAsc
-                ? items.OrderBy(x => x.CreatedAtUtc).ToList()
+                ? items.OrderByDescending(x => x.Urgent).ThenBy(x => x.CreatedAtUtc).ToList()
                 : items.OrderByDescending(x => x.Urgent).ThenByDescending(x => x.CreatedAtUtc).ToList()
         };
 

@@ -27,7 +27,7 @@ export const roleNames: Record<string, string> = {
   ADMIN: "Quản trị viên",
   MANAGER: "Quản lý",
   RECRUITER: "Nhà tuyển dụng",
-  JOBSEEKER: "Người tìm việc",
+  JOBSEEKER: "Sinh viên",
 }
 export const statusNames: Record<string, string> = {
   ACTIVE: "Hoạt động",
@@ -44,17 +44,25 @@ export const statusNames: Record<string, string> = {
 }
 export function StatusBadge({ value }: { value: string }) {
   value = value.toUpperCase()
+  const isPending = ["QUEUED", "CREATING", "RUNNING"].includes(value)
   const tone = ["ACTIVE", "COMPLETED"].includes(value)
-    ? "bg-mint text-[#12793a]"
+    ? "bg-[#DCFCE7] text-[#166534]"
     : ["FAILED", "BLOCKED"].includes(value)
-      ? "bg-pink text-[#b4235a]"
-      : "bg-butter text-[#8a6a00]"
+      ? "bg-[#FEE2E2] text-[#B91C1C]"
+      : isPending
+        ? "bg-[#DBEAFE] text-[#1D4ED8]"
+        : ["DELETED", "DEACTIVATED"].includes(value)
+          ? "bg-[#F1F5F9] text-[#475569]"
+          : "bg-[#FEF3C7] text-[#92400E]"
   return (
     <span
       className={
-        "inline-flex rounded-full px-3 py-1 text-xs font-semibold " + tone
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold " + tone
       }
     >
+      {isPending && (
+        <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+      )}
       {statusNames[value] ?? value}
     </span>
   )

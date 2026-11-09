@@ -3,14 +3,34 @@ import { useStore } from "../store"
 
 export const seekerNav = [
   { key: "me", label: "Hồ sơ của tôi", href: "#/me", hint: "Giới thiệu, kỹ năng, CV" },
-  { key: "schedule", label: "Lịch rảnh / bận", href: "#/schedule", hint: "Khung giờ làm việc" },
-  { key: "applications", label: "Ứng tuyển & Đã lưu", href: "#/applications", hint: "Theo dõi trạng thái" },
+  { key: "schedule", label: "Lịch cá nhân", href: "#/schedule", hint: "Khung giờ làm việc" },
+  { key: "applications", label: "Việc của tôi", href: "#/applications", hint: "Theo dõi trạng thái" },
   { key: "preferences", label: "Tiêu chí tìm việc", href: "#/preferences", hint: "Ngành, khu vực, lương" },
   { key: "notifications", label: "Thông báo", href: "#/notifications", hint: "Cập nhật mới" },
   { key: "account", label: "Tài khoản", href: "#/account", hint: "Thông tin & mật khẩu" },
 ]
 
 export const initials = (name: string) => name.split(" ").filter(Boolean).slice(-2).map((w) => w[0]).join("").toUpperCase()
+
+const AVATAR_TONES = [
+  "bg-[#DBEAFE] text-[#1D4ED8]",
+  "bg-[#E0E7FF] text-[#3730A3]",
+  "bg-[#CCFBF1] text-[#0F766E]",
+  "bg-[#EDE9FE] text-[#5B21B6]",
+  "bg-[#FCE7F3] text-[#9D174D]",
+]
+
+export const avatarTone = (name?: string) => {
+  const normalized = (name || "").trim().toLowerCase()
+  if (!normalized || normalized.includes("admin") || normalized.includes("quản trị")) {
+    return "bg-[#DBEAFE] text-[#1D4ED8]"
+  }
+  let hash = 0
+  for (let i = 0; i < normalized.length; i++) {
+    hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0
+  }
+  return AVATAR_TONES[hash % AVATAR_TONES.length]
+}
 
 export function SeekerShell({ active, title, intro, children, action }: { active: string; title: string; intro?: string; children: ReactNode; action?: ReactNode }) {
   const { user, notifs } = useStore()
@@ -25,7 +45,7 @@ export function SeekerShell({ active, title, intro, children, action }: { active
               <span className="grid size-12 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">{initials(user.name)}</span>
               <div className="min-w-0">
                 <p className="truncate font-display font-semibold">{user.name}</p>
-                <p className="truncate text-xs text-ink-soft">Sinh viên · {user.school}</p>
+                <p className="truncate text-xs text-ink-soft">{user.school ? "Sinh viên · " + user.school : "Ứng viên tìm việc"}</p>
               </div>
             </div>
             <nav className="-mx-1 mt-5 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:pb-0" aria-label="Chức năng người tìm việc">
@@ -76,8 +96,8 @@ export function Card({ title, aside, action, children, className = "" }: { title
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${on ? "bg-brand" : "bg-rule"}`}>
-      <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${on ? "bg-[#2563EB]" : "bg-[#CBD5E1]"}`}>
+      <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow-xs transition-all ${on ? "left-5.5" : "left-0.5"}`} />
     </button>
   )
 }
@@ -90,7 +110,17 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
   )
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  className = "max-w-lg",
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  className?: string
+}) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose()
     window.addEventListener("keydown", k)
@@ -98,10 +128,19 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   }, [onClose])
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-navy/50 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[28px] bg-white p-7 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-[90vh] w-full ${className} overflow-y-auto rounded-[28px] bg-white p-7 shadow-2xl`}>
         <div className="mb-5 flex items-start justify-between gap-4">
           <h2 className="font-display text-2xl font-bold text-navy">{title}</h2>
-          <button onClick={onClose} aria-label="Đóng" className="rounded-full border-2 border-rule px-3 py-1 text-sm font-semibold text-ink-soft hover:border-brand hover:text-brand">Đóng</button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft transition-colors hover:bg-mist hover:text-navy cursor-pointer"
+          >
+            <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 5l10 10M15 5L5 15" />
+            </svg>
+          </button>
         </div>
         {children}
       </div>

@@ -104,6 +104,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 Latitude = job.Location?.Y ?? 0,
                 Longitude = job.Location?.X ?? 0,
                 Salary = job.Salary,
+                SalaryType = job.SalaryType,
                 Status = job.Status,
                 IsHidden = job.IsHidden,
                 AiModerationStatus = job.AiModerationStatus,

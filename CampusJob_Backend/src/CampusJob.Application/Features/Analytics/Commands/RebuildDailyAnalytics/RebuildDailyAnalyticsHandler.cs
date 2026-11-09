@@ -22,7 +22,7 @@ public sealed class RebuildDailyAnalyticsHandler(IAnalyticsRepository repository
         await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task RefreshHistoricalAsync(CancellationToken cancellationToken = default)
+    public async Task<int> RefreshHistoricalAsync(CancellationToken cancellationToken = default)
     {
         var today = VietnamAnalyticsCalendar.GetDate(clock.UtcNow);
         var yesterday = today.AddDays(-1);
@@ -30,12 +30,17 @@ public sealed class RebuildDailyAnalyticsHandler(IAnalyticsRepository repository
         if (first > yesterday) first = yesterday;
         var snapshots = await repository.GetSnapshotsAsync(first, today, cancellationToken);
         var existing = snapshots.Select(snapshot => snapshot.StatsDate).ToHashSet();
+        var processed = 0;
         // Backfill gaps after downtime, including days with no activity; refresh yesterday on every run.
         for (var date = first; date < today; date = date.AddDays(1))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (date == yesterday || !existing.Contains(date))
+            {
                 await HandleAsync(date, cancellationToken);
+                processed++;
+            }
         }
+        return processed;
     }
 }

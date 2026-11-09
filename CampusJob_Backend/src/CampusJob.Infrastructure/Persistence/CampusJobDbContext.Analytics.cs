@@ -8,15 +8,19 @@ public partial class CampusJobDbContext
 {
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        var audits = CaptureAudits();
         var dates = GetChangedAnalyticsDates();
         if (dates.Count > 0)
             DailyAnalyticsSnapshots.RemoveRange(DailyAnalyticsSnapshots.Where(row => dates.Contains(row.StatsDate)).ToList());
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        var result = base.SaveChanges(acceptAllChangesOnSuccess);
+        PublishAuditsAsync(audits).GetAwaiter().GetResult();
+        return result;
     }
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
+        var audits = CaptureAudits();
         var dates = GetChangedAnalyticsDates();
         if (dates.Count > 0)
         {
@@ -24,7 +28,9 @@ public partial class CampusJobDbContext
             DailyAnalyticsSnapshots.RemoveRange(stale);
         }
         // Snapshot invalidation and source mutations are persisted in the same SaveChanges transaction.
-        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+        await PublishAuditsAsync(audits).ConfigureAwait(false);
+        return result;
     }
 
     private HashSet<DateOnly> GetChangedAnalyticsDates()

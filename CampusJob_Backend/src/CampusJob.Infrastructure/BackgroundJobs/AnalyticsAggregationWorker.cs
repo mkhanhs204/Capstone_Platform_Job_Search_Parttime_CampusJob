@@ -5,11 +5,12 @@ using CampusJob.Application.Features.Analytics.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using CampusJob.Infrastructure.Logging;
 
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
 public sealed class AnalyticsAggregationWorker(IServiceScopeFactory scopeFactory, IClock clock,
-    ILogger<AnalyticsAggregationWorker> logger) : BackgroundService
+    ILogger<AnalyticsAggregationWorker> logger, ISystemAudit? audit = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -19,25 +20,38 @@ public sealed class AnalyticsAggregationWorker(IServiceScopeFactory scopeFactory
             var failed = false;
             try
             {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<RebuildDailyAnalyticsHandler>().RefreshHistoricalAsync(stoppingToken);
+                await AuditJob.RunAsync(audit, "AnalyticsAggregation.RebuildSnapshots", async () =>
+                {
+                    await using var scope = scopeFactory.CreateAsyncScope();
+                    return await scope.ServiceProvider.GetRequiredService<RebuildDailyAnalyticsHandler>().RefreshHistoricalAsync(stoppingToken);
+                }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (ObjectDisposedException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception)
             {
+                if (stoppingToken.IsCancellationRequested) break;
                 failed = true;
-                logger.LogError(exception, "Daily snapshot aggregation failed; missing days will be retried.");
+                try { logger.LogError(exception, "Daily snapshot aggregation failed; missing days will be retried."); }
+                catch (Exception) { /* Ignore logger disposal during shutdown */ }
             }
             try
             {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IAnalyticsAggregator>().RefreshHistoricalAsync(stoppingToken);
+                await AuditJob.RunAsync(audit, "AnalyticsAggregation.RefreshActivity", async () =>
+                {
+                    await using var scope = scopeFactory.CreateAsyncScope();
+                    await scope.ServiceProvider.GetRequiredService<IAnalyticsAggregator>().RefreshHistoricalAsync(stoppingToken);
+                    return null;
+                }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (ObjectDisposedException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception)
             {
+                if (stoppingToken.IsCancellationRequested) break;
                 failed = true;
-                logger.LogError(exception, "Historical analytics aggregation failed; uncached requests will query the database.");
+                try { logger.LogError(exception, "Historical analytics aggregation failed; uncached requests will query the database."); }
+                catch (Exception) { /* Ignore logger disposal during shutdown */ }
             }
             var now = clock.UtcNow;
             var delay = GetNextRunUtc(now) - now;

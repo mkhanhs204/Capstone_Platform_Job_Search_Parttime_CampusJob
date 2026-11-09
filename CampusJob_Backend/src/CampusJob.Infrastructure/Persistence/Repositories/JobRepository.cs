@@ -254,6 +254,7 @@ public class JobRepository : IJobRepository
             .ThenInclude(rs => rs.Skill)
             .Include(j => j.JobCandidateCriteria)
             .Include(j => j.Applications)
+            .ThenInclude(a => a.ApplicationCriteriaResults)
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
     }
 

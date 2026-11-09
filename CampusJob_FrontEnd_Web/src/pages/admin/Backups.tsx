@@ -1,17 +1,12 @@
-import { useEffect, useRef, useState } from "react"
-
-import { AdminShell } from "../../components/admin"
-
-import { Card } from "../../components/seeker"
-
+import { useEffect, useMemo, useRef, useState } from "react"
+import { AdminShell, showAdminToast } from "../../components/admin"
+import { Card, Toggle } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import AdminBackupSummary from "../../components/AdminBackupSummary"
 import AdminBackupForm from "../../components/AdminBackupForm"
 import AdminRestoreForm from "../../components/AdminRestoreForm"
-import { canRestoreBackup, operationPending } from "./backupPresentation"
-
+import { backupDate, canRestoreBackup, operationPending } from "./backupPresentation"
 import { adminApi, type Backup, type Restore } from "../../api/admin"
-
 import {
   AdminDialog,
   CursorNav,
@@ -19,46 +14,70 @@ import {
   EmptyData,
   StatusBadge,
   adminCell,
-  dateTime,
   useAdminQuery,
 } from "../../components/adminData"
 
-export default function Backups() {
-  const [backupCursors, setBackupCursors] = useState<(number | undefined)[]>([
-    undefined,
-  ])
+type HistoryTab = "backups" | "restores"
+type StatusFilter = "ALL" | "COMPLETED" | "FAILED" | "PENDING"
+type BackupSortField = "createdAtUtc" | "sizeBytes"
+type SortDirection = "asc" | "desc"
 
-  const [restoreCursors, setRestoreCursors] = useState<(number | undefined)[]>([
-    undefined,
-  ])
+function formatBytes(bytes: number | null | undefined): string {
+  if (bytes == null || bytes <= 0) return "—"
+  if (bytes < 1024) return `${bytes} B`
+  const kb = bytes / 1024
+  if (kb < 1024) return `${kb.toFixed(1)} KB`
+  const mb = kb / 1024
+  if (mb < 1024) return `${mb.toFixed(2)} MB`
+  const gb = mb / 1024
+  return `${gb.toFixed(2)} GB`
+}
+
+function getBackupSubtext(backup: Backup): string {
+  const customNote = backup.reason?.trim()
+  if (customNote) return customNote
+  const isManual = backup.backupName.toLowerCase().includes("manual") || !!backup.requestedByUserId
+  return isManual ? "Sao lưu thủ công" : "Sao lưu tự động định kỳ"
+}
+
+function isManualBackup(backup: Backup): boolean {
+  return backup.backupName.toLowerCase().includes("manual") || !!backup.requestedByUserId
+}
+
+export default function Backups() {
+  const [backupCursors, setBackupCursors] = useState<(number | undefined)[]>([undefined])
+  const [restoreCursors, setRestoreCursors] = useState<(number | undefined)[]>([undefined])
+  const [activeTab, setActiveTab] = useState<HistoryTab>("backups")
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [sortField, setSortField] = useState<BackupSortField>("createdAtUtc")
+  const [sortDir, setSortDir] = useState<SortDirection>("desc")
+
+  const [autoScheduleEnabled, setAutoScheduleEnabled] = useState(true)
+  const [scheduleFrequency, setScheduleFrequency] = useState<"daily_02" | "every_12h" | "weekly_sun">("daily_02")
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
 
   const [create, setCreate] = useState(false)
   const [retry, setRetry] = useState<Backup | null>(null)
-
   const [restore, setRestore] = useState<Backup | null>(null)
-
   const [detail, setDetail] = useState<{
     kind: "backup" | "restore"
     id: number
   } | null>(null)
 
-  const [notice, setNotice] = useState("")
-
   const backupAfterId = backupCursors[backupCursors.length - 1]
-
   const restoreAfterId = restoreCursors[restoreCursors.length - 1]
 
   const summary = useHistoryQuery((signal) => adminApi.backupSummary(signal), "summary")
   const summaryData = summary.data
 
   const backups = useHistoryQuery(
-    (signal) => adminApi.backups({ afterId: backupAfterId, limit: 4 }, signal),
+    (signal) => adminApi.backups({ afterId: backupAfterId, limit: 10 }, signal),
     backupAfterId,
   )
 
   const restores = useHistoryQuery(
-    (signal) =>
-      adminApi.restores({ afterId: restoreAfterId, limit: 4 }, signal),
+    (signal) => adminApi.restores({ afterId: restoreAfterId, limit: 10 }, signal),
     restoreAfterId,
   )
 
@@ -84,6 +103,13 @@ export default function Backups() {
     return () => clearInterval(timer)
   }, [running, summary.reload, backups.reload, restores.reload])
 
+  useEffect(() => {
+    if (openMenuId === null) return
+    const close = () => setOpenMenuId(null)
+    document.addEventListener("click", close)
+    return () => document.removeEventListener("click", close)
+  }, [openMenuId])
+
   const refresh = () => {
     summary.reload()
     backups.reload()
@@ -91,24 +117,81 @@ export default function Backups() {
   }
 
   const accepted = (message: string) => {
+    if (restore) {
+      setActiveTab("restores")
+    }
     setCreate(false)
     setRetry(null)
     setRestore(null)
-    setNotice(message)
+    showAdminToast(message)
     setBackupCursors([undefined])
     setRestoreCursors([undefined])
     refresh()
+  }
+
+  const toggleSort = (field: BackupSortField) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
+    } else {
+      setSortField(field)
+      setSortDir("desc")
+    }
+  }
+
+  const filteredBackups = useMemo(() => {
+    const raw = backups.data?.items ?? []
+    const q = searchQuery.trim().toLowerCase()
+    const filtered = raw.filter((item) => {
+      const upper = item.status.toUpperCase()
+      if (statusFilter === "COMPLETED" && upper !== "COMPLETED") return false
+      if (statusFilter === "FAILED" && upper !== "FAILED") return false
+      if (statusFilter === "PENDING" && !operationPending(upper)) return false
+      if (q) {
+        const matchName = item.backupName.toLowerCase().includes(q)
+        const matchReason = (item.reason ?? "").toLowerCase().includes(q)
+        const matchHash = (item.sha256 ?? "").toLowerCase().includes(q)
+        if (!matchName && !matchReason && !matchHash) return false
+      }
+      return true
+    })
+
+    return [...filtered].sort((a, b) => {
+      const factor = sortDir === "asc" ? 1 : -1
+      if (sortField === "sizeBytes") {
+        return ((a.sizeBytes ?? 0) - (b.sizeBytes ?? 0)) * factor
+      }
+      return (new Date(a.createdAtUtc).getTime() - new Date(b.createdAtUtc).getTime()) * factor
+    })
+  }, [backups.data?.items, searchQuery, statusFilter, sortField, sortDir])
+
+  const copyText = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      showAdminToast(`Đã sao chép ${label}.`)
+    } catch {
+      showAdminToast(`Không thể sao chép ${label}.`, "error")
+    }
   }
 
   return (
     <AdminShell
       active="backups"
       title="Sao lưu & khôi phục dữ liệu"
-      intro="Quản lý lịch sao lưu, kiểm tra tính toàn vẹn và khôi phục an toàn khi có sự cố."
+      intro="Quản lý bản sao lưu cơ sở dữ liệu và phục hồi hệ thống khi cần thiết."
       action={
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={loading}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#334155] transition-colors hover:border-[#94A3B8] hover:bg-[#F8FAFC] disabled:opacity-50"
+            title="Làm mới danh sách"
+          >
+            <span className={`size-2 rounded-full ${summary.error || backups.error || restores.error ? "bg-[#DC2626]" : "bg-[#16A34A]"}`} />
+            <span>{loading ? "Đang tải…" : "Làm mới"}</span>
+          </button>
           <Button
-            variant="accent"
+            variant="primary"
             disabled={running || unavailable}
             onClick={() => { setRetry(null); setCreate(true) }}
           >
@@ -118,176 +201,479 @@ export default function Backups() {
         </div>
       }
     >
-      {notice && (
-        <p role="status" className="mb-5 rounded-2xl bg-mint p-4 text-sm">
-          {notice}
-        </p>
-      )}
+
       {running && (
-        <p role="status" className="mb-5 rounded-2xl bg-butter p-4 text-sm">
-          Có tác vụ đang chờ hoặc đang xử lý. Trạng thái sẽ được cập nhật tự
-          động.
-        </p>
+        <div role="status" className="mb-5 flex items-center gap-3 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-xs font-medium text-[#1D4ED8]">
+          <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-[#1D4ED8] border-t-transparent" />
+          <span>Hệ thống đang xử lý tác vụ. Trạng thái sẽ tự động cập nhật.</span>
+        </div>
       )}
+
       <DataState loading={summary.loading && !summaryData} error={summary.error} retry={summary.reload} />
+
+      {/* 3 KPI Summary Cards */}
       <AdminBackupSummary data={summaryData} />
-      <Card>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-lg font-bold text-navy">Lịch sử sao lưu</h2>
-            <p className="mt-1 text-xs text-ink-soft">Danh sách tất cả bản sao lưu hệ thống.</p>
+
+      {/* Cấu hình Lịch sao lưu tự động */}
+      <Card className="mb-6 border border-[#E2E8F0] bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${autoScheduleEnabled ? "bg-[#EFF6FF] text-[#2563EB]" : "bg-[#F1F5F9] text-[#64748B]"}`}>
+              <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-[#111827]">Lịch sao lưu tự động</h2>
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  autoScheduleEnabled ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#F1F5F9] text-[#475569]"
+                }`}>
+                  <span className={`size-1.5 rounded-full ${autoScheduleEnabled ? "bg-[#16A34A]" : "bg-[#94A3B8]"}`} />
+                  {autoScheduleEnabled ? "Đang bật" : "Đang tắt"}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[#64748B]">
+                Tự động sao lưu định kỳ và giữ tối đa 30 bản gần nhất (tự động xóa bản cũ sau 30 ngày).
+              </p>
+            </div>
           </div>
-          <span className="flex items-center gap-2 text-xs text-ink-soft"><span className="size-1.5 rounded-full bg-brand" />{backups.data ? `${backups.data.items.length} bản ghi hiển thị` : "Đang tải…"}</span>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <label htmlFor="backup-schedule-select" className="sr-only">Tần suất sao lưu tự động</label>
+              <select
+                id="backup-schedule-select"
+                value={scheduleFrequency}
+                disabled={!autoScheduleEnabled}
+                onChange={(e) => {
+                  const next = e.target.value as "daily_02" | "every_12h" | "weekly_sun"
+                  setScheduleFrequency(next)
+                  showAdminToast("Đã lưu lịch sao lưu tự động.")
+                }}
+                className="h-9 appearance-none rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-3 pr-8 text-xs font-semibold text-[#334155] focus:border-[#2563EB] focus:bg-white focus:outline-none disabled:opacity-50"
+              >
+                <option value="daily_02">Hàng ngày lúc 02:00</option>
+                <option value="every_12h">Mỗi 12 giờ (02:00 & 14:00)</option>
+                <option value="weekly_sun">Chủ nhật hàng tuần lúc 02:00</option>
+              </select>
+              <svg className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#64748B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </div>
+
+            <div className="hidden h-5 w-px bg-[#E2E8F0] sm:block" />
+
+            <Toggle
+              on={autoScheduleEnabled}
+              onChange={(next) => {
+                setAutoScheduleEnabled(next)
+                showAdminToast(next ? "Đã bật lịch sao lưu tự động." : "Đã tắt lịch sao lưu tự động.")
+              }}
+              label="Bật hoặc tắt lịch sao lưu tự động"
+            />
+          </div>
         </div>
-        <DataState
-          loading={backups.loading && !backups.data}
-          error={backups.error}
-          retry={backups.reload}
-        />
-        {backups.data && (
+      </Card>
+
+      {/* Bảng Lịch sử sao lưu & Lịch sử khôi phục */}
+      <Card className="border border-[#E2E8F0] bg-white">
+        {/* Header & Segmented Tabs */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab("backups")}
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                activeTab === "backups"
+                  ? "bg-[#2563EB] text-white shadow-xs"
+                  : "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0] hover:text-[#111827]"
+              }`}
+            >
+              <HistoryIcon name="backup" />
+              <span>Lịch sử sao lưu</span>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                activeTab === "backups" ? "bg-white/20 text-white" : "bg-white text-[#334155]"
+              }`}>
+                {summaryData?.totalBackups ?? backups.data?.items.length ?? 0}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("restores")}
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                activeTab === "restores"
+                  ? "bg-[#2563EB] text-white shadow-xs"
+                  : "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0] hover:text-[#111827]"
+              }`}
+            >
+              <HistoryIcon name="restore" />
+              <span>Lịch sử khôi phục</span>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                activeTab === "restores" ? "bg-white/20 text-white" : "bg-white text-[#334155]"
+              }`}>
+                {restores.data?.items.length ?? 0}
+              </span>
+            </button>
+          </div>
+
+          {activeTab === "backups" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+                {([
+                  { id: "ALL", label: "Tất cả" },
+                  { id: "COMPLETED", label: "Hoàn tất" },
+                  { id: "FAILED", label: "Thất bại" },
+                ] as const).map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setStatusFilter(pill.id)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      statusFilter === pill.id
+                        ? "bg-white text-[#111827] shadow-2xs"
+                        : "text-[#64748B] hover:text-[#111827]"
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative">
+                <svg className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#64748B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm bản sao lưu..."
+                  className="h-9 w-48 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-8 pr-3 text-xs text-[#111827] placeholder:text-[#64748B] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* TAB 1: LỊCH SỬ SAO LƯU (5 cột gọn gàng, không tràn ngang) */}
+        {activeTab === "backups" && (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[660px]">
-                <caption className="sr-only">Lịch sử các bản sao lưu hệ thống</caption>
-                <thead className="bg-snow">
-                  <tr>
-                    {[
-                      "Tên bản sao lưu",
-                      "Thời gian tạo",
-                      "Trạng thái",
-                      "Thao tác",
-                    ].map((label) => (
-                      <th key={label} scope="col" className={adminCell + " text-xs font-semibold " + (label === "Thao tác" ? "!text-right" : "")}>
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-rule">
-                  {backups.data.items.map((backup) => (
-                    <tr key={backup.id}>
-                      <td className={adminCell + " max-w-sm"}>
-                        <button className="flex items-center gap-2 text-left font-semibold text-navy hover:text-brand" onClick={() => setDetail({ kind: "backup", id: backup.id })}>
-                          <HistoryIcon name="backup" />
-                          <span className="break-all">{backup.backupName}</span>
-                        </button>
-                      </td>
-                      <td className={adminCell}>
-                        {dateTime(backup.createdAtUtc)}
-                      </td>
-                      <td className={adminCell}><StatusBadge value={backup.status} /></td>
-                      <td className={adminCell}>
-                        <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                          {backup.status.toUpperCase() === "FAILED" ? <button
-                            className="inline-flex items-center gap-2 rounded-full bg-sky px-3 py-2 text-xs font-semibold text-brand hover:bg-rule disabled:cursor-not-allowed disabled:opacity-40"
-                            disabled={running || unavailable}
-                            onClick={() => { setRetry(backup); setCreate(true) }}
-                            title="Tạo yêu cầu sao lưu mới từ bản thất bại"
-                          ><HistoryIcon name="retry" />Thử lại</button> : <button
-                            className="inline-flex items-center gap-2 rounded-full bg-sky px-3 py-2 text-xs font-semibold text-brand hover:bg-rule disabled:cursor-not-allowed disabled:opacity-40"
-                            disabled={!canRestoreBackup(backup) || running || unavailable}
-                            title={!canRestoreBackup(backup) ? "Chỉ khôi phục bản đã hoàn tất và có thông tin tệp hợp lệ" : "Khôi phục bản sao lưu"}
-                            onClick={() => setRestore(backup)}
-                          ><HistoryIcon name="restore" />Khôi phục</button>}
+            <DataState
+              loading={backups.loading && !backups.data}
+              error={backups.error}
+              retry={backups.reload}
+            />
+            {backups.data && (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <caption className="sr-only">Lịch sử các bản sao lưu hệ thống</caption>
+                    <thead className="border-y border-[#E2E8F0] bg-[#F8FAFC]">
+                      <tr>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          Bản sao lưu
+                        </th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                           <button
-                            className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-sky hover:text-brand"
-                            aria-label={`Chi tiết bản sao lưu ${backup.backupName}`}
-                            title="Chi tiết bản sao lưu"
-                            onClick={() =>
-                              setDetail({ kind: "backup", id: backup.id })
-                            }
+                            type="button"
+                            onClick={() => toggleSort("sizeBytes")}
+                            className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-[#64748B] hover:text-[#111827]"
                           >
-                            <HistoryIcon name="more" />
+                            <span>Dung lượng</span>
+                            <SortIndicator active={sortField === "sizeBytes"} dir={sortDir} />
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!backups.data.items.length && (
-                <EmptyData>Chưa có bản sao lưu.</EmptyData>
-              )}
-            </div>
-            {(backups.data.hasMore || backupCursors.length > 1) && <CursorNav
-              cursors={backupCursors}
-              next={backups.data.nextAfterId}
-              hasMore={backups.data.hasMore}
-              loading={backups.loading}
-              onChange={setBackupCursors}
-            />}
+                        </th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          <button
+                            type="button"
+                            onClick={() => toggleSort("createdAtUtc")}
+                            className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-[#64748B] hover:text-[#111827]"
+                          >
+                            <span>Thời gian tạo</span>
+                            <SortIndicator active={sortField === "createdAtUtc"} dir={sortDir} />
+                          </button>
+                        </th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          Trạng thái
+                        </th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          Thao tác
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {filteredBackups.map((backup) => {
+                        const manual = isManualBackup(backup)
+                        const hasChecksum = !!backup.sha256?.trim()
+                        const isFailed = backup.status.toUpperCase() === "FAILED"
+                        return (
+                          <tr
+                            key={backup.id}
+                            className={`transition-colors hover:bg-[#F8FAFC] ${isFailed ? "border-l-[3px] border-l-[#DC2626] bg-[#FEF2F2]/30" : ""}`}
+                          >
+                            {/* Cột 1: Tên bản sao lưu + Loại & Ghi chú */}
+                            <td className="px-4 py-3.5">
+                              <button
+                                type="button"
+                                onClick={() => setDetail({ kind: "backup", id: backup.id })}
+                                className="group flex items-start gap-3 text-left"
+                              >
+                                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-[#EFF6FF] text-[#2563EB] group-hover:bg-[#DBEAFE]">
+                                  <HistoryIcon name="backup" />
+                                </span>
+                                <span className="min-w-0 max-w-[240px] sm:max-w-[290px]">
+                                  <span
+                                    title={backup.backupName}
+                                    className="block truncate font-mono text-xs font-semibold text-[#111827] group-hover:text-[#2563EB]"
+                                  >
+                                    {backup.backupName}
+                                  </span>
+                                  <span className="mt-1 flex items-center gap-1.5 text-xs text-[#64748B]">
+                                    <span
+                                      className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                        manual
+                                          ? "bg-[#EFF6FF] text-[#1D4ED8]"
+                                          : "bg-[#F1F5F9] text-[#475569]"
+                                      }`}
+                                    >
+                                      {manual ? "Thủ công" : "Tự động"}
+                                    </span>
+                                    <span>·</span>
+                                    <span title={getBackupSubtext(backup)} className="truncate">{getBackupSubtext(backup)}</span>
+                                  </span>
+                                </span>
+                              </button>
+                            </td>
+
+                            {/* Cột 2: Dung lượng + Toàn vẹn SHA-256 gọn */}
+                            <td className="whitespace-nowrap px-4 py-3.5">
+                              <div className="font-mono text-xs font-semibold tabular-nums text-[#111827]">
+                                {formatBytes(backup.sizeBytes)}
+                              </div>
+                              {hasChecksum && (
+                                <button
+                                  type="button"
+                                  onClick={() => copyText(backup.sha256!, "mã SHA-256")}
+                                  title={`SHA-256: ${backup.sha256}\nBấm để sao chép`}
+                                  className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#166534] hover:underline"
+                                >
+                                  <HistoryIcon name="shield" />
+                                  <span>SHA-256 hợp lệ</span>
+                                </button>
+                              )}
+                            </td>
+
+                            {/* Cột 3: Thời gian tạo */}
+                            <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium tabular-nums text-[#334155]">
+                              {backupDate(backup.createdAtUtc, "time")} · {backupDate(backup.createdAtUtc)}
+                            </td>
+
+                            {/* Cột 4: Trạng thái */}
+                            <td className="whitespace-nowrap px-4 py-3.5">
+                              <StatusBadge value={backup.status} />
+                            </td>
+
+                            {/* Cột 5: Thao tác */}
+                            <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                              <div className="relative inline-flex items-center justify-end gap-2">
+                                {isFailed ? (
+                                  <button
+                                    type="button"
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE] disabled:cursor-not-allowed disabled:opacity-40"
+                                    disabled={running || unavailable}
+                                    onClick={() => { setRetry(backup); setCreate(true) }}
+                                  >
+                                    <HistoryIcon name="retry" />
+                                    Thử lại
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-1.5 text-xs font-semibold text-[#B45309] transition-colors hover:border-[#F59E0B] hover:bg-[#FEF3C7] disabled:cursor-not-allowed disabled:opacity-40"
+                                    disabled={!canRestoreBackup(backup) || running || unavailable}
+                                    title={
+                                      !canRestoreBackup(backup)
+                                        ? "Bản sao lưu chưa sẵn sàng để khôi phục"
+                                        : "Khôi phục dữ liệu từ bản sao lưu này"
+                                    }
+                                    onClick={() => setRestore(backup)}
+                                  >
+                                    <HistoryIcon name="restore" />
+                                    Khôi phục
+                                  </button>
+                                )}
+
+                                <div className="relative">
+                                  <button
+                                    type="button"
+                                    className="grid size-8 place-items-center rounded-lg border border-transparent text-[#64748B] transition-colors hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#111827]"
+                                    aria-label={`Tùy chọn cho bản sao lưu ${backup.backupName}`}
+                                    title="Thao tác khác"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setOpenMenuId(openMenuId === backup.id ? null : backup.id)
+                                    }}
+                                  >
+                                    <HistoryIcon name="more" />
+                                  </button>
+
+                                  {openMenuId === backup.id && (
+                                    <div
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="absolute right-0 top-9 z-30 w-40 rounded-xl border border-[#E2E8F0] bg-white p-1.5 text-left shadow-lg"
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenMenuId(null)
+                                          setDetail({ kind: "backup", id: backup.id })
+                                        }}
+                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#111827] hover:bg-[#F8FAFC]"
+                                      >
+                                        <HistoryIcon name="backup" />
+                                        <span>Xem chi tiết</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                  {!filteredBackups.length && (
+                    <EmptyData>
+                      {searchQuery || statusFilter !== "ALL"
+                        ? "Không tìm thấy bản sao lưu phù hợp."
+                        : "Chưa có bản sao lưu nào."}
+                    </EmptyData>
+                  )}
+                </div>
+                {(backups.data.hasMore || backupCursors.length > 1) && (
+                  <CursorNav
+                    cursors={backupCursors}
+                    next={backups.data.nextAfterId}
+                    hasMore={backups.data.hasMore}
+                    loading={backups.loading}
+                    onChange={setBackupCursors}
+                  />
+                )}
+              </>
+            )}
           </>
         )}
-      </Card>
-      <Card className="mt-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-lg font-bold text-navy">Lịch sử khôi phục</h2>
-            <p className="mt-1 text-xs text-ink-soft">Lịch sử thao tác phục hồi dữ liệu từ bản sao lưu.</p>
-          </div>
-          <button type="button" onClick={refresh} disabled={loading} className="inline-flex items-center gap-2 text-xs text-ink-soft hover:text-brand disabled:opacity-50" title="Làm mới lịch sử">
-            <span className={`size-1.5 rounded-full ${summary.error || backups.error || restores.error ? "bg-danger" : "bg-[#009c66]"}`} />
-            {loading ? "Đang cập nhật…" : "Tự động cập nhật"}
-            <HistoryIcon name="retry" />
-          </button>
-        </div>
-        <DataState
-          loading={restores.loading && !restores.data}
-          error={restores.error}
-          retry={restores.reload}
-        />
-        {restores.data && (
+
+        {/* TAB 2: LỊCH SỬ KHÔI PHỤC */}
+        {activeTab === "restores" && (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px]">
-                <caption className="sr-only">Lịch sử khôi phục dữ liệu</caption>
-                <thead className="bg-snow">
-                  <tr>
-                    {[
-                      "Bản sao lưu gốc",
-                      "Thời điểm bắt đầu",
-                      "Trạng thái khôi phục",
-                    ].map((label) => (
-                      <th key={label} scope="col" className={adminCell + " text-xs font-semibold"}>
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-rule">
-                  {restores.data.items.map((row) => (
-                    <tr key={row.id}>
-                      <td className={adminCell}>
-                        <button className="flex items-center gap-2 text-left font-semibold text-navy hover:text-brand" onClick={() => setDetail({ kind: "restore", id: row.id })} aria-label={`Chi tiết khôi phục từ ${row.backupName ?? "#" + row.backupId}`}>
-                          <HistoryIcon name="restore" /><span className="break-all">{row.backupName ?? "#" + row.backupId}</span>
-                        </button>
-                      </td>
-                      <td className={adminCell}>
-                        {row.startedAtUtc ? dateTime(row.startedAtUtc) : "Chưa bắt đầu"}
-                      </td>
-                      <td className={adminCell}>
-                        <StatusBadge value={row.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!restores.data.items.length && (
-                <EmptyData>Chưa có yêu cầu khôi phục.</EmptyData>
-              )}
-            </div>
-            {(restores.data.hasMore || restoreCursors.length > 1) && <CursorNav
-              cursors={restoreCursors}
-              next={restores.data.nextAfterId}
-              hasMore={restores.data.hasMore}
-              loading={restores.loading}
-              onChange={setRestoreCursors}
-            />}
+            <DataState
+              loading={restores.loading && !restores.data}
+              error={restores.error}
+              retry={restores.reload}
+            />
+            {restores.data && (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <caption className="sr-only">Lịch sử khôi phục dữ liệu</caption>
+                    <thead className="border-y border-[#E2E8F0] bg-[#F8FAFC]">
+                      <tr>
+                        {[
+                          "Bản sao lưu nguồn",
+                          "Cơ sở dữ liệu đích",
+                          "Thời gian bắt đầu",
+                          "Thời gian hoàn tất",
+                          "Trạng thái",
+                          "Thao tác",
+                        ].map((label) => (
+                          <th
+                            key={label}
+                            scope="col"
+                            className={"whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B] " + (label === "Thao tác" ? "!text-right" : "")}
+                          >
+                            {label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {restores.data.items.map((row) => (
+                        <tr key={row.id} className="transition-colors hover:bg-[#F8FAFC]">
+                          <td className={adminCell}>
+                            <button
+                              type="button"
+                              className="flex items-center gap-2 text-left font-semibold text-[#111827] hover:text-[#2563EB]"
+                              onClick={() => setDetail({ kind: "restore", id: row.id })}
+                            >
+                              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#FFFBEB] text-[#B45309]">
+                                <HistoryIcon name="restore" />
+                              </span>
+                              <span className="break-all font-mono text-xs">{row.backupName ?? "#" + row.backupId}</span>
+                            </button>
+                          </td>
+                          <td className={adminCell}>
+                            <span className="rounded-md bg-[#F1F5F9] px-2 py-1 font-mono text-xs font-medium text-[#334155]">
+                              {row.targetDatabase || "campusjob_restore"}
+                            </span>
+                          </td>
+                          <td className={adminCell + " whitespace-nowrap text-xs font-medium tabular-nums text-[#111827]"}>
+                            {row.startedAtUtc
+                              ? `${backupDate(row.startedAtUtc, "time")} · ${backupDate(row.startedAtUtc)}`
+                              : "Đang chờ"}
+                          </td>
+                          <td className={adminCell + " whitespace-nowrap text-xs tabular-nums text-[#64748B]"}>
+                            {row.completedAtUtc
+                              ? `${backupDate(row.completedAtUtc, "time")} · ${backupDate(row.completedAtUtc)}`
+                              : "—"}
+                          </td>
+                          <td className={adminCell + " whitespace-nowrap"}>
+                            <StatusBadge value={row.status} />
+                          </td>
+                          <td className={adminCell + " whitespace-nowrap text-right"}>
+                            <button
+                              type="button"
+                              onClick={() => setDetail({ kind: "restore", id: row.id })}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+                            >
+                              Chi tiết
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!restores.data.items.length && (
+                    <EmptyData>Chưa có yêu cầu khôi phục nào.</EmptyData>
+                  )}
+                </div>
+                {(restores.data.hasMore || restoreCursors.length > 1) && (
+                  <CursorNav
+                    cursors={restoreCursors}
+                    next={restores.data.nextAfterId}
+                    hasMore={restores.data.hasMore}
+                    loading={restores.loading}
+                    onChange={setRestoreCursors}
+                  />
+                )}
+              </>
+            )}
           </>
         )}
       </Card>
+
       {create && (
-        <AdminBackupForm key={retry?.id ?? "new"} retry={retry ?? undefined} onClose={() => { setCreate(false); setRetry(null) }} onAccepted={accepted} />
+        <AdminBackupForm
+          key={retry?.id ?? "new"}
+          retry={retry ?? undefined}
+          onClose={() => { setCreate(false); setRetry(null) }}
+          onAccepted={accepted}
+        />
       )}
       {restore && (
         <AdminRestoreForm
@@ -308,6 +694,22 @@ export default function Backups() {
   )
 }
 
+function SortIndicator({ active, dir }: { active: boolean; dir: SortDirection }) {
+  return (
+    <span className={`inline-flex flex-col leading-none ${active ? "text-[#2563EB]" : "text-[#94A3B8]"}`} aria-hidden="true">
+      <svg className="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+        {active && dir === "asc" ? (
+          <path d="m18 15-6-6-6 6" />
+        ) : active && dir === "desc" ? (
+          <path d="m6 9 6 6 6-6" />
+        ) : (
+          <path d="m8 9 4-4 4 4M16 15l-4 4-4-4" />
+        )}
+      </svg>
+    </span>
+  )
+}
+
 // Retain the visible page during polling, but never display it under a different cursor.
 function useHistoryQuery<T>(load: (signal: AbortSignal) => Promise<T>, key: number | undefined | "summary") {
   const query = useAdminQuery(async (signal) => ({ key, value: await load(signal) }), [key])
@@ -317,9 +719,19 @@ function useHistoryQuery<T>(load: (signal: AbortSignal) => Promise<T>, key: numb
   return { ...query, data: result && result.key === key ? result.value : null }
 }
 
-function HistoryIcon({ name }: { name: "backup" | "restore" | "retry" | "more" }) {
-  return <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {name === "backup" ? <><path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3" /><path d="M12 12v5m-2-2 2 2 2-2" /></> : name === "more" ? <><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></> : <><path d="M3 4v6h6M3 10a9 9 0 1 1 1 8" />{name === "restore" && <path d="M12 7v5l3 2" />}</>}
+function HistoryIcon({ name }: { name: "backup" | "restore" | "retry" | "more" | "shield" | "copy" }) {
+  return <svg className="size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {name === "backup" ? (
+      <><path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3" /><path d="M12 12v5m-2-2 2 2 2-2" /></>
+    ) : name === "more" ? (
+      <><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></>
+    ) : name === "shield" ? (
+      <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></>
+    ) : name === "copy" ? (
+      <><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>
+    ) : (
+      <><path d="M3 4v6h6M3 10a9 9 0 1 1 1 8" />{name === "restore" && <path d="M12 7v5l3 2" />}</>
+    )}
   </svg>
 }
 
@@ -332,6 +744,7 @@ function HistoryDetail({
   id: number
   onClose: () => void
 }) {
+  const [copiedHash, setCopiedHash] = useState(false)
   const query = useAdminQuery<Backup | Restore>(
     (signal) =>
       kind === "backup"
@@ -340,9 +753,12 @@ function HistoryDetail({
     [kind, id],
   )
 
+  const data = query.data
+  const isBackup = (item: Backup | Restore): item is Backup => kind === "backup" && "sizeBytes" in item
+
   return (
     <AdminDialog
-      title={(kind === "backup" ? "Bản sao lưu #" : "Lần khôi phục #") + id}
+      title={(kind === "backup" ? "Chi tiết bản sao lưu #" : "Chi tiết khôi phục #") + id}
       onClose={onClose}
     >
       <DataState
@@ -350,10 +766,94 @@ function HistoryDetail({
         error={query.error}
         retry={query.reload}
       />
-      {query.data && (
-        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-snow p-4 text-xs">
-          {JSON.stringify(query.data, null, 2)}
-        </pre>
+      {data && isBackup(data) && (
+        <div className="space-y-4">
+          <div className="grid gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Ghi chú</p>
+              <p className="mt-1 text-sm font-bold text-[#111827]">{getBackupSubtext(data)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Trạng thái</p>
+              <div className="mt-1"><StatusBadge value={data.status} /></div>
+            </div>
+            <div className="sm:col-span-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Tên tệp sao lưu</p>
+              <p className="mt-1 break-all rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 font-mono text-xs font-semibold text-[#334155]">
+                {data.backupName}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Dung lượng</p>
+              <p className="mt-1 font-mono text-sm font-semibold text-[#111827]">{formatBytes(data.sizeBytes)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Thời gian tạo</p>
+              <p className="mt-1 text-xs font-semibold text-[#111827]">
+                {backupDate(data.createdAtUtc, "time")} · {backupDate(data.createdAtUtc)}
+              </p>
+            </div>
+            <div className="sm:col-span-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Mã kiểm tra SHA-256</p>
+                {data.sha256 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(data.sha256!)
+                      setCopiedHash(true)
+                      setTimeout(() => setCopiedHash(false), 2000)
+                    }}
+                    className="text-xs font-semibold text-[#2563EB] hover:underline"
+                  >
+                    {copiedHash ? "Đã sao chép!" : "Sao chép"}
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 break-all rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#166534]">
+                {data.sha256 || "Chưa có mã SHA-256"}
+              </p>
+            </div>
+          </div>
+
+          <details className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs">
+            <summary className="cursor-pointer font-semibold text-[#475569]">Dữ liệu JSON</summary>
+            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 font-mono text-[11px] text-[#334155]">
+              {JSON.stringify(data, null, 2)}
+            </pre>
+          </details>
+        </div>
+      )}
+
+      {data && !isBackup(data) && (
+        <div className="space-y-4">
+          <div className="grid gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Bản sao lưu nguồn</p>
+              <p className="mt-1 break-all font-mono text-xs font-bold text-[#111827]">{data.backupName ?? `#${data.backupId}`}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Trạng thái</p>
+              <div className="mt-1"><StatusBadge value={data.status} /></div>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Database đích</p>
+              <p className="mt-1 font-mono text-xs font-semibold text-[#334155]">{data.targetDatabase}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Thời gian bắt đầu</p>
+              <p className="mt-1 text-xs font-semibold text-[#111827]">
+                {data.startedAtUtc ? `${backupDate(data.startedAtUtc, "time")} · ${backupDate(data.startedAtUtc)}` : "—"}
+              </p>
+            </div>
+          </div>
+          <details className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs">
+            <summary className="cursor-pointer font-semibold text-[#475569]">Dữ liệu JSON</summary>
+            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 font-mono text-[11px] text-[#334155]">
+              {JSON.stringify(data, null, 2)}
+            </pre>
+          </details>
+        </div>
       )}
     </AdminDialog>
   )

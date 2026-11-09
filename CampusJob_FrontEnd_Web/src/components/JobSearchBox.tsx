@@ -16,6 +16,7 @@ import {
   type SuggestionBadgeType,
 } from "../utils/jobSearchHelper"
 import SearchClearButton from "./SearchClearButton"
+import { AdministrativeSelect } from "./AdministrativeSelect"
 
 interface JobSearchBoxProps {
   variant?: "hero" | "page" | "header"
@@ -23,6 +24,10 @@ interface JobSearchBoxProps {
   onChange: (nextValue: string) => void
   area?: string
   onAreaChange?: (nextArea: string) => void
+  provinceCode?: string
+  districtCode?: string
+  onProvinceChange?: (code: string) => void
+  onDistrictChange?: (code: string) => void
   onSubmitSearch: (finalKeyword: string, finalArea: string) => void
   featuredJobs?: JobSummaryDto[]
   categories?: CategoryDto[]
@@ -36,6 +41,10 @@ export function JobSearchBox({
   onChange,
   area = "",
   onAreaChange,
+  provinceCode,
+  districtCode,
+  onProvinceChange,
+  onDistrictChange,
   onSubmitSearch,
   featuredJobs: propFeaturedJobs,
   categories: propCategories,
@@ -345,7 +354,7 @@ export function JobSearchBox({
     <div
       ref={containerRef}
       className={`relative ${
-        isHeader ? "z-40" : isHero ? "z-30 mt-8 max-w-xl" : "z-30 mt-6"
+        isHeader ? "z-40" : isHero ? "z-30 mt-8 max-w-2xl" : "z-30 mt-6"
       }`}
     >
       <form
@@ -358,7 +367,9 @@ export function JobSearchBox({
             ? "flex w-52 items-center rounded-full border-2 border-rule bg-snow transition-all focus-within:w-64 focus-within:border-brand focus-within:bg-white lg:w-60 lg:focus-within:w-72"
             : isHero
               ? "flex flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] transition-shadow focus-within:ring-2 focus-within:ring-brand/30 sm:flex-row sm:items-center sm:rounded-full"
-              : "grid gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:grid-cols-[1fr_auto_auto]"
+              : onProvinceChange && onDistrictChange
+                ? "flex flex-col gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:flex-row sm:items-center"
+                : "grid gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:grid-cols-[1fr_auto_auto]"
         }
       >
         <div className="relative flex min-w-0 flex-1 items-center">
@@ -410,25 +421,35 @@ export function JobSearchBox({
 
         {!isHeader && (
           <>
-            <select
-              value={area}
-              onChange={(e) => {
-                onAreaChange?.(e.target.value)
-              }}
-              aria-label="Khu vực"
-              className={
-                isHero
-                  ? "rounded-full bg-transparent px-3 py-3 text-sm text-ink-soft outline-none focus:outline-none focus-visible:outline-none sm:border-l sm:border-rule"
-                  : "bg-transparent px-3 py-2.5 text-sm text-ink outline-none focus:outline-none focus-visible:outline-none sm:border-l sm:border-rule"
-              }
-            >
-              <option value="">{isHero ? "Cả Hà Nội" : "Tất cả khu vực (Hà Nội)"}</option>
-              {districts.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
+            {onProvinceChange && onDistrictChange ? (
+              <AdministrativeSelect
+                provinceCode={provinceCode ?? ""}
+                districtCode={districtCode ?? ""}
+                onProvinceChange={onProvinceChange}
+                onDistrictChange={onDistrictChange}
+                layout="search-bar"
+              />
+            ) : (
+              <select
+                value={area}
+                onChange={(e) => {
+                  onAreaChange?.(e.target.value)
+                }}
+                aria-label="Khu vực"
+                className={
+                  isHero
+                    ? "rounded-full bg-transparent px-3 py-3 text-sm text-ink-soft outline-none focus:outline-none focus-visible:outline-none sm:border-l sm:border-rule"
+                    : "bg-transparent px-3 py-2.5 text-sm text-ink outline-none focus:outline-none focus-visible:outline-none sm:border-l sm:border-rule"
+                }
+              >
+                <option value="">{isHero ? "Cả Hà Nội" : "Tất cả khu vực (Hà Nội)"}</option>
+                {districts.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <button
               type="submit"

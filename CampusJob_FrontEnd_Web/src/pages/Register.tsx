@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { AuthLayout, Button, Field, PasswordField, Select } from "../components/ui"
+import { AuthLayout, Button, Field, PasswordField } from "../components/ui"
 import { authApi, getErrorMessage, getValidationErrors } from "../api"
 
 type Kind = "seeker" | "recruiter"
@@ -10,11 +10,8 @@ export default function Register({ initial }: { initial: Kind | null }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [serverError, setServerError] = useState("")
   const [infoMessage, setInfoMessage] = useState("")
-  const [f, setF] = useState<Record<string, string>>({
-    year: "1",
-    sector: "F&B",
-    size: "1–5 nhân viên",
-  })
+  const [f, setF] = useState<Record<string, string>>({})
+  const [userModifiedUsername, setUserModifiedUsername] = useState(false)
   const [terms, setTerms] = useState(false)
   const [otp, setOtp] = useState("")
   const [pending, setPending] = useState(false)
@@ -26,10 +23,36 @@ export default function Register({ initial }: { initial: Kind | null }) {
   }
   const v = (k: string) => f[k] ?? ""
 
+  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const emailVal = e.target.value
+    const nextF: Record<string, string> = { ...f, email: emailVal }
+
+    // Tự động gợi ý username từ email nếu người dùng chưa chủ động chỉnh sửa ô username
+    if (!userModifiedUsername) {
+      const emailPrefix = emailVal.split("@")[0] || ""
+      const cleanPrefix = emailPrefix.toLowerCase().replace(/[^a-z0-9_]/g, "")
+      if (cleanPrefix) {
+        nextF.username = cleanPrefix.slice(0, 50)
+        if (errors.username) {
+          setErrors((prev) => ({ ...prev, username: "" }))
+        }
+      }
+    }
+
+    setF(nextF)
+    if (errors.email) setErrors((prev) => ({ ...prev, email: "" }))
+  }
+
+  const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setUserModifiedUsername(true)
+    const val = e.target.value.replace(/[^a-zA-Z0-9_]/g, "")
+    setF({ ...f, username: val })
+    if (errors.username) setErrors((prev) => ({ ...prev, username: "" }))
+  }
+
   const steps = [
     "Thông tin tài khoản",
     "Xác nhận email",
-    kind === "seeker" ? "Hồ sơ ứng tuyển" : "Thông tin doanh nghiệp",
     "Hoàn tất",
   ]
 
@@ -47,14 +70,23 @@ export default function Register({ initial }: { initial: Kind | null }) {
     e.preventDefault()
     setServerError("")
     setInfoMessage("")
+
+    const usernameVal = v("username").trim()
+    const isValidUsername = /^[a-zA-Z0-9_]{3,50}$/.test(usernameVal)
+
     const isValid = check({
-      name: !v("name").trim() && (kind === "seeker" ? "Vui lòng nhập họ và tên." : "Vui lòng nhập họ và tên người đại diện."),
-      company: kind === "recruiter" && !v("company").trim() && "Vui lòng nhập tên doanh nghiệp / cửa hàng.",
+      name: !v("name").trim() && (kind === "seeker" ? "Vui lòng nhập họ và tên." : "Vui lòng nhập họ và tên người đại diện / liên hệ."),
+      username: !usernameVal
+        ? "Vui lòng nhập tên đăng nhập."
+        : !isValidUsername
+        ? "Tên đăng nhập từ 3–50 ký tự, chỉ gồm chữ cái, chữ số và dấu gạch dưới (_)."
+        : false,
+      company: kind === "recruiter" && !v("company").trim() && "Vui lòng nhập tên người hoặc đơn vị tuyển dụng.",
       email: !/^\S+@\S+\.\S+$/.test(v("email")) && "Email chưa đúng định dạng.",
       phone:
         kind === "recruiter" && !v("phone").trim()
           ? "Vui lòng nhập số điện thoại liên hệ."
-          : !!v("phone") && !/^(0|\+84)\d{9}$/.test(v("phone").replace(/\s/g, "")) && "Số điện thoại chưa hợp lệ.",
+          : !!v("phone") && !/^(0|\+84)\d{9}$/.test(v("phone").replace(/\s/g, "")) && "Số điện thoại chưa hợp lệ (9-11 số).",
       password:
         !v("password")
           ? "Vui lòng nhập mật khẩu."
@@ -69,12 +101,10 @@ export default function Register({ initial }: { initial: Kind | null }) {
     setPending(true)
     try {
       const email = v("email").trim()
-      const rawUsername = email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g, "")
-      const username = rawUsername.length >= 3 ? rawUsername : `user_${Date.now().toString().slice(-4)}`
 
       await authApi.register({
         fullName: v("name").trim(),
-        username,
+        username: usernameVal,
         email,
         phoneNumber: v("phone").trim() || undefined,
         accountType: kind === "recruiter" ? "RECRUITER" : "JOBSEEKER",
@@ -89,6 +119,8 @@ export default function Register({ initial }: { initial: Kind | null }) {
     } catch (err) {
       const fieldErrors = getValidationErrors(err)
       const mapped: Record<string, string> = {}
+
+      if (fieldErrors.username) mapped.username = fieldErrors.username
       if (fieldErrors.password) {
         mapped.password = fieldErrors.password.includes("special character") || fieldErrors.password.includes("at least 8")
           ? "Mật khẩu cần ít nhất 8 ký tự, bao gồm số và ký tự đặc biệt."
@@ -100,11 +132,18 @@ export default function Register({ initial }: { initial: Kind | null }) {
       if (fieldErrors.companyname) mapped.company = fieldErrors.companyname
       if (fieldErrors.confirmpassword) mapped.confirm = fieldErrors.confirmpassword
 
+      const msg = getErrorMessage(err)
+      if (msg.includes("Tên đăng nhập này đã được sử dụng") || msg.toLowerCase().includes("username is already taken")) {
+        mapped.username = "Tên đăng nhập này đã có người sử dụng. Vui lòng chọn tên khác."
+      }
+      if (msg.includes("Email này đã được sử dụng") || msg.toLowerCase().includes("email address already exists")) {
+        mapped.email = "Email này đã được sử dụng cho một tài khoản khác."
+      }
+
       if (Object.keys(mapped).length > 0) {
         setErrors((prev) => ({ ...prev, ...mapped }))
       }
 
-      const msg = getErrorMessage(err)
       if (msg.includes("Không thể kết nối đến máy chủ")) {
         // Fallback demo nếu backend offline
         setStep(1)
@@ -129,6 +168,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
         email: v("email").trim(),
         otpCode: otp.trim(),
       })
+      // Xác nhận thành công -> chuyển thẳng sang bước Hoàn tất
       setStep(2)
     } catch (err) {
       const msg = getErrorMessage(err)
@@ -157,18 +197,6 @@ export default function Register({ initial }: { initial: Kind | null }) {
     }
   }
 
-  function three(e: React.FormEvent) {
-    e.preventDefault()
-    const ok =
-      kind === "seeker"
-        ? check({ school: !v("school").trim() && "Vui lòng nhập trường đang theo học." })
-        : check({
-            company: !v("company").trim() && "Vui lòng nhập tên doanh nghiệp.",
-            address: !v("address").trim() && "Vui lòng nhập địa chỉ làm việc.",
-          })
-    if (ok) setStep(3)
-  }
-
   return (
     <AuthLayout
       left={
@@ -179,7 +207,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
           </h1>
           <p className="mt-5 max-w-md text-lg leading-relaxed text-ink-soft">
             {kind === "seeker"
-              ? "Tạo hồ sơ một lần, khai báo lịch rảnh và nhận gợi ý việc làm khớp với thời khóa biểu."
+              ? "Tạo tài khoản một lần, khai báo lịch rảnh và nhận gợi ý việc làm khớp với thời khóa biểu."
               : "Đăng tin, duyệt ứng viên sinh viên quanh khu vực và quản lý ca làm trên cùng một nơi."}
           </p>
           <ol className="mt-10">
@@ -189,7 +217,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
                   {i + 1}
                 </span>
                 <span className={i === step ? "font-semibold" : ""}>{t}</span>
-                {i < step && <span className="ml-auto text-xs text-brand">Hoàn tất</span>}
+                {i < step && <span className="ml-auto text-xs text-brand font-medium">Hoàn tất</span>}
               </li>
             ))}
           </ol>
@@ -252,23 +280,33 @@ export default function Register({ initial }: { initial: Kind | null }) {
           <p className="rounded-2xl bg-sky px-4 py-3 text-sm text-ink-soft">
             {kind === "seeker"
               ? "Dành cho sinh viên và người tìm việc làm theo ca linh hoạt. Đăng ký hoàn toàn miễn phí."
-              : "Dành cho doanh nghiệp, cửa hàng hoặc cá nhân cần tuyển nhân sự part-time theo ca."}
+              : "Dành cho cá nhân, hộ gia đình, quán nhỏ hoặc doanh nghiệp cần tuyển nhân sự theo ca."}
           </p>
 
           <form onSubmit={one} noValidate className="space-y-4">
             <Field
-              label={kind === "seeker" ? "Họ và tên *" : "Họ và tên người đại diện *"}
+              label={kind === "seeker" ? "Họ và tên *" : "Họ và tên người đại diện / liên hệ *"}
               autoComplete="name"
-              placeholder={kind === "seeker" ? "Nguyễn Văn A" : "Trần Văn Quản Lý"}
+              placeholder={kind === "seeker" ? "Ví dụ: Nguyễn Văn An" : "Ví dụ: Trần Văn Nam"}
               value={v("name")}
               onChange={set("name")}
               error={errors.name}
             />
 
+            <Field
+              label="Tên đăng nhập / Username *"
+              autoComplete="username"
+              placeholder="Ví dụ: vanan2026 hoặc quan_cafe_moc"
+              value={v("username")}
+              onChange={handleUsernameChange}
+              error={errors.username}
+              hint="3–50 ký tự, gồm chữ cái, chữ số và gạch dưới (_). Không được trùng lặp."
+            />
+
             {kind === "recruiter" && (
               <Field
-                label="Tên doanh nghiệp / Cửa hàng *"
-                placeholder="Ví dụ: Chuỗi Highlands Coffee - Chi nhánh Cầu Giấy"
+                label="Tên người / Đơn vị tuyển dụng *"
+                placeholder="Ví dụ: Quán Cà Phê Mộc, Gia đình anh Tuấn, hoặc Cty ABC"
                 value={v("company")}
                 onChange={set("company")}
                 error={errors.company}
@@ -277,14 +315,14 @@ export default function Register({ initial }: { initial: Kind | null }) {
             )}
 
             <Field
-              label={kind === "seeker" ? "Email *" : "Email doanh nghiệp / liên hệ *"}
+              label={kind === "seeker" ? "Email *" : "Email liên hệ *"}
               type="email"
               autoComplete="email"
               placeholder="example@email.com"
               value={v("email")}
-              onChange={set("email")}
+              onChange={handleEmailChange}
               error={errors.email}
-              hint="Chúng tôi sẽ gửi mã OTP xác nhận đến email này."
+              hint="Mã xác thực OTP sẽ được gửi đến email này để kích hoạt tài khoản."
             />
 
             <Field
@@ -370,7 +408,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
             style={{ letterSpacing: "0.5em", fontSize: "1.25rem", textAlign: "center" }}
           />
           <Button type="submit" disabled={pending} className="w-full">
-            {pending ? "Đang xác nhận…" : "Xác nhận & Tiếp tục →"}
+            {pending ? "Đang xác nhận…" : "Xác nhận & Hoàn tất →"}
           </Button>
           <div className="flex justify-between text-sm">
             <button type="button" onClick={() => setStep(0)} className="text-ink-soft underline-offset-4 hover:underline">
@@ -389,77 +427,32 @@ export default function Register({ initial }: { initial: Kind | null }) {
       )}
 
       {step === 2 && (
-        <form onSubmit={three} noValidate className="space-y-4">
-          <h2 className="font-display text-3xl font-bold tracking-tight">{steps[2]}</h2>
-          <p className="text-sm text-ink-soft">
-            {kind === "seeker"
-              ? "Thông tin cơ bản để gợi ý việc làm phù hợp. Bạn có thể bổ sung sau."
-              : "Thông tin hiển thị với ứng viên trên các tin tuyển dụng."}
-          </p>
-          {kind === "seeker" ? (
-            <>
-              <Field label="Trường đang theo học *" value={v("school")} onChange={set("school")} error={errors.school} />
-              <Field label="Ngành học" value={v("major")} onChange={set("major")} />
-              <Select label="Năm học" value={v("year")} onChange={set("year")}>
-                {["1", "2", "3", "4", "5"].map((y) => (
-                  <option key={y} value={y}>
-                    Năm {y}
-                  </option>
-                ))}
-              </Select>
-              <Field label="Khu vực muốn làm việc" placeholder="Ví dụ: Cầu Giấy, Nam Từ Liêm" value={v("area")} onChange={set("area")} />
-            </>
-          ) : (
-            <>
-              <Field label="Tên doanh nghiệp / cửa hàng *" value={v("company")} onChange={set("company")} error={errors.company} />
-              <Select label="Lĩnh vực hoạt động" value={v("sector")} onChange={set("sector")}>
-                {["F&B", "Giáo dục & gia sư", "Bán lẻ", "Sự kiện", "Kho vận & Logistics", "Công nghệ & Dịch vụ", "Khác"].map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </Select>
-              <Field
-                label="Địa chỉ làm việc / Trụ sở *"
-                placeholder="Số nhà, đường, phường, quận, thành phố"
-                value={v("address")}
-                onChange={set("address")}
-                error={errors.address}
-              />
-              <Select label="Quy mô nhân sự" value={v("size")} onChange={set("size")}>
-                {["1–5 nhân viên", "6–20 nhân viên", "20–50 nhân viên", "Trên 50 nhân viên"].map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </Select>
-            </>
-          )}
-          <Button type="submit" className="w-full">
-            Hoàn tất đăng ký →
-          </Button>
-        </form>
-      )}
-
-      {step === 3 && (
         <div className="py-4">
-          <div className="mb-6 h-1 w-12 bg-sun" />
-          <h2 className="font-display text-3xl font-bold leading-tight tracking-tight">Đăng ký thành công</h2>
-          <p className="mt-4 text-ink-soft">
-            {kind === "seeker"
-              ? `Chào ${v("name").split(" ").pop()}, tài khoản của bạn đã sẵn sàng. Hãy khai báo lịch rảnh để nhận gợi ý việc làm.`
-              : `Chào ${v("name").split(" ").pop()}, tài khoản nhà tuyển dụng cho "${v("company") || "doanh nghiệp của bạn"}" đã được tạo thành công. Bạn có thể bắt đầu đăng tin tuyển dụng đầu tiên.`}
-          </p>
+          <div className="mb-6 flex size-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-2xl text-emerald-600 font-bold">
+            ✓
+          </div>
+          <h2 className="font-display text-3xl font-bold leading-tight tracking-tight">Đăng ký thành công!</h2>
+          <div className="mt-4 space-y-2 text-ink-soft leading-relaxed">
+            <p>
+              Chúc mừng <strong className="text-ink">{v("name")}</strong>, tài khoản{" "}
+              <strong className="text-brand">@{v("username")}</strong> của bạn đã được kích hoạt thành công.
+            </p>
+            {kind === "seeker" ? (
+              <p>Bạn có thể đăng nhập ngay để cập nhật lịch rảnh và khám phá các ca làm việc part-time linh hoạt phù hợp.</p>
+            ) : (
+              <p>Tài khoản nhà tuyển dụng cho <strong className="text-ink">"{v("company") || "đơn vị của bạn"}"</strong> đã sẵn sàng để đăng tin và kết nối ứng viên sinh viên.</p>
+            )}
+          </div>
           <div className="mt-8 flex flex-wrap gap-3">
             <a
               href={kind === "recruiter" ? "#/login?next=r" : "#/login?next=schedule"}
-              className="inline-flex items-center rounded-full bg-brand px-6 py-3 text-sm font-semibold text-white hover:bg-[#1741b8]"
+              className="inline-flex items-center justify-center rounded-xl bg-brand px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1741b8]"
             >
               {kind === "recruiter" ? "Đăng nhập vào Bảng tin tuyển dụng →" : "Đăng nhập ngay →"}
             </a>
             <a
               href="#/home"
-              className="inline-flex items-center rounded-full border-2 border-navy/15 px-6 py-3 text-sm font-semibold hover:border-brand hover:text-brand"
+              className="inline-flex items-center justify-center rounded-xl border border-rule px-6 py-3.5 text-sm font-semibold text-ink transition hover:border-brand hover:text-brand"
             >
               Về trang chủ
             </a>

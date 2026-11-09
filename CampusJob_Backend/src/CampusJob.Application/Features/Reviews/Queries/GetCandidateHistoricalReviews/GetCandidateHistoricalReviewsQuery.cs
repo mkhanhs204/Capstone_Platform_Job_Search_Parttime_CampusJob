@@ -1,0 +1,11 @@
+// File: src/CampusJob.Application/Features/Reviews/Queries/GetCandidateHistoricalReviews/GetCandidateHistoricalReviewsQuery.cs
+namespace CampusJob.Application.Features.Reviews.Queries.GetCandidateHistoricalReviews;
+
+public record GetCandidateHistoricalReviewsQuery
+{
+    public long JobId { get; init; }
+    public long ApplicationId { get; init; }
+
+    public GetCandidateHistoricalReviewsQuery() { }
+    public GetCandidateHistoricalReviewsQuery(long jobId, long applicationId) => (JobId, ApplicationId) = (jobId, applicationId);
+}

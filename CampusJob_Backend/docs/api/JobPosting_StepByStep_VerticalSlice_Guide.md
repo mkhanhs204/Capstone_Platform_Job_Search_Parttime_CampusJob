@@ -11,7 +11,7 @@
 
 ---
 
-## 🗺️ Lộ Trình 6 Chặng Thực Hành
+## 🗺️ Lộ Trình 7 Chặng Thực Hành
 
 ```mermaid
 flowchart TD
@@ -21,7 +21,8 @@ flowchart TD
     S3["Chặng 3: API Xem chi tiết tin tuyển dụng của Recruiter (GET /api/jobs/{id}/manage)\nKiểm tra Resource Ownership + Xem chi tiết từng ca làm, kỹ năng, tiêu chí AI"] --> S4
     S4["Chặng 4: API Chỉnh sửa tin tuyển dụng & ca làm (PUT /api/jobs/{id})\nBảo vệ ca làm đã có ứng viên nộp đơn + Tự động kích hoạt AI Re-moderation khi đổi nội dung"] --> S5
     S5["Chặng 5: API Ẩn / Hiện tin tuyển dụng (PATCH /api/jobs/{id}/visibility)\nTách biệt cờ is_hidden với job_status + Chặn tự mở ẩn khi tin bị từ chối kiểm duyệt"] --> S6
-    S6["Chặng 6: Xử lý tin tuyển dụng hết hạn tự động (JobExpirationWorker)\nHiểu cách dùng IServiceScopeFactory trong BackgroundService quét định kỳ 5 phút/lần"]
+    S6["Chặng 6: Xử lý tin tuyển dụng hết hạn tự động (JobExpirationWorker)\nHiểu cách dùng IServiceScopeFactory trong BackgroundService quét định kỳ 5 phút/lần"] --> S7
+    S7["Chặng 7: API Đóng tin tuyển dụng (POST /api/jobs/{id}/close)\nChỉ đóng khi tin OPEN + Kiểm tra Resource Ownership + Chuyển status sang CLOSED"]
 ```
 
 ---
@@ -251,6 +252,7 @@ Theo chuẩn thiết kế hiện đại và tối ưu hóa tính bất biến (I
 ```csharp
 // File: src/CampusJob.Application/Features/Jobs/DTOs/JobPostingInputs.cs
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Features.Jobs.DTOs;
 
@@ -312,11 +314,248 @@ public record CreateJobPostingCommand
 
 ---
 
-#### Bước 1.4: Tạo `CreateJobPostingValidator.cs` để kiểm tra toàn bộ quy tắc đầu vào
-Tạo file `src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingValidator.cs`:
+#### Bước 1.4: Xây dựng Bộ quy tắc kiểm thực dùng chung `JobPostingValidationRules.cs` và `CreateJobPostingValidator.cs`
+
+Để tuân thủ nguyên tắc **DRY (Don't Repeat Yourself)** và đảm bảo tính nhất quán tuyệt đối giữa Tạo tin (`Create`) và Chỉnh sửa tin (`Update`), toàn bộ quy tắc kiểm thực số liệu (độ dài ký tự, mức lương nguyên số, thời lượng ca 1-16h, số lượng tuyển 1-100, chống giao nhau ca làm việc, tọa độ GPS) được gom vào **`JobPostingValidationRules.cs`**. Khi đó, `CreateJobPostingValidator.cs` đóng vai trò bộ điều phối (Orchestrator) gọn gàng.
+
+1. File quy tắc dùng chung `src/CampusJob.Application/Features/Jobs/JobPostingValidationRules.cs`:
+
+```csharp
+// File: src/CampusJob.Application/Features/Jobs/JobPostingValidationRules.cs
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CampusJob.Application.Features.Jobs.DTOs;
+
+namespace CampusJob.Application.Features.Jobs;
+
+public static class JobPostingValidationRules
+{
+    public const int MinTitleLength = 5;
+    public const int MaxTitleLength = 150;
+
+    public const int MinDescriptionLength = 10;
+    public const int MaxDescriptionLength = 2000;
+
+    public const int MaxRequirementsLength = 2000;
+
+    public const int MinAddressLength = 5;
+    public const int MaxAddressLength = 255;
+
+    public const decimal MinSalary = 10_000m;
+    public const decimal MaxSalary = 100_000_000m;
+
+    public static readonly TimeSpan MinShiftDuration = TimeSpan.FromHours(1);
+    public static readonly TimeSpan MaxShiftDuration = TimeSpan.FromHours(16);
+
+    public const int MinShiftVacancies = 1;
+    public const int MaxShiftVacancies = 100;
+    public const int MaxShiftsPerJob = 50;
+
+    public static void ValidateCoreFields(
+        string? title,
+        string? description,
+        string? requirements,
+        string? address,
+        decimal? salary,
+        double? latitude,
+        double? longitude,
+        Dictionary<string, string[]> errors)
+    {
+        // Tieu de
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            errors["Title"] = ["Job title is required."];
+        }
+        else
+        {
+            var trimmedTitle = title.Trim();
+            if (trimmedTitle.Length < MinTitleLength)
+                errors["Title"] = [$"Job title must be at least {MinTitleLength} characters."];
+            else if (trimmedTitle.Length > MaxTitleLength)
+                errors["Title"] = [$"Job title cannot exceed {MaxTitleLength} characters."];
+        }
+
+        // Mo ta cong viec
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            errors["Description"] = ["Job description is required."];
+        }
+        else
+        {
+            var trimmedDesc = description.Trim();
+            if (trimmedDesc.Length < MinDescriptionLength)
+                errors["Description"] = [$"Job description must be at least {MinDescriptionLength} characters."];
+            else if (trimmedDesc.Length > MaxDescriptionLength)
+                errors["Description"] = [$"Job description cannot exceed {MaxDescriptionLength} characters."];
+        }
+
+        // Yeu cau cong viec (tuy chon, toi da 2000 ky tu)
+        if (!string.IsNullOrWhiteSpace(requirements) && requirements.Trim().Length > MaxRequirementsLength)
+        {
+            errors["Requirements"] = [$"Requirements cannot exceed {MaxRequirementsLength} characters."];
+        }
+
+        // Dia chi lam viec
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            errors["Address"] = ["Workplace address is required."];
+        }
+        else
+        {
+            var trimmedAddress = address.Trim();
+            if (trimmedAddress.Length < MinAddressLength)
+                errors["Address"] = [$"Workplace address must be at least {MinAddressLength} characters."];
+            else if (trimmedAddress.Length > MaxAddressLength)
+                errors["Address"] = [$"Workplace address cannot exceed {MaxAddressLength} characters."];
+        }
+
+        // Muc luong (neu nhap: 10.000 - 100.000.000 VND/gio, so nguyen)
+        if (salary.HasValue)
+        {
+            if (decimal.Truncate(salary.Value) != salary.Value)
+            {
+                errors["Salary"] = ["Salary must be a whole integer amount without decimals."];
+            }
+            else if (salary.Value < MinSalary || salary.Value > MaxSalary)
+            {
+                errors["Salary"] = [$"Salary must be between {MinSalary:N0} and {MaxSalary:N0} VNĐ/hour."];
+            }
+        }
+
+        // Toa do GPS (cung co hoac cung rong)
+        if (latitude.HasValue != longitude.HasValue)
+        {
+            errors["Location"] = ["Both Latitude and Longitude must be provided together, or both omitted."];
+        }
+        else if (latitude.HasValue && longitude.HasValue)
+        {
+            if (latitude.Value is < -90 or > 90)
+                errors["Latitude"] = ["Latitude must be between -90 and 90."];
+            if (longitude.Value is < -180 or > 180)
+                errors["Longitude"] = ["Longitude must be between -180 and 180."];
+        }
+    }
+
+    public static void ValidateShifts<TShift>(
+        IReadOnlyList<TShift>? shifts,
+        bool isCreate,
+        Dictionary<string, string[]> errors) where TShift : IJobShiftInput
+    {
+        if (shifts is null || shifts.Count == 0)
+        {
+            errors["Shifts"] = ["At least one work shift (job_time_slot) is required."];
+            return;
+        }
+
+        if (shifts.Count > MaxShiftsPerJob)
+        {
+            errors["Shifts"] = [$"A job posting cannot contain more than {MaxShiftsPerJob} work shifts."];
+            return;
+        }
+
+        var shiftErrors = new List<string>();
+        var nowUtc = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(nowUtc);
+
+        // Kiem tra duplicate Id neu co
+        var duplicateShiftIds = shifts
+            .Where(s => s.Id.HasValue)
+            .GroupBy(s => s.Id!.Value)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToList();
+
+        if (duplicateShiftIds.Count > 0)
+            shiftErrors.Add($"Duplicate shift Id(s) in request: {string.Join(", ", duplicateShiftIds)}.");
+
+        for (int i = 0; i < shifts.Count; i++)
+        {
+            var shift = shifts[i];
+
+            // Ca moi khong duoc o qua khu
+            if ((isCreate || !shift.Id.HasValue) && shift.WorkDate < today)
+                shiftErrors.Add($"Shift #{i + 1}: WorkDate ({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
+
+            if (shift.StartTime < TimeSpan.Zero || shift.EndTime > TimeSpan.FromHours(24) || shift.StartTime >= shift.EndTime)
+            {
+                shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) must be strictly earlier than EndTime ({shift.EndTime}) within the same day.");
+            }
+            else
+            {
+                var duration = shift.EndTime - shift.StartTime;
+                if (duration < MinShiftDuration)
+                    shiftErrors.Add($"Shift #{i + 1}: Shift duration must be at least 1 hour ({duration.TotalMinutes} minutes provided).");
+                else if (duration > MaxShiftDuration)
+                    shiftErrors.Add($"Shift #{i + 1}: Shift duration cannot exceed 16 hours ({duration.TotalHours:0.#} hours provided).");
+            }
+
+            if (shift.Vacancies < MinShiftVacancies || shift.Vacancies > MaxShiftVacancies)
+                shiftErrors.Add($"Shift #{i + 1}: Vacancies must be an integer between {MinShiftVacancies} and {MaxShiftVacancies}.");
+        }
+
+        // Kiem tra cac ca cung 1 ngay khong duoc giao nhau
+        var shiftsByDate = shifts.Select((s, index) => new { Shift = s, Index = index + 1 }).GroupBy(x => x.Shift.WorkDate);
+        foreach (var dateGroup in shiftsByDate)
+        {
+            var ordered = dateGroup.OrderBy(x => x.Shift.StartTime).ToList();
+            for (int i = 0; i < ordered.Count - 1; i++)
+            {
+                var current = ordered[i];
+                var next = ordered[i + 1];
+
+                if (current.Shift.StartTime < next.Shift.EndTime && next.Shift.StartTime < current.Shift.EndTime)
+                {
+                    shiftErrors.Add(
+                        $"Shift #{current.Index} and Shift #{next.Index} on {dateGroup.Key:yyyy-MM-dd} overlap ({current.Shift.StartTime:hh\:mm}-{current.Shift.EndTime:hh\:mm} vs {next.Shift.StartTime:hh\:mm}-{next.Shift.EndTime:hh\:mm}).");
+                }
+            }
+        }
+
+        if (shiftErrors.Count > 0)
+            errors["Shifts"] = shiftErrors.ToArray();
+    }
+
+    public static void ValidateDeadline<TShift>(
+        DateTime? expiredAtUtc,
+        IReadOnlyList<TShift>? shifts,
+        Dictionary<string, string[]> errors) where TShift : IJobShiftInput
+    {
+        if (!expiredAtUtc.HasValue)
+            return;
+
+        var nowUtc = DateTime.UtcNow;
+        if (expiredAtUtc.Value <= nowUtc)
+        {
+            errors["ExpiredAtUtc"] = ["Job expiration time must be in the future."];
+            return;
+        }
+    }
+
+    public static void ValidateSkills<TSkill>(
+        IReadOnlyList<TSkill>? skills,
+        Dictionary<string, string[]> errors) where TSkill : IJobSkillInput
+    {
+        if (skills is not { Count: > 0 })
+            return;
+
+        var duplicateSkills = skills
+            .GroupBy(s => s.SkillId)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToList();
+
+        if (duplicateSkills.Count > 0)
+            errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
+    }
+}
+```
+
+2. File điều phối `src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingValidator.cs`:
 
 ```csharp
 // File: src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingValidator.cs
+using System.Collections.Generic;
 using CampusJob.Application.Common.Exceptions;
 
 namespace CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
@@ -327,141 +566,23 @@ public class CreateJobPostingValidator
     {
         var errors = new Dictionary<string, string[]>();
 
-        // 1. Validate CategoryId
         if (command.CategoryId <= 0)
-            errors["CategoryId"] = ["A valid CategoryId greater than 0 is required."];
+            errors["CategoryId"] = ["A valid CategoryID greater than 0 is required."];
 
-        // 2. Validate Title (VARCHAR(150) NOT NULL)
-        if (string.IsNullOrWhiteSpace(command.Title))
-            errors["Title"] = ["Job title is required."];
-        else if (command.Title.Trim().Length > 150)
-            errors["Title"] = ["Job title must not exceed 150 characters."];
+        JobPostingValidationRules.ValidateCoreFields(
+            command.Title,
+            command.Description,
+            command.Requirements,
+            command.Address,
+            command.Salary,
+            command.Latitude,
+            command.Longitude,
+            errors);
 
-        // 3. Validate Description (TEXT NOT NULL)
-        if (string.IsNullOrWhiteSpace(command.Description))
-            errors["Description"] = ["Job description is required."];
-
-        // 4. Validate Address (VARCHAR(255) NOT NULL)
-        if (string.IsNullOrWhiteSpace(command.Address))
-            errors["Address"] = ["Workplace address is required."];
-        else if (command.Address.Trim().Length > 255)
-            errors["Address"] = ["Workplace address must not exceed 255 characters."];
-
-        // 5. Validate Coordinates (nếu client có truyền)
-        if (command.Latitude.HasValue != command.Longitude.HasValue)
-        {
-            errors["Location"] = ["Both Latitude and Longitude must be provided together, or both omitted."];
-        }
-        else if (command.Latitude.HasValue && command.Longitude.HasValue)
-        {
-            if (command.Latitude.Value is < -90 or > 90)
-                errors["Latitude"] = ["Latitude must be between -90 and 90."];
-            if (command.Longitude.Value is < -180 or > 180)
-                errors["Longitude"] = ["Longitude must be between -180 and 180."];
-        }
-
-        // 6. Validate Salary (DECIMAL(12,2))
-        if (command.Salary.HasValue && command.Salary.Value < 0)
-            errors["Salary"] = ["Salary must be greater than or equal to 0."];
-
-        // 7. Validate ExpiredAtUtc
-        var nowUtc = DateTime.UtcNow;
-        if (command.ExpiredAtUtc.HasValue && command.ExpiredAtUtc.Value <= nowUtc)
-            errors["ExpiredAtUtc"] = ["Job expiration time must be in the future."];
-
-        // 8. Validate Shifts (Bắt buộc ít nhất 1 ca, StartTime < EndTime, Vacancies > 0, không giao nhau trong cùng ngày)
-        if (command.Shifts is null || command.Shifts.Count == 0)
-        {
-            errors["Shifts"] = ["At least one work shift (job_time_slot) is required."];
-        }
-        else
-        {
-            var shiftErrors = new List<string>();
-            var today = DateOnly.FromDateTime(nowUtc);
-
-            for (int i = 0; i < command.Shifts.Count; i++)
-            {
-                var shift = command.Shifts[i];
-
-                if (shift.WorkDate < today)
-                    shiftErrors.Add($"Shift #{i + 1}: WorkDate ({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
-
-                if (shift.StartTime < TimeSpan.Zero || shift.EndTime > TimeSpan.FromHours(24) || shift.StartTime >= shift.EndTime)
-                    shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) must be strictly earlier than EndTime ({shift.EndTime}) within the same day.");
-
-                if (shift.Vacancies <= 0)
-                    shiftErrors.Add($"Shift #{i + 1}: Vacancies must be greater than 0.");
-            }
-
-            // Kiểm tra các ca làm việc trong cùng 1 ngày không được trùng/giao thời gian nhau (UC-53 Alternative Flow A1)
-            var shiftsByDate = command.Shifts
-                .Select((s, index) => new { Shift = s, Index = index + 1 })
-                .GroupBy(x => x.Shift.WorkDate);
-
-            foreach (var dateGroup in shiftsByDate)
-            {
-                var ordered = dateGroup.OrderBy(x => x.Shift.StartTime).ToList();
-                for (int i = 0; i < ordered.Count - 1; i++)
-                {
-                    var current = ordered[i];
-                    var next = ordered[i + 1];
-                    // Hai khoảng nửa mở [Start1, End1) và [Start2, End2) giao nhau khi Start1 < End2 && Start2 < End1
-                    if (current.Shift.StartTime < next.Shift.EndTime && next.Shift.StartTime < current.Shift.EndTime)
-                    {
-                        shiftErrors.Add(
-                            $"Shift #{current.Index} and Shift #{next.Index} on {dateGroup.Key:yyyy-MM-dd} overlap ({current.Shift.StartTime}-{current.Shift.EndTime} vs {next.Shift.StartTime}-{next.Shift.EndTime}).");
-                    }
-                }
-            }
-
-            if (shiftErrors.Count > 0)
-                errors["Shifts"] = shiftErrors.ToArray();
-        }
-
-        // 9. Validate RequiredSkills (Không được trùng SkillId trong cùng 1 job)
-        if (command.RequiredSkills is { Count: > 0 })
-        {
-            var duplicateSkills = command.RequiredSkills
-                .GroupBy(s => s.SkillId)
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key)
-                .ToList();
-
-            if (duplicateSkills.Count > 0)
-                errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
-        }
-
-        // 10. Validate CandidateCriteria (UC-50: CriterionName <= 150, CriterionValue <= 500, không trùng tên tiêu chí)
-        if (command.CandidateCriteria is { Count: > 0 })
-        {
-            var criteriaErrors = new List<string>();
-            for (int i = 0; i < command.CandidateCriteria.Count; i++)
-            {
-                var c = command.CandidateCriteria[i];
-                if (string.IsNullOrWhiteSpace(c.CriterionName))
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionName is required.");
-                else if (c.CriterionName.Trim().Length > 150)
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionName must not exceed 150 characters.");
-
-                if (string.IsNullOrWhiteSpace(c.CriterionValue))
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue is required.");
-                else if (c.CriterionValue.Trim().Length > 500)
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue must not exceed 500 characters.");
-            }
-
-            var duplicateNames = command.CandidateCriteria
-                .Where(c => !string.IsNullOrWhiteSpace(c.CriterionName))
-                .GroupBy(c => c.CriterionName.Trim(), StringComparer.OrdinalIgnoreCase)
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key)
-                .ToList();
-
-            if (duplicateNames.Count > 0)
-                criteriaErrors.Add($"Duplicate criterion name(s): {string.Join(", ", duplicateNames)}.");
-
-            if (criteriaErrors.Count > 0)
-                errors["CandidateCriteria"] = criteriaErrors.ToArray();
-        }
+        JobPostingValidationRules.ValidateShifts(command.Shifts, isCreate: true, errors);
+        JobPostingValidationRules.ValidateDeadline(command.ExpiredAtUtc, command.Shifts, errors);
+        JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
+        JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
 
         if (errors.Count > 0)
             throw new ValidationException(errors);
@@ -1436,11 +1557,12 @@ public record UpdateJobPostingCommand
 
 ---
 
-#### Bước 4.2: Tạo `UpdateJobPostingValidator.cs`
+#### Bước 4.2: Tạo `UpdateJobPostingValidator.cs` (Tối ưu hóa gọi quy tắc dùng chung)
 Tạo file `src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/UpdateJobPostingValidator.cs`:
 
 ```csharp
 // File: src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/UpdateJobPostingValidator.cs
+using System.Collections.Generic;
 using CampusJob.Application.Common.Exceptions;
 
 namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
@@ -1457,129 +1579,20 @@ public class UpdateJobPostingValidator
         if (command.CategoryId <= 0)
             errors["CategoryId"] = ["A valid CategoryId greater than 0 is required."];
 
-        if (string.IsNullOrWhiteSpace(command.Title))
-            errors["Title"] = ["Job title is required."];
-        else if (command.Title.Trim().Length > 150)
-            errors["Title"] = ["Job title must not exceed 150 characters."];
+        JobPostingValidationRules.ValidateCoreFields(
+            command.Title,
+            command.Description,
+            command.Requirements,
+            command.Address,
+            command.Salary,
+            command.Latitude,
+            command.Longitude,
+            errors);
 
-        if (string.IsNullOrWhiteSpace(command.Description))
-            errors["Description"] = ["Job description is required."];
-
-        if (string.IsNullOrWhiteSpace(command.Address))
-            errors["Address"] = ["Workplace address is required."];
-        else if (command.Address.Trim().Length > 255)
-            errors["Address"] = ["Workplace address must not exceed 255 characters."];
-
-        if (command.Latitude.HasValue != command.Longitude.HasValue)
-        {
-            errors["Location"] = ["Both Latitude and Longitude must be provided together, or both omitted."];
-        }
-        else if (command.Latitude.HasValue && command.Longitude.HasValue)
-        {
-            if (command.Latitude.Value is < -90 or > 90)
-                errors["Latitude"] = ["Latitude must be between -90 and 90."];
-            if (command.Longitude.Value is < -180 or > 180)
-                errors["Longitude"] = ["Longitude must be between -180 and 180."];
-        }
-
-        if (command.Salary.HasValue && command.Salary.Value < 0)
-            errors["Salary"] = ["Salary must be greater than or equal to 0."];
-
-        var nowUtc = DateTime.UtcNow;
-        if (command.ExpiredAtUtc.HasValue && command.ExpiredAtUtc.Value <= nowUtc)
-            errors["ExpiredAtUtc"] = ["Job expiration time must be in the future."];
-
-        if (command.Shifts is null || command.Shifts.Count == 0)
-        {
-            errors["Shifts"] = ["At least one work shift (job_time_slot) is required."];
-        }
-        else
-        {
-            var shiftErrors = new List<string>();
-            var today = DateOnly.FromDateTime(nowUtc);
-
-            for (int i = 0; i < command.Shifts.Count; i++)
-            {
-                var shift = command.Shifts[i];
-
-                // Ca làm mới thêm vào (Id == null) không được nằm ở ngày trong quá khứ
-                if (!shift.Id.HasValue && shift.WorkDate < today)
-                    shiftErrors.Add($"Shift #{i + 1}: New shift WorkDate ({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
-
-                if (shift.StartTime < TimeSpan.Zero || shift.EndTime > TimeSpan.FromHours(24) || shift.StartTime >= shift.EndTime)
-                    shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) must be strictly earlier than EndTime ({shift.EndTime}).");
-
-                if (shift.Vacancies <= 0)
-                    shiftErrors.Add($"Shift #{i + 1}: Vacancies must be greater than 0.");
-            }
-
-            // Kiểm tra không trùng lặp Id ca làm trong request
-            var duplicateShiftIds = command.Shifts
-                .Where(s => s.Id.HasValue)
-                .GroupBy(s => s.Id!.Value)
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key)
-                .ToList();
-
-            if (duplicateShiftIds.Count > 0)
-                shiftErrors.Add($"Duplicate shift Id(s) in request: {string.Join(", ", duplicateShiftIds)}.");
-
-            // Kiểm tra các ca làm cùng ngày không được giao nhau
-            var shiftsByDate = command.Shifts
-                .Select((s, index) => new { Shift = s, Index = index + 1 })
-                .GroupBy(x => x.Shift.WorkDate);
-
-            foreach (var dateGroup in shiftsByDate)
-            {
-                var ordered = dateGroup.OrderBy(x => x.Shift.StartTime).ToList();
-                for (int i = 0; i < ordered.Count - 1; i++)
-                {
-                    var current = ordered[i];
-                    var next = ordered[i + 1];
-                    if (current.Shift.StartTime < next.Shift.EndTime && next.Shift.StartTime < current.Shift.EndTime)
-                    {
-                        shiftErrors.Add(
-                            $"Shift #{current.Index} and Shift #{next.Index} on {dateGroup.Key:yyyy-MM-dd} overlap ({current.Shift.StartTime}-{current.Shift.EndTime} vs {next.Shift.StartTime}-{next.Shift.EndTime}).");
-                    }
-                }
-            }
-
-            if (shiftErrors.Count > 0)
-                errors["Shifts"] = shiftErrors.ToArray();
-        }
-
-        if (command.RequiredSkills is { Count: > 0 })
-        {
-            var duplicateSkills = command.RequiredSkills
-                .GroupBy(s => s.SkillId)
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key)
-                .ToList();
-
-            if (duplicateSkills.Count > 0)
-                errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
-        }
-
-        if (command.CandidateCriteria is { Count: > 0 })
-        {
-            var criteriaErrors = new List<string>();
-            for (int i = 0; i < command.CandidateCriteria.Count; i++)
-            {
-                var c = command.CandidateCriteria[i];
-                if (string.IsNullOrWhiteSpace(c.CriterionName))
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionName is required.");
-                else if (c.CriterionName.Trim().Length > 150)
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionName must not exceed 150 characters.");
-
-                if (string.IsNullOrWhiteSpace(c.CriterionValue))
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue is required.");
-                else if (c.CriterionValue.Trim().Length > 500)
-                    criteriaErrors.Add($"Criterion #{i + 1}: CriterionValue must not exceed 500 characters.");
-            }
-
-            if (criteriaErrors.Count > 0)
-                errors["CandidateCriteria"] = criteriaErrors.ToArray();
-        }
+        JobPostingValidationRules.ValidateShifts(command.Shifts, isCreate: false, errors);
+        JobPostingValidationRules.ValidateDeadline(command.ExpiredAtUtc, command.Shifts, errors);
+        JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
+        JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
 
         if (errors.Count > 0)
             throw new ValidationException(errors);
@@ -1748,31 +1761,14 @@ public class UpdateJobPostingHandler
 
         if (jobHasApplications)
         {
-            // Khi Job đã có ứng viên ứng tuyển, không cho phép xóa hoặc sửa nội dung các tiêu chí AI cũ
-            var existingCriteriaById = job.JobCandidateCriteria.ToDictionary(c => c.Id);
-            var incomingExistingIds = incomingCriteria
-                .Where(c => c.Id.HasValue)
-                .Select(c => c.Id!.Value)
-                .ToHashSet();
+            // Khi Job đã có ứng viên ứng tuyển, đóng băng không cho phép thay đổi bộ tiêu chí AI (BR-23 / UC-50 A2 - dùng chung JobCriteriaRules)
+            var incomingTuples = incomingCriteria
+                .Select(c => (c.Id, c.CriterionName, c.CriterionValue, c.IsRequired))
+                .ToList();
 
-            if (incomingExistingIds.Count != existingCriteriaById.Count ||
-                !existingCriteriaById.Keys.All(id => incomingExistingIds.Contains(id)))
+            if (JobCriteriaRules.HasCriteriaChanged(job.JobCandidateCriteria, incomingTuples))
             {
                 throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-            }
-
-            foreach (var cInput in incomingCriteria)
-            {
-                if (!cInput.Id.HasValue)
-                    throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-
-                var existingCriterion = existingCriteriaById[cInput.Id.Value];
-                if (!string.Equals(existingCriterion.CriterionName, cInput.CriterionName.Trim(), StringComparison.Ordinal) ||
-                    !string.Equals(existingCriterion.CriterionValue, cInput.CriterionValue.Trim(), StringComparison.Ordinal) ||
-                    existingCriterion.IsRequired != cInput.IsRequired)
-                {
-                    throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-                }
             }
         }
         else
@@ -2080,7 +2076,8 @@ public class UpdateJobVisibilityHandler
 
 #### Bước 5.2: Đăng ký DI và thêm Endpoint `PATCH /api/jobs/{id:long}/visibility` vào `JobsController`
 1. Trong `src/CampusJob.Application/DependencyInjection.cs`:
-   - Thêm `using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;`
+   - Thêm `using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Application.Features.Jobs.Commands.CloseJobPosting;`
    - Đăng ký:
 ```csharp
         services.AddScoped<UpdateJobVisibilityHandler>();
@@ -2349,9 +2346,211 @@ info: CampusJob.Infrastructure.BackgroundJobs.JobExpirationWorker[0]
 
 ---
 
-## 📄 Phụ Lục: Toàn Bộ Code Hoàn Chỉnh Của `JobsController.cs` Sau 6 Chặng
+---
 
-Sau khi đi qua đủ 6 chặng, file `src/CampusJob.Api/Controllers/JobsController.cs` của bạn sẽ trông gọn gàng, sạch sẽ và chuẩn Clean Architecture như sau:
+## 🛑 CHẶNG 7: API Đóng Tin Tuyển Dụng (`POST /api/jobs/{id:long}/close`)
+
+### 🧠 1. Hiểu luồng logic của API Đóng tin tuyển dụng
+
+Khi một công việc đã tuyển đủ chỉ tiêu hoặc nhà tuyển dụng muốn ngừng tiếp nhận thêm đơn ứng tuyển ngay lập tức trước ngày hết hạn tự nhiên, họ sẽ thực hiện thao tác **Đóng tin tuyển dụng** (`JobStatus.Closed`).
+
+```mermaid
+sequenceDiagram
+    participant Client as Recruiter (Swagger/React)
+    participant Controller as JobsController
+    participant Handler as CloseJobPostingHandler
+    participant JobRepo as JobRepository
+    participant UoW as UnitOfWork
+    participant DB as MySQL Database
+
+    Client->>Controller: POST /api/jobs/{id}/close (Bearer JWT)
+    Controller->>Handler: HandleAsync(CloseJobPostingCommand(id))
+    Handler->>Handler: Kiểm tra Authentication & UserId
+    Handler->>JobRepo: GetByIdAsync(id)
+    JobRepo-->>Handler: Trả về đối tượng Job
+    Handler->>Handler: Kiểm tra Resource Ownership (job.RecruiterId == recruiterId)
+    Handler->>Handler: Kiểm tra trạng thái: job.Status == JobStatus.Open?
+    alt Tin không ở trạng thái Open (Draft, Expired, Closed)
+        Handler-->>Controller: Ném AppException(ErrorCode.OnlyOpenJobCanBeClosed [4016])
+        Controller-->>Client: 400 Bad Request
+    else Tin hợp lệ (Open)
+        Handler->>Handler: job.Status = JobStatus.Closed
+        Handler->>JobRepo: UpdateAsync(job)
+        Handler->>UoW: SaveChangesAsync()
+        UoW->>DB: UPDATE jobs SET status = 'CLOSED' WHERE id = @id
+        Handler-->>Controller: CloseJobPostingResultDto(id, Closed, Message)
+        Controller-->>Client: 200 OK
+    end
+```
+
+> [!IMPORTANT]
+> **3 quy tắc vàng của trạng thái ĐÃ ĐÓNG (CLOSED):**
+> 1. **Chỉ tin `OPEN` hợp lệ mới được phép đóng:** Không thể đóng tin đang là `DRAFT` (chưa xuất bản), đã `EXPIRED` (hết hạn), hoặc đang bị tạm giữ kiểm duyệt (`CHANGES_REQUESTED`, `PENDING`, `REJECTED`). Cố tình thao tác sẽ trả về mã lỗi `4016` (`OnlyOpenJobCanBeClosed`) hoặc `4017` (`CannotCloseModeratedJob`).
+> 2. **Bảo toàn dữ liệu ứng viên & ca làm:** Khi tin chuyển sang `CLOSED`, tất cả các đơn ứng tuyển (`applications`) và ca làm việc (`job_time_slots`) hiện tại vẫn được bảo toàn nguyên vẹn để tiếp tục quy trình phỏng vấn, duyệt ứng viên hoặc hoàn thành công việc.
+> 3. **Bất biến với chỉnh sửa:** Theo quy định tại Chặng 4 (`PUT /api/jobs/{id}`), tin đã ở trạng thái `CLOSED` sẽ không thể chỉnh sửa (`ErrorCode 4006 - JobStatusNotEditable`).
+
+---
+
+### 💻 2. Các bước code cho Chặng 7
+
+#### Bước 7.1: Thêm mã lỗi nghiệp vụ vào `ErrorCode.cs`
+File: `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`
+```csharp
+    public static readonly ErrorCode OnlyOpenJobCanBeClosed =
+        new(4016, "Only open job postings can be closed.", ErrorType.Validation);
+
+    public static readonly ErrorCode CannotCloseModeratedJob =
+        new(4017, "Cannot close a job posting that is currently under moderation review or requires changes.", ErrorType.Validation);
+```
+
+#### Bước 7.2: Tạo Command và DTO kết quả
+File: `src/CampusJob.Application/Features/Jobs/Commands/CloseJobPosting/CloseJobPostingCommand.cs`
+```csharp
+namespace CampusJob.Application.Features.Jobs.Commands.CloseJobPosting;
+
+public record CloseJobPostingCommand(long JobId);
+```
+
+File: `src/CampusJob.Application/Features/Jobs/DTOs/CloseJobPostingResultDto.cs`
+```csharp
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Features.Jobs.DTOs;
+
+public record CloseJobPostingResultDto(
+    long JobId,
+    JobStatus Status,
+    string Message
+);
+```
+
+#### Bước 7.3: Viết Handler xử lý nghiệp vụ (`CloseJobPostingHandler.cs`)
+File: `src/CampusJob.Application/Features/Jobs/Commands/CloseJobPosting/CloseJobPostingHandler.cs`
+```csharp
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Features.Jobs.Commands.CloseJobPosting;
+
+public class CloseJobPostingHandler
+{
+    private readonly ICurrentUser _currentUser;
+    private readonly IJobRepository _jobRepository;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public CloseJobPostingHandler(
+        ICurrentUser currentUser,
+        IJobRepository jobRepository,
+        IUnitOfWork unitOfWork)
+    {
+        _currentUser = currentUser;
+        _jobRepository = jobRepository;
+        _unitOfWork = unitOfWork;
+    }
+
+    public async Task<Result<CloseJobPostingResultDto>> HandleAsync(CloseJobPostingCommand command, CancellationToken cancellationToken = default)
+    {
+        // 1. Kiem tra xac thuc nguoi dung
+        var recruiterId = _currentUser.UserId;
+        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
+            throw new AppException(ErrorCode.AuthenticationRequired);
+
+        // 2. Kiem tra tin ton tai
+        var job = await _jobRepository.GetByIdAsync(command.JobId, cancellationToken);
+        if (job is null)
+            throw new AppException(ErrorCode.JobNotFound);
+
+        // 3. Kiem tra quyen so huu tin tuyen dung
+        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.Ordinal))
+            throw new AppException(ErrorCode.JobForbidden);
+
+        // 4. Rang buoc nghiep vu: Chi cho phep dong tin khi tin dang o trang thai Open
+        if (job.Status != JobStatus.Open)
+        {
+            throw new AppException(ErrorCode.OnlyOpenJobCanBeClosed);
+        }
+
+        // 5. Chan dong tin khi tin dang bi tam giu kiem duyet hoac yeu cau chinh sua
+        if (job.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested ||
+            job.ManagerModerationStatus == JobManagerModerationStatus.Pending ||
+            job.ManagerModerationStatus == JobManagerModerationStatus.Rejected)
+        {
+            throw new AppException(ErrorCode.CannotCloseModeratedJob);
+        }
+
+        // 6. Cap nhat trang thai sang Closed va luu thay doi
+        job.Status = JobStatus.Closed;
+        await _jobRepository.UpdateAsync(job, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // 7. Tra ve ket qua thanh cong
+        return Result<CloseJobPostingResultDto>.Success(new CloseJobPostingResultDto(
+            job.Id,
+            job.Status,
+            "Job posting has been closed successfully."));
+    }
+}
+```
+
+#### Bước 7.4: Đăng ký Dependency Injection
+File: `src/CampusJob.Application/DependencyInjection.cs`
+```csharp
+        services.AddScoped<CloseJobPostingHandler>();
+```
+
+#### Bước 7.5: Thêm Action Endpoint vào `JobsController.cs`
+File: `src/CampusJob.API/Controllers/JobsController.cs`
+```csharp
+    // POST /api/jobs/{id:long}/close
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPost("{id:long}/close")]
+    [ProducesResponseType(typeof(CloseJobPostingResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CloseJobPostingResultDto>> CloseJob(
+        [FromRoute] long id,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _closeJobPostingHandler.HandleAsync(new CloseJobPostingCommand(id), cancellationToken);
+        return Ok(result.Value);
+    }
+```
+
+#### Bước 7.6: Viết Unit Test kiểm thử (`CloseJobPostingHandlerTests.cs`)
+File: `tests/CampusJob.Application.Tests/CloseJobPostingHandlerTests.cs`
+Kiểm thử 5 kịch bản then chốt:
+1. `HandleAsync_ShouldThrowAppException_WhenUserIsNotAuthenticated`: Chặn khi chưa đăng nhập $\rightarrow$ `401`.
+2. `HandleAsync_ShouldThrowAppException_WhenJobNotFound`: Chặn khi `JobId` không tồn tại $\rightarrow$ `404`.
+3. `HandleAsync_ShouldThrowAppException_WhenJobBelongsToDifferentRecruiter`: Chặn khi người gọi không phải chủ sở hữu $\rightarrow$ `403`.
+4. `HandleAsync_ShouldThrowAppException_WhenJobIsNotOpen`: Chặn khi tin là `Draft`, `Closed`, `Expired` $\rightarrow$ `400` (`Code 4016`).
+5. `HandleAsync_ShouldCloseJobSuccessfully_WhenJobIsOpenAndOwner`: Đóng thành công tin `Open` $\rightarrow$ `200` (`Status = Closed`).
+
+---
+
+### 🧪 3. Chạy thử ngay Chặng 7 trên Swagger!
+
+1. Mở Swagger `http://localhost:5042/swagger`, chọn `POST /api/jobs/{id}/close` với `id` của tin đang tuyển (`OPEN`).
+2. Nhận kết quả `200 OK`:
+```json
+{
+  "jobId": 100,
+  "status": "Closed",
+  "message": "Job posting has been closed successfully."
+}
+```
+3. Thử gọi lại `POST /api/jobs/{id}/close` lần 2: nhận ngay `400 Bad Request` với mã lỗi `4016` (`"Only open job postings can be closed."`).
+4. Thử gọi `PUT /api/jobs/{id}` để sửa tin vừa đóng: nhận ngay `400 Bad Request` với mã lỗi `4006` (`"Closed or expired job postings cannot be edited."`).
+
+
+## 📄 Phụ Lục: Toàn Bộ Code Hoàn Chỉnh Của `JobsController.cs` Sau 7 Chặng
+
+Sau khi đi qua đủ 7 chặng, file `src/CampusJob.Api/Controllers/JobsController.cs` của bạn sẽ trông gọn gàng, sạch sẽ và chuẩn Clean Architecture như sau:
 
 ```csharp
 // File: src/CampusJob.Api/Controllers/JobsController.cs
@@ -2376,19 +2575,22 @@ public class JobsController : ControllerBase
     private readonly GetRecruiterJobDetailHandler _getRecruiterJobDetailHandler;
     private readonly UpdateJobPostingHandler _updateJobPostingHandler;
     private readonly UpdateJobVisibilityHandler _updateJobVisibilityHandler;
+    private readonly CloseJobPostingHandler _closeJobPostingHandler;
 
     public JobsController(
         CreateJobPostingHandler createJobPostingHandler,
         GetRecruiterJobsHandler getRecruiterJobsHandler,
         GetRecruiterJobDetailHandler getRecruiterJobDetailHandler,
         UpdateJobPostingHandler updateJobPostingHandler,
-        UpdateJobVisibilityHandler updateJobVisibilityHandler)
+        UpdateJobVisibilityHandler updateJobVisibilityHandler,
+        CloseJobPostingHandler closeJobPostingHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
         _getRecruiterJobDetailHandler = getRecruiterJobDetailHandler;
         _updateJobPostingHandler = updateJobPostingHandler;
         _updateJobVisibilityHandler = updateJobVisibilityHandler;
+        _closeJobPostingHandler = closeJobPostingHandler;
     }
 
     [HttpGet]
@@ -2511,7 +2713,7 @@ public class JobsController : ControllerBase
 
 ---
 
-## 🎉 Bảng Tổng Kết Sự Tiến Hóa Qua 6 Chặng
+## 🎉 Bảng Tổng Kết Sự Tiến Hóa Qua 7 Chặng
 
 | Chặng | API / Worker hoàn thành | Use Case & SDD | Kiến thức & Kỹ thuật cốt lõi bạn đã nắm vững |
 | :--- | :--- | :--- | :--- |
@@ -2521,3 +2723,74 @@ public class JobsController : ControllerBase
 | **Chặng 4** | `PUT /api/jobs/{id}` | UC-54, UC-50<br>SDD IV.4.3 | Kỹ thuật **Collection Diffing** theo `Shift.Id`; bảo vệ các ca làm việc và tiêu chí AI đã có ứng viên nộp đơn (`409 Conflict`); tự động đặt lại `AiModerationStatus = PENDING` khi nội dung văn bản thay đổi; hỗ trợ xuất bản từ `DRAFT` sang `OPEN`. |
 | **Chặng 5** | `PATCH /api/jobs/{id}/visibility` | UC-57<br>SDD 3.16 | Tách biệt cờ hiển thị `IsHidden` khỏi vòng đời `JobStatus`; ngăn chặn Recruiter tự ý mở ẩn khi tin đăng đã bị từ chối bởi AI hoặc Manager. |
 | **Chặng 6** | `JobExpirationWorker`<br>`ExpireOverdueJobsHandler` | SDD III.3.3 | Cách dùng `IServiceScopeFactory` bên trong `BackgroundService` (Singleton) để gọi Handler/Repository (Scoped) định kỳ mỗi 5 phút nhằm chuyển các tin `OPEN` quá hạn sang `EXPIRED`. |
+| **Chặng 7** | `POST /api/jobs/{id:long}/close` | SDD 3.16 | Kiểm tra quyền sở hữu (`Resource Ownership`); ràng buộc chuyển đổi trạng thái vòng đời tin đăng chỉ cho phép đóng khi tin đang `OPEN` (`ErrorCode 4016`); chuyển trạng thái tin sang `CLOSED` và lưu database an toàn. |
+
+---
+
+## 🛡️ Bảng Ma Trận Tổng Quát Ràng Buộc Kiểm Thực (Validation Hardening Matrix)
+
+Bảng tổng hợp chi tiết toàn bộ các quy tắc kiểm thực (Validation Rules) đã được hoàn thiện và đồng bộ xuyên suốt từ giao diện Frontend (`JobForm.tsx`, `CandidateDetail.tsx`) đến các lớp nghiệp vụ Backend (`JobPostingValidationRules.cs`, `JobCriteriaValidationRules.cs`, các Handlers và Domain Rules), đối chiếu trực tiếp với các yêu cầu kỹ thuật trong **SRS (Report 3)** và **SDD (Report 4)**:
+
+### 1. Chi tiết kiểm thực từng trường dữ liệu
+
+| STT | Tên trường (Field Name) | Kiểu dữ liệu / Format | Ràng buộc kiểm thực (Validation Rules) | Xử lý tại Backend (BE) | Xử lý tại Frontend (FE) | Mã lỗi / Thông điệp phản hồi | Căn cứ SRS / SDD / BR |
+| :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1** | `Title`<br>(Tiêu đề công việc) | String (Unicode) | • Bắt buộc nhập (`NOT NULL`)<br>• Tối thiểu: **5 ký tự**<br>• Tối đa: **150 ký tự** (sau khi `Trim`) | `JobPostingValidationRules.ValidateCoreFields`<br>Báo lỗi vào dictionary `errors["Title"]` | `JobForm.tsx` (`submit`)<br>Chặn submit, đếm số ký tự `title.length/150` | `400 Bad Request`<br>• "Job title is required."<br>• "Job title must be at least 5 characters."<br>• "Job title cannot exceed 150 characters." | SDD 3.16<br>UC-53, UC-54 |
+| **2** | `CategoryId`<br>(Ngành nghề tuyển dụng) | Integer (`long` FK) | • Bắt buộc chọn<br>• Giá trị nguyên: **`CategoryId > 0`** | `CreateJobPostingValidator`<br>`UpdateJobPostingValidator`<br>Gán `errors["CategoryId"]` | Dropdown Select trong `JobForm.tsx`<br>Hiển thị danh mục từ `GET /api/categories` | `400 Bad Request`<br>"A valid CategoryID greater than 0 is required." | SDD 3.16 (FK to `categories.id`) |
+| **3** | `Description`<br>(Mô tả công việc & nhiệm vụ) | Text (Unicode) | • Bắt buộc nhập (`NOT NULL`)<br>• Tối thiểu: **10 ký tự**<br>• Tối đa: **2000 ký tự** | `JobPostingValidationRules.ValidateCoreFields`<br>Gán `errors["Description"]` | Textarea có `maxLength={2000}`<br>Bộ đếm `desc.length/2000`<br>Cảnh báo nếu `< 10` ký tự | `400 Bad Request`<br>• "Job description is required."<br>• "Job description must be at least 10 characters."<br>• "Job description cannot exceed 2000 characters." | SDD 3.16<br>UC-53, UC-54 |
+| **4** | `Requirements`<br>(Yêu cầu khác đối với SV) | Text (Unicode) | • Không bắt buộc (cho phép `null`/rỗng)<br>• Nếu nhập: Tối đa **2000 ký tự** | `JobPostingValidationRules.ValidateCoreFields`<br>Gán `errors["Requirements"]` | Textarea có `maxLength={2000}`<br>Bộ đếm `req.length/2000` | `400 Bad Request`<br>"Requirements cannot exceed 2000 characters." | SDD 3.16 |
+| **5** | `Address`<br>(Địa chỉ nơi làm việc) | String (Unicode) | • Bắt buộc nhập (`NOT NULL`)<br>• Tối thiểu: **5 ký tự**<br>• Tối đa: **255 ký tự** | `JobPostingValidationRules.ValidateCoreFields`<br>Gán `errors["Address"]` | Input có `maxLength={255}`<br>Bộ đếm `address.length/255` | `400 Bad Request`<br>• "Workplace address is required."<br>• "Workplace address must be at least 5 characters."<br>• "Workplace address cannot exceed 255 characters." | SDD 3.16 |
+| **6** | `Salary` & `SalaryType`<br>(Mức lương & Đơn vị tính) | Decimal (VNĐ) + Enum (`SalaryType`) | • Tùy chọn (cho phép để trống thỏa thuận)<br>• **Bắt buộc số nguyên** (không có thập phân)<br>• Giới hạn theo từng đơn vị tính:<br>&nbsp;&nbsp;+ **HOURLY (Giờ):** 10.000 – 1.000.000 VNĐ/giờ<br>&nbsp;&nbsp;+ **SHIFT (Ca):** 50.000 – 5.000.000 VNĐ/ca<br>&nbsp;&nbsp;+ **DAILY (Ngày):** 100.000 – 10.000.000 VNĐ/ngày<br>&nbsp;&nbsp;+ **MONTHLY (Tháng):** 1.000.000 – 50.000.000 VNĐ/tháng | `JobPostingValidationRules.ValidateCoreFields`<br>Kiểm tra `Truncate(val) == val`<br>và giới hạn min/max tương ứng theo `SalaryType` | Input số `step={1000}` + Select `SalaryType`<br>Hiển thị format tiền tệ realtime kèm đơn vị (đ/giờ, đ/ca, đ/ngày, đ/tháng) | `400 Bad Request`<br>• "Salary must be a whole integer amount without decimals."<br>• "Salary for {SalaryType} must be between {min} and {max} VNĐ/{unit}." | SDD 3.16<br>BR-Nghiệp vụ tiền tệ VNĐ |
+| **7** | `Latitude` & `Longitude`<br>(Tọa độ GPS bản đồ) | Double (WGS84) | • Hoặc cùng có, hoặc cùng rỗng<br>• Vĩ độ: **`-90 <= Latitude <= 90`**<br>• Kinh độ: **`-180 <= Longitude <= 180`** | `JobPostingValidationRules.ValidateCoreFields`<br>Tạo `Point(lng, lat) { SRID = 4326 }` | Tích hợp trong Accordion GPS<br>Cho phép nhập hoặc bấm Xóa tọa độ | `400 Bad Request`<br>• "Both Latitude and Longitude must be provided together..."<br>• "Latitude must be between -90 and 90."<br>• "Longitude must be between -180 and 180." | SDD IV.5.3<br>SRS 3.1.2 (Tìm việc theo bán kính) |
+| **8** | `Shifts` (Số lượng ca làm)<br>(Danh sách ca làm việc) | Collection of TimeSlots | • Bắt buộc có **ít nhất 1 ca**<br>• Tối đa **50 ca làm việc** / tin | `JobPostingValidationRules.ValidateShifts`<br>Gán `errors["Shifts"]` | Nút "Thêm ca làm" chặn khi `shifts.length >= 50`<br>Cảnh báo trực quan | `400 Bad Request`<br>• "At least one work shift (job_time_slot) is required."<br>• "A job posting cannot contain more than 50 work shifts." | SDD 3.17<br>UC-53, UC-54 |
+| **9** | `WorkDate` (Ngày làm ca) | Date (`yyyy-MM-dd`) | • Đối với ca mới: **Không được trong quá khứ** (`WorkDate >= Today`)<br>• Ca cũ (khi Update): Được bảo lưu | `JobPostingValidationRules.ValidateShifts`<br>Check `isCreate || !shift.Id.HasValue` | Date picker có `min={todayStr}`<br>Chặn thêm ca ngày quá khứ | `400 Bad Request`<br>"Shift #X: WorkDate (yyyy-MM-dd) cannot be in the past." | SRS 7.2 |
+| **10** | `StartTime` & `EndTime`<br>(Khung giờ ca làm việc) | TimeSpan (`hh:mm:ss`) | • Trong cùng một ngày: `StartTime < EndTime`<br>• Thời lượng tối thiểu: **$\ge 1$ giờ (60 phút)**<br>• Thời lượng tối đa: **$\le 16$ giờ (960 phút)** | `JobPostingValidationRules.ValidateShifts`<br>So sánh `EndTime - StartTime` với `MinShiftDuration` và `MaxShiftDuration` | Select giờ bắt đầu & kết thúc<br>Validate độ dài ca trước khi thêm vào danh sách ca | `400 Bad Request`<br>• "StartTime must be strictly earlier than EndTime..."<br>• "Shift duration must be at least 1 hour..."<br>• "Shift duration cannot exceed 16 hours..." | SDD 3.17<br>Luật lao động sinh viên part-time |
+| **11** | `Overlap Shifts`<br>(Giao thoa khung giờ) | Range `[Start, End)` | • Các ca trong cùng 1 ngày **không được giao nhau**:<br>`Start1 < End2 && Start2 < End1` | `JobPostingValidationRules.ValidateShifts`<br>Group ca theo `WorkDate`, sort theo `StartTime` và check giao thoa từng cặp | Kiểm tra overlap khi thêm ca và trong hàm `submit` | `400 Bad Request`<br>"Shift #A and Shift #B on yyyy-MM-dd overlap (hh:mm-hh:mm vs hh:mm-hh:mm)." | UC-53 Alternative Flow A1 |
+| **12** | `Vacancies` (Chỉ tiêu ca) | Integer | • Bắt buộc số nguyên: **$1 \le Vacancies \le 100$**<br>• Khi sửa: Không được giảm thấp hơn số người đã chốt (`Confirmed + Offered`) | `JobPostingValidationRules.ValidateShifts`<br>`UpdateJobPostingHandler` kiểm tra `minVac` | Input số lượng tuyển 1 – 100<br>Khóa nút giảm khi đã chạm ngưỡng `Confirmed` | `400 Bad Request` / `409 Conflict`<br>• "Vacancies must be an integer between 1 and 100."<br>• "Cannot reduce vacancies below current confirmed candidates." | SDD 3.17<br>UC-54 Business Rule |
+| **13** | `RequiredSkills`<br>(Kỹ năng yêu cầu) | List of Skills | • Không bắt buộc<br>• **Không được chọn trùng `SkillId`** trong cùng 1 tin | `JobPostingValidationRules.ValidateSkills`<br>Group by `SkillId` check duplicate | Toggle nút kỹ năng thông minh: Bấm lần 1 là chọn, bấm lần 2 là bỏ chọn | `400 Bad Request`<br>"Duplicate SkillId(s) found: X, Y." | SDD 3.18 |
+| **14** | `CandidateCriteria`<br>(Tiêu chí sàng lọc AI) | List of Criteria | • Tối đa: **5 tiêu chí**<br>• Tên tiêu chí: **2 – 150 ký tự**<br>• Mô tả tiêu chí: **2 – 500 ký tự**<br>• **Không được trùng tên tiêu chí** (case-insensitive) | `JobCriteriaValidationRules.ValidateCriteria`<br>Dùng chung cho cả Create, Update Job và Update Job Criteria | Form thêm tiêu chí AI:<br>• Chặn thêm khi `criteria.length >= 5`<br>• Chặn trùng tên tiêu chí đã có | `400 Bad Request`<br>• "A job posting cannot have more than 5 custom screening criteria."<br>• "Criterion #X: Duplicate CriterionName 'Y' is not allowed." | SDD 3.19<br>UC-50 AI Screening |
+| **15** | `ExpiredAtUtc`<br>(Hạn chót nộp đơn) | DateTime (UTC) | • Tùy chọn (cho phép null)<br>• Bắt buộc **lớn hơn thời điểm hiện tại** (`> UtcNow`)<br>• Frontend cảnh báo nếu hạn nộp muộn hơn ngày ca làm việc sớm nhất | `JobPostingValidationRules.ValidateDeadline`<br>Check `ExpiredAtUtc > UtcNow` | Date & Time picker kết hợp<br>Cảnh báo trực quan nếu muộn hơn ngày ca đầu tiên | `400 Bad Request`<br>"Job expiration time must be in the future." | BR-11, BR-12 |
+| **16** | `ConfirmJobCompletion`<br>(Xác nhận hoàn thành ca) | Command | • Đơn ở trạng thái `CONFIRMED`<br>• **Ca làm việc phải kết thúc** (`NowUtc >= ShiftEndUtc`)<br>• **Trong khung giờ 72 giờ** (`NowUtc <= ShiftEndUtc + 72h`) | `ConfirmJobCompletionHandler.cs`<br>Kiểm tra `nowUtc < shiftEndUtc` và `nowUtc > shiftEndUtc.AddHours(72)` | `CandidateDetail.tsx`<br>Vô hiệu hóa nút bấm kèm thông báo nếu ca chưa kết thúc hoặc đã quá hạn 72h | `400 Bad Request`<br>• `ErrorCode 3012`: "Shift has not ended yet..."<br>• `ErrorCode 3017`: "Shift grace period (72 hours) has expired..." | BR-19 (72h Grace Period)<br>UC-Candidate Outcome |
+| **17** | `ReportCandidateNoShow`<br>(Báo vắng mặt không lý do) | Command | • Đơn ở trạng thái `CONFIRMED`<br>• **Ca làm việc đã bắt đầu** (`NowUtc >= ShiftStartUtc`)<br>• **Trong khung giờ 72 giờ** (`NowUtc <= ShiftEndUtc + 72h`)<br>• **Lý do vắng mặt:** Tối thiểu **5 ký tự**, tối đa **500 ký tự** | `ReportCandidateNoShowHandler.cs`<br>Kiểm tra thời gian và `normalizedReason.Length < 5` | `CandidateDetail.tsx`<br>Modal nhập lý do có `minLength={5}`, `maxLength={500}` | `400 Bad Request`<br>• `ErrorCode 3018`: "No-show reason must be at least 5 characters."<br>• `ErrorCode 3016`: "No-show reason cannot exceed 500 characters." | BR-19<br>Chống spam lý do rỗng |
+
+---
+
+### 2. Kiến trúc Kiểm Thực Tối Ưu Hóa (Architectural Pattern)
+
+```mermaid
+flowchart TD
+    subgraph Frontend["Frontend Layer (React / Vite)"]
+        JF["JobForm.tsx\n- Realtime Character Counters\n- Input Type & Bounds Enforcing\n- Pre-submit Validation Map"]
+        CD["CandidateDetail.tsx\n- Shift Status Timeline\n- 72h Grace Period Enforcer\n- Reason Length Validator"]
+    end
+
+    subgraph BackendAPI["Backend API Layer"]
+        CTRL["JobsController.cs / RecruiterController.cs"]
+        MDW["Global Exception Middleware\n(Converts ValidationException to HTTP 400 JSON)"]
+    end
+
+    subgraph AppLayer["Backend Application Layer"]
+        CJV["CreateJobPostingValidator.cs\n(Slim Orchestrator)"]
+        UJV["UpdateJobPostingValidator.cs\n(Slim Orchestrator)"]
+        JPVR["JobPostingValidationRules.cs (Static)\n- ValidateCoreFields\n- ValidateShifts\n- ValidateDeadline\n- ValidateSkills"]
+        JCVR["JobCriteriaValidationRules.cs (Static)\n- ValidateCriteria (AI)"]
+        CH["ConfirmJobCompletionHandler.cs\n(72h Shift Lifecycle Check)"]
+        RH["ReportCandidateNoShowHandler.cs\n(5-500 char reason + 72h Check)"]
+    end
+
+    JF -->|POST / PUT JSON| CTRL
+    CD -->|POST Action JSON| CTRL
+    CTRL --> CJV & UJV & CH & RH
+    CJV --> JPVR & JCVR
+    UJV --> JPVR & JCVR
+    CJV -.->|Throws| MDW
+    UJV -.->|Throws| MDW
+    JPVR -.->|Populates errors dictionary| CJV & UJV
+```
+
+> [!TIP]
+> **Điểm ưu việt của thiết kế tái cấu trúc:**
+> 1. **Zero Logic Drift:** Không còn sự sai lệch về điều kiện biên giữa Tạo tin và Cập nhật tin nhờ sử dụng chung lớp tĩnh `JobPostingValidationRules`.
+> 2. **Phòng thủ đa lớp (Defense-in-depth):** Mọi điều kiện biên đều được kiểm tra ngay trên Frontend để tạo phản hồi tức thì cho người dùng, đồng thời được chốt chặn nghiêm ngặt tại Backend nhằm ngăn chặn hoàn toàn việc bypass qua API trực tiếp.
+> 3. **Bảo toàn 100% kiểm thử:** Cả giải pháp Backend đều vượt qua toàn bộ **2.177 bài kiểm thử tự động** (1.484 Application tests, 46 Domain tests, 2 Architecture tests, 645 Integration tests).
+

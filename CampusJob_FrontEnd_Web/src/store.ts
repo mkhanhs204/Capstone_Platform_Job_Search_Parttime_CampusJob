@@ -28,7 +28,7 @@ import {
   managerTransactionsApi,
   packagesApi,
   notificationsApi,
-  type NotificationDto,
+type NotificationDto,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -44,7 +44,7 @@ export type PostStatus = "DRAFT" | "OPEN" | "CLOSED"
 export type Mod = "PENDING" | "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"
 export type Criterion = { id: number; name: string; value: string; required: boolean }
 export type Posting = {
-  id: number; title: string; cat: string; district: string; address: string
+  id: number; title: string; cat: string; district: string; address: string; provinceCode?: string; districtCode?: string
   min: number; max: number; unit: "giờ" | "ngày" | "buổi"
   shift: string; days: string; slots: number; urgent: boolean
   desc: string; req: string; status: PostStatus; hidden: boolean; mod: Mod
@@ -628,11 +628,12 @@ export const actions = {
     update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
   },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  async fetchNotifications(isRead?: boolean) {
+  async fetchNotifications(isRead?: boolean | string) {
     try {
       const token = localStorage.getItem("cjs_access_token")
       if (!token) return
-      const res = await notificationsApi.getNotifications({ isRead, pageNumber: 1, pageSize: 50 })
+      const param = typeof isRead === "boolean" ? isRead : undefined
+      const res = await notificationsApi.getNotifications({ isRead: param, pageNumber: 1, pageSize: 50 })
       const mapped = res.items.map(mapNotificationDtoToNotif)
       update((s) => ({ ...s, notifs: mapped }))
     } catch {

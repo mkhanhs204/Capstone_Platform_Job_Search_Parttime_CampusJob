@@ -72,6 +72,7 @@ public class CreateJobPostingHandler(
             Address = command.Address.Trim(),
             Location = new Point(longitude, latitude) { SRID = 4326 },
             Salary = command.Salary,
+            SalaryType = command.SalaryType,
             Status = command.PublishNow ? JobStatus.Open : JobStatus.Draft,
             ExpiredAtUtc = command.ExpiredAtUtc,
             JobTimeSlots = command.Shifts.Select(shift => new JobTimeSlot

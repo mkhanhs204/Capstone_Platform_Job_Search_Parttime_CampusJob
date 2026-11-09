@@ -245,6 +245,7 @@ test("backup and restore mutations preserve the queued response", async () => {
   assert.deepEqual(JSON.parse(calls[1].data), {
     backupId: 8,
     reason: "Verify saved data",
+    applyToPrimary: false,
   })
 })
 
@@ -473,7 +474,7 @@ test("admin login returns to an allowed subpage and rejects unsafe destinations"
   assert.equal(adminLoginDestination("a/users"), "/admin/users")
   assert.equal(adminLoginDestination("admin/logs?search=example"), "/admin/logs?search=example")
   for (const target of [null, "https://evil.invalid", "//evil.invalid", "admin/../r", "admin/users#bad", "admin\\users", "administrator", "admin/unknown"])
-    assert.equal(adminLoginDestination(target), "/admin")
+    assert.equal(adminLoginDestination(target), "/")
 })
 
 test("AI policy validation rejects missing values, invalid enums and invalid thresholds", () => {

@@ -53,11 +53,49 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             if (query.JobTimeSlotId.HasValue && !job.JobTimeSlots.Any(s => s.Id == query.JobTimeSlotId.Value))
                 throw new AppException(ErrorCode.JobShiftNotFound);
 
+            // Kiem tra va chuan hoa bo loc tieu chi AI 
+            var normalizedMatchMode = string.IsNullOrWhiteSpace(query.MatchMode)
+                ? "AND"
+                : query.MatchMode.Trim().ToUpperInvariant();
+
+            if (normalizedMatchMode is not ("AND" or "OR"))
+                throw new AppException(ErrorCode.InvalidAiMatchFilterMode);
+
+            bool matchAllCriteria = normalizedMatchMode == "AND";
+            var effectiveCriterionIds = new HashSet<long>();
+
+            if (query.MatchedCriterionIds is { Count: > 0 })
+            {
+                var jobCriterionIds = job.JobCandidateCriteria.Select(c => c.Id).ToHashSet();
+                foreach (var criterionId in query.MatchedCriterionIds)
+                {
+                    if (!jobCriterionIds.Contains(criterionId))
+                        throw new AppException(ErrorCode.JobCriterionNotFound);
+
+                    effectiveCriterionIds.Add(criterionId);
+                }
+            }
+
+            if (query.OnlyRequiredCriteriaMatched == true)
+            {
+                foreach (var reqCriterion in job.JobCandidateCriteria.Where(c => c.IsRequired))
+                {
+                    effectiveCriterionIds.Add(reqCriterion.Id);
+                }
+            }
+
+            IReadOnlyCollection<long>? criterionFilterList = effectiveCriterionIds.Count > 0
+                ? effectiveCriterionIds.ToList()
+                : null;
+
             var (applications, totalCount) = await _applicationRepository.GetJobCandidatesPagedAsync(
                 query.JobId,
                 query.JobTimeSlotId,
                 query.Status,
                 query.Keyword,
+                criterionFilterList,
+                matchAllCriteria,
+                query.AiScreeningStatus,
                 pageNumber,
                 pageSize,
                 cancellationToken);
@@ -88,6 +126,33 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
 
                 var aiStatus = totalJobCriteriaCount == 0 ? "NOT_REQUIRED" : a.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
                 var matchedCount = a.ApplicationCriteriaResults.Count(cr => cr.MatchStatus == CriteriaMatchStatus.Match);
+
+                var resultsByCriterionId = a.ApplicationCriteriaResults
+                    .GroupBy(cr => cr.CriterionId)
+                    .ToDictionary(g => g.Key, g => g.First());
+
+                var criteriaBadges = job.JobCandidateCriteria
+                    .OrderBy(c => c.Id)
+                    .Select(c =>
+                    {
+                        var badgeStatus = resultsByCriterionId.TryGetValue(c.Id, out var res)
+                            ? res.MatchStatus switch
+                            {
+                                CriteriaMatchStatus.Match => "MATCH",
+                                CriteriaMatchStatus.NoMatch => "NO_MATCH",
+                                _ => "UNKNOWN"
+                            }
+                            : "UNPROCESSED";
+
+                        return new CandidateCriterionBadgeDto
+                        {
+                            CriterionId = c.Id,
+                            CriterionName = c.CriterionName,
+                            IsRequired = c.IsRequired,
+                            MatchStatus = badgeStatus
+                        };
+                    })
+                    .ToList();
 
                 return new RecruiterCandidateSummaryDto
                 {
@@ -135,6 +200,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     AiScreeningStatus = aiStatus,
                     MatchedCriteriaCount = matchedCount,
                     TotalCriteriaCount = totalJobCriteriaCount,
+                    CriteriaResults = criteriaBadges,
                     HasReview = a.Review != null
                 };
             }).ToList();

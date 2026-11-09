@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddLocalBackupConfiguration();
 
 // Add services
 builder.Services.AddControllers();
@@ -72,6 +73,7 @@ app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseCors(CorsConfiguration.PolicyName);
 
 app.UseAuthentication();
+app.UseMiddleware<AuditContextMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();
