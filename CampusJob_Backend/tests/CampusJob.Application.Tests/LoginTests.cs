@@ -5,11 +5,30 @@ using CampusJob.Application.Features.Authentication;
 using CampusJob.Application.Features.Authentication.Commands.Login;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Application.Abstractions.Common;
 
 namespace CampusJob.Application.Tests;
 
 public class LoginTests
 {
+    private sealed class RecordingAudit : ISystemAudit
+    {
+        public List<SystemLog> Logs { get; } = new();
+        public Task WriteAsync(SystemLog log, CancellationToken cancellationToken = default) { Logs.Add(log); return Task.CompletedTask; }
+    }
+
+    [Fact]
+    public async Task FailedLoginAudit_UsesKnownDatabaseIdentityAndMarksTheExceptionToAvoidDuplicateLogs()
+    {
+        var audit = new RecordingAudit(); var user = CreateActiveUser();
+        var handler = new LoginHandler(new FakeUserRepository { ExistingUser = user }, new FakePasswordHasher(), new FakeTokenService(), new FakeAuthSessionService(), audit);
+        var exception = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new LoginCommand { Email = user.Email, Password = "private-wrong-password" }));
+        var log = Assert.Single(audit.Logs);
+        Assert.Equal(user.Id, log.ActorUserId); Assert.Equal("LOGIN_FAILED", log.EventType); Assert.Equal(401, log.StatusCode);
+        Assert.DoesNotContain("private-wrong-password", log.DetailsJson);
+        Assert.Equal(true, exception.Data["SystemAudit.Recorded"]);
+    }
+
     private static User CreateActiveUser() => new()
     {
         Id = "user-100",

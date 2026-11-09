@@ -1,0 +1,1411 @@
+import { useEffect, useMemo, useState } from "react"
+import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
+import { Card, Modal, areaCls, initials } from "../../components/seeker"
+import { Button } from "../../components/ui"
+import ReportIncidentModal from "../../components/ReportIncidentModal"
+import {
+  getApplicationStatusBadge,
+  getErrorMessage,
+  getProficiencyLabel,
+  normalizeApplicationStatus,
+  normalizeCriterionMatchStatus,
+  recruitersApi,
+  type RecruiterCandidateDetailDto,
+  type CandidateHistoricalReviewDto,
+  type CandidateHistoricalReviewsResponseDto,
+} from "../../api"
+
+interface CandidateDetailProps {
+  jobId: number
+  applicationId: number
+}
+
+function formatGender(g: unknown): string | null {
+  if (g === 0 || g === "0" || String(g ?? "").toUpperCase() === "MALE") return "Nam"
+  if (g === 1 || g === "1" || String(g ?? "").toUpperCase() === "FEMALE") return "Nữ"
+  if (g === 2 || g === "2" || String(g ?? "").toUpperCase() === "OTHER") return "Khác"
+  return null
+}
+
+function formatStatusReason(reason: string | null | undefined): string | null {
+  if (!reason) return null
+  const r = reason.trim().toUpperCase()
+  if (r === "SHIFT_COMPLETED") return "Đã hoàn thành ca làm việc theo đúng lịch hẹn."
+  if (r === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca làm)."
+  if (r === "CANDIDATE_NO_SHOW") return "Ứng viên không đến nhận ca (vắng mặt)."
+  if (r === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
+  if (r === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
+  if (r === "RECRUITER_REJECTED") return "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển."
+  if (r === "RECRUITER_SENT_OFFER") return "Đã gửi lời mời nhận việc cho ứng viên."
+  if (r === "CANDIDATE_ACCEPTED") return "Ứng viên đã đồng ý nhận việc."
+  if (r === "CANDIDATE_DECLINED") return "Ứng viên đã từ chối lời mời nhận việc."
+  return reason
+}
+
+function formatHistoryDetails(details?: string | null, reasonCode?: string | null): string {
+  const text = (details || "").trim()
+
+  // 1. Ánh xạ các câu tiếng Anh phổ biến từ database
+  if (text.includes("Recruiter confirmed that the candidate completed the scheduled work shift")) {
+    return "Nhà tuyển dụng đã xác nhận ứng viên hoàn thành ca làm việc theo đúng lịch."
+  }
+  if (text.includes("System automatically marked the work shift as completed after 72 hours")) {
+    return "Hệ thống tự động xác nhận hoàn thành ca làm việc (sau 72 giờ kết thúc ca làm)."
+  }
+  if (text === "Rejected by recruiter." || reasonCode === "RECRUITER_REJECTED") {
+    return text === "Rejected by recruiter." ? "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển." : text
+  }
+  if (text.startsWith("Job offer issued. Expires at")) {
+    const timeMatch = text.match(/Expires at\s+([^\s]+)/i)
+    if (timeMatch && timeMatch[1]) {
+      const dt = new Date(timeMatch[1])
+      const timeStr = !isNaN(dt.getTime())
+        ? dt.toLocaleString("vi-VN", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : timeMatch[1]
+      return `Đã gửi lời mời nhận việc. Hạn phản hồi: ${timeStr}.`
+    }
+    return "Đã gửi lời mời nhận việc cho ứng viên."
+  }
+
+  // 2. Nếu có reasonCode mà text chưa có hoặc là mã code
+  if (reasonCode === "SHIFT_COMPLETED") return "Đã hoàn thành ca làm việc theo đúng lịch."
+  if (reasonCode === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca làm)."
+  if (reasonCode === "CANDIDATE_NO_SHOW") return text || "Ứng viên không có mặt tại ca làm việc (vắng mặt)."
+  if (reasonCode === "RECRUITER_SENT_OFFER") return text || "Nhà tuyển dụng đã gửi lời mời nhận việc."
+  if (reasonCode === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
+  if (reasonCode === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
+
+  return text
+}
+
+function getStarLabel(rating: number): string {
+  if (rating >= 5) return "Xuất sắc"
+  if (rating === 4) return "Tốt"
+  if (rating === 3) return "Đạt yêu cầu"
+  if (rating === 2) return "Cần cải thiện"
+  return "Không hài lòng"
+}
+
+function formatDateVi(iso: string | null | undefined): string {
+  if (!iso) return "—"
+  try {
+    const d = new Date(iso)
+    if (isNaN(d.getTime())) return iso
+    return d.toLocaleDateString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    })
+  } catch {
+    return iso
+  }
+}
+
+function formatAiTaskStatus(status: unknown): [string, string] {
+  const upper = String(status ?? "").toUpperCase()
+  if (status === 0 || status === "0" || upper === "NOT_REQUIRED") {
+    return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
+  }
+  if (upper === "PENDING") {
+    return ["Đang chờ phân tích AI", "bg-butter text-[#8a6a00]"]
+  }
+  if (status === 1 || status === "1" || upper === "PROCESSING") {
+    return ["Đang xử lý AI", "bg-sky text-brand"]
+  }
+  if (status === 2 || status === "2" || upper === "COMPLETED") {
+    return ["Đã phân tích AI", "bg-mint text-[#12793a]"]
+  }
+  if (status === 3 || status === "3" || upper === "FAILED") {
+    return ["AI gián đoạn", "bg-pink text-[#b4235a]"]
+  }
+  return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
+}
+
+export default function RCandidateDetail({ jobId, applicationId }: CandidateDetailProps) {
+  const [detail, setDetail] = useState<RecruiterCandidateDetailDto | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [errorMsg, setErrorMsg] = useState("")
+  const [actionError, setActionError] = useState("")
+  const [actionSuccess, setActionSuccess] = useState("")
+  const [submitting, setSubmitting] = useState(false)
+  const [previewCvInline, setPreviewCvInline] = useState(false)
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false)
+
+  // Actions state
+  const [actionPrompt, setActionPrompt] = useState<"" | "offer" | "reject" | "complete" | "noshow">("")
+  const [reason, setReason] = useState("")
+  const [rating, setRating] = useState(5)
+  const [reviewComment, setReviewComment] = useState("")
+  const [showReviewModal, setShowReviewModal] = useState(false)
+
+  // Lịch sử đánh giá từ các NTD khác (Lazy Loading)
+  const [showReviewsModal, setShowReviewsModal] = useState(false)
+  const [reviewsData, setReviewsData] = useState<CandidateHistoricalReviewsResponseDto | null>(null)
+  const [reviewsLoading, setReviewsLoading] = useState(false)
+  const [reviewsError, setReviewsError] = useState("")
+
+  const handleOpenReviewsModal = async () => {
+    setShowReviewsModal(true)
+    if (!reviewsData && !reviewsLoading) {
+      setReviewsLoading(true)
+      setReviewsError("")
+      try {
+        const res = await recruitersApi.getCandidateReviews(jobId, applicationId)
+        setReviewsData(res)
+      } catch (e) {
+        setReviewsError(getErrorMessage(e))
+      } finally {
+        setReviewsLoading(false)
+      }
+    }
+  }
+
+  const handleRefreshReviews = async () => {
+    setReviewsLoading(true)
+    setReviewsError("")
+    try {
+      const res = await recruitersApi.getCandidateReviews(jobId, applicationId)
+      setReviewsData(res)
+    } catch (e) {
+      setReviewsError(getErrorMessage(e))
+    } finally {
+      setReviewsLoading(false)
+    }
+  }
+
+  const fetchDetail = async () => {
+    if (!jobId || !applicationId) {
+      setErrorMsg("Đường dẫn hồ sơ ứng viên không hợp lệ.")
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    setErrorMsg("")
+    try {
+      const data = await recruitersApi.getCandidateApplicationDetail(jobId, applicationId)
+      setDetail(data)
+    } catch (e) {
+      setErrorMsg(getErrorMessage(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void fetchDetail()
+  }, [jobId, applicationId])
+
+  const handleSendOffer = async () => {
+    setSubmitting(true)
+    setActionError("")
+    setActionSuccess("")
+    try {
+      await recruitersApi.sendJobOffer(jobId, applicationId)
+      setActionPrompt("")
+      setActionSuccess("Đã gửi lời mời nhận việc thành công.")
+      await fetchDetail()
+    } catch (e) {
+      setActionError(getErrorMessage(e))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleReject = async () => {
+    if (reason.trim().length > 500) {
+      setActionError("Lý do từ chối không được vượt quá 500 ký tự.")
+      return
+    }
+    setSubmitting(true)
+    setActionError("")
+    setActionSuccess("")
+    try {
+      await recruitersApi.rejectCandidate(jobId, applicationId, reason.trim() || null)
+      setActionPrompt("")
+      setReason("")
+      setActionSuccess("Đã từ chối đơn ứng tuyển thành công.")
+      await fetchDetail()
+    } catch (e) {
+      setActionError(getErrorMessage(e))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleComplete = async () => {
+    setSubmitting(true)
+    setActionError("")
+    setActionSuccess("")
+    try {
+      await recruitersApi.confirmJobCompletion(jobId, applicationId)
+      setActionPrompt("")
+      setActionSuccess("Đã xác nhận hoàn thành ca làm việc thành công.")
+      await fetchDetail()
+      // Tự động mở Modal Đánh giá & Chấm sao ngay sau khi hoàn thành ca
+      setShowReviewModal(true)
+    } catch (e) {
+      setActionError(getErrorMessage(e))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleNoShow = async () => {
+    if (!reason.trim()) {
+      setActionError("Vui lòng nhập ghi chú xác nhận ứng viên vắng mặt.")
+      return
+    }
+    if (reason.trim().length < 5) {
+      setActionError("Lý do báo vắng mặt cần ít nhất 5 ký tự để đảm bảo tính minh bạch.")
+      return
+    }
+    if (reason.trim().length > 500) {
+      setActionError("Lý do báo vắng mặt không được vượt quá 500 ký tự.")
+      return
+    }
+    setSubmitting(true)
+    setActionError("")
+    setActionSuccess("")
+    try {
+      await recruitersApi.reportCandidateNoShow(jobId, applicationId, reason.trim())
+      setActionPrompt("")
+      setReason("")
+      setActionSuccess("Đã ghi nhận ứng viên vắng mặt thành công.")
+      await fetchDetail()
+    } catch (e) {
+      setActionError(getErrorMessage(e))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleReview = async () => {
+    if (reviewComment.trim().length > 1000) {
+      setActionError("Nhận xét đánh giá không được vượt quá 1000 ký tự.")
+      return
+    }
+    setSubmitting(true)
+    setActionError("")
+    setActionSuccess("")
+    try {
+      await recruitersApi.reviewCandidate(jobId, applicationId, {
+        rating,
+        comment: reviewComment.trim() || undefined,
+      })
+      setReviewComment("")
+      setShowReviewModal(false)
+      setActionSuccess("Đã gửi đánh giá cho ứng viên thành công.")
+      setReviewsData(null)
+      await fetchDetail()
+    } catch (e) {
+      setActionError(getErrorMessage(e))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <RecruiterShell active="candidates" title="Chi tiết hồ sơ ứng viên">
+        <div className="py-20 text-center text-ink-soft">
+          Đang tải hồ sơ ứng viên và kết quả đánh giá AI...
+        </div>
+      </RecruiterShell>
+    )
+  }
+
+  if (errorMsg || !detail) {
+    return (
+      <RecruiterShell active="candidates" title="Không tìm thấy hồ sơ">
+        <div className="py-12 text-center">
+          <p className="mb-4 text-sm font-semibold text-danger">
+            {errorMsg || "Hồ sơ ứng tuyển không tồn tại hoặc bạn không có quyền truy cập."}
+          </p>
+          <a
+            href={jobId ? `#/r/candidates?jobId=${jobId}` : "#/r/candidates"}
+            className="text-sm font-bold text-brand hover:underline"
+          >
+            ← Quay lại danh sách ứng viên
+          </a>
+        </div>
+      </RecruiterShell>
+    )
+  }
+
+  const normStatus = normalizeApplicationStatus(detail.status)
+  const statusBadge = getApplicationStatusBadge(detail.status)
+  const aiStatusBadge = formatAiTaskStatus(detail.aiScreeningStatus)
+  const isPending = normStatus === "Pending"
+  const isOffered = normStatus === "Offered"
+  const isConfirmed = normStatus === "Confirmed"
+  const isCompleted = normStatus === "Completed"
+
+  const workDateStr = detail.workDate || ""
+  const startTimeStr = detail.startTime || ""
+  const endTimeStr = detail.endTime || ""
+  const introText = detail.selfIntroduction || ""
+  const genderLabel = formatGender(detail.gender)
+
+  const shiftEndMs = (() => {
+    if (!workDateStr || !endTimeStr) return null
+    try {
+      const [h, m] = endTimeStr.slice(0, 5).split(":").map(Number)
+      const [y, mon, d] = workDateStr.split("-").map(Number)
+      return new Date(y, mon - 1, d, h, m).getTime()
+    } catch {
+      return null
+    }
+  })()
+
+  const nowMs = Date.now()
+  const isShiftEnded = shiftEndMs !== null ? nowMs >= shiftEndMs : true
+  const isGraceExpired = shiftEndMs !== null ? nowMs > (shiftEndMs + 72 * 60 * 60 * 1000) : false
+
+  const shiftVacancies = detail.shiftVacancies || 0
+  const shiftConfirmed = detail.shiftConfirmedCount || 0
+  const shiftOffered = detail.shiftActiveOfferedCount || 0
+  const shiftAvailable = Math.max(0, shiftVacancies - shiftConfirmed - shiftOffered)
+  const isShiftFull = shiftVacancies > 0 && shiftConfirmed >= shiftVacancies
+  const shiftFillPct = shiftVacancies > 0 ? Math.min(100, Math.round((shiftConfirmed / shiftVacancies) * 100)) : 0
+
+  const matchedCount = (detail.criteriaEvaluations || []).filter(
+    (cr) => normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status) === "MATCH"
+  ).length
+  const totalCriteria = detail.criteriaEvaluations?.length || 0
+
+  const backToCandidatesHref = `#/r/candidates?jobId=${detail.jobId}${
+    detail.jobTimeSlotId ? `&shiftId=${detail.jobTimeSlotId}` : ""
+  }`
+
+  return (
+    <RecruiterShell
+      active="candidates"
+      title={detail.fullName}
+      intro={`Mã đơn #${detail.applicationId} · Ứng tuyển vị trí "${
+        detail.jobTitle || `Tin #${detail.jobId}`
+      }" · Nộp ngày ${formatDateVi(detail.appliedAtUtc)}`}
+      action={
+        <div className="flex flex-wrap items-center gap-2.5">
+          <a
+            href={backToCandidatesHref}
+            className="rounded-full border border-rule bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors"
+          >
+            ← Danh sách ứng viên
+          </a>
+          <a
+            href={`#/r/job/${detail.jobId}`}
+            className="rounded-full bg-sky px-4 py-2 text-sm font-bold text-brand hover:bg-brand hover:text-white transition-colors"
+          >
+            Chi tiết tin tuyển dụng
+          </a>
+        </div>
+      }
+    >
+      {actionSuccess && (
+        <div className="mb-6 rounded-2xl border border-emerald-200 bg-mint/40 p-4 text-sm font-bold text-[#12793a]">
+          ✓ {actionSuccess}
+        </div>
+      )}
+
+      {actionError && (
+        <div className="mb-6 rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm font-semibold text-danger">
+          ⚠️ {actionError}
+        </div>
+      )}
+
+      {/* BỐ CỤC 2 CỘT RÕ RÀNG, THOÁNG ĐÃNG */}
+      <div className="grid gap-6 xl:grid-cols-[1fr_370px] items-start">
+        {/* CỘT TRÁI (2/3): Hồ sơ, Phân tích AI, Kỹ năng & CV */}
+        <div className="space-y-6">
+          {/* 1. Thông tin ứng viên & Uy tín */}
+          <Card title="Thông tin cá nhân & Chỉ số uy tín">
+            <div className="flex flex-col sm:flex-row items-start gap-5 border-b border-rule pb-6">
+              {detail.avatarUrl ? (
+                <img
+                  src={detail.avatarUrl}
+                  alt={detail.fullName}
+                  className="size-20 shrink-0 rounded-3xl object-cover border border-rule"
+                />
+              ) : (
+                <span className="grid size-20 shrink-0 place-items-center rounded-3xl bg-sun font-display text-2xl font-bold text-navy">
+                  {initials(detail.fullName)}
+                </span>
+              )}
+
+              <div className="min-w-0 flex-1 w-full">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="rounded-xl bg-snow p-3">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+                      Email liên hệ
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-navy break-all">
+                      {detail.email || "Chưa cập nhật"}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-snow p-3">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+                      Số điện thoại
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-navy">
+                      {detail.phoneNumber || "Chưa cập nhật"}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-snow p-3">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+                      Giới tính & Ngày sinh
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-navy">
+                      {genderLabel || "Chưa rõ"}
+                      {detail.dateOfBirth
+                        ? ` · ${formatDateVi(detail.dateOfBirth)}`
+                        : ""}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-snow p-3">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+                      Địa chỉ hiện tại
+                    </span>
+                    <p className="mt-1 text-sm font-semibold text-navy">
+                      {detail.address || "Chưa cập nhật"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 3 Thẻ thống kê uy tín */}
+            <div className="mt-6 grid gap-4 sm:grid-cols-3">
+              <div className="flex flex-col justify-between rounded-2xl border border-rule bg-snow/60 p-4">
+                <div>
+                  <span className="block text-xs font-medium text-ink-soft">Điểm đánh giá</span>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="font-display text-2xl font-extrabold text-[#b88700]">
+                      ★ {detail.averageRating ? detail.averageRating.toFixed(1) : "—"}
+                    </span>
+                    <span className="text-xs text-ink-soft">
+                      ({detail.totalReviewsCount ?? 0} lượt)
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenReviewsModal()}
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline focus:outline-none"
+                >
+                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                  </svg>
+                  <span>Xem lịch sử nhận xét</span>
+                  <span aria-hidden="true">&rarr;</span>
+                </button>
+              </div>
+
+              <div className="rounded-2xl border border-rule bg-snow/60 p-4">
+                <span className="block text-xs font-medium text-ink-soft">Ca đã hoàn thành</span>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#12793a]">
+                  {detail.completedShiftsCount ?? 0} <span className="text-sm font-semibold">ca</span>
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-rule bg-snow/60 p-4">
+                <span className="block text-xs font-medium text-ink-soft">Số lần vắng mặt</span>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#b4235a]">
+                  {detail.noShowCount ?? 0} <span className="text-sm font-semibold">lần</span>
+                </p>
+              </div>
+            </div>
+
+            {introText && (
+              <div className="mt-6">
+                <span className="mb-2 block text-xs font-bold uppercase tracking-wider text-ink-soft">
+                  Giới thiệu bản thân
+                </span>
+                <p className="rounded-2xl border border-rule bg-snow/50 p-4 text-sm leading-relaxed text-ink whitespace-pre-line">
+                  {introText}
+                </p>
+              </div>
+            )}
+          </Card>
+
+          {/* 2. Kết quả Sàng lọc Tự động bằng Gemini AI */}
+          <Card
+            title="Đánh giá Tiêu chí Sàng lọc AI"
+            aside={
+              <div className="flex items-center gap-2">
+                {totalCriteria > 0 && (
+                  <span className="text-xs font-bold text-navy">
+                    Đạt {matchedCount}/{totalCriteria} tiêu chí
+                  </span>
+                )}
+                <Pill t={aiStatusBadge} />
+              </div>
+            }
+          >
+            {detail.criteriaEvaluations && detail.criteriaEvaluations.length > 0 ? (
+              <div className="space-y-4">
+                {detail.criteriaEvaluations.map((cr) => {
+                  const normMatch = normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status)
+                  const matchBadge =
+                    normMatch === "MATCH"
+                      ? ["✓ Đạt", "bg-mint text-[#12793a]"]
+                      : normMatch === "NO_MATCH"
+                      ? ["✕ Không đạt", "bg-pink text-[#b4235a]"]
+                      : ["? Chưa rõ", "bg-butter text-[#8a6a00]"]
+                  const reasonText = cr.aiReason || cr.reason
+
+                  return (
+                    <div
+                      key={cr.criterionId}
+                      className="rounded-2xl border border-rule bg-white p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="font-display text-base font-bold text-navy">
+                            {cr.criterionName}
+                          </span>
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                              cr.isRequired
+                                ? "bg-pink/40 text-[#b4235a]"
+                                : "bg-snow text-ink-soft border border-rule"
+                            }`}
+                          >
+                            {cr.isRequired ? "Bắt buộc" : "Ưu tiên"}
+                          </span>
+                        </div>
+                        <span className={`rounded-full px-3 py-1 text-xs font-bold ${matchBadge[1]}`}>
+                          {matchBadge[0]}
+                        </span>
+                      </div>
+
+                      {cr.criterionValue && (
+                        <p className="text-xs text-ink-soft leading-relaxed">
+                          <b className="text-navy">Yêu cầu:</b> {cr.criterionValue}
+                        </p>
+                      )}
+
+                      {reasonText && (
+                        <div className="rounded-xl bg-snow p-3 text-xs leading-relaxed text-ink">
+                          <b className="text-navy">Nhận xét từ AI:</b> {reasonText}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-ink-soft">
+                Tin tuyển dụng này không thiết lập tiêu chí sàng lọc AI.
+              </p>
+            )}
+          </Card>
+
+          {/* 3. Kỹ năng & Hồ sơ CV Snapshot */}
+          <Card title="Kỹ năng & Hồ sơ Đính kèm">
+            <div className="space-y-6">
+              <div>
+                <span className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
+                  Kỹ năng chuyên môn ({detail.skills?.length || 0})
+                </span>
+                {detail.skills && detail.skills.length > 0 ? (
+                  <div className="flex flex-wrap gap-2.5">
+                    {detail.skills.map((s, idx) => {
+                      if (typeof s === "string") {
+                        return (
+                          <span
+                            key={idx}
+                            className="rounded-xl border border-rule bg-snow px-3.5 py-2 text-xs font-semibold text-navy"
+                          >
+                            {s}
+                          </span>
+                        )
+                      }
+                      return (
+                        <span
+                          key={s.skillId || idx}
+                          className="rounded-xl border border-rule bg-snow px-3.5 py-2 text-xs font-semibold text-navy"
+                        >
+                          {s.skillName}
+                          {s.proficiencyLevel !== undefined && s.proficiencyLevel !== null && (
+                            <span className="ml-1.5 text-brand font-bold">
+                              · {getProficiencyLabel(s.proficiencyLevel)}
+                            </span>
+                          )}
+                        </span>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-ink-soft">Ứng viên chưa cập nhật danh sách kỹ năng.</p>
+                )}
+              </div>
+
+              <div className="border-t border-rule pt-5">
+                <span className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
+                  Tệp CV lúc nộp đơn
+                </span>
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rule bg-snow p-4">
+                  <div>
+                    <p className="text-sm font-bold text-navy">Bản sao CV đính kèm đơn ứng tuyển</p>
+                    <p className="mt-0.5 text-xs text-ink-soft">
+                      Lưu trữ nguyên trạng tại thời điểm nộp hồ sơ
+                    </p>
+                  </div>
+
+                  {detail.cvSnapshotUrl ? (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewCvInline((v) => !v)}
+                        className="rounded-full border border-rule bg-white px-4 py-2 text-xs font-bold text-navy hover:border-brand hover:text-brand transition-colors"
+                      >
+                        {previewCvInline ? "Đóng khung xem CV" : "Xem trực tiếp"}
+                      </button>
+                      <a
+                        href={detail.cvSnapshotUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-full bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-brand transition-colors"
+                      >
+                        Mở tab mới ↗
+                      </a>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-ink-soft">Không đính kèm file CV</span>
+                  )}
+                </div>
+
+                {previewCvInline && detail.cvSnapshotUrl && (
+                  <div className="mt-4 overflow-hidden rounded-2xl border border-rule bg-white">
+                    <iframe
+                      src={detail.cvSnapshotUrl}
+                      title="Xem CV ứng viên"
+                      className="h-[560px] w-full"
+                    />
+                  </div>
+                )}
+
+                {detail.coverLetter && (
+                  <div className="mt-4 rounded-2xl border border-rule bg-white p-4 text-sm leading-relaxed text-ink">
+                    <span className="mb-1 block text-xs font-bold uppercase text-ink-soft">
+                      Lời nhắn từ ứng viên
+                    </span>
+                    "{detail.coverLetter}"
+                  </div>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          {/* 4. Portfolio Media (nếu có) */}
+          {detail.portfolioMedia && detail.portfolioMedia.length > 0 && (
+            <Card title={`Dự án & Minh chứng (${detail.portfolioMedia.length})`}>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {detail.portfolioMedia.map((m) => (
+                  <a
+                    key={m.id}
+                    href={m.mediaUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group overflow-hidden rounded-2xl border border-rule bg-snow transition hover:shadow-md"
+                  >
+                    <img
+                      src={m.mediaUrl}
+                      alt={m.caption || m.title || "Portfolio"}
+                      className="aspect-video w-full object-cover transition-transform group-hover:scale-105"
+                    />
+                    <div className="p-3">
+                      <p className="truncate text-xs font-semibold text-navy">
+                        {m.caption || m.title || "Minh chứng dự án"}
+                      </p>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+
+        {/* CỘT PHẢI (1/3): Quyết định tuyển dụng, Ca làm việc & Lịch sử */}
+        <div className="space-y-6">
+          {/* 5. Quyết định tuyển dụng & Ngữ cảnh ca làm việc */}
+          <Card title="Quyết định tuyển dụng" aside={<Pill t={statusBadge} />}>
+            <div className="space-y-4">
+              {/* Thông tin ca làm việc đăng ký & Tiến độ chỉ tiêu */}
+              <div className="rounded-2xl bg-snow border border-rule p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-ink-soft">Ca làm đăng ký</span>
+                  <span className="font-bold text-navy">
+                    {workDateStr
+                      ? new Date(workDateStr).toLocaleDateString("vi-VN", {
+                          weekday: "short",
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "numeric",
+                        })
+                      : "Chưa rõ"}{" "}
+                    ·{" "}
+                    <span className="font-mono text-brand">
+                      {startTimeStr.slice(0, 5)} – {endTimeStr.slice(0, 5)}
+                    </span>
+                  </span>
+                </div>
+
+                {shiftVacancies > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-rule">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-ink-soft">Tiến độ lấp đầy ca</span>
+                      <b className="text-navy">
+                        {shiftConfirmed}/{shiftVacancies} chỉ tiêu
+                      </b>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-mist">
+                      <div
+                        className="h-full rounded-full bg-[#12793a] transition-all"
+                        style={{ width: `${shiftFillPct}%` }}
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 pt-0.5 text-center text-xs">
+                      <div className="rounded-xl bg-white border border-rule py-1 px-1.5">
+                        <span className="block text-[10px] text-ink-soft">Đã chốt</span>
+                        <b className="text-[#12793a]">{shiftConfirmed}</b>
+                      </div>
+                      <div className="rounded-xl bg-white border border-rule py-1 px-1.5">
+                        <span className="block text-[10px] text-ink-soft">Chờ phản hồi</span>
+                        <b className="text-[#8a6a00]">{shiftOffered}</b>
+                      </div>
+                      <div className="rounded-xl bg-white border border-rule py-1 px-1.5">
+                        <span className="block text-[10px] text-ink-soft">Còn trống</span>
+                        <b className={shiftAvailable === 0 ? "text-danger" : "text-brand"}>
+                          {shiftAvailable}
+                        </b>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {isOffered && (
+                <div className="rounded-2xl border border-butter bg-butter/20 p-4 text-xs leading-relaxed text-[#8a6a00]">
+                  <b>Đang chờ ứng viên phản hồi lời mời.</b>
+                  {detail.offerExpiresAtUtc && (
+                    <span className="block mt-1">
+                      Hạn phản hồi:{" "}
+                      <b>{new Date(detail.offerExpiresAtUtc).toLocaleString("vi-VN")}</b>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {!isCompleted && detail.statusReason && (
+                <div className="rounded-2xl border border-rule bg-snow p-3.5 text-xs text-ink">
+                  <b className="text-navy">Ghi chú:</b> {formatStatusReason(detail.statusReason)}
+                </div>
+              )}
+
+              {/* Hành động khi Pending */}
+              {isPending && (
+                <div className="space-y-3">
+                  {actionPrompt === "" && (
+                    <div className="grid gap-2.5">
+                      <Button
+                        onClick={() => setActionPrompt("offer")}
+                        disabled={isShiftFull}
+                        className="w-full justify-center"
+                      >
+                        {isShiftFull ? "Ca làm đã đủ người" : "Gửi lời mời nhận việc"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setReason("")
+                          setActionPrompt("reject")
+                        }}
+                        className="w-full justify-center !text-danger border border-rule"
+                      >
+                        Từ chối hồ sơ
+                      </Button>
+                    </div>
+                  )}
+
+                  {actionPrompt === "offer" && (
+                    <div className="rounded-2xl border border-butter bg-butter/15 p-4 space-y-3">
+                      <h5 className="text-sm font-bold text-navy">Xác nhận gửi lời mời?</h5>
+                      <p className="text-xs text-ink-soft leading-relaxed">
+                        Hệ thống sẽ tạm giữ 1 chỗ trong ca làm và gửi thông báo cho ứng viên xác nhận.
+                      </p>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          onClick={() => setActionPrompt("")}
+                          disabled={submitting}
+                          className="!py-1.5 text-xs"
+                        >
+                          Hủy
+                        </Button>
+                        <Button
+                          onClick={() => void handleSendOffer()}
+                          disabled={submitting}
+                          className="!py-1.5 text-xs"
+                        >
+                          {submitting ? "Đang gửi..." : "Xác nhận gửi"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {actionPrompt === "reject" && (
+                    <div className="rounded-2xl border border-danger/30 bg-danger/5 p-4 space-y-3">
+                      <h5 className="text-sm font-bold text-danger">Từ chối đơn ứng tuyển</h5>
+                      <textarea
+                        rows={3}
+                        maxLength={500}
+                        placeholder="Lý do từ chối (không bắt buộc)..."
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        className={areaCls}
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          onClick={() => setActionPrompt("")}
+                          disabled={submitting}
+                          className="!py-1.5 text-xs"
+                        >
+                          Hủy
+                        </Button>
+                        <Button
+                          onClick={() => void handleReject()}
+                          disabled={submitting}
+                          className="!py-1.5 text-xs !bg-danger"
+                        >
+                          {submitting ? "Đang xử lý..." : "Từ chối"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Hành động khi Confirmed */}
+              {isConfirmed && (
+                <div className="space-y-3">
+                  {!isShiftEnded && (
+                    <div className="rounded-2xl border border-sky/40 bg-sky/20 p-3.5 text-xs text-brand leading-relaxed">
+                      <b>Ca làm việc chưa kết thúc.</b> Bạn có thể xác nhận hoàn thành hoặc báo vắng mặt sau khi ca làm việc kết thúc lúc{" "}
+                      <b>{endTimeStr.slice(0, 5)}</b> ngày{" "}
+                      <b>{formatDateVi(workDateStr)}</b>.
+                    </div>
+                  )}
+
+                  {isGraceExpired && (
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-800 leading-relaxed">
+                      <b>Đã quá hạn 72 giờ sau khi ca làm kết thúc.</b> Đơn ứng tuyển này đã được chuyển sang quy trình tự động xử lý bởi hệ thống.
+                    </div>
+                  )}
+
+                  {actionPrompt === "" && (
+                    <div className="grid gap-2.5">
+                      <Button
+                        onClick={() => setActionPrompt("complete")}
+                        disabled={!isShiftEnded || isGraceExpired}
+                        className="w-full justify-center disabled:opacity-50"
+                      >
+                        Xác nhận hoàn thành ca
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setReason("")
+                          setActionPrompt("noshow")
+                        }}
+                        disabled={!isShiftEnded || isGraceExpired}
+                        className="w-full justify-center !text-danger border border-rule disabled:opacity-50"
+                      >
+                        Báo vắng mặt
+                      </Button>
+                    </div>
+                  )}
+
+                  {actionPrompt === "complete" && (
+                    <div className="rounded-2xl border border-mint bg-mint/15 p-4 space-y-3">
+                      <h5 className="text-sm font-bold text-[#12793a]">
+                        Xác nhận hoàn thành ca làm?
+                      </h5>
+                      <p className="text-xs text-ink-soft leading-relaxed">
+                        Sau khi xác nhận hoàn thành, bạn có thể chấm sao đánh giá ứng viên.
+                      </p>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          onClick={() => setActionPrompt("")}
+                          disabled={submitting}
+                          className="!py-1.5 text-xs"
+                        >
+                          Hủy
+                        </Button>
+                        <Button
+                          onClick={() => void handleComplete()}
+                          disabled={submitting}
+                          className="!py-1.5 text-xs"
+                        >
+                          {submitting ? "Đang xử lý..." : "Xác nhận"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {actionPrompt === "noshow" && (
+                    <div className="rounded-2xl border border-danger/30 bg-danger/5 p-4 space-y-3">
+                      <h5 className="text-sm font-bold text-danger">Báo cáo ứng viên vắng mặt</h5>
+                      <textarea
+                        rows={3}
+                        maxLength={500}
+                        placeholder="Nhập lý do / ghi chú vắng mặt *"
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        className={areaCls}
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          onClick={() => setActionPrompt("")}
+                          disabled={submitting}
+                          className="!py-1.5 text-xs"
+                        >
+                          Hủy
+                        </Button>
+                        <Button
+                          onClick={() => void handleNoShow()}
+                          disabled={submitting}
+                          className="!py-1.5 text-xs !bg-danger"
+                        >
+                          {submitting ? "Đang xử lý..." : "Xác nhận vắng mặt"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Trạng thái Hoàn thành ca làm việc & Đánh giá ứng viên */}
+              {isCompleted && (
+                <div className="space-y-4">
+                  {/* Banner ca làm việc đã hoàn thành */}
+                  <div className="rounded-2xl border border-[#12793a]/30 bg-mint/15 p-4 space-y-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#12793a]">
+                      <span className="grid size-5 place-items-center rounded-full bg-[#12793a] text-white text-[11px]">
+                        ✓
+                      </span>
+                      <span>Ca làm việc đã hoàn thành</span>
+                    </div>
+                    <p className="text-xs text-navy/85 leading-relaxed">
+                      {detail.statusReason === "AUTO_COMPLETED_AFTER_72H"
+                        ? "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca làm)."
+                        : "Ứng viên đã đến nhận ca và hoàn thành công việc theo đúng thỏa thuận."}
+                    </p>
+                    {detail.completedAtUtc && (
+                      <p className="text-[11px] text-ink-soft font-mono">
+                        Xác nhận lúc: {new Date(detail.completedAtUtc).toLocaleString("vi-VN")}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Khối Đánh giá: Nút mở Popup hoặc Thẻ đánh giá đã gửi */}
+                  {!detail.review ? (
+                    <div className="rounded-2xl border-2 border-dashed border-[#5b34c9]/30 bg-lilac/10 p-5 text-center space-y-3">
+                      <div className="mx-auto grid size-11 place-items-center rounded-2xl bg-white text-xl text-[#b88700] shadow-sm">
+                        ★
+                      </div>
+                      <div className="space-y-1">
+                        <h5 className="font-display text-sm font-bold text-navy">
+                          Chưa đánh giá ứng viên
+                        </h5>
+                        <p className="mx-auto max-w-xs text-xs text-ink-soft leading-relaxed">
+                          Hãy dành 1 phút để chấm sao và nhận xét. Điểm số sẽ được ghi nhận vào hồ sơ
+                          uy tín của sinh viên.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          setActionError("")
+                          setShowReviewModal(true)
+                        }}
+                        className="w-full justify-center !bg-[#5b34c9] hover:!bg-[#4828a1] shadow-md shadow-[#5b34c9]/20 font-bold"
+                      >
+                        ★ Viết đánh giá & Chấm sao
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-lilac bg-white p-4 shadow-sm space-y-2.5">
+                      <div className="flex items-center justify-between border-b border-rule pb-2">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#5b34c9]">
+                          <span>★</span> Đánh giá từ bạn
+                        </div>
+                        <span className="font-mono text-[11px] text-ink-soft">
+                          {formatDateVi(detail.review.createdAtUtc)}
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="text-base font-bold text-[#b88700]">
+                            {"★".repeat(detail.review.rating)}
+                            {"☆".repeat(Math.max(0, 5 - detail.review.rating))}
+                          </div>
+                          <span className="text-xs font-bold text-[#b88700]">
+                            ({detail.review.rating}/5 · {getStarLabel(detail.review.rating)})
+                          </span>
+                        </div>
+                        {detail.review.comment ? (
+                          <blockquote className="rounded-xl border-l-4 border-[#5b34c9] bg-snow p-3 text-xs italic text-ink">
+                            "{detail.review.comment}"
+                          </blockquote>
+                        ) : (
+                          <p className="text-xs italic text-ink-soft">
+                            (Không để lại nhận xét bằng lời)
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!isPending && !isOffered && !isConfirmed && !isCompleted && (
+                <p className="text-center text-xs text-ink-soft">
+                  Hồ sơ hiện ở trạng thái <b>{statusBadge[0]}</b>.
+                </p>
+              )}
+
+              <div className="pt-3 border-t border-rule/60 flex items-center justify-between">
+                <span className="text-[11px] text-ink-soft">Gặp sự cố hoặc vi phạm?</span>
+                <button
+                  type="button"
+                  onClick={() => setIsReportModalOpen(true)}
+                  className="text-xs font-semibold text-danger hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>🚩</span>
+                  <span>Báo cáo vi phạm</span>
+                </button>
+              </div>
+            </div>
+          </Card>
+
+          {/* 6. Lịch sử trạng thái */}
+          <Card title="Lịch sử xử lý đơn">
+            {detail.statusHistory && detail.statusHistory.length > 0 ? (
+              <div className="space-y-3">
+                {detail.statusHistory.map((h) => {
+                  const stBadge = getApplicationStatusBadge(h.newStatus)
+                  return (
+                    <div
+                      key={h.id}
+                      className="rounded-2xl border border-rule bg-snow/70 p-3.5 text-xs space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <Pill t={stBadge} />
+                        <span className="font-mono text-[11px] text-ink-soft">
+                          {new Date(h.createdAtUtc).toLocaleString("vi-VN", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                      {formatHistoryDetails(h.details, h.reasonCode) && (
+                        <p className="text-ink leading-relaxed">
+                          {formatHistoryDetails(h.details, h.reasonCode)}
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-ink-soft">Chưa có lịch sử cập nhật.</p>
+            )}
+          </Card>
+        </div>
+      </div>
+      {/* POPUP MODAL ĐÁNH GIÁ ỨNG VIÊN TINH GỌN */}
+      {showReviewModal && (
+        <Modal
+          title="Đánh giá ứng viên"
+          onClose={() => {
+            if (!submitting) {
+              setShowReviewModal(false)
+              setActionError("")
+            }
+          }}
+        >
+          <div className="space-y-4">
+            {actionError && (
+              <div className="rounded-xl bg-danger/10 p-3 text-xs font-semibold text-danger">
+                ⚠️ {actionError}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-ink-soft mb-2">
+                Chất lượng làm việc (1 – 5 sao)
+              </label>
+              <div className="flex flex-col items-center justify-center gap-2 py-4 rounded-2xl bg-snow border border-rule">
+                <Stars value={rating} onChange={setRating} size="xl" />
+                <span className="text-base font-bold text-[#b88700]">
+                  {rating}/5 sao
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-ink-soft mb-1.5">
+                Nhận xét & Góp ý (Tùy chọn)
+              </label>
+              <textarea
+                rows={4}
+                maxLength={1000}
+                placeholder="Nhập nhận xét về thái độ và chất lượng công việc..."
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                className={areaCls}
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={submitting}
+                onClick={() => {
+                  setShowReviewModal(false)
+                  setActionError("")
+                }}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={submitting}
+                onClick={() => void handleReview()}
+                className="!bg-[#5b34c9] hover:!bg-[#4828a1]"
+              >
+                {submitting ? "Đang gửi..." : "Gửi đánh giá"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* POPUP MODAL LỊCH SỬ ĐÁNH GIÁ TỪ CÁC NHÀ TUYỂN DỤNG KHÁC */}
+      {showReviewsModal && (
+        <Modal
+          title="Lịch sử đánh giá ứng viên"
+          className="max-w-2xl"
+          onClose={() => setShowReviewsModal(false)}
+        >
+          <div className="space-y-5">
+            {/* Header info / Summary */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-snow border border-rule p-4">
+              <div className="flex items-center gap-3">
+                {detail.avatarUrl ? (
+                  <img
+                    src={detail.avatarUrl}
+                    alt={detail.fullName}
+                    className="size-12 shrink-0 rounded-2xl object-cover border border-rule"
+                  />
+                ) : (
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">
+                    {initials(detail.fullName || "Ứng viên")}
+                  </span>
+                )}
+                <div>
+                  <h3 className="font-display text-base font-bold text-navy">{detail.fullName}</h3>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="text-right">
+                  <div className="flex items-center gap-1.5 justify-end">
+                    <span className="font-display text-2xl font-extrabold text-[#b88700]">
+                      ★ {reviewsData?.averageRating ? reviewsData.averageRating.toFixed(1) : (detail.averageRating ? detail.averageRating.toFixed(1) : "—")}
+                    </span>
+                    <span className="text-xs font-semibold text-ink-soft">/ 5</span>
+                  </div>
+                  <span className="text-xs text-ink-soft">
+                    {reviewsData ? `${reviewsData.totalReviewsCount} đánh giá` : "Đang tính..."}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  title="Tải lại danh sách"
+                  disabled={reviewsLoading}
+                  onClick={() => void handleRefreshReviews()}
+                  className="rounded-full border border-rule p-2 text-ink-soft hover:border-brand hover:text-brand transition-colors disabled:opacity-50"
+                >
+                  <svg className={`h-4 w-4 ${reviewsLoading ? "animate-spin" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Error banner if any */}
+            {reviewsError && (
+              <div className="flex items-center justify-between rounded-xl bg-danger/10 p-3 text-xs font-semibold text-danger">
+                <span>⚠️ {reviewsError}</span>
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshReviews()}
+                  className="underline hover:text-danger/80"
+                >
+                  Thử lại
+                </button>
+              </div>
+            )}
+
+            {/* Loading Skeleton */}
+            {reviewsLoading && (
+              <div className="space-y-3 py-4">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="animate-pulse rounded-2xl border border-rule p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-full bg-mist" />
+                      <div className="flex-1 space-y-1.5">
+                        <div className="h-4 w-1/3 rounded bg-mist" />
+                        <div className="h-3 w-1/4 rounded bg-mist" />
+                      </div>
+                      <div className="h-4 w-16 rounded bg-mist" />
+                    </div>
+                    <div className="h-3 w-2/3 rounded bg-mist" />
+                    <div className="h-12 rounded-xl bg-mist" />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Empty state: No reviews overall */}
+            {!reviewsLoading && reviewsData && reviewsData.reviews.length === 0 && (
+              <div className="py-12 text-center">
+                <div className="mx-auto grid size-16 place-items-center rounded-full bg-snow text-3xl">
+                  💬
+                </div>
+                <h4 className="mt-4 font-display text-base font-bold text-navy">
+                  Chưa có đánh giá nào
+                </h4>
+                <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-ink-soft">
+                  Ứng viên này hiện chưa có phản hồi hay đánh giá nào từ các nhà tuyển dụng trên hệ thống.
+                </p>
+              </div>
+            )}
+
+            {/* Reviews list */}
+            {!reviewsLoading && reviewsData && reviewsData.reviews.length > 0 && (
+              <div className="space-y-3.5 max-h-[60vh] overflow-y-auto pr-1">
+                {reviewsData.reviews.map((rev) => (
+                  <div
+                    key={rev.reviewId}
+                    className={`rounded-2xl border p-4 transition-all ${
+                      rev.isCurrentRecruiter
+                        ? "border-brand/40 bg-sky/20"
+                        : "border-rule bg-white hover:border-brand/30"
+                    }`}
+                  >
+                    {/* Recruiter info header */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        {rev.companyLogoUrl ? (
+                          <img
+                            src={rev.companyLogoUrl}
+                            alt={rev.companyName}
+                            className="size-9 rounded-full object-cover border border-rule"
+                          />
+                        ) : (
+                          <span className="grid size-9 place-items-center rounded-full bg-navy font-display text-xs font-bold text-sun">
+                            {initials(rev.companyName || "NTD")}
+                          </span>
+                        )}
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-display text-sm font-bold text-navy">
+                              {rev.companyName}
+                            </span>
+                            {rev.isCompanyVerified && (
+                              <span className="inline-flex items-center text-[10px] font-bold text-[#12793a] bg-mint px-1.5 py-0.5 rounded-full">
+                                ✓ Đã xác thực
+                              </span>
+                            )}
+                            {rev.isCurrentRecruiter && (
+                              <span className="inline-flex items-center text-[10px] font-bold text-brand bg-sky px-1.5 py-0.5 rounded-full">
+                                Đánh giá từ bạn
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-ink-soft">
+                            {rev.jobTitle}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="shrink-0 text-xs text-ink-soft">
+                        {formatDateVi(rev.createdAtUtc)}
+                      </span>
+                    </div>
+
+                    {/* Rating stars & label */}
+                    <div className="mt-3 flex items-center gap-2">
+                      <Stars value={rev.rating} size="sm" />
+                      <span className="text-xs font-bold text-[#b88700]">
+                        {rev.rating}/5
+                      </span>
+                      <span className="text-xs font-medium text-ink-soft">
+                        · {getStarLabel(rev.rating)}
+                      </span>
+                    </div>
+
+                    {/* Comment text */}
+                    {rev.comment?.trim() ? (
+                      <div className="mt-2.5 rounded-xl border border-rule/60 bg-snow/80 p-3 text-xs leading-relaxed text-ink italic">
+                        &ldquo;{rev.comment.trim()}&rdquo;
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs italic text-ink-soft/70">
+                        (Nhà tuyển dụng không để lại nhận xét chi tiết)
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {/* Modal Báo cáo vi phạm sự cố ứng viên */}
+      {detail && (
+        <ReportIncidentModal
+          isOpen={isReportModalOpen}
+          onClose={() => setIsReportModalOpen(false)}
+          targetType="APPLICATION"
+          targetId={detail.applicationId}
+          targetTitle={detail.fullName || "Ứng viên"}
+          targetSubtitle={`Đơn ứng tuyển #${detail.applicationId} • Vị trí: ${detail.jobTitle || `Tin #${detail.jobId}`}`}
+          onSuccess={() => {
+            setActionSuccess("Đã gửi báo cáo vi phạm tới Ban quản trị thành công. Hệ thống sẽ xem xét và xử lý.")
+          }}
+        />
+      )}
+    </RecruiterShell>
+  )
+}

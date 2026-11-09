@@ -13,7 +13,7 @@ const scopes: { value: PolicyScope; label: string }[] = [
   { value: "ALL", label: "Tất cả" },
 ]
 const actions: { value: PolicyAction; label: string; description: string }[] = [
-  { value: "FLAG", label: "Gắn cờ", description: "Ghi nhận tín hiệu để quản trị viên xem xét." },
+  { value: "FLAG", label: "Cảnh báo tài khoản", description: "Cảnh báo vi phạm vào tài khoản người đăng (quá 5 lần khóa vĩnh viễn)." },
   { value: "HIDE", label: "Ẩn nội dung", description: "Tạm ẩn, không hiển thị công khai." },
   { value: "PENDING_REVIEW", label: "Chờ duyệt", description: "Chuyển vào hàng đợi kiểm duyệt viên." },
 ]

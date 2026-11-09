@@ -120,17 +120,20 @@ public sealed class SystemLogReportEndpointTests : IAsyncLifetime
         }
     }
 
-    [Fact]
-    public async Task Access_RejectsStaleAdminClaimsAndInactiveAccounts()
+    [Theory]
+    [InlineData("/api/admin/system-reports/system-logs")]
+    [InlineData("/api/admin/system-logs")]
+    [InlineData("/api/admin/system-logs/3")]
+    public async Task Access_RejectsStaleAdminClaimsAndInactiveAccounts(string route)
     {
         As("ADMIN", "manager");
-        using var stale = await _client.GetAsync(Route);
+        using var stale = await _client.GetAsync(route);
         await AssertErrorAsync(stale, HttpStatusCode.Forbidden, ErrorCode.AnalyticsForbidden.Code);
         As("ADMIN", "suspended");
-        using var inactive = await _client.GetAsync(Route);
+        using var inactive = await _client.GetAsync(route);
         await AssertErrorAsync(inactive, HttpStatusCode.Forbidden, ErrorCode.AccountBlockedOrInactive.Code);
         As("ADMIN", "deleted");
-        using var missing = await _client.GetAsync(Route);
+        using var missing = await _client.GetAsync(route);
         await AssertErrorAsync(missing, HttpStatusCode.Forbidden, ErrorCode.AnalyticsForbidden.Code);
     }
 

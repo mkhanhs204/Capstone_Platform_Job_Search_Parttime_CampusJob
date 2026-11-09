@@ -5,6 +5,8 @@ using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CampusJob.Integration.Tests;
 
@@ -89,7 +91,10 @@ public sealed class AnalyticsRepositoryTranslationTests
         await using var context = new CampusJobDbContext(new DbContextOptionsBuilder<CampusJobDbContext>()
             .UseMySql("Server=localhost;Database=unused;User=test;", new MySqlServerVersion(new Version(8, 0, 21)),
                 mysql => mysql.UseNetTopologySuite()).AddInterceptors(new OfflineConnection(), capture).Options);
-        var repository = new SystemLogRepository(context);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var repository = new SystemLogRepository(context,
+            services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<SystemLogRepository>.Instance);
         var start = new DateTime(2026, 10, 19, 17, 0, 0, DateTimeKind.Utc);
 
         var report = await repository.GetSystemLogReportAsync(start, start.AddDays(3));

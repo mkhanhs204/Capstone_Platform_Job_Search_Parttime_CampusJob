@@ -8,12 +8,13 @@ export const managerNav = [
   { key: "jobs", label: "Kiểm duyệt tin", href: "#/m/jobs" },
   { key: "analytics", label: "Phân tích", href: "#/m/analytics" },
   { key: "reports", label: "Báo cáo vi phạm", href: "#/m/reports" },
-  { key: "community", label: "Cộng đồng", href: "#/m/community" },
+  { key: "community", label: "Cộng đồng", href: "/community" },
   { key: "users", label: "Giám sát người dùng", href: "#/m/users" },
   { key: "packages", label: "Gói đăng tin", href: "#/m/packages" },
   { key: "tx", label: "Giao dịch", href: "#/m/tx" },
   { key: "reviews", label: "Đánh giá", href: "#/m/reviews" },
   { key: "history", label: "Lịch sử xử lý", href: "#/m/history" },
+  { key: "notifications", label: "Thông báo", href: "#/notifications" },
   { key: "account", label: "Tài khoản", href: "#/m/account" },
 ]
 
@@ -28,6 +29,7 @@ const navIcons: Record<string, ReactNode> = {
   tx: <><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></>,
   reviews: <><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></>,
   history: <><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></>,
+  notifications: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
   account: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l2 2M14 9l2 2" /></>,
 }
 
@@ -42,6 +44,7 @@ const eyebrow: Record<string, string> = {
   tx: "Giao dịch gói tin",
   reviews: "Đánh giá chất lượng",
   history: "Nhật ký kiểm duyệt",
+  notifications: "Cập nhật mới",
   account: "Tài khoản cá nhân",
 }
 
@@ -64,7 +67,8 @@ export function ManagerShell({
   children: ReactNode
   action?: ReactNode
 }) {
-  const { user } = useStore()
+  const { user, notifs } = useStore()
+  const unread = notifs.filter((n) => !n.read).length
   const [q, setQ] = useState("")
 
   if (!user) return null
@@ -128,7 +132,12 @@ export function ManagerShell({
                 >
                   <NavSvg k={n.key} />
                   <span>{n.label}</span>
-                  {on && <span className="absolute right-3 h-4 w-1 rounded-full bg-sun" />}
+                  {n.key === "notifications" && unread > 0 && (
+                    <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${on ? "bg-sun text-navy" : "bg-brand text-white"}`}>
+                      {unread}
+                    </span>
+                  )}
+                  {on && n.key !== "notifications" && <span className="absolute right-3 h-4 w-1 rounded-full bg-sun" />}
                 </a>
               )
             })}
@@ -209,14 +218,20 @@ export function ManagerShell({
               </form>
 
               <a
-                href="#/m/reports"
-                aria-label="Báo cáo vi phạm"
+                href="#/notifications"
+                title="Thông báo"
+                aria-label="Thông báo"
                 className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-navy hover:border-brand hover:text-brand"
               >
-                <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 20h4" />
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                 </svg>
-                <span className="absolute right-2 top-2 size-2 rounded-full bg-sun ring-2 ring-white" />
+                {unread > 0 && (
+                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                )}
               </a>
 
               <button

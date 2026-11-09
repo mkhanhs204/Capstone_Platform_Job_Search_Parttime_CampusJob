@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.BackupAndRestore.Commands.CreateBackup;
 using CampusJob.Domain.Entities;
@@ -10,13 +11,17 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MySqlConnector;
+using System.Diagnostics;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Common.Logging;
+using CampusJob.Infrastructure.Logging;
 
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
 public sealed class DatabaseBackupWorker(
     IServiceScopeFactory scopes,
     IOptions<BackupOption> options,
-    ILogger<DatabaseBackupWorker> logger) : BackgroundService
+    ILogger<DatabaseBackupWorker> logger, ISystemAudit? audit = null) : BackgroundService
 {
     private const int MaxAttempts = 3;
 
@@ -45,6 +50,7 @@ public sealed class DatabaseBackupWorker(
             }
             catch (Exception ex)
             {
+                if (audit is not null) await audit.WriteAsync(AuditLog.Create("JOB_FAILED", "Vòng xử lý sao lưu gặp lỗi.", new { job = nameof(DatabaseBackupWorker) }, level: SystemLogLevel.Error, exception: ex, metadata: new(Source: nameof(DatabaseBackupWorker))));
                 logger.LogError(
                     ex, "Backup worker iteration failed.");
             }
@@ -65,6 +71,7 @@ public sealed class DatabaseBackupWorker(
     private async Task<bool> ProcessOneAsync(
         CancellationToken cancellationToken)
     {
+        using var auditScope = AuditLog.Begin(new(Source: nameof(DatabaseBackupWorker)));
         await using var scope = scopes.CreateAsyncScope();
 
         var db = scope.ServiceProvider
@@ -75,6 +82,39 @@ public sealed class DatabaseBackupWorker(
 
         await EnsureScheduledAsync(db, cancellationToken);
 
+        // Tự động nhận diện bản sao lưu đã có file hoàn chỉnh trên đĩa nhưng worker bị ngắt trước khi kịp cập nhật DB
+        var creatingRecords = await db.BackupRecords
+            .Where(x => x.Status == BackupRecordStatus.Creating)
+            .ToListAsync(cancellationToken);
+
+        foreach (var rec in creatingRecords)
+        {
+            var storageDir = options.Value.StorageDirectory;
+            if (Directory.Exists(storageDir))
+            {
+                var files = Directory.GetFiles(storageDir, $"backup-{rec.Id}-*.sql.gz");
+                if (files.Length > 0)
+                {
+                    var file = new FileInfo(files[0]);
+                    if (file.Exists && file.Length > 0)
+                    {
+                        await using var stream = file.OpenRead();
+                        var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)).ToLowerInvariant();
+                        rec.Status = BackupRecordStatus.Completed;
+                        rec.StorageKey = file.Name;
+                        rec.SizeBytes = file.Length;
+                        rec.Sha256 = hash;
+                        rec.CompletedAtUtc = file.LastWriteTimeUtc;
+                        rec.ExecutionToken = null;
+                        rec.LeaseUntilUtc = null;
+                        rec.ErrorMessage = null;
+                        await db.SaveChangesAsync(cancellationToken);
+                        logger.LogInformation("Recovered completed backup record {Id} from disk file {FileName}.", rec.Id, file.Name);
+                    }
+                }
+            }
+        }
+
         var now = DateTime.UtcNow;
 
         // Khôi phục công việc bị bỏ lại khi worker cũ dừng.
@@ -82,7 +122,7 @@ public sealed class DatabaseBackupWorker(
             x.Status == BackupRecordStatus.Creating &&
             (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= now));
 
-        await expired
+        var abandonedCount = await expired
             .Where(x => x.AttemptCount >= MaxAttempts)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, BackupRecordStatus.Failed)
@@ -93,6 +133,9 @@ public sealed class DatabaseBackupWorker(
                 .SetProperty(x => x.ExecutionToken, (string?)null)
                 .SetProperty(x => x.LeaseUntilUtc, (DateTime?)null),
                 cancellationToken);
+
+        if (abandonedCount > 0 && audit is not null)
+            await audit.WriteAsync(AuditLog.Create("BACKUP_RECOVERY_FAILED", "Các tác vụ sao lưu hết hạn đã vượt số lần thử lại.", new { affectedRecords = abandonedCount, errorCode = "LEASE_EXPIRED", maxAttempts = MaxAttempts }, level: SystemLogLevel.Error));
 
         await expired
             .Where(x => x.AttemptCount < MaxAttempts)
@@ -133,6 +176,11 @@ public sealed class DatabaseBackupWorker(
         if (claimed != 1)
             return false;
 
+        var request = await db.BackupRecords.AsNoTracking().Where(row => row.Id == id)
+            .Select(row => new { row.RequestedByUserId, row.AttemptCount }).SingleAsync(cancellationToken);
+        var watch = Stopwatch.StartNew();
+        await OperationAudit.RecordAsync(audit, "BACKUP", "STARTED", id, request.RequestedByUserId, attempt: request.AttemptCount);
+
         BackupArtifact artifact;
 
         try
@@ -143,6 +191,7 @@ public sealed class DatabaseBackupWorker(
         catch (OperationCanceledException)
             when (cancellationToken.IsCancellationRequested)
         {
+            await OperationAudit.RecordAsync(audit, "BACKUP", "INTERRUPTED", id, request.RequestedByUserId, watch.ElapsedMilliseconds, request.AttemptCount);
             // Giữ lease để worker sau khôi phục khi ứng dụng chạy lại.
             throw;
         }
@@ -157,7 +206,7 @@ public sealed class DatabaseBackupWorker(
                 ? "Backup timed out."
                 : "Backup creation failed. Check server logs.";
 
-            await Owned(db, id, executionToken, now)
+            var failed = await Owned(db, id, executionToken, now)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.Status, BackupRecordStatus.Failed)
                     .SetProperty(x => x.CompletedAtUtc, (DateTime?)now)
@@ -165,6 +214,8 @@ public sealed class DatabaseBackupWorker(
                     .SetProperty(x => x.ExecutionToken, (string?)null)
                     .SetProperty(x => x.LeaseUntilUtc, (DateTime?)null),
                     cancellationToken);
+
+            if (failed == 1) await OperationAudit.RecordAsync(audit, "BACKUP", "FAILED", id, request.RequestedByUserId, watch.ElapsedMilliseconds, request.AttemptCount, exception: ex);
 
             return true;
         }
@@ -185,10 +236,12 @@ public sealed class DatabaseBackupWorker(
 
         if (completed == 0)
         {
+            await OperationAudit.RecordAsync(audit, "BACKUP", "LEASE_LOST", id, request.RequestedByUserId, watch.ElapsedMilliseconds, request.AttemptCount);
             logger.LogWarning(
                 "Backup {Id} lost its lease; artifact {Key} was not attached.",
                 id, artifact.StorageKey);
         }
+        else await OperationAudit.RecordAsync(audit, "BACKUP", "COMPLETED", id, request.RequestedByUserId, watch.ElapsedMilliseconds, request.AttemptCount);
 
         return true;
     }

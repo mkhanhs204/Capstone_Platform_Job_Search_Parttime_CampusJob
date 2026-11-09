@@ -4,6 +4,8 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Common.Logging;
 
 namespace CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
 
@@ -15,6 +17,7 @@ public class ProcessWebhookHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IEmailSender? _emailSender;
     private readonly IUserRepository? _userRepository;
+    private readonly ISystemAudit? _audit;
 
     public ProcessWebhookHandler(
         IPackagePurchaseRepository purchaseRepository,
@@ -22,7 +25,8 @@ public class ProcessWebhookHandler
         IPaymentGateway paymentGateway,
         IUnitOfWork unitOfWork,
         IEmailSender? emailSender = null,
-        IUserRepository? userRepository = null)
+        IUserRepository? userRepository = null,
+        ISystemAudit? audit = null)
     {
         _purchaseRepository = purchaseRepository;
         _recruiterRepository = recruiterRepository;
@@ -30,17 +34,20 @@ public class ProcessWebhookHandler
         _unitOfWork = unitOfWork;
         _emailSender = emailSender;
         _userRepository = userRepository;
+        _audit = audit;
     }
 
     public async Task<Result<bool>> HandleAsync(
         ProcessWebhookCommand command,
         CancellationToken cancellationToken = default)
     {
+        await RecordAsync("PAYMENT_WEBHOOK_RECEIVED", "received", command);
         if (!string.IsNullOrEmpty(command.Signature) && !string.IsNullOrEmpty(command.Payload))
         {
             var isValidSignature = await _paymentGateway.VerifyWebhookDataAsync(command.Payload, command.Signature);
             if (!isValidSignature)
             {
+                await RecordAsync("PAYMENT_WEBHOOK_REJECTED", "invalid_signature", command, level: SystemLogLevel.Warning);
                 throw new AppException(ErrorCode.InvalidPaymentWebhookSignature);
             }
         }
@@ -48,6 +55,7 @@ public class ProcessWebhookHandler
         var purchase = await _purchaseRepository.GetByOrderCodeAsync(command.OrderCode, cancellationToken);
         if (purchase is null)
         {
+            await RecordAsync("PAYMENT_WEBHOOK_REJECTED", "order_not_found", command, level: SystemLogLevel.Warning);
             throw new AppException(ErrorCode.PaymentOrderNotFound);
         }
 
@@ -57,18 +65,21 @@ public class ProcessWebhookHandler
             var existingEvent = await _recruiterRepository.GetPaymentEventByProviderIdAsync(command.ProviderEventId, cancellationToken);
             if (existingEvent != null && existingEvent.Processed)
             {
+                await RecordAsync("PAYMENT_WEBHOOK_DUPLICATE", "already_processed", command, purchase.Id);
                 return Result<bool>.Success(true);
             }
         }
 
         if (purchase.Status == PaymentStatus.Paid)
         {
+            await RecordAsync("PAYMENT_WEBHOOK_DUPLICATE", "already_paid", command, purchase.Id);
             return Result<bool>.Success(true);
         }
 
         // Case 9: Payment received after order was already cancelled
         if (purchase.Status == PaymentStatus.Cancelled)
         {
+            await RecordAsync("PAYMENT_WEBHOOK_REJECTED", "order_cancelled", command, purchase.Id, SystemLogLevel.Warning);
             if (!string.IsNullOrWhiteSpace(command.ProviderEventId))
             {
                 await _recruiterRepository.AddPaymentEventAsync(new PaymentEvent
@@ -90,12 +101,14 @@ public class ProcessWebhookHandler
             purchase.Status = PaymentStatus.Failed;
             await _purchaseRepository.UpdateAsync(purchase, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await RecordAsync("PAYMENT_WEBHOOK_PROCESSED", "payment_failed", command, purchase.Id);
             return Result<bool>.Success(false);
         }
 
         // Case 6: Verify transferred amount matches package price
         if (command.AmountPaid.HasValue && command.AmountPaid.Value < purchase.PricePaid)
         {
+            await RecordAsync("PAYMENT_WEBHOOK_REJECTED", "amount_mismatch", command, purchase.Id, SystemLogLevel.Warning);
             if (!string.IsNullOrWhiteSpace(command.ProviderEventId))
             {
                 await _recruiterRepository.AddPaymentEventAsync(new PaymentEvent
@@ -182,6 +195,9 @@ public class ProcessWebhookHandler
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
+            await RecordAsync("PAYMENT_WEBHOOK_PROCESSED", "paid_and_quota_committed", command, purchase.Id,
+                extra: new { normalPostsAdded = normalLimit, urgentPostsAdded = urgentLimit });
+
             // Gửi email hóa đơn thanh toán cho người mua sau khi giao dịch thành công
             await TrySendPaymentBillEmailAsync(
                 purchase,
@@ -194,12 +210,28 @@ public class ProcessWebhookHandler
 
             return Result<bool>.Success(true);
         }
-        catch
+        catch (Exception exception)
         {
             await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            await RecordAsync("PAYMENT_WEBHOOK_FAILED", "rolled_back", command, purchase.Id, SystemLogLevel.Error, exception: exception);
             throw;
         }
     }
+
+    private Task RecordAsync(string type, string outcome, ProcessWebhookCommand command, long? transactionId = null,
+        SystemLogLevel level = SystemLogLevel.Information, object? extra = null, Exception? exception = null) =>
+        _audit?.WriteAsync(AuditLog.Create(type, type switch
+            {
+                "PAYMENT_WEBHOOK_RECEIVED" => "Nhận thông báo thanh toán PayOS.",
+                "PAYMENT_WEBHOOK_DUPLICATE" => "Bỏ qua thông báo PayOS trùng hoặc đã được xử lý.",
+                "PAYMENT_WEBHOOK_PROCESSED" => outcome == "payment_failed" ? "Ghi nhận kết quả thanh toán thất bại." : "Xác nhận thanh toán và hoàn tất cộng lượt đăng.",
+                "PAYMENT_WEBHOOK_REJECTED" => "Từ chối xử lý thông báo thanh toán PayOS.",
+                "PAYMENT_WEBHOOK_FAILED" => "Đã hoàn tác giao dịch thanh toán do lỗi xử lý.",
+                _ => "Ghi nhận xử lý thông báo thanh toán PayOS."
+            },
+            new { service = "PayOS", transactionId, command.OrderCode, command.ProviderEventId, outcome, extra },
+            SystemLogCategory.System, level, exception,
+            (AuditLog.Current ?? new()) with { ActorId = null, ActorName = null }), CancellationToken.None) ?? Task.CompletedTask;
 
     private async Task TrySendPaymentBillEmailAsync(
         RecruiterPackagePurchase purchase,

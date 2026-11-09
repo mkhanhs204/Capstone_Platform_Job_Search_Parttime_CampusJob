@@ -5,6 +5,8 @@ using CampusJob.Domain.Enums;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Infrastructure.Logging;
 
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
@@ -16,15 +18,17 @@ public class PaymentExpirationWorker : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<PaymentExpirationWorker> _logger;
+    private readonly ISystemAudit? _audit;
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ExpirationTimeout = TimeSpan.FromMinutes(5);
 
     public PaymentExpirationWorker(
         IServiceScopeFactory scopeFactory,
-        ILogger<PaymentExpirationWorker> logger)
+        ILogger<PaymentExpirationWorker> logger, ISystemAudit? audit = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _audit = audit;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -34,7 +38,7 @@ public class PaymentExpirationWorker : BackgroundService
         {
             try
             {
-                await SyncAndExpirePendingOrdersAsync(stoppingToken);
+                await AuditJob.RunAsync(_audit, nameof(PaymentExpirationWorker), async () => await SyncAndExpirePendingOrdersAsync(stoppingToken), stoppingToken, recordEmptyRuns: false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -321,7 +321,8 @@ CREATE TABLE jobs (
     urgent BOOLEAN NOT NULL DEFAULT FALSE,  
     address VARCHAR(255) NOT NULL,  
     location POINT SRID 4326 NOT NULL,  
-    salary DECIMAL(12,2) NULL,  
+    salary DECIMAL(12,2) NULL,
+    salary_type VARCHAR(20) NOT NULL DEFAULT 'HOURLY',  
     job_status ENUM('DRAFT','OPEN','CLOSED','EXPIRED') NOT NULL DEFAULT 'DRAFT',  
     is_hidden BOOLEAN NOT NULL DEFAULT FALSE,  
     ai_moderation_status ENUM('PENDING','APPROVED','FLAGGED','REJECTED') NOT NULL DEFAULT 'PENDING',  
@@ -627,6 +628,12 @@ CREATE TABLE posts (
    content TEXT NOT NULL,
 
    type ENUM('EXPERIENCE','TIP','WARNING') NOT NULL,
+
+   moderation_status ENUM('NOT_ANALYZED','PASSED','FLAGGED','PENDING_REVIEW','HIDDEN') NOT NULL DEFAULT 'NOT_ANALYZED',
+
+   ai_confidence_score DECIMAL(5,2) NULL,
+
+   ai_moderation_result_json JSON NULL,
 
    is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
 

@@ -6,6 +6,12 @@ import { apiFieldErrors } from "../pages/admin/formValidation"
 import { AdminDialog } from "./adminData"
 import { Button } from "./ui"
 
+const QUICK_NOTES = [
+  "Sao lưu định kỳ",
+  "Trước khi bảo trì hệ thống",
+  "Trước khi cập nhật dữ liệu",
+]
+
 export default function AdminBackupForm({ retry, onClose, onAccepted }: {
   retry?: Backup
   onClose: () => void
@@ -15,6 +21,7 @@ export default function AdminBackupForm({ retry, onClose, onAccepted }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [nameVersion, setNameVersion] = useState(0)
+  const [note, setNote] = useState(() => retry?.reason?.trim() || "Sao lưu định kỳ")
   const pending = useRef(false)
   const name = backupRequestName(retry, now) + (nameVersion ? `-${nameVersion}` : "")
   const timestamp = now.toISOString()
@@ -32,12 +39,12 @@ export default function AdminBackupForm({ retry, onClose, onAccepted }: {
     setBusy(true)
     setError("")
     try {
-      const result = await adminApi.createBackup(name, retry?.reason?.trim() ?? "")
-      onAccepted(`Đã tiếp nhận tác vụ sao lưu #${result.backupId}. Vui lòng theo dõi trạng thái trong danh sách.`)
+      const result = await adminApi.createBackup(name, note.trim() || "Sao lưu định kỳ")
+      onAccepted(`Đã tạo yêu cầu sao lưu #${result.backupId}.`)
     } catch (cause) {
       const fields = apiFieldErrors<{ name: string; reason: string }>(cause, ["name", "reason"], { backupname: "name" })
       if (fields.name) setNameVersion(version => version + 1)
-      setError(fields.name ? `${fields.name} Tên được cập nhật tự động; vui lòng thử lại.` : fields.reason ?? getErrorMessage(cause))
+      setError(fields.name ? `${fields.name} Tên đã được cập nhật tự động, vui lòng thử lại.` : fields.reason ?? getErrorMessage(cause))
       setNow(new Date())
     } finally {
       pending.current = false
@@ -47,7 +54,7 @@ export default function AdminBackupForm({ retry, onClose, onAccepted }: {
 
   return <AdminDialog
     title={retry ? "Thử lại sao lưu" : "Tạo bản sao lưu mới"}
-    subtitle="Tạo bản sao lưu dữ liệu hiện tại của hệ thống."
+    subtitle="Lưu trữ toàn bộ dữ liệu hiện tại của hệ thống."
     icon={<BackupFormIcon name="database" />}
     size="compact"
     showCloseLabel={false}
@@ -55,42 +62,94 @@ export default function AdminBackupForm({ retry, onClose, onAccepted }: {
     busy={busy}
   >
     <form noValidate onSubmit={submit} aria-busy={busy}>
-      {retry && <p className="mb-4 rounded-xl bg-butter p-3 text-xs leading-5 text-navy">Tạo yêu cầu mới cho <b className="break-all">{retry.backupName}</b>. Lịch sử lần thất bại vẫn được giữ lại.</p>}
+      {retry && (
+        <p className="mb-4 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs leading-5 text-[#92400E]">
+          Tạo lại bản sao lưu cho <b className="break-all font-mono">{retry.backupName}</b>.
+        </p>
+      )}
       <dl className="space-y-4">
         <div>
-          <dt className="mb-2 flex items-center justify-between gap-3 text-sm font-semibold text-navy">
-            Tên bản sao lưu
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-mint px-2 py-0.5 text-[10px] font-medium text-[#12793a]"><span className="size-1.5 rounded-full bg-current" />Tự động tạo</span>
+          <dt className="mb-1.5 flex items-center justify-between gap-3 text-xs font-semibold text-[#111827]">
+            <label htmlFor="backup-note-input">Ghi chú bản sao lưu</label>
+            <span className="text-[11px] font-normal text-[#64748B]">Tùy chọn</span>
           </dt>
-          <dd className="flex min-h-11 items-center gap-3 rounded-xl border-2 border-rule bg-snow px-3 py-2.5 text-navy">
-            <BackupFormIcon name="folder" />
-            <span className="break-all font-mono text-xs font-medium">{name}</span>
-          </dd>
-          <p className="mt-1.5 text-xs leading-5 text-ink-soft">Hệ thống tự động sinh tên theo thời gian thực hiện.</p>
-        </div>
-        <div>
-          <dt className="mb-2 text-sm font-semibold text-navy">Loại sao lưu</dt>
-          <dd className="flex items-start gap-3 rounded-xl border-2 border-rule bg-snow px-3 py-3">
-            <span className="mt-0.5 text-brand"><BackupFormIcon name="archive" /></span>
-            <div>
-              <p className="text-sm font-semibold text-navy">Sao lưu toàn bộ (Full Backup)</p>
-              <p className="mt-1 text-xs leading-5 text-ink-soft">Đóng gói toàn bộ cơ sở dữ liệu hiện tại.</p>
+          <dd>
+            <input
+              id="backup-note-input"
+              type="text"
+              maxLength={160}
+              value={note}
+              disabled={busy}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Ví dụ: Trước khi bảo trì hệ thống..."
+              className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-sm text-[#111827] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
+            />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {QUICK_NOTES.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setNote(preset)}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    note === preset
+                      ? "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]"
+                      : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:text-[#111827]"
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
             </div>
           </dd>
         </div>
+
         <div>
-          <dt className="mb-2 text-sm font-semibold text-navy">Thời gian tạo</dt>
-          <dd className="flex min-h-11 flex-wrap items-center gap-2 rounded-xl border-2 border-rule bg-snow px-3 py-2.5 text-navy">
-            <BackupFormIcon name="calendar" />
-            <time dateTime={timestamp} className="text-sm">{backupDate(timestamp)} {backupDate(timestamp, "time")}</time>
-            <span className="ml-auto text-xs text-ink-soft">{busy ? "Đang gửi…" : "Hiện tại"}</span>
+          <dt className="mb-1.5 flex items-center justify-between gap-3 text-xs font-semibold text-[#111827]">
+            Tên tệp sao lưu
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#166534]">
+              <span className="size-1.5 rounded-full bg-[#16A34A]" />
+              Tự động tạo
+            </span>
+          </dt>
+          <dd className="flex min-h-10 items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[#334155]">
+            <BackupFormIcon name="folder" />
+            <span className="break-all font-mono text-xs font-medium">{name}</span>
           </dd>
         </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <dt className="mb-1.5 text-xs font-semibold text-[#111827]">Phạm vi sao lưu</dt>
+            <dd className="flex min-h-10 items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+              <span className="text-[#2563EB]"><BackupFormIcon name="archive" /></span>
+              <span className="truncate text-xs font-semibold text-[#111827]">Toàn bộ cơ sở dữ liệu</span>
+            </dd>
+          </div>
+          <div>
+            <dt className="mb-1.5 text-xs font-semibold text-[#111827]">Thời gian tạo</dt>
+            <dd className="flex min-h-10 items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[#111827]">
+              <span className="text-[#64748B]"><BackupFormIcon name="calendar" /></span>
+              <time dateTime={timestamp} className="text-xs font-semibold tabular-nums">
+                {backupDate(timestamp, "time")} · {backupDate(timestamp)}
+              </time>
+            </dd>
+          </div>
+        </div>
       </dl>
-      {error && <p role="alert" className="mt-4 rounded-xl bg-pink p-3 text-sm text-danger">{error}</p>}
-      <div className="-mx-6 -mb-6 mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-rule bg-snow px-6 py-4">
+
+      {error && (
+        <p role="alert" className="mt-4 rounded-xl border border-[#FECACA] bg-[#FEE2E2] p-3 text-xs font-medium text-[#B91C1C]">
+          {error}
+        </p>
+      )}
+
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E2E8F0] pt-4">
         <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>Hủy</Button>
-        <Button type="submit" disabled={busy}><BackupFormIcon name="archive" />{busy ? "Đang gửi…" : "Tạo bản sao lưu"}</Button>
+        <Button type="submit" variant="primary" disabled={busy}>
+          <BackupFormIcon name="archive" />
+          {busy ? "Đang tạo…" : "Tạo bản sao lưu"}
+        </Button>
       </div>
     </form>
   </AdminDialog>
