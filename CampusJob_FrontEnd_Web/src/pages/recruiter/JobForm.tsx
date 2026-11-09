@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef } from "react"
 import { RecruiterShell } from "../../components/recruiter"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
+import LocationPickerModal from "../../components/LocationPickerModal"
 import { categories as defaultCategories } from "../../data"
 import {
   categoriesApi,
@@ -62,6 +63,76 @@ export default function JobForm({ id }: { id?: number }) {
   const [latitude, setLatitude] = useState<string>("")
   const [longitude, setLongitude] = useState<string>("")
   const [showGps, setShowGps] = useState(false)
+  const [isMapModalOpen, setIsMapModalOpen] = useState(false)
+  const [geocoding, setGeocoding] = useState(false)
+  const [geocodeNotice, setGeocodeNotice] = useState("")
+  const addressInputRef = useRef<HTMLInputElement>(null)
+
+  const handleAutoGeocode = async (overrideAddress?: string) => {
+    const raw = typeof overrideAddress === "string" ? overrideAddress : address
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      setErr((prev) => ({ ...prev, address: "Vui lòng nhập địa chỉ cụ thể vào ô bên dưới trước khi lấy tọa độ GPS!" }))
+      addressInputRef.current?.focus()
+      return
+    }
+    setGeocoding(true)
+    setGeocodeNotice("")
+    try {
+      const res = await recruitersApi.geocodeAddress(trimmed)
+      if (res && res.latitude && res.longitude) {
+        setLatitude(String(res.latitude))
+        setLongitude(String(res.longitude))
+        setShowGps(true)
+        setGeocodeNotice(`Đã định vị thành công: ${res.latitude.toFixed(4)}, ${res.longitude.toFixed(4)}${res.formattedAddress ? ` (${res.formattedAddress})` : ""}`)
+        setErr((prev) => {
+          const next = { ...prev }
+          delete next.gps
+          delete next.address
+          return next
+        })
+      }
+    } catch (e) {
+      console.warn("Geocoding failed:", e)
+      setErr((prev) => ({
+        ...prev,
+        gps: "Không thể lấy tọa độ tự động. Bạn có thể nhập địa chỉ chi tiết hơn hoặc điền tọa độ thủ công.",
+      }))
+    } finally {
+      setGeocoding(false)
+    }
+  }
+
+  const handleGetDeviceLocation = () => {
+    if (!navigator.geolocation) {
+      setErr((prev) => ({ ...prev, gps: "Trình duyệt không hỗ trợ định vị GPS thiết bị." }))
+      return
+    }
+    setGeocoding(true)
+    setGeocodeNotice("")
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude
+        const lng = pos.coords.longitude
+        setLatitude(String(lat))
+        setLongitude(String(lng))
+        setShowGps(true)
+        setGeocodeNotice(`Đã lấy vị trí GPS thiết bị: ${lat.toFixed(4)}, ${lng.toFixed(4)}`)
+        setErr((prev) => {
+          const next = { ...prev }
+          delete next.gps
+          return next
+        })
+        setGeocoding(false)
+      },
+      (err) => {
+        console.warn("Device geolocation error:", err)
+        setErr((prev) => ({ ...prev, gps: "Không thể lấy vị trí từ thiết bị (vui lòng cho phép quyền truy cập GPS)." }))
+        setGeocoding(false)
+      },
+      { timeout: 8000, enableHighAccuracy: true }
+    )
+  }
   const [salary, setSalary] = useState<string>("")
   const [salaryType, setSalaryType] = useState<SalaryType>("HOURLY")
   const [urgent, setUrgent] = useState(false)
@@ -783,79 +854,139 @@ export default function JobForm({ id }: { id?: number }) {
                     </div>
                   </div>
 
-                  <Field
-                    label="Địa chỉ nơi làm việc cụ thể *"
-                    right={<span className="text-xs font-normal text-ink-soft">{address.length}/255</span>}
-                    placeholder="Số nhà, tên đường, phường/xã, quận/huyện, thành phố"
-                    maxLength={255}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    error={err.address}
-                  />
-
-                  {/* Tọa độ GPS bản đồ - Giữ lại theo yêu cầu nhưng thu gọn trong accordion */}
-                  <div className="rounded-2xl border border-rule bg-snow/80 overflow-hidden transition-all">
-                    <button
-                      type="button"
-                      onClick={() => setShowGps(!showGps)}
-                      className="w-full flex items-center justify-between p-3.5 text-left hover:bg-mist/70 transition"
-                    >
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
+                      <span className="text-sm font-semibold text-navy">Địa chỉ nơi làm việc cụ thể *</span>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm">📍</span>
-                        <span className="text-xs font-bold uppercase tracking-wider text-navy">
-                          Tọa độ GPS bản đồ {latitude && longitude ? `(${Number(latitude).toFixed(4)}, ${Number(longitude).toFixed(4)})` : ""}
-                        </span>
-                        {latitude && longitude && (
-                          <span className="rounded-full bg-mint/40 px-2 py-0.5 text-[10px] font-bold text-[#12793a]">
-                            Đã ghim
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setIsMapModalOpen(true)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-brand/10 hover:bg-brand/20 px-3 py-1.5 text-xs font-bold text-brand transition active:scale-95 shadow-2xs cursor-pointer"
+                          title="Mở bản đồ chọn vị trí và tọa độ"
+                        >
+                          <span>🗺️</span>
+                          <span>Mở bản đồ chọn vị trí</span>
+                        </button>
+                        <span className="text-xs font-normal text-ink-soft">{address.length}/255</span>
                       </div>
-                      <span className="text-xs font-semibold text-brand">
-                        {showGps ? "Thu gọn ▲" : (latitude || longitude ? "Xem & Sửa ▼" : "Mở rộng ▼")}
-                      </span>
-                    </button>
+                    </div>
+                    <input
+                      ref={addressInputRef}
+                      type="text"
+                      placeholder="Số nhà, tên đường, phường/xã, quận/huyện, thành phố (Ví dụ: Đại học FPT, Hà Nội)"
+                      maxLength={255}
+                      value={address}
+                      onChange={(e) => {
+                        setAddress(e.target.value)
+                        if (err.address) setErr((prev) => { const n = { ...prev }; delete n.address; return n })
+                      }}
+                      onBlur={() => {
+                        if (address.trim().length >= 5 && (!latitude || !longitude)) {
+                          void handleAutoGeocode()
+                        }
+                      }}
+                      className={`${areaCls} !py-2.5 text-sm ${err.address ? "!border-danger" : ""}`}
+                    />
+                    {err.address && <p className="text-xs font-semibold text-danger mt-1">{err.address}</p>}
 
-                    {showGps && (
-                      <div className="p-4 pt-1 border-t border-rule/60 bg-white space-y-3">
-                        <div className="flex items-center justify-between">
-                          <p className="text-[11px] text-ink-soft">
-                            Hỗ trợ sinh viên tìm việc theo bán kính khoảng cách gần trường học hoặc nơi cư trú.
-                          </p>
-                          {(latitude || longitude) && (
+                    {/* Card vị trí đã ghim trên bản đồ */}
+                    {latitude && longitude ? (
+                      <div className="mt-3 rounded-2xl border border-mint/80 bg-mint/20 p-4 transition-all shadow-2xs">
+                        <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
+                          <div className="space-y-1.5 flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#12793a] px-2.5 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider shadow-2xs">
+                                <span>✓</span> Đã ghim bản đồ
+                              </span>
+                              <span className="font-mono text-xs font-bold text-navy">
+                                GPS: ({Number(latitude).toFixed(4)}, {Number(longitude).toFixed(4)})
+                              </span>
+                            </div>
+                            <p className="text-xs text-navy font-semibold leading-relaxed truncate">
+                              📍 {address || "Chưa có địa chỉ chi tiết"}
+                            </p>
+                            <p className="text-[11px] text-ink-soft">
+                              Hệ thống sẽ dùng tọa độ này để hiển thị trên bản đồ và gợi ý cho sinh viên lân cận theo bán kính.
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() => setIsMapModalOpen(true)}
+                              className="!py-1.5 !px-3 text-xs font-bold border border-brand/40 bg-white text-brand hover:bg-brand/10 transition cursor-pointer"
+                            >
+                              🗺️ Đổi vị trí
+                            </Button>
                             <button
                               type="button"
                               onClick={() => {
                                 setLatitude("")
                                 setLongitude("")
+                                setGeocodeNotice("")
                               }}
-                              className="text-xs font-semibold text-danger hover:underline"
+                              className="rounded-xl border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-danger hover:bg-red-50 transition cursor-pointer"
+                              title="Xóa tọa độ đã ghim"
                             >
-                              Xóa tọa độ
+                              Xóa
                             </button>
-                          )}
+                          </div>
                         </div>
+                      </div>
+                    ) : (
+                      <div className="mt-3 flex items-center justify-between rounded-2xl border border-dashed border-rule bg-snow/80 p-3.5 text-xs text-ink-soft">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base">📍</span>
+                          <span>Chưa ghim tọa độ GPS. Hãy mở bản đồ để sinh viên tìm thấy tin nhanh hơn theo bán kính.</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsMapModalOpen(true)}
+                          className="shrink-0 font-bold text-brand hover:underline cursor-pointer ml-2"
+                        >
+                          Ghim trên bản đồ →
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Tùy chọn nâng cao: Chỉnh sửa tọa độ thủ công */}
+                    <div className="mt-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setShowGps(!showGps)}
+                        className="text-[11px] text-ink-soft hover:text-navy hover:underline transition cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <span>{showGps ? "▲" : "▼"}</span>
+                        <span>{showGps ? "Thu gọn chỉnh sửa tọa độ thủ công" : "Tùy chọn nâng cao: Nhập tọa độ thủ công"}</span>
+                      </button>
+                    </div>
+
+                    {showGps && (
+                      <div className="mt-2 rounded-2xl border border-rule bg-snow p-3.5 space-y-2 text-xs">
+                        <p className="text-[11px] text-ink-soft">
+                          Bạn có thể tự nhập trực tiếp số vĩ độ và kinh độ nếu có tọa độ chính xác:
+                        </p>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <div>
-                            <label className="block text-[11px] font-semibold text-ink-soft mb-1">Vĩ độ (Latitude)</label>
+                            <label className="block text-[11px] font-semibold text-ink-soft mb-1">Vĩ độ (Latitude, -90 đến 90)</label>
                             <input
                               type="number"
                               step="any"
-                              placeholder="Nhập vĩ độ..."
+                              placeholder="VD: 21.0134"
                               value={latitude}
                               onChange={(e) => setLatitude(e.target.value)}
-                              className={`${areaCls} !py-2 text-xs`}
+                              className={`${areaCls} !py-2 text-xs bg-white`}
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-ink-soft mb-1">Kinh độ (Longitude)</label>
+                            <label className="block text-[11px] font-semibold text-ink-soft mb-1">Kinh độ (Longitude, -180 đến 180)</label>
                             <input
                               type="number"
                               step="any"
-                              placeholder="Nhập kinh độ..."
+                              placeholder="VD: 105.5253"
                               value={longitude}
                               onChange={(e) => setLongitude(e.target.value)}
-                              className={`${areaCls} !py-2 text-xs`}
+                              className={`${areaCls} !py-2 text-xs bg-white`}
                             />
                           </div>
                         </div>
@@ -1517,6 +1648,28 @@ export default function JobForm({ id }: { id?: number }) {
           </div>
         </div>
       </form>
+
+      {/* Modal Chọn vị trí & Bản đồ */}
+      <LocationPickerModal
+        isOpen={isMapModalOpen}
+        onClose={() => setIsMapModalOpen(false)}
+        onConfirm={(loc) => {
+          if (loc.address) setAddress(loc.address)
+          setLatitude(String(loc.latitude))
+          setLongitude(String(loc.longitude))
+          setGeocodeNotice(`Đã định vị thành công: ${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`)
+          setErr((prev) => {
+            const next = { ...prev }
+            delete next.gps
+            delete next.address
+            return next
+          })
+        }}
+        initialAddress={address}
+        initialLatitude={latitude ? Number(latitude) : null}
+        initialLongitude={longitude ? Number(longitude) : null}
+        title="Chọn vị trí làm việc trên bản đồ"
+      />
     </RecruiterShell>
   )
 }

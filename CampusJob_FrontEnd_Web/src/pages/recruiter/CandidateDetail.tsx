@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
 import { Card, Modal, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
+import ReportIncidentModal from "../../components/ReportIncidentModal"
 import {
   getApplicationStatusBadge,
   getErrorMessage,
@@ -134,6 +135,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const [actionSuccess, setActionSuccess] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [previewCvInline, setPreviewCvInline] = useState(false)
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false)
 
   // Actions state
   const [actionPrompt, setActionPrompt] = useState<"" | "offer" | "reject" | "complete" | "noshow">("")
@@ -350,7 +352,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const introText = detail.selfIntroduction || ""
   const genderLabel = formatGender(detail.gender)
 
-  const shiftEndMs = useMemo(() => {
+  const shiftEndMs = (() => {
     if (!workDateStr || !endTimeStr) return null
     try {
       const [h, m] = endTimeStr.slice(0, 5).split(":").map(Number)
@@ -359,7 +361,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     } catch {
       return null
     }
-  }, [workDateStr, endTimeStr])
+  })()
 
   const nowMs = Date.now()
   const isShiftEnded = shiftEndMs !== null ? nowMs >= shiftEndMs : true
@@ -1084,6 +1086,18 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   Hồ sơ hiện ở trạng thái <b>{statusBadge[0]}</b>.
                 </p>
               )}
+
+              <div className="pt-3 border-t border-rule/60 flex items-center justify-between">
+                <span className="text-[11px] text-ink-soft">Gặp sự cố hoặc vi phạm?</span>
+                <button
+                  type="button"
+                  onClick={() => setIsReportModalOpen(true)}
+                  className="text-xs font-semibold text-danger hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>🚩</span>
+                  <span>Báo cáo vi phạm</span>
+                </button>
+              </div>
             </div>
           </Card>
 
@@ -1376,6 +1390,21 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             )}
           </div>
         </Modal>
+      )}
+
+      {/* Modal Báo cáo vi phạm sự cố ứng viên */}
+      {detail && (
+        <ReportIncidentModal
+          isOpen={isReportModalOpen}
+          onClose={() => setIsReportModalOpen(false)}
+          targetType="APPLICATION"
+          targetId={detail.applicationId}
+          targetTitle={detail.fullName || "Ứng viên"}
+          targetSubtitle={`Đơn ứng tuyển #${detail.applicationId} • Vị trí: ${detail.jobTitle || `Tin #${detail.jobId}`}`}
+          onSuccess={() => {
+            setActionSuccess("Đã gửi báo cáo vi phạm tới Ban quản trị thành công. Hệ thống sẽ xem xét và xử lý.")
+          }}
+        />
       )}
     </RecruiterShell>
   )

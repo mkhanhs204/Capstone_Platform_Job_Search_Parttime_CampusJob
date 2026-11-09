@@ -13,6 +13,7 @@ import {
   recruitersApi,
   type RecruiterJobSummaryDto,
   type JobCandidateItemDto,
+  type RecruiterDashboardDto,
 } from "../../api"
 
 type Range = "today" | "7d" | "30d"
@@ -150,8 +151,15 @@ function LineChart({ values }: { values: number[] }) {
   )
 }
 
-interface PendingCandidateView extends JobCandidateItemDto {
+interface PendingCandidateView {
+  applicationId: number
+  jobId: number
   jobTitle: string
+  fullName: string
+  appliedAtUtc: string
+  aiScreeningStatus?: string | null
+  matchedCriteriaCount: number
+  totalCriteriaCount: number
 }
 
 export default function Dashboard() {
@@ -159,42 +167,35 @@ export default function Dashboard() {
   const [range, setRange] = useState<Range>("7d")
 
   // Real backend state
+  const [dashboardData, setDashboardData] = useState<RecruiterDashboardDto | null>(null)
   const [serverJobs, setServerJobs] = useState<RecruiterJobSummaryDto[]>([])
   const [serverPendingCands, setServerPendingCands] = useState<PendingCandidateView[]>([])
   const [serverPendingTotalCount, setServerPendingTotalCount] = useState<number>(0)
-  const [serverAllCands, setServerAllCands] = useState<JobCandidateItemDto[]>([])
   const [loading, setLoading] = useState(false)
 
   const loadDashboardData = async () => {
     setLoading(true)
     try {
-      // 1. Fetch quota
+      // 1. Fetch quota into global store
       ractions.fetchQuota().catch(() => {})
 
-      // 2. Fetch jobs
-      const res = await recruitersApi.getMyJobs({ pageNumber: 1, pageSize: 50 })
-      if (res && res.items) {
-        setServerJobs(res.items)
+      // 2. Fetch unified recruiter dashboard in ONE single API call (removes N+1 queries)
+      const [dashRes, jobsRes] = await Promise.allSettled([
+        recruitersApi.getDashboard(),
+        recruitersApi.getMyJobs({ pageNumber: 1, pageSize: 5 }),
+      ])
 
-        // 3. Fetch candidates from active jobs for accurate status breakdown & pending queue
-        const jobsWithApps = res.items.filter((j) => (j.totalApplications ?? 0) > 0 || isJobOpen(j.status))
-        const candPromises = jobsWithApps.slice(0, 5).map(async (j) => {
-          try {
-            const cRes = await recruitersApi.getJobCandidates(j.id, { pageSize: 20 })
-            return (cRes.items || []).map((c) => ({ ...c, jobTitle: j.title }))
-          } catch {
-            return []
-          }
-        })
-        const candResults = await Promise.all(candPromises)
-        const allFetched = candResults.flat()
-        setServerAllCands(allFetched)
+      if (dashRes.status === "fulfilled" && dashRes.value) {
+        const d = dashRes.value
+        setDashboardData(d)
+        setServerPendingTotalCount(d.pendingApplicationsCount)
+        if (d.recentPendingCandidates) {
+          setServerPendingCands(d.recentPendingCandidates)
+        }
+      }
 
-        const allPending = allFetched
-          .filter((c) => normalizeApplicationStatus(c.status) === "Pending")
-          .sort((a, b) => new Date(b.appliedAtUtc).getTime() - new Date(a.appliedAtUtc).getTime())
-        setServerPendingTotalCount(allPending.length)
-        setServerPendingCands(allPending.slice(0, 5))
+      if (jobsRes.status === "fulfilled" && jobsRes.value?.items) {
+        setServerJobs(jobsRes.value.items)
       }
     } catch (err) {
       console.warn("Could not load backend dashboard data, relying on local state:", err)
@@ -208,55 +209,60 @@ export default function Dashboard() {
   }, [])
 
   // Unified metrics (prioritizing real backend data, fallback to mock store)
-  const hasServerData = serverJobs.length > 0
-  const openJobsCount = hasServerData
+  const hasServerData = Boolean(dashboardData || serverJobs.length > 0)
+  const openJobsCount = dashboardData
+    ? dashboardData.openJobsCount
+    : hasServerData
     ? serverJobs.filter((p) => isJobOpen(p.status)).length
     : r.postings.filter((p) => isJobOpen(p.status)).length
 
-  const pendingCandsCount = hasServerData
+  const pendingCandsCount = dashboardData
+    ? dashboardData.pendingApplicationsCount
+    : hasServerData
     ? serverPendingTotalCount
     : r.cands.filter((c) => c.status === "PENDING").length
 
-  const lowQuota = (r?.quota?.normal ?? 0) < 2
+  const normalQuota = dashboardData?.quota?.normalPostsRemaining ?? (r?.quota?.normal ?? 0)
+  const urgentQuota = dashboardData?.quota?.urgentPostsRemaining ?? (r?.quota?.urgent ?? 0)
+  const lowQuota = normalQuota < 2
 
-  // Trend data
+  // Trend data from real backend or fallback mock
   const trendData =
-    range === "today"
+    dashboardData?.weeklyTrends && dashboardData.weeklyTrends.length > 0
+      ? dashboardData.weeklyTrends.map((t) => t.count)
+      : range === "today"
       ? [2, 3, 5, 4, 6, 7, 8]
       : range === "7d"
       ? [4, 6, 5, 8, 7, 10, 12]
       : [3, 5, 8, 9, 12, 14, 16]
 
   // Status breakdown of candidates
-  const totalCandsCount = hasServerData
-    ? serverAllCands.length || serverJobs.reduce((acc, j) => acc + (j.totalApplications || 0), 0) || 1
+  const totalCandsCount = dashboardData
+    ? dashboardData.totalApplicationsCount || 1
+    : hasServerData
+    ? serverJobs.reduce((acc, j) => acc + (j.totalApplications || 0), 0) || 1
     : r.cands.length || 1
 
-  const cPending = hasServerData
-    ? serverAllCands.filter((c) => normalizeApplicationStatus(c.status) === "Pending").length
+  const cPending = dashboardData
+    ? dashboardData.pendingApplicationsCount
     : r.cands.filter((c) => c.status === "PENDING").length
 
-  const cOffered = hasServerData
-    ? serverAllCands.filter((c) => normalizeApplicationStatus(c.status) === "Offered").length
+  const cOffered = dashboardData
+    ? dashboardData.offeredApplicationsCount
     : r.cands.filter((c) => c.status === "OFFERED").length
 
-  const cAccepted = hasServerData
-    ? serverAllCands.filter((c) => {
-        const st = normalizeApplicationStatus(c.status)
-        return st === "Confirmed" || st === "Completed"
-      }).length
+  const cAccepted = dashboardData
+    ? dashboardData.confirmedApplicationsCount + dashboardData.completedApplicationsCount
     : r.cands.filter((c) => c.status === "ACCEPTED" || c.status === "COMPLETED").length
 
-  const cRejected = hasServerData
-    ? Math.max(0, serverAllCands.length - cPending - cOffered - cAccepted)
+  const cRejected = dashboardData
+    ? dashboardData.rejectedApplicationsCount
     : Math.max(0, totalCandsCount - cPending - cOffered - cAccepted)
 
   const approvalRate =
-    serverAllCands.length > 0
-      ? Math.round((cAccepted / serverAllCands.length) * 100)
-      : totalCandsCount > 1
-      ? Math.round((cAccepted / totalCandsCount) * 100)
-      : 88
+    dashboardData
+      ? (totalCandsCount > 0 ? Math.round((cAccepted / totalCandsCount) * 100) : 0)
+      : (totalCandsCount > 1 ? Math.round((cAccepted / totalCandsCount) * 100) : 88)
 
   const candStats = [
     { label: "Chờ duyệt", count: cPending, pct: Math.round((cPending / totalCandsCount) * 100) || 0, color: "#3b82f6" },
@@ -374,7 +380,7 @@ export default function Dashboard() {
         <Kpi
           href="#/r/packages"
           title="Lượt tin thường"
-          value={r?.quota?.normal ?? 0}
+          value={normalQuota}
           sub="Dùng cho tin đăng tiêu chuẩn"
           tone="bg-mint"
           icon={
@@ -393,7 +399,7 @@ export default function Dashboard() {
         <Kpi
           href="#/r/packages"
           title="Lượt tin gấp"
-          value={r?.quota?.urgent ?? 0}
+          value={urgentQuota}
           sub="Ưu tiên tuyển gấp hàng đầu"
           tone="bg-rose-50/70 border border-rose-100"
           icon={
@@ -428,7 +434,7 @@ export default function Dashboard() {
               !
             </span>
             <span>
-              Số lượt đăng tin thường của bạn sắp hết (còn {r?.quota?.normal ?? 0} lượt). Hãy mua thêm gói để tin tuyển dụng không bị gián đoạn.
+              Số lượt đăng tin thường của bạn sắp hết (còn {normalQuota} lượt). Hãy mua thêm gói để tin tuyển dụng không bị gián đoạn.
             </span>
           </div>
           <a
