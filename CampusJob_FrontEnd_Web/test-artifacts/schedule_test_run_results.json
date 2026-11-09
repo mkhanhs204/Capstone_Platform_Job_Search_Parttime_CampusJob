@@ -1,0 +1,134 @@
+{
+  "scenarios": [
+    {
+      "name": "TC1: Khởi tạo trang & Tải lưới thời khóa biểu 60 phút (7 ngày x 16 ca = 112 ô)",
+      "status": "passed",
+      "details": {
+        "pageTitle": "Thời khóa biểu & Lịch rảnh",
+        "days": [
+          "T2",
+          "T3",
+          "T4",
+          "T5",
+          "T6",
+          "T7",
+          "CN"
+        ],
+        "hourlySlotsCount": 16,
+        "totalInteractiveCells": 112,
+        "freeHoursBadge": "112 giờ rảnh / tuần",
+        "screenshot": "01_schedule_initial_load.png"
+      },
+      "time": "2026-11-04T02:48:07.003Z"
+    },
+    {
+      "name": "TC2: Nhấp chọn chuyển đổi ô Rảnh -> Bận học thủ công (mousedown)",
+      "status": "passed",
+      "details": {
+        "busyCellsCount": 3,
+        "freeHoursBadge": "109 giờ rảnh / tuần",
+        "busyTitles": [
+          "T2 07:00 – 08:00: Bận học",
+          "T2 08:00 – 09:00: Bận học",
+          "T4 13:00 – 14:00: Bận học"
+        ],
+        "screenshot": "02_toggle_hourly_cells.png"
+      },
+      "time": "2026-11-04T02:48:08.672Z"
+    },
+    {
+      "name": "TC3: Áp dụng các Preset chọn nhanh (Bận các sáng T2-T6 & Rảnh cuối tuần)",
+      "status": "passed",
+      "details": {
+        "busyCellsCount": 26,
+        "freeHoursBadge": "86 giờ rảnh / tuần",
+        "screenshot": "03_quick_presets_applied.png"
+      },
+      "time": "2026-11-04T02:48:09.783Z"
+    },
+    {
+      "name": "TC4: Tải lại trang (F5) & Lịch bận hàng tuần được lưu bền vững vào DB",
+      "status": "passed",
+      "details": {
+        "persistedBusyCells": 26,
+        "persistedFreeBadge": "86 giờ rảnh / tuần",
+        "screenshot": "04_persistence_after_reload.png"
+      },
+      "time": "2026-11-04T02:48:12.184Z"
+    },
+    {
+      "name": "TC5: Đặt lại toàn bộ lịch về Rảnh (112 giờ rảnh / tuần)",
+      "status": "passed",
+      "details": {
+        "busyCellsRemaining": 0,
+        "freeHoursBadge": "112 giờ rảnh / tuần",
+        "screenshot": "05_reset_all_free.png"
+      },
+      "time": "2026-11-04T02:48:13.040Z"
+    },
+    {
+      "name": "TC6: Thêm Lịch bận đột xuất / Lịch thi (POST API HTTP 201 Created)",
+      "status": "passed",
+      "details": {
+        "httpStatus": 201,
+        "sentPayload": {
+          "busyDate": "2026-11-20",
+          "startTime": "08:00:00",
+          "endTime": "11:30:00",
+          "note": "Thi vấn đáp Tiếng Anh chuyên ngành B2"
+        },
+        "createdItem": {
+          "id": 5,
+          "busyDate": "2026-11-20",
+          "timeSlotId": 18,
+          "startTime": "08:00",
+          "endTime": "11:30",
+          "note": "Thi vấn đáp Tiếng Anh chuyên ngành B2"
+        },
+        "displayedInList": true,
+        "screenshot": "06_specific_date_added.png"
+      },
+      "time": "2026-11-04T02:48:15.438Z"
+    },
+    {
+      "name": "TC7: Hiển thị Modal xác nhận xóa ngày bận (SRS Mục 6.3)",
+      "status": "passed",
+      "details": {
+        "modalTitle": "Xác nhận xóa ngày bận",
+        "warningDetected": true,
+        "cancelButtonDetected": true,
+        "confirmButtonDetected": true,
+        "screenshot": "07_delete_confirmation_modal.png"
+      },
+      "time": "2026-11-04T02:48:15.834Z"
+    },
+    {
+      "name": "TC8: Xác nhận xóa & Nhận phản hồi DELETE API HTTP 204 No Content",
+      "status": "passed",
+      "details": {
+        "deleteHttpStatus": 204,
+        "emptyStateNotice": "Chưa có ngày bận đột xuất nào. Bạn có thể thêm lịch thi hoặc việc bận riêng để hệ thống tự động tránh các ca làm việc bị trùng.",
+        "screenshot": "08_specific_date_deleted.png"
+      },
+      "time": "2026-11-04T02:48:16.762Z"
+    },
+    {
+      "name": "TC9: Hiển thị Section Ca làm khớp lịch AI Matching (Feature 07)",
+      "status": "passed",
+      "details": {
+        "hasHeading": true,
+        "viewAllLinkText": "Xem tất cả việc làm →",
+        "recommendedJobCardsCount": 0,
+        "screenshot": "09_matching_jobs_preview.png"
+      },
+      "time": "2026-11-04T02:48:16.964Z"
+    }
+  ],
+  "summary": {
+    "total": 9,
+    "passed": 9,
+    "failed": 0
+  },
+  "startTime": "2026-11-04T02:48:00.468Z",
+  "endTime": "2026-11-04T02:48:16.964Z"
+}

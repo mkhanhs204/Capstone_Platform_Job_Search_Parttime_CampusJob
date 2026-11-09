@@ -1,7 +1,11 @@
-﻿using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.SystemLog.DTOs;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using CampusJob.Infrastructure.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,17 +14,13 @@ using System.Threading.Tasks;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories
 {
-        
-    public sealed class SystemLogRepository(CampusJobDbContext context) : ISystemLogRepository
+    public sealed class SystemLogRepository(
+        CampusJobDbContext context,
+        IServiceScopeFactory scopeFactory,
+        ILogger<SystemLogRepository> logger) : ISystemLogRepository
     {
-        
-        public async Task<IReadOnlyList<SystemLogListItemDto>> GetSystemLogAsync(long? afterId, int take, SystemLogFilters filters,  CancellationToken cancellationToken = default)
+        private IQueryable<SystemLog> ApplyFilters(IQueryable<SystemLog> query, SystemLogFilters filters)
         {
-            var query = context.SystemLogs.AsNoTracking();
-
-            if (afterId.HasValue)
-                query = query.Where(log => log.Id < afterId.Value);
-
             if (filters.FromUtc.HasValue)
                 query = query.Where(log =>
                     log.CreatedAtUtc >= filters.FromUtc.Value);
@@ -73,53 +73,104 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     (log.TraceId != null &&
                      log.TraceId.Contains(search)) ||
                     (log.RequestPath != null &&
-                     log.RequestPath.Contains(search)));
+                     log.RequestPath.Contains(search)) ||
+                    (log.ActorUserId != null &&
+                     context.Users.Any(u => u.Id == log.ActorUserId && u.Email.Contains(search))));
             }
 
-            return await query
+            return query;
+        }
+
+        private IQueryable<SystemLogListItemDto> ProjectToDto(IQueryable<SystemLog> logsQuery)
+        {
+            return from log in logsQuery
+                   join user in context.Users.AsNoTracking() on log.ActorUserId equals user.Id into userGroup
+                   from u in userGroup.DefaultIfEmpty()
+                   select new SystemLogListItemDto
+                   {
+                       Id = log.Id,
+                       EventType = log.EventType,
+                       Category = log.Category,
+                       Level = log.Level,
+                       Message = log.Message,
+                       ActorUserId = log.ActorUserId,
+                       ActorDisplayName = (u != null && !string.IsNullOrEmpty(u.Email)) ? u.Email : log.ActorDisplayName,
+                       TraceId = log.TraceId,
+                       StatusCode = log.StatusCode,
+                       CreatedAtUtc = log.CreatedAtUtc
+                   };
+        }
+
+        public async Task<IReadOnlyList<SystemLogListItemDto>> GetSystemLogAsync(long? afterId, int take, SystemLogFilters filters, CancellationToken cancellationToken = default)
+        {
+            var (items, _) = await GetSystemLogWithCursorAsync(afterId, take, filters, cancellationToken);
+            return items;
+        }
+
+        public async Task<(IReadOnlyList<SystemLogListItemDto> Items, int TotalCount)> GetSystemLogWithCursorAsync(
+            long? afterId,
+            int take,
+            SystemLogFilters filters,
+            CancellationToken cancellationToken = default)
+        {
+            var baseQuery = ApplyFilters(context.SystemLogs.AsNoTracking(), filters);
+            var totalCount = await baseQuery.CountAsync(cancellationToken);
+
+            var query = baseQuery;
+            if (afterId.HasValue)
+                query = query.Where(log => log.Id < afterId.Value);
+
+            var logsQuery = query
                 .OrderByDescending(log => log.Id)
-                .Take(take)
-                .Select(log => new SystemLogListItemDto
-                {
-                    Id = log.Id,
-                    EventType = log.EventType,
-                    Category = log.Category,
-                    Level = log.Level,
-                    Message = log.Message,
-                    ActorUserId = log.ActorUserId,
-                    ActorDisplayName = log.ActorDisplayName,
-                    TraceId = log.TraceId,
-                    StatusCode = log.StatusCode,
-                    CreatedAtUtc = log.CreatedAtUtc
-                })
-                .ToListAsync(cancellationToken);
-                
+                .Take(take);
+
+            var items = await ProjectToDto(logsQuery).ToListAsync(cancellationToken);
+            return (items, totalCount);
+        }
+
+        public async Task<(IReadOnlyList<SystemLogListItemDto> Items, int TotalCount)> GetSystemLogPagedAsync(
+            int pageNumber,
+            int pageSize,
+            SystemLogFilters filters,
+            CancellationToken cancellationToken = default)
+        {
+            var baseQuery = ApplyFilters(context.SystemLogs.AsNoTracking(), filters);
+            var totalCount = await baseQuery.CountAsync(cancellationToken);
+
+            var skip = Math.Max(0, (pageNumber - 1) * pageSize);
+            var logsQuery = baseQuery
+                .OrderByDescending(log => log.Id)
+                .Skip(skip)
+                .Take(pageSize);
+
+            var items = await ProjectToDto(logsQuery).ToListAsync(cancellationToken);
+            return (items, totalCount);
         }
 
         public Task<SystemLogDetailDto?> GetLogDetailAsync(long id, CancellationToken cancellationToken = default)
         {
-            return context.SystemLogs
-       .AsNoTracking()
-       .Where(log => log.Id == id)
-       .Select(log => new SystemLogDetailDto
-       {
-           Id = log.Id,
-           ActorUserId = log.ActorUserId,
-           ActorDisplayName = log.ActorDisplayName,
-           EventType = log.EventType,
-           Category = log.Category,
-           Level = log.Level,
-           Message = log.Message,
-           Source = log.Source,
-           TraceId = log.TraceId,
-           RequestMethod = log.RequestMethod,
-           RequestPath = log.RequestPath,
-           StatusCode = log.StatusCode,
-           DurationMilliseconds = log.DurationMilliseconds,
-           DetailsJson = log.DetailsJson,
-           CreatedAtUtc = log.CreatedAtUtc
-       })
-       .SingleOrDefaultAsync(cancellationToken);
+            return (from log in context.SystemLogs.AsNoTracking().Where(log => log.Id == id)
+                    join user in context.Users.AsNoTracking() on log.ActorUserId equals user.Id into userGroup
+                    from u in userGroup.DefaultIfEmpty()
+                    select new SystemLogDetailDto
+                    {
+                        Id = log.Id,
+                        ActorUserId = log.ActorUserId,
+                        ActorDisplayName = (u != null && !string.IsNullOrEmpty(u.Email)) ? u.Email : log.ActorDisplayName,
+                        EventType = log.EventType,
+                        Category = log.Category,
+                        Level = log.Level,
+                        Message = log.Message,
+                        Source = log.Source,
+                        TraceId = log.TraceId,
+                        RequestMethod = log.RequestMethod,
+                        RequestPath = log.RequestPath,
+                        StatusCode = log.StatusCode,
+                        DurationMilliseconds = log.DurationMilliseconds,
+                        DetailsJson = log.DetailsJson,
+                        CreatedAtUtc = log.CreatedAtUtc
+                    })
+                    .SingleOrDefaultAsync(cancellationToken);
         }
 
         public async Task<SystemLogReportDto> GetSystemLogReportAsync(
@@ -196,5 +247,9 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     .ToList()
             };
         }
+        public Task WriteAsync(
+            SystemLog log,
+            CancellationToken cancellationToken = default)
+            => AuditPersistence.WriteAsync(scopeFactory, logger, log, cancellationToken);
     }
 }

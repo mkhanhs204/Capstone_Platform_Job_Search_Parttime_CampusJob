@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
@@ -5,11 +8,16 @@ using CampusJob.Application.Features.Jobs.Commands.RejectCandidate;
 using CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow;
 using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
 using CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobCriteria;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
+using CampusJob.Application.Features.Jobs.Commands.CloseJobPosting;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Reviews.DTOs;
+using CampusJob.Application.Features.Reviews.Queries.GetCandidateHistoricalReviews;
 using CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
+using CampusJob.Application.Features.Jobs.Queries.GetJobCriteria;
 using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetJobsList;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
@@ -29,39 +37,47 @@ public class JobsController : ControllerBase
     private readonly GetRecruiterJobDetailHandler _getRecruiterJobDetailHandler;
     private readonly UpdateJobPostingHandler _updateJobPostingHandler;
     private readonly UpdateJobVisibilityHandler _updateJobVisibilityHandler;
+    private readonly CloseJobPostingHandler _closeJobPostingHandler;
     private readonly GetJobDetailHandler _getJobDetailHandler;
     private readonly GetFeaturedJobsHandler _getFeaturedJobsHandler;
     private readonly GetJobCandidatesHandler _getJobCandidatesHandler;
     private readonly GetRecruiterCandidateDetailHandler _getRecruiterCandidateDetailHandler;
+    private readonly GetCandidateHistoricalReviewsHandler _getCandidateHistoricalReviewsHandler;
     private readonly SendJobOfferHandler _sendJobOfferHandler;
     private readonly RejectCandidateHandler _rejectCandidateHandler;
     private readonly ConfirmJobCompletionHandler _confirmJobCompletionHandler;
     private readonly ReportCandidateNoShowHandler _reportCandidateNoShowHandler;
     private readonly SubmitCandidateReviewHandler _submitCandidateReviewHandler;
     private readonly GetJobsListHandler _getJobsListHandler;
-
+    private readonly GetJobCriteriaHandler _getJobCriteriaHandler;
+    private readonly UpdateJobCriteriaHandler _updateJobCriteriaHandler;
 
     public JobsController(CreateJobPostingHandler createJobPostingHandler, GetRecruiterJobsHandler getRecruiterJobsHandler,
-        GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler, UpdateJobVisibilityHandler updateJobVisibilityHandler, GetJobDetailHandler getJobDetailHandler,
-        GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobCandidatesHandler getJobCandidatesHandler, GetRecruiterCandidateDetailHandler getRecruiterCandidateDetailHandler, SendJobOfferHandler sendJobOfferHandler,
+        GetRecruiterJobDetailHandler getRecruiterJobDetailHandler, UpdateJobPostingHandler updateJobPostingHandler, UpdateJobVisibilityHandler updateJobVisibilityHandler, CloseJobPostingHandler closeJobPostingHandler, GetJobDetailHandler getJobDetailHandler,
+        GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobCandidatesHandler getJobCandidatesHandler, GetRecruiterCandidateDetailHandler getRecruiterCandidateDetailHandler,
+        GetCandidateHistoricalReviewsHandler getCandidateHistoricalReviewsHandler, SendJobOfferHandler sendJobOfferHandler,
          RejectCandidateHandler rejectCandidateHandler, ConfirmJobCompletionHandler confirmJobCompletionHandler, ReportCandidateNoShowHandler reportCandidateNoShowHandler, SubmitCandidateReviewHandler submitCandidateReviewHandler,
-        GetJobsListHandler getJobsListHandler)
+        GetJobsListHandler getJobsListHandler, GetJobCriteriaHandler getJobCriteriaHandler, UpdateJobCriteriaHandler updateJobCriteriaHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
         _getRecruiterJobDetailHandler = getRecruiterJobDetailHandler;
         _updateJobPostingHandler = updateJobPostingHandler;
         _updateJobVisibilityHandler = updateJobVisibilityHandler;
+        _closeJobPostingHandler = closeJobPostingHandler;
         _getJobDetailHandler = getJobDetailHandler;
         _getFeaturedJobsHandler = getFeaturedJobsHandler;
         _getJobCandidatesHandler = getJobCandidatesHandler;
         _getRecruiterCandidateDetailHandler = getRecruiterCandidateDetailHandler;
+        _getCandidateHistoricalReviewsHandler = getCandidateHistoricalReviewsHandler;
         _sendJobOfferHandler = sendJobOfferHandler;
         _rejectCandidateHandler = rejectCandidateHandler;
         _confirmJobCompletionHandler = confirmJobCompletionHandler;
         _reportCandidateNoShowHandler = reportCandidateNoShowHandler;
         _submitCandidateReviewHandler = submitCandidateReviewHandler;
         _getJobsListHandler = getJobsListHandler;
+        _getJobCriteriaHandler = getJobCriteriaHandler;
+        _updateJobCriteriaHandler = updateJobCriteriaHandler;
     }
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
@@ -168,6 +184,22 @@ public class JobsController : ControllerBase
         return Ok(result.Value);
     }
 
+    // POST /api/jobs/{id:long}/close
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPost("{id:long}/close")]
+    [ProducesResponseType(typeof(CloseJobPostingResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CloseJobPostingResultDto>> CloseJob(
+        [FromRoute] long id,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _closeJobPostingHandler.HandleAsync(new CloseJobPostingCommand(id), cancellationToken);
+        return Ok(result.Value);
+    }
+
     [HttpGet("featured")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(IReadOnlyList<JobSummaryDto>), StatusCodes.Status200OK)]
@@ -187,7 +219,12 @@ public class JobsController : ControllerBase
         long id,
         CancellationToken cancellationToken = default)
     {
-        var result = await _getJobDetailHandler.HandleAsync(new GetJobDetailQuery(id), cancellationToken);
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        var viewerKey = User.Identity?.IsAuthenticated == true && !string.IsNullOrWhiteSpace(userId)
+            ? $"u:{userId}"
+            : $"g:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{HttpContext?.Connection.RemoteIpAddress}|{Request?.Headers.UserAgent}")))}";
+
+        var result = await _getJobDetailHandler.HandleAsync(new GetJobDetailQuery(id, viewerKey), cancellationToken);
         return Ok(result.Value);
     }
 
@@ -221,6 +258,22 @@ public class JobsController : ControllerBase
     {
         var query = new GetRecruiterCandidateDetailQuery(jobId, applicationId);
         var result = await _getRecruiterCandidateDetailHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpGet("{jobId:long}/applications/{applicationId:long}/candidate-reviews")]
+    [ProducesResponseType(typeof(CandidateHistoricalReviewsResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CandidateHistoricalReviewsResponseDto>> GetCandidateHistoricalReviews(
+        [FromRoute] long jobId,
+        [FromRoute] long applicationId,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new GetCandidateHistoricalReviewsQuery(jobId, applicationId);
+        var result = await _getCandidateHistoricalReviewsHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
     }
 
@@ -336,6 +389,38 @@ public class JobsController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var result = await _getJobsListHandler.HandleAsync(query, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpGet("{jobId:long}/criteria")]
+    [ProducesResponseType(typeof(JobCriteriaManagementDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<JobCriteriaManagementDto>> GetJobCriteria(
+        [FromRoute] long jobId,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _getJobCriteriaHandler.HandleAsync(new GetJobCriteriaQuery(jobId), cancellationToken);
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPut("{jobId:long}/criteria")]
+    [ProducesResponseType(typeof(JobCriteriaManagementDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<JobCriteriaManagementDto>> UpdateJobCriteria(
+        [FromRoute] long jobId,
+        [FromBody] UpdateJobCriteriaCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var finalCommand = command with { JobId = jobId };
+        var result = await _updateJobCriteriaHandler.HandleAsync(finalCommand, cancellationToken);
         return Ok(result.Value);
     }
 }

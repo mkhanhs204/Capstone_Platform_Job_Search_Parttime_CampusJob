@@ -23,30 +23,70 @@
   --font-display: 'Lexend', 'Be Vietnam Pro', system-ui, sans-serif;
   --font-sans: 'Be Vietnam Pro', system-ui, sans-serif;
   --font-hand: 'Pangolin', 'Be Vietnam Pro', cursive;
+  --font-facebook: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
-html {
-  scrollbar-width: none;
-}
-html::-webkit-scrollbar {
-  display: none;
+@layer base {
+  html {
+    scrollbar-width: none;
+  }
+  html::-webkit-scrollbar {
+    display: none;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: #fff;
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--color-sun);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
 }
 
-body {
-  font-family: var(--font-sans);
-  background: #fff;
-  color: var(--color-ink);
-  -webkit-font-smoothing: antialiased;
+.rich-text-content ::selection,
+.rich-text-content::selection {
+  background-color: rgba(37, 99, 235, 0.22) !important;
+  color: inherit !important;
 }
 
-::selection {
-  background: var(--color-sun);
-  color: var(--color-ink);
+.rich-text-content ol {
+  list-style-type: decimal !important;
+  padding-left: 1.5rem !important;
+  margin-top: 0.5rem !important;
+  margin-bottom: 0.5rem !important;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
+.rich-text-content ul {
+  list-style-type: disc !important;
+  padding-left: 1.5rem !important;
+  margin-top: 0.5rem !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.rich-text-content li {
+  display: list-item !important;
+  margin-top: 0.2rem !important;
+  margin-bottom: 0.2rem !important;
+}
+
+.rich-text-content blockquote {
+  display: block !important;
+  border-left: 4px solid var(--color-brand) !important;
+  background-color: #f8fafc !important;
+  padding: 0.5rem 1rem !important;
+  margin: 0.75rem 0 !important;
+  font-style: italic !important;
+  color: #475569 !important;
+  border-radius: 0 0.5rem 0.5rem 0 !important;
 }
 
 .wash {
@@ -83,4 +123,78 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .floaty { animation: none; }
+}
+
+
+/*
+ * Theme "pro" – bảng màu trung tính, tiết chế cho khu vực Cộng đồng và Admin console.
+ * Ghi đè các design token trong phạm vi phần tử có class .theme-pro, nên các trang khác
+ * (trang chủ, sinh viên, nhà tuyển dụng) giữ nguyên nhận diện cũ.
+ */
+.theme-pro {
+  --color-snow: #F8FAFC;
+  --color-mist: #F1F5F9;
+  --color-ink: #111827;
+  --color-ink-soft: #64748B;
+  --color-navy: #111827;
+  --color-brand: #2563EB;
+  --color-sky: #EFF6FF;
+  --color-sun: #F59E0B;
+  --color-sun-deep: #B45309;
+  --color-rule: #E2E8F0;
+  --color-danger: #B91C1C;
+  --color-aqua: #047857;
+  --color-pink: #FEE2E2;
+  --color-butter: #FEF3C7;
+  --color-ice: #DBEAFE;
+  --color-mint: #DCFCE7;
+  --color-lilac: #EDE9FE;
+  --color-peach: #FFEDD5;
+  --font-display: 'Be Vietnam Pro', system-ui, sans-serif;
+  color: var(--color-ink);
+}
+.theme-pro input::placeholder,
+.theme-pro textarea::placeholder {
+  color: #64748B;
+  opacity: 1;
+}
+.theme-pro ::selection {
+  background: #dfe6f7;
+  color: var(--color-ink);
+}
+
+/* Làm phẳng các thành phần dùng chung (Card, Empty, Button, input) khi nằm trong vùng .theme-pro */
+.theme-pro .rounded-\[28px\],
+.theme-pro .rounded-\[26px\],
+.theme-pro .rounded-\[24px\],
+.theme-pro .rounded-\[22px\] {
+  border-radius: 14px;
+}
+.theme-pro [class*="shadow-[0_20px_50px"] {
+  border-color: var(--color-rule);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.theme-pro [class*="shadow-[0_8px_20px_-8px"] {
+  box-shadow: none;
+}
+.theme-pro .hover\:-translate-y-0\.5:hover {
+  translate: none;
+}
+.theme-pro .border-2 {
+  border-width: 1px;
+}
+.theme-pro .font-extrabold {
+  font-weight: 600;
+}
+.theme-pro .bg-sun {
+  background-color: #2563EB;
+  color: #FFFFFF;
+}
+.theme-pro .bg-sun:hover {
+  background-color: #1D4ED8;
+}
+
+
+.font-facebook {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
 }

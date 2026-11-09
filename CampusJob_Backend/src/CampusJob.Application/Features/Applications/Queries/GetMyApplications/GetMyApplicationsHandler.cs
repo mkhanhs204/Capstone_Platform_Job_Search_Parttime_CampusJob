@@ -37,7 +37,8 @@ public class GetMyApplicationsHandler
 
         var dtos = applications.Select(a => new ApplicationDto(
             a.Id,
-            a.JobId,
+            a.JobSeekerId,
+            a.JobId != 0 ? a.JobId : (a.JobTimeSlot?.JobId ?? 0),
             a.JobTimeSlotId,
             a.JobTimeSlot?.Job?.Title ?? string.Empty,
             a.JobTimeSlot?.Job?.Recruiter?.CompanyName ?? string.Empty,

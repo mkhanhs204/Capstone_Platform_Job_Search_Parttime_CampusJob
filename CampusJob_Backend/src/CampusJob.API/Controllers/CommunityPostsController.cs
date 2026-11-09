@@ -1,13 +1,16 @@
-﻿using CampusJob.Application.Common.Exceptions;
+using CampusJob.API.Contracts.Community;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
 using CampusJob.Application.Features.Community.Commands.DeletePost;
 using CampusJob.Application.Features.Community.Commands.DetailPost;
 using CampusJob.Application.Features.Community.Commands.LikePost;
 using CampusJob.Application.Features.Community.Commands.UnlikePost;
 using CampusJob.Application.Features.Community.Commands.UpdatePost;
+using CampusJob.Application.Features.Community.Commands.UploadPostImage;
 using CampusJob.Application.Features.Community.DTOs;
 using CampusJob.Application.Features.Community.Queries.GetCommunityPosts;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 
@@ -25,6 +28,7 @@ namespace CampusJob.API.Controllers
         private readonly LikePostHandler _likePostHandler;
         private readonly UnlikePostHandler _unlikePostHandler;
         private readonly DetailPostHandler _detailPostHandler;
+        private readonly UploadPostImageHandler _uploadPostImageHandler;
         public CommunityPostsController(
             GetCommunityPostsHandler handler, 
             CreatePostHandler createPostHandler,
@@ -32,7 +36,8 @@ namespace CampusJob.API.Controllers
             DeletePostHandler deletePostHandler,
             LikePostHandler likePostHandler,
             UnlikePostHandler unlikePostHandler,
-            DetailPostHandler detailPostHandler)
+            DetailPostHandler detailPostHandler,
+            UploadPostImageHandler uploadPostImageHandler)
         {
             _handler = handler;
             _createPostHandler = createPostHandler;
@@ -41,6 +46,7 @@ namespace CampusJob.API.Controllers
             _likePostHandler = likePostHandler;
             _unlikePostHandler = unlikePostHandler;
             _detailPostHandler = detailPostHandler;
+            _uploadPostImageHandler = uploadPostImageHandler;
         }
         private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
        ?? User.FindFirstValue("sub")
@@ -58,6 +64,15 @@ namespace CampusJob.API.Controllers
             }
             return Ok(result.Value);
         }
+        [HttpGet("mine")]
+        [Authorize]
+        public async Task<ActionResult<CommunityPostsResponseDto>> Mine([FromQuery] GetCommunityPostsQuery query, CancellationToken cancellation = default)
+        {
+            query.AuthorId = CurrentUserId;
+            var result = await _handler.HandleAsync(query, true, cancellation);
+            return Ok(result.Value);
+        }
+
         [HttpGet("{id:long}")]
         [AllowAnonymous]
         public async Task<ActionResult<PostItemDto>> GetById(long id, CancellationToken cancellation = default)
@@ -73,30 +88,47 @@ namespace CampusJob.API.Controllers
         }
         [HttpPost]
         [Authorize]
-        public async Task<ActionResult> Post([FromBody] CreatePostCommand command, CancellationToken cancellation)
+        public async Task<ActionResult<CreatePostResultDto>> Create([FromBody] CreatePostCommand command, CancellationToken cancellation = default)
         {
-           
-
             if (string.IsNullOrWhiteSpace(CurrentUserId))
             {
                 return Unauthorized();
             }
-
             var result = await _createPostHandler.HandleAsync(command, CurrentUserId, cancellation);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });
             }
-            return StatusCode(StatusCodes.Status201Created,new {Id = result.Value});
+            return CreatedAtAction(nameof(GetById), new { id = result.Value.Id }, result.Value);
         }
+
+        /// <summary>Tải ảnh đính kèm bài viết lên Cloudinary.</summary>
+        [HttpPost("upload-image")]
+        [Authorize]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> UploadPostImage([FromForm] UploadPostImageRequest request, CancellationToken cancellationToken)
+        {
+            if (request?.File is null || request.File.Length == 0)
+                return BadRequest(new { Message = "Vui lòng chọn file hình ảnh hợp lệ." });
+
+            await using var stream = request.File.OpenReadStream();
+            var command = new UploadPostImageCommand(stream, request.File.FileName, request.File.ContentType, request.File.Length);
+            var result = await _uploadPostImageHandler.HandleAsync(command, cancellationToken);
+            if (result.IsFailure)
+            {
+                return BadRequest(new { Message = result.Error });
+            }
+            return Ok(new
+            {
+                ImageUrl = result.Value,
+                Message = "Tải ảnh lên thành công."
+            });
+        }
+
         [HttpPut("{id:long}")]
         [Authorize]
         public async Task<ActionResult> Update(long id, [FromBody] UpdatePostCommand command, CancellationToken cancellationToken)
         {
-            var currentUserId =
-                   User.FindFirstValue(ClaimTypes.NameIdentifier)
-                   ?? User.FindFirstValue("sub");
-
             if (string.IsNullOrWhiteSpace(CurrentUserId))
             {
                 return Unauthorized();

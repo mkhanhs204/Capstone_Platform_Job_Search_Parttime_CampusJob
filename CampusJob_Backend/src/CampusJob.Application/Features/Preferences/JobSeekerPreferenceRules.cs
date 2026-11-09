@@ -47,12 +47,18 @@ public static class JobSeekerPreferenceRules
                 [$"Category weight must be between 0 and {MaxAllowedWeight}."];
         }
 
-        // 4. Tổng trọng số W = wd + ws + wc phải lớn hơn 0 (SDD IV.1.4)
+        if (command.WeightSchedule < 0 || command.WeightSchedule > MaxAllowedWeight)
+        {
+            errors[nameof(command.WeightSchedule)] =
+                [$"Schedule weight must be between 0 and {MaxAllowedWeight}."];
+        }
+
+        // 4. Tổng trọng số W phải lớn hơn 0 (SDD IV.1.4)
         var totalWeight = command.WeightDistance + command.WeightSalary + command.WeightCategory;
-        if (totalWeight <= 0)
+        if (totalWeight <= 0 && command.WeightSchedule <= 0)
         {
             errors["Weights"] =
-                ["The sum of distance, salary, and category weights must be strictly greater than 0."];
+                ["The sum of distance, salary, category, and schedule weights must be strictly greater than 0."];
         }
 
         // 5. Danh sách PreferredCategoryIds không được chứa số <= 0 hoặc trùng nhau (SRS 3.3)

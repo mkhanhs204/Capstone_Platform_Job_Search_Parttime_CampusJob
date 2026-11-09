@@ -1,6 +1,7 @@
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Jobs.Commands.RecalculateFeaturedScores;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
 
@@ -12,11 +13,16 @@ public class GetFeaturedJobsHandler
 {
     private readonly IJobRepository _jobRepository;
     private readonly ICurrentUser _currentUser;
+    private readonly FeaturedJobScoringOptions _options;
 
-    public GetFeaturedJobsHandler(IJobRepository jobRepository, ICurrentUser currentUser)
+    public GetFeaturedJobsHandler(
+        IJobRepository jobRepository,
+        ICurrentUser currentUser,
+        FeaturedJobScoringOptions? options = null)
     {
         _jobRepository = jobRepository;
         _currentUser = currentUser;
+        _options = options ?? new FeaturedJobScoringOptions();
     }
 
     public async Task<Result<IReadOnlyList<JobSummaryDto>>> HandleAsync(
@@ -24,18 +30,21 @@ public class GetFeaturedJobsHandler
         CancellationToken cancellationToken = default)
     {
         var limit = query.Limit <= 0 ? 6 : Math.Min(query.Limit, 20);
-        var jobs = await _jobRepository.GetFeaturedJobsAsync(limit, cancellationToken);
+        var maxPerRecruiter = _options.MaxJobsPerRecruiter <= 0 ? 2 : _options.MaxJobsPerRecruiter;
+        var jobs = await _jobRepository.GetFeaturedJobsAsync(limit, maxPerRecruiter, cancellationToken);
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(now);
+
+        HashSet<long>? savedJobIds = null;
+        if (_currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(_currentUser.UserId))
+        {
+            savedJobIds = await _jobRepository.GetSavedJobIdsBySeekerAsync(_currentUser.UserId, cancellationToken);
+        }
 
         var dtos = new List<JobSummaryDto>(jobs.Count);
         foreach (var job in jobs)
         {
-            bool isSaved = false;
-            if (_currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(_currentUser.UserId))
-            {
-                isSaved = await _jobRepository.IsJobSavedBySeekerAsync(job.Id, _currentUser.UserId, cancellationToken);
-            }
+            bool isSaved = savedJobIds is not null && savedJobIds.Contains(job.Id);
 
             var nextShift = job.JobTimeSlots
                 .Where(s => s.WorkDate >= today)

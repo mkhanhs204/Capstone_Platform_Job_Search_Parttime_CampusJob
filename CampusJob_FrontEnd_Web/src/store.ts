@@ -25,7 +25,10 @@ import {
   type AIModerationPolicyDto,
   type PolicyModerationAction,
   managerPackagesApi,
+  managerTransactionsApi,
   packagesApi,
+  notificationsApi,
+type NotificationDto,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -41,7 +44,7 @@ export type PostStatus = "DRAFT" | "OPEN" | "CLOSED"
 export type Mod = "PENDING" | "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"
 export type Criterion = { id: number; name: string; value: string; required: boolean }
 export type Posting = {
-  id: number; title: string; cat: string; district: string; address: string
+  id: number; title: string; cat: string; district: string; address: string; provinceCode?: string; districtCode?: string
   min: number; max: number; unit: "giờ" | "ngày" | "buổi"
   shift: string; days: string; slots: number; urgent: boolean
   desc: string; req: string; status: PostStatus; hidden: boolean; mod: Mod
@@ -145,7 +148,7 @@ const recruiterSeed: State["recruiter"] = {
     verifiedAtUtc: null,
     privacyConsentAtUtc: null,
   },
-  quota: { normal: 4, urgent: 1 },
+  quota: { normal: 5, urgent: 3 },
   postings: [
     { id: 1, title: "Nhân viên phục vụ Part-time", cat: "Phục vụ", district: "Cầu Giấy", address: "25 Trần Thái Tông, Cầu Giấy", min: 25000, max: 30000, unit: "giờ", shift: "Ca tối · 18:00 – 22:00", days: "Thứ 2 – Chủ nhật (4–6 ca/tuần)", slots: 3, urgent: false, desc: "Tiếp đón khách, ghi order bằng máy POS, hỗ trợ pha chế và dọn bàn.", req: "Sinh viên Hà Nội, đúng giờ, làm tối thiểu 4 ca/tuần.", status: "OPEN", hidden: false, mod: "APPROVED", created: "10/02/2026", deadline: "28/02/2026", criteria: [crit(1, "Kinh nghiệm phục vụ", "phục vụ"), crit(2, "Giao tiếp tốt", "giao tiếp", true)] },
     { id: 2, title: "Nhân viên pha chế ca sáng", cat: "Phục vụ", district: "Cầu Giấy", address: "25 Trần Thái Tông, Cầu Giấy", min: 28000, max: 32000, unit: "giờ", shift: "Ca sáng · 07:00 – 11:00", days: "Thứ 2 – Thứ 6", slots: 2, urgent: true, desc: "Pha chế đồ uống theo công thức, giữ quầy bar sạch sẽ.", req: "Ưu tiên có kinh nghiệm pha chế.", status: "OPEN", hidden: false, mod: "APPROVED", created: "12/02/2026", deadline: "25/02/2026", criteria: [crit(3, "Pha chế", "pha chế", true)] },
@@ -182,6 +185,16 @@ export function mapUserDtoToSysUser(dto: UserAccountDto): SysUser {
   }
 }
 
+
+export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
+  return {
+    id: dto.id,
+    title: dto.title,
+    body: dto.content,
+    at: formatUtcDateVi(dto.createdAtUtc),
+    read: dto.isRead,
+  }
+}
 export function mapPolicyDtoToRule(dto: AIModerationPolicyDto): Rule {
   return {
     id: dto.id,
@@ -375,6 +388,8 @@ export const actions = {
       } as State["user"],
     }))
 
+    actions.fetchNotifications()
+
     if (role === "seeker") {
       actions.fetchSavedJobs()
       actions.fetchSchedule()
@@ -383,6 +398,7 @@ export const actions = {
       ractions.fetchQuota()
     } else if (role === "manager") {
       mactions.fetchPackages()
+      mactions.fetchTransactions()
     } else if (role === "admin") {
       aactions.fetchUsers()
       aactions.fetchModerationPolicies()
@@ -612,8 +628,40 @@ export const actions = {
     update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
   },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  read: (id: number) => update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
-  readAll: () => update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) })),
+  async fetchNotifications(isRead?: boolean | string) {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const param = typeof isRead === "boolean" ? isRead : undefined
+      const res = await notificationsApi.getNotifications({ isRead: param, pageNumber: 1, pageSize: 50 })
+      const mapped = res.items.map(mapNotificationDtoToNotif)
+      update((s) => ({ ...s, notifs: mapped }))
+    } catch {
+      // Keep local mock if API fails
+    }
+  },
+  async read(id: number) {
+    update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) }))
+    const token = localStorage.getItem("cjs_access_token")
+    if (token) {
+      try {
+        await notificationsApi.markAsRead(id)
+      } catch {
+        // ignore
+      }
+    }
+  },
+  async readAll() {
+    update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) }))
+    const token = localStorage.getItem("cjs_access_token")
+    if (token) {
+      try {
+        await notificationsApi.markAllAsRead()
+      } catch {
+        // ignore
+      }
+    }
+  },
   report: (jobId: number, reason: string) =>
     update((s) => ({
       ...s,
@@ -814,6 +862,26 @@ export const mactions = {
   },
   setUser(id: string, status: AcctStatus, reason: string) {
     update((s) => ({ ...s, manager: hist(s.manager, "Đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. ${reason}`), admin: log({ ...s.admin, users: s.admin.users.map((x) => (x.id === id ? { ...x, status, reason } : x)) }, "Quản lý đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. Lý do: ${reason}.`, "ADMIN", "manager") }))
+  },
+  async fetchTransactions() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await managerTransactionsApi.getTransactions({ pageNumber: 1, pageSize: 50 })
+      mgr((m) => ({
+        ...m,
+        tx: res.transactions.items.map((t) => ({
+          order: t.orderCode ? `#${t.orderCode}` : `TX-${t.purchaseId}`,
+          recruiter: t.companyName && t.companyName !== "string" ? t.companyName : (t.recruiterId ? `NTD #${t.recruiterId.slice(0, 8)}` : "Nhà tuyển dụng"),
+          pkg: t.packageName || "Gói dịch vụ",
+          price: t.pricePaid,
+          status: (t.status as Purchase["status"]) || "PENDING",
+          at: formatUtcDateVi(t.purchasedAtUtc),
+        })),
+      }))
+    } catch {
+      // Keep local tx if API fails
+    }
   },
   async fetchPackages() {
     try {

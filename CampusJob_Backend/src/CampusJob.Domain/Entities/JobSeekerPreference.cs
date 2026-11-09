@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using CampusJob.Domain.Common;
 using CampusJob.Domain.Enums;
 
@@ -12,5 +13,7 @@ public class JobSeekerPreference
     public decimal WeightDistance { get; set; } = 1.00m;
     public decimal WeightSalary { get; set; } = 1.00m;
     public decimal WeightCategory { get; set; } = 1.00m;
+    [NotMapped]
+    public decimal WeightSchedule { get; set; } = 1.00m;
     public JobSeeker JobSeeker { get; set; } = null!;
 }

@@ -1,39 +1,37 @@
 import { useRef, useState, type ReactNode } from "react"
 import SearchClearButton from "./SearchClearButton"
 
-import { initials } from "./seeker"
+import { avatarTone, initials } from "./seeker"
 
 import type { AcctStatus, SysUser } from "../store"
 
 import { actions, useStore } from "../store"
 import { navigate } from "../routing"
+import { AdminToast, showAdminToast } from "./AdminToast"
+
+export { showAdminToast }
 
 export const adminNav = [
   { key: "dash", label: "Tổng quan", href: "/admin" },
-
   { key: "users", label: "Người dùng", href: "/admin/users" },
-
   { key: "moderation", label: "Kiểm duyệt nội dung", href: "/admin/moderation" },
-
   { key: "logs", label: "Nhật ký hệ thống", href: "/admin/logs" },
-
   { key: "reports", label: "Báo cáo quản trị", href: "/admin/reports" },
-
   { key: "backups", label: "Sao lưu & khôi phục", href: "/admin/backups" },
-
+  { key: "notifications", label: "Thông báo hệ thống", href: "/admin/notifications" },
   { key: "account", label: "Đổi mật khẩu", href: "/admin/account" },
 ]
 
 export const statusLabel: Record<AcctStatus, [string, string]> = {
-  ACTIVE: ["Hoạt động", "bg-mint text-[#12793a]"],
+  ACTIVE: ["Hoạt động", "bg-[#DCFCE7] text-[#166534]"],
 
-  PENDING_VERIFICATION: ["Chờ xác minh", "bg-butter text-[#8a6a00]"],
+  PENDING_VERIFICATION: ["Chờ xác minh", "bg-[#FEF3C7] text-[#92400E]"],
 
-  SUSPENDED: ["Tạm khóa", "bg-peach text-[#a24b00]"],
+  SUSPENDED: ["Tạm khóa", "bg-[#FEF3C7] text-[#92400E]"],
 
-  BLOCKED: ["Đã chặn", "bg-pink text-[#b4235a]"],
+  BLOCKED: ["Đã chặn", "bg-[#FEE2E2] text-[#B91C1C]"],
 
-  DEACTIVATED: ["Ngừng hoạt động", "bg-mist text-ink-soft"],
+  DEACTIVATED: ["Vô hiệu", "bg-[#F1F5F9] text-[#475569]"],
 }
 
 export const roleLabel: Record<SysUser["role"], string> = {
@@ -86,6 +84,13 @@ const navIcons: Record<string, ReactNode> = {
     </>
   ),
 
+  notifications: (
+    <>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </>
+  ),
+
   account: (
     <>
       <circle cx="8" cy="15" r="4" />
@@ -95,16 +100,17 @@ const navIcons: Record<string, ReactNode> = {
 }
 
 const eyebrow: Record<string, string> = {
-  dash: "System health",
+  dash: "SYSTEM HEALTH",
   users: "",
   moderation: "",
   logs: "",
-  reports: "Analytics",
-  backups: "Data continuity",
-  account: "Account security",
+  reports: "PHÂN TÍCH & THỐNG KÊ",
+  backups: "AN TOÀN DỮ LIỆU",
+  notifications: "TRUYỀN THÔNG ĐA KÊNH",
+  account: "BẢO MẬT TÀI KHOẢN",
 }
 
-const NavSvg = ({ k, c = "size-[18px]" }: { k: string ; c?: string }) => (
+const NavSvg = ({ k, c = "size-[18px]" }: { k: string; c?: string }) => (
   <svg
     viewBox="0 0 24 24"
     className={c}
@@ -132,8 +138,8 @@ export function AdminShell({
   children: ReactNode
   action?: ReactNode
 }) {
-  const { user } = useStore()
-
+  const { user, notifs } = useStore()
+  const unread = notifs.filter((n) => !n.read).length
   const [q, setQ] = useState("")
   const [searchError, setSearchError] = useState("")
   const consoleSearchRef = useRef<HTMLInputElement>(null)
@@ -162,31 +168,32 @@ export function AdminShell({
   }
 
   return (
-    <div className="flex min-h-screen bg-snow">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rule bg-white lg:flex">
-        <a href="/admin" className="flex items-center gap-3 px-6 py-5">
-          <span className="grid size-10 place-items-center rounded-2xl bg-navy text-sun">
-            <svg viewBox="0 0 40 32" className="h-5 w-6" aria-hidden>
+    <div className="theme-pro flex min-h-screen bg-snow">
+      <AdminToast />
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-[#E2E8F0] bg-white lg:flex">
+        <a href="/admin" className="flex items-center gap-3 px-5 py-5">
+          <span className="grid size-9 place-items-center rounded-lg bg-[#2563EB] text-white">
+            <svg viewBox="0 0 40 32" className="h-4 w-5" aria-hidden>
               <path d="M20 2 2 10l18 8 18-8z" fill="currentColor" />
               <path
                 d="M9 15v8c0 3 5 6 11 6s11-3 11-6v-8l-11 5z"
-                fill="#7aa2ff"
+                fill="#9aa3b5"
               />
             </svg>
           </span>
           <span>
-            <b className="block font-display text-lg leading-tight text-navy">
-              Campus<span className="text-brand">Job</span>
+            <b className="block font-display text-[15px] font-semibold leading-tight text-navy">
+              CampusJob
             </b>
-            <small className="text-[10px] font-semibold uppercase tracking-wider text-ink-soft">
-              System admin
+            <small className="text-[11px] font-medium text-ink-soft">
+              Admin console
             </small>
           </span>
         </a>
-        <p className="px-6 pb-2 pt-3 text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+        <p className="px-5 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#64748B]">
           Quản trị hệ thống
         </p>
-        <nav className="flex-1 space-y-1 px-3" aria-label="Chức năng quản trị">
+        <nav className="flex-1 space-y-0.5 px-3" aria-label="Chức năng quản trị">
           {adminNav
             .filter((n) => n.key !== "account")
             .map((n) => {
@@ -197,24 +204,24 @@ export function AdminShell({
                   key={n.key}
                   href={n.href}
                   aria-current={on ? "page" : undefined}
-                  className={`relative flex items-center gap-3 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors ${
+                  className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
                     on
-                      ? "bg-brand text-white shadow-[0_8px_20px_-10px_rgba(29,78,216,.8)]"
-                      : "text-ink-soft hover:bg-mist hover:text-navy"
+                      ? "bg-[#EFF6FF] font-semibold text-[#1D4ED8]"
+                      : "font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#111827]"
                   }`}
                 >
-                  <NavSvg k={n.key} />
-                  {n.label}
                   {on && (
-                    <span className="absolute right-3 h-4 w-1 rounded-full bg-sun" />
+                    <span className="absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-brand" />
                   )}
+                  <span className={on ? "text-brand" : ""}><NavSvg k={n.key} /></span>
+                  {n.label}
                 </a>
               )
             })}
         </nav>
-        <div className="m-3 rounded-[22px] bg-snow p-4 ring-1 ring-rule">
+        <div className="m-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
           <div className="flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy font-display text-sm font-bold text-sun">
+            <span className={`grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold ${avatarTone(user.name)}`}>
               {initials(user.name)}
             </span>
             <span className="min-w-0">
@@ -225,6 +232,24 @@ export function AdminShell({
             </span>
           </div>
           <div className="mt-3 space-y-0.5 border-t border-rule pt-3 text-sm">
+            <a
+              href="/#/home"
+              className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 font-medium text-ink-soft hover:bg-white hover:text-navy"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="size-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />
+              </svg>
+              Về trang chủ
+            </a>
             <a
               href="/admin/account"
               aria-current={active === "account" ? "page" : undefined}
@@ -260,14 +285,14 @@ export function AdminShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
+        <header className="sticky top-0 z-30 border-b border-rule bg-snow/85 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-4 px-5 lg:px-8">
-            <p className="truncate text-sm text-ink-soft">
-              <a href="/admin" className="hover:text-brand">
+            <p className="truncate text-sm text-[#64748B]">
+              <a href="/admin" className="font-medium text-[#64748B] hover:text-[#2563EB]">
                 CampusJob
               </a>
-              <span className="mx-2">/</span>
-              <b className="font-semibold text-navy">
+              <span className="mx-2 text-[#94A3B8]">/</span>
+              <b className="font-bold text-[#0F172A]">
                 {current?.key === "account" ? "Đổi mật khẩu" : current?.label}
               </b>
             </p>
@@ -297,9 +322,9 @@ export function AdminShell({
                   value={q}
                   onChange={(e) => { setQ(e.target.value); setSearchError("") }}
                   placeholder="Tìm trong console…"
-                  className="h-10 w-64 rounded-full border-2 border-rule bg-snow pl-10 pr-12 text-sm focus:border-brand focus:bg-white focus:outline-none"
+                  className="h-10 w-72 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] pl-10 pr-12 text-sm text-[#111827] placeholder:text-[#64748B] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
                 />
-                {q ? (
+                {q && (
                   <SearchClearButton
                     label="Xóa tìm kiếm trong console"
                     onClear={() => {
@@ -308,10 +333,6 @@ export function AdminShell({
                       consoleSearchRef.current?.focus()
                     }}
                   />
-                ) : (
-                  <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-white px-1.5 text-[10px] font-semibold text-ink-soft ring-1 ring-rule">
-                    ⌘K
-                  </kbd>
                 )}
                 <datalist id="admin-nav">
                   {adminNav.map((n) => (
@@ -321,13 +342,14 @@ export function AdminShell({
                 {searchError && <p id="admin-search-error" role="alert" className="absolute right-0 top-full mt-1 w-64 rounded-xl border border-danger/30 bg-white p-2 text-xs text-danger shadow-lg">{searchError}</p>}
               </form>
               <a
-                href="/admin/logs"
-                aria-label="Thông báo hệ thống"
-                className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-navy hover:border-brand hover:text-brand"
+                href="/admin/notifications"
+                title="Thông báo"
+                aria-label="Thông báo"
+                className="relative grid size-10 place-items-center rounded-full border border-[#E2E8F0] bg-white text-[#334155] shadow-xs hover:bg-[#F8FAFC] transition-colors"
               >
                 <svg
                   viewBox="0 0 24 24"
-                  className="size-[18px]"
+                  className="size-5"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="1.8"
@@ -335,14 +357,19 @@ export function AdminShell({
                   strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 20h4" />
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                 </svg>
-                <span className="absolute right-2 top-2 size-2 rounded-full bg-sun ring-2 ring-white" />
+                {unread > 0 && (
+                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                )}
               </a>
               <button
                 onClick={logout}
                 aria-label="Đăng xuất"
-                className="grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-danger hover:text-danger lg:hidden"
+                className="grid size-9 place-items-center rounded-lg border border-rule bg-white text-ink-soft hover:text-danger lg:hidden"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -370,8 +397,8 @@ export function AdminShell({
                 aria-current={active === n.key ? "page" : undefined}
                 className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${
                   active === n.key
-                    ? "bg-brand text-white"
-                    : "bg-snow text-ink-soft"
+                    ? "bg-[#2563EB] text-white"
+                    : "border border-rule bg-white text-ink-soft"
                 }`}
               >
                 <NavSvg k={n.key} c="size-4" />
@@ -380,20 +407,20 @@ export function AdminShell({
             ))}
           </nav>
         </header>
-        <main className="min-w-0 flex-1 px-5 py-7 lg:px-8">
+        <main className="min-w-0 flex-1 px-5 py-8 lg:px-10">
           <div className="mx-auto max-w-[1280px]">
             <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
               <div>
                 {sectionLabel && (
-                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#2563EB]">
                     {sectionLabel}
                   </p>
                 )}
-                <h1 className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-navy sm:text-4xl">
+                <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#0F172A] sm:text-4xl">
                   {title}
                 </h1>
                 {intro && (
-                  <p className="mt-2 max-w-2xl text-ink-soft">{intro}</p>
+                  <p className="mt-1.5 max-w-2xl text-sm font-medium text-[#64748B]">{intro}</p>
                 )}
               </div>
               {action}

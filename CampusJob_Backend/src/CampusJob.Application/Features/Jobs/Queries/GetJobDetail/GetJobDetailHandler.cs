@@ -1,24 +1,39 @@
+using CampusJob.Application.Abstractions.Caching;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Jobs.Commands.RecalculateFeaturedScores;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
+using Microsoft.Extensions.Logging;
 
 namespace CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
 
-public record GetJobDetailQuery(long JobId);
+public record GetJobDetailQuery(long JobId, string? ViewerKey = null);
 
 public class GetJobDetailHandler
 {
     private readonly IJobRepository _jobRepository;
     private readonly ICurrentUser _currentUser;
+    private readonly ICacheService? _cache;
+    private readonly FeaturedJobScoringOptions _options;
+    private readonly ILogger<GetJobDetailHandler>? _logger;
 
-    public GetJobDetailHandler(IJobRepository jobRepository, ICurrentUser currentUser)
+    public GetJobDetailHandler(
+        IJobRepository jobRepository,
+        ICurrentUser currentUser,
+        ICacheService? cache = null,
+        FeaturedJobScoringOptions? options = null,
+        ILogger<GetJobDetailHandler>? logger = null)
     {
         _jobRepository = jobRepository;
         _currentUser = currentUser;
+        _cache = cache;
+        _options = options ?? new FeaturedJobScoringOptions();
+        _logger = logger;
     }
 
     public async Task<Result<JobDetailDto>> HandleAsync(
@@ -30,6 +45,8 @@ public class GetJobDetailHandler
         {
             throw new AppException(ErrorCode.JobNotFound);
         }
+
+        await TrackViewAsync(job, query.ViewerKey, cancellationToken);
 
         bool isSaved = false;
         bool hasApplied = false;
@@ -90,5 +107,48 @@ public class GetJobDetailHandler
         );
 
         return Result<JobDetailDto>.Success(dto);
+    }
+
+    private async Task TrackViewAsync(Job job, string? viewerKey, CancellationToken cancellationToken)
+    {
+        if (_cache is null)
+        {
+            return;
+        }
+
+        if (_currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(_currentUser.UserId))
+        {
+            if (string.Equals(_currentUser.UserId, job.RecruiterId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(viewerKey))
+            {
+                viewerKey = $"u:{_currentUser.UserId}";
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(viewerKey))
+        {
+            return;
+        }
+
+        try
+        {
+            var key = $"jobview:{job.Id}:{viewerKey}";
+            if (await _cache.ExistsAsync(key, cancellationToken))
+            {
+                return;
+            }
+
+            var dedupHours = Math.Max(1, _options.ViewDedupHours);
+            await _cache.SetAsync(key, 1, TimeSpan.FromHours(dedupHours), cancellationToken);
+            await _jobRepository.IncrementViewCountAsync(job.Id, cancellationToken);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger?.LogWarning(error, "Failed to track view for job {JobId}.", job.Id);
+        }
     }
 }

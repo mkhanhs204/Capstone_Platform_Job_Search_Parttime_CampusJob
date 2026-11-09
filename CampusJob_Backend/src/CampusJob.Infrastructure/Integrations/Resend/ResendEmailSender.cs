@@ -5,6 +5,8 @@ using CampusJob.Application.Common.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ResendSdk = global::Resend;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Infrastructure.Logging;
 
 namespace CampusJob.Infrastructure.Integrations.Resend;
 
@@ -13,15 +15,18 @@ public class ResendEmailSender : IEmailSender
     private readonly ResendSdk.IResend _resend;
     private readonly ResendSettings _settings;
     private readonly ILogger<ResendEmailSender> _logger;
+    private readonly ISystemAudit? _audit;
 
     public ResendEmailSender(
         ResendSdk.IResend resend,
         IOptions<ResendSettings> settings,
-        ILogger<ResendEmailSender> logger)
+        ILogger<ResendEmailSender> logger,
+        ISystemAudit? audit = null)
     {
         _resend = resend;
         _settings = settings.Value;
         _logger = logger;
+        _audit = audit;
     }
 
     public async Task SendEmailAsync(
@@ -32,6 +37,7 @@ public class ResendEmailSender : IEmailSender
     {
         if (string.IsNullOrWhiteSpace(_settings.ApiKey))
         {
+            await ExternalAudit.FailureAsync(_audit, "Resend", "SendEmail", "NOT_CONFIGURED", attempt: 0);
             _logger.LogError("Resend API key is not configured.");
             throw new AppException(ErrorCode.EmailSendingFailed);
         }
@@ -50,7 +56,8 @@ public class ResendEmailSender : IEmailSender
 
         try
         {
-            var response = await _resend.EmailSendAsync(message, cancellationToken);
+            var response = await ExternalAudit.RunAsync(_audit, "Resend", "SendEmail",
+                () => _resend.EmailSendAsync(message, cancellationToken), cancellationToken);
             _logger.LogInformation(
                 "📧 Resend email sent successfully to {To} | Subject: {Subject} | EmailId: {EmailId}",
                 to,

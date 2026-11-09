@@ -1,4 +1,4 @@
-namespace CampusJob.Application.Common.Exceptions;
+﻿namespace CampusJob.Application.Common.Exceptions;
 
 public sealed class ErrorCode
 {
@@ -282,6 +282,15 @@ public sealed class ErrorCode
     public static readonly ErrorCode CandidateFilterPaginationInvalid =
         new(3013, "PageNumber must be at least 1 and PageSize must be between 1 and 50.", ErrorType.Validation);
 
+    public static readonly ErrorCode JobCriterionNotFound =
+        new(3014, "One or more specified screening criteria do not belong to this job posting.", ErrorType.NotFound);
+
+    public static readonly ErrorCode InvalidAiMatchFilterMode =
+        new(3015, "MatchMode must be either 'AND' or 'OR'.", ErrorType.Validation);
+
+    public static readonly ErrorCode DuplicateJobCriterionName =
+        new(3016, "Duplicate criterion names are not allowed within the same job posting.", ErrorType.Validation);
+
     public static readonly ErrorCode ApplicationHistoryPaginationInvalid =
         new(3017, "PageNumber must be at least 1, PageSize must be between 1 and 50, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
 
@@ -352,6 +361,12 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode SavedJobNotFound =
         new(4012, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
+
+    public static readonly ErrorCode OnlyOpenJobCanBeClosed =
+        new(4016, "Only open job postings can be closed.", ErrorType.Validation);
+
+    public static readonly ErrorCode CannotCloseModeratedJob =
+        new(4017, "Cannot close a job posting that is currently under moderation review or requires changes.", ErrorType.Validation);
 
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =
@@ -541,4 +556,8 @@ new(
             7504,
             "The selected backup is not ready for restoration.",
             ErrorType.Conflict);
+
+    // --- 9000-9099: Notifications ---
+    public static readonly ErrorCode NotificationNotFound =
+        new(9001, "The requested notification was not found.", ErrorType.NotFound);
 }

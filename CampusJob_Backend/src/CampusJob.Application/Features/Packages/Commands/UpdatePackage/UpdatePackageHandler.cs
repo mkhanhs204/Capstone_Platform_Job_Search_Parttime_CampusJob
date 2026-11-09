@@ -71,6 +71,9 @@ public class UpdatePackageHandler
         package.NormalPostLimit = command.NormalPostLimit;
         package.UrgentPostLimit = command.UrgentPostLimit;
         package.IsActive = command.IsActive;
+        package.Description = string.IsNullOrWhiteSpace(command.Description)
+            ? null
+            : command.Description.Trim();
 
         await _packageRepository.UpdateAsync(package, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -82,7 +85,8 @@ public class UpdatePackageHandler
             package.NormalPostLimit,
             package.UrgentPostLimit,
             package.IsActive,
-            TotalPurchases: 0);
+            TotalPurchases: 0,
+            Description: package.Description);
 
         return Result<ManagerPackageDto>.Success(dto);
     }

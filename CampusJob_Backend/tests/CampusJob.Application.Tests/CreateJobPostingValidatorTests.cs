@@ -438,6 +438,21 @@ public class CreateJobPostingValidatorTests
     }
 
     [Fact]
+    public void Validate_ShouldThrowValidationException_WhenCandidateCriteriaExceedsLimit()
+    {
+        var command = CreateValidCommand() with
+        {
+            CandidateCriteria = Enumerable.Range(1, 6)
+                .Select(i => new CreateJobCriterionInput($"Tiêu chí {i}", $"Giá trị {i}", true))
+                .ToList()
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("CandidateCriteria"));
+        Assert.Contains("cannot have more than 5", ex.Errors["CandidateCriteria"][0]);
+    }
+
+    [Fact]
     public void Validate_ShouldPass_WhenCommandIsValidWithMinimalRequiredFields()
     {
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
@@ -461,5 +476,29 @@ public class CreateJobPostingValidatorTests
 
         var exception = Record.Exception(() => _validator.Validate(command));
         Assert.Null(exception);
+    }
+
+    [Theory]
+    [InlineData(SalaryType.Hourly, 5000, false)]
+    [InlineData(SalaryType.Hourly, 35000, true)]
+    [InlineData(SalaryType.Shift, 20000, false)]
+    [InlineData(SalaryType.Shift, 150000, true)]
+    [InlineData(SalaryType.Daily, 50000, false)]
+    [InlineData(SalaryType.Daily, 500000, true)]
+    [InlineData(SalaryType.Monthly, 500000, false)]
+    [InlineData(SalaryType.Monthly, 3000000, true)]
+    public void Validate_SalaryBounds_AccordingToSalaryType(SalaryType salaryType, decimal salary, bool isValid)
+    {
+        var command = CreateValidCommand() with { Salary = salary, SalaryType = salaryType };
+
+        if (isValid)
+        {
+            _validator.Validate(command);
+        }
+        else
+        {
+            var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+            Assert.True(ex.Errors.ContainsKey("Salary"));
+        }
     }
 }

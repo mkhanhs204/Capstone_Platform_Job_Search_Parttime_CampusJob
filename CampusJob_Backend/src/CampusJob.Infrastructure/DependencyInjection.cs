@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Jobs.Commands.RecalculateFeaturedScores;
 using CampusJob.Application.Abstractions.Caching;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
@@ -19,6 +20,7 @@ using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
 using CampusJob.Infrastructure.Security;
+using CampusJob.Infrastructure.Logging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,7 +43,9 @@ public static class DependencyInjection
         services.AddDbContext<CampusJobDbContext>((serviceProvider, options) =>
         {
             options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 21)), mysql => mysql.UseNetTopologySuite());
+            options.AddInterceptors(new AuditTransactionInterceptor());
         });
+        services.AddSingleton<ISystemAudit, SystemAudit>();
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IJobRepository, JobRepository>();
@@ -57,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
@@ -120,9 +125,15 @@ public static class DependencyInjection
         // Other Integrations
         services.AddOptions<GeminiOptions>()
             .Bind(configuration.GetSection("Gemini"))
+            .PostConfigure(options =>
+            {
+                options.ApiKey = options.ApiKey?.Trim() ?? string.Empty;
+                options.Model = options.Model?.Trim() ?? string.Empty;
+            })
             .Validate(
                 options =>
                     !string.IsNullOrWhiteSpace(options.ApiKey)
+                    && !options.ApiKey.Any(character => char.IsWhiteSpace(character) || char.IsControl(character))
                     && !string.IsNullOrWhiteSpace(options.Model)
                     && options.TimeoutSeconds > 0,
                 "Gemini configuration is invalid.")
@@ -141,7 +152,21 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(
                     settings.TimeoutSeconds);
             });
-        services.AddScoped<IAIClient, GeminiAIClient>();
+
+        services.AddHttpClient<ICandidateEvaluationClient, GeminiCandidateEvaluationClient>(
+           (serviceProvider, client) =>
+           {
+               var settings = serviceProvider
+                   .GetRequiredService<IOptions<GeminiOptions>>()
+                   .Value;
+
+               client.BaseAddress = new Uri(
+                   "https://generativelanguage.googleapis.com/v1beta/");
+
+               client.Timeout = TimeSpan.FromSeconds(
+                   settings.TimeoutSeconds);
+           });
+
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
@@ -178,7 +203,9 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
+        services.AddSingleton<IAnomalySpamTracker, RedisAnomalySpamTracker>();
         services.AddScoped<IAIModerationPolicyRepository, AIModerationPolicyRepository>();
+        services.AddScoped<IContentModerationPolicyRepository, ContentModerationPolicyRepository>();
 
         services.AddOptions<GoogleAuthOptions>()
                                         .Bind(configuration.GetSection(GoogleAuthOptions.SectionName))
@@ -243,16 +270,31 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddScoped<IDatabaseRestoreEngine, MySqlDatabaseRestoreEngine>();
 
+        services.AddOptions<UnverifiedAccountPrunerOptions>()
+            .Bind(configuration.GetSection(UnverifiedAccountPrunerOptions.SectionName));
+
+        services.AddOptions<ExpiredTokenSweeperOptions>()
+            .Bind(configuration.GetSection(ExpiredTokenSweeperOptions.SectionName));
+
+        services.AddOptions<AnomalySpamDetectionOptions>()
+            .Bind(configuration.GetSection(AnomalySpamDetectionOptions.SectionName));
+
         services.AddHostedService<AIScreeningWorker>();
         services.AddHostedService<AIModerationWorker>();
         services.AddHostedService<OfferExpirationWorker>();
+        services.Configure<FeaturedJobScoringOptions>(configuration.GetSection(FeaturedJobScoringOptions.SectionName));
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<FeaturedJobScoringOptions>>().Value);
         services.AddHostedService<JobExpirationWorker>();
+        services.AddHostedService<FeaturedJobScoringWorker>();
         services.AddHostedService<PaymentExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();
         services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();
         services.AddHostedService<HighMatchAlertScannerWorker>();
+        services.AddHostedService<UnverifiedAccountPrunerWorker>();
+        services.AddHostedService<ExpiredTokenSweeperWorker>();
+        services.AddHostedService<AnomalySpamDetectionWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();

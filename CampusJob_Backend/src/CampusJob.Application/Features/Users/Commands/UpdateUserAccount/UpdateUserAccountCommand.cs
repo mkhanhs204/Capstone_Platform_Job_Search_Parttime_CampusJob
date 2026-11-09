@@ -10,5 +10,6 @@ public record UpdateUserAccountCommand(
     string? PhoneNumber = null,
     DateOnly? DateOfBirth = null,
     Gender? Gender = null,
-    string? Role = null
+    string? Role = null,
+    string? Reason = null
 );

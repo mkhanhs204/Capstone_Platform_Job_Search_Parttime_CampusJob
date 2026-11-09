@@ -19,5 +19,6 @@ public record JobSeekerPreferencesDto(
     decimal WeightSalary,
     decimal WeightCategory,
     IReadOnlyCollection<PreferredCategoryItemDto> PreferredCategories,
-    IReadOnlyCollection<CategoryOptionDto> AvailableCategories
+    IReadOnlyCollection<CategoryOptionDto> AvailableCategories,
+    decimal WeightSchedule = 1.00m
 );

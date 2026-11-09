@@ -92,10 +92,18 @@ export interface MatchingJobDto {
   distanceKm: number
   matchScore: number
   explanation?: ScoreExplanationDto | null
+  urgent?: boolean
+  address?: string | null
+  companyAvatarUrl?: string | null
+  availableShiftsCount?: number
+  nextStartTime?: string | null
+  nextEndTime?: string | null
 }
 
 export interface JobSearchQuery {
   keyword?: string
+  provinceCode?: string
+  districtCode?: string
   categoryId?: number
   minSalary?: number
   maxSalary?: number

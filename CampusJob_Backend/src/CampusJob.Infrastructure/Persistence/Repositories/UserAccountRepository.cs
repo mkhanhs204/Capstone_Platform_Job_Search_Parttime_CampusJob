@@ -155,7 +155,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 }
                 if (!await _context.RecruiterQuotas.AnyAsync(row => row.RecruiterId == userId, cancellationToken))
                 {
-                    await _context.RecruiterQuotas.AddAsync(new RecruiterQuota { RecruiterId = userId }, cancellationToken);
+                    await _context.RecruiterQuotas.AddAsync(new RecruiterQuota { RecruiterId = userId, NormalPostsRemaining = 5, UrgentPostsRemaining = 3 }, cancellationToken);
                 }
             }
         }

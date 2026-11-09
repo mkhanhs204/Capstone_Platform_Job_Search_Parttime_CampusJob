@@ -51,6 +51,7 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
           nonce: challenge.nonce,
           auto_select: false,
           ux_mode: "popup",
+          context: "signin",
           callback: async ({ credential }) => {
             if (!active || requestInFlight.current) return
             requestInFlight.current = true
@@ -73,9 +74,22 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
         })
         button.current.replaceChildren()
         google.renderButton(button.current, {
-          theme: "outline", size: "large", text: "continue_with", shape: "pill",
-          width: Math.min(360, button.current.clientWidth || 320), locale: "vi",
+          theme: "outline",
+          size: "medium",
+          text: "signin_with",
+          shape: "pill",
+          width: 280,
+          locale: "vi",
+          logo_alignment: "left",
         })
+
+        // Bật Google One Tap prompt hiển thị trên góc màn hình
+        google.prompt((notification) => {
+          if (notification?.isNotDisplayed?.()) {
+            // One Tap bị ẩn (ví dụ: người dùng đã tắt hoặc đang trong thời gian cooldown)
+          }
+        })
+
         expires = setTimeout(() => {
           button.current?.replaceChildren()
           setError("Phiên chọn tài khoản Google đã hết hạn. Vui lòng thử lại.")
@@ -143,7 +157,14 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
       <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-ink-soft"><span className="h-px flex-1 bg-rule" />hoặc<span className="h-px flex-1 bg-rule" /></div>
       {notice && <p role="status" className="rounded-2xl bg-sky px-4 py-3 text-sm">{notice}</p>}
       {error && <p role="alert" className="rounded-2xl border border-danger/40 px-4 py-3 text-sm text-danger">{error}</p>}
-      <div ref={button} className={`flex justify-center ${busy || disabled ? "pointer-events-none opacity-50" : ""}`} inert={busy || disabled} />
+      
+      {!continuation && (
+        <div className="space-y-2 text-center">
+          <p className="text-xs text-ink-soft font-medium">Sign in using Google account:</p>
+          <div ref={button} className={`flex justify-center ${busy || disabled ? "pointer-events-none opacity-50" : ""}`} inert={busy || disabled} />
+        </div>
+      )}
+
       {loading && <p role="status" className="text-center text-sm text-ink-soft">Đang chuẩn bị đăng nhập Google…</p>}
       {busy && <p role="status" className="text-center text-sm text-ink-soft">Đang xác thực…</p>}
       {continuation && (
