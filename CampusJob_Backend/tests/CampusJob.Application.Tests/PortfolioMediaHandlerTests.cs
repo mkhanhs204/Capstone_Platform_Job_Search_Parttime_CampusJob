@@ -411,6 +411,26 @@ public class PortfolioMediaHandlerTests
     }
 
     [Theory]
+    [InlineData(PortfolioMediaType.Image, "image/jpeg", UploadPortfolioMediaValidator.MaxImageBytes + 1)]
+    [InlineData(PortfolioMediaType.Video, "video/mp4", UploadPortfolioMediaValidator.MaxVideoBytes + 1)]
+    public async Task Upload_ShouldRejectOversizedFileBeforeRepositoryOrStorage(
+        PortfolioMediaType mediaType, string contentType, long length)
+    {
+        var repository = new FakePortfolioRepository(JobSeekerWith());
+        var storage = new FakeFileStorage();
+        var unitOfWork = new FakeUnitOfWork();
+        using var stream = new MemoryStream([1]);
+
+        var exception = await Assert.ThrowsAsync<AppException>(() => UploadHandler(repository, storage, unitOfWork)
+            .HandleAsync(new UploadPortfolioMediaCommand(stream, "media.file", contentType, length, mediaType, null)));
+
+        AssertValidationError(exception, 2037);
+        Assert.Equal(0, repository.GetCalls);
+        Assert.Equal(0, storage.UploadCalls);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+    }
+
+    [Theory]
     [InlineData(null, false)]
     [InlineData("", false)]
     [InlineData("   ", false)]

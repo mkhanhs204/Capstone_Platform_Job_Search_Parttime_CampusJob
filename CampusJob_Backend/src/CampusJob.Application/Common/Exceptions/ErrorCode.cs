@@ -242,6 +242,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode CvFileFormatInvalid =
         new(2036, "The CV must be a PDF with matching file extension, content type, and file content.", ErrorType.Validation);
 
+    public static readonly ErrorCode PortfolioFileTooLarge =
+        new(2037, "Uploaded portfolio file exceeds the maximum allowed size (10 MB for images, 50 MB for videos).", ErrorType.Validation);
+
     // 03 — Candidate Evaluation, Applications, Offers & Reviews (3000 - 3099)
     public static readonly ErrorCode ApplicationNotFound =
         new(3001, "The application was not found for this job posting.", ErrorType.NotFound);
