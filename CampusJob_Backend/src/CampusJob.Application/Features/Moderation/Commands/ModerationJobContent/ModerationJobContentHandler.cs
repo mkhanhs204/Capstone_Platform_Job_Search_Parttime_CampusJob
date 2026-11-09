@@ -1,4 +1,5 @@
-﻿using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Domain.Rules;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Domain.Entities;
@@ -57,6 +58,24 @@ namespace CampusJob.Application.Features.Moderation.Commands.ModerationJobConten
             }
             var previousStatus = job.ManagerModerationStatus;
             job.ManagerModerationStatus = newStatus;
+            var nowUtc = DateTime.UtcNow;
+            if (newStatus == JobManagerModerationStatus.Approved && job.FeaturedScore <= 0 && JobPublicationRules.IsPublic(job, nowUtc))
+            {
+                job.FeaturedScore = FeaturedJobScoring.Compute(
+                    new FeaturedJobScoringInput(
+                        job.Urgent,
+                        job.CreatedAtUtc,
+                        ValidApplicationCount: 0,
+                        SaveCount: 0,
+                        ViewCount: job.ViewCount,
+                        HasAvailableShift: true,
+                        RecruiterIsVerified: job.Recruiter?.IsVerified ?? true,
+                        ConfirmedReportCount: 0,
+                        PendingReportCount: 0),
+                    nowUtc,
+                    new FeaturedJobScoringWeights());
+                job.FeaturedScoreUpdatedAtUtc = nowUtc;
+            }
             var moderation = new ModerationAction
             {
                 ModeratorId = currentUserId,

@@ -5,6 +5,7 @@ export type PaymentOrderStatus = "PENDING" | "PAID" | "CANCELLED" | "FAILED"
 export interface PublicPackageDto {
   id: number
   name: string
+  description?: string | null
   price: number
   normalPostLimit: number | null
   urgentPostLimit: number | null

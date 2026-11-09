@@ -83,7 +83,7 @@ export function JobCard({ j }: { j: JobCardInput }) {
       ? j.highlights
       : []
 
-  const isSaved = saved.includes(id)
+  const isSaved = saved.includes(id) || (dto && Boolean(j.isSaved))
   const initials = company
     ? company
         .split(" ")

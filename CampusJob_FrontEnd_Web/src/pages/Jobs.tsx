@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { JobCard, type JobCardInput } from "../components/JobCard"
+import { JobSearchBox } from "../components/JobSearchBox"
 import { hourly, jobs as mockJobs } from "../data"
-import { AdministrativeSelect } from "../components/AdministrativeSelect"
 import { getDistrictByCode, getProvinceByCode } from "../data/administrative"
 import {
   categoriesApi,
@@ -12,6 +12,7 @@ import {
   type MatchingJobDto,
 } from "../api"
 import { useStore } from "../store"
+import { saveSearchKeyword } from "../utils/jobSearchHelper"
 
 const PER = 6
 const times = ["Buổi sáng", "Buổi chiều", "Buổi tối"]
@@ -31,6 +32,8 @@ const fold = (s: string) =>
 
 export default function Jobs({ params }: { params: URLSearchParams }) {
   const { user } = useStore()
+  const userKey = user?.id || user?.email || "guest"
+
   const initialTab =
     params.get("tab") === "matching"
       ? "matching"
@@ -38,8 +41,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         ? "urgent"
         : "all"
 
+  const initialQ = params.get("q") ?? ""
   const [activeTab, setActiveTab] = useState<"all" | "urgent" | "matching">(initialTab)
-  const [q, setQ] = useState(params.get("q") ?? "")
+  const [q, setQ] = useState(initialQ)
+  const [debouncedQ, setDebouncedQ] = useState(initialQ)
   const [provinceCode, setProvinceCode] = useState(
     params.get("province") ?? (params.get("area") ? "01" : "01")
   )
@@ -61,6 +66,26 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [totalCount, setTotalCount] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
+
+  // Lưu từ khóa từ URL vào lịch sử nếu người dùng điều hướng từ link có sẵn ?q=...
+  useEffect(() => {
+    const urlQuery = params.get("q")?.trim()
+    if (urlQuery) {
+      saveSearchKeyword(urlQuery, userKey)
+    }
+  }, [params, userKey])
+
+  // Debounce từ khóa lọc danh sách việc làm để mượt mà khi người dùng đang gõ
+  useEffect(() => {
+    if (!q.trim()) {
+      setDebouncedQ("")
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQ(q)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [q])
 
   // Đồng bộ khi URL params thay đổi
   useEffect(() => {
@@ -103,7 +128,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [params])
 
   // 2. Tải danh sách AI Matching cho ứng viên để hiển thị điểm % phù hợp & tab AI Matching
   useEffect(() => {
@@ -153,7 +178,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       : ""
 
     const query: JobSearchQuery = {
-      keyword: q.trim() || undefined,
+      keyword: debouncedQ.trim() || undefined,
       provinceCode: provinceCode || undefined,
       districtCode: districtCode || undefined,
       categoryId: selectedCatId,
@@ -186,7 +211,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         if (!isMounted) return
         let r = mockJobs.filter((j) => {
           const hay = fold(`${j.title} ${j.company} ${j.tagline} ${j.cat} ${j.district}`)
-          if (q && !fold(q).split(" ").every((w) => hay.includes(w))) return false
+          if (debouncedQ && !fold(debouncedQ).split(" ").every((w) => hay.includes(w))) return false
           if (distName && !fold(j.district).includes(fold(distName))) return false
           if (selectedCatName && j.cat !== selectedCatName) return false
           if (ts.length && !ts.includes(j.time)) return false
@@ -212,7 +237,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       isMounted = false
     }
   }, [
-    q,
+    debouncedQ,
     provinceCode,
     districtCode,
     selectedCatId,
@@ -229,9 +254,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   // Lọc danh sách AI Matching theo các bộ lọc trên trang khi đang ở tab "matching" hoặc sort === "match"
   const filteredMatchingJobs = useMemo(() => {
     return matchingJobs.filter((m) => {
-      if (q.trim()) {
+      if (debouncedQ.trim()) {
         const hay = fold(`${m.title} ${m.companyName} ${m.category} ${m.address ?? ""}`)
-        if (!fold(q).split(" ").every((w) => hay.includes(w))) return false
+        if (!fold(debouncedQ).split(" ").every((w) => hay.includes(w))) return false
       }
       if (selectedCatName) {
         const jobCat = fold(m.category || "")
@@ -245,7 +270,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       if (pay === "high" && s <= 40000) return false
       return true
     })
-  }, [matchingJobs, q, selectedCatName, onlyUrgent, pay])
+  }, [matchingJobs, debouncedQ, selectedCatName, onlyUrgent, pay])
 
   // Gắn thêm điểm AI Matching & highlights vào danh sách việc làm chung
   const enrichedJobItems: JobCardInput[] = useMemo(() => {
@@ -265,7 +290,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   // Tách nhóm Tin tuyển gấp ưu tiên và các tin còn lại khi xem tab "all"
   const urgentItemsInCurrentPage = useMemo(
     () =>
-       enrichedJobItems.filter((j) =>
+      enrichedJobItems.filter((j) =>
         "urgent" in j ? Boolean(j.urgent) : false
       ),
     [enrichedJobItems]
@@ -322,7 +347,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           ] as [string, () => void],
         ]
       : []),
-    ...(q ? [[`Từ khóa: "${q}"`, () => setQ("")] as [string, () => void]] : []),
+    ...(q
+      ? [
+          [
+            `Từ khóa: "${q}"`,
+            () => {
+              setQ("")
+              setDebouncedQ("")
+            },
+          ] as [string, () => void],
+        ]
+      : []),
     ...(districtCode
       ? [
           [
@@ -365,6 +400,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
   const clear = () => {
     setQ("")
+    setDebouncedQ("")
     setProvinceCode("01")
     setDistrictCode("")
     setSelectedCatId(undefined)
@@ -452,44 +488,31 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         </div>
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
+      <JobSearchBox
+        variant="page"
+        value={q}
+        onChange={(nextVal) => {
+          setQ(nextVal)
           setPage(1)
         }}
-        className="mt-6 flex flex-col gap-2 rounded-3xl border border-rule bg-white p-2 sm:flex-row sm:items-center"
-      >
-        <input
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value)
-            setPage(1)
-          }}
-          placeholder="Tìm công việc, chức danh, công ty…"
-          aria-label="Tìm kiếm việc làm"
-          className="min-w-0 flex-1 rounded-2xl px-4 py-3 text-[15px] placeholder:text-ink-soft/60 focus:outline-none"
-        />
-        <AdministrativeSelect
-          provinceCode={provinceCode}
-          districtCode={districtCode}
-          onProvinceChange={(p) => {
-            setProvinceCode(p)
-            setDistrictCode("")
-            setPage(1)
-          }}
-          onDistrictChange={(d) => {
-            setDistrictCode(d)
-            setPage(1)
-          }}
-          layout="search-bar"
-        />
-        <button
-          type="submit"
-          className="rounded-full bg-brand px-7 py-3 text-sm font-semibold text-white hover:bg-[#1741b8] transition-colors"
-        >
-          Tìm kiếm →
-        </button>
-      </form>
+        provinceCode={provinceCode}
+        districtCode={districtCode}
+        onProvinceChange={(p) => {
+          setProvinceCode(p)
+          setDistrictCode("")
+          setPage(1)
+        }}
+        onDistrictChange={(d) => {
+          setDistrictCode(d)
+          setPage(1)
+        }}
+        onSubmitSearch={(finalKeyword) => {
+          setQ(finalKeyword)
+          setDebouncedQ(finalKeyword)
+          setPage(1)
+        }}
+        categories={categoriesList}
+      />
 
       {/* THANH CHUYỂN NHANH CHẾ ĐỘ XEM: TẤT CẢ | TUYỂN GẤP | AI MATCHING */}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">

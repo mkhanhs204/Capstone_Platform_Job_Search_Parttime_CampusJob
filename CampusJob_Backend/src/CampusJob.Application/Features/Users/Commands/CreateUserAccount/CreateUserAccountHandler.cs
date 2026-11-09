@@ -99,6 +99,7 @@ public class CreateUserAccountHandler
 
         // 9. Đưa tài khoản vào DbContext
         await _repository.AddAsync(user, cancellationToken);
+        await _repository.EnsureRoleProfileAsync(user.Id, roleName, cancellationToken);
 
         // 10. Lưu xuống database
         await _unitOfWork.SaveChangesAsync(cancellationToken);

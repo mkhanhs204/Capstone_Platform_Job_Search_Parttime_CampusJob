@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Jobs.Commands.RecalculateFeaturedScores;
 using CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScreeningTasks;
 using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCriteria;
@@ -371,7 +372,7 @@ public static class DependencyInjection
         services.AddScoped<UpdateMyRecruiterProfileHandler>();
         services.AddScoped<VerifyRecruiterEkycHandler>();
 
-        // Jobs 
+        // Jobs
         services.AddScoped<CandidateEvaluationInputBuilder>();
         services.AddScoped<ProcessAiScreeningTasksHandler>();
         services.AddScoped<GetJobCriteriaHandler>();
@@ -380,6 +381,7 @@ public static class DependencyInjection
         services.AddScoped<GetRecruiterCandidateDetailHandler>();
         services.AddScoped<GetCandidateHistoricalReviewsHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
+        services.AddScoped<RecalculateFeaturedScoresHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();
         services.AddScoped<CloseJobPostingHandler>();
         services.AddScoped<UpdateJobPostingValidator>();
@@ -396,7 +398,6 @@ public static class DependencyInjection
         services.AddScoped<SubmitCandidateReviewHandler>();
         services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
         services.AddScoped<SendPostJobReviewRemindersHandler>();
-        services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
         services.AddScoped<GetAutoCompletionCandidatesHandler>();
 
         services.AddScoped<ModerationJobContentValidator>();
@@ -407,12 +408,11 @@ public static class DependencyInjection
         services.AddScoped<GetHistoryJobsHandler>();
         services.AddScoped<AnalyzeContentPostHandler>();
 
-                // Notifications (UC-13)
+        // Notifications (UC-13)
         services.AddScoped<GetNotificationsHandler>();
         services.AddScoped<GetUnreadNotificationCountHandler>();
         services.AddScoped<MarkNotificationAsReadHandler>();
         services.AddScoped<MarkAllNotificationsAsReadHandler>();
-        services.AddScoped<CandidateEvaluationInputBuilder>();
         return services;
     }
 }

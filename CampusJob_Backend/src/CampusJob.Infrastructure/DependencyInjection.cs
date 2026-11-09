@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Jobs.Commands.RecalculateFeaturedScores;
 using CampusJob.Application.Abstractions.Caching;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
@@ -281,7 +282,10 @@ public static class DependencyInjection
         services.AddHostedService<AIScreeningWorker>();
         services.AddHostedService<AIModerationWorker>();
         services.AddHostedService<OfferExpirationWorker>();
+        services.Configure<FeaturedJobScoringOptions>(configuration.GetSection(FeaturedJobScoringOptions.SectionName));
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<FeaturedJobScoringOptions>>().Value);
         services.AddHostedService<JobExpirationWorker>();
+        services.AddHostedService<FeaturedJobScoringWorker>();
         services.AddHostedService<PaymentExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
         services.AddHostedService<DatabaseBackupWorker>();

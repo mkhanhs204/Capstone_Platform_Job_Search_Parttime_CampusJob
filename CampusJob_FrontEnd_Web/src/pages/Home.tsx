@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { JobCard } from "../components/JobCard"
+import { JobSearchBox } from "../components/JobSearchBox"
 import { linkBtn } from "../components/ui"
-import { useStore } from "../store"
 import { jobs } from "../data"
-import { AdministrativeSelect } from "../components/AdministrativeSelect"
 import { jobsApi, type JobSummaryDto, type MatchingJobDto } from "../api/jobs"
 import { categoriesApi, type CategoryDto } from "../api/categories"
+import { useStore } from "../store"
+import { saveSearchKeyword } from "../utils/jobSearchHelper"
 
 const img = (id: string, w: number, h: number) => `https://images.unsplash.com/photo-${id}?w=${w}&h=${h}&fit=crop&auto=format`
 
@@ -42,6 +43,7 @@ const chips = [["🚨 Tuyển gấp", ""], ["Phục vụ", "phục vụ"], ["Thu
 
 export default function Home() {
   const { user } = useStore()
+  const userKey = user?.id || user?.email || "guest"
   const [q, setQ] = useState("")
   const [provinceCode, setProvinceCode] = useState("01")
   const [districtCode, setDistrictCode] = useState("")
@@ -53,9 +55,25 @@ export default function Home() {
   const [isLoadingMatching, setIsLoadingMatching] = useState(false)
   const [featuredJobs, setFeaturedJobs] = useState<JobSummaryDto[]>([])
   const [isLoadingFeatured, setIsLoadingFeatured] = useState(true)
+  const [featuredError, setFeaturedError] = useState<string | null>(null)
   const [apiCategories, setApiCategories] = useState<CategoryDto[]>([])
   const [, setIsLoadingCategories] = useState(true)
   const [showAllCategories, setShowAllCategories] = useState(false)
+
+  const loadFeaturedJobs = useCallback(async () => {
+    setIsLoadingFeatured(true)
+    setFeaturedError(null)
+    try {
+      const data = await jobsApi.getFeaturedJobs(6)
+      setFeaturedJobs(Array.isArray(data) ? data : [])
+    } catch (err) {
+      console.warn("Không thể tải danh sách việc nổi bật:", err)
+      setFeaturedJobs([])
+      setFeaturedError("Không thể kết nối máy chủ để tải việc làm nổi bật.")
+    } finally {
+      setIsLoadingFeatured(false)
+    }
+  }, [])
 
   useEffect(() => {
     let isMounted = true
@@ -81,19 +99,8 @@ export default function Home() {
         if (isMounted) setIsLoadingUrgent(false)
       })
 
-    // 2. Tải danh sách việc làm nổi bật (Featured Jobs — giữ nguyên 100%)
-    jobsApi.getFeaturedJobs(4)
-      .then((data) => {
-        if (isMounted && data && data.length > 0) {
-          setFeaturedJobs(data)
-        }
-      })
-      .catch((err) => {
-        console.warn("Không thể tải danh sách việc nổi bật:", err)
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingFeatured(false)
-      })
+    // 2. Tải danh sách việc làm nổi bật thật từ API (/api/jobs/featured)
+    void loadFeaturedJobs()
 
     // 3. Tải danh mục ngành nghề (Categories)
     categoriesApi.getCategories()
@@ -112,7 +119,7 @@ export default function Home() {
     // 4. Tải tổng số lượng việc làm đang mở (Total Active Jobs)
     jobsApi.getActiveJobsCount()
       .then((count) => {
-        if (isMounted && count > 0) {
+        if (isMounted && count >= 0) {
           setTotalJobsCount(count)
         }
       })
@@ -123,7 +130,7 @@ export default function Home() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [loadFeaturedJobs])
 
   // Tải danh sách AI Matching khi ứng viên đã đăng nhập
   useEffect(() => {
@@ -185,13 +192,12 @@ export default function Home() {
       : [jobs[0], jobs[1]].map((j) => ({ ...j, urgent: true } as unknown as JobSummaryDto))
   }, [urgentJobs])
 
-  const go = (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSearchSubmit = (finalKeyword: string) => {
     const p = new URLSearchParams()
-    if (q) p.set("q", q)
+    if (finalKeyword) p.set("q", finalKeyword)
     if (provinceCode) p.set("province", provinceCode)
     if (districtCode) p.set("district", districtCode)
-    window.location.hash = `#/jobs?${p}`
+    window.location.hash = `#/jobs${p.toString() ? `?${p}` : ""}`
   }
 
   return (
@@ -199,7 +205,7 @@ export default function Home() {
       {/* HERO SECTION */}
       <section className="wash relative">
         <div className="mx-auto grid max-w-6xl items-center gap-8 px-5 pb-16 pt-12 lg:grid-cols-[1.1fr_0.9fr] lg:pb-24 lg:pt-16">
-          <div className="relative z-10">
+          <div className="relative z-20">
             <p className="mb-4 font-hand text-xl text-brand">{totalJobsCount} tin tuyển dụng đang mở</p>
             <h1 className="font-display text-[2.75rem] font-extrabold leading-[1.02] tracking-tight text-navy sm:text-6xl lg:text-[4.25rem]">
               Việc thật,
@@ -210,17 +216,27 @@ export default function Home() {
               Tìm việc <span className="marker font-semibold text-navy">part-time khớp lịch học</span>, gần trường và minh bạch mức lương. Tích lũy kinh nghiệm, kiếm thêm thu nhập ngay từ năm nhất.
             </p>
 
-            <form onSubmit={go} className="mt-8 flex max-w-2xl flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] sm:flex-row sm:items-center sm:rounded-full">
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Vị trí, từ khóa, công ty" aria-label="Từ khóa" className="min-w-0 flex-1 rounded-full px-5 py-3 text-[15px] placeholder:text-ink-soft/60 focus:outline-none" />
-              <AdministrativeSelect provinceCode={provinceCode} districtCode={districtCode} onProvinceChange={setProvinceCode} onDistrictChange={setDistrictCode} layout="search-bar" />
-              <button className="rounded-full bg-brand px-7 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1741b8]">Tìm việc</button>
-            </form>
+            <JobSearchBox
+              variant="hero"
+              value={q}
+              onChange={setQ}
+              provinceCode={provinceCode}
+              districtCode={districtCode}
+              onProvinceChange={setProvinceCode}
+              onDistrictChange={setDistrictCode}
+              onSubmitSearch={handleSearchSubmit}
+              featuredJobs={featuredJobs}
+              categories={apiCategories}
+            />
 
             <div className="mt-5 flex max-w-xl flex-wrap gap-2">
               {chips.map(([t, k], i) => (
                 <a
                   key={t}
                   href={i === 0 ? "#/jobs?urgent=1" : `#/jobs${k ? `?q=${encodeURIComponent(k)}` : ""}`}
+                  onClick={() => {
+                    if (k) saveSearchKeyword(k, userKey)
+                  }}
                   className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
                     i === 0
                       ? "bg-red-600 text-white shadow-xs hover:bg-red-700"
@@ -478,7 +494,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* SECTION 5: VIỆC LÀM NỔI BẬT HÔM NAY (GIỮ NGUYÊN 100%) */}
+      {/* SECTION 5: VIỆC LÀM NỔI BẬT HÔM NAY */}
       <section className="mx-auto max-w-6xl px-5 py-20">
         <div className="mb-10 flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -511,9 +527,24 @@ export default function Home() {
               </div>
             ))}
           </div>
+        ) : featuredError ? (
+          <div className="rounded-3xl border border-rule bg-white p-8 text-center">
+            <p className="text-ink-soft">{featuredError}</p>
+            <button
+              type="button"
+              onClick={() => void loadFeaturedJobs()}
+              className="mt-4 inline-flex items-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1741b8]"
+            >
+              Thử tải lại
+            </button>
+          </div>
+        ) : featuredJobs.length === 0 ? (
+          <div className="rounded-3xl border border-rule bg-white p-8 text-center">
+            <p className="text-ink-soft">Hiện chưa có việc làm nổi bật nào đang mở tuyển.</p>
+          </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            {(featuredJobs.length > 0 ? featuredJobs : [jobs[0], jobs[1], jobs[2], jobs[11]]).map((j) => (
+            {featuredJobs.map((j) => (
               <JobCard key={j.id} j={j} />
             ))}
           </div>
