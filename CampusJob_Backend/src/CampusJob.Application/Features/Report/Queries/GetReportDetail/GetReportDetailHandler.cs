@@ -16,11 +16,19 @@ public sealed class GetReportDetailHandler(IReportRepository reports)
             ?? throw new AppException(ErrorCode.ReportNotFound);
         if (!canManage && report.ReporterId != currentUserId)
             throw new AppException(ErrorCode.ReportForbidden);
-        return Result<ReportDto>.Success(new()
+        var dto = new ReportDto
         {
-            Id = report.Id, ReporterId = report.ReporterId, TargetType = report.TargetType,
-            TargetId = report.TargetId, Reason = report.Reason, Status = report.Status,
+            Id = report.Id,
+            ReporterId = report.ReporterId,
+            ReporterName = report.Reporter?.FullName ?? report.Reporter?.Username,
+            ReporterEmail = report.Reporter?.Email,
+            TargetType = report.TargetType,
+            TargetId = report.TargetId,
+            Reason = report.Reason,
+            Status = report.Status,
             CreatedAtUtc = report.CreatedAtUtc
-        });
+        };
+        await reports.EnrichTargetTitlesAsync(new[] { dto }, cancellationToken);
+        return Result<ReportDto>.Success(dto);
     }
 }

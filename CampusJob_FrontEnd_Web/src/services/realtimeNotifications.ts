@@ -79,7 +79,17 @@ export function initRealtimeNotifications(userId?: string) {
         timestamp,
       }
 
-      // 1. Instantly refresh notifications list so bell badge updates
+      // 1. Cập nhật ngay lập tức vào store để chuông nhảy số trong 0ms
+      actions.addRealtimeNotification({
+        id: data?.id || data?.Id || Date.now(),
+        title,
+        body: message,
+        at: "Vừa xong",
+        read: false,
+        href: payload?.targetUrl || payload?.url || undefined,
+      })
+
+      // 2. Đồng bộ ngầm với database
       void actions.fetchNotifications()
 
       // If user is admin and this is a broadcast announcement, skip pop-up toast
@@ -97,6 +107,14 @@ export function initRealtimeNotifications(userId?: string) {
 
       // 2. Notify subscribers (toasts, UI banners)
       notifyListeners(notifEvent)
+    })
+
+    // Lắng nghe sự kiện cập nhật thông báo
+    connection.on("NotificationRead", () => {
+      void actions.fetchNotifications()
+    })
+    connection.on("NotificationsUpdated", () => {
+      void actions.fetchNotifications()
     })
 
     // On reconnect, re-join user group
@@ -143,7 +161,7 @@ function setupFallbackSync() {
     if (token) {
       void actions.fetchNotifications()
     }
-  }, 15000)
+  }, 4000)
 
   // When user returns to tab / focuses window, refresh immediately
   const handleVisibilityOrFocus = () => {

@@ -328,8 +328,9 @@ export function RecruiterShell({
                   <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                 </svg>
                 {unread > 0 && (
-                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-                    {unread > 99 ? "99+" : unread}
+                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white shadow-xs">
+                    <span className="absolute -inset-0.5 rounded-full bg-brand/50 animate-ping" />
+                    <span className="relative z-10">{unread > 99 ? "99+" : unread}</span>
                   </span>
                 )}
               </a>
