@@ -44,7 +44,7 @@ export default function Login({ next }: { next: string | null }) {
 
     const target =
       userRole === "recruiter"
-        ? "#/r"
+        ? (next && destinations[next]) || "#/"
         : userRole === "admin"
           ? adminLoginDestination(next)
           : userRole === "manager"
@@ -100,7 +100,7 @@ export default function Login({ next }: { next: string | null }) {
 
       const target =
         userRole === "recruiter"
-          ? "#/r"
+          ? (next && map[next]) || "#/"
           : userRole === "admin"
             ? adminLoginDestination(next)
             : userRole === "manager"

@@ -352,7 +352,7 @@ export interface CandidateCriterionEvaluationDto {
   reason?: string | null
 }
 
-export interface ApplicationStatusHistoryDto {
+export interface RecruiterApplicationStatusHistoryDto {
   id: number
   oldStatus?: string | null
   newStatus: string
@@ -488,7 +488,7 @@ export interface RecruiterCandidateDetailDto {
   portfolioMedia: CandidatePortfolioItemDto[]
   aiScreeningStatus: string | number
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
-  statusHistory: ApplicationStatusHistoryDto[]
+  statusHistory: RecruiterApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null
 }
 

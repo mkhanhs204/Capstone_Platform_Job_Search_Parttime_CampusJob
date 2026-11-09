@@ -127,6 +127,25 @@ function formatAiTaskStatus(status: unknown): [string, string] {
   return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
 }
 
+type PortfolioKind = "IMAGE" | "VIDEO" | "LINK"
+
+function getPortfolioKind(mediaType?: string | number, mediaUrl?: string): PortfolioKind {
+  const t = String(mediaType ?? "").toUpperCase()
+  if (t === "VIDEO" || t === "1" || /\.(mp4|webm|mov|ogg)($|\?)/i.test(mediaUrl || "")) {
+    return "VIDEO"
+  }
+  if (t === "LINK" || t === "2") {
+    return "LINK"
+  }
+  if (t === "IMAGE" || t === "0" || /\.(jpg|jpeg|png|webp|gif|svg)($|\?)/i.test(mediaUrl || "")) {
+    return "IMAGE"
+  }
+  if (/^https?:\/\//i.test(mediaUrl || "") && !/\.(jpg|jpeg|png|webp|gif|svg)($|\?)/i.test(mediaUrl || "")) {
+    return "LINK"
+  }
+  return "IMAGE"
+}
+
 export default function RCandidateDetail({ jobId, applicationId }: CandidateDetailProps) {
   const [detail, setDetail] = useState<RecruiterCandidateDetailDto | null>(null)
   const [loading, setLoading] = useState(true)
@@ -710,26 +729,84 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           {detail.portfolioMedia && detail.portfolioMedia.length > 0 && (
             <Card title={`Dự án & Minh chứng (${detail.portfolioMedia.length})`}>
               <div className="grid gap-4 sm:grid-cols-3">
-                {detail.portfolioMedia.map((m) => (
-                  <a
-                    key={m.id}
-                    href={m.mediaUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="group overflow-hidden rounded-2xl border border-rule bg-snow transition hover:shadow-md"
-                  >
-                    <img
-                      src={m.mediaUrl}
-                      alt={m.caption || m.title || "Portfolio"}
-                      className="aspect-video w-full object-cover transition-transform group-hover:scale-105"
-                    />
-                    <div className="p-3">
-                      <p className="truncate text-xs font-semibold text-navy">
-                        {m.caption || m.title || "Minh chứng dự án"}
-                      </p>
-                    </div>
-                  </a>
-                ))}
+                {detail.portfolioMedia.map((m) => {
+                  const kind = getPortfolioKind(m.mediaType, m.mediaUrl)
+                  return (
+                    <a
+                      key={m.id}
+                      href={m.mediaUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="group flex flex-col h-full overflow-hidden rounded-2xl border border-rule bg-snow transition hover:border-brand/40 hover:shadow-md"
+                    >
+                      {/* Media Header / Preview */}
+                      {kind === "IMAGE" && (
+                        <div className="relative aspect-video w-full overflow-hidden bg-snow">
+                          <img
+                            src={m.mediaUrl}
+                            alt={m.caption || m.title || "Minh chứng dự án"}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                          />
+                          <span className="absolute left-2.5 top-2.5 rounded-lg bg-navy/80 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+                            Hình ảnh
+                          </span>
+                        </div>
+                      )}
+
+                      {kind === "VIDEO" && (
+                        <div className="relative aspect-video w-full overflow-hidden bg-slate-900 flex items-center justify-center">
+                          <video
+                            src={m.mediaUrl}
+                            preload="metadata"
+                            className="h-full w-full object-cover opacity-85 transition-transform group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/35 transition group-hover:bg-black/20">
+                            <div className="flex size-11 items-center justify-center rounded-full bg-brand text-white shadow-lg transition-transform group-hover:scale-110">
+                              <svg className="size-5 fill-current ml-0.5" viewBox="0 0 24 24">
+                                <path d="M8 5v14l11-7z" />
+                              </svg>
+                            </div>
+                          </div>
+                          <span className="absolute left-2.5 top-2.5 rounded-lg bg-purple-600/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+                            Video clip
+                          </span>
+                        </div>
+                      )}
+
+                      {kind === "LINK" && (
+                        <div className="relative aspect-video w-full overflow-hidden bg-gradient-to-br from-amber-50 to-orange-100 flex flex-col items-center justify-center p-4 text-center border-b border-rule">
+                          <div className="flex size-11 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 mb-2 transition-transform group-hover:scale-110">
+                            <svg className="size-6" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
+                            </svg>
+                          </div>
+                          <span className="text-[11px] font-semibold text-amber-900 line-clamp-1 break-all max-w-[90%]">
+                            {(() => {
+                              try {
+                                return new URL(m.mediaUrl).hostname.replace(/^www\./, '')
+                              } catch {
+                                return "Liên kết ngoài"
+                              }
+                            })()}
+                          </span>
+                          <span className="absolute left-2.5 top-2.5 rounded-lg bg-amber-600/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+                            Liên kết dự án ↗
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Caption */}
+                      <div className="flex flex-1 p-3.5">
+                        <p
+                          className="text-xs font-semibold leading-relaxed text-navy break-words"
+                          title={m.caption || m.title || "Minh chứng dự án"}
+                        >
+                          {m.caption || m.title || "Minh chứng dự án"}
+                        </p>
+                      </div>
+                    </a>
+                  )
+                })}
               </div>
             </Card>
           )}
