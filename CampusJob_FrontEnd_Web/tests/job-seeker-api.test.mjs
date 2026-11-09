@@ -82,6 +82,34 @@ function adapter(handle = (config) => response(config, { items: [], availableGri
   apiClient.defaults.adapter = run
   axios.defaults.adapter = run
 }
+
+test("notifications are cleared on account switch and a late response cannot restore the previous inbox", async () => {
+  update((s) => ({ ...s, notifs: [{ id: 1, title: "Private A", body: "A only", read: false }] }))
+  let release
+  let requested
+  const started = new Promise(resolve => { requested = resolve })
+  adapter(async config => {
+    requested()
+    return new Promise(resolve => { release = () => resolve(response(config, { items: [
+      { id: 1, title: "Private A", content: "A only", isRead: false, notificationType: "SYSTEM", createdAtUtc: "2026-11-10T08:00:00Z" },
+    ], totalCount: 1 })) })
+  })
+  const fetch = actions.fetchNotifications()
+  await started
+  values.set("cjs_access_token", "token-b")
+  update(s => ({ ...s, user: user("b") }))
+  assert.deepEqual(snapshot().notifs, [])
+  release()
+  await fetch
+  assert.deepEqual(snapshot().notifs, [])
+})
+
+test("notification cache is cleared when the session expires", () => {
+  update((s) => ({ ...s, notifs: [{ id: 2, title: "Private", body: "Private", read: false }] }))
+  values.delete("cjs_access_token")
+  update(s => ({ ...s, user: null }))
+  assert.deepEqual(snapshot().notifs, [])
+})
 beforeEach(() => {
   values.clear()
   update((s) => ({ ...s, user: null }))

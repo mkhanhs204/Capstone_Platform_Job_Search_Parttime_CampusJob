@@ -285,11 +285,7 @@ const initial: State = {
   prefs: { cats: ["Phục vụ", "Gia sư"], districts: ["Cầu Giấy"], minPay: 25000, shiftType: "Tất cả", alert: true },
   profile: emptyProfile(),
   profileOwnerId: null,
-  notifs: [
-    { id: 3, title: "Moon Cafe mời bạn phỏng vấn", body: "Nhà tuyển dụng đã chấp nhận hồ sơ cho vị trí Nhân viên phục vụ ca tối. Vui lòng xác nhận lịch.", at: "Hôm nay", read: false, href: "#/applications" },
-    { id: 2, title: "Có 3 việc mới khớp lịch rảnh của bạn", body: "Các ca tối ở Cầu Giấy vừa được đăng.", at: "Hôm qua", read: false, href: "#/schedule" },
-    { id: 1, title: "Hồ sơ của bạn đã được hiển thị", body: "Nhà tuyển dụng có thể tìm thấy hồ sơ của bạn.", at: "3 ngày trước", read: true, href: "#/me" },
-  ],
+  notifs: [],
   reports: [],
 }
 
@@ -307,6 +303,8 @@ try {
       parsed.admin.rules = []
     }
     state = { ...initial, ...parsed }
+    // Notifications must be reloaded for the authenticated session.
+    state.notifs = []
     // Old caches did not record ownership. Never reuse those profiles for a session.
     if (!state.user?.id || state.profileOwnerId !== state.user.id || !localStorage.getItem("cjs_access_token")) {
       state = { ...state, profile: emptyProfile(), profileOwnerId: state.user?.id ?? null }
@@ -335,6 +333,7 @@ export function update(fn: (s: State) => State) {
         seekerPreferences: null,
         busy: [],
         prefs: initial.prefs,
+        notifs: [],
       }
     : next
   try {
@@ -629,15 +628,17 @@ export const actions = {
   },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
   async fetchNotifications(isRead?: boolean | string) {
+    const ownerId = state.user?.id
     try {
       const token = localStorage.getItem("cjs_access_token")
-      if (!token) return
+      if (!token || !actions.isCurrentUser(ownerId)) return
       const param = typeof isRead === "boolean" ? isRead : undefined
       const res = await notificationsApi.getNotifications({ isRead: param, pageNumber: 1, pageSize: 50 })
+      if (!actions.isCurrentUser(ownerId) || localStorage.getItem("cjs_access_token") !== token) return
       const mapped = res.items.map(mapNotificationDtoToNotif)
       update((s) => ({ ...s, notifs: mapped }))
     } catch {
-      // Keep local mock if API fails
+      // Retain only the current session's previously loaded notifications.
     }
   },
   async read(id: number) {

@@ -10,6 +10,7 @@ using CampusJob.Application.Features.Offers.Commands.ExpireJobOffer;
 using CampusJob.Application.Features.Offers.Queries.GetOfferExpirationCandidates;
 using CampusJob.Application.Features.Jobs.Queries.GetAutoCompletionCandidates;
 using CampusJob.Application.Features.Notifications.Commands.MarkAllNotificationsAsRead;
+using CampusJob.Application.Features.Notifications.Commands.BroadcastNotification;
 using CampusJob.Application.Features.Notifications.Commands.MarkNotificationAsRead;
 using CampusJob.Application.Features.Notifications.Queries.GetNotifications;
 using CampusJob.Application.Features.Notifications.Queries.GetUnreadNotificationCount;
@@ -409,6 +410,7 @@ public static class DependencyInjection
         services.AddScoped<AnalyzeContentPostHandler>();
 
         // Notifications (UC-13)
+        services.AddScoped<BroadcastNotificationHandler>();
         services.AddScoped<GetNotificationsHandler>();
         services.AddScoped<GetUnreadNotificationCountHandler>();
         services.AddScoped<MarkNotificationAsReadHandler>();

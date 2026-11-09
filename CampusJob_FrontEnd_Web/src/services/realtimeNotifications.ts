@@ -3,6 +3,8 @@ import { actions } from "../store"
 
 export interface RealtimeNotificationEvent {
   id?: string | number
+  eventId?: string
+  notificationType?: string
   title: string
   message: string
   payload?: any
@@ -14,6 +16,7 @@ type NotificationListener = (event: RealtimeNotificationEvent) => void
 let connection: signalR.HubConnection | null = null
 let currentUserId: string | null = null
 let pollingTimer: number | null = null
+let removeFocusListeners: (() => void) | null = null
 const listeners: Set<NotificationListener> = new Set()
 
 export function onRealtimeNotification(listener: NotificationListener): () => void {
@@ -38,41 +41,40 @@ function notifyListeners(event: RealtimeNotificationEvent) {
 
 export function initRealtimeNotifications(userId?: string) {
   const token = localStorage.getItem("cjs_access_token")
-  if (!token) return
-
-  if (userId) {
-    currentUserId = userId
-  }
-
-  // If already connected with the same user, avoid re-init
-  if (connection && connection.state === signalR.HubConnectionState.Connected) {
-    if (currentUserId) {
-      void connection.invoke("JoinUserGroup", currentUserId).catch(() => {})
-    }
-    return
-  }
+  if (!token || !userId) { stopRealtimeNotifications(); return }
+  if (connection && currentUserId === userId) return
+  stopRealtimeNotifications()
+  currentUserId = userId
 
   // 1. Establish SignalR WebSocket connection
   try {
     const hubUrl = "/hubs/notifications"
-    connection = new signalR.HubConnectionBuilder()
+    const nextConnection = new signalR.HubConnectionBuilder()
       .withUrl(hubUrl, {
-        accessTokenFactory: () => localStorage.getItem("cjs_access_token") || "",
+        accessTokenFactory: () => isCurrentConnection() ? localStorage.getItem("cjs_access_token") || "" : "",
         skipNegotiation: false,
         transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling,
       })
       .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
       .configureLogging(signalR.LogLevel.Warning)
       .build()
+    connection = nextConnection
+    const isCurrentConnection = () => connection === nextConnection && currentUserId === userId
+      && actions.isCurrentUser(userId)
+      && !!localStorage.getItem("cjs_access_token")
 
     // Handle "ReceiveNotification"
-    connection.on("ReceiveNotification", (data: any) => {
+    nextConnection.on("ReceiveNotification", (data: any) => {
+      if (!isCurrentConnection()) return
       const title = data?.title || data?.Title || "Thông báo mới"
       const message = data?.message || data?.Message || data?.content || data?.Content || ""
       const timestamp = data?.timestamp || data?.Timestamp || new Date().toISOString()
       const payload = data?.payload || data?.Payload
 
       const notifEvent: RealtimeNotificationEvent = {
+        id: data?.id ?? data?.Id,
+        eventId: data?.eventId ?? data?.EventId,
+        notificationType: data?.notificationType ?? data?.NotificationType,
         title,
         message,
         payload,
@@ -82,48 +84,25 @@ export function initRealtimeNotifications(userId?: string) {
       // 1. Instantly refresh notifications list so bell badge updates
       void actions.fetchNotifications()
 
-      // If user is admin and this is a broadcast announcement, skip pop-up toast
-      try {
-        const storedUser = localStorage.getItem("cjs_user")
-        if (storedUser) {
-          const u = JSON.parse(storedUser)
-          if (u?.role === "admin" && (payload?.targetRole || payload?.TargetRole)) {
-            return
-          }
-        }
-      } catch {
-        // ignore
-      }
-
       // 2. Notify subscribers (toasts, UI banners)
       notifyListeners(notifEvent)
     })
 
-    // On reconnect, re-join user group
-    connection.onreconnected(async () => {
-      if (currentUserId && connection) {
-        try {
-          await connection.invoke("JoinUserGroup", currentUserId)
-        } catch {
-          // ignore
-        }
-      }
+    // The server joins the authenticated user's group on every connection.
+    nextConnection.onreconnected(() => {
+      if (!isCurrentConnection()) return
       void actions.fetchNotifications()
     })
 
     // Start connection
-    connection
+    nextConnection
       .start()
-      .then(async () => {
-        if (currentUserId && connection) {
-          try {
-            await connection.invoke("JoinUserGroup", currentUserId)
-          } catch {
-            // ignore
-          }
-        }
+      .then(() => {
+        if (!isCurrentConnection()) { void nextConnection.stop().catch(() => {}); return }
+        void actions.fetchNotifications()
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
+        if (!isCurrentConnection()) return
         console.warn("[RealtimeNotifications] SignalR connect failed, fallback to polling:", err)
       })
   } catch (err) {
@@ -155,14 +134,18 @@ function setupFallbackSync() {
     }
   }
 
-  window.addEventListener("visibilitychange", handleVisibilityOrFocus)
+  document.addEventListener("visibilitychange", handleVisibilityOrFocus)
   window.addEventListener("focus", handleVisibilityOrFocus)
+  removeFocusListeners = () => {
+    document.removeEventListener("visibilitychange", handleVisibilityOrFocus)
+    window.removeEventListener("focus", handleVisibilityOrFocus)
+  }
 }
 
 export function stopRealtimeNotifications() {
   if (connection) {
     try {
-      void connection.stop()
+      void connection.stop().catch(() => {})
     } catch {
       // ignore
     }
@@ -173,4 +156,6 @@ export function stopRealtimeNotifications() {
     pollingTimer = null
   }
   currentUserId = null
+  removeFocusListeners?.()
+  removeFocusListeners = null
 }

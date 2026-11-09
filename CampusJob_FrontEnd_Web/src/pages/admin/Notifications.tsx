@@ -84,7 +84,6 @@ export default function AdminNotifications() {
     setTargetRole("ALL")
     setStep("compose")
     setSendError("")
-    setSendSuccess("")
     setShowModal(true)
   }
 

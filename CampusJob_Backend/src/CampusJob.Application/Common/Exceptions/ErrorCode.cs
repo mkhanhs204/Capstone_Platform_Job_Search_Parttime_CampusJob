@@ -563,4 +563,17 @@ new(
     // --- 9000-9099: Notifications ---
     public static readonly ErrorCode NotificationNotFound =
         new(9001, "The requested notification was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode NotificationTargetRoleInvalid =
+        new(9002, "Target role must be ALL, JOBSEEKER, RECRUITER, or MANAGER.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationTitleInvalid =
+        new(9003, "Notification title must contain between 3 and 255 characters.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationContentInvalid =
+        new(9004, "Notification content must contain between 5 and 5000 characters.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationTypeInvalid =
+        new(9005, "Notification type must not exceed 50 characters.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationRecipientsNotFound =
+        new(9006, "No eligible notification recipients were found.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationGroupForbidden =
+        new(9007, "You can only manage your own notification group.", ErrorType.Forbidden);
 }

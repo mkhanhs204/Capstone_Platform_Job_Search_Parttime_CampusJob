@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationBroadcastRepository, NotificationRepository>();
         services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)

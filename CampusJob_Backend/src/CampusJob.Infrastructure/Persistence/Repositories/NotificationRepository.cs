@@ -1,10 +1,11 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
-public class NotificationRepository : INotificationRepository
+public class NotificationRepository : INotificationRepository, INotificationBroadcastRepository
 {
     private readonly CampusJobDbContext _dbContext;
 
@@ -12,6 +13,18 @@ public class NotificationRepository : INotificationRepository
     {
         _dbContext = dbContext;
     }
+
+    public async Task<IReadOnlyList<string>> GetRecipientIdsAsync(string targetRole, string excludedUserId, CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Users.AsNoTracking().Where(user => user.Id != excludedUserId
+            && user.Role.Name != "ADMIN"
+            && (user.AccountStatus == AccountStatus.Active || user.AccountStatus == AccountStatus.PendingVerification));
+        if (targetRole != "ALL") query = query.Where(user => user.Role.Name == targetRole);
+        return await query.Select(user => user.Id).ToListAsync(cancellationToken);
+    }
+
+    public Task AddNotificationsAsync(IReadOnlyCollection<Notification> notifications, CancellationToken cancellationToken = default) =>
+        _dbContext.Notifications.AddRangeAsync(notifications, cancellationToken);
 
     public async Task<(IReadOnlyCollection<Notification> Items, int TotalCount)> GetUserNotificationsPagedAsync(
         string userId,
