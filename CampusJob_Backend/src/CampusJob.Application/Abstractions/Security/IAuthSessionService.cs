@@ -31,6 +31,7 @@ namespace CampusJob.Application.Abstractions.Security
         Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default);
         Task RevokeSessionAsync(string sessionId, string userId, CancellationToken cancellationToken = default);
         Task RevokeAllUserSessionsAsync(string userId, CancellationToken cancellationToken = default);
+        Task<int> PurgeExpiredUserSessionsAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(0);
 
 
         // --- Quản lý OTP (TTL 5 phút, tối đa 5 lần thử sai, chờ 60s mới được gửi lại)

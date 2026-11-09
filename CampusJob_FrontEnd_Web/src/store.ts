@@ -44,7 +44,7 @@ export type PostStatus = "DRAFT" | "OPEN" | "CLOSED"
 export type Mod = "PENDING" | "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"
 export type Criterion = { id: number; name: string; value: string; required: boolean }
 export type Posting = {
-  id: number; title: string; cat: string; district: string; address: string
+  id: number; title: string; cat: string; district: string; address: string; provinceCode?: string; districtCode?: string
   min: number; max: number; unit: "giờ" | "ngày" | "buổi"
   shift: string; days: string; slots: number; urgent: boolean
   desc: string; req: string; status: PostStatus; hidden: boolean; mod: Mod

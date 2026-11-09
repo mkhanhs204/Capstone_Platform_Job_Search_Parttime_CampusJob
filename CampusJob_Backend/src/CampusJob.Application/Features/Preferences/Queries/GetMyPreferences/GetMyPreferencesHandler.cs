@@ -45,7 +45,8 @@ public class GetMyPreferencesHandler
             WeightSalary: preference?.WeightSalary ?? 1.00m,
             WeightCategory: preference?.WeightCategory ?? 1.00m,
             PreferredCategories: preferredDtos,
-            AvailableCategories: availableDtos
+            AvailableCategories: availableDtos,
+            WeightSchedule: preference?.WeightSchedule ?? 1.00m
         );
 
         return Result<JobSeekerPreferencesDto>.Success(dto);

@@ -50,7 +50,8 @@ public class UpdateJobSeekerPreferencesHandler
             MaxDistanceKm = Math.Round(command.MaxDistanceKm, 2),
             WeightDistance = Math.Round(command.WeightDistance, 2),
             WeightSalary = Math.Round(command.WeightSalary, 2),
-            WeightCategory = Math.Round(command.WeightCategory, 2)
+            WeightCategory = Math.Round(command.WeightCategory, 2),
+            WeightSchedule = Math.Round(command.WeightSchedule, 2)
         };
 
         await _jobSeekerRepository.UpsertPreferencesAsync(preferenceEntity, requestedCategoryIds, cancellationToken);
@@ -71,7 +72,8 @@ public class UpdateJobSeekerPreferencesHandler
             WeightSalary: preferenceEntity.WeightSalary,
             WeightCategory: preferenceEntity.WeightCategory,
             PreferredCategories: preferredDtos,
-            AvailableCategories: availableDtos
+            AvailableCategories: availableDtos,
+            WeightSchedule: preferenceEntity.WeightSchedule
         );
 
         return Result<JobSeekerPreferencesDto>.Success(resultDto);

@@ -263,7 +263,8 @@ public class JobSeekerPreferencesTests
             MaxDistanceKm = 10m,
             WeightDistance = 0m,
             WeightSalary = 0m,
-            WeightCategory = 0m
+            WeightCategory = 0m,
+            WeightSchedule = 0m
         };
 
         var ex = Assert.Throws<ValidationException>(() =>

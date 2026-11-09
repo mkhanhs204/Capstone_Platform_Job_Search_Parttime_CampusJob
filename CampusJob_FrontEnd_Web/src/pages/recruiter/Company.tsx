@@ -5,6 +5,98 @@ import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { ractions, useStore } from "../../store"
 
+
+export type EmployerType = "INDIVIDUAL" | "STORE" | "ENTERPRISE"
+
+interface EmployerTypeOption {
+  type: EmployerType
+  title: string
+  icon: string
+  subtitle: string
+  badge: string
+}
+
+const EMPLOYER_TYPES: EmployerTypeOption[] = [
+  {
+    type: "INDIVIDUAL",
+    title: "Cá nhân / Hộ gia đình",
+    icon: "🏠",
+    subtitle: "Gia sư, người trông trẻ, phụ việc gia đình, chăm sóc thú cưng...",
+    badge: "Phổ biến",
+  },
+  {
+    type: "STORE",
+    title: "Cửa hàng / Hộ quán",
+    icon: "☕",
+    subtitle: "Quán cà phê, trà sữa, quán ăn, shop thời trang mini...",
+    badge: "Phổ biến",
+  },
+  {
+    type: "ENTERPRISE",
+    title: "Doanh nghiệp / Tổ chức",
+    icon: "🏢",
+    subtitle: "Công ty, văn phòng, agency, trung tâm đào tạo...",
+    badge: "Chính quy",
+  },
+]
+
+const TYPE_CONFIG: Record<
+  EmployerType,
+  {
+    nameLabel: string
+    namePlaceholder: string
+    nameError: string
+    websiteLabel: string
+    websitePlaceholder: string
+    addressLabel: string
+    addressPlaceholder: string
+    addressError: string
+    descLabel: string
+    descPlaceholder: string
+    trustTip: string
+  }
+> = {
+  INDIVIDUAL: {
+    nameLabel: "Tên người đại diện / Hộ gia đình *",
+    namePlaceholder: "Ví dụ: Gia đình chị Thanh Mai, Bác Hoàng Long, Anh Tuấn...",
+    nameError: "Vui lòng nhập tên người đại diện hoặc hộ gia đình.",
+    websiteLabel: "Trang cá nhân / Mạng xã hội (không bắt buộc)",
+    websitePlaceholder: "Link Facebook, Zalo hoặc LinkedIn cá nhân...",
+    addressLabel: "Địa chỉ làm việc / Nơi làm việc *",
+    addressPlaceholder: "Số nhà, ngõ/đường, phường/xã, quận/huyện (nơi sinh viên đến làm)",
+    addressError: "Vui lòng nhập địa chỉ nơi làm việc.",
+    descLabel: "Giới thiệu gia đình & nhu cầu công việc",
+    descPlaceholder: "Mô tả ngắn gọn về nhu cầu công việc, thời gian cần người, sự hỗ trợ ăn uống/đi lại dành cho sinh viên...",
+    trustTip: "Với cá nhân / hộ gia đình, việc xác thực CCCD chính chủ là yếu tố then chốt giúp sinh viên hoàn toàn yên tâm đến làm việc. Tin đăng của bạn sẽ nhận huy hiệu ✓ Đã xác minh (Verified) uy tín.",
+  },
+  STORE: {
+    nameLabel: "Tên cửa hàng / Thương hiệu *",
+    namePlaceholder: "Ví dụ: Highlands Coffee - Cầu Giấy, Tiệm Bánh Mì Cô Ba, Shop 20...",
+    nameError: "Vui lòng nhập tên cửa hàng hoặc thương hiệu.",
+    websiteLabel: "Fanpage / Website cửa hàng (không bắt buộc)",
+    websitePlaceholder: "Link Fanpage Facebook, Instagram, ShopeeFood hoặc Website...",
+    addressLabel: "Địa chỉ cửa hàng / Cơ sở làm việc *",
+    addressPlaceholder: "Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố",
+    addressError: "Vui lòng nhập địa chỉ cửa hàng.",
+    descLabel: "Giới thiệu cửa hàng & môi trường làm việc",
+    descPlaceholder: "Mô tả về quy mô quán, tính chất ca làm việc, hỗ trợ ăn uống hoặc thưởng chuyên cần cho sinh viên...",
+    trustTip: "Chủ quán / quản lý cửa hàng định danh CCCD chính chủ sẽ được cấp huy hiệu ✓ Đã xác minh (Verified), tăng 80% lượt sinh viên ứng tuyển ca làm.",
+  },
+  ENTERPRISE: {
+    nameLabel: "Tên công ty / Doanh nghiệp *",
+    namePlaceholder: "Ví dụ: Công ty Cổ phần Công nghệ ABC, Trung tâm Anh ngữ Edu...",
+    nameError: "Vui lòng nhập tên công ty hoặc doanh nghiệp.",
+    websiteLabel: "Website doanh nghiệp",
+    websitePlaceholder: "https://example.vn",
+    addressLabel: "Địa chỉ làm việc / Trụ sở văn phòng *",
+    addressPlaceholder: "Số nhà, tòa nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố",
+    addressError: "Vui lòng nhập địa chỉ trụ sở/văn phòng.",
+    descLabel: "Giới thiệu doanh nghiệp",
+    descPlaceholder: "Mô tả ngắn gọn về môi trường làm việc, văn hóa công ty và chế độ hỗ trợ dành cho sinh viên...",
+    trustTip: "Đại diện doanh nghiệp xác thực CCCD gắn chip hợp pháp sẽ giúp tin tuyển dụng được kiểm duyệt nhanh và hiển thị ưu tiên trên CampusJob.",
+  },
+}
+
 export default function Company() {
   const { recruiter: r, user } = useStore()
   const [loadingProfile, setLoadingProfile] = useState(true)
@@ -17,6 +109,21 @@ export default function Company() {
   const [e, setE] = useState<Record<string, string>>({})
   const [ok, setOk] = useState(false)
   const [savingCompany, setSavingCompany] = useState(false)
+  const [employerType, setEmployerType] = useState<EmployerType>(() => {
+    const saved = localStorage.getItem("cjs_recruiter_type") as EmployerType
+    if (saved && (saved === "INDIVIDUAL" || saved === "STORE" || saved === "ENTERPRISE")) {
+      return saved
+    }
+    return "STORE"
+  })
+
+  const handleTypeChange = (type: EmployerType) => {
+    setEmployerType(type)
+    localStorage.setItem("cjs_recruiter_type", type)
+    setE({})
+  }
+
+  const activeCfg = TYPE_CONFIG[employerType]
 
   // eKYC states
   const [showEkycForm, setShowEkycForm] = useState(false)
@@ -145,8 +252,8 @@ export default function Company() {
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
     const n: Record<string, string> = {}
-    if (!f.name.trim()) n.name = "Vui lòng nhập tên cửa hàng / doanh nghiệp."
-    if (!f.address.trim()) n.address = "Vui lòng nhập địa chỉ làm việc."
+    if (!f.name.trim()) n.name = activeCfg.nameError
+    if (!f.address.trim()) n.address = activeCfg.addressError
     setE(n)
     setOk(false)
     if (Object.keys(n).length) return
@@ -246,8 +353,8 @@ export default function Company() {
   return (
     <RecruiterShell
       active="company"
-      title="Hồ sơ công ty & Định danh eKYC"
-      intro="Thông tin cửa hàng hiển thị trên tin tuyển dụng và trạng thái xác thực danh tính bằng CCCD gắn chip."
+      title="Hồ sơ nhà tuyển dụng & Định danh eKYC"
+      intro="Thông tin nhà tuyển dụng (cá nhân, hộ gia đình, cửa hàng hoặc doanh nghiệp) hiển thị trên tin tuyển dụng và trạng thái xác thực bằng CCCD gắn chip."
     >
       <div className="space-y-6">
         {/* Card 1: Thông tin cửa hàng / doanh nghiệp */}
@@ -271,25 +378,75 @@ export default function Company() {
             </div>
           ) : (
             <form onSubmit={save} noValidate className="grid gap-4 sm:grid-cols-2">
+              {/* Bộ chọn loại hình nhà tuyển dụng */}
+              <div className="sm:col-span-2 mb-2">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-navy">
+                    Loại hình nhà tuyển dụng:
+                  </span>
+                  <span className="text-xs text-ink-soft">
+                    Chọn nhóm phù hợp để tự động hiển thị mẫu thông tin tương ứng
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {EMPLOYER_TYPES.map((item) => {
+                    const active = employerType === item.type
+                    return (
+                      <button
+                        key={item.type}
+                        type="button"
+                        onClick={() => handleTypeChange(item.type)}
+                        className={`group relative flex flex-col items-start rounded-2xl border-2 p-3.5 text-left transition-all duration-200 cursor-pointer ${
+                          active
+                            ? "border-brand bg-brand/5 shadow-sm ring-2 ring-brand/15"
+                            : "border-rule/80 bg-paper/60 hover:border-brand/40 hover:bg-mist/40"
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between mb-1.5">
+                          <span className="text-2xl transition-transform group-hover:scale-110">
+                            {item.icon}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              active
+                                ? "bg-brand text-white"
+                                : "bg-mist text-ink-soft"
+                            }`}
+                          >
+                            {active ? "✓ Đang chọn" : item.badge}
+                          </span>
+                        </div>
+                        <span className="text-sm font-bold text-navy">
+                          {item.title}
+                        </span>
+                        <span className="mt-1 text-xs text-ink-soft leading-relaxed line-clamp-2">
+                          {item.subtitle}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
               <Field
-                label="Tên cửa hàng / doanh nghiệp *"
-                placeholder="Ví dụ: Chuỗi Highlands Coffee - Cầu Giấy"
+                label={activeCfg.nameLabel}
+                placeholder={activeCfg.namePlaceholder}
                 value={f.name}
                 onChange={(x) => setF({ ...f, name: x.target.value })}
                 error={e.name}
               />
 
               <Field
-                label="Website doanh nghiệp"
-                placeholder="https://example.vn"
+                label={activeCfg.websiteLabel}
+                placeholder={activeCfg.websitePlaceholder}
                 value={f.website}
                 onChange={(x) => setF({ ...f, website: x.target.value })}
               />
 
               <div className="sm:col-span-2">
                 <Field
-                  label="Địa chỉ làm việc / Trụ sở *"
-                  placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố"
+                  label={activeCfg.addressLabel}
+                  placeholder={activeCfg.addressPlaceholder}
                   value={f.address}
                   onChange={(x) => setF({ ...f, address: x.target.value })}
                   error={e.address}
@@ -297,10 +454,10 @@ export default function Company() {
               </div>
 
               <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-sm font-semibold">Giới thiệu doanh nghiệp</span>
+                <span className="mb-1.5 block text-sm font-semibold">{activeCfg.descLabel}</span>
                 <textarea
                   rows={4}
-                  placeholder="Mô tả ngắn gọn về môi trường làm việc, văn hóa ca làm và chế độ hỗ trợ dành cho sinh viên..."
+                  placeholder={activeCfg.descPlaceholder}
                   value={f.desc}
                   onChange={(x) => setF({ ...f, desc: x.target.value })}
                   className={areaCls}
@@ -319,7 +476,7 @@ export default function Company() {
                 </Button>
                 {ok && (
                   <span role="status" className="text-sm font-semibold text-[#12793a]">
-                    ✓ Đã cập nhật hồ sơ công ty thành công.
+                    ✓ Đã cập nhật hồ sơ nhà tuyển dụng thành công.
                   </span>
                 )}
               </div>
@@ -344,6 +501,9 @@ export default function Company() {
               <span className="text-base">🛡️</span>
               <span>Bảo vệ Dữ liệu Cá nhân theo Nghị định 13/2023/NĐ-CP & Luật Căn cước 2023</span>
             </div>
+            <p className="mt-2 text-emerald-900 font-medium">
+              💡 {activeCfg.trustTip}
+            </p>
             <ul className="mt-2 list-disc space-y-1 pl-4 text-emerald-900/90">
               <li>
                 <strong>Zero-Retention (Không lưu file ảnh):</strong> Ảnh CCCD và ảnh Selfie chỉ được đọc tức thời trên RAM để AI đối chiếu và lập tức hủy vĩnh viễn sau khi có kết quả.

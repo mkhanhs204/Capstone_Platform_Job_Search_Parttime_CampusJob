@@ -141,7 +141,7 @@ const adminAccountLinks = [
 const publicPortalNav = [
   { label: "Trang chủ", href: "#/home", match: ["home"] },
   { label: "Chợ việc làm", href: "#/jobs", match: ["jobs", "job"] },
-  { label: "Cộng đồng", href: "#/community", match: ["community"] },
+  { label: "Cộng đồng", href: "/community", match: ["community"] },
 ]
 
 export function Header({ route }: { route: string }) {
@@ -234,7 +234,7 @@ export function Header({ route }: { route: string }) {
                     : user.role === "admin"
                     ? adminAccountLinks.map(({ label, href }) => [label, href])
                     : user.role === "recruiter"
-                    ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/r/account"]]
+                    ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ nhà tuyển dụng", "#/r/company"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/r/account"]]
                     : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]
                   ).map(([l, h]) => (
                     <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist transition">{l}</a>
