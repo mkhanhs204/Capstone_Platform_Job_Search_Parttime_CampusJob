@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react"
 import { getErrorMessage } from "../api/client"
-import { apiFieldErrors, type FieldErrors } from "../pages/admin/formValidation"
+import { apiFieldErrors, type FieldErrors } from "./formValidation"
 
 export default function useAdminForm<T extends object>(initial: T, validator: (form: T) => FieldErrors<T>) {
   const [values, setValues] = useState(initial)

@@ -3,8 +3,8 @@ import { AdminShell, showAdminToast } from "../../components/admin"
 import AdminReportContent from "../../components/AdminReportContent"
 import { Button } from "../../components/ui"
 import { adminApi } from "../../api/admin"
-import { validateDateRange } from "./formValidation"
-import { reportDate } from "./reportMetrics"
+import { validateDateRange } from "../../utils/formValidation"
+import { reportDate } from "../../utils/reportMetrics"
 import { DataState, DateFilters, dateRange, dateTime, downloadCsv, roleNames, statusNames, useAdminQuery, vietnamDate } from "../../components/adminData"
 
 export default function Reports() {

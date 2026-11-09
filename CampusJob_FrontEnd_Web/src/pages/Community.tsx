@@ -7,7 +7,7 @@ import CommunityDeleteDialog from "../components/CommunityDeleteDialog"
 import CommunityEditDialog from "../components/CommunityEditDialog"
 import CommunityCreateDialog from "../components/CommunityCreateDialog"
 import CommunityGuidelinesModal from "../components/CommunityGuidelinesModal"
-import { formatCommunityTime, formatRelativeTime, mergeCommunityPosts } from "./communityPresentation"
+import { formatCommunityTime, formatRelativeTime, mergeCommunityPosts } from "../utils/communityPresentation"
 import { avatarTone, initials } from "../components/seeker"
 
 const reportOptions = [

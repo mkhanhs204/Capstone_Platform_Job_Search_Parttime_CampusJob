@@ -4,7 +4,7 @@ import SearchClearButton from "../../components/SearchClearButton"
 import AdminLogDetailsDrawer from "../../components/AdminLogDetailsDrawer"
 import { Card, Toggle, Modal } from "../../components/seeker"
 import { Button } from "../../components/ui"
-import { validateDateRange } from "./formValidation"
+import { validateDateRange } from "../../utils/formValidation"
 import { adminApi, type Params } from "../../api/admin"
 import {
   DataState,
