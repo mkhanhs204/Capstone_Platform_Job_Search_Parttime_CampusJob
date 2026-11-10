@@ -624,6 +624,10 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
             builder.Property(e => e.UserId).HasColumnName("user_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
             builder.Property(e => e.NotificationType).HasColumnName("notification_type").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
+            builder.Property(e => e.SourceEventKey).HasColumnName("source_event_key").HasColumnType("varchar(160)").HasMaxLength(160).UseCollation("utf8mb4_bin");
+            builder.Property(e => e.SourceEventType).HasColumnName("source_event_type").HasColumnType("varchar(80)").HasMaxLength(80);
+            builder.Property(e => e.SourceApplicationId).HasColumnName("source_application_id").HasColumnType("bigint");
+            builder.HasIndex(e => e.SourceEventKey).IsUnique().HasDatabaseName("uq_notification_source_event");
             builder.Property(e => e.Title).HasColumnName("title").HasColumnType("varchar(255)").IsRequired().HasMaxLength(255);
             builder.Property(e => e.Content).HasColumnName("content").HasColumnType("text").IsRequired();
             builder.Property(e => e.IsRead).HasColumnName("is_read").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
@@ -638,10 +642,17 @@ public static class SchemaModelConfiguration
             builder.HasKey(e => e.Id);
             builder.Ignore(e => e.DomainEvents);
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
-            builder.Property(e => e.EventKey).HasColumnName("event_key").HasColumnType("varchar(160)").IsRequired().HasMaxLength(160);
+            builder.Property(e => e.EventKey).HasColumnName("event_key").HasColumnType("varchar(160)").IsRequired().HasMaxLength(160).UseCollation("utf8mb4_bin");
             builder.Property(e => e.EventType).HasColumnName("event_type").HasColumnType("varchar(80)").IsRequired().HasMaxLength(80);
             builder.Property(e => e.RecipientUserId).HasColumnName("recipient_user_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
             builder.Property(e => e.ApplicationId).HasColumnName("application_id").HasColumnType("bigint");
+            builder.Property(e => e.NotificationId).HasColumnName("notification_id").HasColumnType("bigint");
+            builder.Property(e => e.PayloadVersion).HasColumnName("payload_version").HasColumnType("int").HasDefaultValue(0);
+            builder.Property(e => e.NotificationType).HasColumnName("notification_type").HasColumnType("varchar(50)").HasMaxLength(50);
+            builder.Property(e => e.Title).HasColumnName("title").HasColumnType("varchar(255)").HasMaxLength(255);
+            builder.Property(e => e.Content).HasColumnName("content").HasColumnType("text");
+            builder.Property(e => e.ClaimToken).HasColumnName("claim_token").HasColumnType("varchar(64)").HasMaxLength(64).IsConcurrencyToken();
+            builder.Property(e => e.ClaimedUntilUtc).HasColumnName("claimed_until").HasColumnType("datetime");
             builder.Property(e => e.Payload).HasColumnName("payload").HasColumnType("json").IsRequired();
             builder.Property(e => e.DeliveryStatus).HasColumnName("delivery_status").HasColumnType("enum('PENDING','PROCESSING','SENT','FAILED')").IsRequired().HasConversion(new DatabaseEnumConverter<NotificationOutboxDeliveryStatus>()).HasDefaultValue(NotificationOutboxDeliveryStatus.Pending);
             builder.Property(e => e.AttemptCount).HasColumnName("attempt_count").HasColumnType("int").IsRequired().HasDefaultValue(0);
@@ -651,6 +662,9 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.HasIndex(e => e.EventKey).IsUnique();
             builder.HasIndex(e => new { e.DeliveryStatus, e.NextAttemptAtUtc }).HasDatabaseName("idx_outbox_dispatch");
+            builder.HasIndex(e => new { e.DeliveryStatus, e.ClaimedUntilUtc }).HasDatabaseName("idx_outbox_lease");
+            builder.HasOne(e => e.Notification).WithMany().HasForeignKey(e => e.NotificationId)
+                .OnDelete(DeleteBehavior.SetNull).HasConstraintName("fk_outbox_notification");
             builder.HasOne(e => e.RecipientUser).WithMany(e => e.NotificationOutboxes)
                 .HasForeignKey(e => e.RecipientUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_outbox_user");
             builder.HasOne(e => e.Application).WithMany(e => e.NotificationOutboxes)

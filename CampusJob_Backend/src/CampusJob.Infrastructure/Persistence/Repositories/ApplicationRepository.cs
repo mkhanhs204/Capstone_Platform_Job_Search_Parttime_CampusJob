@@ -440,14 +440,8 @@ public class ApplicationRepository : IApplicationRepository
 
     public async Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
     {
-        // Chong lap EventKey trong notification_outbox
-        var exists = await _dbContext.NotificationOutboxes
-            .AnyAsync(o => o.EventKey == outbox.EventKey, cancellationToken);
-        if (!exists)
-        {
-            await _dbContext.Notifications.AddAsync(notification, cancellationToken);
-            await _dbContext.NotificationOutboxes.AddAsync(outbox, cancellationToken);
-        }
+        // Compatibility entry point for existing recruiter/application/offer handlers.
+        await new NotificationOutboxRepository(_dbContext).AddAsync(notification, outbox, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetCompletedApplicationsPendingReviewReminderAsync(
@@ -465,9 +459,8 @@ public class ApplicationRepository : IApplicationRepository
                 a.Status == ApplicationStatus.Completed &&
                 a.Review == null &&
                 (!a.CompletedAtUtc.HasValue || a.CompletedAtUtc.Value <= completedBeforeUtc) &&
-                !_dbContext.NotificationOutboxes.Any(o =>
-                    o.ApplicationId == a.Id &&
-                    o.EventType == "POST_JOB_REVIEW_REMINDER"))
+                !_dbContext.NotificationOutboxes.Any(o => o.ApplicationId == a.Id && o.EventType == "POST_JOB_REVIEW_REMINDER")
+                && !_dbContext.Notifications.Any(n => n.SourceEventKey == "REVIEW_REMINDER:" + a.Id))
             .OrderBy(a => a.CompletedAtUtc)
             .Take(batchSize)
             .ToListAsync(cancellationToken);

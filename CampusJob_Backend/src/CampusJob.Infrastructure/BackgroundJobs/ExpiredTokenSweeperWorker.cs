@@ -74,7 +74,11 @@ public class ExpiredTokenSweeperWorker : BackgroundService
             var outboxCutoff = DateTime.UtcNow.AddDays(-_options.OutboxRetentionDays);
             var expiredOutbox = await dbContext.NotificationOutboxes
                 .Where(o => o.DeliveryStatus == NotificationOutboxDeliveryStatus.Sent
-                         && (o.DeliveredAtUtc != null ? o.DeliveredAtUtc <= outboxCutoff : o.CreatedAtUtc <= outboxCutoff))
+                         && (o.DeliveredAtUtc != null ? o.DeliveredAtUtc <= outboxCutoff : o.CreatedAtUtc <= outboxCutoff)
+                         // Retain the event key if no durable inbox receipt exists (including legacy rows).
+                         && dbContext.Notifications.Any(n => n.SourceEventKey == o.EventKey
+                             && n.UserId == o.RecipientUserId && n.SourceEventType == o.EventType
+                             && n.SourceApplicationId == o.ApplicationId))
                 .OrderBy(o => o.CreatedAtUtc)
                 .Take(_options.BatchSize)
                 .ToListAsync(cancellationToken);

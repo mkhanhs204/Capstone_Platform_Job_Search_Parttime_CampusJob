@@ -1157,6 +1157,21 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(50)")
                         .HasColumnName("notification_type");
 
+                    b.Property<long?>("SourceApplicationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("source_application_id");
+
+                    b.Property<string>("SourceEventKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)")
+                        .HasColumnName("source_event_key")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("SourceEventType")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)")
+                        .HasColumnName("source_event_type");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -1170,6 +1185,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("user_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SourceEventKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_notification_source_event");
 
                     b.HasIndex("UserId");
 
@@ -1195,6 +1214,20 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("attempt_count");
 
+                    b.Property<string>("ClaimToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("claim_token");
+
+                    b.Property<DateTime?>("ClaimedUntilUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("claimed_until");
+
+                    b.Property<string>("Content")
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime")
@@ -1216,7 +1249,8 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(160)
                         .HasColumnType("varchar(160)")
-                        .HasColumnName("event_key");
+                        .HasColumnName("event_key")
+                        .UseCollation("utf8mb4_bin");
 
                     b.Property<string>("EventType")
                         .IsRequired()
@@ -1233,16 +1267,36 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("next_attempt_at");
 
+                    b.Property<long?>("NotificationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("notification_id");
+
+                    b.Property<string>("NotificationType")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("notification_type");
+
                     b.Property<string>("Payload")
                         .IsRequired()
                         .HasColumnType("json")
                         .HasColumnName("payload");
+
+                    b.Property<int>("PayloadVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("payload_version");
 
                     b.Property<string>("RecipientUserId")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)")
                         .HasColumnName("recipient_user_id");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("title");
 
                     b.HasKey("Id");
 
@@ -1251,7 +1305,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.HasIndex("EventKey")
                         .IsUnique();
 
+                    b.HasIndex("NotificationId");
+
                     b.HasIndex("RecipientUserId");
+
+                    b.HasIndex("DeliveryStatus", "ClaimedUntilUtc")
+                        .HasDatabaseName("idx_outbox_lease");
 
                     b.HasIndex("DeliveryStatus", "NextAttemptAtUtc")
                         .HasDatabaseName("idx_outbox_dispatch");
@@ -2526,6 +2585,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_outbox_application");
 
+                    b.HasOne("CampusJob.Domain.Entities.Notification", "Notification")
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_outbox_notification");
+
                     b.HasOne("CampusJob.Domain.Entities.User", "RecipientUser")
                         .WithMany("NotificationOutboxes")
                         .HasForeignKey("RecipientUserId")
@@ -2534,6 +2599,8 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_outbox_user");
 
                     b.Navigation("Application");
+
+                    b.Navigation("Notification");
 
                     b.Navigation("RecipientUser");
                 });

@@ -576,4 +576,10 @@ new(
         new(9006, "No eligible notification recipients were found.", ErrorType.Validation);
     public static readonly ErrorCode NotificationGroupForbidden =
         new(9007, "You can only manage your own notification group.", ErrorType.Forbidden);
+    public static readonly ErrorCode NotificationEventInvalid =
+        new(9008, "Notification event data is invalid.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationEventConflict =
+        new(9009, "This notification event already exists. Reload the committed state before retrying.", ErrorType.Conflict);
+    public static readonly ErrorCode NotificationOutboxNotDispatchable =
+        new(9010, "This outbox record requires review before it can be dispatched.", ErrorType.Conflict);
 }

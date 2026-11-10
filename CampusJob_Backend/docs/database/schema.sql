@@ -709,6 +709,12 @@ CREATE TABLE notification (
 
    user_id VARCHAR(50) NOT NULL,
 
+     source_event_key VARCHAR(160) COLLATE utf8mb4_bin NULL,
+
+     source_event_type VARCHAR(80) NULL,
+
+     source_application_id BIGINT NULL,
+
    notification_type VARCHAR(50) NOT NULL,
 
    title VARCHAR(255) NOT NULL,
@@ -719,7 +725,9 @@ CREATE TABLE notification (
 
    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-   CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+     UNIQUE KEY uq_notification_source_event (source_event_key),
+
+     CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 
 ) ENGINE=InnoDB;
 
@@ -727,20 +735,29 @@ CREATE TABLE notification (
 -- Existing notification table stores in-app notifications for each target user.  
 CREATE TABLE notification_outbox (  
     id BIGINT AUTO_INCREMENT PRIMARY KEY,  
-    event_key VARCHAR(160) NOT NULL UNIQUE COMMENT 'Stable deduplication key',  
+    event_key VARCHAR(160) COLLATE utf8mb4_bin NOT NULL UNIQUE COMMENT 'Stable deduplication key',
     event_type VARCHAR(80) NOT NULL,  
     recipient_user_id VARCHAR(50) NOT NULL,  
     application_id BIGINT NULL,  
+    notification_id BIGINT NULL,
+    payload_version INT NOT NULL DEFAULT 0 COMMENT '0 = legacy review required; 1 = linked display snapshot',
+    notification_type VARCHAR(50) NULL,
+    title VARCHAR(255) NULL,
+    content TEXT NULL,
     payload JSON NOT NULL COMMENT 'Use minimal metadata, no raw CV or sensitive details',  
     delivery_status ENUM('PENDING','PROCESSING','SENT','FAILED') NOT NULL DEFAULT 'PENDING',  
     attempt_count INT NOT NULL DEFAULT 0,  
     next_attempt_at DATETIME NULL,  
     delivered_at DATETIME NULL,  
     last_error VARCHAR(1000) NULL,  
+    claim_token VARCHAR(64) NULL,
+    claimed_until DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     CONSTRAINT fk_outbox_user FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_outbox_application FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE SET NULL,  
+    CONSTRAINT fk_outbox_notification FOREIGN KEY (notification_id) REFERENCES notification(id) ON DELETE SET NULL,
     INDEX idx_outbox_dispatch (delivery_status,next_attempt_at),  
+    INDEX idx_outbox_lease (delivery_status,claimed_until),
     CONSTRAINT chk_outbox_attempt CHECK (attempt_count >= 0)  
 ) ENGINE=InnoDB;
 
