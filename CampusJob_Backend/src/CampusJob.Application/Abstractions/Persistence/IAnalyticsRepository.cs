@@ -25,4 +25,6 @@ public interface IAnalyticsRepository
     Task<int> GetActiveUsersAsync(string? role, CancellationToken cancellationToken = default);
     Task<JobPostingPerformanceDto> GetJobPostingPerformanceAsync(GetJobPostingPerformanceQuery query,
         AnalyticsPeriod period, DateTime nowUtc, int? exportLimit = null, CancellationToken cancellationToken = default);
+    Task<RecruiterDashboardDto> GetRecruiterDashboardAsync(string recruiterId, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
 }

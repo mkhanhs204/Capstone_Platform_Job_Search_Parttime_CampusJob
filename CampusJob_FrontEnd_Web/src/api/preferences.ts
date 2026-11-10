@@ -18,6 +18,7 @@ export interface JobSeekerPreferencesDto {
   weightDistance: number
   weightSalary: number
   weightCategory: number
+  weightSchedule?: number
   preferredCategories: PreferredCategoryItemDto[]
   availableCategories: CategoryOptionDto[]
 }
@@ -28,6 +29,7 @@ export interface UpdateJobSeekerPreferencesCommand {
   weightDistance: number
   weightSalary: number
   weightCategory: number
+  weightSchedule?: number
   preferredCategoryIds: number[]
 }
 

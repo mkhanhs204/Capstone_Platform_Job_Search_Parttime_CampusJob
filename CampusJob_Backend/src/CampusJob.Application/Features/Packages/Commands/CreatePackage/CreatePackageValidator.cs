@@ -43,6 +43,12 @@ public class CreatePackageValidator
             errors["PostLimits"] = new[] { "Package must provide at least one posting limit (normal or urgent posts greater than 0)." };
         }
 
+        // 6. Validate Description length
+        if (!string.IsNullOrWhiteSpace(command.Description) && command.Description.Trim().Length > 500)
+        {
+            errors[nameof(command.Description)] = new[] { "Package description must not exceed 500 characters." };
+        }
+
         if (errors.Count > 0)
         {
             throw new ValidationException(errors);

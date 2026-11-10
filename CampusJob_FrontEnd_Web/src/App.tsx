@@ -27,6 +27,7 @@ import Preferences from "./pages/seeker/Preferences"
 import Schedule from "./pages/seeker/Schedule"
 
 import Candidates from "./pages/recruiter/Candidates"
+import RCandidateDetail from "./pages/recruiter/CandidateDetail"
 
 import Company from "./pages/recruiter/Company"
 
@@ -367,6 +368,10 @@ export default function App() {
 
         case "candidates":
           page = <Candidates />
+          break
+
+        case "candidate":
+          page = <RCandidateDetail jobId={Number(s.rest[0])} applicationId={Number(s.rest[1])} />
           break
 
         case "packages":

@@ -237,5 +237,44 @@ namespace CampusJob.Infrastructure.Security
             await _cache.SetAsync(SessionKey(sessionId), updatedSession, session.ExpiresAtUtc - nowUtc, cancellationToken);
             return true;
         }
+
+        public async Task<int> PurgeExpiredUserSessionsAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            var userSessionsKey = UserSessionsKey(userId);
+            var sessionIds = await _cache.GetAsync<List<string>>(userSessionsKey, cancellationToken);
+            if (sessionIds == null || sessionIds.Count == 0) return 0;
+
+            var validSessionIds = new List<string>();
+            var purgedCount = 0;
+            var now = DateTime.UtcNow;
+
+            foreach (var sid in sessionIds)
+            {
+                var session = await GetSessionAsync(sid, cancellationToken);
+                if (session == null || session.ExpiresAtUtc <= now)
+                {
+                    purgedCount++;
+                    await _cache.RemoveAsync(SessionKey(sid), cancellationToken);
+                }
+                else
+                {
+                    validSessionIds.Add(sid);
+                }
+            }
+
+            if (purgedCount > 0)
+            {
+                if (validSessionIds.Count > 0)
+                {
+                    await _cache.SetAsync(userSessionsKey, validSessionIds, TimeSpan.FromDays(7), cancellationToken);
+                }
+                else
+                {
+                    await _cache.RemoveAsync(userSessionsKey, cancellationToken);
+                }
+            }
+
+            return purgedCount;
+        }
     }
 }

@@ -7,5 +7,6 @@ public record UpdateJobSeekerPreferencesCommand
     public decimal WeightDistance { get; init; } = 1.00m;
     public decimal WeightSalary { get; init; } = 1.00m;
     public decimal WeightCategory { get; init; } = 1.00m;
+    public decimal WeightSchedule { get; init; } = 1.00m;
     public IReadOnlyList<int> PreferredCategoryIds { get; init; } = Array.Empty<int>();
 }

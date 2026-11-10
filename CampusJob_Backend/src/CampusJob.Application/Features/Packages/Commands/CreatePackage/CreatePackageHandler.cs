@@ -61,13 +61,18 @@ public class CreatePackageHandler
             throw new AppException(ErrorCode.PackageNameDuplicate);
         }
 
+        var description = string.IsNullOrWhiteSpace(command.Description)
+            ? null
+            : command.Description.Trim();
+
         var package = new Package
         {
             Name = name,
             Price = command.Price,
             NormalPostLimit = command.NormalPostLimit,
             UrgentPostLimit = command.UrgentPostLimit,
-            IsActive = command.IsActive
+            IsActive = command.IsActive,
+            Description = description
         };
 
         await _packageRepository.AddAsync(package, cancellationToken);
@@ -80,7 +85,8 @@ public class CreatePackageHandler
             package.NormalPostLimit,
             package.UrgentPostLimit,
             package.IsActive,
-            TotalPurchases: 0);
+            TotalPurchases: 0,
+            Description: package.Description);
 
         return Result<ManagerPackageDto>.Success(dto);
     }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { ManagerShell } from "../../components/manager"
 import { Pill } from "../../components/recruiter"
 import { Card, Modal } from "../../components/seeker"
-import { Button, Field } from "../../components/ui"
+import { Button, Field, TextareaField } from "../../components/ui"
 import {
   managerPackagesApi,
   type ManagerPackageDto,
@@ -18,6 +18,7 @@ interface PackageFormState {
   normalPostLimit: number
   urgentPostLimit: number
   isActive: boolean
+  description: string
 }
 
 const emptyForm: PackageFormState = {
@@ -26,6 +27,7 @@ const emptyForm: PackageFormState = {
   normalPostLimit: 5,
   urgentPostLimit: 1,
   isActive: true,
+  description: "",
 }
 
 type FilterTab = "ALL" | "ACTIVE" | "INACTIVE"
@@ -75,7 +77,10 @@ export default function MPackages() {
   const filteredPackages = useMemo(() => {
     const q = search.trim().toLowerCase()
     return packages.filter((p) => {
-      const matchSearch = !q || p.name.toLowerCase().includes(q)
+      const matchSearch =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.description ?? "").toLowerCase().includes(q)
       const matchTab =
         tab === "ALL"
           ? true
@@ -122,6 +127,7 @@ export default function MPackages() {
       normalPostLimit: p.normalPostLimit ?? 0,
       urgentPostLimit: p.urgentPostLimit ?? 0,
       isActive: p.isActive,
+      description: p.description ?? "",
     })
   }
 
@@ -132,6 +138,7 @@ export default function MPackages() {
 
     const errors: Record<string, string> = {}
     const trimmedName = formState.name.trim()
+    const trimmedDesc = formState.description.trim()
 
     if (!trimmedName) {
       errors.name = "Vui lòng nhập tên gói."
@@ -163,6 +170,10 @@ export default function MPackages() {
       errors.normalPostLimit = "Gói phải có ít nhất 1 lượt đăng (tin thường hoặc khẩn)."
     }
 
+    if (trimmedDesc.length > 500) {
+      errors.description = "Mô tả gói không được vượt quá 500 ký tự."
+    }
+
     setFormErrors(errors)
     if (Object.keys(errors).length > 0) return
 
@@ -176,6 +187,7 @@ export default function MPackages() {
         normalPostLimit: formState.normalPostLimit,
         urgentPostLimit: formState.urgentPostLimit,
         isActive: formState.isActive,
+        description: trimmedDesc || null,
       }
 
       if (formState.id) {
@@ -279,7 +291,7 @@ export default function MPackages() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo tên gói..."
+            placeholder="Tìm theo tên hoặc mô tả gói..."
             className="w-full rounded-2xl border border-rule bg-white px-4 py-2.5 text-sm text-navy placeholder:text-ink-soft focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
           />
         </div>
@@ -348,6 +360,12 @@ export default function MPackages() {
                 <p className="mt-3 font-display text-2xl font-extrabold text-brand">
                   {p.price > 0 ? `${p.price.toLocaleString("vi-VN")}đ` : "Miễn phí (0đ)"}
                 </p>
+
+                {p.description && (
+                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-soft" title={p.description}>
+                    {p.description}
+                  </p>
+                )}
 
                 <div className="mt-3 rounded-2xl bg-snow p-3 text-xs text-ink-soft">
                   <div className="flex items-center justify-between py-1">
@@ -419,6 +437,7 @@ export default function MPackages() {
             <div className="sm:col-span-2">
               <Field
                 label="Tên gói *"
+                placeholder="VD: Gói Tăng tốc, Gói Chuỗi cửa hàng..."
                 value={formState.name}
                 onChange={(e) =>
                   setFormState({ ...formState, name: e.target.value })
@@ -473,6 +492,19 @@ export default function MPackages() {
                   })
                 }
                 error={formErrors.urgentPostLimit}
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <TextareaField
+                label="Mô tả gói (Description)"
+                rows={3}
+                placeholder="Mô tả ngắn gọn quyền lợi hoặc đối tượng phù hợp của gói đăng tin..."
+                value={formState.description}
+                onChange={(e) =>
+                  setFormState({ ...formState, description: e.target.value })
+                }
+                error={formErrors.description}
               />
             </div>
 
@@ -570,4 +602,3 @@ export default function MPackages() {
     </ManagerShell>
   )
 }
-

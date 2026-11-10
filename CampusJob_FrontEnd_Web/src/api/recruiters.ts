@@ -382,6 +382,64 @@ export interface CandidateHistoricalReviewDto {
   isCurrentRecruiter: boolean
 }
 
+// --- Recruiter Dashboard DTOs ---
+export interface RecruiterDashboardQuotaDto {
+  normalPostsRemaining: number
+  urgentPostsRemaining: number
+}
+
+export interface RecruiterDashboardPendingCandidateDto {
+  applicationId: number
+  jobId: number
+  jobTitle: string
+  jobSeekerId: string
+  fullName: string
+  avatarUrl?: string | null
+  appliedAtUtc: string
+  aiScreeningStatus?: string | null
+  matchedCriteriaCount: number
+  totalCriteriaCount: number
+}
+
+export interface RecruiterDashboardRecentJobDto {
+  id: number
+  title: string
+  status: number
+  statusName: string
+  createdAtUtc: string
+  totalApplications: number
+  shiftsCount: number
+}
+
+export interface RecruiterDashboardTrendDto {
+  date: string
+  dayLabel: string
+  count: number
+}
+
+export interface RecruiterDashboardDto {
+  openJobsCount: number
+  totalJobsCount: number
+  pendingApplicationsCount: number
+  offeredApplicationsCount: number
+  confirmedApplicationsCount: number
+  completedApplicationsCount: number
+  rejectedApplicationsCount: number
+  totalApplicationsCount: number
+  quota: RecruiterDashboardQuotaDto
+  recentPendingCandidates: RecruiterDashboardPendingCandidateDto[]
+  recentJobs: RecruiterDashboardRecentJobDto[]
+  weeklyTrends: RecruiterDashboardTrendDto[]
+}
+
+export interface GeocodeResultDto {
+  latitude: number
+  longitude: number
+  inputAddress: string
+  formattedAddress?: string | null
+  oldFormattedAddress?: string | null
+}
+
 export interface CandidateHistoricalReviewsResponseDto {
   averageRating?: number | null
   totalReviewsCount: number
@@ -468,6 +526,16 @@ export interface ReviewResultDto {
   rating: number
   comment?: string | null
   createdAtUtc: string
+}
+
+export interface CreateReportDto {
+  targetType: "JOB" | "APPLICATION" | "USER" | "REVIEW" | "POST" | "COMMENT" | number
+  targetId: string
+  reason: string
+}
+
+export interface CreateReportResultDto {
+  id: number
 }
 
 // --- Enum Normalizers & Badge Helpers (BE C# Integer <-> String) ---
@@ -621,7 +689,28 @@ export function getProficiencyLabel(level: unknown): string {
   return "Cơ bản"
 }
 
+const REPORT_TARGET_TYPE_MAP: Record<string, number> = {
+  USER: 0,
+  JOB: 1,
+  APPLICATION: 2,
+  REVIEW: 3,
+  POST: 4,
+  COMMENT: 5,
+}
+
 export const recruitersApi = {
+  // --- Recruiter Dashboard ---
+  async getDashboard(): Promise<RecruiterDashboardDto> {
+    const { data } = await apiClient.get<RecruiterDashboardDto>("/dashboards/recruiter")
+    return data
+  },
+
+  // --- Location Geocoding ---
+  async geocodeAddress(address: string): Promise<GeocodeResultDto> {
+    const { data } = await apiClient.post<GeocodeResultDto>("/locations/geocode", { address })
+    return data
+  },
+
   // --- Profile & eKYC ---
   async getMyProfile(): Promise<RecruiterProfileDto> {
     const { data } = await apiClient.get<RecruiterProfileDto>("/recruiters/me/profile")
@@ -791,6 +880,22 @@ export const recruitersApi = {
     const { data } = await apiClient.get<CandidateHistoricalReviewsResponseDto>(
       `/jobs/${jobId}/applications/${applicationId}/candidate-reviews`
     )
+    return data
+  },
+
+  /**
+   * Gửi báo cáo sự cố hoặc vi phạm (POST /api/reports)
+   */
+  async createReport(dto: CreateReportDto): Promise<CreateReportResultDto> {
+    const numericType =
+      typeof dto.targetType === "number"
+        ? dto.targetType
+        : (REPORT_TARGET_TYPE_MAP[String(dto.targetType).toUpperCase()] ?? 1)
+    const { data } = await apiClient.post<CreateReportResultDto>("/reports", {
+      targetType: numericType,
+      targetId: String(dto.targetId),
+      reason: dto.reason,
+    })
     return data
   },
 }

@@ -26,6 +26,7 @@ const vnd = (n: number) => `${n.toLocaleString("vi-VN")}đ`
 interface CheckoutModalData {
   orderCode: number
   packageName: string
+  packageDescription?: string | null
   pricePaid: number
   checkoutUrl?: string
   status: PaymentOrderStatus
@@ -178,6 +179,7 @@ export default function Packages() {
       setCheckoutModal({
         orderCode: res.orderCode,
         packageName: res.packageName,
+        packageDescription: pkg.description,
         pricePaid: res.pricePaid,
         checkoutUrl: res.checkoutUrl,
         status: normalizePaymentStatus(res.status),
@@ -276,9 +278,11 @@ export default function Packages() {
 
   // Open existing order for status check / retry
   const openOrderModal = (item: TransactionHistoryItemDto) => {
+    const matchedPkg = packages.find((p) => p.id === item.packageId)
     setCheckoutModal({
       orderCode: item.orderCode,
       packageName: item.packageName,
+      packageDescription: matchedPkg?.description,
       pricePaid: item.pricePaid,
       status: normalizePaymentStatus(item.status),
       normalPostLimit: item.normalPostLimit,
@@ -395,6 +399,16 @@ export default function Packages() {
                   >
                     Mã dịch vụ #{p.id}
                   </p>
+
+                  {p.description && (
+                    <p
+                      className={`mt-2.5 rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                        isPopular ? "bg-white/10 text-white/85" : "bg-snow text-ink-soft"
+                      }`}
+                    >
+                      {p.description}
+                    </p>
+                  )}
 
                   <p className="mt-4 font-display text-3xl font-extrabold">
                     {p.price > 0 ? vnd(p.price) : "Miễn phí"}
@@ -584,6 +598,11 @@ export default function Packages() {
                   {checkoutModal.packageName}
                 </span>
               </div>
+              {checkoutModal.packageDescription && (
+                <div className="mt-2 rounded-xl bg-white p-2.5 text-xs text-ink-soft">
+                  {checkoutModal.packageDescription}
+                </div>
+              )}
               <div className="mt-2 flex items-center justify-between">
                 <span className="text-xs text-ink-soft">Số tiền thanh toán:</span>
                 <span className="font-display text-2xl font-extrabold text-brand">

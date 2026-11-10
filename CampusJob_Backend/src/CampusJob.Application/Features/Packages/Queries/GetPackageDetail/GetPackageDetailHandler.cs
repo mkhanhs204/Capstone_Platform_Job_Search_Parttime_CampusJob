@@ -20,6 +20,6 @@ public class GetPackageDetailHandler
             return Result<PackageDto>.Failure($"Package {query.PackageId} not found.");
 
         return Result<PackageDto>.Success(new PackageDto(
-            p.Id, p.Name, p.Price, p.NormalPostLimit, p.UrgentPostLimit));
+            p.Id, p.Name, p.Price, p.NormalPostLimit, p.UrgentPostLimit, p.Description));
     }
 }

@@ -266,10 +266,14 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.AiModerationResultJson).HasColumnName("ai_moderation_result_json").HasColumnType("json");
             builder.Property(e => e.ManagerModerationStatus).HasColumnName("manager_moderation_status").HasColumnType("enum('NOT_REQUIRED','PENDING','APPROVED','REJECTED','CHANGES_REQUESTED')").IsRequired().HasConversion(new DatabaseEnumConverter<JobManagerModerationStatus>()).HasDefaultValue(JobManagerModerationStatus.NotRequired);
             builder.Property(e => e.Version).HasColumnName("version").HasColumnType("char(36)").IsConcurrencyToken();
+            builder.Property(e => e.ViewCount).HasColumnName("view_count").HasColumnType("int").IsRequired().HasDefaultValue(0);
+            builder.Property(e => e.FeaturedScore).HasColumnName("featured_score").HasColumnType("double").IsRequired().HasDefaultValue(0d);
+            builder.Property(e => e.FeaturedScoreUpdatedAtUtc).HasColumnName("featured_score_updated_at").HasColumnType("datetime");
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.Property(e => e.ExpiredAtUtc).HasColumnName("expired_at").HasColumnType("datetime");
             builder.HasIndex(e => e.Location).HasDatabaseName("idx_jobs_location");
             builder.HasIndex(e => e.CreatedAtUtc).HasDatabaseName("idx_jobs_created_at");
+            builder.HasIndex(e => e.FeaturedScore).HasDatabaseName("idx_jobs_featured_score");
             builder.HasOne(e => e.Recruiter).WithMany(e => e.Jobs)
                 .HasForeignKey(e => e.RecruiterId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_jobs_recruiter");
             builder.HasOne(e => e.Category).WithMany(e => e.Jobs)
@@ -474,6 +478,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Price).HasColumnName("price").HasColumnType("decimal(12,2)").IsRequired();
             builder.Property(e => e.NormalPostLimit).HasColumnName("normal_post_limit").HasColumnType("int");
             builder.Property(e => e.UrgentPostLimit).HasColumnName("urgent_post_limit").HasColumnType("int");
+            builder.Property(e => e.Description).HasColumnName("description").HasColumnType("varchar(500)").HasMaxLength(500);
 
             builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(true);
         });
@@ -604,6 +609,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','IN_REVIEW','ACCEPTED','REJECTED','RESOLVED')").IsRequired().HasConversion(new DatabaseEnumConverter<ReportStatus>()).HasDefaultValue(ReportStatus.Pending);
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.HasIndex(e => new { e.TargetType, e.TargetId }).HasDatabaseName("idx_report_target");
+            builder.HasIndex(e => new { e.TargetType, e.TargetId, e.Status }).HasDatabaseName("idx_report_target_status");
             builder.HasIndex(e => new { e.Status, e.CreatedAtUtc }).HasDatabaseName("idx_report_status");
             builder.HasIndex(e => e.CreatedAtUtc).HasDatabaseName("idx_report_created_at");
             builder.HasOne(e => e.Reporter).WithMany(e => e.Reports)

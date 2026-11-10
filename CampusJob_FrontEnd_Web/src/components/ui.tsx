@@ -1,6 +1,7 @@
 import { actions, useStore } from "../store"
 import { avatarTone, initials } from "./seeker"
-import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
+import { JobSearchBox } from "./JobSearchBox"
+import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
   return (
@@ -141,7 +142,7 @@ const adminAccountLinks = [
 const publicPortalNav = [
   { label: "Trang chủ", href: "#/home", match: ["home"] },
   { label: "Chợ việc làm", href: "#/jobs", match: ["jobs", "job"] },
-  { label: "Cộng đồng", href: "#/community", match: ["community"] },
+  { label: "Cộng đồng", href: "/community", match: ["community"] },
 ]
 
 const managerHeaderNav = [
@@ -151,21 +152,46 @@ const managerHeaderNav = [
   { label: "Báo cáo vi phạm", href: "#/m/reports", match: ["reports"] },
 ]
 
+function readQueryKeywordFromHash(): string {
+  const hash = window.location.hash || ""
+  const qIndex = hash.indexOf("?")
+  if (qIndex < 0) return ""
+  const params = new URLSearchParams(hash.slice(qIndex + 1))
+  return params.get("q") || ""
+}
+
 export function Header({ route }: { route: string }) {
   const [open, setOpen] = useState(false)
-  const [q, setQ] = useState("")
+  const [q, setQ] = useState(() => (route === "jobs" ? readQueryKeywordFromHash() : ""))
   const [menu, setMenu] = useState(false)
   const { user, notifs } = useStore()
   const isAdmin = user?.role === "admin"
   const unread = notifs.filter((n) => !n.read).length
   const activeNav = user?.role === "recruiter" ? publicPortalNav : user?.role === "manager" ? managerHeaderNav : seekerNav
   const headerNav = isAdmin ? adminHeaderNav : activeNav
-  const search = (e: React.FormEvent) => {
-    e.preventDefault()
-    window.location.hash = `#/jobs?q=${encodeURIComponent(q)}`
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      if (window.location.hash.startsWith("#/jobs")) {
+        setQ(readQueryKeywordFromHash())
+      } else {
+        setQ("")
+      }
+    }
+    syncFromLocation()
+    window.addEventListener("hashchange", syncFromLocation)
+    return () => window.removeEventListener("hashchange", syncFromLocation)
+  }, [route])
+
+  const submitHeaderSearch = (finalKeyword: string) => {
+    const params = new URLSearchParams()
+    if (finalKeyword) params.set("q", finalKeyword)
+    const qs = params.toString()
+    window.location.hash = qs ? `#/jobs?${qs}` : "#/jobs"
   }
+
   return (
-    <header className="sticky top-0 z-30 border-b border-rule/70 bg-white/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-rule/70 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-6 px-5">
         <Logo />
         <nav aria-label="Điều hướng chính" className="ml-2 hidden items-center gap-1 text-sm lg:flex">
@@ -185,15 +211,14 @@ export function Header({ route }: { route: string }) {
           })}
         </nav>
         {!isAdmin && (
-          <form onSubmit={search} className="ml-auto hidden md:block lg:ml-auto">
-            <input
+          <div className="ml-auto hidden md:block lg:ml-auto">
+            <JobSearchBox
+              variant="header"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Tìm ca làm nhanh…"
-              aria-label="Tìm ca làm nhanh"
-              className="w-48 rounded-full border-2 border-rule bg-snow px-4 py-2 text-sm placeholder:text-ink-soft/60 focus:border-brand focus:bg-white focus:outline-none"
+              onChange={setQ}
+              onSubmitSearch={submitHeaderSearch}
             />
-          </form>
+          </div>
         )}
         {user ? (
           <div className={`relative hidden items-center gap-2.5 md:flex ${isAdmin ? "ml-auto" : ""}`}>
@@ -242,7 +267,7 @@ export function Header({ route }: { route: string }) {
                     : user.role === "admin"
                     ? adminAccountLinks.map(({ label, href }) => [label, href])
                     : user.role === "recruiter"
-                    ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ công ty", "#/r/company"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/r/account"]]
+                    ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ nhà tuyển dụng", "#/r/company"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/r/account"]]
                     : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]
                   ).map(([l, h]) => (
                     <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist transition">{l}</a>

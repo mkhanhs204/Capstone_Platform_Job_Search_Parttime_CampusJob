@@ -1,3 +1,4 @@
+using CampusJob.Domain.Rules;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
@@ -103,6 +104,23 @@ public class CreateJobPostingHandler(
         }
 
         job.CreatedAtUtc = DateTime.UtcNow;
+        if (JobPublicationRules.IsPublic(job, job.CreatedAtUtc))
+        {
+            job.FeaturedScore = FeaturedJobScoring.Compute(
+                new FeaturedJobScoringInput(
+                    job.Urgent,
+                    job.CreatedAtUtc,
+                    ValidApplicationCount: 0,
+                    SaveCount: 0,
+                    ViewCount: 0,
+                    HasAvailableShift: job.JobTimeSlots.Count > 0,
+                    RecruiterIsVerified: true,
+                    ConfirmedReportCount: 0,
+                    PendingReportCount: 0),
+                job.CreatedAtUtc,
+                new FeaturedJobScoringWeights());
+            job.FeaturedScoreUpdatedAtUtc = job.CreatedAtUtc;
+        }
         await unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {

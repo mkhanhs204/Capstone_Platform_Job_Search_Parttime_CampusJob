@@ -1,0 +1,169 @@
+{
+  "suite": "Job Seeker Account & Profile Workspace E2E Tests",
+  "scenarios": [
+    {
+      "name": "TC1: Tải dữ liệu ban đầu Cài đặt tài khoản (/#/account)",
+      "status": "passed",
+      "details": {
+        "title": "Tài khoản cá nhân",
+        "email": "test_seeker@campusjob.vn",
+        "emailDisabled": true,
+        "name": "Nguyễn Văn Test Updated",
+        "phone": "0987654321",
+        "gender": "Female",
+        "hasAvatarOrInitials": true,
+        "screenshot": "01_account_initial_load.png"
+      },
+      "time": "2026-11-06T16:34:18.306Z"
+    },
+    {
+      "name": "TC2: Bắt lỗi Validation thông tin cá nhân (Họ tên, SĐT, Ngày sinh)",
+      "status": "passed",
+      "details": {
+        "validationErrors": [
+          "Vui lòng nhập họ và tên.",
+          "Số điện thoại di động chưa hợp lệ (10 chữ số, VD: 0912345678).",
+          "Độ tuổi tham gia tìm việc phải từ 15 đến 100 tuổi."
+        ],
+        "screenshot": "02_account_validation_errors.png"
+      },
+      "time": "2026-11-06T16:34:19.184Z"
+    },
+    {
+      "name": "TC3: Cập nhật thông tin cá nhân hợp lệ & Reload kiểm tra lưu trữ",
+      "status": "passed",
+      "details": {
+        "name": "Nguyễn Văn Test Updated",
+        "phone": "0987654321",
+        "dob": "2002-05-15",
+        "gender": "Female",
+        "screenshot": "03_account_updated_persisted.png"
+      },
+      "time": "2026-11-06T16:34:21.776Z"
+    },
+    {
+      "name": "TC4: Validation form Đổi mật khẩu (Mật khẩu yếu & Xác nhận không khớp)",
+      "status": "passed",
+      "details": {
+        "pwValidationErrors": [
+          "Mật khẩu mới cần ít nhất 8 ký tự, bao gồm ít nhất 1 chữ số và 1 ký tự đặc biệt (VD: @, #, $, !).",
+          "Mật khẩu xác nhận chưa khớp."
+        ],
+        "screenshot": "04_password_validation_errors.png"
+      },
+      "time": "2026-11-06T16:34:22.648Z"
+    },
+    {
+      "name": "TC5: Đổi mật khẩu thành công & Khôi phục bảo toàn mật khẩu gốc (Password@123)",
+      "status": "passed",
+      "details": {
+        "changedTo": "NewPassword@2026",
+        "restoredTo": "Password@123",
+        "screenshot": "05_password_change_success.png"
+      },
+      "time": "2026-11-06T16:34:29.214Z"
+    },
+    {
+      "name": "TC6: Khởi tạo không gian Hồ sơ Seeker (/#/me) & Tải Tab Tổng quan",
+      "status": "passed",
+      "details": {
+        "tabs": [
+          {
+            "label": "Tổng quan",
+            "selected": true
+          },
+          {
+            "label": "Kỹ năng & kinh nghiệm",
+            "selected": false
+          },
+          {
+            "label": "CV",
+            "selected": false
+          },
+          {
+            "label": "Xem trước",
+            "selected": false
+          }
+        ],
+        "profileName": "Hồ sơ của tôi",
+        "intro": "Sinh viên năm 3 năng động, có kinh nghiệm phục vụ part-time và giao tiếp tiếng Anh tốt.",
+        "isPublic": true,
+        "counter": "87/1000 ký tự",
+        "screenshot": "06_me_overview_tab.png"
+      },
+      "time": "2026-11-06T16:34:30.416Z"
+    },
+    {
+      "name": "TC7: Cập nhật Giới thiệu bản thân & Chuyển đổi trạng thái Công khai hồ sơ",
+      "status": "passed",
+      "details": {
+        "introLength": 87,
+        "stateBeforeToggle": true,
+        "stateAfterFirstToggle": false,
+        "finalPublicState": true,
+        "screenshot": "07_me_intro_and_toggle.png"
+      },
+      "time": "2026-11-06T16:34:32.375Z"
+    },
+    {
+      "name": "TC8: Quản lý Kỹ năng & Mức độ thành thạo (Chọn từ danh mục, Thêm & Xóa kỹ năng)",
+      "status": "passed",
+      "details": {
+        "selectedSkill": {
+          "value": "3",
+          "text": "Chăm sóc khách hàng — Kỹ năng tư vấn, xử lý tình huống và hỗ trợ khách hàng"
+        },
+        "addedSkillName": "Chăm sóc khách hàng",
+        "skillsCount": 14,
+        "screenshot": "08_me_skills_tab.png"
+      },
+      "time": "2026-11-06T16:34:35.520Z"
+    },
+    {
+      "name": "TC9: Quản lý CV hiện hành (Kiểm tra input file, quy định dung lượng tệp PDF)",
+      "status": "passed",
+      "details": {
+        "hasFileInput": true,
+        "acceptAttr": ".pdf,application/pdf",
+        "hasPdfRuleText": true,
+        "hasUploadBtn": true,
+        "hasCurrentCvBadge": true,
+        "screenshot": "09_me_cv_tab.png"
+      },
+      "time": "2026-11-06T16:34:36.525Z"
+    },
+    {
+      "name": "TC10: Xem trước hồ sơ theo góc nhìn Nhà tuyển dụng (Public Profile Preview)",
+      "status": "passed",
+      "details": {
+        "name": "Nguyễn Văn Test Updated",
+        "school": "",
+        "badge": "Công khai",
+        "intro": "Sinh viên năm 3 năng động, có kinh nghiệm phục vụ part-time và giao tiếp tiếng Anh tốt.",
+        "hasRefreshBtn": true,
+        "screenshot": "10_me_public_preview_tab.png"
+      },
+      "time": "2026-11-06T16:34:37.966Z"
+    },
+    {
+      "name": "TC11: Quản lý Tài khoản Nhà tuyển dụng (/#/r/account) - Kiểm tra người đại diện & Cập nhật",
+      "status": "passed",
+      "details": {
+        "title": "Tài khoản cá nhân",
+        "email": "recruiter.demo@campusjob.vn",
+        "emailDisabled": true,
+        "repName": "The Coffee House Tuyển Dụng Demo",
+        "updatedRepName": "Nguyễn Tuyển Dụng Demo",
+        "screenshot": "11_recruiter_account.png"
+      },
+      "time": "2026-11-06T16:34:42.555Z"
+    }
+  ],
+  "summary": {
+    "total": 11,
+    "passed": 11,
+    "failed": 0
+  },
+  "startTime": "2026-11-06T16:34:11.671Z",
+  "endTime": "2026-11-06T16:34:42.555Z"
+}

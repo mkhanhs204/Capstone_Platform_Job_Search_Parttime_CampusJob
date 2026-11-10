@@ -302,8 +302,8 @@ public class RegisterTests
 
         Assert.NotNull(fakeRepo.AddedQuota);
         Assert.Equal(fakeRepo.AddedUser.Id, fakeRepo.AddedQuota!.RecruiterId);
-        Assert.Equal(0, fakeRepo.AddedQuota.NormalPostsRemaining);
-        Assert.Equal(0, fakeRepo.AddedQuota.UrgentPostsRemaining);
+        Assert.Equal(5, fakeRepo.AddedQuota.NormalPostsRemaining);
+        Assert.Equal(3, fakeRepo.AddedQuota.UrgentPostsRemaining);
         Assert.Equal(1, fakeUow.SaveChangesCount);
     }
 

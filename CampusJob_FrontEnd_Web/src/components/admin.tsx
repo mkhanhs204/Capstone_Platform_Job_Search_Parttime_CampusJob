@@ -18,7 +18,7 @@ export const adminNav = [
   { key: "logs", label: "Nhật ký hệ thống", href: "/admin/logs" },
   { key: "reports", label: "Báo cáo quản trị", href: "/admin/reports" },
   { key: "backups", label: "Sao lưu & khôi phục", href: "/admin/backups" },
-{ key: "notifications", label: "Thông báo hệ thống", href: "/admin/notifications" },
+  { key: "notifications", label: "Thông báo hệ thống", href: "/admin/notifications" },
   { key: "account", label: "Đổi mật khẩu", href: "/admin/account" },
 ]
 
@@ -86,7 +86,7 @@ const navIcons: Record<string, ReactNode> = {
 
   notifications: (
     <>
-<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
       <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
     </>
   ),
@@ -104,13 +104,13 @@ const eyebrow: Record<string, string> = {
   users: "",
   moderation: "",
   logs: "",
-reports: "PHÂN TÍCH & THỐNG KÊ",
+  reports: "PHÂN TÍCH & THỐNG KÊ",
   backups: "AN TOÀN DỮ LIỆU",
   notifications: "TRUYỀN THÔNG ĐA KÊNH",
   account: "BẢO MẬT TÀI KHOẢN",
 }
 
-const NavSvg = ({ k, c = "size-[18px]" }: { k: string ; c?: string }) => (
+const NavSvg = ({ k, c = "size-[18px]" }: { k: string; c?: string }) => (
   <svg
     viewBox="0 0 24 24"
     className={c}
@@ -210,7 +210,7 @@ export function AdminShell({
                       : "font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#111827]"
                   }`}
                 >
-{on && (
+                  {on && (
                     <span className="absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-brand" />
                   )}
                   <span className={on ? "text-brand" : ""}><NavSvg k={n.key} /></span>
@@ -360,7 +360,7 @@ export function AdminShell({
                   <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
                   <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                 </svg>
-{unread > 0 && (
+                {unread > 0 && (
                   <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
                     {unread > 99 ? "99+" : unread}
                   </span>
