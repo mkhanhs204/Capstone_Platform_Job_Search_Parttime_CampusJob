@@ -245,6 +245,26 @@ public sealed class ErrorCode
     public static readonly ErrorCode PortfolioFileTooLarge =
         new(2037, "Uploaded portfolio file exceeds the maximum allowed size (10 MB for images, 50 MB for videos).", ErrorType.Validation);
 
+    // Work experience (04.05)
+    public static readonly ErrorCode WorkExperienceNotFound =
+        new(2040, "Work experience was not found.", ErrorType.NotFound);
+    public static readonly ErrorCode WorkExperienceIdInvalid =
+        new(2041, "Work experience ID must be greater than zero.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceRoleInvalid =
+        new(2042, "Role must contain between 1 and 150 characters.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceOrganizationInvalid =
+        new(2043, "Organization must contain between 1 and 200 characters.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEmploymentTypeInvalid =
+        new(2044, "Employment type must be FullTime, PartTime, Internship, Volunteer, or Other.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperiencePeriodInvalid =
+        new(2045, "Start date is required. Current work must have no end date; other work requires an end date on or after its start date.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceTextTooLong =
+        new(2046, "Recurring shift cannot exceed 500 characters and description cannot exceed 2000 characters.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceVersionRequired =
+        new(2047, "The current work experience version is required. Reload the record and try again.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperiencePaginationInvalid =
+        new(2048, "PageNumber must be positive, PageSize must be between 1 and 100, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
+
     // 03 — Candidate Evaluation, Applications, Offers & Reviews (3000 - 3099)
     public static readonly ErrorCode ApplicationNotFound =
         new(3001, "The application was not found for this job posting.", ErrorType.NotFound);

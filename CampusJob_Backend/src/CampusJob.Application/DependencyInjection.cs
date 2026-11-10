@@ -101,6 +101,12 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPo
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.CreateWorkExperience;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.UpdateWorkExperience;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.DeleteWorkExperience;
+using CampusJob.Application.Features.JobSeekers.Queries.GetMyWorkExperience;
+using CampusJob.Application.Features.JobSeekers.Queries.GetMyWorkExperiences;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCvAccess;
@@ -215,6 +221,12 @@ public static class DependencyInjection
         services.AddScoped<GetApplicationCvAccessHandler>();
 
         // Job Seekers
+        services.AddScoped<WorkExperienceValidator>();
+        services.AddScoped<CreateWorkExperienceHandler>();
+        services.AddScoped<UpdateWorkExperienceHandler>();
+        services.AddScoped<DeleteWorkExperienceHandler>();
+        services.AddScoped<GetMyWorkExperienceHandler>();
+        services.AddScoped<GetMyWorkExperiencesHandler>();
         services.AddScoped<GetMyProfileWorkspaceHandler>();
         services.AddScoped<GetCurrentCvHandler>();
         services.AddScoped<UploadCvValidator>();

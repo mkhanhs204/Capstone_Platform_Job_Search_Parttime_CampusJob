@@ -19,6 +19,7 @@ public partial class CampusJobDbContext : DbContext
     public DbSet<Recruiter> Recruiters => Set<Recruiter>();
     public DbSet<JobSeekerSkill> JobSeekerSkills => Set<JobSeekerSkill>();
     public DbSet<JobSeekerCv> JobSeekerCvs => Set<JobSeekerCv>();
+    public DbSet<JobSeekerWorkExperience> JobSeekerWorkExperiences => Set<JobSeekerWorkExperience>();
     public DbSet<JobSeekerPortfolioMedia> JobSeekerPortfolioMedia => Set<JobSeekerPortfolioMedia>();
     public DbSet<JobSeekerPreference> JobSeekerPreferences => Set<JobSeekerPreference>();
     public DbSet<JobSeekerPreferredCategory> JobSeekerPreferredCategories => Set<JobSeekerPreferredCategory>();
@@ -59,5 +60,6 @@ public partial class CampusJobDbContext : DbContext
         base.OnModelCreating(modelBuilder);
         SchemaModelConfiguration.Configure(modelBuilder);
         modelBuilder.ApplyConfiguration(new DailyAnalyticsSnapshotConfiguration());
+        modelBuilder.ApplyConfiguration(new JobSeekerWorkExperienceConfiguration());
     }
 }

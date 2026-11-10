@@ -69,7 +69,14 @@ public class GetMyProfileWorkspaceHandler
             jobSeeker.PublishedAtUtc,
             skills,
             portfolioMedia,
-            currentCv);
+            currentCv)
+        {
+            WorkExperiences = jobSeeker.WorkExperiences
+                .OrderByDescending(experience => experience.IsCurrent)
+                .ThenByDescending(experience => experience.StartDate)
+                .ThenByDescending(experience => experience.Id)
+                .Select(WorkExperienceDto.From).ToList()
+        };
 
         return Result<ProfileWorkspaceDto>.Success(dto);
     }

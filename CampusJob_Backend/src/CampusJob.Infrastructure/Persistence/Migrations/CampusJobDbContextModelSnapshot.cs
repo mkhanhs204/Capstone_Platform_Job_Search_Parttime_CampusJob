@@ -946,6 +946,84 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("jobseeker_specific_busy_dates", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperience", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("EmploymentType")
+                        .IsRequired()
+                        .HasColumnType("enum('FULL_TIME','PART_TIME','INTERNSHIP','VOLUNTEER','OTHER')")
+                        .HasColumnName("employment_type");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_current");
+
+                    b.Property<string>("JobSeekerId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("jobseeker_id");
+
+                    b.Property<string>("Organization")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("organization");
+
+                    b.Property<string>("RecurringShift")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("recurring_shift");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("role");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobSeekerId", "IsCurrent", "StartDate", "Id")
+                        .HasDatabaseName("ix_work_experience_owner_order");
+
+                    b.ToTable("jobseeker_work_experiences", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_work_experience_period", "(`is_current` = 1 AND `end_date` IS NULL) OR (`is_current` = 0 AND `end_date` IS NOT NULL AND `end_date` >= `start_date`)");
+                        });
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.JobTimeSlot", b =>
                 {
                     b.Property<long>("Id")
@@ -2541,6 +2619,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("TimeSlot");
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperience", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.JobSeeker", "JobSeeker")
+                        .WithMany("WorkExperiences")
+                        .HasForeignKey("JobSeekerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_work_experience_jobseeker");
+
+                    b.Navigation("JobSeeker");
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.JobTimeSlot", b =>
                 {
                     b.HasOne("CampusJob.Domain.Entities.Job", "Job")
@@ -2867,6 +2957,8 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("JobSeekerSpecificBusyDates");
 
                     b.Navigation("SavedJobs");
+
+                    b.Navigation("WorkExperiences");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerSchedule", b =>
