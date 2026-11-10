@@ -1,6 +1,7 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Community.DTOs;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -47,7 +48,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 query = query.Where(p => p.CreatedAtUtc >= filters.FromDateUtc.Value);
             if (filters.ToDateUtc.HasValue)
                 query = query.Where(p => p.CreatedAtUtc <= filters.ToDateUtc.Value);
-            return await query
+            var items = await query
                          .OrderByDescending(p => p.Id)
                          .Take(take)
                          .Select(p => new PostItemDto
@@ -66,6 +67,30 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              CommentCount = p.PostComments.Count(comment => !comment.IsDeleted),
         })
                          .ToListAsync(cancellationToken);
+
+            if (items.Count > 0)
+            {
+                var postIds = items.Select(i => i.Id.ToString()).ToList();
+                var modActions = await _context.ModerationActions
+                    .AsNoTracking()
+                    .Where(m => m.ContentType == ModerationActionContentType.Post && postIds.Contains(m.TargetId) && !string.IsNullOrWhiteSpace(m.Reason))
+                    .OrderByDescending(m => m.Id)
+                    .ToListAsync(cancellationToken);
+
+                var reasonMap = modActions
+                    .GroupBy(m => m.TargetId)
+                    .ToDictionary(g => g.Key, g => g.First().Reason);
+
+                foreach (var item in items)
+                {
+                    if (reasonMap.TryGetValue(item.Id.ToString(), out var mgrReason) && !string.IsNullOrWhiteSpace(mgrReason))
+                    {
+                        item.ModerationReason = mgrReason;
+                    }
+                }
+            }
+
+            return items;
         }
         public async Task AddAsync(Post post,CancellationToken cancellationToken = default)
         {
@@ -86,7 +111,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         public async Task<PostItemDto?> GetPostDetailAsync(long id, bool canManage, CancellationToken cancellationToken = default)
         {
             await EnsureUtcSessionAsync(cancellationToken);
-            return await _context.Posts
+            var item = await _context.Posts
                 .AsNoTracking()
                 .Where(post => post.Id == id && (canManage || !post.IsHidden))
                 .Select(post => new PostItemDto
@@ -105,6 +130,24 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     CommentCount = post.PostComments.Count(comment => !comment.IsDeleted)
                 })
                 .FirstOrDefaultAsync(cancellationToken);
+
+            if (item != null)
+            {
+                var targetIdStr = id.ToString();
+                var mgrReason = await _context.ModerationActions
+                    .AsNoTracking()
+                    .Where(m => m.ContentType == ModerationActionContentType.Post && m.TargetId == targetIdStr && !string.IsNullOrWhiteSpace(m.Reason))
+                    .OrderByDescending(m => m.Id)
+                    .Select(m => m.Reason)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (!string.IsNullOrWhiteSpace(mgrReason))
+                {
+                    item.ModerationReason = mgrReason;
+                }
+            }
+
+            return item;
         }
 
         public void DeletePost(Post post)

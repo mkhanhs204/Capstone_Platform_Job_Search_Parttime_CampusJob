@@ -23,7 +23,7 @@ export function RealtimeNotificationToast() {
     const timer = setTimeout(() => {
       setVisible(false)
       setTimeout(() => setCurrentToast(null), 300)
-    }, 8000)
+    }, 4000)
 
     return () => clearTimeout(timer)
   }, [currentToast])

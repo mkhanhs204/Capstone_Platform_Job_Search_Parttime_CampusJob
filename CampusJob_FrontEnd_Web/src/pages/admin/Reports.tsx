@@ -180,7 +180,6 @@ export default function Reports() {
                   Hủy
                 </button>
                 <Button
-                  size="sm"
                   type="submit"
                   disabled={!draftValid}
                   className="!px-3 !py-1.5 !text-xs cursor-pointer"

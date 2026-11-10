@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Component, type ErrorInfo, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useStore } from "../store"
 import { apiClient, getErrorMessage } from "../api"
 import { Button } from "../components/ui"
@@ -11,11 +11,31 @@ import { formatCommunityTime, formatRelativeTime, mergeCommunityPosts } from "..
 import { avatarTone, initials } from "../components/seeker"
 
 const reportOptions = [
-  { id: "Spam / Quảng cáo", label: "Spam / Quảng cáo", desc: "Nội dung quảng cáo rác, lặp lại hoặc liên kết ngoài độc hại" },
-  { id: "Lừa đảo hoặc đa cấp", label: "Lừa đảo / Đa cấp", desc: "Dấu hiệu thu phí ứng tuyển trái phép, thông tin tuyển dụng sai lệch" },
-  { id: "Ngôn ngữ xúc phạm", label: "Ngôn từ xúc phạm / Thù ghét", desc: "Quấy rối, công kích cá nhân, xúc phạm danh dự người khác" },
-  { id: "Nội dung không phù hợp", label: "Nội dung không phù hợp", desc: "Vi phạm thuần phong mỹ tục hoặc quy chuẩn cộng đồng" },
-  { id: "Lý do khác", label: "Lý do khác", desc: "Vấn đề khác cần ban quản lý kiểm tra và can thiệp" },
+  {
+    id: "Spam hoặc quảng cáo rác",
+    label: "Spam hoặc quảng cáo rác",
+    desc: "Đăng lặp lại hoặc phát tán liên kết rác.",
+  },
+  {
+    id: "Nghi lừa đảo hoặc đa cấp",
+    label: "Nghi lừa đảo hoặc đa cấp",
+    desc: "Yêu cầu nạp tiền, đặt cọc hoặc thông tin sai lệch.",
+  },
+  {
+    id: "Xúc phạm hoặc quấy rối",
+    label: "Xúc phạm hoặc quấy rối",
+    desc: "Công kích cá nhân, đe dọa hoặc dùng lời lẽ thù ghét.",
+  },
+  {
+    id: "Nội dung không phù hợp",
+    label: "Nội dung không phù hợp",
+    desc: "Quảng bá cờ bạc hoặc đăng nội dung phản cảm.",
+  },
+  {
+    id: "Lý do khác",
+    label: "Lý do khác",
+    desc: "Mô tả điều bạn muốn ban quản lý xem xét.",
+  },
 ]
 
 type Post = {
@@ -37,11 +57,31 @@ type Post = {
 function getPostModerationInfo(post: Post) {
   let reason = post.moderationReason
   let evidence = post.violationEvidence
+
+  // Kiểm tra nếu là câu kết luận AI lành tính ("không phát hiện vi phạm") nhưng bài viết thực tế đã bị ẩn
+  const isBenignAiVerdict = (text?: string | null) => {
+    if (!text) return false
+    const lower = text.toLowerCase()
+    return (
+      lower.includes("không phát hiện vi phạm") ||
+      lower.includes("không có vi phạm") ||
+      lower.includes("phù hợp tiêu chuẩn") ||
+      lower.includes("không vi phạm")
+    )
+  }
+
+  // Nếu bài viết đã bị ẩn mà reason lại chứa câu "không phát hiện vi phạm", bỏ qua để ưu tiên lý do quản lý xử lý
+  if (post.isHidden && isBenignAiVerdict(reason)) {
+    reason = undefined
+  }
+
   if (!reason && post.aiModerationResultJson) {
     try {
       const parsed = JSON.parse(post.aiModerationResultJson)
-      if (parsed.Summary) reason = parsed.Summary
-      else if (parsed.summary) reason = parsed.summary
+      const summary = parsed.Summary || parsed.summary
+      if (summary && (!post.isHidden || !isBenignAiVerdict(summary))) {
+        reason = summary
+      }
       if (!evidence && Array.isArray(parsed.Findings) && parsed.Findings.length > 0) {
         evidence = parsed.Findings.map((f: any) => f.Evidence).filter(Boolean).join("; ")
       }
@@ -231,7 +271,46 @@ function calcToastDuration(text: string) {
   return { totalMs, fadeStartMs }
 }
 
-export default function Community() {
+class CommunityErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; errorMsg?: string }> {
+  constructor(props: { children: ReactNode }) {
+    super(props)
+    this.state = { hasError: false }
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, errorMsg: error?.message }
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error("Community caught error:", error, errorInfo)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center">
+          <div className="size-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4 ring-1 ring-amber-200">
+            <svg className="size-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <h3 className="text-lg font-bold text-navy mb-1">Đã xảy ra sự cố hiển thị</h3>
+          <p className="text-sm text-slate-500 mb-5 max-w-md">Vui lòng tải lại trang để tiếp tục trải nghiệm trang cộng đồng.</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-5 py-2.5 bg-brand text-white text-xs font-semibold rounded-xl hover:bg-brand/90 transition shadow-xs cursor-pointer"
+          >
+            Tải lại trang
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+function CommunityContent() {
   const { user } = useStore()
   const [activeTab, setActiveTab] = useState<"FEED" | "MY_POSTS">("FEED")
   const [posts, setPosts] = useState<Post[]>([])
@@ -298,6 +377,27 @@ export default function Community() {
   const [repType, setRepType] = useState<"POST" | "COMMENT">("POST")
   const [selectedReason, setSelectedReason] = useState<string>("")
   const [reportDetail, setReportDetail] = useState<string>("")
+  const [showOptionalDetail, setShowOptionalDetail] = useState(false)
+  const toggleDetailBtnRef = useRef<HTMLButtonElement>(null)
+  const detailSectionRef = useRef<HTMLDivElement>(null)
+  const detailInputRef = useRef<HTMLTextAreaElement>(null)
+  const otherInputRef = useRef<HTMLTextAreaElement>(null)
+
+  const handleOpenDetail = () => {
+    setShowOptionalDetail(true)
+    setTimeout(() => {
+      detailSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+      detailInputRef.current?.focus()
+    }, 60)
+  }
+
+  const handleCloseDetail = () => {
+    setShowOptionalDetail(false)
+    setReportDetail("")
+    setTimeout(() => {
+      toggleDetailBtnRef.current?.focus()
+    }, 60)
+  }
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState("newest")
   const [category, setCategory] = useState("ALL")
@@ -331,7 +431,42 @@ export default function Community() {
     }
   }, [user?.id])
 
-  const canPost = !!user && user.role !== "admin" && user.role !== "manager"
+  // Tu dong cuon va lam noi bat bai viet khi mo tu lien ket bao cao (?post=ID, ?postId=ID hoac #post-ID)
+  useEffect(() => {
+    if (posts.length === 0) return;
+    const urlParams = new URLSearchParams(window.location.search);
+    const targetPostId = urlParams.get('postId') || urlParams.get('post') || window.location.hash.replace(/^#post-/, '');
+    if (!targetPostId) return;
+
+    const numericId = Number(targetPostId);
+    const el = document.getElementById('post-' + targetPostId);
+    if (el) {
+      setTimeout(() => {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-4', 'ring-blue-500/40', 'shadow-xl');
+        setTimeout(() => el.classList.remove('ring-4', 'ring-blue-500/40', 'shadow-xl'), 4000);
+      }, 150);
+      if (numericId && open !== numericId) {
+        setOpen(numericId);
+        void loadComments(numericId);
+      }
+    } else {
+      apiClient.get('/community/posts/' + targetPostId)
+        .then(res => {
+          if (res.data) {
+            setPosts(prev => [res.data, ...prev.filter(p => p.id !== res.data.id)]);
+            if (numericId && open !== numericId) {
+              setOpen(numericId);
+              void loadComments(numericId);
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, [posts])
+
+  // Cho phép Manager, Seeker và Recruiter đều có thể đăng bài và bình luận
+  const canPost = !!user && user.role !== "admin"
 
   // Danh sách bài của chính tôi
   const myPosts = useMemo(() => {
@@ -393,7 +528,7 @@ export default function Community() {
       return
     }
     if (!canPost) {
-      setMsg("Tài khoản quản trị có thể xem và kiểm duyệt nội dung. Chỉ sinh viên và nhà tuyển dụng được đăng bài.")
+      setMsg("Tài khoản quản trị viên tối cao (Admin) chỉ dùng để quản trị. Sinh viên, Nhà tuyển dụng và Quản lý đều có thể đăng bài.")
       return
     }
     setCompose(true)
@@ -479,11 +614,24 @@ export default function Community() {
   }, [user?.id])
 
   const loadComments = async (id: number) => {
-    const { data } = await apiClient.get<{ value: { items: Comment[] } }>(`/community/posts/${id}/comments`, {
-      params: { limit: 50 },
-    })
-    const items = [...(data.value?.items ?? [])].sort((a, b) => a.id - b.id)
-    setComments((current) => ({ ...current, [id]: items }))
+    try {
+      const { data } = await apiClient.get<{ value?: { items?: Comment[] }; items?: Comment[] }>(
+        `/community/posts/${id}/comments`,
+        {
+          params: { limit: 50 },
+        }
+      )
+      const rawItems = data?.value?.items ?? data?.items ?? []
+      const items = (Array.isArray(rawItems) ? rawItems : [])
+        .filter((c): c is Comment => Boolean(c && typeof c === "object" && c.id && c.content))
+        .sort((a, b) => a.id - b.id)
+      setComments((current) => ({ ...current, [id]: items }))
+      setPosts((current) =>
+        current.map((p) => (p.id === id ? { ...p, commentCount: Math.max(p.commentCount, items.length) } : p))
+      )
+    } catch (err) {
+      console.error("Lỗi khi tải bình luận:", err)
+    }
   }
 
   const toggleComments = async (id: number) => {
@@ -503,14 +651,16 @@ export default function Community() {
     }
   }
 
-  const getCommentAuthor = (comment: Comment, post: Post) => {
+  const getCommentAuthor = (comment?: Comment | null, post?: Post | null) => {
+    if (!comment) return "Thành viên"
     if (comment.userName && comment.userName !== "Thành viên") return comment.userName
-    if (comment.userId === user?.id) return user.name
-    if (comment.userId === post.authorId) return post.authorName
+    if (comment.userId === user?.id) return user.name || "Bạn"
+    if (post && comment.userId === post.authorId) return post.authorName
     return "Thành viên"
   }
 
   const handleReply = (targetComment: Comment, post: Post) => {
+    if (!targetComment) return
     const authorName = getCommentAuthor(targetComment, post)
     setReplyingTo({ commentId: targetComment.id, authorName })
     setReply(`@${authorName} `)
@@ -519,7 +669,8 @@ export default function Community() {
     }, 50)
   }
 
-  const renderCommentContent = (content: string, knownNames: string[] = []) => {
+  const renderCommentContent = (content?: string, knownNames: string[] = []) => {
+    if (!content) return null
     const imgRegex = /(https?:\/\/[^\s]+(?:\.png|\.jpe?g|\.gif|\.webp|res\.cloudinary\.com[^\s]+))/i
     const imgMatch = content.match(imgRegex)
     const imgUrl = imgMatch ? imgMatch[0] : null
@@ -659,21 +810,21 @@ export default function Community() {
   // Gửi bình luận
   const sendComment = async (e: React.FormEvent, postId: number) => {
     e.preventDefault()
-    if (!reply.trim() || busy) return
+    const contentToSend = reply.trim()
+    if (!contentToSend || busy) return
     setBusy(true)
     setError("")
     try {
-      const { data } = await apiClient.post<{ value: Comment }>(`/community/posts/${postId}/comments`, {
-        content: reply.trim(),
+      await apiClient.post(`/community/posts/${postId}/comments`, {
+        content: contentToSend,
       })
       setReply("")
       setReplyingTo(null)
-      setComments((current) => ({
-        ...current,
-        [postId]: [...(current[postId] ?? []), data.value],
-      }))
+      await loadComments(postId)
       setPosts((current) =>
-        current.map((p) => (p.id === postId ? { ...p, commentCount: p.commentCount + 1 } : p))
+        current.map((p) =>
+          p.id === postId ? { ...p, commentCount: Math.max(p.commentCount + 1, (comments[postId]?.length ?? 0) + 1) } : p
+        )
       )
     } catch (err) {
       setError(getErrorMessage(err) || "Không thể gửi bình luận.")
@@ -682,29 +833,84 @@ export default function Community() {
     }
   }
 
+  const deleteComment = async (postId: number, commentId: number) => {
+    if (!window.confirm("Bạn có chắc chắn muốn xóa bình luận này?")) return
+    try {
+      await apiClient.delete(`/community/posts/${postId}/comments/${commentId}`)
+      await loadComments(postId)
+      setPosts((current) =>
+        current.map((p) =>
+          p.id === postId ? { ...p, commentCount: Math.max(0, p.commentCount - 1) } : p
+        )
+      )
+    } catch (err) {
+      setError(getErrorMessage(err) || "Không thể xóa bình luận.")
+    }
+  }
+
   const openReport = (type: "POST" | "COMMENT", id: number) => {
     if (!user) {
       window.location.hash = "#/login?next=community"
       return
     }
+    // Không thể báo cáo chính mình
+    if (type === "POST") {
+      const targetPost = posts.find((p) => p.id === id)
+      if (targetPost && targetPost.authorId === user.id) {
+        setError("Bạn không thể báo cáo bài viết của chính mình.")
+        return
+      }
+    } else if (type === "COMMENT") {
+      const allComments = Object.values(comments).flat()
+      const targetComment = allComments.find((c) => c.id === id)
+      if (targetComment && targetComment.userId === user.id) {
+        setError("Bạn không thể báo cáo bình luận của chính mình.")
+        return
+      }
+    }
     setRepType(type)
     setRep(id)
     setSelectedReason(reportOptions[0]?.id || "")
     setReportDetail("")
+    setShowOptionalDetail(false)
   }
 
   const submitReport = async () => {
     if (rep === null || !selectedReason || busy) return
+    if (selectedReason === "Lý do khác" && !reportDetail.trim()) {
+      setError("Vui lòng nhập lý do cụ thể khi chọn 'Lý do khác'.")
+      return
+    }
+    // Kiểm tra an toàn: không thể báo cáo nội dung của chính mình
+    if (repType === "POST") {
+      const targetPost = posts.find((p) => p.id === rep)
+      if (targetPost && targetPost.authorId === user?.id) {
+        setError("Bạn không thể báo cáo bài viết của chính mình.")
+        setRep(null)
+        return
+      }
+    } else if (repType === "COMMENT") {
+      const allComments = Object.values(comments).flat()
+      const targetComment = allComments.find((c) => c.id === rep)
+      if (targetComment && targetComment.userId === user?.id) {
+        setError("Bạn không thể báo cáo bình luận của chính mình.")
+        setRep(null)
+        return
+      }
+    }
     setBusy(true)
     setError("")
-    const fullReason = reportDetail.trim() ? `${selectedReason}: ${reportDetail.trim()}` : selectedReason
+    const fullReason = selectedReason === "Lý do khác"
+      ? `Lý do khác: ${reportDetail.trim()}`
+      : (reportDetail.trim() ? `${selectedReason}: ${reportDetail.trim()}` : selectedReason)
     const targetType = repType === "POST" ? 4 : 5
     try {
       await apiClient.post("/reports", { targetType, targetId: String(rep), reason: fullReason })
       setRep(null)
       setSelectedReason("")
       setReportDetail("")
-      setMsg("Cảm ơn bạn! Báo cáo đã được gửi tới ban quản lý xem xét.")
+      setShowOptionalDetail(false)
+      setMsg("Đã gửi báo cáo. Ban quản lý sẽ xem xét.")
     } catch (err) {
       setError(getErrorMessage(err) || "Không thể gửi báo cáo. Vui lòng thử lại sau.")
     } finally {
@@ -968,6 +1174,7 @@ export default function Community() {
               return (
                 <article
                   key={post.id}
+                  id={"post-" + post.id}
                   className={`${panel} p-4 sm:p-5 transition-all hover:shadow-md min-w-0 overflow-hidden font-facebook`}
                 >
                   {/* Trạng thái kiểm duyệt: Trong tab Bài viết của tôi, hiển thị rõ ràng và gọn gàng */}
@@ -1010,7 +1217,7 @@ export default function Community() {
                           </div>
                           <p className="mt-0.5 text-rose-900/90 leading-relaxed">
                             <span className="font-semibold text-rose-950">Lý do vi phạm:</span>{" "}
-                            {modInfo.reason || "Nội dung vi phạm quy chuẩn cộng đồng. Bạn có thể chỉnh sửa nội dung bên dưới để gửi duyệt lại."}
+                            {modInfo.reason || "Nội dung vi phạm quy chuẩn cộng đồng theo quyết định của ban quản lý."}
                           </p>
                           {modInfo.evidence && (
                             <div className="rounded-lg bg-rose-100/70 px-2.5 py-1.5 text-[11px] text-rose-900">
@@ -1229,20 +1436,22 @@ export default function Community() {
                           </p>
                         ) : (
                           (() => {
-                            const postComments = comments[post.id] ?? []
+                            const postComments = (comments[post.id] ?? []).filter(
+                              (c): c is Comment => Boolean(c && typeof c === "object" && c.id && c.content)
+                            )
                             const knownNames = Array.from(
                               new Set([
                                 post.authorName,
                                 ...(user?.name ? [user.name] : []),
                                 ...postComments.map((c) => getCommentAuthor(c, post)),
                               ])
-                            )
+                            ).filter(Boolean)
 
                             return postComments.map((comment) => {
                               const commentAuthor = getCommentAuthor(comment, post)
                               const isAuthor = comment.userId === post.authorId
                               const timeDisplay = formatRelativeTime(comment.createdAtUtc)
-                              const isReply = comment.content.trim().startsWith("@")
+                              const isReply = Boolean(comment.content?.trim().startsWith("@"))
 
                               return (
                                 <div
@@ -1301,7 +1510,15 @@ export default function Community() {
                                           Trả lời
                                         </button>
                                       )}
-                                      {user && (
+                                      {user && user.id === comment.userId ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => void deleteComment(post.id, comment.id)}
+                                          className="text-ink-soft/60 hover:text-danger cursor-pointer transition font-normal"
+                                        >
+                                          Xóa
+                                        </button>
+                                      ) : user ? (
                                         <button
                                           type="button"
                                           onClick={() => openReport("COMMENT", comment.id)}
@@ -1309,7 +1526,7 @@ export default function Community() {
                                         >
                                           Báo cáo
                                         </button>
-                                      )}
+                                      ) : null}
                                     </div>
                                   </div>
                                 </div>
@@ -1601,26 +1818,33 @@ export default function Community() {
       {/* Modal báo cáo bài viết / bình luận */}
       {rep !== null && (
         <div
-          className="theme-pro fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 transition-opacity"
+          className="theme-pro fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-[2px] transition-opacity"
           role="dialog"
           aria-modal="true"
           aria-labelledby="report-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) setRep(null)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !busy) setRep(null)
+          }}
         >
-          <div className="w-full max-w-md overflow-hidden rounded-xl border border-rule bg-white p-6 shadow-xl transition-all">
-            <div className="flex items-start justify-between gap-3">
+          <div className="relative my-auto flex max-h-[min(90vh,680px)] sm:max-h-[min(92vh,740px)] w-full max-w-[500px] sm:max-w-[520px] flex-col rounded-2xl border border-rule/80 bg-white shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-rule/60 bg-white px-5 py-3.5 sm:px-6 sm:py-4">
               <div className="flex items-center gap-3">
-                <span className="grid size-9 place-items-center rounded-lg border border-rule bg-snow text-danger shrink-0">
+                <span className="grid size-9 place-items-center rounded-xl border border-rose-100 bg-rose-50 text-danger shrink-0">
                   <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
                     <line x1="4" y1="22" x2="4" y2="15" />
                   </svg>
                 </span>
                 <div>
-                  <h2 id="report-modal-title" className="font-display text-lg font-bold text-navy">
+                  <h2 id="report-modal-title" className="font-display text-base sm:text-lg font-bold text-navy">
                     Báo cáo {repType === "POST" ? "bài viết" : "bình luận"}
                   </h2>
                   <p className="text-xs text-[#64748B] mt-0.5">
-                    Báo cáo sẽ được gửi tới ban quản lý xem xét bảo mật.
+                    Ban quản lý sẽ xem xét báo cáo của bạn.
                   </p>
                 </div>
               </div>
@@ -1628,65 +1852,147 @@ export default function Community() {
                 type="button"
                 onClick={() => setRep(null)}
                 disabled={busy}
-                className="rounded-full p-1.5 text-ink-soft hover:bg-slate-100 hover:text-navy cursor-pointer transition"
+                className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-slate-100 hover:text-navy cursor-pointer transition disabled:opacity-40"
                 title="Đóng"
+                aria-label="Đóng"
               >
                 <Icon name="close" className="size-4" />
               </button>
             </div>
 
-            <div className="mt-5 space-y-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                Chọn lý do vi phạm:
-              </label>
-              <div className="grid gap-2">
-                {reportOptions.map((opt) => {
-                  const isSelected = selectedReason === opt.id
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setSelectedReason(opt.id)}
-                      className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition cursor-pointer ${
-                        isSelected
-                          ? "border-[#2563EB] bg-[#EFF6FF]/60"
-                          : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"
-                      }`}
-                    >
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-[#111827]">{opt.label}</p>
-                        <p className="text-xs text-[#64748B] mt-0.5 line-clamp-2">{opt.desc}</p>
-                      </div>
-                      <span
-                        className={`size-4 rounded-full border-2 grid place-items-center mt-1 shrink-0 ${
-                          isSelected ? "border-[#2563EB] bg-[#2563EB]" : "border-[#CBD5E1] bg-white"
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto px-5 py-3.5 sm:px-6 space-y-3.5 min-h-0">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-2">
+                  Chọn lý do báo cáo:
+                </label>
+                {/* Gộp 5 mục vào 1 danh sách duy nhất có đường phân cách mảnh */}
+                <div className="rounded-xl border border-slate-200/90 bg-white divide-y divide-slate-100 overflow-hidden shadow-2xs">
+                  {reportOptions.map((opt) => {
+                    const isSelected = selectedReason === opt.id
+                    const isOther = opt.id === "Lý do khác"
+                    return (
+                      <div
+                        key={opt.id}
+                        onClick={() => {
+                          if (selectedReason !== opt.id) {
+                            if (selectedReason === "Lý do khác" || opt.id === "Lý do khác") {
+                              setReportDetail("")
+                              setShowOptionalDetail(false)
+                            }
+                            setSelectedReason(opt.id)
+                          }
+                          if (isOther) {
+                            setTimeout(() => {
+                              otherInputRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+                              otherInputRef.current?.focus()
+                            }, 60)
+                          }
+                        }}
+                        className={`transition cursor-pointer ${
+                          isSelected ? "bg-[#EFF6FF]/70" : "bg-white hover:bg-slate-50/70"
                         }`}
                       >
-                        {isSelected && <span className="size-1.5 rounded-full bg-white" />}
-                      </span>
-                    </button>
-                  )
-                })}
+                        <div className="flex w-full items-start gap-3 px-3.5 py-2.5">
+                          {/* Nút radio đặt bên trái */}
+                          <span
+                            className={`size-4 rounded-full border-2 grid place-items-center mt-0.5 shrink-0 transition-colors ${
+                              isSelected ? "border-brand bg-brand" : "border-slate-300 bg-white"
+                            }`}
+                          >
+                            {isSelected && <span className="size-1.5 rounded-full bg-white" />}
+                          </span>
+
+                          <div className="flex-1 min-w-0">
+                            <p className={`text-xs sm:text-sm font-semibold ${isSelected ? "text-brand" : "text-slate-800"}`}>
+                              {opt.label}
+                            </p>
+                            <p className="text-[11px] sm:text-xs text-[#64748B] mt-0.5 leading-snug">
+                              {opt.desc}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Khi chọn Lý do khác: mở ô nhập text ngay dưới lựa chọn và yêu cầu nhập trước khi gửi */}
+                        {isSelected && isOther && (
+                          <div className="px-3.5 pb-3.5 pt-1.5 pl-10 border-t border-blue-100/60 mt-1" onClick={(e) => e.stopPropagation()}>
+                            <label htmlFor="custom-reason-input" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                              Mô tả lý do <span className="text-danger">*</span>
+                            </label>
+                            <textarea
+                              ref={otherInputRef}
+                              id="custom-reason-input"
+                              autoFocus
+                              rows={2}
+                              value={reportDetail}
+                              onChange={(e) => setReportDetail(e.target.value)}
+                              disabled={busy}
+                              placeholder={repType === "POST" ? "Bạn thấy vấn đề gì trong bài viết này?" : "Bạn thấy vấn đề gì trong bình luận này?"}
+                              className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-navy outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand focus:outline-none resize-none placeholder:text-slate-400"
+                            />
+                            {!reportDetail.trim() && (
+                              <p className="mt-1 text-[11px] text-amber-600 font-medium">
+                                * Vui lòng nhập mô tả trước khi gửi báo cáo
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
+
+              {/* Với các lý do có sẵn: dùng liên kết + Thêm chi tiết (không bắt buộc) */}
+              {selectedReason !== "Lý do khác" && (
+                <div ref={detailSectionRef} className="pt-0.5">
+                  {!showOptionalDetail && !reportDetail.trim() ? (
+                    <button
+                      ref={toggleDetailBtnRef}
+                      type="button"
+                      onClick={handleOpenDetail}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand/80 hover:underline transition cursor-pointer"
+                    >
+                      <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                      <span>Thêm chi tiết (không bắt buộc)</span>
+                    </button>
+                  ) : (
+                    <div className="space-y-1.5 animate-in fade-in duration-150">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="report-detail-input" className="block text-xs font-semibold text-slate-700">
+                          Mô tả thêm chi tiết (tùy chọn):
+                        </label>
+                        {!reportDetail.trim() && (
+                          <button
+                            type="button"
+                            onClick={handleCloseDetail}
+                            className="text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer"
+                          >
+                            Thu gọn
+                          </button>
+                        )}
+                      </div>
+                      <textarea
+                        ref={detailInputRef}
+                        id="report-detail-input"
+                        rows={2}
+                        value={reportDetail}
+                        onChange={(e) => setReportDetail(e.target.value)}
+                        disabled={busy}
+                        placeholder={repType === "POST" ? "Bạn thấy vấn đề gì trong bài viết này?" : "Bạn thấy vấn đề gì trong bình luận này?"}
+                        className="w-full rounded-xl border border-slate-300 bg-snow/60 p-2.5 text-xs text-navy outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand focus:outline-none focus:bg-white resize-none placeholder:text-slate-400"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div className="mt-4">
-              <label htmlFor="report-detail-input" className="block text-xs font-semibold text-slate-700">
-                Mô tả thêm chi tiết (tùy chọn):
-              </label>
-              <textarea
-                id="report-detail-input"
-                rows={2}
-                value={reportDetail}
-                onChange={(e) => setReportDetail(e.target.value)}
-                disabled={busy}
-                placeholder="Cung cấp thêm ngữ cảnh hoặc chi tiết vi phạm…"
-                className="mt-1.5 w-full rounded-lg border border-rule bg-white p-2.5 text-xs text-navy outline-none transition focus:border-brand/60 focus:ring-2 focus:ring-brand/15 resize-none"
-              />
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-rule/40 pt-4">
+            {/* Fixed Footer */}
+            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule/50 bg-slate-50/70 px-5 py-3 sm:px-6">
               <Button
                 variant="ghost"
                 type="button"
@@ -1698,9 +2004,9 @@ export default function Community() {
               </Button>
               <Button
                 type="button"
-                disabled={busy || !selectedReason}
+                disabled={busy || !selectedReason || (selectedReason === "Lý do khác" && !reportDetail.trim())}
                 onClick={() => void submitReport()}
-                className="!rounded-lg !px-5 !py-2 text-xs !bg-danger hover:!bg-[#a83625] text-white font-medium disabled:opacity-40"
+                className="!rounded-xl !px-5 !py-2 text-xs !bg-brand hover:!bg-[#1741b8] text-white font-semibold disabled:opacity-40 shadow-xs transition"
               >
                 {busy ? "Đang gửi…" : "Gửi báo cáo"}
               </Button>
@@ -1709,5 +2015,13 @@ export default function Community() {
         </div>
       )}
     </div>
+  )
+}
+
+export default function Community() {
+  return (
+    <CommunityErrorBoundary>
+      <CommunityContent />
+    </CommunityErrorBoundary>
   )
 }
