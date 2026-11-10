@@ -40,7 +40,7 @@ using Swashbuckle.AspNetCore.Swagger;
 
 namespace CampusJob.Integration.Tests;
 
-public class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase database) : IClassFixture<ApplicationMySqlTestDatabase>
+public partial class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase database) : IClassFixture<ApplicationMySqlTestDatabase>
 {
     private const string Route = "/api/job-seekers/me/profile/work-experiences";
     private const string Key = "WorkExperience_HttpTests_SigningKey_NotARealSecret_1234567890";
@@ -66,7 +66,7 @@ public class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase database) 
         Assert.NotNull(created.Headers.Location);
         Assert.Equal($"{Route}/{first.Id}", created.Headers.Location!.AbsolutePath);
         var reloaded = (await client.GetFromJsonAsync<WorkExperienceDto>(created.Headers.Location, Json))!;
-        Assert.Equal(first, reloaded);
+        Assert.Equivalent(first, reloaded);
         Assert.Equal("Barista", first.Role);
         Assert.Equal("Weekends", first.RecurringShift);
         Assert.Equal(DateTimeKind.Utc, first.CreatedAtUtc.Kind);
@@ -79,7 +79,7 @@ public class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase database) 
         var second = (await update.Content.ReadFromJsonAsync<WorkExperienceDto>(Json))!;
         Assert.NotEqual(first.Version, second.Version);
         Assert.Equal(first.CreatedAtUtc, second.CreatedAtUtc);
-        Assert.Equal(second, await client.GetFromJsonAsync<WorkExperienceDto>(Route + "/" + first.Id, Json));
+        Assert.Equivalent(second, await client.GetFromJsonAsync<WorkExperienceDto>(Route + "/" + first.Id, Json));
         using var staleUpdate = await client.PutAsJsonAsync(Route + "/" + first.Id,
             new UpdateWorkExperienceCommand("Stale", "Org", EmploymentType.Other, Start, null, true, first.Version));
         Assert.Equal(HttpStatusCode.Conflict, staleUpdate.StatusCode);
@@ -136,7 +136,7 @@ public class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase database) 
         Assert.All(new[] { read, update, delete }, response => Assert.Equal(HttpStatusCode.NotFound, response.StatusCode));
         var list = await other.GetFromJsonAsync<JsonElement>(Route + "?jobSeekerId=" + owner.Owner);
         Assert.Empty(list.GetProperty("items").EnumerateArray());
-        Assert.Equal(item, await client.GetFromJsonAsync<WorkExperienceDto>(Route + "/" + item.Id, Json));
+        Assert.Equivalent(item, await client.GetFromJsonAsync<WorkExperienceDto>(Route + "/" + item.Id, Json));
     }
 
     [ApplicationMySqlFact]
@@ -239,6 +239,10 @@ public class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase database) 
         builder.Services.AddScoped(_ => database.Context());
         builder.Services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
         builder.Services.AddScoped<IJobSeekerWorkExperienceRepository, JobSeekerWorkExperienceRepository>();
+        builder.Services.AddScoped<IWorkExperienceEvidenceRepository, WorkExperienceEvidenceRepository>();
+        builder.Services.AddSingleton<CampusJob.Application.Abstractions.ExternalServices.IWorkExperienceEvidenceStorage>(_evidenceStorage);
+        builder.Services.AddScoped<IJobRepository, JobRepository>();
+        builder.Services.AddScoped<IApplicationRepository, ApplicationRepository>();
         builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         var app = builder.Build();
         app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -285,6 +289,11 @@ public class WorkExperienceOpenApiContractTests
         Assert.Contains("201", collection[OperationType.Post].Responses.Keys);
         Assert.Contains("409", individual[OperationType.Put].Responses.Keys);
         Assert.Contains("204", individual[OperationType.Delete].Responses.Keys);
+        var evidencePath = route + "/{experienceId}/evidence";
+        var upload = document.Paths[evidencePath].Operations[OperationType.Post];
+        Assert.Contains("201", upload.Responses.Keys);
+        Assert.Equal(new[] { "file", "version" }, upload.RequestBody.Content["multipart/form-data"].Schema.Properties.Keys.Select(p => p.ToLowerInvariant()).Order());
+        Assert.Equal(new[] { "contentType", "id", "originalFileName", "uploadedAtUtc" }, document.Components.Schemas["WorkExperienceEvidenceDto"].Properties.Keys.Order());
         foreach (var schema in new[] { "CreateWorkExperienceCommand", "UpdateWorkExperienceCommand", "WorkExperienceDto", "ProfileWorkExperienceDto" })
             Assert.DoesNotContain(document.Components.Schemas[schema].Properties.Keys,
                 field => field.Contains("jobSeekerId", StringComparison.OrdinalIgnoreCase) || field.Contains("userId", StringComparison.OrdinalIgnoreCase));
@@ -302,5 +311,8 @@ public class WorkExperienceOpenApiContractTests
             typeof(CampusJob.Application.Features.JobSeekers.Queries.GetMyWorkExperience.GetMyWorkExperienceHandler),
             typeof(CampusJob.Application.Features.JobSeekers.Queries.GetMyWorkExperiences.GetMyWorkExperiencesHandler), typeof(IJobSeekerWorkExperienceRepository) })
             Assert.NotNull(scope.ServiceProvider.GetRequiredService(type));
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.Evidence.UploadWorkExperienceEvidenceHandler>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<CampusJob.Application.Features.JobSeekers.Queries.GetWorkExperienceEvidenceAccess.GetWorkExperienceEvidenceAccessHandler>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.Evidence.CleanupWorkExperienceEvidenceHandler>());
     }
 }

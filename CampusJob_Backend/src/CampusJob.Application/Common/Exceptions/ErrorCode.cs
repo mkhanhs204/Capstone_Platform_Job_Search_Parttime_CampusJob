@@ -265,6 +265,14 @@ public sealed class ErrorCode
     public static readonly ErrorCode WorkExperiencePaginationInvalid =
         new(2048, "PageNumber must be positive, PageSize must be between 1 and 100, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
 
+    public static readonly ErrorCode WorkExperienceEvidenceNotFound = new(2050, "Work experience evidence was not found.", ErrorType.NotFound);
+    public static readonly ErrorCode WorkExperienceEvidenceLimit = new(2051, "A work experience can have at most three evidence images.", ErrorType.Conflict);
+    public static readonly ErrorCode WorkExperienceEvidenceFileRequired = new(2052, "A non-empty readable evidence image is required.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEvidenceTooLarge = new(2053, "An evidence image must not exceed 10 MB.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEvidenceFormatInvalid = new(2054, "Evidence must be JPEG, PNG, or WEBP with matching extension, content type, and file content.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEvidenceNameInvalid = new(2055, "Evidence file name must contain 1 to 255 characters without control characters.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEvidenceReferenceInvalid = new(2056, "The evidence storage reference is invalid.", ErrorType.Conflict);
+
     // 03 — Candidate Evaluation, Applications, Offers & Reviews (3000 - 3099)
     public static readonly ErrorCode ApplicationNotFound =
         new(3001, "The application was not found for this job posting.", ErrorType.NotFound);

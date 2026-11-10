@@ -36,7 +36,7 @@ public class PublicProfilePreviewEndpointContractTests
             typeof(ProfileSkillDto).GetProperties().Select(property => property.Name).Order());
         Assert.Equal(new[] { "Caption", "DisplayOrder", "Id", "MediaType", "MediaUrl" },
             typeof(PortfolioMediaDto).GetProperties().Select(property => property.Name).Order());
-        Assert.Equal(new[] { "Description", "EmploymentType", "EndDate", "Id", "IsCurrent", "Organization", "RecurringShift", "Role", "StartDate" },
+        Assert.Equal(new[] { "Description", "EmploymentType", "EndDate", "Evidence", "Id", "IsCurrent", "Organization", "RecurringShift", "Role", "StartDate" },
             typeof(ProfileWorkExperienceDto).GetProperties().Select(property => property.Name).Order());
     }
 

@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
         services.AddScoped<IJobSeekerWorkExperienceRepository, JobSeekerWorkExperienceRepository>();
+        services.AddScoped<IWorkExperienceEvidenceRepository, WorkExperienceEvidenceRepository>();
         services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
         services.AddScoped<IJobSeekerSkillRepository, JobSeekerSkillRepository>();
@@ -173,6 +174,9 @@ public static class DependencyInjection
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
+        services.AddHttpClient<CloudinaryWorkExperienceEvidenceStorage>();
+        services.AddScoped<IWorkExperienceEvidenceStorage>(provider => provider.GetRequiredService<CloudinaryWorkExperienceEvidenceStorage>());
+        services.AddHostedService<WorkExperienceEvidenceCleanupWorker>();
         services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
         services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
             provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),

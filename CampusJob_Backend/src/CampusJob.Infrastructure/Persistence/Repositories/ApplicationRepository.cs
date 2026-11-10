@@ -417,6 +417,7 @@ public class ApplicationRepository : IApplicationRepository
             .Include(a => a.JobSeeker).ThenInclude(js => js.User)
             .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerSkills).ThenInclude(jss => jss.Skill)
             .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerPortfolioMedia)
+            .Include(a => a.JobSeeker).ThenInclude(js => js.WorkExperiences).ThenInclude(e => e.Evidence)
             .Include(a => a.AiScreeningTask)
             .Include(a => a.ApplicationCriteriaResults)
             .Include(a => a.ApplicationStatusHistories)

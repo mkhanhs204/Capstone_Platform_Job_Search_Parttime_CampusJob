@@ -102,6 +102,8 @@ using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.Evidence;
+using CampusJob.Application.Features.JobSeekers.Queries.GetWorkExperienceEvidenceAccess;
 using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.CreateWorkExperience;
 using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.UpdateWorkExperience;
 using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.DeleteWorkExperience;
@@ -222,6 +224,11 @@ public static class DependencyInjection
 
         // Job Seekers
         services.AddScoped<WorkExperienceValidator>();
+        services.AddScoped<WorkExperienceEvidenceValidator>();
+        services.AddScoped<UploadWorkExperienceEvidenceHandler>();
+        services.AddScoped<DeleteWorkExperienceEvidenceHandler>();
+        services.AddScoped<GetWorkExperienceEvidenceAccessHandler>();
+        services.AddScoped<CleanupWorkExperienceEvidenceHandler>();
         services.AddScoped<CreateWorkExperienceHandler>();
         services.AddScoped<UpdateWorkExperienceHandler>();
         services.AddScoped<DeleteWorkExperienceHandler>();

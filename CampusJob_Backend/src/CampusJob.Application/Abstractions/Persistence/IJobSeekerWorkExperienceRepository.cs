@@ -9,5 +9,6 @@ public interface IJobSeekerWorkExperienceRepository
     Task<JobSeekerWorkExperience?> GetOwnedAsync(string owner, long id, bool tracking,
         CancellationToken cancellationToken = default);
     void Add(JobSeekerWorkExperience experience);
+    Task<JobSeekerWorkExperience?> GetOwnedForUpdateAsync(string owner, long id, CancellationToken cancellationToken = default);
     void Remove(JobSeekerWorkExperience experience);
 }

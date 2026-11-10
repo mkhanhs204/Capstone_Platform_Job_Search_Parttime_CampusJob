@@ -10,6 +10,8 @@ public class JobSeekerWorkExperience : BaseEntity<long>
     public const int OrganizationMaxLength = 200;
     public const int RecurringShiftMaxLength = 500;
     public const int DescriptionMaxLength = 2000;
+    public const int MaxEvidenceCount = 3;
+    public ICollection<JobSeekerWorkExperienceEvidence> Evidence { get; set; } = new List<JobSeekerWorkExperienceEvidence>();
 
     public string JobSeekerId { get; set; } = null!;
     public string Role { get; private set; } = null!;
@@ -66,6 +68,11 @@ public class JobSeekerWorkExperience : BaseEntity<long>
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    public void TouchEvidence(DateTime utcNow)
+    {
+        UpdatedAtUtc = DatabaseTimestamp(utcNow);
+        Version = Guid.NewGuid();
+    }
     private static DateTime DatabaseTimestamp(DateTime utcNow) =>
         new(utcNow.Ticks - utcNow.Ticks % 10, DateTimeKind.Utc);
 }

@@ -184,9 +184,9 @@ public class WorkExperienceHandlerTests
     {
         public int Saves;
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(++Saves);
-        public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
     private sealed class Repository : IJobSeekerWorkExperienceRepository
     {
@@ -194,6 +194,7 @@ public class WorkExperienceHandlerTests
         public int Reads;
         public void Add(JobSeekerWorkExperience experience) { experience.Id = 1; Item = experience; }
         public void Remove(JobSeekerWorkExperience experience) { Assert.Same(Item, experience); Item = null; }
+        public Task<JobSeekerWorkExperience?> GetOwnedForUpdateAsync(string owner, long id, CancellationToken cancellationToken = default) => GetOwnedAsync(owner, id, true, cancellationToken);
         public Task<JobSeekerWorkExperience?> GetOwnedAsync(string owner, long id, bool tracking, CancellationToken cancellationToken = default)
         { Reads++; return Task.FromResult(Item?.JobSeekerId == owner && Item.Id == id ? Item : null); }
         public Task<(IReadOnlyCollection<JobSeekerWorkExperience> Items, int TotalCount)> ListOwnedAsync(string owner, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
@@ -213,7 +214,8 @@ public class WorkExperienceHandlerTests
             var validator = new WorkExperienceValidator();
             Create = new(user, profiles, Repository, Unit, Time, validator);
             Update = new(user, Repository, Unit, Time, validator);
-            Delete = new(user, Repository, Unit, validator);
+            Delete = new(user, Repository, Unit, validator,
+                MediaTestRepositoryProxy.Create<IWorkExperienceEvidenceRepository>((_, _) => throw new NotSupportedException()), Time);
             Get = new(user, Repository, validator);
             List = new(user, profiles, Repository);
         }

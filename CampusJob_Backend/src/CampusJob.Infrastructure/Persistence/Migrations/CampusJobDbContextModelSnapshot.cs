@@ -1024,6 +1024,48 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperienceEvidence", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("original_file_name");
+
+                    b.Property<string>("StorageReference")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("storage_reference");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("uploaded_at_utc");
+
+                    b.Property<long>("WorkExperienceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("work_experience_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkExperienceId");
+
+                    b.ToTable("jobseeker_work_experience_evidence", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.JobTimeSlot", b =>
                 {
                     b.Property<long>("Id")
@@ -2337,6 +2379,47 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.WorkExperienceEvidenceCleanup", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("next_attempt_at_utc");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("StorageReference")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("storage_reference");
+
+                    b.Property<long>("WorkExperienceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("work_experience_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextAttemptAtUtc")
+                        .HasDatabaseName("ix_experience_cleanup_due");
+
+                    b.ToTable("work_experience_evidence_cleanup", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.AiScreeningTask", b =>
                 {
                     b.HasOne("CampusJob.Domain.Entities.Application", "Application")
@@ -2629,6 +2712,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_work_experience_jobseeker");
 
                     b.Navigation("JobSeeker");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperienceEvidence", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.JobSeekerWorkExperience", "WorkExperience")
+                        .WithMany("Evidence")
+                        .HasForeignKey("WorkExperienceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_experience_evidence_experience");
+
+                    b.Navigation("WorkExperience");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.JobTimeSlot", b =>
@@ -2964,6 +3059,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerSchedule", b =>
                 {
                     b.Navigation("JobSeekerBusySlots");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperience", b =>
+                {
+                    b.Navigation("Evidence");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.JobTimeSlot", b =>
