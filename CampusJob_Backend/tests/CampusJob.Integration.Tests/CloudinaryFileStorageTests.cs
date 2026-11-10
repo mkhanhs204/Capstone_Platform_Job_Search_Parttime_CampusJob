@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
+using CampusJob.Application.Common.Exceptions;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Net.Http.Headers;
@@ -78,18 +79,64 @@ public class CloudinaryFileStorageTests
     }
 
     [Theory]
-    [InlineData("portfolio/jobseeker-1/pic.jpg", "image/jpeg", "https://res.cloudinary.com/campusjob/image/upload/portfolio/jobseeker-1/pic.jpg")]
-    [InlineData("portfolio/jobseeker-1/clip.mp4", "video/mp4", "https://res.cloudinary.com/campusjob/video/upload/portfolio/jobseeker-1/clip.mp4")]
-    public async Task UnconfiguredStorage_ShouldReturnResourceAwareFallbackUrlWithoutNetworkCalls(
-        string fileName, string contentType, string expectedFallbackUrl)
+    [InlineData("portfolio/jobseeker-1/pic.jpg", "image/jpeg")]
+    [InlineData("portfolio/jobseeker-1/clip.mp4", "video/mp4")]
+    public async Task UnconfiguredStorage_ShouldRejectUploadAndDeletionInsteadOfInventingAUrl(
+        string fileName, string contentType)
     {
         var storage = new CloudinaryFileStorage();
         using var stream = new MemoryStream([1, 2, 3]);
 
-        var url = await storage.UploadFileAsync(stream, fileName, contentType);
+        Assert.Same(ErrorCode.MediaStorageNotConfigured,
+            (await Assert.ThrowsAsync<AppException>(() => storage.UploadFileAsync(stream, fileName, contentType))).ErrorCode);
+        Assert.Equal(0, stream.Position);
+        Assert.Same(ErrorCode.MediaStorageNotConfigured,
+            (await Assert.ThrowsAsync<AppException>(() => storage.DeleteFileAsync("https://res.cloudinary.com/test-cloud/image/upload/file.jpg"))).ErrorCode);
+    }
 
-        Assert.Equal(expectedFallbackUrl, url);
-        await storage.DeleteFileAsync(url);
+    [Theory]
+    [InlineData("ok", 200, false)]
+    [InlineData("not found", 200, false)]
+    [InlineData("error", 200, true)]
+    [InlineData("error", 400, true)]
+    [InlineData("unknown", 200, true)]
+    public async Task DeletionChecksProviderStatusAndDoesNotExposeProviderSecrets(string result, int status, bool fails)
+    {
+        var transport = new MediaProviderTransport { DeleteResult = result, DeleteStatus = (HttpStatusCode)status };
+        using var http = new HttpClient(transport);
+        var storage = ConfiguredStorage(http);
+        const string url = "https://res.cloudinary.com/test-cloud/image/upload/v1700000000/portfolio/owner/file.jpg";
+        if (!fails) await storage.DeleteFileAsync(url);
+        else
+        {
+            var error = await Assert.ThrowsAsync<AppException>(() => storage.DeleteFileAsync(url));
+            Assert.Same(ErrorCode.MediaCleanupFailed, error.ErrorCode);
+            Assert.DoesNotContain("provider-secret", error.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("https://other.test/test-cloud/image/upload/file.jpg")]
+    [InlineData("https://res.cloudinary.com/another-cloud/image/upload/file.jpg")]
+    public async Task DeletionNeverMapsForeignUrlsIntoTheConfiguredCloud(string url)
+    {
+        var transport = new MediaProviderTransport();
+        using var http = new HttpClient(transport);
+        await ConfiguredStorage(http).DeleteFileAsync(url);
+        Assert.Null(transport.LastRequestUrl);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UploadFailureUsesAnErrorCodeInsteadOfAnEmptyOrProviderSuppliedError(bool missingUrl)
+    {
+        var transport = new MediaProviderTransport { UploadFailure = true, MissingUrl = missingUrl };
+        using var http = new HttpClient(transport);
+        using var file = new MemoryStream([1, 2, 3]);
+        var error = await Assert.ThrowsAsync<AppException>(() => ConfiguredStorage(http).UploadFileAsync(file, "portfolio/owner/file.jpg", "image/jpeg"));
+        Assert.Same(ErrorCode.MediaUploadFailed, error.ErrorCode);
+        Assert.DoesNotContain("provider-secret", error.Message);
     }
 
     private static CloudinaryFileStorage ConfiguredStorage(HttpClient httpClient)
@@ -108,6 +155,10 @@ public class CloudinaryFileStorageTests
 
     private sealed class MediaProviderTransport : HttpMessageHandler
     {
+        public string DeleteResult { get; init; } = "ok";
+        public HttpStatusCode DeleteStatus { get; init; } = HttpStatusCode.OK;
+        public bool UploadFailure { get; init; }
+        public bool MissingUrl { get; init; }
         public string? LastRequestUrl { get; private set; }
         public Dictionary<string, string> Fields { get; } = [];
 
@@ -149,8 +200,12 @@ public class CloudinaryFileStorageTests
 
             if (request.RequestUri!.AbsolutePath.EndsWith("/destroy", StringComparison.Ordinal))
             {
-                return JsonResponse(new { result = "ok" });
+                var response = JsonResponse(DeleteResult == "error" ? (object)new { error = new { message = "provider-secret" } } : new { result = DeleteResult });
+                response.StatusCode = DeleteStatus;
+                return response;
             }
+
+            if (UploadFailure) return JsonResponse(MissingUrl ? (object)new { public_id = "file" } : new { error = new { message = "provider-secret" } });
 
             var isVideo = request.RequestUri.AbsolutePath.Contains("/video/", StringComparison.Ordinal);
             var ext = isVideo ? ".mp4" : ".jpg";

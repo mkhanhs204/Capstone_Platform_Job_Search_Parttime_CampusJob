@@ -25,6 +25,7 @@ using CampusJob.Application.Features.Jobs.Commands.RejectCandidate;
 using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
 using CampusJob.Application.Features.Reviews.Queries.GetCandidateHistoricalReviews;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateCvAccess;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
 using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
@@ -383,6 +384,7 @@ public static class DependencyInjection
         services.AddScoped<UpdateJobCriteriaValidator>();
         services.AddScoped<UpdateJobCriteriaHandler>();
         services.AddScoped<GetRecruiterCandidateDetailHandler>();
+        services.AddScoped<GetRecruiterCandidateCvAccessHandler>();
         services.AddScoped<GetCandidateHistoricalReviewsHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
         services.AddScoped<RecalculateFeaturedScoresHandler>();

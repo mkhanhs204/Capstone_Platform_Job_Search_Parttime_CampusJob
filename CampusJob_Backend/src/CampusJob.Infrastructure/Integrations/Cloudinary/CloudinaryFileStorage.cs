@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using CloudinaryDotNet;
 using CloudinaryDotNet.Actions;
 using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Common.Exceptions;
 using Microsoft.Extensions.Configuration;
 
 namespace CampusJob.Infrastructure.Integrations.Cloudinary;
@@ -14,6 +15,7 @@ public class CloudinaryFileStorage : IFileStorage
     };
 
     private readonly CloudinaryDotNet.Cloudinary? _cloudinary;
+    private readonly string? _cloudName;
 
     public CloudinaryFileStorage()
     {
@@ -34,6 +36,7 @@ public class CloudinaryFileStorage : IFileStorage
             {
                 var account = new Account(cloudName, apiKey, apiSecret);
                 _cloudinary = new CloudinaryDotNet.Cloudinary(account);
+                _cloudName = cloudName;
                 _cloudinary.Api.Secure = true;
                 if (httpClient is not null)
                 {
@@ -56,56 +59,65 @@ public class CloudinaryFileStorage : IFileStorage
         var isVideo = IsVideoUpload(normalizedFileName, normalizedContentType);
 
         if (_cloudinary is null)
-        {
-            var fallbackResource = isVideo ? "video" : "image";
-            return $"https://res.cloudinary.com/campusjob/{fallbackResource}/upload/{normalizedFileName}";
-        }
+            throw new AppException(ErrorCode.MediaStorageNotConfigured);
 
         var leafName = Path.GetFileName(normalizedFileName);
         var publicId = Path.GetFileNameWithoutExtension(leafName);
         var folder = Path.GetDirectoryName(normalizedFileName)?.Replace('\\', '/').Trim('/');
         var normalizedFolder = string.IsNullOrWhiteSpace(folder) ? null : folder;
 
-        UploadResult uploadResult;
-        if (isVideo)
+        try
         {
-            var videoParams = new VideoUploadParams
+            UploadResult uploadResult;
+            if (isVideo)
             {
-                File = new FileDescription(leafName, fileStream),
-                PublicId = publicId,
-                Folder = normalizedFolder,
-                Overwrite = true
-            };
-            uploadResult = await _cloudinary.UploadAsync(videoParams, cancellationToken);
-        }
-        else
-        {
-            var imageParams = new ImageUploadParams
+                var videoParams = new VideoUploadParams
+                {
+                    File = new FileDescription(leafName, fileStream),
+                    PublicId = publicId,
+                    Folder = normalizedFolder,
+                    Overwrite = true
+                };
+                uploadResult = await _cloudinary.UploadAsync(videoParams, cancellationToken);
+            }
+            else
             {
-                File = new FileDescription(leafName, fileStream),
-                PublicId = publicId,
-                Folder = normalizedFolder,
-                Overwrite = true
-            };
-            uploadResult = await _cloudinary.UploadAsync(imageParams, cancellationToken);
-        }
+                var imageParams = new ImageUploadParams
+                {
+                    File = new FileDescription(leafName, fileStream),
+                    PublicId = publicId,
+                    Folder = normalizedFolder,
+                    Overwrite = true
+                };
+                uploadResult = await _cloudinary.UploadAsync(imageParams, cancellationToken);
+            }
 
-        if (uploadResult.Error is not null)
-        {
-            throw new InvalidOperationException($"Cloudinary upload failed: {uploadResult.Error.Message}");
+            var url = uploadResult.SecureUrl?.ToString();
+            if (uploadResult.Error is not null || !Uri.TryCreate(url, UriKind.Absolute, out var uploaded)
+                || uploaded.Scheme != Uri.UriSchemeHttps || uploaded.Host != "res.cloudinary.com"
+                || !uploaded.AbsolutePath.StartsWith($"/{_cloudName}/", StringComparison.Ordinal))
+                throw new AppException(ErrorCode.MediaUploadFailed);
+            return url!;
         }
-
-        return uploadResult.SecureUrl?.ToString() ?? uploadResult.Url?.ToString() ?? string.Empty;
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch { throw new AppException(ErrorCode.MediaUploadFailed); }
     }
 
     public async Task DeleteFileAsync(string fileUrl, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (_cloudinary is null || string.IsNullOrWhiteSpace(fileUrl))
+        if (string.IsNullOrWhiteSpace(fileUrl))
             return;
 
+        if (_cloudinary is null)
+            throw new AppException(ErrorCode.MediaStorageNotConfigured);
+
         if (!Uri.TryCreate(fileUrl.Trim(), UriKind.Absolute, out var uri))
+            return;
+        // Never interpret a third-party URL as an asset in our configured cloud.
+        if (uri.Scheme != Uri.UriSchemeHttps || uri.Host != "res.cloudinary.com" || !uri.IsDefaultPort
+            || !string.IsNullOrEmpty(uri.UserInfo) || !uri.AbsolutePath.StartsWith($"/{_cloudName}/", StringComparison.Ordinal))
             return;
 
         if (!TryExtractAssetInfo(uri, out var publicId, out var resourceType))
@@ -124,11 +136,18 @@ public class CloudinaryFileStorage : IFileStorage
             Invalidate = true
         };
 
-        await _cloudinary.Api.CallAndParseAsync<DeletionResult>(
-            CloudinaryDotNet.HttpMethod.POST,
-            url,
-            delParams.ToParamsDictionary(),
-            cancellationToken: cancellationToken);
+        try
+        {
+            var result = await _cloudinary.Api.CallAndParseAsync<DeletionResult>(
+                CloudinaryDotNet.HttpMethod.POST,
+                url,
+                delParams.ToParamsDictionary(),
+                cancellationToken: cancellationToken);
+            if (result.Error is not null || result.Result is not ("ok" or "not found"))
+                throw new AppException(ErrorCode.MediaCleanupFailed);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch { throw new AppException(ErrorCode.MediaCleanupFailed); }
     }
 
     private static bool IsVideoUpload(string fileName, string contentType)

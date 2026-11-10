@@ -1,4 +1,4 @@
-﻿namespace CampusJob.Application.Common.Exceptions;
+namespace CampusJob.Application.Common.Exceptions;
 
 public sealed class ErrorCode
 {
@@ -541,6 +541,13 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode ProtectedDocumentCleanupFailed =
         new(8104, "The uncommitted protected document could not be removed.", ErrorType.Unexpected);
+
+    public static readonly ErrorCode MediaStorageNotConfigured =
+        new(8201, "Media storage is not configured.", ErrorType.Unavailable);
+    public static readonly ErrorCode MediaUploadFailed =
+        new(8202, "The media file could not be uploaded. Please try again later.", ErrorType.Unavailable);
+    public static readonly ErrorCode MediaCleanupFailed =
+        new(8203, "The media file could not be removed from storage.", ErrorType.Unavailable);
 
     // --- 8000–8999: Locations, Geocoding & External Services ---
     public static readonly ErrorCode AddressRequired =
