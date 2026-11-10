@@ -14,6 +14,13 @@ import {
   type CandidateHistoricalReviewDto,
   type CandidateHistoricalReviewsResponseDto,
 } from "../../api"
+import {
+  getOvernightEndPeriodVi,
+  getShiftEndMs,
+  isNightShift,
+  isOvernightShift,
+  toShortTime,
+} from "../../utils/shiftTimeHelper"
 
 interface CandidateDetailProps {
   jobId: number
@@ -105,6 +112,24 @@ function formatDateVi(iso: string | null | undefined): string {
   } catch {
     return iso
   }
+}
+
+function maskPhone(phone: string | null | undefined): string {
+  if (!phone) return "Chưa cập nhật"
+  const clean = phone.trim()
+  if (clean.length <= 6) return "••••••"
+  return `${clean.slice(0, 3)}••••${clean.slice(-3)}`
+}
+
+function maskEmail(email: string | null | undefined): string {
+  if (!email) return "Chưa cập nhật"
+  const clean = email.trim()
+  const atIdx = clean.indexOf("@")
+  if (atIdx <= 0) return "••••@••••"
+  const local = clean.slice(0, atIdx)
+  const domain = clean.slice(atIdx)
+  const visiblePrefix = local.slice(0, Math.min(2, local.length))
+  return `${visiblePrefix}••••${domain}`
 }
 
 function formatAiTaskStatus(status: unknown): [string, string] {
@@ -364,6 +389,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const isOffered = normStatus === "Offered"
   const isConfirmed = normStatus === "Confirmed"
   const isCompleted = normStatus === "Completed"
+  const isContactUnlocked =
+    normStatus === "Confirmed" || normStatus === "Completed" || normStatus === "NoShow"
 
   const workDateStr = detail.workDate || ""
   const startTimeStr = detail.startTime || ""
@@ -371,16 +398,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const introText = detail.selfIntroduction || ""
   const genderLabel = formatGender(detail.gender)
 
-  const shiftEndMs = (() => {
-    if (!workDateStr || !endTimeStr) return null
-    try {
-      const [h, m] = endTimeStr.slice(0, 5).split(":").map(Number)
-      const [y, mon, d] = workDateStr.split("-").map(Number)
-      return new Date(y, mon - 1, d, h, m).getTime()
-    } catch {
-      return null
-    }
-  })()
+  const isOvernight = isOvernightShift(startTimeStr, endTimeStr)
+  const isNight = isNightShift(startTimeStr, endTimeStr)
+  const shiftEndMs = getShiftEndMs(workDateStr, startTimeStr, endTimeStr)
 
   const nowMs = Date.now()
   const isShiftEnded = shiftEndMs !== null ? nowMs >= shiftEndMs : true
@@ -406,8 +426,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     <RecruiterShell
       active="candidates"
       title={detail.fullName}
-      intro={`Mã đơn #${detail.applicationId} · Ứng tuyển vị trí "${
-        detail.jobTitle || `Tin #${detail.jobId}`
+      intro={`Ứng tuyển vị trí "${
+        detail.jobTitle || "Tin tuyển dụng"
       }" · Nộp ngày ${formatDateVi(detail.appliedAtUtc)}`}
       action={
         <div className="flex flex-wrap items-center gap-2.5">
@@ -457,14 +477,23 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 </span>
               )}
 
-              <div className="min-w-0 flex-1 w-full">
+              <div className="min-w-0 flex-1 w-full space-y-3">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="rounded-xl bg-snow p-3">
                     <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                       Email liên hệ
                     </span>
                     <p className="mt-1 text-sm font-semibold text-navy break-all">
-                      {detail.email || "Chưa cập nhật"}
+                      {isContactUnlocked ? (
+                        detail.email || "Chưa cập nhật"
+                      ) : detail.email ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="text-xs text-ink-soft">🔒</span>
+                          <span>{maskEmail(detail.email)}</span>
+                        </span>
+                      ) : (
+                        "Chưa cập nhật"
+                      )}
                     </p>
                   </div>
 
@@ -473,7 +502,16 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                       Số điện thoại
                     </span>
                     <p className="mt-1 text-sm font-semibold text-navy">
-                      {detail.phoneNumber || "Chưa cập nhật"}
+                      {isContactUnlocked ? (
+                        detail.phoneNumber || "Chưa cập nhật"
+                      ) : detail.phoneNumber ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="text-xs text-ink-soft">🔒</span>
+                          <span>{maskPhone(detail.phoneNumber)}</span>
+                        </span>
+                      ) : (
+                        "Chưa cập nhật"
+                      )}
                     </p>
                   </div>
 
@@ -498,6 +536,31 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     </p>
                   </div>
                 </div>
+
+                {!isContactUnlocked && (
+                  <div className="flex items-center gap-2 rounded-xl border border-rule bg-snow/80 px-3.5 py-2 text-xs text-ink-soft">
+                    <span className="shrink-0">{isOffered ? "⏳" : "🔒"}</span>
+                    <span>
+                      {isPending ? (
+                        <>
+                          Số điện thoại & Email đầy đủ sẽ tự động hiển thị sau khi bạn{" "}
+                          <b className="text-navy">Đề nghị nhận việc</b> và ứng viên{" "}
+                          <b className="text-navy">Xác nhận đi làm</b>.
+                        </>
+                      ) : isOffered ? (
+                        <>
+                          Đang chờ ứng viên <b className="text-navy">Xác nhận nhận việc</b> để tự
+                          động hiển thị đầy đủ Số điện thoại & Email.
+                        </>
+                      ) : (
+                        <>
+                          Thông tin liên hệ được ẩn tự động do đơn ứng tuyển không đi đến xác nhận
+                          ca làm.
+                        </>
+                      )}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -831,9 +894,21 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         })
                       : "Chưa rõ"}{" "}
                     ·{" "}
-                    <span className="font-mono text-brand">
-                      {startTimeStr.slice(0, 5)} – {endTimeStr.slice(0, 5)}
+                    <span className="text-brand">
+                      <span className="font-mono tabular-nums">
+                        {toShortTime(startTimeStr)} – {toShortTime(endTimeStr)}
+                      </span>
+                      {isOvernight && (
+                        <span className="ml-1 font-sans font-semibold text-indigo-700">
+                          ({getOvernightEndPeriodVi(endTimeStr)})
+                        </span>
+                      )}
                     </span>
+                    {isNight && (
+                      <span className="ml-1.5 inline-flex items-center rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-700">
+                        {isOvernight ? "Ca qua đêm" : "Ca đêm"}
+                      </span>
+                    )}
                   </span>
                 </div>
 
@@ -979,8 +1054,13 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   {!isShiftEnded && (
                     <div className="rounded-2xl border border-sky/40 bg-sky/20 p-3.5 text-xs text-brand leading-relaxed">
                       <b>Ca làm việc chưa kết thúc.</b> Bạn có thể xác nhận hoàn thành hoặc báo vắng mặt sau khi ca làm việc kết thúc lúc{" "}
-                      <b>{endTimeStr.slice(0, 5)}</b> ngày{" "}
-                      <b>{formatDateVi(workDateStr)}</b>.
+                      <b>{toShortTime(endTimeStr)}{isOvernight ? " sáng hôm sau" : ""}</b> ngày{" "}
+                      <b>
+                        {shiftEndMs !== null
+                          ? new Date(shiftEndMs).toLocaleDateString("vi-VN")
+                          : formatDateVi(workDateStr)}
+                      </b>
+                      .
                     </div>
                   )}
 

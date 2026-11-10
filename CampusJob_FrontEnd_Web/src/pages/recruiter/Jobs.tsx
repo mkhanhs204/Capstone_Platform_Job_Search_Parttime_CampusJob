@@ -33,7 +33,7 @@ export default function RJobs() {
   const [confirmModal, setConfirmModal] = useState<{ job: RecruiterJobSummaryDto; nextHidden: boolean } | null>(null)
   const [confirmCloseModal, setConfirmCloseModal] = useState<RecruiterJobSummaryDto | null>(null)
   const [openMenuJobId, setOpenMenuJobId] = useState<number | null>(null)
-  const [reportingJob, setReportingJob] = useState<RecruiterJobSummaryDto | null>(null)
+  const [reportTargetJob, setReportTargetJob] = useState<RecruiterJobSummaryDto | null>(null)
 
   const fetchJobs = async (kwOverride?: string) => {
     setLoading(true)
@@ -479,20 +479,22 @@ export default function RJobs() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {p.totalApplications > 0 ? (
-                          <a
-                            href={`#/r/candidates?jobId=${p.id}`}
-                            className="rounded-full bg-navy px-3.5 py-1.5 text-xs font-bold text-white hover:bg-brand transition-colors"
-                          >
-                            Duyệt ứng viên ({p.totalApplications})
-                          </a>
-                        ) : (
-                          <a
-                            href={`#/r/candidates?jobId=${p.id}`}
-                            className="rounded-full border border-rule bg-snow px-3.5 py-1.5 text-xs font-semibold text-ink-soft hover:text-navy hover:border-brand transition-colors"
-                          >
-                            Xem ứng viên (0)
-                          </a>
+                        {normStatus !== "Draft" && (
+                          p.totalApplications > 0 ? (
+                            <a
+                              href={`#/r/candidates?jobId=${p.id}`}
+                              className="rounded-full bg-navy px-3.5 py-1.5 text-xs font-bold text-white hover:bg-brand transition-colors"
+                            >
+                              Duyệt ứng viên ({p.totalApplications})
+                            </a>
+                          ) : (
+                            <a
+                              href={`#/r/candidates?jobId=${p.id}`}
+                              className="rounded-full border border-rule bg-snow px-3.5 py-1.5 text-xs font-semibold text-ink-soft hover:text-navy hover:border-brand transition-colors"
+                            >
+                              Xem ứng viên (0)
+                            </a>
+                          )
                         )}
 
                         {isChangesRequested ? (
@@ -519,82 +521,80 @@ export default function RJobs() {
                         ) : null}
 
                         {/* Nút menu ba chấm (Thao tác khác) gom các action quản trị trạng thái */}
-                        {(canToggleVisibility || canCloseJob) && (
-                          <div className="relative">
-                            <button
-                              type="button"
-                              title="Thao tác khác"
-                              aria-label="Thao tác khác"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setOpenMenuJobId(openMenuJobId === p.id ? null : p.id)
-                              }}
-                              className={`flex size-7 items-center justify-center rounded-full border transition-colors ${
-                                openMenuJobId === p.id
-                                  ? "border-navy bg-navy text-white shadow-sm"
-                                  : "border-rule bg-white text-ink-soft hover:border-navy hover:text-navy hover:bg-snow/60"
-                              }`}
+                        <div className="relative">
+                          <button
+                            type="button"
+                            title="Thao tác khác"
+                            aria-label="Thao tác khác"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setOpenMenuJobId(openMenuJobId === p.id ? null : p.id)
+                            }}
+                            className={`flex size-7 items-center justify-center rounded-full border transition-colors ${
+                              openMenuJobId === p.id
+                                ? "border-navy bg-navy text-white shadow-sm"
+                                : "border-rule bg-white text-ink-soft hover:border-navy hover:text-navy hover:bg-snow/60"
+                            }`}
+                          >
+                            <span className="text-sm font-bold leading-none select-none tracking-tighter">•••</span>
+                          </button>
+
+                          {/* Menu Dropdown nổi lên phía trên */}
+                          {openMenuJobId === p.id && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute right-0 bottom-full mb-2 z-30 w-48 rounded-2xl border border-rule bg-white p-1.5 shadow-xl animate-in fade-in zoom-in-95 duration-100"
                             >
-                              <span className="text-sm font-bold leading-none select-none tracking-tighter">•••</span>
-                            </button>
-
-                            {/* Menu Dropdown nổi lên phía trên */}
-                            {openMenuJobId === p.id && (
-                              <div
-                                onClick={(e) => e.stopPropagation()}
-                                className="absolute right-0 bottom-full mb-2 z-30 w-48 rounded-2xl border border-rule bg-white p-1.5 shadow-xl animate-in fade-in zoom-in-95 duration-100"
-                              >
-                                {canToggleVisibility && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuJobId(null)
-                                      setConfirmModal({ job: p, nextHidden: !p.isHidden })
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-navy hover:bg-snow transition-colors"
-                                  >
-                                    <span>{p.isHidden ? "👁️" : "👁️‍🗨️"}</span>
-                                    <span>{p.isHidden ? "Mở hiển thị tin" : "Tạm ẩn tin"}</span>
-                                  </button>
-                                )}
-
-                                {canToggleVisibility && canCloseJob && (
-                                  <div className="my-1 border-t border-rule" />
-                                )}
-
-                                {canCloseJob && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuJobId(null)
-                                      setConfirmCloseModal(p)
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-danger hover:bg-danger/10 transition-colors"
-                                  >
-                                    <span>🛑</span>
-                                    <span>Đóng tin tuyển dụng</span>
-                                  </button>
-                                )}
-
-                                {(canToggleVisibility || canCloseJob) && (
-                                  <div className="my-1 border-t border-rule" />
-                                )}
-
+                              {canToggleVisibility && (
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setOpenMenuJobId(null)
-                                    setReportingJob(p)
+                                    setConfirmModal({ job: p, nextHidden: !p.isHidden })
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-navy hover:bg-snow transition-colors"
+                                >
+                                  <span>{p.isHidden ? "👁️" : "👁️‍🗨️"}</span>
+                                  <span>{p.isHidden ? "Mở hiển thị tin" : "Tạm ẩn tin"}</span>
+                                </button>
+                              )}
+
+                              {canToggleVisibility && canCloseJob && (
+                                <div className="my-1 border-t border-rule" />
+                              )}
+
+                              {canCloseJob && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuJobId(null)
+                                    setConfirmCloseModal(p)
                                   }}
                                   className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-danger hover:bg-danger/10 transition-colors"
                                 >
-                                  <span>🚩</span>
-                                  <span>Báo cáo sự cố tin</span>
+                                  <span>🛑</span>
+                                  <span>Đóng tin tuyển dụng</span>
                                 </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
+                              )}
+
+                              {(canToggleVisibility || canCloseJob) && (
+                                <div className="my-1 border-t border-rule" />
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuJobId(null)
+                                  setReportTargetJob(p)
+                                }}
+                                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-ink-soft hover:bg-snow hover:text-navy transition-colors"
+                              >
+                                <span>🚩</span>
+                                <span>Báo cáo sự cố tin</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </Card>
@@ -762,20 +762,16 @@ export default function RJobs() {
       )}
 
       {/* Modal Báo cáo sự cố tin tuyển dụng */}
-      {reportingJob && (
-        <ReportIncidentModal
-          isOpen={!!reportingJob}
-          onClose={() => setReportingJob(null)}
-          targetType="JOB"
-          targetId={reportingJob.id}
-          targetTitle={reportingJob.title}
-          targetSubtitle={`Mã tin #${reportingJob.id} • ${reportingJob.categoryName || "Part-time"}`}
-          onSuccess={() => {
-            setSuccessMsg("Đã gửi báo cáo sự cố thành công tới Ban quản trị hệ thống.")
-            setReportingJob(null)
-          }}
-        />
-      )}
+      <ReportIncidentModal
+        open={!!reportTargetJob}
+        onClose={() => setReportTargetJob(null)}
+        entityType="JOB"
+        entityId={reportTargetJob?.id ?? 0}
+        entityTitle={reportTargetJob ? `${reportTargetJob.title} (#${reportTargetJob.id})` : undefined}
+        onSuccess={() => {
+          setSuccessMsg("Đã gửi báo cáo sự cố thành công. Ban quản trị sẽ kiểm tra và hỗ trợ sớm nhất.")
+        }}
+      />
     </RecruiterShell>
   )
 }

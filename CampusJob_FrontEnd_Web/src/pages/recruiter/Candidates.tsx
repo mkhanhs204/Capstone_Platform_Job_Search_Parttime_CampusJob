@@ -7,12 +7,14 @@ import {
   getErrorMessage,
   normalizeApplicationStatus,
   normalizeCriterionMatchStatus,
+  normalizeJobStatus,
   recruitersApi,
   type JobCandidateCriterionDetailDto,
   type JobCandidateItemDto,
   type RecruiterJobShiftDetailDto,
   type RecruiterJobSummaryDto,
 } from "../../api"
+import { formatShiftTimeRange } from "../../utils/shiftTimeHelper"
 
 const PRIMARY_STATUS_TABS = [
   ["ALL", "Tất cả"],
@@ -78,14 +80,16 @@ export default function Candidates() {
       .getMyJobs({ pageSize: 50 })
       .then((res) => {
         if (!active) return
-        const list = res.items || []
-        setJobs(list)
-        if (list.length > 0) {
-          if (!selectedJobId || !list.some((j) => j.id === selectedJobId)) {
-            // Ưu tiên chọn tin đang có ứng viên nộp hồ sơ để người dùng thấy ngay danh sách
-            const jobWithCandidates = list.find((j) => (j.totalApplications ?? 0) > 0)
-            setSelectedJobId(jobWithCandidates ? jobWithCandidates.id : list[0].id)
-          }
+        const rawList = res.items || []
+        // Loại bỏ các tin Bản nháp (Draft) và sắp xếp ưu tiên tin có nhiều hồ sơ lên đầu
+        const sortedList = rawList
+          .filter((j) => normalizeJobStatus(j.status) !== "Draft")
+          .sort((a, b) => (b.totalApplications ?? 0) - (a.totalApplications ?? 0))
+
+        setJobs(sortedList)
+        // Nếu URL truyền vào jobId nhưng không tồn tại trong danh sách thì đưa về Tất cả (0)
+        if (selectedJobId > 0 && !sortedList.some((j) => j.id === selectedJobId)) {
+          setSelectedJobId(0)
         }
       })
       .catch((e) => {
@@ -106,6 +110,7 @@ export default function Candidates() {
     if (!selectedJobId) {
       setShifts([])
       setJobCriteria([])
+      setSelectedCriterionIds([])
       return
     }
 
@@ -131,26 +136,68 @@ export default function Candidates() {
 
   // 3. Fetch candidates for current filters
   const fetchCandidates = async () => {
-    if (!selectedJobId) return
+    if (loadingJobs) return
 
     setLoadingCandidates(true)
     setErrorMsg("")
     try {
-      const res = await recruitersApi.getJobCandidates(selectedJobId, {
-        jobTimeSlotId: selectedShiftId > 0 ? selectedShiftId : undefined,
-        status: statusFilter !== "ALL" ? statusFilter : undefined,
-        keyword: keyword.trim() || undefined,
-        aiScreeningStatus: aiFilter !== "ALL" ? aiFilter : undefined,
-        matchedCriterionIds: selectedCriterionIds.length > 0 ? selectedCriterionIds : undefined,
-        matchMode: selectedCriterionIds.length > 0 ? matchMode : undefined,
-        onlyRequiredCriteriaMatched: onlyRequiredMatched ? true : undefined,
-        pageNumber: page,
-        pageSize,
-      })
+      if (selectedJobId > 0) {
+        const res = await recruitersApi.getJobCandidates(selectedJobId, {
+          jobTimeSlotId: selectedShiftId > 0 ? selectedShiftId : undefined,
+          status: statusFilter !== "ALL" ? statusFilter : undefined,
+          keyword: keyword.trim() || undefined,
+          aiScreeningStatus: aiFilter !== "ALL" ? aiFilter : undefined,
+          matchedCriterionIds: selectedCriterionIds.length > 0 ? selectedCriterionIds : undefined,
+          matchMode: selectedCriterionIds.length > 0 ? matchMode : undefined,
+          onlyRequiredCriteriaMatched: onlyRequiredMatched ? true : undefined,
+          pageNumber: page,
+          pageSize,
+        })
 
-      setCandidates(res.items || [])
-      setTotalCount(res.totalCount || 0)
-      setTotalPages(res.totalPages || 1)
+        setCandidates(res.items || [])
+        setTotalCount(res.totalCount || 0)
+        setTotalPages(res.totalPages || 1)
+      } else {
+        // Chế độ "Tất cả tin tuyển dụng" (selectedJobId === 0)
+        const jobsWithApps = jobs.filter((j) => (j.totalApplications ?? 0) > 0)
+        if (jobsWithApps.length === 0) {
+          setCandidates([])
+          setTotalCount(0)
+          setTotalPages(1)
+          return
+        }
+
+        const results = await Promise.all(
+          jobsWithApps.map((j) =>
+            recruitersApi
+              .getJobCandidates(j.id, {
+                status: statusFilter !== "ALL" ? statusFilter : undefined,
+                keyword: keyword.trim() || undefined,
+                aiScreeningStatus: aiFilter !== "ALL" ? aiFilter : undefined,
+                onlyRequiredCriteriaMatched: onlyRequiredMatched ? true : undefined,
+                pageNumber: 1,
+                pageSize: 100,
+              })
+              .catch(() => ({ items: [] as JobCandidateItemDto[], totalCount: 0, totalPages: 1 }))
+          )
+        )
+
+        const merged = results
+          .flatMap((r) => r.items || [])
+          .sort(
+            (a, b) =>
+              new Date(b.appliedAtUtc || 0).getTime() - new Date(a.appliedAtUtc || 0).getTime()
+          )
+
+        const total = merged.length
+        const pages = Math.max(1, Math.ceil(total / pageSize))
+        const safePage = Math.min(page, pages)
+        const startIdx = (safePage - 1) * pageSize
+
+        setCandidates(merged.slice(startIdx, startIdx + pageSize))
+        setTotalCount(total)
+        setTotalPages(pages)
+      }
     } catch (e) {
       setErrorMsg(getErrorMessage(e))
       setCandidates([])
@@ -162,6 +209,8 @@ export default function Candidates() {
   useEffect(() => {
     void fetchCandidates()
   }, [
+    loadingJobs,
+    jobs,
     selectedJobId,
     selectedShiftId,
     statusFilter,
@@ -264,11 +313,17 @@ export default function Candidates() {
               title="Chọn tin tuyển dụng cần quản lý"
             >
               {jobs.length > 0 ? (
-                jobs.map((j) => (
-                  <option key={j.id} value={j.id}>
-                    #{j.id} — {j.title} ({j.totalApplications} hồ sơ)
+                <>
+                  <option value={0}>
+                    Tất cả tin tuyển dụng (
+                    {jobs.reduce((sum, j) => sum + (j.totalApplications ?? 0), 0)} hồ sơ)
                   </option>
-                ))
+                  {jobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.title} ({j.totalApplications ?? 0} hồ sơ)
+                    </option>
+                  ))}
+                </>
               ) : (
                 <option value={0}>Chưa có tin tuyển dụng</option>
               )}
@@ -278,25 +333,32 @@ export default function Candidates() {
           <div>
             <select
               value={selectedShiftId}
+              disabled={selectedJobId === 0}
               onChange={(e) => {
                 setSelectedShiftId(Number(e.target.value))
                 setPage(1)
               }}
-              className="w-full h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors"
+              className="w-full h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
               title="Lọc theo ca làm việc cụ thể"
             >
-              <option value={0}>Tất cả ca làm việc ({shifts.length} ca)</option>
-              {shifts.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {new Date(s.workDate).toLocaleDateString("vi-VN", {
-                    weekday: "short",
-                    day: "2-digit",
-                    month: "2-digit",
-                  })}{" "}
-                  ({s.startTime.slice(0, 5)} – {s.endTime.slice(0, 5)}) · Chốt {s.confirmedCount}/
-                  {s.vacancies}
-                </option>
-              ))}
+              {selectedJobId === 0 ? (
+                <option value={0}>Chọn 1 tin cụ thể để lọc theo ca</option>
+              ) : (
+                <>
+                  <option value={0}>Tất cả ca làm việc ({shifts.length} ca)</option>
+                  {shifts.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {new Date(s.workDate).toLocaleDateString("vi-VN", {
+                        weekday: "short",
+                        day: "2-digit",
+                        month: "2-digit",
+                      })}{" "}
+                      ({formatShiftTimeRange(s.startTime, s.endTime)}) · Chốt {s.confirmedCount}/
+                      {s.vacancies}
+                    </option>
+                  ))}
+                </>
+              )}
             </select>
           </div>
 
@@ -310,7 +372,7 @@ export default function Candidates() {
               </span>
               <input
                 type="text"
-                placeholder="Tên, email hoặc SĐT..."
+                placeholder="Tìm tên ứng viên..."
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 className="w-full h-9 rounded-xl border border-rule bg-snow pl-8 pr-3 text-xs text-navy outline-none focus:border-brand focus:bg-white"
@@ -486,11 +548,15 @@ export default function Candidates() {
             {candidates.map((c) => {
               const pill = getApplicationStatusBadge(c.status)
               const normStatus = normalizeApplicationStatus(c.status)
+              const isContactUnlocked =
+                normStatus === "Confirmed" || normStatus === "Completed" || normStatus === "NoShow"
               const workDateStr = c.workDate || ""
               const startTimeStr = c.startTime || ""
               const endTimeStr = c.endTime || ""
               const completedCount = c.completedShiftsCount ?? 0
               const detailHref = `#/r/candidate/${c.jobId || selectedJobId}/${c.applicationId}`
+              const candidateJobTitle =
+                selectedJobId === 0 ? jobs.find((j) => j.id === c.jobId)?.title : undefined
 
               return (
                 <li key={c.applicationId}>
@@ -525,8 +591,24 @@ export default function Candidates() {
                             )}
                           </div>
 
+                          {candidateJobTitle && (
+                            <p
+                              className="text-xs font-semibold text-brand truncate"
+                              title={candidateJobTitle}
+                            >
+                              💼 {candidateJobTitle}
+                            </p>
+                          )}
+
                           <p className="text-xs text-ink-soft truncate">
-                            {c.phoneNumber || c.email || "Chưa có liên hệ"}
+                            {isContactUnlocked ? (
+                              c.phoneNumber || c.email || "Chưa có liên hệ"
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-ink-soft">
+                                <span>🔒</span>
+                                <span>Liên hệ mở sau khi chốt ca</span>
+                              </span>
+                            )}
                           </p>
 
                           <div className="flex flex-wrap items-center gap-2.5 text-xs text-ink-soft">
@@ -563,7 +645,7 @@ export default function Candidates() {
                               : "Chưa rõ ngày"}
                           </p>
                           <p className="font-mono text-[11px] text-ink-soft mt-0.5">
-                            {startTimeStr.slice(0, 5)} – {endTimeStr.slice(0, 5)}
+                            {formatShiftTimeRange(startTimeStr, endTimeStr)}
                             {c.shiftVacancies > 0
                               ? ` · Đã chốt ${c.shiftConfirmedCount}/${c.shiftVacancies}`
                               : ""}

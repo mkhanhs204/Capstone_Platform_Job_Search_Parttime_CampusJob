@@ -205,7 +205,7 @@ public class CreateJobPostingValidatorTests
     }
 
     [Fact]
-    public void Validate_ShouldThrowValidationException_WhenShiftStartTimeIsAfterOrEqualToEndTime()
+    public void Validate_ShouldThrowValidationException_WhenShiftStartTimeEqualsEndTime()
     {
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
         var command = CreateValidCommand() with
@@ -216,7 +216,7 @@ public class CreateJobPostingValidatorTests
                 {
                     WorkDate = tomorrow,
                     StartTime = new TimeSpan(14, 0, 0),
-                    EndTime = new TimeSpan(10, 0, 0),
+                    EndTime = new TimeSpan(14, 0, 0),
                     Vacancies = 1
                 }
             }
@@ -224,6 +224,60 @@ public class CreateJobPostingValidatorTests
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Shifts"));
+        Assert.Contains("cannot be identical", ex.Errors["Shifts"][0]);
+    }
+
+    [Fact]
+    public void Validate_ShouldPass_WhenValidOvernightShiftCrossesMidnight()
+    {
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var command = CreateValidCommand() with
+        {
+            Shifts = new List<CreateJobShiftInput>
+            {
+                new()
+                {
+                    WorkDate = tomorrow,
+                    StartTime = new TimeSpan(22, 0, 0),
+                    EndTime = new TimeSpan(6, 0, 0),
+                    Vacancies = 2
+                }
+            }
+        };
+
+        var exception = Record.Exception(() => _validator.Validate(command));
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void Validate_ShouldThrowValidationException_WhenOvernightShiftOverlapsNextDayMorningShift()
+    {
+        var day1 = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var day2 = day1.AddDays(1);
+        var command = CreateValidCommand() with
+        {
+            Shifts = new List<CreateJobShiftInput>
+            {
+                new()
+                {
+                    WorkDate = day1,
+                    StartTime = new TimeSpan(22, 0, 0),
+                    EndTime = new TimeSpan(6, 0, 0),
+                    Vacancies = 1
+                },
+                new()
+                {
+                    WorkDate = day2,
+                    StartTime = new TimeSpan(5, 0, 0),
+                    EndTime = new TimeSpan(9, 0, 0),
+                    Vacancies = 1
+                }
+            }
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("Shifts"));
+        Assert.Contains("overlap", ex.Errors["Shifts"][0]);
     }
 
     [Theory]

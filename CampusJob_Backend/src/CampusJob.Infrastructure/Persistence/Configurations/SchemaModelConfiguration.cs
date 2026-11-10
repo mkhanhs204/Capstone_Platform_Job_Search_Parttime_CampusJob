@@ -297,7 +297,7 @@ public static class SchemaModelConfiguration
                 .HasForeignKey(e => e.JobId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_jts_job");
             builder.ToTable(table =>
             {
-                table.HasCheckConstraint("chk_shift_time", "start_time < end_time");
+                table.HasCheckConstraint("chk_shift_time", "start_time <> end_time");
                 table.HasCheckConstraint("chk_shift_vacancies", "vacancies > 0");
             });
         });

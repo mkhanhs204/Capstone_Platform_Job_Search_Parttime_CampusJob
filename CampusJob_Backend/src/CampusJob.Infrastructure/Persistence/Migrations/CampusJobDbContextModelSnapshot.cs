@@ -985,7 +985,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.ToTable("job_time_slots", null, t =>
                         {
-                            t.HasCheckConstraint("chk_shift_time", "start_time < end_time");
+                            t.HasCheckConstraint("chk_shift_time", "start_time <> end_time");
 
                             t.HasCheckConstraint("chk_shift_vacancies", "vacancies > 0");
                         });
@@ -1271,6 +1271,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("description");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")
@@ -1286,11 +1291,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Property<int?>("NormalPostLimit")
                         .HasColumnType("int")
                         .HasColumnName("normal_post_limit");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)")
-                        .HasColumnName("description");
 
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(12,2)")
