@@ -1,4 +1,4 @@
-﻿namespace CampusJob.Application.Common.Exceptions;
+namespace CampusJob.Application.Common.Exceptions;
 
 public sealed class ErrorCode
 {
@@ -449,6 +449,8 @@ public sealed class ErrorCode
         new(7011, "The requested status is invalid for this moderation action.", ErrorType.Validation);
     public static readonly ErrorCode ReportFilterInvalid =
         new(7012, "Search must not exceed 200 characters, IDs must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
+    public static readonly ErrorCode CannotReportOwnContent =
+        new(7013, "Bạn không thể báo cáo nội dung hoặc tài khoản của chính mình.", ErrorType.Conflict);
     public static readonly ErrorCode ModerationForbidden =
        new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
 
