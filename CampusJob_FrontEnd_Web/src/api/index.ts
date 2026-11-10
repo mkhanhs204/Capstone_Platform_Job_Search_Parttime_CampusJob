@@ -18,5 +18,11 @@ export * from "./applications"
 export * from "./offers"
 
 // Disambiguate exports between recruiters and applications
-export { normalizeApplicationStatus } from "./recruiters"
-export { normalizeApplicationStatus as normalizeSeekerApplicationStatus } from "./applications"
+export {
+  normalizeApplicationStatus,
+  type ApplicationStatusHistoryDto,
+} from "./recruiters"
+export {
+  normalizeApplicationStatus as normalizeSeekerApplicationStatus,
+  type ApplicationStatusHistoryDto as SeekerApplicationStatusHistoryDto,
+} from "./applications"

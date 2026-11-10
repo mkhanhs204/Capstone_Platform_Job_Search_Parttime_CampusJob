@@ -308,7 +308,7 @@ export default function JobDetail({ id }: { id: number }) {
   const companyTagline = jobDetail.categoryName || "Đối tác tuyển dụng trên CampusJob"
   const jobAddress = jobDetail.address || jobDetail.recruiter.companyAddress || "Đang cập nhật địa điểm"
   const districtLabel = jobAddress.split(",")[0]?.trim() || "Khu vực làm việc"
-  const salaryLabel = formatShiftSalaryVi(jobDetail.salaryPerHour, jobDetail.salaryType)
+  const salaryLabel = formatShiftSalaryVi(jobDetail.salaryPerHour)
   const deadlineLabel = jobDetail.expiredAtUtc
     ? formatWorkDateVi(jobDetail.expiredAtUtc)
     : "Đang tiếp nhận"

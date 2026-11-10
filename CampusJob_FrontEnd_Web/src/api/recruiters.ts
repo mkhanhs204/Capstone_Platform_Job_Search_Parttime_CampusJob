@@ -847,6 +847,13 @@ export const recruitersApi = {
     return data
   },
 
+  async getCandidateCvAccess(jobId: number, applicationId: number, download = false, signal?: AbortSignal): Promise<{ accessUrl: string; expiresAtUtc: string }> {
+    const { data } = await apiClient.get<{ accessUrl: string; expiresAtUtc: string }>(
+      `/jobs/${jobId}/applications/${applicationId}/cv/access`, { params: { download }, signal },
+    )
+    return data
+  },
+
   async sendJobOffer(jobId: number, applicationId: number): Promise<CandidateDecisionResultDto> {
     const { data } = await apiClient.post<CandidateDecisionResultDto>(`/jobs/${jobId}/applications/${applicationId}/offer`)
     return data

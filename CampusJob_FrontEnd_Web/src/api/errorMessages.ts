@@ -73,7 +73,12 @@ const recruiterErrors = [
   [7203, "Rating must be between 1 and 5.", "Điểm đánh giá phải từ 1 đến 5 sao."],
 ] as const
 
-const allErrors = [...accountErrors, ...recruiterErrors]
+const mediaErrors = [
+  [8201, "Media storage is not configured.", "Dịch vụ lưu trữ chưa được cấu hình. Vui lòng liên hệ quản trị viên."],
+  [8202, "The media file could not be uploaded. Please try again later.", "Không thể tải tệp lên lúc này. Vui lòng thử lại sau."],
+  [8203, "The media file could not be removed from storage.", "Chưa thể xóa tệp khỏi dịch vụ lưu trữ. Vui lòng thử lại sau."],
+] as const
+const allErrors = [...accountErrors, ...recruiterErrors, ...mediaErrors]
 
 const byCode = new Map<number, string>(allErrors.map(([code, , message]) => [code, message]))
 const byText = new Map<string, string>([
