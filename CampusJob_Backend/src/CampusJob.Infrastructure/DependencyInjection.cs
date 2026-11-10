@@ -290,6 +290,10 @@ public static class DependencyInjection
         services.AddHostedService<FeaturedJobScoringWorker>();
         services.AddHostedService<PaymentExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
+        services.AddOptions<NotificationOutboxOptions>()
+            .Bind(configuration.GetSection(NotificationOutboxOptions.SectionName))
+            .Validate(options => options.IsValid(), "NotificationOutbox timing/batch configuration is invalid.")
+            .ValidateOnStart();
         services.AddHostedService<DatabaseBackupWorker>();
         services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();

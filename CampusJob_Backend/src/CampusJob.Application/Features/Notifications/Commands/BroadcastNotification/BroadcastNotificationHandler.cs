@@ -1,21 +1,19 @@
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
-using CampusJob.Application.Abstractions.Realtime;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Notifications.DTOs;
 using CampusJob.Domain.Entities;
-using Microsoft.Extensions.Logging;
+using System.Text.Json;
 
 namespace CampusJob.Application.Features.Notifications.Commands.BroadcastNotification;
 
 public sealed class BroadcastNotificationHandler(
     INotificationBroadcastRepository repository,
+    INotificationOutboxRepository outboxRepository,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser,
-    IClock clock,
-    IRealtimeNotifier notifier,
-    ILogger<BroadcastNotificationHandler> logger)
+    IClock clock)
 {
     public async Task<Result<BroadcastNotificationResultDto>> HandleAsync(
         BroadcastNotificationCommand command, CancellationToken cancellationToken = default)
@@ -38,24 +36,19 @@ public sealed class BroadcastNotificationHandler(
             UserId = userId, NotificationType = type, Title = title,
             Content = command.Content!.Trim(), CreatedAtUtc = now
         }).ToArray();
-        await repository.AddNotificationsAsync(notifications, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-
-        // Realtime is best effort until the durable dispatcher is integrated.
-        // Sending failure must not turn a committed broadcast into a failed create request.
+        var broadcastId = Guid.NewGuid().ToString("N");
         foreach (var notification in notifications)
         {
-            try
+            await outboxRepository.AddAsync(notification, new NotificationOutbox
             {
-                await notifier.SendNotificationToUserAsync(notification.UserId, new RealtimeNotificationEvent(
-                    $"notification:{notification.Id}", notification.Id, type, title, notification.Content, now,
-                    new { notificationType = type, targetRole, totalSent = notifications.Length, createdAtUtc = now }), cancellationToken);
-            }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                logger.LogWarning("Realtime delivery failed for persisted notification {NotificationId}.", notification.Id);
-            }
+                EventKey = $"BROADCAST:{broadcastId}:{notification.UserId}", EventType = "SYSTEM_ANNOUNCEMENT",
+                RecipientUserId = notification.UserId, CreatedAtUtc = now,
+                Payload = JsonSerializer.Serialize(new { broadcastId, notificationType = type, targetRole, totalSent = notifications.Length, createdAtUtc = now })
+            }, cancellationToken);
         }
+        // A single SaveChanges transaction persists the whole audience and its outbox.
+        // TotalSent is retained for the existing API contract; it counts queued inbox items.
+        await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result<BroadcastNotificationResultDto>.Success(new(true, notifications.Length, title, type, targetRole, now));
     }
 }

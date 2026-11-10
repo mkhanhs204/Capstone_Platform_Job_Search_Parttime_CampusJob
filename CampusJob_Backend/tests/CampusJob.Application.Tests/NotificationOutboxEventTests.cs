@@ -124,4 +124,14 @@ public sealed class NotificationOutboxEventTests
         outbox.NotificationId = 42; notice.UserId = "another-owner";
         Assert.Throws<AppException>(() => NotificationOutboxEvent.ToRealtimeEvent(outbox));
     }
+
+    [Fact]
+    public void MysqlDatetimeSnapshotIsPublishedWithAnExplicitUtcTimestamp()
+    {
+        var (notice, outbox) = Event(); NotificationOutboxEvent.Bind(notice, outbox);
+        outbox.NotificationId = 42;
+        outbox.CreatedAtUtc = DateTime.SpecifyKind(Now, DateTimeKind.Unspecified);
+        Assert.Equal(DateTimeKind.Utc, NotificationOutboxEvent.ToRealtimeEvent(outbox).Timestamp.Kind);
+        Assert.Equal(Now, NotificationOutboxEvent.ToRealtimeEvent(outbox).Timestamp);
+    }
 }

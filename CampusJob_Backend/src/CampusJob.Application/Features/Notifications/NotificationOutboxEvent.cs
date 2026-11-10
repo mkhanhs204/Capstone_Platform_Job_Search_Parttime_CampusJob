@@ -49,8 +49,10 @@ public static class NotificationOutboxEvent
                 || outbox.Notification.SourceEventKey != outbox.EventKey)
             || !ValidDisplay(outbox.NotificationType, outbox.Title, outbox.Content))
             throw new AppException(ErrorCode.NotificationOutboxNotDispatchable);
+        // MySQL DATETIME values have no Kind; all event timestamps are stored in UTC.
+        var timestamp = DateTime.SpecifyKind(outbox.CreatedAtUtc, DateTimeKind.Utc);
         return new($"notification:{outbox.NotificationId.Value}", outbox.NotificationId.Value,
-            outbox.NotificationType!, outbox.Title!, outbox.Content!, outbox.CreatedAtUtc, ReadPayload(outbox.Payload));
+            outbox.NotificationType!, outbox.Title!, outbox.Content!, timestamp, ReadPayload(outbox.Payload));
     }
 
     private static bool ValidDisplay(string? type, string? title, string? content) =>

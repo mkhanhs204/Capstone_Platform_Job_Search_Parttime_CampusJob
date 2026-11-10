@@ -23,9 +23,6 @@ public class NotificationRepository : INotificationRepository, INotificationBroa
         return await query.Select(user => user.Id).ToListAsync(cancellationToken);
     }
 
-    public Task AddNotificationsAsync(IReadOnlyCollection<Notification> notifications, CancellationToken cancellationToken = default) =>
-        _dbContext.Notifications.AddRangeAsync(notifications, cancellationToken);
-
     public async Task<(IReadOnlyCollection<Notification> Items, int TotalCount)> GetUserNotificationsPagedAsync(
         string userId,
         bool? isRead,

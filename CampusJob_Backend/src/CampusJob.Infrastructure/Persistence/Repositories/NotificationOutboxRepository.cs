@@ -2,12 +2,38 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Notifications;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
 public sealed class NotificationOutboxRepository(CampusJobDbContext dbContext) : INotificationOutboxRepository
 {
+    public async Task<IReadOnlyList<long>> GetDispatchCandidateIdsAsync(DateTime nowUtc, int batchSize, long afterId = 0, CancellationToken cancellationToken = default)
+    {
+        if (batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
+        ArgumentOutOfRangeException.ThrowIfNegative(afterId);
+        return await dbContext.NotificationOutboxes.AsNoTracking()
+            .Where(row => row.Id > afterId && row.PayloadVersion == NotificationOutboxEvent.CurrentVersion
+                && ((row.DeliveryStatus == NotificationOutboxDeliveryStatus.Pending && (row.NextAttemptAtUtc == null || row.NextAttemptAtUtc <= nowUtc))
+                    || (row.DeliveryStatus == NotificationOutboxDeliveryStatus.Failed && row.NextAttemptAtUtc != null && row.NextAttemptAtUtc <= nowUtc)
+                    || (row.DeliveryStatus == NotificationOutboxDeliveryStatus.Processing && (row.ClaimedUntilUtc == null || row.ClaimedUntilUtc <= nowUtc))))
+            .OrderBy(row => row.Id).Take(batchSize).Select(row => row.Id).ToListAsync(cancellationToken);
+    }
+
+    public async Task<NotificationOutbox?> GetForUpdateAsync(long id, bool skipLocked, CancellationToken cancellationToken = default)
+    {
+        if (dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Outbox mutation requires an active transaction.");
+        var rows = skipLocked
+            ? await dbContext.NotificationOutboxes.FromSqlInterpolated($"SELECT * FROM notification_outbox WHERE id = {id} FOR UPDATE SKIP LOCKED").AsTracking().ToListAsync(cancellationToken)
+            : await dbContext.NotificationOutboxes.FromSqlInterpolated($"SELECT * FROM notification_outbox WHERE id = {id} FOR UPDATE").AsTracking().ToListAsync(cancellationToken);
+        return rows.SingleOrDefault();
+    }
+
+    public Task<Notification?> GetNotificationForDispatchAsync(long id, CancellationToken cancellationToken = default) =>
+        dbContext.Notifications.AsNoTracking().Include(row => row.User).SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
+
     public async Task<bool> AddAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

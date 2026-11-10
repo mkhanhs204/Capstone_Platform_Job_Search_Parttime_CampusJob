@@ -1,11 +1,9 @@
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
-using CampusJob.Application.Abstractions.Realtime;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Notifications.Commands.BroadcastNotification;
-using CampusJob.Application.Features.Notifications.DTOs;
+using CampusJob.Application.Features.Notifications;
 using CampusJob.Domain.Entities;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CampusJob.Application.Tests;
 
@@ -13,16 +11,15 @@ public sealed class NotificationBroadcastHandlerTests
 {
     private readonly Repository _repository = new();
     private readonly UnitOfWork _unitOfWork = new();
-    private readonly Notifier _notifier = new();
+    private readonly Outbox _outbox = new();
     private readonly Identity _user = new();
     private static readonly DateTime Now = new(2026, 11, 10, 8, 0, 0, DateTimeKind.Utc);
-    private BroadcastNotificationHandler Handler() => new(_repository, _unitOfWork, _user, new Clock(), _notifier, NullLogger<BroadcastNotificationHandler>.Instance);
+    private BroadcastNotificationHandler Handler() => new(_repository, _outbox, _unitOfWork, _user, new Clock());
 
     [Fact]
-    public async Task SavesBeforeSendingAndReusesPersistedIds()
+    public async Task QueuesTheWholeAudienceBeforeOneSaveWithoutSendingInTheRequest()
     {
-        _unitOfWork.Save = () => { for (var i = 0; i < _repository.Items.Count; i++) _repository.Items[i].Id = i + 1; };
-        _notifier.BeforeSend = () => Assert.Equal(1, _unitOfWork.Saves);
+        _unitOfWork.Save = () => Assert.Equal(2, _outbox.Items.Count);
         var result = await Handler().HandleAsync(new(" Announcement ", " Content ", " system ", " recruiter "));
         Assert.True(result.IsSuccess);
         Assert.Equal("RECRUITER", _repository.Role);
@@ -30,9 +27,9 @@ public sealed class NotificationBroadcastHandlerTests
         Assert.Equal(2, result.Value.TotalSent);
         Assert.Equal("Announcement", result.Value.Title);
         Assert.Equal(Now, result.Value.CreatedAtUtc);
-        Assert.Equal(new[] { "recipient-a", "recipient-b" }, _notifier.Sent.Select(n => n.User));
-        Assert.Equal(new[] { "notification:1", "notification:2" }, _notifier.Sent.Select(n => n.Event.EventId));
-        Assert.All(_notifier.Sent, n => Assert.Equal("Content", n.Event.Message));
+        Assert.Equal(new[] { "recipient-a", "recipient-b" }, _outbox.Items.Select(n => n.RecipientUserId));
+        Assert.All(_outbox.Items, n => Assert.Equal("Content", n.Content));
+        Assert.Equal(1, _unitOfWork.Saves);
     }
 
     [Fact]
@@ -40,18 +37,19 @@ public sealed class NotificationBroadcastHandlerTests
     {
         _unitOfWork.Save = () => throw new InvalidOperationException("Simulated database failure");
         await Assert.ThrowsAsync<InvalidOperationException>(() => Handler().HandleAsync(new("Title", "Content")));
-        Assert.Empty(_notifier.Sent);
+        Assert.Equal(0, _unitOfWork.Saves);
     }
 
     [Fact]
-    public async Task FailedRealtimeDoesNotFailCommittedCreateOrBlockOtherRecipients()
+    public async Task EachRecipientHasAStableUniqueEventKeyInTheSameBroadcast()
     {
-        _notifier.FailRecipient = "recipient-a";
         var result = await Handler().HandleAsync(new("Title", "Content"));
         Assert.True(result.IsSuccess);
         Assert.Equal(1, _unitOfWork.Saves);
-        Assert.Equal(2, _repository.Items.Count);
-        Assert.Equal("recipient-b", Assert.Single(_notifier.Sent).User);
+        Assert.Equal(2, _outbox.Items.Count);
+        Assert.Equal(2, _outbox.Items.Select(n => n.EventKey).Distinct().Count());
+        Assert.Single(_outbox.Items.Select(n => n.EventKey.Split(':')[1]).Distinct());
+        Assert.All(_outbox.Items, row => Assert.Equal("SYSTEM_ANNOUNCEMENT", row.EventType));
     }
 
     [Fact]
@@ -61,7 +59,7 @@ public sealed class NotificationBroadcastHandlerTests
         var error = await Assert.ThrowsAsync<AppException>(() => Handler().HandleAsync(new("Title", "Content")));
         Assert.Same(ErrorCode.NotificationRecipientsNotFound, error.ErrorCode);
         Assert.Equal(0, _unitOfWork.Saves);
-        Assert.Empty(_notifier.Sent);
+        Assert.Empty(_outbox.Items);
     }
 
     [Theory]
@@ -72,7 +70,7 @@ public sealed class NotificationBroadcastHandlerTests
         _user.IsAuthenticated = authenticated;
         _user.Role = role;
         await Assert.ThrowsAsync<AppException>(() => Handler().HandleAsync(new("Title", "Content")));
-        Assert.Empty(_repository.Items);
+        Assert.Empty(_outbox.Items);
     }
 
     [Theory]
@@ -85,7 +83,7 @@ public sealed class NotificationBroadcastHandlerTests
     {
         var error = await Assert.ThrowsAsync<AppException>(() => Handler().HandleAsync(new(title, content, type, role)));
         Assert.Equal(code, error.ErrorCode.Code);
-        Assert.Empty(_repository.Items);
+        Assert.Empty(_outbox.Items);
     }
 
     [Theory]
@@ -109,13 +107,10 @@ public sealed class NotificationBroadcastHandlerTests
     private sealed class Repository : INotificationBroadcastRepository
     {
         public IReadOnlyList<string> Recipients = ["recipient-a", "recipient-b"];
-        public List<Notification> Items = [];
         public string? Role;
         public string? Excluded;
         public Task<IReadOnlyList<string>> GetRecipientIdsAsync(string targetRole, string excludedUserId, CancellationToken cancellationToken = default)
         { Role = targetRole; Excluded = excludedUserId; return Task.FromResult(Recipients); }
-        public Task AddNotificationsAsync(IReadOnlyCollection<Notification> notifications, CancellationToken cancellationToken = default)
-        { Items.AddRange(notifications); return Task.CompletedTask; }
     }
     private sealed class UnitOfWork : IUnitOfWork
     {
@@ -126,16 +121,16 @@ public sealed class NotificationBroadcastHandlerTests
         public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
-    private sealed class Notifier : IRealtimeNotifier
+    private sealed class Outbox : INotificationOutboxRepository
     {
-        public List<(string User, RealtimeNotificationEvent Event)> Sent = [];
-        public Action? BeforeSend;
-        public string? FailRecipient;
-        public Task SendNotificationToUserAsync(string userId, RealtimeNotificationEvent notification, CancellationToken cancellationToken = default)
+        public List<NotificationOutbox> Items = [];
+        public Task<bool> AddAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
         {
-            BeforeSend?.Invoke();
-            if (userId == FailRecipient) throw new InvalidOperationException("Simulated transport failure");
-            Sent.Add((userId, notification)); return Task.CompletedTask;
+            NotificationOutboxEvent.Bind(notification, outbox);
+            Items.Add(outbox); return Task.FromResult(true);
         }
+        public Task<IReadOnlyList<long>> GetDispatchCandidateIdsAsync(DateTime nowUtc, int batchSize, long afterId = 0, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<NotificationOutbox?> GetForUpdateAsync(long id, bool skipLocked, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Notification?> GetNotificationForDispatchAsync(long id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

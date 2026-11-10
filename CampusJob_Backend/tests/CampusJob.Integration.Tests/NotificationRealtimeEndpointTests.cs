@@ -20,6 +20,9 @@ using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
+using CampusJob.Infrastructure.BackgroundJobs;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -54,9 +57,7 @@ public sealed class NotificationRealtimeEndpointTests : IAsyncLifetime
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
         var database = Guid.NewGuid().ToString("N");
         builder.Services.AddDbContext<CampusJobDbContext>(options => options.UseInMemoryDatabase(database));
-        builder.Services.AddScoped<INotificationBroadcastRepository, NotificationRepository>();
-        builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
-        builder.Services.AddScoped<BroadcastNotificationHandler>();
+        builder.Services.AddInMemoryNotificationDispatch();
         builder.Services.AddSingleton<IClock>(new FixedClock());
         _app = builder.Build();
         _app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -164,6 +165,9 @@ public sealed class NotificationRealtimeEndpointTests : IAsyncLifetime
                 { title = "Test announcement", content = "Persisted test announcement", targetRole, notificationType = "SYSTEM" });
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(count, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("totalSent").GetInt32());
+            using (var worker = new NotificationOutboxWorker(_app.Services.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions())))
+                Assert.Equal(count, await worker.RunOnceAsync());
             await using var scope = _app.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var notifications = await db.Notifications.AsNoTracking().ToListAsync();
@@ -204,6 +208,12 @@ public sealed class NotificationRealtimeEndpointTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
         var stored = await db.Notifications.SingleAsync();
         Assert.Equal("recruiter", stored.UserId);
+        using (var worker = new NotificationOutboxWorker(_app.Services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions())))
+            Assert.Equal(1, await worker.RunOnceAsync());
+        var dispatched = await db.NotificationOutboxes.AsNoTracking().SingleAsync();
+        Assert.Equal(NotificationOutboxDeliveryStatus.Sent, dispatched.DeliveryStatus);
+        Assert.Equal(stored.Id, dispatched.NotificationId);
         using var socket = await ConnectAsync("recruiter", "RECRUITER");
         var notifier = scope.ServiceProvider.GetRequiredService<IRealtimeNotifier>();
         var notification = new RealtimeNotificationEvent($"notification:{stored.Id}", stored.Id, stored.NotificationType, stored.Title, stored.Content, stored.CreatedAtUtc);
