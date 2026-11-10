@@ -1,4 +1,4 @@
-import type { AccountStatus, AdminUserDetail } from "../../api/admin"
+import type { AccountStatus, AdminUserDetail } from "../api/admin"
 
 type StatusAccount = Pick<AdminUserDetail, "accountStatus" | "emailVerifiedAtUtc">
 

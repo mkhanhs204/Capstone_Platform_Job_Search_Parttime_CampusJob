@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatRelativeTime } from '../src/pages/communityPresentation.ts'
+import { formatRelativeTime } from '../src/utils/communityPresentation.ts'
 
 test('formatRelativeTime hiển thị thời gian tương đối thân thiện tiếng Việt', () => {
   const now = new Date()

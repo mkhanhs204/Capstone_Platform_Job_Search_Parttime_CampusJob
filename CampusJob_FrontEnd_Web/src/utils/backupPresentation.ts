@@ -1,4 +1,4 @@
-import type { Backup } from "../../api/admin"
+import type { Backup } from "../api/admin"
 
 export const operationPending = (status: string) => ["QUEUED", "CREATING", "RUNNING"].includes(status.toUpperCase())
 export const canRestoreBackup = (backup: Backup) => backup.status.toUpperCase() === "COMPLETED" &&

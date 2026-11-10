@@ -1,5 +1,5 @@
 import type { BackupSummary } from "../api/admin"
-import { backupDate } from "../pages/admin/backupPresentation"
+import { backupDate } from "../utils/backupPresentation"
 import { dateTime, number, statusNames } from "./adminData"
 
 function parseUtc(value?: string | null): Date | null {

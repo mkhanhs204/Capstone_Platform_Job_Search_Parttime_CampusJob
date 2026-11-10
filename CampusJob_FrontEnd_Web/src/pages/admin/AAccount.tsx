@@ -9,8 +9,8 @@ import { Button, PasswordField } from "../../components/ui"
 import { authApi } from "../../api/auth"
 
 import { actions } from "../../store"
-import useAdminForm from "../../components/useAdminForm"
-import { validatePasswordChange } from "./formValidation"
+import useAdminForm from "../../utils/useAdminForm"
+import { validatePasswordChange } from "../../utils/formValidation"
 
 export default function AAccount() {
   const editor = useAdminForm({ cur: "", next: "", again: "" }, validatePasswordChange)

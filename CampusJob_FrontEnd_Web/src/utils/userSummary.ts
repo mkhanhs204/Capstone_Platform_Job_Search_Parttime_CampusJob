@@ -1,4 +1,4 @@
-import { adminApi } from "../../api/admin"
+import { adminApi } from "../api/admin"
 
 export async function loadUserSummary(signal?: AbortSignal) {
   const [dashboard, blocked, suspended, pending] = await Promise.all([
