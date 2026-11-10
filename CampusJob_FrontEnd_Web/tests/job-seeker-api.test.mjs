@@ -85,21 +85,22 @@ function adapter(handle = (config) => response(config, { items: [], availableGri
 
 test("notifications are cleared on account switch and a late response cannot restore the previous inbox", async () => {
   update((s) => ({ ...s, notifs: [{ id: 1, title: "Private A", body: "A only", read: false }] }))
-  let release
+  const releases = []
   let requested
   const started = new Promise(resolve => { requested = resolve })
   adapter(async config => {
+    if (config.url.endsWith("/unread-count")) return response(config, { unreadCount: 1 })
     requested()
-    return new Promise(resolve => { release = () => resolve(response(config, { items: [
+    return new Promise(resolve => { releases.push(() => resolve(response(config, { items: [
       { id: 1, title: "Private A", content: "A only", isRead: false, notificationType: "SYSTEM", createdAtUtc: "2026-11-10T08:00:00Z" },
-    ], totalCount: 1 })) })
+    ], totalCount: 1 }))) })
   })
   const fetch = actions.fetchNotifications()
   await started
   values.set("cjs_access_token", "token-b")
   update(s => ({ ...s, user: user("b") }))
   assert.deepEqual(snapshot().notifs, [])
-  release()
+  releases.forEach(release => release())
   await fetch
   assert.deepEqual(snapshot().notifs, [])
 })

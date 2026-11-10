@@ -126,6 +126,8 @@ export type State = {
   profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null; published: boolean }
   profileOwnerId: string | null
   notifs: Notif[]
+  unreadNotifs: Notif[]
+  unreadNotificationCount: number
   reports: { jobId: number; reason: string; at: string }[]
 }
 
@@ -286,6 +288,8 @@ const initial: State = {
   profile: emptyProfile(),
   profileOwnerId: null,
   notifs: [],
+  unreadNotifs: [],
+  unreadNotificationCount: 0,
   reports: [],
 }
 
@@ -305,6 +309,8 @@ try {
     state = { ...initial, ...parsed }
     // Notifications must be reloaded for the authenticated session.
     state.notifs = []
+    state.unreadNotifs = []
+    state.unreadNotificationCount = 0
     // Old caches did not record ownership. Never reuse those profiles for a session.
     if (!state.user?.id || state.profileOwnerId !== state.user.id || !localStorage.getItem("cjs_access_token")) {
       state = { ...state, profile: emptyProfile(), profileOwnerId: state.user?.id ?? null }
@@ -315,6 +321,10 @@ try {
 }
 
 const subs = new Set<() => void>()
+let notificationSession = 0
+let notificationRevision = 0
+let notificationRequests = new AbortController()
+let notificationRefresh: { ownerId: string; session: number; token: string; dirty: boolean; promise: Promise<void> } | null = null
 
 export function update(fn: (s: State) => State) {
   const next = fn(state)
@@ -322,6 +332,12 @@ export function update(fn: (s: State) => State) {
   const accountChanged = ownerId !== (state.user?.id ?? null)
     || next.user?.email !== state.user?.email
     || next.user?.role !== state.user?.role
+  if (accountChanged) {
+    notificationSession++
+    notificationRevision++
+    notificationRequests.abort()
+    notificationRequests = new AbortController()
+  }
   state = accountChanged || next.profileOwnerId !== ownerId
     ? {
         ...next,
@@ -334,6 +350,8 @@ export function update(fn: (s: State) => State) {
         busy: [],
         prefs: initial.prefs,
         notifs: [],
+        unreadNotifs: [],
+        unreadNotificationCount: 0,
       }
     : next
   try {
@@ -627,41 +645,68 @@ export const actions = {
     update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
   },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  async fetchNotifications(isRead?: boolean | string) {
+  async fetchNotifications(_legacyFilter?: boolean | string) {
     const ownerId = state.user?.id
-    try {
-      const token = localStorage.getItem("cjs_access_token")
-      if (!token || !actions.isCurrentUser(ownerId)) return
-      const param = typeof isRead === "boolean" ? isRead : undefined
-      const res = await notificationsApi.getNotifications({ isRead: param, pageNumber: 1, pageSize: 50 })
-      if (!actions.isCurrentUser(ownerId) || localStorage.getItem("cjs_access_token") !== token) return
-      const mapped = res.items.map(mapNotificationDtoToNotif)
-      update((s) => ({ ...s, notifs: mapped }))
-    } catch {
-      // Retain only the current session's previously loaded notifications.
+    const token = localStorage.getItem("cjs_access_token")
+    if (!token || !ownerId || !actions.isCurrentUser(ownerId)) return
+    const session = notificationSession
+    const signal = notificationRequests.signal
+    if (notificationRefresh?.ownerId === ownerId && notificationRefresh.session === session && notificationRefresh.token === token) {
+      notificationRefresh.dirty = true
+      return notificationRefresh.promise
     }
+    const refresh = { ownerId, session, token, dirty: false, promise: Promise.resolve() }
+    const isCurrent = () => session === notificationSession && actions.isCurrentUser(ownerId)
+      && localStorage.getItem("cjs_access_token") === token
+    notificationRefresh = refresh
+    refresh.promise = (async () => {
+      do {
+        refresh.dirty = false
+        const revision = notificationRevision
+        try {
+          // Separate pages keep older unread items visible even when the latest 50 are all read.
+          const [res, unreadRes, unreadCount] = await Promise.all([
+            notificationsApi.getNotifications({ pageNumber: 1, pageSize: 50 }, signal),
+            notificationsApi.getNotifications({ isRead: false, pageNumber: 1, pageSize: 50 }, signal),
+            notificationsApi.getUnreadCount(signal),
+          ])
+          if (isCurrent() && !refresh.dirty && revision === notificationRevision) {
+            const unique = new Map(res.items.map(dto => [dto.id, mapNotificationDtoToNotif(dto)]))
+            const unreadUnique = new Map(unreadRes.items.map(dto => [dto.id, mapNotificationDtoToNotif(dto)]))
+            update(s => ({ ...s, notifs: [...unique.values()], unreadNotifs: [...unreadUnique.values()], unreadNotificationCount: unreadCount }))
+          }
+        } catch {
+          // Preserve this session's last confirmed snapshot; polling/focus can retry.
+        }
+      } while (isCurrent() && refresh.dirty)
+    })().finally(() => { if (notificationRefresh === refresh) notificationRefresh = null })
+    return refresh.promise
   },
   async read(id: number) {
-    update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) }))
+    const ownerId = state.user?.id
+    const session = notificationSession
     const token = localStorage.getItem("cjs_access_token")
-    if (token) {
-      try {
-        await notificationsApi.markAsRead(id)
-      } catch {
-        // ignore
-      }
-    }
+    if (!token || !actions.isCurrentUser(ownerId)) return false
+    try { await notificationsApi.markAsRead(id, notificationRequests.signal) } catch { return false }
+    if (session !== notificationSession || !actions.isCurrentUser(ownerId) || localStorage.getItem("cjs_access_token") !== token) return false
+    notificationRevision++
+    update(s => ({ ...s, notifs: s.notifs.map(n => n.id === id ? { ...n, read: true } : n),
+      unreadNotifs: s.unreadNotifs.filter(n => n.id !== id),
+      unreadNotificationCount: Math.max(0, s.unreadNotificationCount - (s.notifs.some(n => n.id === id && !n.read) || s.unreadNotifs.some(n => n.id === id) ? 1 : 0)) }))
+    await actions.fetchNotifications()
+    return true
   },
   async readAll() {
-    update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) }))
+    const ownerId = state.user?.id
+    const session = notificationSession
     const token = localStorage.getItem("cjs_access_token")
-    if (token) {
-      try {
-        await notificationsApi.markAllAsRead()
-      } catch {
-        // ignore
-      }
-    }
+    if (!token || !actions.isCurrentUser(ownerId)) return false
+    try { await notificationsApi.markAllAsRead(notificationRequests.signal) } catch { return false }
+    if (session !== notificationSession || !actions.isCurrentUser(ownerId) || localStorage.getItem("cjs_access_token") !== token) return false
+    notificationRevision++
+    update(s => ({ ...s, notifs: s.notifs.map(n => ({ ...n, read: true })), unreadNotifs: [], unreadNotificationCount: 0 }))
+    await actions.fetchNotifications()
+    return true
   },
   report: (jobId: number, reason: string) =>
     update((s) => ({

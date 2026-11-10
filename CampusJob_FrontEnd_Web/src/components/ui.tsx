@@ -157,9 +157,9 @@ export function Header({ route }: { route: string }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState(() => (route === "jobs" ? readQueryKeywordFromHash() : ""))
   const [menu, setMenu] = useState(false)
-  const { user, notifs } = useStore()
+  const { user, unreadNotificationCount } = useStore()
   const isAdmin = user?.role === "admin"
-  const unread = notifs.filter((n) => !n.read).length
+  const unread = unreadNotificationCount
   const activeNav = user?.role === "recruiter" ? publicPortalNav : seekerNav
   const headerNav = isAdmin ? adminHeaderNav : activeNav
 

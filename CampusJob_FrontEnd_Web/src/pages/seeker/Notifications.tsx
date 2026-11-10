@@ -7,7 +7,7 @@ import { Button } from "../../components/ui"
 import { actions, useStore } from "../../store"
 
 export default function Notifications() {
-  const { user, notifs } = useStore()
+  const { user, notifs, unreadNotifs, unreadNotificationCount } = useStore()
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [loading, setLoading] = useState(false)
 
@@ -15,17 +15,17 @@ export default function Notifications() {
     let mounted = true
     setLoading(true)
     actions
-      .fetchNotifications(onlyUnread ? false : undefined)
+      .fetchNotifications()
       .finally(() => {
         if (mounted) setLoading(false)
       })
     return () => {
       mounted = false
     }
-  }, [onlyUnread])
+  }, [user?.id])
 
-  const list = onlyUnread ? notifs.filter((n) => !n.read) : notifs
-  const unread = notifs.filter((n) => !n.read).length
+  const list = onlyUnread ? unreadNotifs : notifs
+  const unread = unreadNotificationCount
 
   const Shell =
     user?.role === "recruiter"

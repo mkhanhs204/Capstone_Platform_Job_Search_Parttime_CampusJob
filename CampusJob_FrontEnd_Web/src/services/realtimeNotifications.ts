@@ -1,5 +1,6 @@
 import * as signalR from "@microsoft/signalr"
 import { actions } from "../store"
+import { API_BASE_URL } from "../api/client"
 
 export interface RealtimeNotificationEvent {
   id?: string | number
@@ -15,8 +16,12 @@ type NotificationListener = (event: RealtimeNotificationEvent) => void
 
 let connection: signalR.HubConnection | null = null
 let currentUserId: string | null = null
+let sessionVersion = 0
 let pollingTimer: number | null = null
 let removeFocusListeners: (() => void) | null = null
+// Bounded, in-memory, per-session replay protection. Reconnect keeps this history.
+const seenEvents = new Set<string>()
+const MAX_SEEN_EVENTS = 1000
 const listeners: Set<NotificationListener> = new Set()
 
 export function onRealtimeNotification(listener: NotificationListener): () => void {
@@ -45,10 +50,14 @@ export function initRealtimeNotifications(userId?: string) {
   if (connection && currentUserId === userId) return
   stopRealtimeNotifications()
   currentUserId = userId
+  const version = sessionVersion
+  const isCurrentSession = () => version === sessionVersion && currentUserId === userId && actions.isCurrentUser(userId)
+    && !!localStorage.getItem("cjs_access_token")
+  let reconnect = () => {}
 
   // 1. Establish SignalR WebSocket connection
   try {
-    const hubUrl = "/hubs/notifications"
+    const hubUrl = `${API_BASE_URL}/hubs/notifications`
     const nextConnection = new signalR.HubConnectionBuilder()
       .withUrl(hubUrl, {
         accessTokenFactory: () => isCurrentConnection() ? localStorage.getItem("cjs_access_token") || "" : "",
@@ -59,9 +68,7 @@ export function initRealtimeNotifications(userId?: string) {
       .configureLogging(signalR.LogLevel.Warning)
       .build()
     connection = nextConnection
-    const isCurrentConnection = () => connection === nextConnection && currentUserId === userId
-      && actions.isCurrentUser(userId)
-      && !!localStorage.getItem("cjs_access_token")
+    const isCurrentConnection = () => connection === nextConnection && isCurrentSession()
 
     // Handle "ReceiveNotification"
     nextConnection.on("ReceiveNotification", (data: any) => {
@@ -81,6 +88,13 @@ export function initRealtimeNotifications(userId?: string) {
         timestamp,
       }
 
+      const key = notifEvent.id != null ? `notification:${notifEvent.id}` : notifEvent.eventId?.trim()
+      // A legacy event without identity can trigger reconciliation but cannot produce a replay-safe toast.
+      if (!key) { void actions.fetchNotifications(); return }
+      if (seenEvents.has(key)) return
+      seenEvents.add(key)
+      if (seenEvents.size > MAX_SEEN_EVENTS) seenEvents.delete(seenEvents.values().next().value!)
+
       // 1. Instantly refresh notifications list so bell badge updates
       void actions.fetchNotifications()
 
@@ -94,32 +108,39 @@ export function initRealtimeNotifications(userId?: string) {
       void actions.fetchNotifications()
     })
 
-    // Start connection
-    nextConnection
-      .start()
-      .then(() => {
-        if (!isCurrentConnection()) { void nextConnection.stop().catch(() => {}); return }
-        void actions.fetchNotifications()
-      })
-      .catch((err: unknown) => {
-        if (!isCurrentConnection()) return
-        console.warn("[RealtimeNotifications] SignalR connect failed, fallback to polling:", err)
-      })
-  } catch (err) {
-    console.warn("[RealtimeNotifications] Init error:", err)
+    // Automatic reconnect does not retry the initial start or an exhausted reconnect sequence.
+    // The fallback timer can restart a disconnected connection without creating another instance.
+    let starting = false
+    reconnect = () => {
+      if (!isCurrentConnection() || starting || nextConnection.state !== signalR.HubConnectionState.Disconnected) return
+      starting = true
+      nextConnection.start()
+        .then(() => {
+          if (!isCurrentConnection()) { void nextConnection.stop().catch(() => {}); return }
+          void actions.fetchNotifications()
+        })
+        .catch(() => {
+          if (!isCurrentConnection()) return
+          console.warn("[RealtimeNotifications] SignalR unavailable; polling remains active.")
+        })
+        .finally(() => { starting = false })
+    }
+    reconnect()
+  } catch {
+    console.warn("[RealtimeNotifications] Could not initialize SignalR; polling remains active.")
   }
 
   // 2. Fallback polling layer (every 15s) + visibility / focus listener
-  setupFallbackSync()
+  setupFallbackSync(isCurrentSession, reconnect)
 }
 
-function setupFallbackSync() {
+function setupFallbackSync(isCurrentSession: () => boolean, reconnect: () => void) {
   if (pollingTimer) return
 
   // Periodically poll unread count & notifications every 15 seconds
   pollingTimer = window.setInterval(() => {
-    const token = localStorage.getItem("cjs_access_token")
-    if (token) {
+    if (isCurrentSession()) {
+      reconnect()
       void actions.fetchNotifications()
     }
   }, 15000)
@@ -127,8 +148,8 @@ function setupFallbackSync() {
   // When user returns to tab / focuses window, refresh immediately
   const handleVisibilityOrFocus = () => {
     if (document.visibilityState === "visible") {
-      const token = localStorage.getItem("cjs_access_token")
-      if (token) {
+      if (isCurrentSession()) {
+        reconnect()
         void actions.fetchNotifications()
       }
     }
@@ -143,6 +164,7 @@ function setupFallbackSync() {
 }
 
 export function stopRealtimeNotifications() {
+  sessionVersion++
   if (connection) {
     try {
       void connection.stop().catch(() => {})
@@ -156,6 +178,8 @@ export function stopRealtimeNotifications() {
     pollingTimer = null
   }
   currentUserId = null
+  seenEvents.clear()
   removeFocusListeners?.()
   removeFocusListeners = null
+  window.dispatchEvent(new Event("cjs-notification-session-reset"))
 }

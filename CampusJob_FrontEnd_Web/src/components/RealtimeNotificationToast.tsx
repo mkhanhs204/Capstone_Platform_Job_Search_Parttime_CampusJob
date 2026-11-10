@@ -1,34 +1,42 @@
 import { useEffect, useState } from "react"
 import { onRealtimeNotification, type RealtimeNotificationEvent } from "../services/realtimeNotifications"
 import { navigate } from "../routing"
+import { useStore } from "../store"
 
 export function RealtimeNotificationToast() {
-  const [currentToast, setCurrentToast] = useState<RealtimeNotificationEvent | null>(null)
+  const { user } = useStore()
+  const [currentToast, setCurrentToast] = useState<(RealtimeNotificationEvent & { ownerId?: string }) | null>(null)
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
     const unsubscribe = onRealtimeNotification((event) => {
-      setCurrentToast(event)
+      setCurrentToast({ ...event, ownerId: user?.id })
       setVisible(true)
     })
+    const reset = () => { setVisible(false); setCurrentToast(null) }
+    window.addEventListener("cjs-notification-session-reset", reset)
 
     return () => {
       unsubscribe()
+      window.removeEventListener("cjs-notification-session-reset", reset)
     }
-  }, [])
+  }, [user?.id])
 
   useEffect(() => {
     if (!currentToast) return
 
-    const timer = setTimeout(() => {
-      setVisible(false)
-      setTimeout(() => setCurrentToast(null), 300)
-    }, 8000)
+    const timer = setTimeout(() => setVisible(false), 8000)
 
     return () => clearTimeout(timer)
   }, [currentToast])
 
-  if (!currentToast) return null
+  useEffect(() => {
+    if (visible || !currentToast) return
+    const timer = setTimeout(() => setCurrentToast(null), 300)
+    return () => clearTimeout(timer)
+  }, [visible, currentToast])
+
+  if (!currentToast || currentToast.ownerId !== user?.id) return null
 
   const handleOpenNotifications = () => {
     setVisible(false)
@@ -38,7 +46,6 @@ export function RealtimeNotificationToast() {
 
   const handleClose = () => {
     setVisible(false)
-    setTimeout(() => setCurrentToast(null), 300)
   }
 
   return (

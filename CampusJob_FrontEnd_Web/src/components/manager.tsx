@@ -67,8 +67,8 @@ export function ManagerShell({
   children: ReactNode
   action?: ReactNode
 }) {
-  const { user, notifs } = useStore()
-  const unread = notifs.filter((n) => !n.read).length
+  const { user, unreadNotificationCount } = useStore()
+  const unread = unreadNotificationCount
   const [q, setQ] = useState("")
 
   if (!user) return null
