@@ -1,4 +1,5 @@
 import { apiClient } from "./client"
+import { normalizeProfileWorkExperience, normalizeWorkExperience, type ProfileWorkExperienceDto, type WorkExperienceDto } from "./workExperiences"
 
 export type ProfileVisibility = "PUBLIC" | "HIDDEN"
 export type ProficiencyLevel = "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
@@ -41,9 +42,11 @@ export interface ProfileWorkspaceDto {
   skills: ProfileSkillDto[]
   portfolioMedia: PortfolioMediaDto[]
   currentCv: CurrentCvDto | null
+  workExperiences: WorkExperienceDto[]
 }
 
 export interface PublicProfilePreviewDto {
+  workExperiences: ProfileWorkExperienceDto[]
   displayName: string | null
   avatarUrl: string | null
   selfIntroduction: string | null
@@ -207,6 +210,7 @@ export const jobSeekersApi = {
         ? data.portfolioMedia.map(normalizePortfolioMediaDto)
         : [],
       currentCv: normalizeCurrentCvDto(data.currentCv),
+      workExperiences: Array.isArray(data.workExperiences) ? data.workExperiences.map(normalizeWorkExperience) : [],
     }
   },
 
@@ -310,6 +314,7 @@ export const jobSeekersApi = {
   async getMyPublicProfilePreview(): Promise<PublicProfilePreviewDto> {
     const { data } = await apiClient.get<any>("/job-seekers/me/profile/preview")
     return {
+      workExperiences: Array.isArray(data.workExperiences) ? data.workExperiences.map(normalizeProfileWorkExperience) : [],
       displayName: data.displayName ?? null,
       avatarUrl: data.avatarUrl ?? null,
       selfIntroduction: data.selfIntroduction ?? null,

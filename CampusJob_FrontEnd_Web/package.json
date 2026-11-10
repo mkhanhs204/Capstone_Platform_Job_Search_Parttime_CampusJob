@@ -8,6 +8,7 @@
     "build": "vite build",
     "test:admin": "node --test tests/admin-api.test.mjs",
     "test:jobseekers": "node --test tests/job-seeker-api.test.mjs",
+    "test:work-experience-ui": "node --test tests/work-experience-ui.test.mjs",
     "test:notifications": "node --test tests/realtime-notification.test.mjs tests/notification-inbox.test.mjs",
     "test:notifications-ui": "node --test tests/notification-ui.test.mjs",
     "test:media": "node --test tests/candidate-cv-access.test.mjs tests/candidate-cv-ui.test.mjs",

@@ -14,6 +14,7 @@ export * from "./managerTransactions"
 export * from "./packages"
 export * from "./notifications"
 export * from "./jobSeekers"
+export * from "./workExperiences"
 export * from "./applications"
 export * from "./offers"
 

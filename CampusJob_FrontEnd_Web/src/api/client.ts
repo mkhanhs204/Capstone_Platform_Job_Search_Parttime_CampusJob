@@ -1,6 +1,10 @@
 import axios, { type AxiosError } from "axios"
 import { localizeErrorCode, localizeErrorText } from "./errorMessages"
 
+declare module "axios" {
+  interface AxiosRequestConfig { expectedAccessToken?: string | null }
+}
+
 const rawBaseUrl = import.meta.env.VITE_API_BASE_URL || ""
 
 export const API_BASE_URL = rawBaseUrl.endsWith("/")
@@ -24,6 +28,9 @@ export const apiClient = axios.create({
 apiClient.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("cjs_access_token")
+    if (config.expectedAccessToken !== undefined && config.expectedAccessToken !== token) {
+      throw new axios.CanceledError("Phiên đăng nhập đã thay đổi. Vui lòng tải lại.")
+    }
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
@@ -38,6 +45,8 @@ apiClient.interceptors.request.use(
 )
 
 let isRefreshing = false
+let refreshingToken: string | null = null
+let lastRefresh: { previous: string | null; current: string } | null = null
 
 let failedQueue: Array<{
   resolve: (token: string) => void
@@ -85,13 +94,29 @@ apiClient.interceptors.response.use(
       }
 
       originalRequest._retry = true
+      const authorization = originalRequest.headers?.Authorization
+      const expectedToken: string | null = originalRequest.expectedAccessToken !== undefined
+        ? originalRequest.expectedAccessToken
+        : typeof authorization === "string" && authorization.startsWith("Bearer ") ? authorization.slice(7) : null
+      if (localStorage.getItem("cjs_access_token") !== expectedToken) {
+        // A second response may arrive after another request already refreshed this same session.
+        if (lastRefresh?.previous === expectedToken && localStorage.getItem("cjs_access_token") === lastRefresh.current) {
+          originalRequest.expectedAccessToken = lastRefresh.current
+          originalRequest.headers.Authorization = `Bearer ${lastRefresh.current}`
+          return apiClient(originalRequest)
+        }
+        return Promise.reject(new axios.CanceledError("Phiên đăng nhập đã thay đổi. Vui lòng tải lại."))
+      }
 
       if (isRefreshing) {
+        if (expectedToken !== refreshingToken) return Promise.reject(new axios.CanceledError("Phiên đăng nhập đã thay đổi."))
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject })
         })
 
           .then((token) => {
+            if (localStorage.getItem("cjs_access_token") !== token) throw new axios.CanceledError("Phiên đăng nhập đã thay đổi.")
+            originalRequest.expectedAccessToken = token
             originalRequest.headers.Authorization = `Bearer ${token}`
 
             return apiClient(originalRequest)
@@ -101,6 +126,7 @@ apiClient.interceptors.response.use(
       }
 
       isRefreshing = true
+      refreshingToken = expectedToken
 
       try {
         const { data } = await axios.post(
@@ -114,11 +140,16 @@ apiClient.interceptors.response.use(
         const newAccessToken = data.accessToken || data.AccessToken
 
         if (newAccessToken) {
+          if (localStorage.getItem("cjs_access_token") !== expectedToken) {
+            throw new axios.CanceledError("Phiên đăng nhập đã thay đổi. Vui lòng tải lại.")
+          }
+          lastRefresh = { previous: expectedToken, current: newAccessToken }
           localStorage.setItem("cjs_access_token", newAccessToken)
 
           processQueue(null, newAccessToken)
 
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`
+          originalRequest.expectedAccessToken = newAccessToken
 
           return apiClient(originalRequest)
         }
@@ -129,7 +160,8 @@ apiClient.interceptors.response.use(
 
         if (
           axios.isAxiosError(refreshErr) &&
-          [401, 403].includes(refreshErr.response?.status ?? 0)
+          [401, 403].includes(refreshErr.response?.status ?? 0) &&
+          localStorage.getItem("cjs_access_token") === expectedToken
         ) {
           localStorage.removeItem("cjs_access_token")
 
@@ -141,6 +173,7 @@ apiClient.interceptors.response.use(
         return Promise.reject(refreshErr)
       } finally {
         isRefreshing = false
+        refreshingToken = null
       }
     }
 

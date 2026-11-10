@@ -4,6 +4,7 @@ import { Card, Modal, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import ReportIncidentModal from "../../components/ReportIncidentModal"
 import { useCandidateCvAccess } from "./useCandidateCvAccess"
+import WorkExperienceDetails from "../../components/WorkExperienceDetails"
 import {
   getApplicationStatusBadge,
   getErrorMessage,
@@ -709,6 +710,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               </div>
             </div>
           </Card>
+
+          {detail.workExperiences?.length > 0 && <Card title={`Kinh nghiệm làm việc (${detail.workExperiences.length})`}><ul className="space-y-3">{detail.workExperiences.map(item => <li key={item.id} className="min-w-0 rounded-2xl bg-snow p-4"><WorkExperienceDetails item={item} context={{ kind: "candidate", jobId, applicationId }} /></li>)}</ul></Card>}
 
           {/* 4. Portfolio Media (nếu có) */}
           {detail.portfolioMedia && detail.portfolioMedia.length > 0 && (

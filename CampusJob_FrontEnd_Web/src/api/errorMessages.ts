@@ -78,7 +78,25 @@ const mediaErrors = [
   [8202, "The media file could not be uploaded. Please try again later.", "Không thể tải tệp lên lúc này. Vui lòng thử lại sau."],
   [8203, "The media file could not be removed from storage.", "Chưa thể xóa tệp khỏi dịch vụ lưu trữ. Vui lòng thử lại sau."],
 ] as const
-const allErrors = [...accountErrors, ...recruiterErrors, ...mediaErrors]
+const experienceErrors = [
+  [2040, "Work experience was not found.", "Kinh nghiệm không còn tồn tại hoặc đã bị xóa."],
+  [2041, "Work experience ID must be greater than zero.", "Mã kinh nghiệm không hợp lệ."],
+  [2042, "Role must contain between 1 and 150 characters.", "Vị trí phải có từ 1 đến 150 ký tự."],
+  [2043, "Organization must contain between 1 and 200 characters.", "Đơn vị phải có từ 1 đến 200 ký tự."],
+  [2044, "Employment type must be FullTime, PartTime, Internship, Volunteer, or Other.", "Vui lòng chọn loại công việc hợp lệ."],
+  [2045, "Start date is required. Current work must have no end date; other work requires an end date on or after its start date.", "Vui lòng kiểm tra ngày bắt đầu, ngày kết thúc và trạng thái đang làm việc."],
+  [2046, "Recurring shift cannot exceed 500 characters and description cannot exceed 2000 characters.", "Ca làm tối đa 500 ký tự; mô tả tối đa 2.000 ký tự."],
+  [2047, "The current work experience version is required. Reload the record and try again.", "Vui lòng tải lại kinh nghiệm để lấy phiên bản mới nhất."],
+  [2048, "PageNumber must be positive, PageSize must be between 1 and 100, and the page offset must not exceed Int32.MaxValue.", "Tham số phân trang kinh nghiệm không hợp lệ."],
+  [2050, "Work experience evidence was not found.", "Ảnh bằng chứng không còn tồn tại hoặc đã bị xóa."],
+  [2051, "A work experience can have at most three evidence images.", "Mỗi kinh nghiệm có tối đa 3 ảnh bằng chứng."],
+  [2052, "A non-empty readable evidence image is required.", "Vui lòng chọn một ảnh bằng chứng có nội dung."],
+  [2053, "An evidence image must not exceed 10 MB.", "Ảnh bằng chứng không được vượt quá 10 MB."],
+  [2054, "Evidence must be JPEG, PNG, or WEBP with matching extension, content type, and file content.", "Bằng chứng phải là ảnh JPEG, PNG hoặc WEBP đúng định dạng."],
+  [2055, "Evidence file name must contain 1 to 255 characters without control characters.", "Tên ảnh phải từ 1 đến 255 ký tự và không chứa ký tự điều khiển."],
+  [2056, "The evidence storage reference is invalid.", "Tham chiếu ảnh không hợp lệ. Vui lòng liên hệ quản trị viên."],
+] as const
+const allErrors = [...accountErrors, ...recruiterErrors, ...mediaErrors, ...experienceErrors]
 
 const byCode = new Map<number, string>(allErrors.map(([code, , message]) => [code, message]))
 const byText = new Map<string, string>([
