@@ -437,6 +437,7 @@ public static class DependencyInjection
         services.AddScoped<BroadcastNotificationHandler>();
         services.AddScoped<ClaimNotificationOutboxHandler>();
         services.AddScoped<CompleteNotificationOutboxHandler>();
+        services.AddScoped<RecordNotificationChannelDeliveryHandler>();
         services.AddScoped<GetNotificationDispatchCandidatesHandler>();
         services.AddScoped<GetNotificationsHandler>();
         services.AddScoped<GetUnreadNotificationCountHandler>();

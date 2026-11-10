@@ -65,15 +65,16 @@ public class ReportsController : ControllerBase
     }
 
     [HttpPatch("{id:long}/status")]
-    [Authorize(Roles = "MANAGER")]
+    [Authorize(Roles = "MANAGER,ADMIN")]
     public async Task<IActionResult> UpdateStatus(long id, [FromBody] UpdateReportStatusCommand command,
         CancellationToken cancellationToken)
     {
         await _statusHandler.HandleAsync(id, command, CurrentUserId, CanManage, cancellationToken);
         return NoContent();
     }
+
     [HttpPost("{id:long}/moderation-actions")]
-    [Authorize(Roles = "MANAGER")]
+    [Authorize(Roles = "MANAGER,ADMIN")]
     public async Task<IActionResult> CreateModeration(long id,[FromBody] CreateModerationActionCommand command,
         CancellationToken cancellationToken)
     {

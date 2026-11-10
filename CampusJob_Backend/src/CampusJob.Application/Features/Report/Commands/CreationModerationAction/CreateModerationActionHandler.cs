@@ -121,6 +121,15 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
                     {
                         post.IsHidden = hidden;
                         post.ModerationStatus = hidden ? PostModerationStatus.Hidden : PostModerationStatus.Passed;
+                        if (hidden && !string.IsNullOrWhiteSpace(command.Reason))
+                        {
+                            post.AiModerationResultJson = System.Text.Json.JsonSerializer.Serialize(new
+                            {
+                                Status = 4,
+                                Summary = command.Reason.Trim(),
+                                moderatedAtUtc = DateTime.UtcNow
+                            });
+                        }
                     });
                 }
                 case ReportTargetType.Comment:

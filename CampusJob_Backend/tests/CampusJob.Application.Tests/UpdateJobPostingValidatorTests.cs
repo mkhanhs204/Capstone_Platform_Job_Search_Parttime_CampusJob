@@ -354,7 +354,7 @@ public class UpdateJobPostingValidatorTests
     }
 
     [Fact]
-    public void Validate_ShouldThrowValidationException_WhenStartTimeIsGreaterThanOrEqualToEndTime()
+    public void Validate_ShouldThrowValidationException_WhenStartTimeEqualsEndTime()
     {
         // Arrange
         var command = CreateValidCommand() with
@@ -366,7 +366,7 @@ public class UpdateJobPostingValidatorTests
                     Id = 1,
                     WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
                     StartTime = new TimeSpan(14, 0, 0),
-                    EndTime = new TimeSpan(13, 0, 0), // Start >= End
+                    EndTime = new TimeSpan(14, 0, 0),
                     Vacancies = 2
                 }
             }
@@ -375,7 +375,55 @@ public class UpdateJobPostingValidatorTests
         // Act & Assert
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Shifts"));
-        Assert.Contains("must be strictly earlier than EndTime", ex.Errors["Shifts"][0]);
+        Assert.Contains("cannot be identical", ex.Errors["Shifts"][0]);
+    }
+
+    [Fact]
+    public void Validate_ShouldThrowValidationException_WhenOvernightShiftExceedsMaxDuration()
+    {
+        // Arrange: 14:00 -> 13:00 (+1 day) = 23 hours > 12 hours max
+        var command = CreateValidCommand() with
+        {
+            Shifts = new List<UpdateJobShiftInput>
+            {
+                new()
+                {
+                    Id = 1,
+                    WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+                    StartTime = new TimeSpan(14, 0, 0),
+                    EndTime = new TimeSpan(13, 0, 0),
+                    Vacancies = 2
+                }
+            }
+        };
+
+        // Act & Assert
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("Shifts"));
+        Assert.Contains("Shift duration cannot exceed 12 hours", ex.Errors["Shifts"][0]);
+    }
+
+    [Fact]
+    public void Validate_ShouldPass_WhenValidOvernightShiftCrossesMidnight()
+    {
+        // Arrange: 22:00 -> 06:00 (+1 day) = 8 hours
+        var command = CreateValidCommand() with
+        {
+            Shifts = new List<UpdateJobShiftInput>
+            {
+                new()
+                {
+                    Id = 1,
+                    WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+                    StartTime = new TimeSpan(22, 0, 0),
+                    EndTime = new TimeSpan(6, 0, 0),
+                    Vacancies = 2
+                }
+            }
+        };
+
+        // Act & Assert
+        _validator.Validate(command);
     }
 
     [Theory]

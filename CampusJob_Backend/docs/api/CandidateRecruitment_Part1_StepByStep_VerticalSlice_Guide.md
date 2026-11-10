@@ -1,4 +1,4 @@
-﻿# Hướng Dẫn Code Tuần Tự Từng API: 10 (Phần 1) — Quản Lý Hồ Sơ & Vòng Đời Tuyển Dụng Ứng Viên (Theo Luồng Vertical Slice)
+# Hướng Dẫn Code Tuần Tự Từng API: 10 (Phần 1) — Quản Lý Hồ Sơ & Vòng Đời Tuyển Dụng Ứng Viên (Theo Luồng Vertical Slice)
 
 > 🎯 **Mục tiêu của tài liệu này:**
 > Tài liệu này được thiết kế nối tiếp trực tiếp từ **6 Chặng Quản lý Tin tuyển dụng (`JobPosting_StepByStep_VerticalSlice_Guide.md`)**, áp dụng phương pháp **Vertical Slice (Code cuốn chiếu từng luồng API hoàn chỉnh)** cho **PHẦN 1 (8 Tasks: `10.01`, `10.02`, `10.05` $\rightarrow$ `10.10`)** thuộc **Module 10: Candidate Evaluation & Recruitment**.
@@ -135,7 +135,9 @@ Mở file [`src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`](file:///c
 
 ```csharp
 // File: src/CampusJob.Application/Common/Time/VietnamTimeHelper.cs
+using System;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Common.Time;
 
@@ -147,19 +149,34 @@ public static class VietnamTimeHelper
     /// Quy đổi (WorkDate + StartTime) của ca làm việc từ giờ Việt Nam (UTC+7) sang UTC.
     /// </summary>
     public static DateTime GetShiftStartUtc(JobTimeSlot shift)
+        => GetShiftStartUtc(shift.WorkDate, shift.StartTime);
+
+    public static DateTime GetShiftStartUtc(DateOnly workDate, TimeSpan startTime)
     {
-        var localStart = shift.WorkDate.ToDateTime(TimeOnly.FromTimeSpan(shift.StartTime), DateTimeKind.Unspecified);
+        var localStart = workDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified).Add(startTime);
         return DateTime.SpecifyKind(localStart - VietnamUtcOffset, DateTimeKind.Utc);
     }
 
     /// <summary>
     /// Quy đổi (WorkDate + EndTime) của ca làm việc từ giờ Việt Nam (UTC+7) sang UTC.
+    /// Nếu là ca làm qua đêm (EndTime <= StartTime), ngày kết thúc tự động được tính sang WorkDate + 1 ngày
+    /// thông qua ShiftTimeRules.GetShiftEndDate.
     /// </summary>
     public static DateTime GetShiftEndUtc(JobTimeSlot shift)
+        => GetShiftEndUtc(shift.WorkDate, shift.StartTime, shift.EndTime);
+
+    public static DateTime GetShiftEndUtc(DateOnly workDate, TimeSpan startTime, TimeSpan endTime)
     {
-        var localEnd = shift.WorkDate.ToDateTime(TimeOnly.FromTimeSpan(shift.EndTime), DateTimeKind.Unspecified);
+        var endDate = ShiftTimeRules.GetShiftEndDate(workDate, startTime, endTime);
+        var localEnd = endDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified).Add(endTime);
         return DateTime.SpecifyKind(localEnd - VietnamUtcOffset, DateTimeKind.Utc);
     }
+
+    public static (DateTime StartUtc, DateTime EndUtc) GetShiftIntervalUtc(
+        DateOnly workDate,
+        TimeSpan startTime,
+        TimeSpan endTime)
+        => (GetShiftStartUtc(workDate, startTime), GetShiftEndUtc(workDate, startTime, endTime));
 }
 ```
 

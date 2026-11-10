@@ -2,7 +2,6 @@ import { useEffect, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
-import ReportIncidentModal from "../../components/ReportIncidentModal"
 import {
   getAiModerationBadge,
   getErrorMessage,
@@ -15,6 +14,13 @@ import {
   type JobCriterionInputDto,
   type RecruiterJobDetailDto,
 } from "../../api"
+import {
+  formatWorkDateVi,
+  getOvernightEndPeriodVi,
+  isNightShift,
+  isOvernightShift,
+  toShortTime,
+} from "../../utils/shiftTimeHelper"
 
 function localizeLockReason(reason?: string | null): string {
   if (!reason) return "Bộ tiêu chí AI đã được khóa cố định vì tin tuyển dụng đã có ứng viên nộp hồ sơ."
@@ -39,7 +45,6 @@ export default function RJobDetail({ id }: { id: number }) {
   const [closingJob, setClosingJob] = useState(false)
   const [confirmCloseModal, setConfirmCloseModal] = useState<boolean>(false)
   const [openMenu, setOpenMenu] = useState(false)
-  const [isReportModalOpen, setIsReportModalOpen] = useState(false)
 
   useEffect(() => {
     const handleClickOutside = () => setOpenMenu(false)
@@ -286,7 +291,7 @@ export default function RJobDetail({ id }: { id: number }) {
       active="jobs"
       title={job.title}
       titleClassName={job.urgent ? "text-[#b42318]" : "text-navy"}
-      intro={`Mã tin #${job.id} · Ngành nghề: ${job.categoryName}`}
+      intro={`Ngành nghề: ${job.categoryName}`}
       action={
         <div className="flex flex-wrap items-center gap-2">
           <a
@@ -367,31 +372,19 @@ export default function RJobDetail({ id }: { id: number }) {
                       <span>Đóng tin tuyển dụng</span>
                     </button>
                   )}
-
-                  <div className="my-1 border-t border-rule" />
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenMenu(false)
-                      setIsReportModalOpen(true)
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-danger hover:bg-danger/10 transition-colors"
-                  >
-                    <span>🚩</span>
-                    <span>Báo cáo sự cố tin</span>
-                  </button>
                 </div>
               )}
             </div>
           )}
 
-          <a
-            href={`#/r/candidates?jobId=${job.id}`}
-            className="rounded-full bg-sun hover:bg-sun-hover text-navy px-4 py-1.5 text-xs font-bold shadow-sm transition-colors"
-          >
-            Duyệt đơn ứng tuyển ({totalApplications})
-          </a>
+          {normStatus !== "Draft" && (
+            <a
+              href={`#/r/candidates?jobId=${job.id}`}
+              className="rounded-full bg-sun hover:bg-sun-hover text-navy px-4 py-1.5 text-xs font-bold shadow-sm transition-colors"
+            >
+              Duyệt đơn ứng tuyển ({totalApplications})
+            </a>
+          )}
         </div>
       }
     >
@@ -474,24 +467,7 @@ export default function RJobDetail({ id }: { id: number }) {
         {/* CỘT TRÁI (2/3): Bảng Ca làm việc, Tiêu chí AI, Nội dung chi tiết */}
         <div className="space-y-6">
           {/* 1. Bảng tiến độ ca làm việc */}
-          <Card
-            title={`Lịch các ca làm việc (${job.shifts.length} ca)`}
-            aside={
-              <span className="text-xs font-semibold text-ink-soft">
-                Đã tuyển: <b className="text-navy">{totalConfirmed}</b> / <b>{totalVacancies}</b> người ({fillPct}%)
-              </span>
-            }
-          >
-            {totalVacancies > 0 && (
-              <div className="mb-4 space-y-1.5">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-mist">
-                  <div
-                    className="h-full rounded-full bg-[#12793a] transition-all"
-                    style={{ width: `${fillPct}%` }}
-                  />
-                </div>
-              </div>
-            )}
+          <Card title="Lịch các ca làm việc">
             {job.shifts.length > 0 ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -510,19 +486,32 @@ export default function RJobDetail({ id }: { id: number }) {
                   <tbody className="divide-y divide-rule font-medium">
                     {job.shifts.map((s, idx) => {
                       const available = Math.max(0, s.vacancies - s.confirmedCount - s.activeOfferedCount)
+                      const overnight = isOvernightShift(s.startTime, s.endTime)
+                      const night = isNightShift(s.startTime, s.endTime)
                       return (
                         <tr key={s.id} className="hover:bg-snow/60">
                           <td className="py-3.5 px-2 font-bold text-xs text-brand">Ca {idx + 1}</td>
-                          <td className="py-3.5 px-3 font-semibold text-navy">
-                            {new Date(s.workDate).toLocaleDateString("vi-VN", {
-                              weekday: "short",
-                              day: "2-digit",
-                              month: "2-digit",
-                              year: "numeric",
-                            })}
+                          <td className="py-3.5 px-3 font-semibold text-navy tabular-nums">
+                            {formatWorkDateVi(s.workDate)}
                           </td>
-                          <td className="py-3.5 px-3 font-mono text-xs text-ink-soft">
-                            {s.startTime.slice(0, 5)} – {s.endTime.slice(0, 5)}
+                          <td className="py-3.5 px-3 text-xs">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-ink-soft whitespace-nowrap">
+                                <span className="font-mono font-semibold tabular-nums">
+                                  {toShortTime(s.startTime)} – {toShortTime(s.endTime)}
+                                </span>
+                                {overnight && (
+                                  <span className="ml-1 font-sans font-medium text-indigo-700">
+                                    ({getOvernightEndPeriodVi(s.endTime)})
+                                  </span>
+                                )}
+                              </span>
+                              {night && (
+                                <span className="inline-flex items-center rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-700">
+                                  {overnight ? "Ca qua đêm" : "Ca đêm"}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="py-3.5 px-3 text-center font-bold text-navy">{s.vacancies}</td>
                           <td className="py-3.5 px-3 text-center font-bold text-[#12793a]">{s.confirmedCount}</td>
@@ -878,18 +867,13 @@ export default function RJobDetail({ id }: { id: number }) {
           {/* 4. Thông tin tổng quan & Kiểm duyệt */}
           <Card title="Thông tin tuyển dụng" aside={<Pill t={badge} />}>
             <div className="space-y-4 text-sm">
-              <div className="flex flex-wrap gap-2">
-                {job.urgent && (
+              {job.urgent && (
+                <div className="flex flex-wrap gap-2">
                   <span className="rounded-full bg-sun px-3 py-1 text-xs font-bold text-navy">
                     Tin tuyển gấp
                   </span>
-                )}
-                {job.isHidden && (
-                  <span className="rounded-full bg-mist px-3 py-1 text-xs font-bold text-ink-soft">
-                    Đang ẩn
-                  </span>
-                )}
-              </div>
+                </div>
+              )}
 
               <div className="space-y-3 rounded-2xl border border-rule bg-snow p-4 text-xs">
                 <div className="flex items-center justify-between">
@@ -940,11 +924,6 @@ export default function RJobDetail({ id }: { id: number }) {
                 <div className="border-t border-rule pt-2.5">
                   <span className="block text-ink-soft mb-1">Địa điểm làm việc</span>
                   <p className="font-semibold text-navy leading-relaxed">{job.address}</p>
-                  {job.latitude !== undefined && job.longitude !== undefined && (
-                    <span className="mt-1 block font-mono text-[11px] text-ink-soft">
-                      GPS: {job.latitude}, {job.longitude}
-                    </span>
-                  )}
                 </div>
               </div>
 
@@ -1102,21 +1081,6 @@ export default function RJobDetail({ id }: { id: number }) {
             </div>
           </div>
         </div>
-      )}
-
-      {/* Modal Báo cáo sự cố tin tuyển dụng */}
-      {job && (
-        <ReportIncidentModal
-          isOpen={isReportModalOpen}
-          onClose={() => setIsReportModalOpen(false)}
-          targetType="JOB"
-          targetId={job.id}
-          targetTitle={job.title}
-          targetSubtitle={`Mã tin #${job.id} • ${job.categoryName || "Part-time"}`}
-          onSuccess={() => {
-            setVisibilitySuccessMsg("Đã gửi báo cáo sự cố thành công tới Ban quản trị hệ thống.")
-          }}
-        />
       )}
     </RecruiterShell>
   )

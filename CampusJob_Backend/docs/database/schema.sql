@@ -330,12 +330,16 @@ CREATE TABLE jobs (
     ai_moderation_result_json JSON NULL,
     manager_moderation_status ENUM('NOT_REQUIRED','PENDING','APPROVED','REJECTED','CHANGES_REQUESTED') NOT NULL DEFAULT 'NOT_REQUIRED',  
     version CHAR(36) NOT NULL,
+    view_count INT NOT NULL DEFAULT 0,
+    featured_score DOUBLE NOT NULL DEFAULT 0,
+    featured_score_updated_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     expired_at DATETIME NULL,  
     CONSTRAINT fk_jobs_recruiter FOREIGN KEY (recruiter_id) REFERENCES recruiter(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_jobs_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,  
     SPATIAL INDEX idx_jobs_location (location),
-    INDEX idx_jobs_created_at (created_at)
+    INDEX idx_jobs_created_at (created_at),
+    INDEX idx_jobs_featured_score (featured_score)
 ) ENGINE=InnoDB;
 
 CREATE TABLE job_time_slots (  
@@ -534,6 +538,8 @@ CREATE TABLE package (
    normal_post_limit INT NULL,
 
    urgent_post_limit INT NULL,
+
+   description VARCHAR(500) NULL,
 
 
 
@@ -752,6 +758,8 @@ CREATE TABLE notification_outbox (
     last_error VARCHAR(1000) NULL,  
     claim_token VARCHAR(64) NULL,
     claimed_until DATETIME NULL,
+    realtime_delivered_at DATETIME NULL,
+    email_delivered_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     CONSTRAINT fk_outbox_user FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_outbox_application FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE SET NULL,  

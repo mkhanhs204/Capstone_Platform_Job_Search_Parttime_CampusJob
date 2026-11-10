@@ -8,7 +8,7 @@ import {
 } from "react"
 import { getErrorMessage } from "../api/client"
 import { Button, Field } from "./ui"
-import { validateDateRange } from "../pages/admin/formValidation"
+import { validateDateRange } from "../utils/formValidation"
 
 export const adminInput =
   "rounded-xl border-2 border-rule bg-white px-3 py-2 text-sm text-navy focus:border-brand focus:outline-none"

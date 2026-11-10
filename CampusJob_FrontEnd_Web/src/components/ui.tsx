@@ -145,6 +145,13 @@ const publicPortalNav = [
   { label: "Cộng đồng", href: "/community", match: ["community"] },
 ]
 
+const managerHeaderNav = [
+  { label: "Tổng quan", href: "#/m", match: ["m"] },
+  { label: "Cộng đồng", href: "/community", match: ["community"] },
+  { label: "Kiểm duyệt tin", href: "#/m/jobs", match: ["jobs"] },
+  { label: "Báo cáo vi phạm", href: "#/m/reports", match: ["reports"] },
+]
+
 function readQueryKeywordFromHash(): string {
   const hash = window.location.hash || ""
   const qIndex = hash.indexOf("?")
@@ -160,7 +167,7 @@ export function Header({ route }: { route: string }) {
   const { user, unreadNotificationCount } = useStore()
   const isAdmin = user?.role === "admin"
   const unread = unreadNotificationCount
-  const activeNav = user?.role === "recruiter" ? publicPortalNav : seekerNav
+  const activeNav = user?.role === "recruiter" ? publicPortalNav : user?.role === "manager" ? managerHeaderNav : seekerNav
   const headerNav = isAdmin ? adminHeaderNav : activeNav
 
   useEffect(() => {
@@ -218,9 +225,36 @@ export function Header({ route }: { route: string }) {
             {user.role === "recruiter" && (
               <a
                 href="#/r"
-                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand/90"
+                title="Truy cập Quản lý tuyển dụng"
+                className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-[#0d2149] to-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:shadow-md hover:brightness-110 active:scale-95"
               >
-                🏢 Bảng điều khiển NTD →
+                <svg
+                  className="size-3.5 shrink-0 text-white/90 transition-transform group-hover:scale-110"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />
+                  <path d="M9 22v-4h6v4" />
+                  <path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" />
+                </svg>
+                <span>Quản lý tuyển dụng</span>
+                <svg
+                  className="size-3 shrink-0 text-white/80 transition-transform group-hover:translate-x-0.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
               </a>
             )}
             <a
@@ -234,8 +268,9 @@ export function Header({ route }: { route: string }) {
                 <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
               </svg>
               {unread > 0 && (
-                <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-                  {unread > 99 ? "99+" : unread}
+                <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white shadow-xs">
+                  <span className="absolute -inset-0.5 rounded-full bg-brand/50 animate-ping" />
+                  <span className="relative z-10">{unread > 99 ? "99+" : unread}</span>
                 </span>
               )}
             </a>

@@ -166,7 +166,7 @@ public sealed class NotificationRealtimeEndpointTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(count, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("totalSent").GetInt32());
             using (var worker = new NotificationOutboxWorker(_app.Services.GetRequiredService<IServiceScopeFactory>(),
-                NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions())))
+                NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions { EnableEmailDelivery = false })))
                 Assert.Equal(count, await worker.RunOnceAsync());
             await using var scope = _app.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
@@ -209,7 +209,7 @@ public sealed class NotificationRealtimeEndpointTests : IAsyncLifetime
         var stored = await db.Notifications.SingleAsync();
         Assert.Equal("recruiter", stored.UserId);
         using (var worker = new NotificationOutboxWorker(_app.Services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions())))
+            NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions { EnableEmailDelivery = false })))
             Assert.Equal(1, await worker.RunOnceAsync());
         var dispatched = await db.NotificationOutboxes.AsNoTracking().SingleAsync();
         Assert.Equal(NotificationOutboxDeliveryStatus.Sent, dispatched.DeliveryStatus);

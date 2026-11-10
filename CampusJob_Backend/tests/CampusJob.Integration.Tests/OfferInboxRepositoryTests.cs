@@ -23,7 +23,7 @@ public class OfferInboxRepositoryTests
         var page = capture.Commands[1];
         Assert.Contains("application_status_history", page.Sql);
         Assert.Contains("EXISTS", page.Sql);
-        Assert.Contains("CONFIRMED", page.Sql);
+        // Confirmed conflicts are loaded in an additional bounded query only for a nonempty page.
         Assert.Contains("ORDER BY", page.Sql);
         Assert.Contains("LIMIT", page.Sql);
         Assert.Contains("OFFSET", page.Sql);

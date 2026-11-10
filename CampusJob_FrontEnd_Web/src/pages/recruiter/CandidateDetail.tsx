@@ -16,6 +16,13 @@ import {
   type CandidateHistoricalReviewDto,
   type CandidateHistoricalReviewsResponseDto,
 } from "../../api"
+import {
+  getOvernightEndPeriodVi,
+  getShiftEndMs,
+  isNightShift,
+  isOvernightShift,
+  toShortTime,
+} from "../../utils/shiftTimeHelper"
 
 interface CandidateDetailProps {
   jobId: number
@@ -109,6 +116,24 @@ function formatDateVi(iso: string | null | undefined): string {
   }
 }
 
+function maskPhone(phone: string | null | undefined): string {
+  if (!phone) return "Chưa cập nhật"
+  const clean = phone.trim()
+  if (clean.length <= 6) return "••••••"
+  return `${clean.slice(0, 3)}••••${clean.slice(-3)}`
+}
+
+function maskEmail(email: string | null | undefined): string {
+  if (!email) return "Chưa cập nhật"
+  const clean = email.trim()
+  const atIdx = clean.indexOf("@")
+  if (atIdx <= 0) return "••••@••••"
+  const local = clean.slice(0, atIdx)
+  const domain = clean.slice(atIdx)
+  const visiblePrefix = local.slice(0, Math.min(2, local.length))
+  return `${visiblePrefix}••••${domain}`
+}
+
 function formatAiTaskStatus(status: unknown): [string, string] {
   const upper = String(status ?? "").toUpperCase()
   if (status === 0 || status === "0" || upper === "NOT_REQUIRED") {
@@ -127,6 +152,25 @@ function formatAiTaskStatus(status: unknown): [string, string] {
     return ["AI gián đoạn", "bg-pink text-[#b4235a]"]
   }
   return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
+}
+
+type PortfolioKind = "IMAGE" | "VIDEO" | "LINK"
+
+function getPortfolioKind(mediaType?: string | number, mediaUrl?: string): PortfolioKind {
+  const t = String(mediaType ?? "").toUpperCase()
+  if (t === "VIDEO" || t === "1" || /\.(mp4|webm|mov|ogg)($|\?)/i.test(mediaUrl || "")) {
+    return "VIDEO"
+  }
+  if (t === "LINK" || t === "2") {
+    return "LINK"
+  }
+  if (t === "IMAGE" || t === "0" || /\.(jpg|jpeg|png|webp|gif|svg)($|\?)/i.test(mediaUrl || "")) {
+    return "IMAGE"
+  }
+  if (/^https?:\/\//i.test(mediaUrl || "") && !/\.(jpg|jpeg|png|webp|gif|svg)($|\?)/i.test(mediaUrl || "")) {
+    return "LINK"
+  }
+  return "IMAGE"
 }
 
 export default function RCandidateDetail({ jobId, applicationId }: CandidateDetailProps) {
@@ -347,6 +391,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const isOffered = normStatus === "Offered"
   const isConfirmed = normStatus === "Confirmed"
   const isCompleted = normStatus === "Completed"
+  const isContactUnlocked =
+    normStatus === "Confirmed" || normStatus === "Completed" || normStatus === "NoShow"
 
   const workDateStr = detail.workDate || ""
   const startTimeStr = detail.startTime || ""
@@ -354,16 +400,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const introText = detail.selfIntroduction || ""
   const genderLabel = formatGender(detail.gender)
 
-  const shiftEndMs = (() => {
-    if (!workDateStr || !endTimeStr) return null
-    try {
-      const [h, m] = endTimeStr.slice(0, 5).split(":").map(Number)
-      const [y, mon, d] = workDateStr.split("-").map(Number)
-      return new Date(y, mon - 1, d, h, m).getTime()
-    } catch {
-      return null
-    }
-  })()
+  const isOvernight = isOvernightShift(startTimeStr, endTimeStr)
+  const isNight = isNightShift(startTimeStr, endTimeStr)
+  const shiftEndMs = getShiftEndMs(workDateStr, startTimeStr, endTimeStr)
 
   const nowMs = Date.now()
   const isShiftEnded = shiftEndMs !== null ? nowMs >= shiftEndMs : true
@@ -389,8 +428,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     <RecruiterShell
       active="candidates"
       title={detail.fullName}
-      intro={`Mã đơn #${detail.applicationId} · Ứng tuyển vị trí "${
-        detail.jobTitle || `Tin #${detail.jobId}`
+      intro={`Ứng tuyển vị trí "${
+        detail.jobTitle || "Tin tuyển dụng"
       }" · Nộp ngày ${formatDateVi(detail.appliedAtUtc)}`}
       action={
         <div className="flex flex-wrap items-center gap-2.5">
@@ -440,14 +479,23 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 </span>
               )}
 
-              <div className="min-w-0 flex-1 w-full">
+              <div className="min-w-0 flex-1 w-full space-y-3">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="rounded-xl bg-snow p-3">
                     <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                       Email liên hệ
                     </span>
                     <p className="mt-1 text-sm font-semibold text-navy break-all">
-                      {detail.email || "Chưa cập nhật"}
+                      {isContactUnlocked ? (
+                        detail.email || "Chưa cập nhật"
+                      ) : detail.email ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="text-xs text-ink-soft">🔒</span>
+                          <span>{maskEmail(detail.email)}</span>
+                        </span>
+                      ) : (
+                        "Chưa cập nhật"
+                      )}
                     </p>
                   </div>
 
@@ -456,7 +504,16 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                       Số điện thoại
                     </span>
                     <p className="mt-1 text-sm font-semibold text-navy">
-                      {detail.phoneNumber || "Chưa cập nhật"}
+                      {isContactUnlocked ? (
+                        detail.phoneNumber || "Chưa cập nhật"
+                      ) : detail.phoneNumber ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="text-xs text-ink-soft">🔒</span>
+                          <span>{maskPhone(detail.phoneNumber)}</span>
+                        </span>
+                      ) : (
+                        "Chưa cập nhật"
+                      )}
                     </p>
                   </div>
 
@@ -481,6 +538,31 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     </p>
                   </div>
                 </div>
+
+                {!isContactUnlocked && (
+                  <div className="flex items-center gap-2 rounded-xl border border-rule bg-snow/80 px-3.5 py-2 text-xs text-ink-soft">
+                    <span className="shrink-0">{isOffered ? "⏳" : "🔒"}</span>
+                    <span>
+                      {isPending ? (
+                        <>
+                          Số điện thoại & Email đầy đủ sẽ tự động hiển thị sau khi bạn{" "}
+                          <b className="text-navy">Đề nghị nhận việc</b> và ứng viên{" "}
+                          <b className="text-navy">Xác nhận đi làm</b>.
+                        </>
+                      ) : isOffered ? (
+                        <>
+                          Đang chờ ứng viên <b className="text-navy">Xác nhận nhận việc</b> để tự
+                          động hiển thị đầy đủ Số điện thoại & Email.
+                        </>
+                      ) : (
+                        <>
+                          Thông tin liên hệ được ẩn tự động do đơn ứng tuyển không đi đến xác nhận
+                          ca làm.
+                        </>
+                      )}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -717,26 +799,84 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           {detail.portfolioMedia && detail.portfolioMedia.length > 0 && (
             <Card title={`Dự án & Minh chứng (${detail.portfolioMedia.length})`}>
               <div className="grid gap-4 sm:grid-cols-3">
-                {detail.portfolioMedia.map((m) => (
-                  <a
-                    key={m.id}
-                    href={m.mediaUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="group overflow-hidden rounded-2xl border border-rule bg-snow transition hover:shadow-md"
-                  >
-                    <img
-                      src={m.mediaUrl}
-                      alt={m.caption || m.title || "Portfolio"}
-                      className="aspect-video w-full object-cover transition-transform group-hover:scale-105"
-                    />
-                    <div className="p-3">
-                      <p className="truncate text-xs font-semibold text-navy">
-                        {m.caption || m.title || "Minh chứng dự án"}
-                      </p>
-                    </div>
-                  </a>
-                ))}
+                {detail.portfolioMedia.map((m) => {
+                  const kind = getPortfolioKind(m.mediaType, m.mediaUrl)
+                  return (
+                    <a
+                      key={m.id}
+                      href={m.mediaUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="group flex flex-col h-full overflow-hidden rounded-2xl border border-rule bg-snow transition hover:border-brand/40 hover:shadow-md"
+                    >
+                      {/* Media Header / Preview */}
+                      {kind === "IMAGE" && (
+                        <div className="relative aspect-video w-full overflow-hidden bg-snow">
+                          <img
+                            src={m.mediaUrl}
+                            alt={m.caption || m.title || "Minh chứng dự án"}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                          />
+                          <span className="absolute left-2.5 top-2.5 rounded-lg bg-navy/80 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+                            Hình ảnh
+                          </span>
+                        </div>
+                      )}
+
+                      {kind === "VIDEO" && (
+                        <div className="relative aspect-video w-full overflow-hidden bg-slate-900 flex items-center justify-center">
+                          <video
+                            src={m.mediaUrl}
+                            preload="metadata"
+                            className="h-full w-full object-cover opacity-85 transition-transform group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/35 transition group-hover:bg-black/20">
+                            <div className="flex size-11 items-center justify-center rounded-full bg-brand text-white shadow-lg transition-transform group-hover:scale-110">
+                              <svg className="size-5 fill-current ml-0.5" viewBox="0 0 24 24">
+                                <path d="M8 5v14l11-7z" />
+                              </svg>
+                            </div>
+                          </div>
+                          <span className="absolute left-2.5 top-2.5 rounded-lg bg-purple-600/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+                            Video clip
+                          </span>
+                        </div>
+                      )}
+
+                      {kind === "LINK" && (
+                        <div className="relative aspect-video w-full overflow-hidden bg-gradient-to-br from-amber-50 to-orange-100 flex flex-col items-center justify-center p-4 text-center border-b border-rule">
+                          <div className="flex size-11 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600 mb-2 transition-transform group-hover:scale-110">
+                            <svg className="size-6" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
+                            </svg>
+                          </div>
+                          <span className="text-[11px] font-semibold text-amber-900 line-clamp-1 break-all max-w-[90%]">
+                            {(() => {
+                              try {
+                                return new URL(m.mediaUrl).hostname.replace(/^www\./, '')
+                              } catch {
+                                return "Liên kết ngoài"
+                              }
+                            })()}
+                          </span>
+                          <span className="absolute left-2.5 top-2.5 rounded-lg bg-amber-600/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+                            Liên kết dự án ↗
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Caption */}
+                      <div className="flex flex-1 p-3.5">
+                        <p
+                          className="text-xs font-semibold leading-relaxed text-navy break-words"
+                          title={m.caption || m.title || "Minh chứng dự án"}
+                        >
+                          {m.caption || m.title || "Minh chứng dự án"}
+                        </p>
+                      </div>
+                    </a>
+                  )
+                })}
               </div>
             </Card>
           )}
@@ -761,9 +901,21 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         })
                       : "Chưa rõ"}{" "}
                     ·{" "}
-                    <span className="font-mono text-brand">
-                      {startTimeStr.slice(0, 5)} – {endTimeStr.slice(0, 5)}
+                    <span className="text-brand">
+                      <span className="font-mono tabular-nums">
+                        {toShortTime(startTimeStr)} – {toShortTime(endTimeStr)}
+                      </span>
+                      {isOvernight && (
+                        <span className="ml-1 font-sans font-semibold text-indigo-700">
+                          ({getOvernightEndPeriodVi(endTimeStr)})
+                        </span>
+                      )}
                     </span>
+                    {isNight && (
+                      <span className="ml-1.5 inline-flex items-center rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-700">
+                        {isOvernight ? "Ca qua đêm" : "Ca đêm"}
+                      </span>
+                    )}
                   </span>
                 </div>
 
@@ -909,8 +1061,13 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   {!isShiftEnded && (
                     <div className="rounded-2xl border border-sky/40 bg-sky/20 p-3.5 text-xs text-brand leading-relaxed">
                       <b>Ca làm việc chưa kết thúc.</b> Bạn có thể xác nhận hoàn thành hoặc báo vắng mặt sau khi ca làm việc kết thúc lúc{" "}
-                      <b>{endTimeStr.slice(0, 5)}</b> ngày{" "}
-                      <b>{formatDateVi(workDateStr)}</b>.
+                      <b>{toShortTime(endTimeStr)}{isOvernight ? " sáng hôm sau" : ""}</b> ngày{" "}
+                      <b>
+                        {shiftEndMs !== null
+                          ? new Date(shiftEndMs).toLocaleDateString("vi-VN")
+                          : formatDateVi(workDateStr)}
+                      </b>
+                      .
                     </div>
                   )}
 

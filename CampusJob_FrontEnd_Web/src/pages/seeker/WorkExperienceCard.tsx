@@ -21,7 +21,7 @@ const empty = (): WorkExperienceInput => ({
   recurringShift: null,
   description: null,
 })
-type Target = { item: WorkExperienceDto evidenceId?: number label: string }
+type Target = { item: WorkExperienceDto; evidenceId?: number; label: string }
 export default function WorkExperienceCard({
   model,
 }: {

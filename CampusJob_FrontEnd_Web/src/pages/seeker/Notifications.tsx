@@ -75,7 +75,7 @@ export default function Notifications() {
       ) : list.length ? (
         <ul className="space-y-3">
           {list.map((n) => (
-            <li key={n.id}>
+            <li key={n.id} onClick={() => !n.read && actions.read(n.id)} className={n.read ? "" : "cursor-pointer"}>
               <Card className={`!p-5 transition hover:shadow-sm ${n.read ? "" : "!border-brand/40 bg-brand/5"}`}>
                 <div className="flex items-start gap-4">
                   <span
@@ -90,7 +90,7 @@ export default function Notifications() {
                       {n.href && (
                         <a
                           href={n.href}
-                          onClick={() => actions.read(n.id)}
+                          onClick={(e) => { e.stopPropagation(); actions.read(n.id) }}
                           className="font-semibold text-brand hover:underline"
                         >
                           Xem →
@@ -98,7 +98,7 @@ export default function Notifications() {
                       )}
                       {!n.read && (
                         <button
-                          onClick={() => actions.read(n.id)}
+                          onClick={(e) => { e.stopPropagation(); actions.read(n.id) }}
                           className="font-semibold text-ink-soft hover:text-brand transition"
                         >
                           Đánh dấu đã đọc

@@ -14,6 +14,7 @@ using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
 using CampusJob.Infrastructure.Integrations.PayOS;
 using CampusJob.Infrastructure.Integrations.Resend;
+using CampusJob.Infrastructure.Integrations.Smtp;
 using CampusJob.Infrastructure.Integrations.SpeedSms;
 using CampusJob.Infrastructure.Integrations.TrackAsia;
 using CampusJob.Infrastructure.Persistence;
@@ -89,7 +90,7 @@ public static class DependencyInjection
 
         services.AddSingleton<ICacheService, RedisCacheService>();
 
-        // Integrations - Resend Email
+        // Integrations - Resend / Gmail SMTP Email
         services.AddOptions();
         services.Configure<ResendSettings>(options =>
         {
@@ -103,7 +104,16 @@ public static class DependencyInjection
             options.ApiToken = configuration["Resend:ApiKey"] ?? string.Empty;
         });
         services.AddTransient<ResendSdk.IResend, ResendSdk.ResendClient>();
-        services.AddScoped<IEmailSender, ResendEmailSender>();
+        services.Configure<SmtpSettings>(configuration.GetSection(SmtpSettings.SectionName));
+        var smtpEnabled = bool.TryParse(configuration["Smtp:Enabled"], out var isSmtpEnabled) && isSmtpEnabled;
+        if (smtpEnabled)
+        {
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
+        }
+        else
+        {
+            services.AddScoped<IEmailSender, ResendEmailSender>();
+        }
 
         // Integrations - SpeedSMS OTP
         services.Configure<SpeedSmsSettings>(configuration.GetSection(SpeedSmsSettings.SectionName));
@@ -285,6 +295,12 @@ public static class DependencyInjection
 
         services.AddOptions<AnomalySpamDetectionOptions>()
             .Bind(configuration.GetSection(AnomalySpamDetectionOptions.SectionName));
+
+        services.AddOptions<NotificationOutboxOptions>()
+            .Bind(configuration.GetSection(NotificationOutboxOptions.SectionName))
+            .Validate(options => options.BatchSize is >= 1 and <= 500,
+                "NotificationOutbox:BatchSize must be between 1 and 500.")
+            .ValidateOnStart();
 
         services.AddHostedService<AIScreeningWorker>();
         services.AddHostedService<AIModerationWorker>();

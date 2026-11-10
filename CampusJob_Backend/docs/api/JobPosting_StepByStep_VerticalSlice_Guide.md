@@ -108,7 +108,7 @@ sequenceDiagram
     Client->>Controller: POST /api/jobs (Bearer Token + CreateJobPostingRequest)
     Controller->>Handler: HandleAsync(command)
     Handler->>Handler: 1. Kiểm tra ICurrentUser (đã đăng nhập & lấy RecruiterId)
-    Handler->>Validator: 2. Validate Title, Address, Shifts (StartTime < EndTime, Vacancies > 0, không trùng giờ), Criteria...
+    Handler->>Validator: 2. Validate Title, Address, Shifts (StartTime != EndTime, 1h <= Duration <= 12h, hỗ trợ ca đêm/ca qua đêm, Vacancies > 0, không trùng giờ), Criteria...
     Handler->>JobRepo: 3. Kiểm tra CategoryId có tồn tại? Các SkillId có tồn tại?
     alt Không gửi Latitude/Longitude
         Handler->>Geo: 4. GeocodeAddressAsync(Address) -> lấy (Lat, Lng)
@@ -316,7 +316,7 @@ public record CreateJobPostingCommand
 
 #### Bước 1.4: Xây dựng Bộ quy tắc kiểm thực dùng chung `JobPostingValidationRules.cs` và `CreateJobPostingValidator.cs`
 
-Để tuân thủ nguyên tắc **DRY (Don't Repeat Yourself)** và đảm bảo tính nhất quán tuyệt đối giữa Tạo tin (`Create`) và Chỉnh sửa tin (`Update`), toàn bộ quy tắc kiểm thực số liệu (độ dài ký tự, mức lương nguyên số, thời lượng ca 1-16h, số lượng tuyển 1-100, chống giao nhau ca làm việc, tọa độ GPS) được gom vào **`JobPostingValidationRules.cs`**. Khi đó, `CreateJobPostingValidator.cs` đóng vai trò bộ điều phối (Orchestrator) gọn gàng.
+Để tuân thủ nguyên tắc **DRY (Don't Repeat Yourself)** và đảm bảo tính nhất quán tuyệt đối giữa Tạo tin (`Create`) và Chỉnh sửa tin (`Update`), toàn bộ quy tắc kiểm thực số liệu (độ dài ký tự, mức lương nguyên số, thời lượng ca 1-12h, số lượng tuyển 1-100, chống giao nhau ca làm việc, tọa độ GPS) được gom vào **`JobPostingValidationRules.cs`**. Khi đó, `CreateJobPostingValidator.cs` đóng vai trò bộ điều phối (Orchestrator) gọn gàng.
 
 1. File quy tắc dùng chung `src/CampusJob.Application/Features/Jobs/JobPostingValidationRules.cs`:
 
@@ -345,8 +345,8 @@ public static class JobPostingValidationRules
     public const decimal MinSalary = 10_000m;
     public const decimal MaxSalary = 100_000_000m;
 
-    public static readonly TimeSpan MinShiftDuration = TimeSpan.FromHours(1);
-    public static readonly TimeSpan MaxShiftDuration = TimeSpan.FromHours(16);
+    public static readonly TimeSpan MinShiftDuration = ShiftTimeRules.MinShiftDuration;
+    public static readonly TimeSpan MaxShiftDuration = ShiftTimeRules.MaxShiftDuration; // 12 hours
 
     public const int MinShiftVacancies = 1;
     public const int MaxShiftVacancies = 100;
@@ -477,37 +477,64 @@ public static class JobPostingValidationRules
             if ((isCreate || !shift.Id.HasValue) && shift.WorkDate < today)
                 shiftErrors.Add($"Shift #{i + 1}: WorkDate ({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
 
-            if (shift.StartTime < TimeSpan.Zero || shift.EndTime > TimeSpan.FromHours(24) || shift.StartTime >= shift.EndTime)
+            if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))
             {
-                shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) must be strictly earlier than EndTime ({shift.EndTime}) within the same day.");
+                shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) and EndTime ({shift.EndTime}) must be valid times within 00:00-24:00 and cannot be identical.");
             }
             else
             {
-                var duration = shift.EndTime - shift.StartTime;
+                var duration = ShiftTimeRules.GetShiftDuration(shift.StartTime, shift.EndTime);
                 if (duration < MinShiftDuration)
                     shiftErrors.Add($"Shift #{i + 1}: Shift duration must be at least 1 hour ({duration.TotalMinutes} minutes provided).");
                 else if (duration > MaxShiftDuration)
-                    shiftErrors.Add($"Shift #{i + 1}: Shift duration cannot exceed 16 hours ({duration.TotalHours:0.#} hours provided).");
+                    shiftErrors.Add($"Shift #{i + 1}: Shift duration cannot exceed {MaxShiftDuration.TotalHours:0} hours ({duration.TotalHours:0.#} hours provided).");
             }
 
             if (shift.Vacancies < MinShiftVacancies || shift.Vacancies > MaxShiftVacancies)
                 shiftErrors.Add($"Shift #{i + 1}: Vacancies must be an integer between {MinShiftVacancies} and {MaxShiftVacancies}.");
         }
 
-        // Kiem tra cac ca cung 1 ngay khong duoc giao nhau
-        var shiftsByDate = shifts.Select((s, index) => new { Shift = s, Index = index + 1 }).GroupBy(x => x.Shift.WorkDate);
-        foreach (var dateGroup in shiftsByDate)
-        {
-            var ordered = dateGroup.OrderBy(x => x.Shift.StartTime).ToList();
-            for (int i = 0; i < ordered.Count - 1; i++)
+        // Kiem tra cac ca khong duoc giao nhau (bao gom ca truong hop ca qua dem ngay D tran sang sang ngay D + 1)
+        var validTimedShifts = shifts
+            .Select((s, index) => new
             {
-                var current = ordered[i];
-                var next = ordered[i + 1];
-
-                if (current.Shift.StartTime < next.Shift.EndTime && next.Shift.StartTime < current.Shift.EndTime)
+                Shift = s,
+                Index = index + 1,
+                IsTimeValid = s.WorkDate != DateOnly.MinValue
+                              && ShiftTimeRules.IsValidTimeBounds(s.StartTime, s.EndTime)
+            })
+            .Where(x => x.IsTimeValid)
+            .Select(x =>
+            {
+                var (startUtc, endUtc) = VietnamTimeHelper.GetShiftIntervalUtc(x.Shift.WorkDate, x.Shift.StartTime, x.Shift.EndTime);
+                return new
                 {
+                    x.Shift,
+                    x.Index,
+                    StartUtc = startUtc,
+                    EndUtc = endUtc
+                };
+            })
+            .OrderBy(x => x.StartUtc)
+            .ThenBy(x => x.EndUtc)
+            .ToList();
+
+        for (int i = 0; i < validTimedShifts.Count; i++)
+        {
+            for (int j = i + 1; j < validTimedShifts.Count; j++)
+            {
+                var current = validTimedShifts[i];
+                var next = validTimedShifts[j];
+
+                if (next.StartUtc >= current.EndUtc)
+                    break;
+
+                if (current.StartUtc < next.EndUtc && next.StartUtc < current.EndUtc)
+                {
+                    var currentNextDay = ShiftTimeRules.IsOvernightShift(current.Shift.StartTime, current.Shift.EndTime) ? " (+1d)" : "";
+                    var nextNextDay = ShiftTimeRules.IsOvernightShift(next.Shift.StartTime, next.Shift.EndTime) ? " (+1d)" : "";
                     shiftErrors.Add(
-                        $"Shift #{current.Index} and Shift #{next.Index} on {dateGroup.Key:yyyy-MM-dd} overlap ({current.Shift.StartTime:hh\:mm}-{current.Shift.EndTime:hh\:mm} vs {next.Shift.StartTime:hh\:mm}-{next.Shift.EndTime:hh\:mm}).");
+                        $"Shift #{current.Index} and Shift #{next.Index} on {current.Shift.WorkDate:yyyy-MM-dd} overlap ({current.Shift.StartTime:hh\\:mm}-{current.Shift.EndTime:hh\\:mm}{currentNextDay} vs {next.Shift.WorkDate:yyyy-MM-dd} {next.Shift.StartTime:hh\\:mm}-{next.Shift.EndTime:hh\\:mm}{nextNextDay}).");
                 }
             }
         }
@@ -2179,17 +2206,19 @@ sequenceDiagram
     public async Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         var todayDate = DateOnly.FromDateTime(nowUtc);
+        var yesterdayDate = todayDate.AddDays(-1);
         var currentTime = nowUtc.TimeOfDay;
 
         // Lấy các tin đang OPEN mà:
         // 1. Đã quá hạn ExpiredAtUtc (ExpiredAtUtc != null && ExpiredAtUtc <= nowUtc)
-        // 2. Hoặc có ca làm việc và TẤT CẢ các ca làm việc đều đã kết thúc
+        // 2. Hoặc có ca làm việc và TẤT CẢ các ca làm việc đều đã kết thúc (hỗ trợ cả ca qua đêm kết thúc vào WorkDate + 1)
         return await _dbContext.Jobs
             .Where(j => j.Status == JobStatus.Open &&
                 ((j.ExpiredAtUtc.HasValue && j.ExpiredAtUtc.Value <= nowUtc) ||
                  (j.JobTimeSlots.Any() && j.JobTimeSlots.All(s =>
-                     s.WorkDate < todayDate ||
-                     (s.WorkDate == todayDate && s.EndTime <= currentTime)))))
+                     s.StartTime < s.EndTime
+                         ? (s.WorkDate < todayDate || (s.WorkDate == todayDate && s.EndTime <= currentTime))
+                         : (s.WorkDate < yesterdayDate || (s.WorkDate == yesterdayDate && s.EndTime <= currentTime))))))
             .ToListAsync(cancellationToken);
     }
 ```
@@ -2744,8 +2773,8 @@ Bảng tổng hợp chi tiết toàn bộ các quy tắc kiểm thực (Validati
 | **7** | `Latitude` & `Longitude`<br>(Tọa độ GPS bản đồ) | Double (WGS84) | • Hoặc cùng có, hoặc cùng rỗng<br>• Vĩ độ: **`-90 <= Latitude <= 90`**<br>• Kinh độ: **`-180 <= Longitude <= 180`** | `JobPostingValidationRules.ValidateCoreFields`<br>Tạo `Point(lng, lat) { SRID = 4326 }` | Tích hợp trong Accordion GPS<br>Cho phép nhập hoặc bấm Xóa tọa độ | `400 Bad Request`<br>• "Both Latitude and Longitude must be provided together..."<br>• "Latitude must be between -90 and 90."<br>• "Longitude must be between -180 and 180." | SDD IV.5.3<br>SRS 3.1.2 (Tìm việc theo bán kính) |
 | **8** | `Shifts` (Số lượng ca làm)<br>(Danh sách ca làm việc) | Collection of TimeSlots | • Bắt buộc có **ít nhất 1 ca**<br>• Tối đa **50 ca làm việc** / tin | `JobPostingValidationRules.ValidateShifts`<br>Gán `errors["Shifts"]` | Nút "Thêm ca làm" chặn khi `shifts.length >= 50`<br>Cảnh báo trực quan | `400 Bad Request`<br>• "At least one work shift (job_time_slot) is required."<br>• "A job posting cannot contain more than 50 work shifts." | SDD 3.17<br>UC-53, UC-54 |
 | **9** | `WorkDate` (Ngày làm ca) | Date (`yyyy-MM-dd`) | • Đối với ca mới: **Không được trong quá khứ** (`WorkDate >= Today`)<br>• Ca cũ (khi Update): Được bảo lưu | `JobPostingValidationRules.ValidateShifts`<br>Check `isCreate || !shift.Id.HasValue` | Date picker có `min={todayStr}`<br>Chặn thêm ca ngày quá khứ | `400 Bad Request`<br>"Shift #X: WorkDate (yyyy-MM-dd) cannot be in the past." | SRS 7.2 |
-| **10** | `StartTime` & `EndTime`<br>(Khung giờ ca làm việc) | TimeSpan (`hh:mm:ss`) | • Trong cùng một ngày: `StartTime < EndTime`<br>• Thời lượng tối thiểu: **$\ge 1$ giờ (60 phút)**<br>• Thời lượng tối đa: **$\le 16$ giờ (960 phút)** | `JobPostingValidationRules.ValidateShifts`<br>So sánh `EndTime - StartTime` với `MinShiftDuration` và `MaxShiftDuration` | Select giờ bắt đầu & kết thúc<br>Validate độ dài ca trước khi thêm vào danh sách ca | `400 Bad Request`<br>• "StartTime must be strictly earlier than EndTime..."<br>• "Shift duration must be at least 1 hour..."<br>• "Shift duration cannot exceed 16 hours..." | SDD 3.17<br>Luật lao động sinh viên part-time |
-| **11** | `Overlap Shifts`<br>(Giao thoa khung giờ) | Range `[Start, End)` | • Các ca trong cùng 1 ngày **không được giao nhau**:<br>`Start1 < End2 && Start2 < End1` | `JobPostingValidationRules.ValidateShifts`<br>Group ca theo `WorkDate`, sort theo `StartTime` và check giao thoa từng cặp | Kiểm tra overlap khi thêm ca và trong hàm `submit` | `400 Bad Request`<br>"Shift #A and Shift #B on yyyy-MM-dd overlap (hh:mm-hh:mm vs hh:mm-hh:mm)." | UC-53 Alternative Flow A1 |
+| **10** | `StartTime` & `EndTime`<br>(Khung giờ ca làm việc) | TimeSpan (`hh:mm:ss`) | • Không được trùng nhau (`StartTime != EndTime`)<br>• Hỗ trợ cả **ca trong ngày** (`StartTime < EndTime`) và **ca qua đêm** (`StartTime > EndTime`, kết thúc vào `WorkDate + 1 ngày`)<br>• Thời lượng tối thiểu: **$\ge 1$ giờ (60 phút)**<br>• Thời lượng tối đa: **$\le 12$ giờ (720 phút)** | `JobPostingValidationRules.ValidateShifts` + `ShiftTimeRules.GetShiftDuration`<br>So sánh với `MinShiftDuration` và `MaxShiftDuration` | Select giờ bắt đầu & kết thúc + `shiftTimeHelper.ts`<br>Hiển thị gợi ý `🌙 Ca làm qua đêm` & badge `🌙 Qua đêm → sáng DD/MM` | `400 Bad Request`<br>• "StartTime and EndTime must be valid times within 00:00-24:00 and cannot be identical."<br>• "Shift duration must be at least 1 hour..."<br>• "Shift duration cannot exceed 12 hours..." | SDD 3.17 (`chk_shift_time`: `start_time <> end_time`)<br>Bộ luật Lao động 2019 (Đ.106 - Giờ làm đêm 22:00-06:00) |
+| **11** | `Overlap Shifts`<br>(Giao thoa khung giờ) | Range `[StartUtc, EndUtc)` | • Các ca làm việc **không được giao nhau** theo mốc thời gian thực (bao gồm cả trường hợp ca qua đêm ngày $D$ tràn sang sáng ngày $D+1$):<br>`StartUtc1 < EndUtc2 && StartUtc2 < EndUtc1` | `JobPostingValidationRules.ValidateShifts`<br>Quy đổi qua `VietnamTimeHelper.GetShiftIntervalUtc`, sort theo `StartUtc` và check giao thoa | Kiểm tra overlap bằng `getShiftIntervalMs` trong `shiftTimeHelper.ts` khi thêm ca và trong hàm `submit` | `400 Bad Request`<br>"Shift #A and Shift #B on yyyy-MM-dd overlap..." | UC-53 Alternative Flow A1 |
 | **12** | `Vacancies` (Chỉ tiêu ca) | Integer | • Bắt buộc số nguyên: **$1 \le Vacancies \le 100$**<br>• Khi sửa: Không được giảm thấp hơn số người đã chốt (`Confirmed + Offered`) | `JobPostingValidationRules.ValidateShifts`<br>`UpdateJobPostingHandler` kiểm tra `minVac` | Input số lượng tuyển 1 – 100<br>Khóa nút giảm khi đã chạm ngưỡng `Confirmed` | `400 Bad Request` / `409 Conflict`<br>• "Vacancies must be an integer between 1 and 100."<br>• "Cannot reduce vacancies below current confirmed candidates." | SDD 3.17<br>UC-54 Business Rule |
 | **13** | `RequiredSkills`<br>(Kỹ năng yêu cầu) | List of Skills | • Không bắt buộc<br>• **Không được chọn trùng `SkillId`** trong cùng 1 tin | `JobPostingValidationRules.ValidateSkills`<br>Group by `SkillId` check duplicate | Toggle nút kỹ năng thông minh: Bấm lần 1 là chọn, bấm lần 2 là bỏ chọn | `400 Bad Request`<br>"Duplicate SkillId(s) found: X, Y." | SDD 3.18 |
 | **14** | `CandidateCriteria`<br>(Tiêu chí sàng lọc AI) | List of Criteria | • Tối đa: **5 tiêu chí**<br>• Tên tiêu chí: **2 – 150 ký tự**<br>• Mô tả tiêu chí: **2 – 500 ký tự**<br>• **Không được trùng tên tiêu chí** (case-insensitive) | `JobCriteriaValidationRules.ValidateCriteria`<br>Dùng chung cho cả Create, Update Job và Update Job Criteria | Form thêm tiêu chí AI:<br>• Chặn thêm khi `criteria.length >= 5`<br>• Chặn trùng tên tiêu chí đã có | `400 Bad Request`<br>• "A job posting cannot have more than 5 custom screening criteria."<br>• "Criterion #X: Duplicate CriterionName 'Y' is not allowed." | SDD 3.19<br>UC-50 AI Screening |

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Features.Jobs;
 
@@ -34,8 +36,8 @@ public static class JobPostingValidationRules
     public const decimal MinSalary = MinHourlySalary;
     public const decimal MaxSalary = 100_000_000m;
 
-    public static readonly TimeSpan MinShiftDuration = TimeSpan.FromHours(1);
-    public static readonly TimeSpan MaxShiftDuration = TimeSpan.FromHours(16);
+    public static readonly TimeSpan MinShiftDuration = ShiftTimeRules.MinShiftDuration;
+    public static readonly TimeSpan MaxShiftDuration = ShiftTimeRules.MaxShiftDuration;
 
     public const int MinShiftVacancies = 1;
     public const int MaxShiftVacancies = 100;
@@ -178,37 +180,64 @@ public static class JobPostingValidationRules
             if ((isCreate || !shift.Id.HasValue) && shift.WorkDate < today)
                 shiftErrors.Add($"Shift #{i + 1}: WorkDate ({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
 
-            if (shift.StartTime < TimeSpan.Zero || shift.EndTime > TimeSpan.FromHours(24) || shift.StartTime >= shift.EndTime)
+            if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))
             {
-                shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) must be strictly earlier than EndTime ({shift.EndTime}) within the same day.");
+                shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) and EndTime ({shift.EndTime}) must be valid times within 00:00-24:00 and cannot be identical.");
             }
             else
             {
-                var duration = shift.EndTime - shift.StartTime;
+                var duration = ShiftTimeRules.GetShiftDuration(shift.StartTime, shift.EndTime);
                 if (duration < MinShiftDuration)
                     shiftErrors.Add($"Shift #{i + 1}: Shift duration must be at least 1 hour ({duration.TotalMinutes} minutes provided).");
                 else if (duration > MaxShiftDuration)
-                    shiftErrors.Add($"Shift #{i + 1}: Shift duration cannot exceed 16 hours ({duration.TotalHours:0.#} hours provided).");
+                    shiftErrors.Add($"Shift #{i + 1}: Shift duration cannot exceed {MaxShiftDuration.TotalHours:0} hours ({duration.TotalHours:0.#} hours provided).");
             }
 
             if (shift.Vacancies < MinShiftVacancies || shift.Vacancies > MaxShiftVacancies)
                 shiftErrors.Add($"Shift #{i + 1}: Vacancies must be an integer between {MinShiftVacancies} and {MaxShiftVacancies}.");
         }
 
-        // Kiem tra cac ca cung 1 ngay khong duoc giao nhau
-        var shiftsByDate = shifts.Select((s, index) => new { Shift = s, Index = index + 1 }).GroupBy(x => x.Shift.WorkDate);
-        foreach (var dateGroup in shiftsByDate)
-        {
-            var ordered = dateGroup.OrderBy(x => x.Shift.StartTime).ToList();
-            for (int i = 0; i < ordered.Count - 1; i++)
+        // Kiem tra cac ca khong duoc giao nhau (bao gom ca truong hop ca qua dem ngay D tran sang sang ngay D + 1)
+        var validTimedShifts = shifts
+            .Select((s, index) => new
             {
-                var current = ordered[i];
-                var next = ordered[i + 1];
-
-                if (current.Shift.StartTime < next.Shift.EndTime && next.Shift.StartTime < current.Shift.EndTime)
+                Shift = s,
+                Index = index + 1,
+                IsTimeValid = s.WorkDate != DateOnly.MinValue
+                              && ShiftTimeRules.IsValidTimeBounds(s.StartTime, s.EndTime)
+            })
+            .Where(x => x.IsTimeValid)
+            .Select(x =>
+            {
+                var (startUtc, endUtc) = VietnamTimeHelper.GetShiftIntervalUtc(x.Shift.WorkDate, x.Shift.StartTime, x.Shift.EndTime);
+                return new
                 {
+                    x.Shift,
+                    x.Index,
+                    StartUtc = startUtc,
+                    EndUtc = endUtc
+                };
+            })
+            .OrderBy(x => x.StartUtc)
+            .ThenBy(x => x.EndUtc)
+            .ToList();
+
+        for (int i = 0; i < validTimedShifts.Count; i++)
+        {
+            for (int j = i + 1; j < validTimedShifts.Count; j++)
+            {
+                var current = validTimedShifts[i];
+                var next = validTimedShifts[j];
+
+                if (next.StartUtc >= current.EndUtc)
+                    break;
+
+                if (current.StartUtc < next.EndUtc && next.StartUtc < current.EndUtc)
+                {
+                    var currentNextDay = ShiftTimeRules.IsOvernightShift(current.Shift.StartTime, current.Shift.EndTime) ? " (+1d)" : "";
+                    var nextNextDay = ShiftTimeRules.IsOvernightShift(next.Shift.StartTime, next.Shift.EndTime) ? " (+1d)" : "";
                     shiftErrors.Add(
-                        $"Shift #{current.Index} and Shift #{next.Index} on {dateGroup.Key:yyyy-MM-dd} overlap ({current.Shift.StartTime:hh\\:mm}-{current.Shift.EndTime:hh\\:mm} vs {next.Shift.StartTime:hh\\:mm}-{next.Shift.EndTime:hh\\:mm}).");
+                        $"Shift #{current.Index} and Shift #{next.Index} on {current.Shift.WorkDate:yyyy-MM-dd} overlap ({current.Shift.StartTime:hh\\:mm}-{current.Shift.EndTime:hh\\:mm}{currentNextDay} vs {next.Shift.WorkDate:yyyy-MM-dd} {next.Shift.StartTime:hh\\:mm}-{next.Shift.EndTime:hh\\:mm}{nextNextDay}).");
                 }
             }
         }

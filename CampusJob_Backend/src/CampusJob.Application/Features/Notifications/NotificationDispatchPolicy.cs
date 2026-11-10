@@ -16,18 +16,18 @@ public static class NotificationDispatchPolicy
             _ => false
         });
 
-    public static void Fail(NotificationOutbox row, DateTime now, string safeCode, bool retryable)
+    public static void Fail(NotificationOutbox row, DateTime now, string safeCode, bool retryable, int maxAttempts = MaxAttempts)
     {
         row.DeliveryStatus = NotificationOutboxDeliveryStatus.Failed;
         row.LastError = safeCode;
         row.ClaimToken = null;
         row.ClaimedUntilUtc = null;
-        row.NextAttemptAtUtc = retryable ? row.AttemptCount switch
+        row.NextAttemptAtUtc = retryable && row.AttemptCount < maxAttempts ? row.AttemptCount switch
         {
             1 => now.AddMinutes(1),
             2 => now.AddMinutes(5),
             3 => now.AddMinutes(15),
-            _ => null
+            _ => now.AddMinutes(15)
         } : null;
     }
 }

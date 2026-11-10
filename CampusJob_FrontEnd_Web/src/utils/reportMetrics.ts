@@ -1,4 +1,4 @@
-import type { AdminReportData } from "../../api/admin"
+import type { AdminReportData } from "../api/admin"
 
 export type GrowthUnit = "month" | "week"
 export interface GrowthBucket { label: string; fromDate: string; toDate: string; seekers: number; recruiters: number }

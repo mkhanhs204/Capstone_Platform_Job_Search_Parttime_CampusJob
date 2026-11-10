@@ -15,6 +15,21 @@ import {
   type SalaryType,
 } from "../../api"
 import { useStore, ractions } from "../../store"
+import {
+  formatShiftDurationVi,
+  formatShiftTimeRange,
+  formatWorkDateVi,
+  getNextWorkDateShortVi,
+  getOvernightEndPeriodVi,
+  getShiftDurationMinutes,
+  getShiftIntervalMs,
+  isNightShift,
+  isOvernightShift,
+  MAX_SHIFT_DURATION_MINUTES,
+  MIN_SHIFT_DURATION_MINUTES,
+  toShortTime,
+  toTimeSpanString,
+} from "../../utils/shiftTimeHelper"
 
 interface SelectedSkill {
   skillId: number
@@ -314,6 +329,9 @@ export default function JobForm({ id }: { id?: number }) {
     setSelectedSkills((prev) => prev.filter((s) => s.skillId !== skillId))
   }
 
+  const formatShiftTimeLabel = (startTime: string, endTime: string) =>
+    formatShiftTimeRange(startTime, endTime, " - ")
+
   // Shift handlers
   const addShift = () => {
     if (shifts.length >= 50) {
@@ -333,21 +351,22 @@ export default function JobForm({ id }: { id?: number }) {
       setErr((prev) => ({ ...prev, shift: "Vui lòng chọn giờ bắt đầu và giờ kết thúc." }))
       return
     }
-    const normStart = newShiftStart.length === 5 ? `${newShiftStart}:00` : newShiftStart
-    const normEnd = newShiftEnd.length === 5 ? `${newShiftEnd}:00` : newShiftEnd
-    if (normStart >= normEnd) {
-      setErr((prev) => ({ ...prev, shift: "Giờ kết thúc phải lớn hơn giờ bắt đầu trong cùng ngày." }))
+    const normStart = toTimeSpanString(newShiftStart)
+    const normEnd = toTimeSpanString(newShiftEnd)
+    if (normStart === normEnd) {
+      setErr((prev) => ({ ...prev, shift: "Giờ bắt đầu và giờ kết thúc không được trùng nhau." }))
       return
     }
-    const [sH, sM] = normStart.slice(0, 5).split(":").map(Number)
-    const [eH, eM] = normEnd.slice(0, 5).split(":").map(Number)
-    const durationMinutes = (eH * 60 + eM) - (sH * 60 + sM)
-    if (durationMinutes < 60) {
+    const durationMinutes = getShiftDurationMinutes(normStart, normEnd)
+    if (durationMinutes < MIN_SHIFT_DURATION_MINUTES) {
       setErr((prev) => ({ ...prev, shift: "Thời lượng ca làm việc tối thiểu phải từ 1 tiếng (60 phút) trở lên." }))
       return
     }
-    if (durationMinutes > 16 * 60) {
-      setErr((prev) => ({ ...prev, shift: "Thời lượng ca làm việc không được vượt quá 16 tiếng." }))
+    if (durationMinutes > MAX_SHIFT_DURATION_MINUTES) {
+      setErr((prev) => ({
+        ...prev,
+        shift: `Thời lượng ca làm việc không được vượt quá 12 tiếng (hiện tại: ${formatShiftDurationVi(normStart, normEnd)}).`,
+      }))
       return
     }
     const vac = typeof newShiftVacancies === "number" ? newShiftVacancies : Number(newShiftVacancies)
@@ -356,14 +375,16 @@ export default function JobForm({ id }: { id?: number }) {
       return
     }
 
-    // Check overlap with existing shifts on the same date: Start1 < End2 && Start2 < End1
-    const overlapping = shifts.find(
-      (s) => s.workDate === newShiftDate && s.startTime < normEnd && normStart < s.endTime
-    )
+    // Check overlap with existing shifts across real time intervals (including overnight shifts spilling into the next morning)
+    const newInterval = getShiftIntervalMs(newShiftDate, normStart, normEnd)
+    const overlapping = shifts.find((s) => {
+      const existingInterval = getShiftIntervalMs(s.workDate, s.startTime, s.endTime)
+      return newInterval.startMs < existingInterval.endMs && existingInterval.startMs < newInterval.endMs
+    })
     if (overlapping) {
       setErr((prev) => ({
         ...prev,
-        shift: `Khung giờ ${normStart.slice(0, 5)} - ${normEnd.slice(0, 5)} bị giao nhau với ca đã có (${overlapping.startTime.slice(0, 5)} - ${overlapping.endTime.slice(0, 5)}) trong ngày ${newShiftDate}.`,
+        shift: `Khung giờ ${formatShiftTimeLabel(normStart, normEnd)} (${formatWorkDateVi(newShiftDate)}) bị giao nhau với ca đã có ${formatShiftTimeLabel(overlapping.startTime, overlapping.endTime)} (${formatWorkDateVi(overlapping.workDate)}).`,
       }))
       return
     }
@@ -529,20 +550,20 @@ export default function JobForm({ id }: { id?: number }) {
         }
       }
       if (!n.shift) {
-        // Check overlap across all shifts on the same date
-        const byDate = new Map<string, ShiftFormItem[]>()
-        for (const s of shifts) {
-          const list = byDate.get(s.workDate) || []
-          list.push(s)
-          byDate.set(s.workDate, list)
-        }
-        for (const [dateKey, list] of byDate.entries()) {
-          const sorted = [...list].sort((a, b) => a.startTime.localeCompare(b.startTime))
-          for (let i = 0; i < sorted.length - 1; i++) {
-            if (sorted[i].startTime < sorted[i + 1].endTime && sorted[i + 1].startTime < sorted[i].endTime) {
-              n.shift = `Hai ca làm việc trong ngày ${dateKey} bị trùng khung giờ (${sorted[i].startTime.slice(0, 5)}-${sorted[i].endTime.slice(0, 5)} và ${sorted[i + 1].startTime.slice(0, 5)}-${sorted[i + 1].endTime.slice(0, 5)}).`
-              break
-            }
+        // Check overlap across all shifts using real time intervals (including overnight shifts)
+        const intervals = shifts
+          .map((s) => ({
+            shift: s,
+            ...getShiftIntervalMs(s.workDate, s.startTime, s.endTime),
+          }))
+          .sort((a, b) => a.startMs - b.startMs)
+
+        for (let i = 0; i < intervals.length - 1; i++) {
+          if (intervals[i].startMs < intervals[i + 1].endMs && intervals[i + 1].startMs < intervals[i].endMs) {
+            const s1 = intervals[i].shift
+            const s2 = intervals[i + 1].shift
+            n.shift = `Hai ca làm việc bị trùng khung giờ (${formatWorkDateVi(s1.workDate)} ${formatShiftTimeLabel(s1.startTime, s1.endTime)} và ${formatWorkDateVi(s2.workDate)} ${formatShiftTimeLabel(s2.startTime, s2.endTime)}).`
+            break
           }
         }
       }
@@ -696,7 +717,7 @@ export default function JobForm({ id }: { id?: number }) {
           href={id ? `#/r/job/${id}` : "#/r/jobs"}
           className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors shadow-sm"
         >
-          ← Danh sách tin
+          {id ? "← Quay lại chi tiết tin" : "← Danh sách tin"}
         </a>
       }
     >
@@ -831,20 +852,6 @@ export default function JobForm({ id }: { id?: number }) {
                           <span className="text-xs font-semibold text-danger flex items-center gap-1">
                             ⚠️ {err.salary}
                           </span>
-                        ) : salary && Number(salary) > 0 ? (
-                          <div className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-mint/50 px-3 py-1 text-xs font-bold text-[#12793a]">
-                            <span className="size-1.5 rounded-full bg-[#12793a]" />
-                            <span>
-                              Mức lương công bố: {new Intl.NumberFormat("vi-VN").format(Number(salary))}{" "}
-                              {salaryType === "SHIFT"
-                                ? "VNĐ / ca"
-                                : salaryType === "DAILY"
-                                ? "VNĐ / ngày"
-                                : salaryType === "MONTHLY"
-                                ? "VNĐ / tháng"
-                                : "VNĐ / giờ"}
-                            </span>
-                          </div>
                         ) : (
                           <span className="text-xs text-ink-soft flex items-center gap-1">
                             💡 Để trống nếu mức lương thỏa thuận trực tiếp khi phỏng vấn.
@@ -897,9 +904,6 @@ export default function JobForm({ id }: { id?: number }) {
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="inline-flex items-center gap-1 rounded-full bg-[#12793a] px-2.5 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider shadow-2xs">
                                 <span>✓</span> Đã ghim bản đồ
-                              </span>
-                              <span className="font-mono text-xs font-bold text-navy">
-                                GPS: ({Number(latitude).toFixed(4)}, {Number(longitude).toFixed(4)})
                               </span>
                             </div>
                             <p className="text-xs text-navy font-semibold leading-relaxed truncate">
@@ -1143,7 +1147,14 @@ export default function JobForm({ id }: { id?: number }) {
                         type="date"
                         min={new Date().toISOString().slice(0, 10)}
                         value={newShiftDate}
-                        onChange={(e) => setNewShiftDate(e.target.value)}
+                        onChange={(e) => {
+                          setNewShiftDate(e.target.value)
+                          setErr((prev) => {
+                            const copy = { ...prev }
+                            delete copy.shift
+                            return copy
+                          })
+                        }}
                         className={`${areaCls} !py-1.5 text-sm bg-white`}
                       />
                     </div>
@@ -1152,7 +1163,14 @@ export default function JobForm({ id }: { id?: number }) {
                       <input
                         type="time"
                         value={newShiftStart}
-                        onChange={(e) => setNewShiftStart(e.target.value)}
+                        onChange={(e) => {
+                          setNewShiftStart(e.target.value)
+                          setErr((prev) => {
+                            const copy = { ...prev }
+                            delete copy.shift
+                            return copy
+                          })
+                        }}
                         className={`${areaCls} !py-1.5 text-sm bg-white`}
                       />
                     </div>
@@ -1161,7 +1179,14 @@ export default function JobForm({ id }: { id?: number }) {
                       <input
                         type="time"
                         value={newShiftEnd}
-                        onChange={(e) => setNewShiftEnd(e.target.value)}
+                        onChange={(e) => {
+                          setNewShiftEnd(e.target.value)
+                          setErr((prev) => {
+                            const copy = { ...prev }
+                            delete copy.shift
+                            return copy
+                          })
+                        }}
                         className={`${areaCls} !py-1.5 text-sm bg-white`}
                       />
                     </div>
@@ -1174,9 +1199,14 @@ export default function JobForm({ id }: { id?: number }) {
                           max={100}
                           placeholder="Số người"
                           value={newShiftVacancies}
-                          onChange={(e) =>
+                          onChange={(e) => {
                             setNewShiftVacancies(e.target.value === "" ? "" : Math.max(1, Number(e.target.value)))
-                          }
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
                           className={`${areaCls} !py-1.5 !px-2.5 text-sm placeholder:text-xs flex-1 min-w-0 bg-white`}
                         />
                         <Button
@@ -1189,62 +1219,139 @@ export default function JobForm({ id }: { id?: number }) {
                       </div>
                     </div>
                   </div>
-                  {err.shift && <p className="mt-2 text-xs font-semibold text-danger">⚠️ {err.shift}</p>}
+                  {(() => {
+                    if (err.shift) {
+                      return (
+                        <p className="mt-2.5 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">
+                          ⚠️ {err.shift}
+                        </p>
+                      )
+                    }
+                    if (!newShiftStart || !newShiftEnd) return null
+                    const s = toShortTime(newShiftStart)
+                    const e = toShortTime(newShiftEnd)
+                    if (s === e) {
+                      return (
+                        <p className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                          ⚠️ Giờ bắt đầu và giờ kết thúc không được trùng nhau.
+                        </p>
+                      )
+                    }
+                    const mins = getShiftDurationMinutes(s, e)
+                    const durText = formatShiftDurationVi(s, e)
+                    if (mins < MIN_SHIFT_DURATION_MINUTES) {
+                      return (
+                        <p className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                          ⚠️ Thời lượng ca hiện tại là <b>{durText}</b> (tối thiểu phải từ 1 tiếng trở lên).
+                        </p>
+                      )
+                    }
+                    if (mins > MAX_SHIFT_DURATION_MINUTES) {
+                      return (
+                        <p className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 leading-relaxed">
+                          ⚠️ Khoảng thời gian <b>{s} → {e}{e < s ? ` ${getOvernightEndPeriodVi(e)}` : ""}</b> kéo dài tới{" "}
+                          <b>{durText}</b> (tối đa chỉ cho phép <b>12 tiếng/ca</b>). Hãy kiểm tra lại xem bạn có nhập ngược Giờ bắt đầu và Giờ kết thúc không.
+                        </p>
+                      )
+                    }
+                    if (e < s) {
+                      return (
+                        <p className="mt-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-800">
+                          🌙 <b>Ca làm qua đêm ({durText}):</b> Bắt đầu lúc <b>{s}</b> và kết thúc lúc{" "}
+                          <b>
+                            {e} {getOvernightEndPeriodVi(e)}
+                            {newShiftDate ? ` (${getNextWorkDateShortVi(newShiftDate)})` : ""}
+                          </b>
+                          .
+                        </p>
+                      )
+                    }
+                    return null
+                  })()}
                 </div>
 
-                {/* Danh sách ca đã tạo */}
+                {/* Danh sách ca đã tạo — Bố cục 1 dòng chia cột cố định, thẳng hàng tuyệt đối */}
                 {shifts.length > 0 ? (
                   <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
                     {shifts.map((s, index) => {
                       const minVac = Math.max(1, (s.confirmedCount ?? 0) + (s.activeOfferedCount ?? 0))
+                      const overnight = isOvernightShift(s.startTime, s.endTime)
+                      const night = isNightShift(s.startTime, s.endTime)
                       return (
-                        <div key={s.id ?? `new-${index}`} className="flex flex-wrap items-center justify-between gap-3 p-3.5">
-                          <div className="flex flex-wrap items-center gap-3">
-                            <span className="rounded-lg bg-sky px-2.5 py-1 text-xs font-bold text-brand">
+                        <div
+                          key={s.id ?? `new-${index}`}
+                          className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 hover:bg-snow/40 transition-colors"
+                        >
+                          {/* Cụm trái: Thứ tự ca, Ngày, Giờ, Nhãn gọn */}
+                          <div className="flex flex-wrap items-center gap-3 min-w-0">
+                            <span className="inline-flex w-14 shrink-0 items-center justify-center rounded-lg bg-sky py-1 text-xs font-bold text-brand">
                               Ca {index + 1}
                             </span>
-                            <span className="font-semibold text-sm text-navy">{s.workDate}</span>
-                            <span className="text-xs font-mono text-ink-soft">
-                              ⏰ {s.startTime.slice(0, 5)} - {s.endTime.slice(0, 5)}
+
+                            <span className="w-24 shrink-0 font-semibold text-sm text-navy tabular-nums">
+                              {formatWorkDateVi(s.workDate)}
                             </span>
+
+                            <span className="shrink-0 text-xs text-ink-soft whitespace-nowrap">
+                              <span className="font-mono font-semibold tabular-nums">
+                                {toShortTime(s.startTime)} – {toShortTime(s.endTime)}
+                              </span>
+                              {overnight && (
+                                <span className="ml-1 font-sans font-medium text-indigo-700">
+                                  ({getOvernightEndPeriodVi(s.endTime)})
+                                </span>
+                              )}
+                            </span>
+
+                            {night && (
+                              <span className="shrink-0 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 whitespace-nowrap">
+                                {overnight ? "Ca qua đêm" : "Ca đêm"}
+                              </span>
+                            )}
+
                             {s.hasApplications && (
-                              <span className="rounded-full bg-butter/50 px-2.5 py-0.5 text-[11px] font-bold text-[#8a6a00]">
-                                🔒 Đã có {s.totalApplications ?? 1} đơn (Đã tuyển: {s.confirmedCount ?? 0}, Đang đề nghị:{" "}
-                                {s.activeOfferedCount ?? 0})
+                              <span
+                                className="shrink-0 rounded-full bg-butter/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#8a6a00] whitespace-nowrap"
+                                title={`Đã tuyển: ${s.confirmedCount ?? 0} · Đang đề nghị: ${s.activeOfferedCount ?? 0} (Chỉ tiêu tối thiểu: ${minVac})`}
+                              >
+                                Đã có {s.totalApplications ?? 1} đơn
                               </span>
                             )}
                           </div>
 
-                          <div className="flex items-center gap-3">
-                            <label className="flex items-center gap-1.5 text-xs text-navy">
-                              <span>Chỉ tiêu:</span>
+                          {/* Cụm phải: Chỉ tiêu & Hành động cố định độ rộng, không bao giờ gãy dòng */}
+                          <div className="flex shrink-0 items-center gap-4 ml-auto">
+                            <label className="flex shrink-0 items-center gap-2 text-xs text-navy whitespace-nowrap">
+                              <span className="text-ink-soft">Chỉ tiêu:</span>
                               <input
                                 type="number"
                                 min={minVac}
-                                max={200}
+                                max={100}
                                 value={s.vacancies}
                                 onChange={(e) => updateShiftVacancies(index, Number(e.target.value))}
-                                className="w-16 rounded-lg border border-rule bg-snow px-2 py-1 text-center text-xs font-bold text-navy"
+                                className="w-16 rounded-lg border border-rule bg-snow px-2 py-1 text-center text-xs font-bold text-navy tabular-nums"
                               />
-                              <span>người</span>
+                              <span className="text-ink-soft">người</span>
                             </label>
 
-                            {s.hasApplications ? (
-                              <span
-                                className="text-xs text-ink-soft italic"
-                                title="Ca đã có ứng viên nộp đơn nên không thể xóa"
-                              >
-                                Không thể xóa
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => removeShift(index)}
-                                className="text-xs font-semibold text-danger hover:underline"
-                              >
-                                Xóa ca
-                              </button>
-                            )}
+                            <div className="w-16 text-right shrink-0 whitespace-nowrap">
+                              {s.hasApplications ? (
+                                <span
+                                  className="text-xs text-ink-soft"
+                                  title="Ca đã có ứng viên nộp đơn nên chỉ được điều chỉnh số lượng chỉ tiêu"
+                                >
+                                  Đã khóa
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => removeShift(index)}
+                                  className="text-xs font-semibold text-danger hover:underline cursor-pointer"
+                                >
+                                  Xóa ca
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       )
@@ -1378,16 +1485,6 @@ export default function JobForm({ id }: { id?: number }) {
                   </div>
                 )}
               </Card>
-            </div>
-
-            {/* Điều hướng thoát nhẹ nhàng ở chân cột chính (không lặp lại nút Submit) */}
-            <div className="pt-1">
-              <a
-                href={id ? `#/r/job/${id}` : "#/r/jobs"}
-                className="text-xs font-medium text-ink-soft hover:text-navy hover:underline transition"
-              >
-                ← Hủy bỏ và quay lại danh sách tin
-              </a>
             </div>
           </div>
 
@@ -1580,11 +1677,7 @@ export default function JobForm({ id }: { id?: number }) {
                     </p>
                   )}
                   {deadlineDate && (
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-ink-soft">
-                      <span>
-                        Chốt lúc: <b className="text-navy">{deadlineTime || "23:59"}</b> ngày{" "}
-                        <b className="text-navy">{deadlineDate.split("-").reverse().join("/")}</b>
-                      </span>
+                    <div className="mt-1.5 flex items-center justify-end text-[11px] text-ink-soft">
                       <button
                         type="button"
                         onClick={() => {
@@ -1598,7 +1691,7 @@ export default function JobForm({ id }: { id?: number }) {
                         }}
                         className="text-danger hover:underline text-[10px] font-semibold"
                       >
-                        Xóa
+                        Xóa hạn nộp
                       </button>
                     </div>
                   )}

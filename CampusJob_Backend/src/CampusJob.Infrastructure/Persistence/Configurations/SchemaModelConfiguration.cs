@@ -297,7 +297,7 @@ public static class SchemaModelConfiguration
                 .HasForeignKey(e => e.JobId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_jts_job");
             builder.ToTable(table =>
             {
-                table.HasCheckConstraint("chk_shift_time", "start_time < end_time");
+                table.HasCheckConstraint("chk_shift_time", "start_time <> end_time");
                 table.HasCheckConstraint("chk_shift_vacancies", "vacancies > 0");
             });
         });
@@ -653,6 +653,8 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Content).HasColumnName("content").HasColumnType("text");
             builder.Property(e => e.ClaimToken).HasColumnName("claim_token").HasColumnType("varchar(64)").HasMaxLength(64).IsConcurrencyToken();
             builder.Property(e => e.ClaimedUntilUtc).HasColumnName("claimed_until").HasColumnType("datetime");
+            builder.Property(e => e.RealtimeDeliveredAtUtc).HasColumnName("realtime_delivered_at").HasColumnType("datetime");
+            builder.Property(e => e.EmailDeliveredAtUtc).HasColumnName("email_delivered_at").HasColumnType("datetime");
             builder.Property(e => e.Payload).HasColumnName("payload").HasColumnType("json").IsRequired();
             builder.Property(e => e.DeliveryStatus).HasColumnName("delivery_status").HasColumnType("enum('PENDING','PROCESSING','SENT','FAILED')").IsRequired().HasConversion(new DatabaseEnumConverter<NotificationOutboxDeliveryStatus>()).HasDefaultValue(NotificationOutboxDeliveryStatus.Pending);
             builder.Property(e => e.AttemptCount).HasColumnName("attempt_count").HasColumnType("int").IsRequired().HasDefaultValue(0);

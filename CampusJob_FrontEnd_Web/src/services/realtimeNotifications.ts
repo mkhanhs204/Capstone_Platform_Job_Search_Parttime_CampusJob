@@ -70,6 +70,10 @@ export function initRealtimeNotifications(userId?: string) {
     connection = nextConnection
     const isCurrentConnection = () => connection === nextConnection && isCurrentSession()
 
+    for (const eventName of ["NotificationRead", "NotificationsUpdated"]) {
+      nextConnection.on(eventName, () => { if (isCurrentConnection()) void actions.fetchNotifications() })
+    }
+
     // Handle "ReceiveNotification"
     nextConnection.on("ReceiveNotification", (data: any) => {
       if (!isCurrentConnection()) return
@@ -95,7 +99,8 @@ export function initRealtimeNotifications(userId?: string) {
       seenEvents.add(key)
       if (seenEvents.size > MAX_SEEN_EVENTS) seenEvents.delete(seenEvents.values().next().value!)
 
-      // 1. Instantly refresh notifications list so bell badge updates
+      // Apply only a persisted server identity, then reconcile with authoritative unread counts.
+      actions.addRealtimeNotification?.({ id: notifEvent.id, title, body: message, href: payload?.targetUrl || payload?.url }, userId)
       void actions.fetchNotifications()
 
       // 2. Notify subscribers (toasts, UI banners)
@@ -143,7 +148,7 @@ function setupFallbackSync(isCurrentSession: () => boolean, reconnect: () => voi
       reconnect()
       void actions.fetchNotifications()
     }
-  }, 15000)
+  }, 4000)
 
   // When user returns to tab / focuses window, refresh immediately
   const handleVisibilityOrFocus = () => {

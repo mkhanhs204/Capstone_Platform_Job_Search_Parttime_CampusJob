@@ -1,6 +1,7 @@
 import axios from "axios"
 import { apiClient, getErrorMessage } from "./client"
 import { jobsApi } from "./jobs"
+import { isOvernightShift, getNextWorkDateShortVi } from "../utils/shiftTimeHelper"
 
 export type ApplicationStatus =
   | "PENDING"
@@ -431,7 +432,7 @@ export function formatShiftWindowVi(
   const datePart = formatWorkDateVi(workDate)
   const start = normalizeTimeString(startTime)
   const end = normalizeTimeString(endTime)
-  if (start && end) return `${datePart} · ${start} – ${end}`
+  if (start && end) return `${datePart} · ${start} – ${end}${isOvernightShift(start, end) ? ` (${getNextWorkDateShortVi(workDate)}, hôm sau)` : ""}`
   if (start) return `${datePart} · ${start}`
   return datePart
 }

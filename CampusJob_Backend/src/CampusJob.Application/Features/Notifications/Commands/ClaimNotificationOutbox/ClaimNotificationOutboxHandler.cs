@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace CampusJob.Application.Features.Notifications.Commands.ClaimNotificationOutbox;
 
-public sealed record ClaimNotificationOutboxCommand(long OutboxId, int LeaseSeconds = 120);
+public sealed record ClaimNotificationOutboxCommand(long OutboxId, int LeaseSeconds = 120, int MaxAttempts = 4);
 
 public sealed class ClaimNotificationOutboxHandler(INotificationOutboxRepository repository, IUnitOfWork unitOfWork,
     IClock clock, ILogger<ClaimNotificationOutboxHandler> logger)
@@ -17,6 +17,7 @@ public sealed class ClaimNotificationOutboxHandler(INotificationOutboxRepository
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(command.OutboxId);
         if (command.LeaseSeconds is < 1 or > 3600) throw new ArgumentOutOfRangeException(nameof(command.LeaseSeconds));
+        if (command.MaxAttempts is < 1 or > 11) throw new ArgumentOutOfRangeException(nameof(command.MaxAttempts));
         await unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
         try
         {
@@ -36,12 +37,13 @@ public sealed class ClaimNotificationOutboxHandler(INotificationOutboxRepository
                 failure = "DISPATCH_LEASE_EXPIRED";
                 retryable = !string.IsNullOrWhiteSpace(row.ClaimToken) && row.ClaimedUntilUtc is not null;
             }
-            else if (row.AttemptCount >= NotificationDispatchPolicy.MaxAttempts)
+            else if (row.AttemptCount >= command.MaxAttempts)
                 failure = "DISPATCH_ATTEMPTS_EXHAUSTED";
             else if (row.ClaimToken is not null || row.ClaimedUntilUtc is not null)
                 failure = "OUTBOX_DELIVERY_STATE_INVALID";
 
             RealtimeNotificationEvent? notification = null;
+            CampusJob.Domain.Entities.User? recipient = null;
             if (failure is null)
             {
                 try { notification = NotificationOutboxEvent.ToRealtimeEvent(row); }
@@ -49,6 +51,7 @@ public sealed class ClaimNotificationOutboxHandler(INotificationOutboxRepository
                 if (failure is null)
                 {
                     var receipt = await repository.GetNotificationForDispatchAsync(row.NotificationId!.Value, cancellationToken);
+                    recipient = receipt?.User;
                     if (receipt is null || receipt.UserId != row.RecipientUserId || receipt.SourceEventKey != row.EventKey
                         || receipt.SourceEventType != row.EventType || receipt.SourceApplicationId != row.ApplicationId)
                         failure = "OUTBOX_RECEIPT_INVALID";
@@ -58,7 +61,7 @@ public sealed class ClaimNotificationOutboxHandler(INotificationOutboxRepository
             }
             if (failure is not null)
             {
-                NotificationDispatchPolicy.Fail(row, now, failure, retryable);
+                NotificationDispatchPolicy.Fail(row, now, failure, retryable, command.MaxAttempts);
                 await unitOfWork.CommitTransactionAsync(cancellationToken);
                 logger.LogWarning("Outbox {OutboxId} requires retry or review: {FailureCode}.", row.Id, failure);
                 return Result<NotificationOutboxClaimDto?>.Success(null);
@@ -71,7 +74,9 @@ public sealed class ClaimNotificationOutboxHandler(INotificationOutboxRepository
             row.LastError = null;
             await unitOfWork.CommitTransactionAsync(cancellationToken);
             return Result<NotificationOutboxClaimDto?>.Success(new(row.Id, row.ClaimToken, row.RecipientUserId,
-                row.AttemptCount, row.ClaimedUntilUtc.Value, notification!));
+                row.AttemptCount, row.ClaimedUntilUtc.Value, notification!, row.RealtimeDeliveredAtUtc.HasValue,
+                row.EmailDeliveredAtUtc.HasValue, recipient?.AccountStatus == AccountStatus.Active ? recipient.Email : null,
+                recipient?.FullName ?? recipient?.Username, row.EventType));
         }
         catch
         {

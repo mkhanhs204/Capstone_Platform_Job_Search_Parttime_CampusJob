@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace CampusJob.Application.Features.Notifications.Commands.CompleteNotificationOutbox;
 
-public sealed record CompleteNotificationOutboxCommand(long OutboxId, string ClaimToken, NotificationDispatchOutcome Outcome);
+public sealed record CompleteNotificationOutboxCommand(long OutboxId, string ClaimToken, NotificationDispatchOutcome Outcome, int MaxAttempts = 4);
 
 public sealed class CompleteNotificationOutboxHandler(INotificationOutboxRepository repository, IUnitOfWork unitOfWork,
     IClock clock, ILogger<CompleteNotificationOutboxHandler> logger)
@@ -38,9 +38,9 @@ public sealed class CompleteNotificationOutboxHandler(INotificationOutboxReposit
             }
             else
             {
-                var safeCode = command.Outcome == NotificationDispatchOutcome.TimedOut ? "DELIVERY_TIMEOUT" : "REALTIME_DELIVERY_FAILED";
+                var safeCode = command.Outcome == NotificationDispatchOutcome.TimedOut ? "DELIVERY_TIMEOUT" : command.Outcome == NotificationDispatchOutcome.EmailTransientFailure ? "EMAIL_DELIVERY_FAILED" : "REALTIME_DELIVERY_FAILED";
                 NotificationDispatchPolicy.Fail(row, now, safeCode,
-                    command.Outcome is NotificationDispatchOutcome.TransientFailure or NotificationDispatchOutcome.TimedOut);
+                    command.Outcome is NotificationDispatchOutcome.TransientFailure or NotificationDispatchOutcome.TimedOut or NotificationDispatchOutcome.EmailTransientFailure, command.MaxAttempts);
             }
             await unitOfWork.CommitTransactionAsync(cancellationToken);
             return Result<bool>.Success(true);

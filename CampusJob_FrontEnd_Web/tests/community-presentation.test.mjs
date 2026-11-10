@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatCommunityTime, mergeCommunityPosts } from '../src/pages/communityPresentation.ts'
+import { formatCommunityTime, mergeCommunityPosts } from '../src/utils/communityPresentation.ts'
 
 test('UTC timestamps display in Vietnam time', () => {
   assert.equal(formatCommunityTime('2026-10-31T08:09:29Z'), '15:09 31/10/2026')

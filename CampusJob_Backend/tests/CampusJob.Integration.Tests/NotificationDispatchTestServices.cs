@@ -24,6 +24,7 @@ internal static class NotificationDispatchTestServices
         services.AddScoped<BroadcastNotificationHandler>();
         services.AddScoped<ClaimNotificationOutboxHandler>();
         services.AddScoped<CompleteNotificationOutboxHandler>();
+        services.AddScoped<RecordNotificationChannelDeliveryHandler>();
         services.AddScoped<GetNotificationDispatchCandidatesHandler>();
         return services;
     }

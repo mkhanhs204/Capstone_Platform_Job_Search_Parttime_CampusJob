@@ -21,6 +21,8 @@ public class NotificationOutbox : BaseEntity<long>
     public int AttemptCount { get; set; } = 0;
     public DateTime? NextAttemptAtUtc { get; set; }
     public DateTime? DeliveredAtUtc { get; set; }
+    public DateTime? RealtimeDeliveredAtUtc { get; set; }
+    public DateTime? EmailDeliveredAtUtc { get; set; }
     public string? LastError { get; set; }
     public string? ClaimToken { get; set; }
     public DateTime? ClaimedUntilUtc { get; set; }

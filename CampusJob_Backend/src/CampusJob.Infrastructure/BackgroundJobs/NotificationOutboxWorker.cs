@@ -9,6 +9,7 @@ using CampusJob.Application.Features.Notifications.Queries.GetNotificationDispat
 using CampusJob.Application.Features.Notifications.DTOs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using CampusJob.Application.Abstractions.ExternalServices;
 
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
@@ -22,7 +23,7 @@ public class NotificationOutboxWorker : BackgroundService
     private int _running;
 
     public NotificationOutboxWorker(IServiceScopeFactory scopeFactory, ILogger<NotificationOutboxWorker> logger,
-        IOptions<NotificationOutboxOptions> options, ISystemAudit? audit = null)
+        IOptions<NotificationOutboxOptions> options, ISystemAudit? audit = null, IClock? clock = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
@@ -61,7 +62,7 @@ public class NotificationOutboxWorker : BackgroundService
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!_options.Enabled || Interlocked.CompareExchange(ref _running, 1, 0) != 0) return 0;
+        if (!_options.Enabled || (!_options.EnableRealtimeDelivery && !_options.EnableEmailDelivery) || Interlocked.CompareExchange(ref _running, 1, 0) != 0) return 0;
         try
         {
             IReadOnlyList<long> candidates;
@@ -89,14 +90,14 @@ public class NotificationOutboxWorker : BackgroundService
                     // Claim immediately before sending, instead of leasing a whole waiting batch.
                     await using (var scope = _scopeFactory.CreateAsyncScope())
                         claim = (await scope.ServiceProvider.GetRequiredService<ClaimNotificationOutboxHandler>()
-                            .HandleAsync(new(id, _options.LeaseSeconds), cancellationToken)).Value;
+                            .HandleAsync(new(id, _options.LeaseSeconds, _options.MaxAttempts + 1), cancellationToken)).Value;
                     if (claim is null) { skipped++; continue; }
                     var outcome = await DeliverAsync(claim, cancellationToken);
                     using var completionTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                     completionTimeout.CancelAfter(TimeSpan.FromSeconds(_options.CompletionTimeoutSeconds));
                     await using var completion = _scopeFactory.CreateAsyncScope();
                     var accepted = (await completion.ServiceProvider.GetRequiredService<CompleteNotificationOutboxHandler>()
-                        .HandleAsync(new(id, claim.ClaimToken, outcome), completionTimeout.Token)).Value;
+                        .HandleAsync(new(id, claim.ClaimToken, outcome, _options.MaxAttempts + 1), completionTimeout.Token)).Value;
                     if (accepted && outcome == NotificationDispatchOutcome.Delivered) sent++;
                     else if (accepted) failed++;
                     else skipped++;
@@ -119,20 +120,34 @@ public class NotificationOutboxWorker : BackgroundService
 
     private async Task<NotificationDispatchOutcome> DeliverAsync(NotificationOutboxClaimDto claim, CancellationToken cancellationToken)
     {
-        using var deliveryTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deliveryTimeout.CancelAfter(TimeSpan.FromSeconds(_options.DeliveryTimeoutSeconds));
-        try
+        var outcome = NotificationDispatchOutcome.Delivered;
+        async Task DeliverChannelAsync(NotificationDeliveryChannel channel, Func<IServiceProvider, CancellationToken, Task> send)
         {
-            await using var scope = _scopeFactory.CreateAsyncScope();
-            // Only the supported realtime channel is enabled here. Email/FCM integrate separately.
-            // WaitAsync bounds even a provider that does not observe cancellation promptly.
-            await scope.ServiceProvider.GetRequiredService<IRealtimeNotifier>()
-                .SendNotificationToUserAsync(claim.RecipientUserId, claim.Notification, deliveryTimeout.Token)
-                .WaitAsync(deliveryTimeout.Token);
-            return NotificationDispatchOutcome.Delivered;
+            using var deliveryTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deliveryTimeout.CancelAfter(TimeSpan.FromSeconds(_options.DeliveryTimeoutSeconds));
+            try
+            {
+                await using (var scope = _scopeFactory.CreateAsyncScope())
+                    await send(scope.ServiceProvider, deliveryTimeout.Token).WaitAsync(deliveryTimeout.Token);
+                using var checkpointTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                checkpointTimeout.CancelAfter(TimeSpan.FromSeconds(_options.CompletionTimeoutSeconds));
+                await using var checkpoint = _scopeFactory.CreateAsyncScope();
+                if (!await checkpoint.ServiceProvider.GetRequiredService<RecordNotificationChannelDeliveryHandler>()
+                    .HandleAsync(new(claim.OutboxId, claim.ClaimToken, channel), checkpointTimeout.Token))
+                    outcome = NotificationDispatchOutcome.TransientFailure;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) { outcome = NotificationDispatchOutcome.TimedOut; }
+            catch { outcome = channel == NotificationDeliveryChannel.Email ? NotificationDispatchOutcome.EmailTransientFailure : NotificationDispatchOutcome.TransientFailure; }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { return NotificationDispatchOutcome.TimedOut; }
-        catch { return NotificationDispatchOutcome.TransientFailure; }
+        if (_options.EnableRealtimeDelivery && !claim.RealtimeDelivered)
+            await DeliverChannelAsync(NotificationDeliveryChannel.Realtime, (services, token) => services.GetRequiredService<IRealtimeNotifier>()
+                .SendNotificationToUserAsync(claim.RecipientUserId, claim.Notification, token));
+        if (_options.EnableEmailDelivery && !claim.EmailDelivered && !string.IsNullOrWhiteSpace(claim.RecipientEmail))
+            await DeliverChannelAsync(NotificationDeliveryChannel.Email, (services, token) => services.GetRequiredService<IEmailSender>()
+                .SendEmailAsync(claim.RecipientEmail, "[CampusJob] " + claim.Notification.Title,
+                    NotificationOutboxMessageFormatter.BuildHtmlEmail(claim.RecipientName ?? "bạn", claim.Notification.Title,
+                        claim.Notification.Message, claim.EventType ?? claim.Notification.NotificationType), token));
+        return outcome;
     }
 }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { adminApi, type Backup } from "../api/admin"
 import { getErrorMessage } from "../api/client"
-import { backupDate, backupRequestName } from "../pages/admin/backupPresentation"
-import { apiFieldErrors } from "../pages/admin/formValidation"
+import { backupDate, backupRequestName } from "../utils/backupPresentation"
+import { apiFieldErrors } from "../utils/formValidation"
 import { AdminDialog } from "./adminData"
 import { Button } from "./ui"
 

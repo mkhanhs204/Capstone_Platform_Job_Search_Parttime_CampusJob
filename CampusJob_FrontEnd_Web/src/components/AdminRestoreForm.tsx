@@ -1,10 +1,10 @@
 import { useId, useState, type FormEvent } from "react"
 import { adminApi, type Backup } from "../api/admin"
-import { backupDate, canRestoreBackup } from "../pages/admin/backupPresentation"
-import { validateRestore } from "../pages/admin/formValidation"
+import { backupDate, canRestoreBackup } from "../utils/backupPresentation"
+import { validateRestore } from "../utils/formValidation"
 import { AdminDialog } from "./adminData"
 import { Button } from "./ui"
-import useAdminForm from "./useAdminForm"
+import useAdminForm from "../utils/useAdminForm"
 
 export default function AdminRestoreForm({ backup, onClose, onAccepted }: {
   backup: Backup

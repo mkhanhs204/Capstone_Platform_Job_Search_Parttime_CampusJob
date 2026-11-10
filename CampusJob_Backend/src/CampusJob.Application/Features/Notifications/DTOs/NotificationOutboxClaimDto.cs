@@ -6,6 +6,11 @@ public sealed record NotificationOutboxClaimDto(
     string RecipientUserId,
     int Attempt,
     DateTime ClaimedUntilUtc,
-    RealtimeNotificationEvent Notification);
+    RealtimeNotificationEvent Notification,
+    bool RealtimeDelivered = false,
+    bool EmailDelivered = false,
+    string? RecipientEmail = null,
+    string? RecipientName = null,
+    string? EventType = null);
 
-public enum NotificationDispatchOutcome { Delivered, TransientFailure, TimedOut, PermanentFailure }
+public enum NotificationDispatchOutcome { Delivered, TransientFailure, TimedOut, PermanentFailure, EmailTransientFailure }
