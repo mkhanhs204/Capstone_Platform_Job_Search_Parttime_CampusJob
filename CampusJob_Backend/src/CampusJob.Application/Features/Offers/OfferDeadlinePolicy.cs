@@ -14,8 +14,7 @@ public static class OfferDeadlinePolicy
 {
     public static readonly TimeSpan ResponsePeriod = TimeSpan.FromHours(12);
     public static bool IsValidShift(CampusJob.Domain.Entities.JobTimeSlot? shift) => shift is not null &&
-        shift.WorkDate != DateOnly.MinValue && shift.StartTime >= TimeSpan.Zero &&
-        shift.EndTime < TimeSpan.FromDays(1) && shift.StartTime < shift.EndTime;
+        CampusJob.Domain.Rules.ShiftTimeRules.IsValidShift(shift.WorkDate, shift.StartTime, shift.EndTime);
 
     public static OfferResponseWindow Evaluate(ApplicationEntity application, DateTime nowUtc)
     {

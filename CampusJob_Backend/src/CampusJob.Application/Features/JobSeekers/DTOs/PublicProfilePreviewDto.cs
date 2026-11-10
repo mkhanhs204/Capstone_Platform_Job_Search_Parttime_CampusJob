@@ -5,4 +5,7 @@ public sealed record PublicProfilePreviewDto(
     string? AvatarUrl,
     string? SelfIntroduction,
     IReadOnlyList<ProfileSkillDto> Skills,
-    IReadOnlyList<PortfolioMediaDto> PortfolioMedia);
+    IReadOnlyList<PortfolioMediaDto> PortfolioMedia)
+{
+    public IReadOnlyList<ProfileWorkExperienceDto> WorkExperiences { get; init; } = Array.Empty<ProfileWorkExperienceDto>();
+}

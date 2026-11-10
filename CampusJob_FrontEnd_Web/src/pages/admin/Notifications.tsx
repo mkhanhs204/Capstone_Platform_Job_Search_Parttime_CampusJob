@@ -84,7 +84,7 @@ export default function AdminNotifications() {
     setTargetRole("ALL")
     setStep("compose")
     setSendError("")
-        setShowModal(true)
+    setShowModal(true)
   }
 
   const handleNextToPreview = (e: React.FormEvent) => {

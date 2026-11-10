@@ -53,6 +53,8 @@ public static class DependencyInjection
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerWorkExperienceRepository, JobSeekerWorkExperienceRepository>();
+        services.AddScoped<IWorkExperienceEvidenceRepository, WorkExperienceEvidenceRepository>();
         services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
         services.AddScoped<IJobSeekerSkillRepository, JobSeekerSkillRepository>();
@@ -63,6 +65,8 @@ public static class DependencyInjection
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationBroadcastRepository, NotificationRepository>();
+        services.AddScoped<INotificationOutboxRepository, NotificationOutboxRepository>();
         services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
@@ -180,6 +184,9 @@ public static class DependencyInjection
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
+        services.AddHttpClient<CloudinaryWorkExperienceEvidenceStorage>();
+        services.AddScoped<IWorkExperienceEvidenceStorage>(provider => provider.GetRequiredService<CloudinaryWorkExperienceEvidenceStorage>());
+        services.AddHostedService<WorkExperienceEvidenceCleanupWorker>();
         services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
         services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
             provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
@@ -304,6 +311,10 @@ public static class DependencyInjection
         services.AddHostedService<FeaturedJobScoringWorker>();
         services.AddHostedService<PaymentExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
+        services.AddOptions<NotificationOutboxOptions>()
+            .Bind(configuration.GetSection(NotificationOutboxOptions.SectionName))
+            .Validate(options => options.IsValid(), "NotificationOutbox timing/batch configuration is invalid.")
+            .ValidateOnStart();
         services.AddHostedService<DatabaseBackupWorker>();
         services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();

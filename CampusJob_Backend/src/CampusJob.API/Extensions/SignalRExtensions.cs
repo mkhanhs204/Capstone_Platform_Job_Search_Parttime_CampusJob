@@ -15,7 +15,8 @@ public static class SignalRExtensions
 
     public static IEndpointRouteBuilder MapCustomSignalRHubs(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapHub<NotificationHub>("/hubs/notifications");
+        endpoints.MapHub<NotificationHub>("/hubs/notifications", options =>
+            options.CloseOnAuthenticationExpiration = true).RequireAuthorization();
         return endpoints;
     }
 }

@@ -78,7 +78,7 @@ export const notificationsApi = {
   /**
    * Lấy danh sách thông báo của người dùng hiện tại (hỗ trợ phân trang và lọc trạng thái đọc/chưa đọc) (UC-13)
    */
-  async getNotifications(params?: GetNotificationsParams): Promise<PaginatedResult<NotificationDto>> {
+  async getNotifications(params?: GetNotificationsParams, signal?: AbortSignal): Promise<PaginatedResult<NotificationDto>> {
     const query: Record<string, string | number | boolean> = {
       pageNumber: params?.pageNumber ?? 1,
       pageSize: params?.pageSize ?? 20,
@@ -89,6 +89,7 @@ export const notificationsApi = {
 
     const { data } = await apiClient.get<PaginatedResult<NotificationDto>>("/Notifications", {
       params: query,
+      signal,
     })
     return data
   },
@@ -96,23 +97,23 @@ export const notificationsApi = {
   /**
    * Đếm số lượng thông báo chưa đọc của người dùng hiện tại
    */
-  async getUnreadCount(): Promise<number> {
-    const { data } = await apiClient.get<UnreadNotificationCountDto>("/Notifications/unread-count")
+  async getUnreadCount(signal?: AbortSignal): Promise<number> {
+    const { data } = await apiClient.get<UnreadNotificationCountDto>("/Notifications/unread-count", { signal })
     return data.unreadCount
   },
 
   /**
    * Đánh dấu một thông báo cụ thể là đã đọc (UC-13)
    */
-  async markAsRead(id: number): Promise<void> {
-    await apiClient.post(`/Notifications/${id}/mark-read`)
+  async markAsRead(id: number, signal?: AbortSignal): Promise<void> {
+    await apiClient.post(`/Notifications/${id}/mark-read`, undefined, { signal })
   },
 
   /**
    * Đánh dấu tất cả thông báo của người dùng hiện tại là đã đọc (UC-13)
    */
-  async markAllAsRead(): Promise<number> {
-    const { data } = await apiClient.post<{ success: boolean; updatedCount: number }>("/Notifications/mark-all-read")
+  async markAllAsRead(signal?: AbortSignal): Promise<number> {
+    const { data } = await apiClient.post<{ success: boolean; updatedCount: number }>("/Notifications/mark-all-read", undefined, { signal })
     return data.updatedCount
   },
 }

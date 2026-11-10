@@ -146,6 +146,11 @@ public class NewBackgroundJobsIntegrationTests
             DeliveredAtUtc = now.AddDays(-15),
             CreatedAtUtc = now.AddDays(-15)
         };
+        db.Notifications.Add(new Notification
+        {
+            UserId = "user-1", SourceEventKey = "KEY-1", SourceEventType = "PUSH",
+            NotificationType = "SYSTEM", Title = "Delivered", Content = "Retained deduplication receipt"
+        });
 
         // 2. Outbox đã gửi mới 2 ngày -> Giữ lại
         var recentSentOutbox = new NotificationOutbox
@@ -192,7 +197,12 @@ public class NewBackgroundJobsIntegrationTests
             CreatedAtUtc = now.AddDays(-95)
         };
 
-        db.NotificationOutboxes.AddRange(oldSentOutbox, recentSentOutbox, pendingOutbox);
+        var oldLegacySentOutbox = new NotificationOutbox
+        {
+            Id = 4, RecipientUserId = "user-1", EventKey = "LEGACY-SENT", EventType = "PUSH", Payload = "{}",
+            DeliveryStatus = NotificationOutboxDeliveryStatus.Sent, DeliveredAtUtc = now.AddDays(-30), CreatedAtUtc = now.AddDays(-30)
+        };
+        db.NotificationOutboxes.AddRange(oldSentOutbox, recentSentOutbox, pendingOutbox, oldLegacySentOutbox);
         db.SystemLogs.AddRange(oldSystemLog, securityLog);
         await db.SaveChangesAsync();
 
@@ -219,6 +229,7 @@ public class NewBackgroundJobsIntegrationTests
         Assert.DoesNotContain(1L, remainingOutboxIds);
         Assert.Contains(2L, remainingOutboxIds);
         Assert.Contains(3L, remainingOutboxIds);
+        Assert.Contains(4L, remainingOutboxIds); // Keep the only deduplication receipt for unlinked legacy events.
 
         var remainingLogIds = await db.SystemLogs.Select(l => l.Id).ToListAsync();
         Assert.DoesNotContain(1L, remainingLogIds);

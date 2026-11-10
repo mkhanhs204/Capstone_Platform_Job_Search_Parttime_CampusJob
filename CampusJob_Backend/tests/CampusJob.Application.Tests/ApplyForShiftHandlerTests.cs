@@ -140,7 +140,7 @@ public class ApplyForShiftHandlerTests
     [InlineData(-1, 4)]
     [InlineData(8, 8)]
     [InlineData(12, 8)]
-    [InlineData(23, 24)]
+    [InlineData(23, 25)]
     public async Task RejectsInvalidShiftTimeRange(int start, int end)
     {
         var store = new ApplyForShiftTestStore();

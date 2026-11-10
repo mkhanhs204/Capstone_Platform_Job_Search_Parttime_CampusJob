@@ -3,25 +3,21 @@ namespace CampusJob.Infrastructure.BackgroundJobs;
 public sealed class NotificationOutboxOptions
 {
     public const string SectionName = "NotificationOutbox";
-
-    /// <summary>Bật/tắt xử lý hộp thư đi thông báo (JOB-03).</summary>
     public bool Enabled { get; set; } = true;
-
-    /// <summary>Chu kỳ quét hộp thư đi (giây). Mặc định: 30 giây.</summary>
-    public int PollIntervalSeconds { get; set; } = 30;
-
-    /// <summary>Số lượng bản ghi xử lý tối đa trong một lượt quét (1..500). Mặc định: 50.</summary>
+    public int IntervalSeconds { get; set; } = 30;
+    public int PollIntervalSeconds { get => IntervalSeconds; set => IntervalSeconds = value; }
     public int BatchSize { get; set; } = 50;
-
-    /// <summary>Số lần thử lại tối đa khi gửi thất bại. Mặc định: 3 lần (1p, 5p, 15p).</summary>
-    public int MaxAttempts { get; set; } = 3;
-
-    /// <summary>Thời gian tối đa (phút) một bản ghi ở trạng thái PROCESSING trước khi được thu hồi để thử lại.</summary>
-    public int StuckProcessingTimeoutMinutes { get; set; } = 5;
-
-    /// <summary>Cho phép đẩy thông báo tức thời qua SignalR WebSocket (NS-05).</summary>
+    public int LeaseSeconds { get; set; } = 120;
+    public int DeliveryTimeoutSeconds { get; set; } = 15;
+    public int CompletionTimeoutSeconds { get; set; } = 10;
+    // Compatibility names from develop. The lease is authoritative for recovery.
+    public int MaxAttempts { get; set; } = 3; // retries after the initial attempt
+    public int StuckProcessingTimeoutMinutes { get => (int)Math.Ceiling(LeaseSeconds / 60d); set => LeaseSeconds = checked(value * 60); }
     public bool EnableRealtimeDelivery { get; set; } = true;
-
-    /// <summary>Cho phép gửi thông báo qua Email (NS-03).</summary>
     public bool EnableEmailDelivery { get; set; } = true;
+
+    public bool IsValid() => IntervalSeconds is >= 1 and <= 300 && BatchSize is >= 1 and <= 500
+        && DeliveryTimeoutSeconds is >= 1 and <= 300 && CompletionTimeoutSeconds is >= 1 and <= 60
+        && MaxAttempts is >= 0 and <= 10
+        && LeaseSeconds is <= 3600 && LeaseSeconds >= (DeliveryTimeoutSeconds + CompletionTimeoutSeconds) * (EnableRealtimeDelivery && EnableEmailDelivery ? 2 : 1) + CompletionTimeoutSeconds + 5;
 }

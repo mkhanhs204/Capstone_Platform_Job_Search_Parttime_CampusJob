@@ -46,8 +46,7 @@ public class ApplyForShiftHandler(
             var now = clock.UtcNow;
             if (shift.Job is null || !JobPublicationRules.IsPublic(shift.Job, now))
                 throw new AppException(ErrorCode.JobNotFound);
-            if (shift.WorkDate == DateOnly.MinValue || shift.StartTime < TimeSpan.Zero ||
-                shift.EndTime >= TimeSpan.FromDays(1) || shift.StartTime >= shift.EndTime ||
+            if (!CampusJob.Domain.Rules.ShiftTimeRules.IsValidShift(shift.WorkDate, shift.StartTime, shift.EndTime) ||
                 now >= VietnamTimeHelper.GetShiftStartUtc(shift))
                 throw new AppException(ErrorCode.ApplicationShiftUnavailable);
             if (await applicationRepository.HasAlreadyAppliedAsync(userId, shift.Id, cancellationToken))

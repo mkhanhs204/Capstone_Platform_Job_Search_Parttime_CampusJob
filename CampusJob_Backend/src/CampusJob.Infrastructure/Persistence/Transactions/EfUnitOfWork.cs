@@ -41,6 +41,15 @@ public class EfUnitOfWork : IUnitOfWork
             throw new AppException(ErrorCode.ConcurrencyConflict);
         }
         catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1062 } notificationDuplicate &&
+            (notificationDuplicate.Message.Contains("uq_notification_source_event", StringComparison.OrdinalIgnoreCase)
+                || notificationDuplicate.Message.Contains("IX_notification_outbox_event_key", StringComparison.OrdinalIgnoreCase)))
+        {
+            // Never swallow a duplicate after other business mutations have been staged.
+            // The caller must roll back the transaction and retry from fresh state.
+            throw new AppException(ErrorCode.NotificationEventConflict);
+        }
+        catch (DbUpdateException ex) when (
             ex.InnerException is MySqlException { Number: 1062 } duplicate &&
             duplicate.Message.Contains("uq_app_jobseeker_shift", StringComparison.OrdinalIgnoreCase))
         {

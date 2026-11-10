@@ -31,46 +31,21 @@ public sealed class UpdateReportStatusHandler(
             report, status, currentUserId, managerNote, actionNote, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        if (notifier != null && notifiedUserIds.Count > 0)
+        if (notifier is not null)
         {
-            var targetName = report.TargetType switch
-            {
-                ReportTargetType.Post => "bài viết",
-                ReportTargetType.Comment => "bình luận",
-                ReportTargetType.Job => "tin tuyển dụng",
-                ReportTargetType.User => "người dùng",
-                ReportTargetType.Review => "đánh giá",
-                _ => "nội dung"
-            };
-
-            var isRejected = status == ReportStatus.Rejected;
-            var title = isRejected ? "Kết quả xử lý báo cáo vi phạm" : "Báo cáo vi phạm đã được xử lý";
-            var message = isRejected
-                ? (!string.IsNullOrWhiteSpace(managerNote)
-                    ? $"Báo cáo vi phạm về {targetName} đã được xem xét và từ chối. Căn cứ: \"{managerNote}\"."
-                    : $"Báo cáo vi phạm về {targetName} đã được xem xét và từ chối vì không vi phạm tiêu chuẩn cộng đồng.")
-                : (!string.IsNullOrWhiteSpace(managerNote)
-                    ? $"Báo cáo vi phạm về {targetName} đã được tiếp nhận và xử lý. Căn cứ: \"{managerNote}\"."
-                    : $"Báo cáo vi phạm về {targetName} đã được xử lý hoàn tất.");
-
-            foreach (var uid in notifiedUserIds)
+            foreach (var notice in reports.GetNotificationsForRealtime().Where(n => n.Id > 0))
             {
                 try
                 {
-                    await notifier.SendNotificationToUserAsync(
-                        uid,
-                        title,
-                        message,
-                        new { reportId = report.Id, status = status.ToString() },
-                        cancellationToken);
+                    await notifier.SendNotificationToUserAsync(notice.UserId,
+                        new CampusJob.Application.Features.Notifications.DTOs.RealtimeNotificationEvent(
+                            $"notification:{notice.Id}", notice.Id, notice.NotificationType, notice.Title, notice.Content,
+                            DateTime.SpecifyKind(notice.CreatedAtUtc, DateTimeKind.Utc), new { reportId = report.Id, status = status.ToString() }), cancellationToken);
                 }
-                catch
-                {
-                    // Ignore transient realtime delivery failure
-                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch { /* The persisted inbox remains authoritative when realtime is unavailable. */ }
             }
         }
-
         return Result.Success();
     }
 }

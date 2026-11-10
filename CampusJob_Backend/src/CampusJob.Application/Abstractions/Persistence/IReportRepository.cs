@@ -11,6 +11,7 @@ namespace CampusJob.Application.Abstractions.Persistence
 {
     public interface IReportRepository
     {
+        IReadOnlyList<Notification> GetNotificationsForRealtime() => Array.Empty<Notification>();
         Task CreateReportAsync(Report report,CancellationToken cancellationToken = default);
         Task<Report?> GetByIdAsync(long reportId,CancellationToken cancellationToken = default);
         Task<bool> TargetExistsAsync(ReportTargetType targetType, string targetId, CancellationToken cancellationToken = default);

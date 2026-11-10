@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { areaCls, Card, initials, Modal, SeekerShell, Toggle } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { actions, useStore } from "../../store"
+import useWorkExperiences from "./useWorkExperiences"
+import WorkExperienceCard from "./WorkExperienceCard"
+import WorkExperienceDetails from "../../components/WorkExperienceDetails"
 import {
   formatUtcDateTimeVi,
   getErrorMessage,
@@ -46,7 +49,6 @@ const mediaTypeBadgeStyles: Record<PortfolioMediaType, string> = {
 }
 
 type DeleteTarget =
-  | { kind: "exp"; id: number; label: string }
   | { kind: "cv"; id: number; label: string }
   | { kind: "portfolio"; id: number; label: string }
 
@@ -98,10 +100,6 @@ export default function Me() {
   const [savingSkills, setSavingSkills] = useState(false)
   const [skillsError, setSkillsError] = useState("")
   const [skillsSaved, setSkillsSaved] = useState(false)
-
-  // 04.05 — Work experience local UI states (preserved from existing design)
-  const [exp, setExp] = useState({ role: "", org: "", period: "", desc: "" })
-  const [expErr, setExpErr] = useState("")
 
   // 04.08, 04.09, 04.10 — Current CV states
   const [currentCv, setCurrentCv] = useState<CurrentCvDto | null>(null)
@@ -243,6 +241,7 @@ export default function Me() {
 
   useEffect(() => {
     requestScope.current++
+    setPreviewData(null)
     void loadWorkspace()
     void loadSkillOptions()
     return () => { requestScope.current++ }
@@ -253,6 +252,8 @@ export default function Me() {
       loadPublicPreview()
     }
   }, [tab, workspaceOwnerId, userId, loadPublicPreview])
+
+  const experience = useWorkExperiences(userId, Boolean(userId && workspaceOwnerId === userId && !loadingWorkspace))
 
   if (!user) return null
 
@@ -274,7 +275,7 @@ export default function Me() {
   const checks = [
     ["Giới thiệu bản thân", intro.trim().length >= 40],
     ["Ít nhất 3 kỹ năng", effectiveSkillsCount >= 3],
-    ["Sản phẩm Portfolio hoặc kinh nghiệm", portfolioItems.length >= 1 || profile.exps.length >= 1],
+    ["Sản phẩm Portfolio hoặc kinh nghiệm", portfolioItems.length >= 1 || experience.items.length >= 1],
     ["Tải lên CV PDF", hasCv],
     ["Thông tin liên hệ", Boolean(user.phone) && Boolean(user.school || address)],
   ] as const
@@ -545,18 +546,6 @@ export default function Me() {
     await persistSkills(nextList)
   }
 
-  // 04.05 — Work Experience local handler
-  const addExp = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!canEditProfile()) return
-    if (!exp.role.trim() || !exp.org.trim()) {
-      return setExpErr("Vui lòng nhập vị trí và đơn vị.")
-    }
-    setExpErr("")
-    actions.profile({ exps: [{ id: Date.now(), ...exp }, ...profile.exps] }, userId)
-    setExp({ role: "", org: "", period: "", desc: "" })
-  }
-
   // 04.08, 04.09 — Upload / Replace & Access Current CV
   const refreshCurrentCv = async (scope: number) => {
     const workspace = await jobSeekersApi.getMyProfile()
@@ -625,16 +614,10 @@ export default function Me() {
     }
   }
 
-  // Confirm delete modal handler (04.03 Portfolio, 04.05 Exp, 04.10 Delete CV)
+  // Confirm delete modal handler (04.03 Portfolio, 04.10 Delete CV)
   const confirmDel = async () => {
     if (!del || deleting || !canEditProfile()) return
     const scope = requestScope.current
-
-    if (del.kind === "exp") {
-      actions.profile({ exps: profile.exps.filter((x) => x.id !== del.id) }, userId)
-      setDel(null)
-      return
-    }
 
     if (del.kind === "portfolio") {
       setDeleting(true)
@@ -1275,68 +1258,7 @@ export default function Me() {
             </form>
           </Card>
 
-          {/* Work Experience Card */}
-          <Card title="Kinh nghiệm làm việc">
-            <ul className="space-y-3">
-              {profile.exps.map((x) => (
-                <li
-                  key={x.id}
-                  className="flex items-start justify-between gap-4 rounded-2xl bg-snow p-4"
-                >
-                  <div>
-                    <p className="font-semibold">
-                      {x.role} <span className="font-normal text-ink-soft">· {x.org}</span>
-                    </p>
-                    {x.period && <p className="text-xs text-ink-soft">{x.period}</p>}
-                    {x.desc && <p className="mt-1.5 text-sm text-ink-soft">{x.desc}</p>}
-                  </div>
-                  <button
-                    onClick={() => setDel({ kind: "exp", id: x.id, label: x.role })}
-                    className="shrink-0 text-sm font-semibold text-danger hover:underline"
-                  >
-                    Xóa
-                  </button>
-                </li>
-              ))}
-              {!profile.exps.length && (
-                <li className="text-sm text-ink-soft">
-                  Chưa có kinh nghiệm. Hoạt động câu lạc bộ, tình nguyện cũng được tính.
-                </li>
-              )}
-            </ul>
-            <form
-              onSubmit={addExp}
-              className="mt-5 grid gap-3 border-t border-rule pt-5 sm:grid-cols-2"
-            >
-              <Field
-                label="Vị trí *"
-                value={exp.role}
-                onChange={(e) => setExp({ ...exp, role: e.target.value })}
-              />
-              <Field
-                label="Đơn vị *"
-                value={exp.org}
-                onChange={(e) => setExp({ ...exp, org: e.target.value })}
-              />
-              <Field
-                label="Thời gian"
-                placeholder="09/2025 – 12/2025"
-                value={exp.period}
-                onChange={(e) => setExp({ ...exp, period: e.target.value })}
-              />
-              <Field
-                label="Mô tả ngắn"
-                value={exp.desc}
-                onChange={(e) => setExp({ ...exp, desc: e.target.value })}
-              />
-              {expErr && <p className="text-xs text-danger sm:col-span-2">{expErr}</p>}
-              <div className="sm:col-span-2">
-                <Button type="submit" variant="ghost">
-                  Thêm kinh nghiệm
-                </Button>
-              </div>
-            </form>
-          </Card>
+          <WorkExperienceCard key={userId} model={experience} />
         </div>
       )}
 
@@ -1550,6 +1472,9 @@ export default function Me() {
             ) : (
               <p className="mt-2 text-sm text-ink-soft">Chưa cập nhật kỹ năng.</p>
             )}
+
+            <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">Kinh nghiệm làm việc</h3>
+            {!loadingPreview && !previewError && previewData && (previewData.workExperiences.length ? <ul className="mt-2 space-y-3">{previewData.workExperiences.map(item => <li key={item.id} className="min-w-0 rounded-2xl bg-snow p-4"><WorkExperienceDetails item={item} context={{ kind: "owner" }} /></li>)}</ul> : <p className="mt-2 text-sm text-ink-soft">Chưa cập nhật kinh nghiệm.</p>)}
 
             <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
               Sản phẩm Portfolio ({previewPortfolio.length})

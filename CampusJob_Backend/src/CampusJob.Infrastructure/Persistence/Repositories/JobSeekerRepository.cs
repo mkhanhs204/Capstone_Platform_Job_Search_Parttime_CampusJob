@@ -26,6 +26,7 @@ public class JobSeekerRepository : IJobSeekerRepository
                 .ThenInclude(jobSeekerSkill => jobSeekerSkill.Skill)
             .Include(jobSeeker => jobSeeker.JobSeekerPortfolioMedia)
             .Include(jobSeeker => jobSeeker.JobSeekerCv)
+            .Include(jobSeeker => jobSeeker.WorkExperiences).ThenInclude(e => e.Evidence)
             .SingleOrDefaultAsync(jobSeeker => jobSeeker.Id == jobSeekerId, cancellationToken);
     }
 

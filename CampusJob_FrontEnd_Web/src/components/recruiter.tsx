@@ -113,8 +113,8 @@ export function RecruiterShell({
   action?: ReactNode
   compact?: boolean
 }) {
-  const { user, recruiter, notifs } = useStore()
-  const unread = notifs.filter((n) => !n.read).length
+  const { user, recruiter, unreadNotificationCount } = useStore()
+  const unread = unreadNotificationCount
   const [q, setQ] = useState("")
 
   if (!user) return null

@@ -85,6 +85,8 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         // Ki nang , Portfolio, Review
         public IReadOnlyList<CandidateSkillItemDto> Skills { get; init; } = Array.Empty<CandidateSkillItemDto>();
         public IReadOnlyList<CandidatePortfolioItemDto> PortfolioMedia { get; init; } = Array.Empty<CandidatePortfolioItemDto>();
+        public IReadOnlyList<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto> WorkExperiences { get; init; }
+            = Array.Empty<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto>();
         public string AiScreeningStatus { get; init; } = "NOT_REQUIRED";
         public IReadOnlyList<CandidateCriterionEvaluationDto> CriteriaEvaluations { get; init; } = Array.Empty<CandidateCriterionEvaluationDto>();
         public IReadOnlyList<ApplicationStatusHistoryItemDto> StatusHistory { get; init; } = Array.Empty<ApplicationStatusHistoryItemDto>();

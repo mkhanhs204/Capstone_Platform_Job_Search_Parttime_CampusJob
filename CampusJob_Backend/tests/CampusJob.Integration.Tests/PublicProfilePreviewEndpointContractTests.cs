@@ -30,12 +30,14 @@ public class PublicProfilePreviewEndpointContractTests
     [Fact]
     public void PreviewDto_ShouldExposeOnlyApprovedFieldsIncludingNestedContracts()
     {
-        Assert.Equal(new[] { "AvatarUrl", "DisplayName", "PortfolioMedia", "SelfIntroduction", "Skills" },
+        Assert.Equal(new[] { "AvatarUrl", "DisplayName", "PortfolioMedia", "SelfIntroduction", "Skills", "WorkExperiences" },
             typeof(PublicProfilePreviewDto).GetProperties().Select(property => property.Name).Order());
         Assert.Equal(new[] { "Name", "ProficiencyLevel", "SkillId" },
             typeof(ProfileSkillDto).GetProperties().Select(property => property.Name).Order());
         Assert.Equal(new[] { "Caption", "DisplayOrder", "Id", "MediaType", "MediaUrl" },
             typeof(PortfolioMediaDto).GetProperties().Select(property => property.Name).Order());
+        Assert.Equal(new[] { "Description", "EmploymentType", "EndDate", "Evidence", "Id", "IsCurrent", "Organization", "RecurringShift", "Role", "StartDate" },
+            typeof(ProfileWorkExperienceDto).GetProperties().Select(property => property.Name).Order());
     }
 
     [Fact]

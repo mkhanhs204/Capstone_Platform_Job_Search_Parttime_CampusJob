@@ -162,7 +162,7 @@ public static class NotificationOutboxMessageFormatter
         return result;
     }
 
-    private static string BuildHtmlEmail(string recipientName, string title, string message, string eventType)
+    public static string BuildHtmlEmail(string recipientName, string title, string message, string eventType)
     {
         var safeName = EscapeHtmlPreservingUnicode(string.IsNullOrWhiteSpace(recipientName) ? "bạn" : recipientName.Trim());
         var safeTitle = EscapeHtmlPreservingUnicode(title);

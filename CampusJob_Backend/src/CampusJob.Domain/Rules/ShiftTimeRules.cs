@@ -21,6 +21,10 @@ public static class ShiftTimeRules
            && endTime >= TimeSpan.Zero && endTime <= TimeSpan.FromHours(24)
            && startTime != endTime;
 
+    public static bool IsValidShift(DateOnly date, TimeSpan start, TimeSpan end) =>
+        date != DateOnly.MinValue && date != DateOnly.MaxValue && IsValidTimeBounds(start, end)
+        && GetShiftDuration(start, end) >= MinShiftDuration && GetShiftDuration(start, end) <= MaxShiftDuration;
+
     /// <summary>
     /// Returns true when the shift crosses midnight into the next calendar day (EndTime &lt;= StartTime).
     /// </summary>
@@ -77,6 +81,7 @@ public static class ShiftTimeRules
         TimeSpan startB,
         TimeSpan endB)
     {
+        if (!IsValidShift(dateA, startA, endA) || !IsValidShift(dateB, startB, endB)) return false;
         var (startLocalA, endLocalA) = GetLocalShiftInterval(dateA, startA, endA);
         var (startLocalB, endLocalB) = GetLocalShiftInterval(dateB, startB, endB);
         return startLocalA < endLocalB && startLocalB < endLocalA;

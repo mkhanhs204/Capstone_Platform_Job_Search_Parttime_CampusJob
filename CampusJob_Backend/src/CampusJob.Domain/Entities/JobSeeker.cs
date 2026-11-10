@@ -18,6 +18,7 @@ public class JobSeeker : BaseEntity<string>
     public ICollection<JobSeekerSkill> JobSeekerSkills { get; set; } = new List<JobSeekerSkill>();
     public JobSeekerCv? JobSeekerCv { get; set; }
     public ICollection<JobSeekerPortfolioMedia> JobSeekerPortfolioMedia { get; set; } = new List<JobSeekerPortfolioMedia>();
+    public ICollection<JobSeekerWorkExperience> WorkExperiences { get; set; } = new List<JobSeekerWorkExperience>();
     public JobSeekerPreference? JobSeekerPreference { get; set; }
     public ICollection<JobSeekerPreferredCategory> JobSeekerPreferredCategories { get; set; } = new List<JobSeekerPreferredCategory>();
     public ICollection<JobSeekerSchedule> JobSeekerSchedules { get; set; } = new List<JobSeekerSchedule>();

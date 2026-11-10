@@ -14,8 +14,8 @@ public static class OfferImpactCalculator
 
     public static bool Overlaps(JobApplication selected, JobApplication other) => other.Id != selected.Id &&
         other.JobSeekerId == selected.JobSeekerId && other.JobTimeSlot is not null && selected.JobTimeSlot is not null &&
-        other.JobTimeSlot.WorkDate == selected.JobTimeSlot.WorkDate &&
-        other.JobTimeSlot.StartTime < selected.JobTimeSlot.EndTime && selected.JobTimeSlot.StartTime < other.JobTimeSlot.EndTime;
+        CampusJob.Domain.Rules.ShiftTimeRules.DoShiftsOverlap(selected.JobTimeSlot.WorkDate, selected.JobTimeSlot.StartTime,
+            selected.JobTimeSlot.EndTime, other.JobTimeSlot.WorkDate, other.JobTimeSlot.StartTime, other.JobTimeSlot.EndTime);
 
     public static OfferImpactDto Calculate(JobApplication selected, IReadOnlyList<JobApplication> candidates)
     {

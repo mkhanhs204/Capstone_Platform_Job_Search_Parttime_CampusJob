@@ -10,6 +10,10 @@ using CampusJob.Application.Features.Offers.Commands.ExpireJobOffer;
 using CampusJob.Application.Features.Offers.Queries.GetOfferExpirationCandidates;
 using CampusJob.Application.Features.Jobs.Queries.GetAutoCompletionCandidates;
 using CampusJob.Application.Features.Notifications.Commands.MarkAllNotificationsAsRead;
+using CampusJob.Application.Features.Notifications.Commands.BroadcastNotification;
+using CampusJob.Application.Features.Notifications.Commands.ClaimNotificationOutbox;
+using CampusJob.Application.Features.Notifications.Commands.CompleteNotificationOutbox;
+using CampusJob.Application.Features.Notifications.Queries.GetNotificationDispatchCandidates;
 using CampusJob.Application.Features.Notifications.Commands.MarkNotificationAsRead;
 using CampusJob.Application.Features.Notifications.Queries.GetNotifications;
 using CampusJob.Application.Features.Notifications.Queries.GetUnreadNotificationCount;
@@ -21,6 +25,7 @@ using CampusJob.Application.Features.Jobs.Commands.RejectCandidate;
 using CampusJob.Application.Features.Jobs.Commands.SendJobOffer;
 using CampusJob.Application.Features.Reviews.Queries.GetCandidateHistoricalReviews;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateCvAccess;
 using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
 using CampusJob.Application.Features.Jobs.Commands.ExpireOverdueJobs;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility;
@@ -96,6 +101,14 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPo
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.Evidence;
+using CampusJob.Application.Features.JobSeekers.Queries.GetWorkExperienceEvidenceAccess;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.CreateWorkExperience;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.UpdateWorkExperience;
+using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.DeleteWorkExperience;
+using CampusJob.Application.Features.JobSeekers.Queries.GetMyWorkExperience;
+using CampusJob.Application.Features.JobSeekers.Queries.GetMyWorkExperiences;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCvAccess;
@@ -210,6 +223,17 @@ public static class DependencyInjection
         services.AddScoped<GetApplicationCvAccessHandler>();
 
         // Job Seekers
+        services.AddScoped<WorkExperienceValidator>();
+        services.AddScoped<WorkExperienceEvidenceValidator>();
+        services.AddScoped<UploadWorkExperienceEvidenceHandler>();
+        services.AddScoped<DeleteWorkExperienceEvidenceHandler>();
+        services.AddScoped<GetWorkExperienceEvidenceAccessHandler>();
+        services.AddScoped<CleanupWorkExperienceEvidenceHandler>();
+        services.AddScoped<CreateWorkExperienceHandler>();
+        services.AddScoped<UpdateWorkExperienceHandler>();
+        services.AddScoped<DeleteWorkExperienceHandler>();
+        services.AddScoped<GetMyWorkExperienceHandler>();
+        services.AddScoped<GetMyWorkExperiencesHandler>();
         services.AddScoped<GetMyProfileWorkspaceHandler>();
         services.AddScoped<GetCurrentCvHandler>();
         services.AddScoped<UploadCvValidator>();
@@ -379,6 +403,7 @@ public static class DependencyInjection
         services.AddScoped<UpdateJobCriteriaValidator>();
         services.AddScoped<UpdateJobCriteriaHandler>();
         services.AddScoped<GetRecruiterCandidateDetailHandler>();
+        services.AddScoped<GetRecruiterCandidateCvAccessHandler>();
         services.AddScoped<GetCandidateHistoricalReviewsHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
         services.AddScoped<RecalculateFeaturedScoresHandler>();
@@ -409,6 +434,11 @@ public static class DependencyInjection
         services.AddScoped<AnalyzeContentPostHandler>();
 
         // Notifications (UC-13)
+        services.AddScoped<BroadcastNotificationHandler>();
+        services.AddScoped<ClaimNotificationOutboxHandler>();
+        services.AddScoped<CompleteNotificationOutboxHandler>();
+        services.AddScoped<RecordNotificationChannelDeliveryHandler>();
+        services.AddScoped<GetNotificationDispatchCandidatesHandler>();
         services.AddScoped<GetNotificationsHandler>();
         services.AddScoped<GetUnreadNotificationCountHandler>();
         services.AddScoped<MarkNotificationAsReadHandler>();

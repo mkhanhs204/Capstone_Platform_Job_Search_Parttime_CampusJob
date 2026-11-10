@@ -33,8 +33,8 @@ export const avatarTone = (name?: string) => {
 }
 
 export function SeekerShell({ active, title, intro, children, action }: { active: string; title: string; intro?: string; children: ReactNode; action?: ReactNode }) {
-  const { user, notifs } = useStore()
-  const unread = notifs.filter((n) => !n.read).length
+  const { user, unreadNotificationCount } = useStore()
+  const unread = unreadNotificationCount
   if (!user) return null
   return (
     <div className="wash flex-1">
