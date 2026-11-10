@@ -1,28 +1,37 @@
-﻿using CampusJob.Domain.Entities;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Rules;
 
-namespace CampusJob.Application.Common.Time
+namespace CampusJob.Application.Common.Time;
+
+/// <summary>
+/// Converts work shift dates and times between Vietnam local time (UTC+7) and UTC.
+/// </summary>
+public static class VietnamTimeHelper
 {
-    public static class VietnamTimeHelper
+    private static readonly TimeSpan VietnamUtcOffset = TimeSpan.FromHours(7);
+
+    // Quy doi (WorkDate + StartTime) tu gio Viet Nam (UTC+7) sang UTC
+    public static DateTime GetShiftStartUtc(JobTimeSlot shift)
+        => GetShiftStartUtc(shift.WorkDate, shift.StartTime);
+
+    public static DateTime GetShiftStartUtc(DateOnly workDate, TimeSpan startTime)
     {
-        private static readonly TimeSpan VietnamUtcOffset = TimeSpan.FromHours(7);
-
-        // Quy doi UTC+7 sang UTC+7 sang UTC
-        public static DateTime GetShiftStartUtc(JobTimeSlot shift)
-        {
-            var localStart = shift.WorkDate.ToDateTime(TimeOnly.FromTimeSpan(shift.StartTime), DateTimeKind.Unspecified);
-            return DateTime.SpecifyKind(localStart - VietnamUtcOffset, DateTimeKind.Utc);
-        }
-
-        // Quy doi UTC sang UTC+7
-        public static DateTime GetShiftEndUtc(JobTimeSlot shift)
-        {
-            var localEnd = shift.WorkDate.ToDateTime(TimeOnly.FromTimeSpan(shift.EndTime),DateTimeKind.Unspecified);
-            return DateTime.SpecifyKind(localEnd - VietnamUtcOffset, DateTimeKind.Utc);
-        }
+        var localStart = workDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified).Add(startTime);
+        return DateTime.SpecifyKind(localStart - VietnamUtcOffset, DateTimeKind.Utc);
     }
+
+    // Quy doi (WorkDate + EndTime) tu gio Viet Nam (UTC+7) sang UTC (ho tro ca qua dem ket thuc vao WorkDate + 1 ngay)
+    public static DateTime GetShiftEndUtc(JobTimeSlot shift)
+        => GetShiftEndUtc(shift.WorkDate, shift.StartTime, shift.EndTime);
+
+    public static DateTime GetShiftEndUtc(DateOnly workDate, TimeSpan startTime, TimeSpan endTime)
+    {
+        var endDate = ShiftTimeRules.GetShiftEndDate(workDate, startTime, endTime);
+        var localEnd = endDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified).Add(endTime);
+        return DateTime.SpecifyKind(localEnd - VietnamUtcOffset, DateTimeKind.Utc);
+    }
+
+    public static (DateTime StartUtc, DateTime EndUtc) GetShiftIntervalUtc(DateOnly workDate,TimeSpan startTime,TimeSpan endTime)
+        => (GetShiftStartUtc(workDate, startTime), GetShiftEndUtc(workDate, startTime, endTime));
 }

@@ -55,7 +55,7 @@ public class ConfirmJobCompletionHandlerTests
         {
             Id = shiftId,
             JobId = jobId,
-            WorkDate = DateOnly.FromDateTime(endVn),
+            WorkDate = DateOnly.FromDateTime(startVn),
             StartTime = new TimeSpan(startVn.Hour, startVn.Minute, 0),
             EndTime = new TimeSpan(endVn.Hour, endVn.Minute, 0),
             Vacancies = vacancies,
@@ -77,7 +77,7 @@ public class ConfirmJobCompletionHandlerTests
         {
             Id = shiftId,
             JobId = jobId,
-            WorkDate = DateOnly.FromDateTime(endVn),
+            WorkDate = DateOnly.FromDateTime(startVn),
             StartTime = new TimeSpan(startVn.Hour, startVn.Minute, 0),
             EndTime = new TimeSpan(endVn.Hour, endVn.Minute, 0),
             Vacancies = vacancies,
@@ -289,6 +289,59 @@ public class ConfirmJobCompletionHandlerTests
         _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
         // Shift ended 1 hour ago
         var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 1);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.Completed, result.Value.CurrentStatus);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ThrowsShiftNotEndedCannotComplete_WhenOvernightShiftEndsTomorrowMorning()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        var todayVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        // Overnight shift starting today 22:00 and ending tomorrow 06:00 (+1 day)
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = 100,
+            WorkDate = todayVn,
+            StartTime = new TimeSpan(22, 0, 0),
+            EndTime = new TimeSpan(6, 0, 0),
+            Vacancies = 2,
+            Applications = new List<ApplicationEntity>()
+        };
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.ShiftNotEndedCannotComplete.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenOvernightShiftEndedOnPreviousMorning()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        var twoDaysAgoVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(-2);
+        // Overnight shift starting 2 days ago at 22:00 and ending yesterday at 06:00 (+1 day)
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = 100,
+            WorkDate = twoDaysAgoVn,
+            StartTime = new TimeSpan(22, 0, 0),
+            EndTime = new TimeSpan(6, 0, 0),
+            Vacancies = 2,
+            Applications = new List<ApplicationEntity>()
+        };
         var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
         _appRepo.ApplicationWithShiftToReturn = app;
 

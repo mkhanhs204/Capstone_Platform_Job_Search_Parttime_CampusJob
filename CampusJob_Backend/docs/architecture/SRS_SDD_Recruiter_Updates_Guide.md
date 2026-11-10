@@ -1,0 +1,446 @@
+# Hướng Dẫn Cập Nhật Toàn Diện SRS (`Report3.md`) & SDD (`Report4.md`) — Phân Hệ Recruiter (WBS 08 & WBS 09)
+
+> **Tác giả phụ trách:** Hoàng (`Hoang1012`)
+> - **WBS 08:** Quản lý Tin tuyển dụng, Lịch ca làm việc & Bộ tiêu chí sàng lọc AI (`Job Posting, Work Shifts & Custom AI Screening Criteria`)
+> - **WBS 09:** Quản lý & Sàng lọc Ứng viên, Đề nghị nhận việc, Xác nhận hoàn thành ca, Báo vắng mặt & Đánh giá (`Recruiter Candidate Management, Job Offers, Shift Outcomes & Reviews`)
+>
+> **Tài liệu gốc đối chiếu:**
+> - **SRS:** [`C:\SEP490_G50_CJOB\Tài Liệu\Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md)
+> - **SDD:** [`C:\SEP490_G50_CJOB\Tài Liệu\Report4.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report4.md)
+
+---
+
+## 💡 Prompt Mẫu Dùng Cho ChatGPT Để Sửa SRS & SDD
+
+Khi bạn muốn dùng ChatGPT để cập nhật file `Report3.md` (SRS) hoặc `Report4.md` (SDD), hãy đính kèm file này cùng phần nội dung tương ứng trong báo cáo và dán câu lệnh sau:
+
+```text
+Tôi đang cập nhật tài liệu SRS (Report3.md) và SDD (Report4.md) cho đồ án SEP490 - Hệ thống tìm việc làm theo ca CampusJob.
+Dựa trên file hướng dẫn "SRS_SDD_Recruiter_Updates_Guide.md" đính kèm, hãy cập nhật chính xác các mục từ trạng thái "Before" sang "After" theo đúng văn phong tiếng Anh học thuật của tài liệu gốc.
+Yêu cầu bắt buộc:
+1. Giữ nguyên 100% cấu trúc bảng Markdown, ký tự escape (\_, \<, \>) và định dạng tiêu đề của tài liệu gốc.
+2. Xóa bỏ các nhãn "[REVIEW REQUIRED]" tại các mục đã chốt quy tắc nghiệp vụ trong hướng dẫn (Ca qua đêm 1-12 giờ, Khóa tiêu chí AI khi đã có đơn, Chế độ lọc tiêu chí AI AND/OR, Bảo mật SĐT/Email ứng viên trước khi CONFIRMED).
+3. Chỉ sửa đúng các mục được liệt kê, không tự ý rút gọn hay làm mất nội dung của các mục xung quanh.
+```
+
+---
+
+## 📋 Tóm Tắt Tất Cả Các Thay Đổi Đã Chuẩn Hóa Trong Code
+
+1. **Giới hạn thời lượng ca làm việc `1–12 giờ` & Hỗ trợ Ca Đêm / Ca Qua Đêm (`ShiftTimeRules`):**
+   - **Thời lượng 1 ca (`MinShiftDuration` – `MaxShiftDuration`):** Từ **tối thiểu 1 giờ** đến **tối đa 12 giờ** (ngăn chặn lỗi nhập ngược giờ bắt đầu/kết thúc tạo ra ca 16–20 tiếng bất hợp lý).
+   - **Ca trong ngày (`start_time < end_time`):** Bắt đầu và kết thúc trong cùng ngày `work_date` (múi giờ `Asia/Ho_Chi_Minh`, `UTC+7`).
+   - **Ca qua đêm (`start_time > end_time`):** Bắt đầu vào ngày `work_date` và kết thúc lúc `end_time` ngày hôm sau (`work_date + 1 day`). Trên giao diện hiển thị chú thích tự nhiên `(sáng hôm sau)` / `(trưa hôm sau)` ngay sau giờ kết thúc và gắn nhãn `[Ca qua đêm]`.
+   - **Nhãn Ca đêm (`IsNightShift`):** Ca làm việc có bất kỳ khoảng thời gian nào giao với khung giờ đêm **`22:00 – 06:00`** được gắn nhãn `[Ca đêm]`.
+   - **Kiểm tra trùng lịch (`DoShiftsOverlap`):** Quy đổi về khoảng nửa mở `[StartUtc, EndUtc)` để bắt chính xác xung đột xuyên qua nửa đêm.
+2. **Quy tắc khóa Ca làm việc & Tiêu chí AI khi chỉnh sửa tin (`UC-54`, `UC-50`):**
+   - Các ca làm việc đã có ứng viên nộp đơn (`totalApplications > 0`) không được xóa hoặc đổi ngày/giờ; chỉ được phép giữ nguyên hoặc tăng số lượng chỉ tiêu (`vacancies`).
+   - Bộ tiêu chí sàng lọc AI (`job_candidate_criteria`) tự động **khóa cố định (freeze)** ngay khi bài đăng đã có ứng viên nộp đơn hoặc khi bài đăng ở trạng thái `Closed` / `Expired`.
+3. **Bộ lọc Quản lý & Sàng lọc Ứng viên (`UC-43`, `UC-51`, `Screen 9.1`):**
+   - **Chế độ mặc định `"Tất cả tin tuyển dụng"`:** Khi mở trang Quản lý ứng viên từ menu, hệ thống mặc định hiển thị tổng hợp ứng viên từ tất cả các tin đã xuất bản (loại bỏ các tin `Draft`, sắp xếp các tin có nhiều hồ sơ lên đầu danh sách) và hiển thị tên bài đăng (`💼 Tên công việc`) trên từng thẻ ứng viên.
+   - **Kết hợp nhiều tiêu chí AI:** Mặc định lọc theo chế độ **`AND`** (*Đạt tất cả tiêu chí đã chọn*) và cho phép Nhà tuyển dụng chuyển đổi linh hoạt giữa **`AND`** và **`OR`** (*Đạt ít nhất 1 tiêu chí*).
+4. **Bảo mật Số điện thoại & Email của Ứng viên trước khi chốt ca (`Screen 9.1`, `Screen 9.2`):**
+   - **Khi chưa chốt ca (`PENDING`, `OFFERED`, `REJECTED`, `WITHDRAWN`, `OFFER_EXPIRED`, `CANCELLED_CONFLICT`, `DECLINED`):**
+     - Trên trang danh sách (`Candidates.tsx`): Hiển thị `🔒 Liên hệ mở sau khi chốt ca`.
+     - Trên trang chi tiết (`CandidateDetail.tsx`): Che một phần Số điện thoại (`098••••321`) và Email (`ho••••@fpt.edu.vn`) kèm dòng chú thích hướng dẫn tự động mở khóa theo từng trạng thái.
+   - **Khi 2 bên đã xác nhận ca làm (`CONFIRMED`, `COMPLETED`, `NO_SHOW`):** Tự động mở khóa và hiển thị đầy đủ 100% Số điện thoại & Email.
+5. **Tinh gọn Giao diện Quản lý Tin tuyển dụng (`Screen 7.1`, `Screen 7.2`):**
+   - Hỗ trợ chọn vị trí qua Bản đồ tương tác (`LocationPickerModal`) kèm mục thu gọn **`▼ Tùy chọn nâng cao: Nhập tọa độ thủ công`** (`Latitude` / `Longitude`) trên form tạo/sửa tin; ẩn dãy số tọa độ GPS thô và mã ID nội bộ (`#id`) trên các trang xem danh sách/chi tiết.
+   - Ẩn nút `Xem ứng viên` / `Duyệt đơn ứng tuyển` đối với các tin đang ở trạng thái Bản nháp (`Draft`).
+
+---
+
+## PHẦN 1: Các Mục Cần Cập Nhật Trong SRS (`Report3.md`)
+
+Dưới đây là **9 vị trí** trong file [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md) thuộc phạm vi của Hoàng (`WBS 08 & WBS 09`):
+
+---
+
+### 1.1. Mục `3.2.17 job_time_slots` (Dòng `379–386`)
+
+- **Vị trí trong [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md#L379-L386):** Bổ sung cột `vacancies`, ràng buộc `CHECK (start_time <> end_time)` và quy tắc ca trong ngày / ca qua đêm (`1–12 giờ`).
+
+#### Nội dung hiện tại (Before):
+```markdown
+**3.2.17 job\_time\_slots**
+
+| Field | Value |
+| :---- | :---- |
+| Purpose | Specifies the exact work dates and time slots for a particular job. |
+| Key business attributes | id (PK), job\_id (FK), work\_date, start\_time, end\_time |
+| Business identity / uniqueness | PRIMARY KEY (id); FK: job\_id → jobs.id |
+| Status / lifecycle | No ENUM status/lifecycle field declared in the supplied DDL. |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+**3.2.17 job\_time\_slots**
+
+| Field | Value |
+| :---- | :---- |
+| Purpose | Specifies the exact work dates, start/end times (supporting both same-day shifts where start\_time \< end\_time and overnight shifts crossing midnight into work\_date + 1 day where start\_time \> end\_time, with duration between 1 and 12 hours), and per-shift vacancy capacities for a particular job. |
+| Key business attributes | id (PK), job\_id (FK), work\_date, start\_time, end\_time, vacancies |
+| Business identity / uniqueness | PRIMARY KEY (id); FK: job\_id → jobs.id; CHECK (start\_time \<\> end\_time); CHECK (vacancies \> 0) |
+| Status / lifecycle | No ENUM status/lifecycle field declared in the supplied DDL. |
+```
+
+---
+
+### 1.2. Mục `III.3.1 Create Job Posting (UC-53)` (Dòng `1059–1067`)
+
+- **Vị trí trong [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md#L1059-L1067):** Thay thế `[REVIEW REQUIRED]` ở `A3. Overnight shifts` bằng quy tắc lưu trữ ca qua đêm và giới hạn thời lượng `1–12 giờ`.
+
+#### Nội dung hiện tại (Before):
+```markdown
+| **Alternative Flows** | A1. Invalid dates/times, non-positive shift vacancies, overlapping owned slots, or no quota: block publication.  A2. AI moderation pending/flagged: job remains non-public until relevant Manager approval.  A3. Overnight shifts: \[REVIEW REQUIRED\] storage/time-zone policy. |  |  |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+| **Alternative Flows** | A1. Invalid dates/times (start\_time = end\_time, shift duration outside 1–12 hours, or past shift start), non-positive shift vacancies, overlapping slots within the same posting (evaluated across calendar days in Asia/Ho\_Chi\_Minh), or no quota: block publication.  A2. AI moderation pending/flagged: job remains non-public until relevant Manager approval.  A3. Overnight shifts (start\_time \> end\_time): stored as a single job\_time\_slot anchored on the shift start date (work\_date in Asia/Ho\_Chi\_Minh) and ending at end\_time on work\_date + 1 day. |  |  |
+```
+
+---
+
+### 1.3. Mục `III.3.2 Edit Job Posting (UC-54)` & `III.3.3 Manage Job Custom Criteria (UC-50)` (Dòng `1069–1088`)
+
+- **Vị trí trong [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md#L1069-L1088):** Xóa `[REVIEW REQUIRED]` ở `UC-50` và làm rõ quy tắc khóa ca làm việc / khóa bộ tiêu chí AI khi tin tuyển dụng đã có ứng viên nộp đơn.
+
+#### Nội dung hiện tại (Before):
+```markdown
+| **Alternative Flows** | A1. Recruiter attempts to change an applied-for shift or criterion affecting existing AI screening: reject or require a reviewed change/version policy.  A2. Invalid input, protected status or concurrent update: preserve persisted values. |  |  |
+| **Postconditions** | The Recruiter’s editable job fields are updated without silently bypassing moderation rules. |  |  |
+
+### **3.3 Manage Job Custom Criteria (UC-50)**
+
+| Primary Actors | Recruiter | Secondary Actors | None identified in the existing workflow. |
+| :---- | :---- | :---- | :---- |
+| **Description** | The Recruiter defines and manages custom criteria used to evaluate or identify suitable candidates for a job. |  |  |
+| **Preconditions** | A valid active account is authenticated with actor role Recruiter; the operation is authorized for the current resource. Job and criteria records (if any) must belong to the Recruiter. |  |  |
+| **Normal Flow** | 1\. Recruiter opens Create/Edit Job Posting and adds job-specific screening criteria.  2\. System shows each criterion name/value and Required option.  3\. Recruiter validates and saves the criteria for the owned job.  4\. System stores criteria in job\_candidate\_criteria.  5\. When an application is submitted, the AI worker evaluates saved criteria asynchronously and stores per-criterion results. |  |  |
+| **Alternative Flows** | A1. Invalid/duplicate criterion or permitted count exceeded: show validation errors.  A2. Criteria altered after applications exist: \[REVIEW REQUIRED\] freeze/version existing criteria to protect result consistency. |  |  |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+| **Alternative Flows** | A1. Recruiter attempts to delete or alter the date/time of an applied-for shift, reduce shift vacancies below active reservations/confirmations, or modify AI criteria after applications exist: block modification and preserve existing records.  A2. Invalid input, CLOSED/EXPIRED job status, or concurrent update: preserve persisted values. |  |  |
+| **Postconditions** | The Recruiter’s editable job fields are updated without silently bypassing moderation rules. |  |  |
+
+### **3.3 Manage Job Custom Criteria (UC-50)**
+
+| Primary Actors | Recruiter | Secondary Actors | None identified in the existing workflow. |
+| :---- | :---- | :---- | :---- |
+| **Description** | The Recruiter defines and manages custom criteria used to evaluate or identify suitable candidates for a job. |  |  |
+| **Preconditions** | A valid active account is authenticated with actor role Recruiter; the operation is authorized for the current resource. Job and criteria records (if any) must belong to the Recruiter, and the job has not yet received applications nor reached CLOSED/EXPIRED status. |  |  |
+| **Normal Flow** | 1\. Recruiter opens Create/Edit Job Posting or Job Detail Criteria Management and configures job-specific screening criteria.  2\. System shows each criterion name/value and Required option.  3\. Recruiter validates and saves the criteria for the owned job.  4\. System stores criteria in job\_candidate\_criteria.  5\. When an application is submitted, the AI worker evaluates saved criteria asynchronously and stores per-criterion results. |  |  |
+| **Alternative Flows** | A1. Invalid/duplicate criterion or permitted count exceeded: show validation errors.  A2. Criteria altered after applications exist or when job is CLOSED/EXPIRED: freeze existing criteria (read-only lock) to protect AI evaluation consistency across applicants. |  |  |
+```
+
+---
+
+### 1.4. Mục `III.4.2 Manage Candidates (UC-43)` & `III.4.3 Filter Candidates by Criteria Using AI (UC-51)` (Dòng `1101–1120`)
+
+- **Vị trí trong [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md#L1101-L1120):** Cập nhật chế độ xem mặc định tất cả tin đã xuất bản, quy tắc ẩn SĐT/Email trước khi chốt ca (`CONFIRMED`), và xóa `[REVIEW REQUIRED]` ở chế độ lọc tiêu chí AI (`AND`/`OR`).
+
+#### Nội dung hiện tại (Before):
+```markdown
+### **4.2 Manage Candidates (UC-43)**
+
+| Primary Actors | Recruiter | Secondary Actors | None identified in the existing workflow. |
+| :---- | :---- | :---- | :---- |
+| **Description** | Recruiter manages per-shift candidate applications and distinguishes applied, invited, confirmed and terminal outcomes. |  |  |
+| **Preconditions** | Authenticated Recruiter owns selected Job Posting and its shift. |  |  |
+| **Normal Flow** | 1\. Recruiter opens candidates for an owned job and selects a shift.  2\. System lists applications and current PENDING/OFFERED/CONFIRMED/final states for the selected shift.  3\. Recruiter filters by application status and saved AI criterion outcomes (MATCH/NO\_MATCH/UNKNOWN).  4\. Recruiter opens applicant details and may reject an eligible PENDING application or send a Job Offer using UC-46.  5\. System refreshes the list after a persisted decision. |  |  |
+| **Alternative Flows** | A1. No candidates/AI results: show empty or not-yet-evaluated state.  A2. Screening FAILED or PROCESSING: do not display as NO\_MATCH.  A3. Another Recruiter owns the job: deny access. |  |  |
+| **Postconditions** | Candidate and per-shift capacity are accurately displayed; viewing does not modify application state. |  |  |
+
+### **4.3 Filter Candidates by Criteria Using AI (UC-51)**
+
+| Primary Actors | Recruiter | Secondary Actors | AI evaluator runs separately before Recruiter filtering |
+| :---- | :---- | :---- | :---- |
+| **Description** | The Recruiter filters candidates for an owned job/shift using precomputed per-criterion AI results; this action does not call the AI model synchronously. |  |  |
+| **Preconditions** | Recruiter owns selected shift; persisted AI results/tasks may exist. |  |  |
+| **Normal Flow** | 1\. Recruiter opens Candidate Management for an owned job and selects a shift.  2\. System lists available job\_candidate\_criteria and status of AI evaluations.  3\. Recruiter selects one or more checkboxes.  4\. Backend queries application\_criteria\_results for persisted MATCH outcomes on selected criterion IDs and scopes results to the job/shift.  5\. System displays matched applications, making UNKNOWN, PROCESSING and FAILED distinct from NO\_MATCH. |  |  |
+| **Alternative Flows** | A1. Missing evaluation: show unprocessed/unavailable, not failed criterion.  A2. AI worker error: show FAILED screening task; candidate application remains valid.  A3. Multiple-checkbox mode: AND/OR is still \[REVIEW REQUIRED\] unless separately approved; do not claim a definitive rule. |  |  |
+| **Postconditions** | Filter results are returned from stored data; no new AI evaluation is triggered by viewing/filtering. |  |  |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+### **4.2 Manage Candidates (UC-43)**
+
+| Primary Actors | Recruiter | Secondary Actors | None identified in the existing workflow. |
+| :---- | :---- | :---- | :---- |
+| **Description** | Recruiter manages candidate applications across all owned published jobs or for a specific job/shift, distinguishing applied, invited, confirmed and terminal outcomes while protecting candidate contact privacy prior to shift confirmation. |  |  |
+| **Preconditions** | Authenticated Recruiter owns the queried Job Postings and shifts. |  |  |
+| **Normal Flow** | 1\. Recruiter opens Candidate Management (defaulting to all owned published jobs sorted by application count, or scoped to a specific job and shift).  2\. System lists applications with their current PENDING/OFFERED/CONFIRMED/final states, masking direct contact info (phone/email) until an application reaches CONFIRMED/COMPLETED/NO\_SHOW.  3\. Recruiter filters by application status, keyword, and saved AI criterion outcomes (MATCH/NO\_MATCH/UNKNOWN).  4\. Recruiter opens applicant details and may reject an eligible PENDING application or send a Job Offer using UC-46.  5\. System refreshes the list after a persisted decision. |  |  |
+| **Alternative Flows** | A1. No candidates/AI results: show empty or not-yet-evaluated state.  A2. Screening FAILED or PROCESSING: do not display as NO\_MATCH.  A3. Another Recruiter owns the job: deny access. |  |  |
+| **Postconditions** | Candidate and per-shift capacity are accurately displayed; viewing does not modify application state. |  |  |
+
+### **4.3 Filter Candidates by Criteria Using AI (UC-51)**
+
+| Primary Actors | Recruiter | Secondary Actors | AI evaluator runs separately before Recruiter filtering |
+| :---- | :---- | :---- | :---- |
+| **Description** | The Recruiter filters candidates for an owned job/shift using precomputed per-criterion AI results; this action does not call the AI model synchronously. |  |  |
+| **Preconditions** | Recruiter owns selected job/shift; persisted AI results/tasks may exist. |  |  |
+| **Normal Flow** | 1\. Recruiter selects a specific owned job (and optionally a shift) in Candidate Management.  2\. System lists available job\_candidate\_criteria and status of AI evaluations.  3\. Recruiter selects one or more criterion checkboxes and chooses the combination mode (defaulting to AND, with an option to switch to OR or filter by all required criteria).  4\. Backend queries application\_criteria\_results for persisted MATCH outcomes according to the selected matchMode (AND/OR) and scopes results to the job/shift.  5\. System displays matched applications, making UNKNOWN, PROCESSING and FAILED distinct from NO\_MATCH. |  |  |
+| **Alternative Flows** | A1. Missing evaluation: show unprocessed/unavailable, not failed criterion.  A2. AI worker error: show FAILED screening task; candidate application remains valid.  A3. All-jobs overview selected: per-job custom criterion checkboxes remain collapsed until a specific job is selected. |  |  |
+| **Postconditions** | Filter results are returned from stored data; no new AI evaluation is triggered by viewing/filtering. |  |  |
+```
+
+---
+
+### 1.5. Mục `III.5.3 Confirm Job Completion (UC-47)` (Dòng `1143–1151`)
+
+- **Vị trí trong [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md#L1143-L1151):** Làm rõ cách tính thời điểm kết thúc ca cho cả ca trong ngày (`work_date`) và ca qua đêm (`work_date + 1 day`).
+
+#### Nội dung hiện tại (Before):
+```markdown
+| **Preconditions** | The application belongs to an owned shift, has status CONFIRMED, and its scheduled work period has ended. |  |  |
+| **Normal Flow** | 1\. Recruiter opens the CONFIRMED application after the shift.  2\. System shows shift and candidate details and a Confirm Completion action.  3\. Recruiter confirms completion.  4\. System verifies authorization, work time and current CONFIRMED status.  5\. System updates status to COMPLETED, records history and enables a permitted candidate review. |  |  |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+| **Preconditions** | The application belongs to an owned shift, has status CONFIRMED, and its scheduled work period has ended (evaluated at end\_time on work\_date for same-day shifts, or end\_time on work\_date + 1 day for overnight shifts in Asia/Ho\_Chi\_Minh). |  |  |
+| **Normal Flow** | 1\. Recruiter opens the CONFIRMED application after the shift.  2\. System shows shift and candidate details and a Confirm Completion action.  3\. Recruiter confirms completion.  4\. System verifies authorization, shift end instant (accounting for work\_date + 1 day when start\_time \> end\_time) and current CONFIRMED status.  5\. System updates status to COMPLETED, records history and enables a permitted candidate review. |  |  |
+```
+
+---
+
+### 1.6. Mục `III.7.2 Create and Edit Job Postings — Field Description` (Dòng `2077–2095`)
+
+- **Vị trí trong [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md#L2077-L2095):** Cập nhật mô tả trường `Workplace address / map location` (ghim bản đồ + tùy chọn nâng cao nhập tọa độ thủ công) và `Shift end time` (hỗ trợ ca qua đêm, thời lượng `1–12 giờ`).
+
+#### Nội dung hiện tại (Before):
+```markdown
+| Workplace address / map location | Required work location when applicable; preserve selected address/coordinates. |
+| Work date | Required for each dated shift; multiple work slots may belong to the posting. |
+| Shift start time | Required exact TIME value; no 60-minute rounding. |
+| Shift end time | Required and after start for a same-day shift; overnight support is not yet approved. |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+| Workplace address / map location | Required work location; supports interactive map pinning, auto-geocoding, and a collapsible advanced manual Latitude/Longitude input option. |
+| Work date | Required start calendar date (in Asia/Ho\_Chi\_Minh) for each shift; multiple work slots may belong to the posting. |
+| Shift start time | Required exact TIME value on work\_date; no 60-minute rounding. |
+| Shift end time | Required exact TIME value (end\_time \<\> start\_time); supports both same-day shifts (end\_time \> start\_time on work\_date) and overnight shifts crossing midnight (end\_time \< start\_time, ending on work\_date + 1 day), with total shift duration between 1 and 12 hours. |
+```
+
+---
+
+### 1.7. Mục `III.9.1 Manage Candidates and AI Screening` (Dòng `2180–2201`)
+
+- **Vị trí trong [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md#L2180-L2201):** Cập nhật hành vi mặc định `"Tất cả tin tuyển dụng"`, ẩn SĐT/Email khi chưa chốt ca, và xóa `[REVIEW REQUIRED]` ở quy tắc kết hợp tiêu chí AI.
+
+#### Nội dung hiện tại (Before):
+```markdown
+**Screen behavior:** Checkbox filtering is proposed to use AND; \[REVIEW REQUIRED\] final combination policy. Distinguish MATCH, NO\_MATCH and UNKNOWN, and show pending/failed AI task states.
+
+**Related use cases:** UC-43, UC-44, UC-50, UC-51.
+
+#### **Field Description**
+
+| Field Name | Description |
+| :---- | :---- |
+| Owned job / shift selector | Restrict candidate results to owned job and selected shift. |
+| Candidate search | Search supported applicant identity keywords. |
+| Application status filter | PENDING/OFFERED/CONFIRMED and eligible other states; independent of AI outcome. |
+| Custom criteria checkboxes | Use saved job criterion names/conditions; UI must clearly indicate selected criteria. |
+| Criteria combination | Multiple selected criteria proposed as AND; \[REVIEW REQUIRED\] confirm final filter logic. |
+| Criterion results | Show MATCH, NO\_MATCH or UNKNOWN from stored application\_criteria\_results. |
+| AI processing badge | Show task PENDING/PROCESSING/FAILED separately; no new AI request on checkbox change. |
+| Candidate list/actions | Display candidate, matched criteria and permitted View/Offer/Reject controls. |
+
+ 
+
+**Note:** AI criterion results are persisted asynchronously as MATCH, NO\_MATCH or UNKNOWN. Recruiter filtering queries stored results; it does not trigger a fresh AI evaluation. \[REVIEW REQUIRED\] Confirm the proposed AND rule for multiple selected criteria.
+```
+
+#### Nội dung thay thế (After):
+```markdown
+**Screen behavior:** Defaults to showing candidates across all published owned jobs (excluding DRAFT postings and prioritizing postings with applications) or scopes to a specific selected job and shift. Multi-criterion checkbox filtering defaults to AND with a recruiter-selectable AND/OR toggle. Direct contact details (phone/email) remain hidden on the summary card until the shift reaches CONFIRMED/COMPLETED/NO\_SHOW.
+
+**Related use cases:** UC-43, UC-44, UC-50, UC-51.
+
+#### **Field Description**
+
+| Field Name | Description |
+| :---- | :---- |
+| Owned job / shift selector | Defaults to all published owned jobs (sorted by application count descending, excluding DRAFT jobs) or restricts candidate results to a specific owned job and shift. |
+| Candidate search | Search applicant name keywords. |
+| Application status filter | PENDING/OFFERED/CONFIRMED and eligible other states; independent of AI outcome. |
+| Custom criteria checkboxes | Use saved job criterion names/conditions when a specific job is selected; UI clearly indicates selected criteria. |
+| Criteria combination | Defaults to AND (must match all selected criteria) with an explicit AND/OR mode selector. |
+| Criterion results | Show MATCH, NO\_MATCH or UNKNOWN from stored application\_criteria\_results. |
+| AI processing badge | Show task PENDING/PROCESSING/FAILED separately; no new AI request on checkbox change. |
+| Candidate list/actions | Display candidate name, applied job title (when viewing all jobs), contact lock status (unlocked only for CONFIRMED/COMPLETED/NO\_SHOW), matched criteria and permitted actions. |
+
+ 
+
+**Note:** AI criterion results are persisted asynchronously as MATCH, NO\_MATCH or UNKNOWN. Recruiter filtering queries stored results using the selected AND/OR combination mode; it does not trigger a fresh AI evaluation.
+```
+
+---
+
+### 1.8. Mục `III.9.2 View Candidate Details and Profile` (Dòng `2219–2228`)
+
+- **Vị trí trong [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md#L2219-L2228):** Bổ sung quy tắc che một phần Số điện thoại & Email (`098••••321`, `ho••••@domain`) kèm thông báo hướng dẫn trước khi 2 bên xác nhận ca làm việc.
+
+#### Nội dung hiện tại (Before):
+```markdown
+| Field Name | Description |
+| :---- | :---- |
+| Candidate identity / profile | Display permitted identity, public skills and work experience. |
+| Application evidence | Show CV snapshot and portfolio evidence where authorized. |
+| Custom criterion table | Present criterion, AI outcome and short reason, including UNKNOWN. |
+| Selected shift | Show exact date/time and applicant status for this application. |
+| View public profile | Respect Job Seeker PUBLIC/HIDDEN visibility and Recruiter access scope. |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+| Field Name | Description |
+| :---- | :---- |
+| Candidate identity / profile | Display full name, gender, date of birth, address, reputation metrics, and public skills. Direct contact fields (phone\_number and email) are partially masked (e.g., 098••••321, ho••••@domain) with a contextual status notice while the application is PENDING/OFFERED/unconfirmed, and automatically unlock in full once the application reaches CONFIRMED, COMPLETED, or NO\_SHOW. |
+| Application evidence | Show CV snapshot and portfolio evidence where authorized. |
+| Custom criterion table | Present criterion, AI outcome and short reason, including UNKNOWN. |
+| Selected shift | Show exact date/time (including overnight shift end-period indicator when end\_time \< start\_time) and applicant status for this application. |
+| View public profile | Respect Job Seeker PUBLIC/HIDDEN visibility and Recruiter access scope. |
+```
+
+---
+
+### 1.9. Mục `V.1 Business Rules — BR-25` (Dòng `3545`)
+
+- **Vị trí trong [`Report3.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report3.md#L3545):** Quy tắc nghiệp vụ `BR-25` về lập lịch ca làm việc (`1–12 giờ`, hỗ trợ ca qua đêm).
+
+#### Nội dung hiện tại (Before):
+```markdown
+| ***BR-25*** | *Recruiter shifts retain exact work\_date, start\_time, and end\_time, with independent vacancies. Shift time is not rounded to hourly calendar cells.* | *Shift scheduling* | *Supports 1–2 hour and minute-specific work engagements.* | *Job-time-slot validation and persistence.* |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+| ***BR-25*** | *Recruiter shifts retain exact work\_date, start\_time, and end\_time (with start\_time \<\> end\_time and duration between 1 and 12 hours), supporting both same-day shifts and overnight shifts ending on work\_date + 1 day, with independent vacancies. Shift time is not rounded to hourly calendar cells.* | *Shift scheduling* | *Supports minute-specific same-day and cross-midnight work engagements without splitting a single overnight shift.* | *ShiftTimeRules, Job-time-slot validation, and persistence.* |
+```
+
+---
+
+## PHẦN 2: Các Mục Cần Cập Nhật Trong SDD (`Report4.md`)
+
+Dưới đây là **5 vị trí** trong [`Report4.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report4.md) (gồm 3 vị trí trực tiếp của Hoàng và 2 vị trí đồng bộ với nhóm ở mục Overnight Shift):
+
+---
+
+### 2.1. Mục `II.3.17 job_time_slots` (Dòng `302–313`)
+
+- **Vị trí trong [`Report4.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report4.md#L302-L313):** Cập nhật ràng buộc vật lý `CHECK (start_time <> end_time)` và quy tắc ca qua đêm `1–12 giờ`.
+
+#### Nội dung hiện tại (Before):
+```markdown
+**3.17 job\_time\_slots**
+
+| Column | Type | Constraints | Notes |
+| :---- | :---- | :---- | :---- |
+| id | BIGINT | PRIMARY KEY, AUTO\_INCREMENT, UNIQUE (composite) | Primary identifier of the record. |
+| job\_id | BIGINT | NOT NULL, UNIQUE (composite), FK → jobs(id) \[ON DELETE CASCADE\] | Parent posting for the dated work shift. |
+| work\_date | DATE | NOT NULL | Calendar date of this work shift. |
+| start\_time | TIME | NOT NULL | Exact shift start time on work\_date. |
+| end\_time | TIME | NOT NULL | Exact shift end time; schema requires end\_time \> start\_time. |
+| vacancies | INT | NOT NULL, CHECK (start\_time \< end\_time), CHECK (vacancies \> 0\) | Authoritative positive capacity for this exact shift; not stored on jobs. |
+
+*Indexes: idx\_shift\_job\_date (job\_id, work\_date, start\_time).*
+```
+
+#### Nội dung thay thế (After):
+```markdown
+**3.17 job\_time\_slots**
+
+| Column | Type | Constraints | Notes |
+| :---- | :---- | :---- | :---- |
+| id | BIGINT | PRIMARY KEY, AUTO\_INCREMENT, UNIQUE (composite) | Primary identifier of the record. |
+| job\_id | BIGINT | NOT NULL, UNIQUE (composite), FK → jobs(id) \[ON DELETE CASCADE\] | Parent posting for the dated work shift. |
+| work\_date | DATE | NOT NULL | Start calendar date of this work shift in Asia/Ho\_Chi\_Minh. |
+| start\_time | TIME | NOT NULL | Exact shift start time on work\_date. |
+| end\_time | TIME | NOT NULL | Exact shift end time on work\_date (when end\_time \> start\_time) or on work\_date + 1 day for overnight shifts (when end\_time \< start\_time); duration must be 1–12 hours. |
+| vacancies | INT | NOT NULL, CHECK (start\_time \<\> end\_time), CHECK (vacancies \> 0\) | Authoritative positive capacity for this exact shift; not stored on jobs. |
+
+*Indexes: idx\_shift\_job\_date (job\_id, work\_date, start\_time).*
+```
+
+---
+
+### 2.2. Mục `III.3.3 Background Workers, Outbox and Notifications — Job Expiration` (Dòng `843`)
+
+- **Vị trí trong [`Report4.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report4.md#L838-L845):** Làm rõ logic hết hạn tin tuyển dụng khi có ca qua đêm (`work_date + 1 day`).
+
+#### Nội dung hiện tại (Before):
+```markdown
+| Job Expiration | Every 5 minutes; OPEN jobs after expired\_at. | Change only matching state, never prematurely expire jobs. | jobs. |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+| Job Expiration | Every 5 minutes; OPEN jobs past expired\_at or whose job\_time\_slots have all ended (evaluating overnight shifts at end\_time on work\_date + 1 day). | Change only matching state, never prematurely expire jobs with active overnight shifts. | jobs, job\_time\_slots. |
+```
+
+---
+
+### 2.3. Mục `IV.2.3 Overnight Shift Handling` (Dòng `1057–1060`)
+
+- **Vị trí trong [`Report4.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report4.md#L1057-L1060):** Cập nhật thiết kế xử lý ca qua đêm với giới hạn `1–12 giờ` và khoảng nửa mở `[StartUtc, EndUtc)`.
+
+#### Nội dung hiện tại (Before):
+```markdown
+### **2.3 Overnight Shift Handling**
+
+The current schema has CHECK (start\_time \< end\_time) on job\_time\_slots and time\_slots, so a single 22:00–06:00 shift or busy interval cannot be persisted. Design for this schema release: the API rejects cross-midnight ranges with an explicit validation error. Supporting one overnight shift in a later release requires start\_at/end\_at datetime schema changes and corresponding schedule queries. Do not silently split one shift into two independent vacancies.
+```
+
+#### Nội dung thay thế (After):
+```markdown
+### **2.3 Overnight Shift Handling**
+
+The job\_time\_slots table enforces CHECK (start\_time \<\> end\_time), allowing a single overnight work shift (e.g., 22:00–06:00) to be persisted on its start date (work\_date) without splitting one shift into two independent vacancies. Domain rule ShiftTimeRules.GetShiftEndDate(work\_date, start\_time, end\_time) resolves the shift end date as work\_date when end\_time \> start\_time and work\_date + 1 day when end\_time \< start\_time, enforcing a shift duration between 1 and 12 hours. All interval overlap checks (within a job posting, against CONFIRMED commitments, and during job completion) convert shifts into half-open intervals \[StartUtc, EndUtc) via VietnamTimeHelper so cross-midnight overlaps with next-day morning shifts are accurately detected. Meanwhile, the weekly recurring busy-grid dictionary (time\_slots) retains 60-minute same-day cells (CHECK (start\_time \< end\_time)).
+```
+
+---
+
+### 2.4. Mục `IV.2.4 Schedule Conflict Scenarios` (Dòng `1061–1073`)
+
+- **Vị trí trong [`Report4.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report4.md#L1061-L1073):** Cập nhật kịch bản kiểm thử ca qua đêm và ca vượt quá 12 giờ.
+
+#### Nội dung hiện tại (Before — Dòng `1072`):
+```markdown
+| Cross-midnight shift | 22:00–06:00 | API rejects due to schema constraint |
+```
+
+#### Nội dung thay thế (After — Dòng `1072`):
+```markdown
+| Cross-midnight shift | Date D 22:00–06:00 (+1d) and Date D+1 05:00–09:00 | Valid overnight shift; overlap with next-day morning shift is detected via \[StartUtc, EndUtc) interval comparison |
+| Zero-duration or \>12h shift | 22:00–22:00 or 22:00–14:00 (+1d, 16h) | API rejects (start\_time \<\> end\_time and duration must be within 1–12 hours) |
+```
+
+---
+
+### 2.5. Mục `IV.3.2 Offer Expiration and Capacity Reservation` (Dòng `1099–1105`)
+
+- **Vị trí trong [`Report4.md`](file:///C:/SEP490_G50_CJOB/Tài%20Liệu/Report4.md#L1099-L1105):** Làm rõ công thức tính `shift_start_utc` và `shift_end_utc` cho cả ca trong ngày và ca qua đêm.
+
+#### Nội dung hiện tại (Before):
+```markdown
+An Offer deadline is the earlier of 12 hours after issuance and shift start, after converting the local Asia/Ho\_Chi\_Minh shift start to UTC. No Offer may be issued after shift start; every Confirm revalidates time without depending on expiry worker timing.
+
+| offer\_expires\_at\_utc \= min(offered\_at\_utc \+ 12 hours, shift\_start\_utc)  active\_reserved \= count(CONFIRMED) \+ count(OFFERED with offer\_expires\_at \> now\_utc)  available\_capacity \= job\_time\_slots.vacancies \- active\_reserved |
+| :---- |
+```
+
+#### Nội dung thay thế (After):
+```markdown
+An Offer deadline is the earlier of 12 hours after issuance and shift start, after converting the local Asia/Ho\_Chi\_Minh shift start (work\_date + start\_time) to UTC. Shift end is evaluated at work\_date + end\_time for same-day shifts and (work\_date + 1 day) + end\_time for overnight shifts (end\_time \< start\_time). No Offer may be issued after shift start; every Confirm and Completion action revalidates UTC bounds without depending on worker timing.
+
+| shift\_start\_utc \= ToUtc(work\_date \+ start\_time, Asia/Ho\_Chi\_Minh)  shift\_end\_date \= (end\_time \> start\_time) ? work\_date : work\_date.AddDays(1)  shift\_end\_utc \= ToUtc(shift\_end\_date \+ end\_time, Asia/Ho\_Chi\_Minh)  offer\_expires\_at\_utc \= min(offered\_at\_utc \+ 12 hours, shift\_start\_utc)  active\_reserved \= count(CONFIRMED) \+ count(OFFERED with offer\_expires\_at \> now\_utc)  available\_capacity \= job\_time\_slots.vacancies \- active\_reserved |
+| :---- |
+```

@@ -261,14 +261,16 @@ public class JobRepository : IJobRepository
     public async Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         var todayDate = DateOnly.FromDateTime(nowUtc);
+        var yesterdayDate = todayDate.AddDays(-1);
         var currentTime = nowUtc.TimeOfDay;
         // Lay cac tin OPEN ma da qua han ExpiredAtUtc hoac co ca lam viec va tat ca cac ca lam viec deu ket thuc
         return await _dbContext.Jobs
             .Where(j => j.Status == JobStatus.Open &&
                 ((j.ExpiredAtUtc.HasValue && j.ExpiredAtUtc.Value <= nowUtc) ||
                  (j.JobTimeSlots.Any() && j.JobTimeSlots.All(s =>
-                     s.WorkDate < todayDate ||
-                     (s.WorkDate == todayDate && s.EndTime <= currentTime)))))
+                     s.StartTime < s.EndTime
+                         ? (s.WorkDate < todayDate || (s.WorkDate == todayDate && s.EndTime <= currentTime))
+                         : (s.WorkDate < yesterdayDate || (s.WorkDate == yesterdayDate && s.EndTime <= currentTime))))))
             .ToListAsync(cancellationToken);
     }
 
