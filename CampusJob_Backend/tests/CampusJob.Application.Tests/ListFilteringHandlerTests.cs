@@ -219,6 +219,8 @@ public class ListFilteringHandlerTests
 
         Task<Post?> IPostRepository.GetByIdAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
         Task<CampusJob.Domain.Entities.Report?> IReportRepository.GetByIdAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        Task<IReadOnlyList<string>> IReportRepository.NotifyManagersNewReportAsync(CampusJob.Domain.Entities.Report report, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+        Task<IReadOnlyList<string>> IReportRepository.NotifyReportResolvedAsync(CampusJob.Domain.Entities.Report report, CampusJob.Domain.Enums.ReportStatus newStatus, string? managerId, string? managerNote, string? actionNote, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         public Task AddAsync(Post post, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public void DeletePost(Post post) => throw new NotSupportedException();
         public Task<PostLike?> GetLikeAsync(long postId, string currentUserId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -230,6 +232,8 @@ public class ListFilteringHandlerTests
         public Task<IReadOnlyList<PostCommentDto>> GetPostCommentsAsync(long postId, long? afterId, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task CreateReportAsync(CampusJob.Domain.Entities.Report report, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> TargetExistsAsync(ReportTargetType targetType, string targetId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> IsTargetOwnedByUserAsync(ReportTargetType targetType, string targetId, string userId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task EnrichTargetTitlesAsync(IReadOnlyList<ReportDto> items, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task CreateModerationActionAsync(ModerationAction moderation, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<Job?> GetJobForModerationAsync(long id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<Post?> GetPostForModerationAsync(long id, CancellationToken cancellationToken = default) => throw new NotSupportedException();

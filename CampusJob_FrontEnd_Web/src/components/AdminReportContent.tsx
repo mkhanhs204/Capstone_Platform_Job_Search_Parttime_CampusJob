@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
 import type { AccountStatus, AdminReportData } from "../api/admin"
-import { reportDate, reportGrowthBuckets, reportPercent, type GrowthUnit } from "../pages/admin/reportMetrics"
+import { reportDate, reportGrowthBuckets, reportPercent, type GrowthUnit } from "../utils/reportMetrics"
 import { number, roleNames, statusNames } from "./adminData"
 import { Card } from "./seeker"
 

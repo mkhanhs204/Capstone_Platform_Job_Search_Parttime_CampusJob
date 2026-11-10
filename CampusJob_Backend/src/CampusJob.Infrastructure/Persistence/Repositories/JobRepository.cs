@@ -423,6 +423,19 @@ public class JobRepository : IJobRepository
         DateTime nowUtc,
         CancellationToken cancellationToken = default)
     {
+        if (!_dbContext.Database.IsRelational())
+        {
+            var ids = scores.Keys.ToHashSet();
+            var jobs = await _dbContext.Jobs.Where(j => ids.Contains(j.Id)).ToListAsync(cancellationToken);
+            foreach (var job in jobs)
+            {
+                job.FeaturedScore = scores[job.Id];
+                job.FeaturedScoreUpdatedAtUtc = nowUtc;
+            }
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
         foreach (var (jobId, score) in scores)
         {
             await _dbContext.Jobs
@@ -433,18 +446,51 @@ public class JobRepository : IJobRepository
         }
     }
 
-    public Task<int> ResetIneligibleFeaturedScoresAsync(
+    public async Task<int> ResetIneligibleFeaturedScoresAsync(
         DateTime nowUtc,
         CancellationToken cancellationToken = default)
-        => _dbContext.Jobs
+        => _dbContext.Database.IsRelational()
+            ? await _dbContext.Jobs
             .Where(j => j.FeaturedScore != 0
                      && (j.Status != JobStatus.Open
                       || j.IsHidden
                       || (j.ExpiredAtUtc != null && j.ExpiredAtUtc <= nowUtc)))
-            .ExecuteUpdateAsync(s => s.SetProperty(j => j.FeaturedScore, 0d), cancellationToken);
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.FeaturedScore, 0d), cancellationToken)
+            : await ResetIneligibleFeaturedScoresInMemoryAsync(nowUtc, cancellationToken);
 
-    public Task IncrementViewCountAsync(long jobId, CancellationToken cancellationToken = default)
-        => _dbContext.Jobs
+    private async Task<int> ResetIneligibleFeaturedScoresInMemoryAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var jobs = await _dbContext.Jobs
+            .Where(j => j.FeaturedScore != 0
+                     && (j.Status != JobStatus.Open
+                      || j.IsHidden
+                      || (j.ExpiredAtUtc != null && j.ExpiredAtUtc <= nowUtc)))
+            .ToListAsync(cancellationToken);
+        foreach (var job in jobs)
+        {
+            job.FeaturedScore = 0d;
+        }
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return jobs.Count;
+    }
+
+    public async Task IncrementViewCountAsync(long jobId, CancellationToken cancellationToken = default)
+    {
+        if (!_dbContext.Database.IsRelational())
+        {
+            await IncrementViewCountInMemoryAsync(jobId, cancellationToken);
+            return;
+        }
+        await _dbContext.Jobs
             .Where(j => j.Id == jobId)
             .ExecuteUpdateAsync(s => s.SetProperty(j => j.ViewCount, j => j.ViewCount + 1), cancellationToken);
+    }
+
+    private async Task<int> IncrementViewCountInMemoryAsync(long jobId, CancellationToken cancellationToken)
+    {
+        var job = await _dbContext.Jobs.FirstOrDefaultAsync(j => j.Id == jobId, cancellationToken);
+        if (job is null) return 0;
+        job.ViewCount += 1;
+        return await _dbContext.SaveChangesAsync(cancellationToken);
+    }
 }

@@ -29,6 +29,9 @@ import {
   packagesApi,
   notificationsApi,
 type NotificationDto,
+  reportsApi,
+  normalizeReportStatus,
+  normalizeReportTargetType,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -82,7 +85,7 @@ const defaultPkgs: Pkg[] = [
 
 
 export type ModJob = { key: string; title: string; company: string; cat: string; pay: string; desc: string; req: string; mod: Mod; modNote?: string; created: string }
-export type VReport = { id: number; code: string; type: "USER" | "JOB" | "POST" | "COMMENT" | "REVIEW"; target: string; reporter: string; reason: string; detail: string; at: string; status: "PENDING" | "RESOLVED" | "REJECTED"; outcome?: string }
+export type VReport = { id: number; code: string; type: "USER" | "JOB" | "POST" | "COMMENT" | "REVIEW"; target: string; reporter: string; reason: string; detail: string; at: string; status: "PENDING" | "RESOLVED" | "REJECTED" | "IN_REVIEW" | "ACCEPTED"; outcome?: string }
 export type Community = { id: number; parent?: number; kind: "POST" | "COMMENT"; author: string; text: string; at: string; reports: number; reasons: string[]; vis: "VISIBLE" | "HIDDEN" | "PENDING_REVIEW"; hideReason?: string }
 export type Review = { id: number; reviewer: string; target: string; rating: number; comment: string; at: string; reports: number; hidden: boolean; hideReason?: string }
 export type Tx = { order: string; recruiter: string; pkg: string; price: number; status: Purchase["status"]; at: string }
@@ -399,6 +402,7 @@ export const actions = {
     } else if (role === "manager") {
       mactions.fetchPackages()
       mactions.fetchTransactions()
+      mactions.fetchReports()
     } else if (role === "admin") {
       aactions.fetchUsers()
       aactions.fetchModerationPolicies()
@@ -628,6 +632,20 @@ export const actions = {
     update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
   },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
+  addRealtimeNotification(item: { id?: number | string; title: string; body: string; at?: string; read?: boolean; href?: string }) {
+    const newNotif: Notif = {
+      id: typeof item.id === "number" ? item.id : Date.now(),
+      title: item.title,
+      body: item.body,
+      at: item.at || "Vừa xong",
+      read: false,
+      href: item.href,
+    }
+    update((s) => ({
+      ...s,
+      notifs: [newNotif, ...s.notifs.filter((n) => n.id !== newNotif.id)],
+    }))
+  },
   async fetchNotifications(isRead?: boolean | string) {
     try {
       const token = localStorage.getItem("cjs_access_token")
@@ -910,6 +928,37 @@ export const mactions = {
   },
   hidePkg: (id: string) => mgr((m) => ({ ...m, pkgs: m.pkgs.map((x) => (x.id === id ? { ...x, hidden: !x.hidden } : x)) }), ["Ẩn/hiện gói đăng tin", id]),
   deletePkg: (id: string) => mgr((m) => ({ ...m, pkgs: m.pkgs.filter((x) => x.id !== id) }), ["Xóa gói đăng tin", id]),
+  async fetchReports() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await reportsApi.getReports({ limit: 50 })
+      const mapped: VReport[] = (res.items || []).map((r) => {
+        const type = normalizeReportTargetType(r.targetType) as VReport["type"]
+        const status = normalizeReportStatus(r.status)
+        return {
+          id: r.id,
+          code: "VR-" + String(r.id).padStart(4, "0"),
+          type,
+          target: r.targetTitle || (type + " #" + r.targetId),
+          reporter: r.reporterName
+            ? (r.reporterName + (r.reporterEmail ? " (" + r.reporterEmail + ")" : ""))
+            : (r.reporterEmail || r.reporterId),
+          reason: r.reason,
+          detail: r.reason,
+          at: formatUtcDateVi(r.createdAtUtc),
+          status,
+        }
+      })
+      mgr((m) => ({
+        ...m,
+        reports: mapped,
+      }))
+      return mapped
+    } catch {
+      // Keep local reports if API fails
+    }
+  },
 }
 
 const wordsOf = (scope: Scope[]) => state.admin.rules.filter((r) => r.active && scope.includes(r.scope)).flatMap((r) => r.pattern.split("|").map((w) => w.trim()).filter(Boolean))
