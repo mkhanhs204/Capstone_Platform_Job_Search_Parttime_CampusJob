@@ -69,3 +69,40 @@ public record UpdateJobCriterionInput(
     string CriterionValue = "",
     bool IsRequired = false
 ) : IJobCriterionInput;
+
+public record CreateRecurringShiftInput(
+    string ShiftName = "",
+    string DaysOfWeek = "[]",
+    TimeSpan StartTime = default,
+    TimeSpan EndTime = default,
+    DateOnly StartDate = default,
+    DateOnly EndDate = default,
+    int Vacancies = 1
+);
+
+public record UpdateRecurringShiftInput(
+    long? Id = null,
+    string ShiftName = "",
+    string DaysOfWeek = "[]",
+    TimeSpan StartTime = default,
+    TimeSpan EndTime = default,
+    DateOnly StartDate = default,
+    DateOnly EndDate = default,
+    int Vacancies = 1
+);
+
+public record JobRecurringShiftDto(
+    long Id,
+    long JobId,
+    string ShiftName,
+    string DaysOfWeek,
+    TimeSpan StartTime,
+    TimeSpan EndTime,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    int Vacancies,
+    int ConfirmedCount = 0,
+    int ActiveOfferedCount = 0,
+    int AvailableVacancies = 0,
+    int TotalApplications = 0
+);

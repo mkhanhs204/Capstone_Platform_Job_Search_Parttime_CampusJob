@@ -278,6 +278,17 @@ public class UpdateJobPostingValidatorTests
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("ExpiredAtUtc"));
     }
+    [Fact]
+    public void Validate_ShouldThrowValidationException_WhenExpiredAtUtcIsNull()
+    {
+        // Arrange
+        var command = CreateValidCommand() with { ExpiredAtUtc = null };
+
+        // Act & Assert
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("ExpiredAtUtc"));
+    }
+
 
     // =========================================================================
     // 8. KIỂM THỬ CA LÀM VIỆC (SHIFTS)

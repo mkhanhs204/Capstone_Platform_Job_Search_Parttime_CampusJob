@@ -321,8 +321,12 @@ CREATE TABLE jobs (
     urgent BOOLEAN NOT NULL DEFAULT FALSE,  
     address VARCHAR(255) NOT NULL,  
     location POINT SRID 4326 NOT NULL,  
+    job_type VARCHAR(30) NOT NULL DEFAULT 'SPECIFIC_SHIFT',
+    vacancies INT NOT NULL DEFAULT 1,
+    deadline DATETIME NULL,
+    is_remote BOOLEAN NOT NULL DEFAULT FALSE,
     salary DECIMAL(12,2) NULL,
-    salary_type VARCHAR(20) NOT NULL DEFAULT 'HOURLY',  
+    salary_type VARCHAR(20) NOT NULL DEFAULT 'HOURLY',  -- HOURLY | SHIFT | DAILY | MONTHLY | PROJECT
     job_status ENUM('DRAFT','OPEN','CLOSED','EXPIRED') NOT NULL DEFAULT 'DRAFT',  
     is_hidden BOOLEAN NOT NULL DEFAULT FALSE,  
     ai_moderation_status ENUM('PENDING','APPROVED','FLAGGED','REJECTED') NOT NULL DEFAULT 'PENDING',  
@@ -355,6 +359,21 @@ CREATE TABLE job_time_slots (
     INDEX idx_shift_job_date (job_id, work_date, start_time),  
     CONSTRAINT chk_shift_time CHECK (start_time < end_time),  
     CONSTRAINT chk_shift_vacancies CHECK (vacancies > 0)  
+) ENGINE=InnoDB;
+
+CREATE TABLE job_recurring_shifts (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    job_id BIGINT NOT NULL,
+    shift_name VARCHAR(100) NOT NULL,
+    days_of_week VARCHAR(50) NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    vacancies INT NOT NULL DEFAULT 1,
+    created_at_utc DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_recurring_shifts_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    INDEX idx_recurring_shifts_job_id (job_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE job_required_skills (
@@ -395,7 +414,8 @@ CREATE TABLE applications (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,  
     jobseeker_id VARCHAR(50) NOT NULL,  
     job_id BIGINT NOT NULL,  
-    job_time_slot_id BIGINT NOT NULL COMMENT 'One application targets exactly one shift',  
+    job_time_slot_id BIGINT NULL COMMENT 'Targets a shift, a recurring shift group, or whole job',  
+    job_recurring_shift_id BIGINT NULL COMMENT 'Targets a specific recurring shift group',  
     status ENUM(  
         'PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED',  
         'CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW'  
@@ -414,6 +434,8 @@ CREATE TABLE applications (
     CONSTRAINT fk_app_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_app_shift_job FOREIGN KEY (job_time_slot_id, job_id)  
         REFERENCES job_time_slots(id, job_id) ON DELETE RESTRICT,  
+    CONSTRAINT fk_app_recurring_shift FOREIGN KEY (job_recurring_shift_id) REFERENCES job_recurring_shifts(id) ON DELETE SET NULL,  
+    INDEX idx_app_recurring_shift (job_recurring_shift_id),  
     UNIQUE KEY uq_app_jobseeker_shift (jobseeker_id, job_time_slot_id),  
     INDEX idx_app_shift_status_expires (job_time_slot_id,status,offer_expires_at),  
     INDEX idx_app_job_status (job_id,status),  

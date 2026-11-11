@@ -6,8 +6,11 @@ import {
   getAiModerationBadge,
   getErrorMessage,
   getJobStatusBadge,
+  getJobTypeBadge,
   getManagerModerationBadge,
+  JobType,
   normalizeJobStatus,
+  normalizeJobType,
   recruitersApi,
   type RecruiterJobSummaryDto,
 } from "../../api"
@@ -135,11 +138,13 @@ export default function RJobs() {
     }
   }
 
-  const formatSalary = (salary?: number | null, salaryType?: string | unknown) => {
+  const formatSalary = (salary?: number | null, salaryType?: string | unknown, isProject?: boolean) => {
     if (!salary) return "Thỏa thuận"
     const st = String(salaryType ?? "").toUpperCase()
     const unit =
-      st === "SHIFT" || st === "1"
+      st === "PROJECT" || st === "4" || (isProject && (st === "DAILY" || st === "2" || st === "SHIFT" || st === "1"))
+        ? "VNĐ/dự án"
+        : st === "SHIFT" || st === "1"
         ? "VNĐ/ca"
         : st === "DAILY" || st === "2"
         ? "VNĐ/ngày"
@@ -308,6 +313,7 @@ export default function RJobs() {
             <ul className="space-y-4">
               {displayedJobs.map((p) => {
                 const normStatus = normalizeJobStatus(p.status)
+                const jobType = normalizeJobType(p.jobType)
                 const badge = getJobStatusBadge(p.status)
                 const aiBadge = getAiModerationBadge(p.aiModerationStatus)
                 const mgrBadge = getManagerModerationBadge(p.managerModerationStatus)
@@ -399,7 +405,9 @@ export default function RJobs() {
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-ink-soft">
                           <span className="font-semibold text-navy">{p.categoryName}</span>
                           <span>·</span>
-                          <span className="font-semibold text-[#12793a]">{formatSalary(p.salary, p.salaryType)}</span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-bold text-[#12793a] border border-emerald-200">
+                            💰 {formatSalary(p.salary, p.salaryType, jobType === JobType.ProjectDeadline)}
+                          </span>
                           <span>·</span>
                           <span>{p.address}</span>
                           {p.expiredAtUtc && (
@@ -455,6 +463,12 @@ export default function RJobs() {
                             Tuyển gấp
                           </span>
                         )}
+                        <Pill t={getJobTypeBadge(p.jobType)} />
+                        {p.isRemote && (
+                          <span className="rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold">
+                            Online / Từ xa
+                          </span>
+                        )}
                         <Pill t={primaryBadge} />
                         {p.isHidden && !isChangesRequested && !isMgrPending && !isMgrRejected && (
                           <span className="rounded-full bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1 text-xs font-bold">
@@ -464,17 +478,70 @@ export default function RJobs() {
                       </div>
                     </div>
 
-                    {/* Hàng dưới: Thống kê ca làm & Các nút thao tác phân cấp rõ ràng */}
+                    {/* Hàng dưới: Thống kê ca làm, Tiến độ tuyển & Các nút thao tác phân cấp rõ ràng */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-4">
-                      <div className="flex flex-wrap items-center gap-2.5 text-xs text-ink-soft">
-                        <span>
-                          Chỉ tiêu: <b className="text-navy">{p.totalVacancies}</b> người
-                        </span>
-                        <span>·</span>
-                        <span>
-                          <b className="text-navy">{p.totalShifts}</b> ca làm việc
-                        </span>
-                      </div>
+                      {(() => {
+                        const vac = jobType === JobType.ProjectDeadline ? (p.vacancies || 1) : p.totalVacancies
+                        const confirmed = p.totalConfirmed ?? 0
+                        const fillPct = vac > 0 ? Math.min(100, Math.round((confirmed / vac) * 100)) : 0
+                        const isDone = confirmed >= vac && vac > 0
+
+                        return (
+                          <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-ink-soft">
+                            {/* Tiến độ tuyển dụng trực quan */}
+                            <div className="inline-flex items-center gap-1.5 rounded-lg bg-snow border border-rule/80 px-2.5 py-1">
+                              <span className="text-ink-soft">Đã tuyển:</span>
+                              <b className={isDone ? "text-[#12793a]" : "text-navy"}>
+                                {confirmed}/{vac}
+                              </b>
+                              <span
+                                className={`text-[10px] font-bold rounded px-1.5 py-0.2 ${
+                                  isDone ? "bg-mint text-[#12793a]" : "bg-sky text-brand"
+                                }`}
+                              >
+                                {fillPct}%
+                              </span>
+                            </div>
+
+                            <span>·</span>
+
+                            {jobType === JobType.ProjectDeadline ? (
+                              p.deadline ? (
+                                (() => {
+                                  const diffDays = Math.ceil(
+                                    (new Date(p.deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+                                  )
+                                  return (
+                                    <span className="inline-flex items-center gap-1 font-semibold text-navy">
+                                      <span>⏳ Hạn bàn giao:</span>
+                                      <b className="text-indigo-800">
+                                        {new Date(p.deadline).toLocaleDateString("vi-VN")}
+                                      </b>
+                                      <span
+                                        className={`text-[10px] font-bold rounded px-1.5 py-0.2 ${
+                                          diffDays <= 3 ? "bg-amber-100 text-amber-800" : "bg-indigo-50 text-indigo-700"
+                                        }`}
+                                      >
+                                        {diffDays > 0 ? `Còn ${diffDays} ngày` : "Đã đến hạn"}
+                                      </span>
+                                    </span>
+                                  )
+                                })()
+                              ) : (
+                                <span>Giao việc theo hạn chót</span>
+                              )
+                            ) : jobType === JobType.RecurringParttime ? (
+                              <span>
+                                <b className="text-navy">{p.totalRecurringShifts ?? p.totalShifts}</b> nhóm ca định kỳ
+                              </span>
+                            ) : (
+                              <span>
+                                <b className="text-navy">{p.totalShifts}</b> ca làm việc
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })()}
 
                       <div className="flex flex-wrap items-center gap-2">
                         {normStatus !== "Draft" && (
@@ -509,13 +576,23 @@ export default function RJobs() {
                           >
                             Tiếp tục soạn
                           </a>
-                        ) : isEditable ? (
+                        ) : isEditable && !isExpired ? (
                           <a
                             href={`#/r/edit/${p.id}`}
                             className="rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-semibold text-navy hover:border-brand hover:text-brand transition-colors"
                           >
                             Chỉnh sửa
                           </a>
+                        ) : isExpired ? (
+                          <button
+                            type="button"
+                            disabled
+                            title="Tin đã quá hạn nhận hồ sơ, không thể chỉnh sửa."
+                            className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-400 cursor-not-allowed inline-flex items-center gap-1 opacity-70"
+                          >
+                            <span>🔒</span>
+                            <span>Đã hết hạn nộp</span>
+                          </button>
                         ) : null}
 
                         {/* Nút menu ba chấm (Thao tác khác) gom các action quản trị trạng thái */}

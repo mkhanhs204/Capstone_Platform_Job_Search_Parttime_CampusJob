@@ -3,18 +3,22 @@ import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
 import { Card, Empty, Modal, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import {
+  formatDaysOfWeekVi,
   getApplicationStatusBadge,
   getErrorMessage,
+  JobType,
   normalizeApplicationStatus,
   normalizeCriterionMatchStatus,
   normalizeJobStatus,
+  normalizeJobType,
   recruitersApi,
   type JobCandidateCriterionDetailDto,
   type JobCandidateItemDto,
+  type JobRecurringShiftDto,
   type RecruiterJobShiftDetailDto,
   type RecruiterJobSummaryDto,
 } from "../../api"
-import { formatShiftTimeRange } from "../../utils/shiftTimeHelper"
+import { formatShiftTimeRange, toShortTime } from "../../utils/shiftTimeHelper"
 
 const PRIMARY_STATUS_TABS = [
   ["ALL", "Tất cả"],
@@ -37,12 +41,16 @@ export default function Candidates() {
   const queryParams = new URLSearchParams(window.location.hash.split("?")[1] || "")
   const initialJobId = Number(queryParams.get("jobId")) || 0
   const initialShiftId = Number(queryParams.get("shiftId")) || 0
+  const initialRecurringShiftId = Number(queryParams.get("recurringShiftId")) || 0
 
   const [jobs, setJobs] = useState<RecruiterJobSummaryDto[]>([])
   const [selectedJobId, setSelectedJobId] = useState<number>(initialJobId)
+  const [selectedJobType, setSelectedJobType] = useState<JobType>(JobType.SpecificShift)
   const [shifts, setShifts] = useState<RecruiterJobShiftDetailDto[]>([])
+  const [recurringShifts, setRecurringShifts] = useState<JobRecurringShiftDto[]>([])
   const [jobCriteria, setJobCriteria] = useState<JobCandidateCriterionDetailDto[]>([])
   const [selectedShiftId, setSelectedShiftId] = useState<number>(initialShiftId)
+  const [selectedRecurringShiftId, setSelectedRecurringShiftId] = useState<number>(initialRecurringShiftId)
 
   // Filters
   const [statusFilter, setStatusFilter] = useState<string>("ALL")
@@ -63,7 +71,6 @@ export default function Candidates() {
   const [totalPages, setTotalPages] = useState<number>(1)
   const [errorMsg, setErrorMsg] = useState<string>("")
   const [batchSuccessMsg, setBatchSuccessMsg] = useState<string>("")
-  const [groupByCandidate, setGroupByCandidate] = useState<boolean>(true)
 
   // Quick Action Modal (Complete shift, Batch Offer, Batch Complete & Give feedback right on list)
   const [actionModal, setActionModal] = useState<{
@@ -113,8 +120,10 @@ export default function Candidates() {
   useEffect(() => {
     if (!selectedJobId) {
       setShifts([])
+      setRecurringShifts([])
       setJobCriteria([])
       setSelectedCriterionIds([])
+      setSelectedJobType(JobType.SpecificShift)
       return
     }
 
@@ -123,14 +132,18 @@ export default function Candidates() {
       .getJobManageDetail(selectedJobId)
       .then((job) => {
         if (!active) return
+        setSelectedJobType(normalizeJobType(job.jobType))
         setShifts(job.shifts || [])
+        setRecurringShifts(job.recurringShifts || [])
         setJobCriteria(job.candidateCriteria || [])
         setSelectedCriterionIds([])
       })
       .catch(() => {
         if (!active) return
         setShifts([])
+        setRecurringShifts([])
         setJobCriteria([])
+        setSelectedJobType(JobType.SpecificShift)
       })
 
     return () => {
@@ -148,7 +161,12 @@ export default function Candidates() {
       let fullList: JobCandidateItemDto[] = []
       if (selectedJobId > 0) {
         const res = await recruitersApi.getJobCandidates(selectedJobId, {
-          jobTimeSlotId: selectedShiftId > 0 ? selectedShiftId : undefined,
+          jobTimeSlotId:
+            selectedJobType === JobType.SpecificShift && selectedShiftId > 0 ? selectedShiftId : undefined,
+          jobRecurringShiftId:
+            selectedJobType === JobType.RecurringParttime && selectedRecurringShiftId > 0
+              ? selectedRecurringShiftId
+              : undefined,
           status: statusFilter !== "ALL" ? statusFilter : undefined,
           keyword: keyword.trim() || undefined,
           aiScreeningStatus: aiFilter !== "ALL" ? aiFilter : undefined,
@@ -201,17 +219,14 @@ export default function Candidates() {
 
       setAllMatchedCandidates(fullList)
 
-      // Nếu bật chế độ "Gom theo ứng viên", gộp các đơn của cùng 1 ứng viên trong cùng 1 tin tuyển dụng
-      let displaySource = fullList
-      if (groupByCandidate) {
-        const seen = new Set<string>()
-        displaySource = fullList.filter((item) => {
-          const key = `${item.jobId || selectedJobId}_${item.jobSeekerId}`
-          if (seen.has(key)) return false
-          seen.add(key)
-          return true
-        })
-      }
+      // Gộp các đơn của cùng 1 ứng viên trong cùng 1 tin tuyển dụng để hiển thị gọn gàng theo từng ứng viên
+      const seen = new Set<string>()
+      const displaySource = fullList.filter((item) => {
+        const key = `${item.jobId || selectedJobId}_${item.jobSeekerId}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
 
       const total = displaySource.length
       const pages = Math.max(1, Math.ceil(total / pageSize))
@@ -236,13 +251,14 @@ export default function Candidates() {
     loadingJobs,
     jobs,
     selectedJobId,
+    selectedJobType,
     selectedShiftId,
+    selectedRecurringShiftId,
     statusFilter,
     aiFilter,
     selectedCriterionIds,
     matchMode,
     onlyRequiredMatched,
-    groupByCandidate,
     page,
   ])
 
@@ -399,6 +415,7 @@ export default function Candidates() {
               onChange={(e) => {
                 setSelectedJobId(Number(e.target.value))
                 setSelectedShiftId(0)
+                setSelectedRecurringShiftId(0)
                 setPage(1)
               }}
               className="w-full h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors"
@@ -423,35 +440,61 @@ export default function Candidates() {
           </div>
 
           <div>
-            <select
-              value={selectedShiftId}
-              disabled={selectedJobId === 0}
-              onChange={(e) => {
-                setSelectedShiftId(Number(e.target.value))
-                setPage(1)
-              }}
-              className="w-full h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-              title="Lọc theo ca làm việc cụ thể"
-            >
-              {selectedJobId === 0 ? (
+            {selectedJobId === 0 ? (
+              <select
+                disabled
+                className="w-full h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none cursor-not-allowed opacity-60"
+              >
                 <option value={0}>Chọn 1 tin cụ thể để lọc theo ca</option>
-              ) : (
-                <>
-                  <option value={0}>Tất cả ca làm việc ({shifts.length} ca)</option>
-                  {shifts.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {new Date(s.workDate).toLocaleDateString("vi-VN", {
-                        weekday: "short",
-                        day: "2-digit",
-                        month: "2-digit",
-                      })}{" "}
-                      ({formatShiftTimeRange(s.startTime, s.endTime)}) · Chốt {s.confirmedCount}/
-                      {s.vacancies}
-                    </option>
-                  ))}
-                </>
-              )}
-            </select>
+              </select>
+            ) : selectedJobType === JobType.RecurringParttime ? (
+              <select
+                value={selectedRecurringShiftId}
+                onChange={(e) => {
+                  setSelectedRecurringShiftId(Number(e.target.value))
+                  setPage(1)
+                }}
+                className="w-full h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors"
+                title="Lọc theo nhóm ca cố định"
+              >
+                <option value={0}>Tất cả nhóm ca ({recurringShifts.length} nhóm)</option>
+                {recurringShifts.map((rs) => (
+                  <option key={rs.id} value={rs.id}>
+                    {rs.shiftName} ({formatDaysOfWeekVi(rs.daysOfWeek)} · {toShortTime(rs.startTime)}–{toShortTime(rs.endTime)}) · Chốt {rs.confirmedCount}/{rs.vacancies}
+                  </option>
+                ))}
+              </select>
+            ) : selectedJobType === JobType.ProjectDeadline ? (
+              <select
+                disabled
+                className="w-full h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none cursor-not-allowed opacity-75"
+              >
+                <option value={0}>Toàn bộ dự án (Không chia ca · Theo dõi theo deadline)</option>
+              </select>
+            ) : (
+              <select
+                value={selectedShiftId}
+                onChange={(e) => {
+                  setSelectedShiftId(Number(e.target.value))
+                  setPage(1)
+                }}
+                className="w-full h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors"
+                title="Lọc theo ca làm việc cụ thể"
+              >
+                <option value={0}>Tất cả ca làm việc ({shifts.length} ca)</option>
+                {shifts.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {new Date(s.workDate).toLocaleDateString("vi-VN", {
+                      weekday: "short",
+                      day: "2-digit",
+                      month: "2-digit",
+                    })}{" "}
+                    ({formatShiftTimeRange(s.startTime, s.endTime)}) · Chốt {s.confirmedCount}/
+                    {s.vacancies}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <form onSubmit={handleSearch} className="flex gap-1.5">
@@ -479,24 +522,32 @@ export default function Candidates() {
         {/* Hàng 2: Tabs trạng thái tinh gọn & Đếm tổng số */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule/70 pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            {PRIMARY_STATUS_TABS.map(([k, l]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={statusFilter === k}
-                onClick={() => {
-                  setStatusFilter(k)
-                  setPage(1)
-                }}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                  statusFilter === k
-                    ? "bg-navy text-white shadow-xs"
-                    : "bg-snow text-ink-soft hover:bg-mist hover:text-navy"
-                }`}
-              >
-                {l}
-              </button>
-            ))}
+            {PRIMARY_STATUS_TABS.map(([k, l]) => {
+              const label =
+                k === "Confirmed"
+                  ? selectedJobType === JobType.SpecificShift
+                    ? "Đã chốt ca"
+                    : "Đã nhận việc"
+                  : l
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={statusFilter === k}
+                  onClick={() => {
+                    setStatusFilter(k)
+                    setPage(1)
+                  }}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                    statusFilter === k
+                      ? "bg-navy text-white shadow-xs"
+                      : "bg-snow text-ink-soft hover:bg-mist hover:text-navy"
+                  }`}
+                >
+                  {label}
+                </button>
+              )
+            })}
 
             <select
               value={isSecondaryStatus ? statusFilter : ""}
@@ -520,23 +571,6 @@ export default function Candidates() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setGroupByCandidate((prev) => !prev)
-                setPage(1)
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                groupByCandidate
-                  ? "border-brand bg-sky/50 text-brand"
-                  : "border-rule bg-white text-ink-soft hover:border-brand hover:text-navy"
-              }`}
-              title="Gộp các đơn ứng tuyển của cùng 1 ứng viên trong cùng tin tuyển dụng để duyệt trọn gói 1 lần"
-            >
-              <span>👥</span>
-              <span>{groupByCandidate ? "Đang gom theo ứng viên" : "Xem từng đơn lẻ"}</span>
-            </button>
-
             <select
               value={aiFilter}
               onChange={(e) => {
@@ -545,11 +579,9 @@ export default function Candidates() {
               }}
               className="rounded-full border border-rule bg-white px-3 py-1 text-xs font-semibold text-ink-soft outline-none hover:border-brand transition-colors cursor-pointer"
             >
-              <option value="ALL">Tiến trình AI: Tất cả</option>
-              <option value="Completed">Đã phân tích AI</option>
-              <option value="Pending">Đang chờ AI</option>
-              <option value="Processing">Đang xử lý AI</option>
-              <option value="Failed">AI gián đoạn</option>
+              <option value="ALL">Đánh giá AI: Tất cả</option>
+              <option value="Completed">Đã có đánh giá AI</option>
+              <option value="Pending">Đang đối chiếu AI</option>
             </select>
           </div>
         </div>
@@ -690,7 +722,18 @@ export default function Candidates() {
                 (item) => normalizeApplicationStatus(item.status) === "Confirmed"
               )
 
-              const pill = getApplicationStatusBadge(c.status)
+              const candJobType =
+                c.jobType !== undefined && c.jobType !== null
+                  ? normalizeJobType(c.jobType)
+                  : selectedJobType !== undefined
+                  ? selectedJobType
+                  : !c.jobTimeSlotId && !c.jobRecurringShiftId
+                  ? JobType.ProjectDeadline
+                  : c.jobRecurringShiftId
+                  ? JobType.RecurringParttime
+                  : JobType.SpecificShift
+
+              const pill = getApplicationStatusBadge(c.status, candJobType)
               const normStatus = normalizeApplicationStatus(c.status)
               const isContactUnlocked = siblingApps.some((item) => {
                 const st = normalizeApplicationStatus(item.status)
@@ -752,7 +795,11 @@ export default function Candidates() {
                             ) : (
                               <span className="inline-flex items-center gap-1 text-ink-soft">
                                 <span>🔒</span>
-                                <span>Liên hệ mở sau khi chốt ca</span>
+                                <span>
+                                  {candJobType === JobType.SpecificShift
+                                    ? "Liên hệ mở sau khi chốt ca"
+                                    : "Liên hệ mở sau khi tuyển"}
+                                </span>
                               </span>
                             )}
                           </p>
@@ -779,7 +826,7 @@ export default function Candidates() {
 
                       {/* CỘT 2: Ca làm việc (Hỗ trợ hiển thị gom nhiều ca) & Tóm tắt Tiêu chí AI */}
                       <div className="space-y-1.5 border-t border-rule pt-2.5 lg:border-t-0 lg:border-l lg:pl-4 lg:pt-0">
-                        {groupByCandidate && siblingApps.length > 1 ? (
+                        {siblingApps.length > 1 ? (
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs">
                               <span className="font-bold text-navy">
@@ -830,19 +877,40 @@ export default function Candidates() {
                         ) : (
                           <div>
                             <p className="text-xs font-bold text-navy">
-                              {workDateStr
-                                ? new Date(workDateStr).toLocaleDateString("vi-VN", {
-                                    weekday: "short",
-                                    day: "2-digit",
-                                    month: "2-digit",
-                                    year: "numeric",
-                                  })
-                                : "Chưa rõ ngày"}
+                              {c.recurringShiftName ? (
+                                <span className="text-brand font-bold">
+                                  {c.recurringShiftName}
+                                  {c.recurringDaysOfWeek ? ` (${formatDaysOfWeekVi(c.recurringDaysOfWeek)})` : ""}
+                                </span>
+                              ) : !c.jobTimeSlotId && !c.jobRecurringShiftId ? (
+                                <span className="text-indigo-700 font-bold">Dự án / Freelance</span>
+                              ) : workDateStr ? (
+                                new Date(workDateStr).toLocaleDateString("vi-VN", {
+                                  weekday: "short",
+                                  day: "2-digit",
+                                  month: "2-digit",
+                                  year: "numeric",
+                                })
+                              ) : (
+                                "Chưa rõ ngày"
+                              )}
                             </p>
                             <p className="font-mono text-[11px] text-ink-soft mt-0.5">
-                              {formatShiftTimeRange(startTimeStr, endTimeStr)}
+                              {candJobType === JobType.ProjectDeadline ? (
+                                <span className="font-sans text-[11px] text-ink-soft">Theo dõi theo hạn chót</span>
+                              ) : startTimeStr && endTimeStr ? (
+                                formatShiftTimeRange(startTimeStr, endTimeStr)
+                              ) : c.recurringShiftName ? (
+                                <span className="text-[11px] text-ink-soft">Nhóm ca cố định</span>
+                              ) : (
+                                ""
+                              )}
                               {c.shiftVacancies > 0
-                                ? ` · Đã chốt ${c.shiftConfirmedCount}/${c.shiftVacancies}`
+                                ? ` · ${
+                                    candJobType === JobType.ProjectDeadline
+                                      ? "Đã tuyển"
+                                      : "Đã chốt"
+                                  } ${c.shiftConfirmedCount}/${c.shiftVacancies}`
                                 : ""}
                             </p>
                           </div>
@@ -872,7 +940,7 @@ export default function Candidates() {
                           </div>
                         ) : (
                           <span className="block text-[11px] text-ink-soft">
-                            Không áp dụng tiêu chí AI
+                            Không yêu cầu tiêu chí riêng
                           </span>
                         )}
                       </div>
@@ -938,9 +1006,14 @@ export default function Candidates() {
                                 setActionModal({ type: "complete", cand: c })
                               }}
                               className="rounded-full bg-[#12793a] px-3 py-1 text-xs font-bold text-white hover:bg-[#0e6330] shadow-sm transition-all whitespace-nowrap cursor-pointer flex items-center gap-1"
-                              title="Bấm để xác nhận hoàn thành ca làm việc ngay tại đây"
+                              title="Bấm để xác nhận hoàn thành ngay tại đây"
                             >
-                              <span>✓</span> Hoàn thành ca
+                              <span>✓</span>{" "}
+                              {candJobType === JobType.ProjectDeadline
+                                ? "Nghiệm thu xong"
+                                : candJobType === JobType.RecurringParttime
+                                ? "Hoàn thành"
+                                : "Hoàn thành ca"}
                             </button>
                             <a
                               href={detailHref}
@@ -999,8 +1072,7 @@ export default function Candidates() {
           {/* Phân trang */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-sm text-ink-soft">
             <span>
-              Hiển thị <b>{candidates.length}</b> / <b>{totalCount}</b>{" "}
-              {groupByCandidate ? "ứng viên" : "đơn ứng tuyển"}
+              Hiển thị <b>{candidates.length}</b> / <b>{totalCount}</b> ứng viên
             </span>
 
             <div className="flex items-center gap-2">

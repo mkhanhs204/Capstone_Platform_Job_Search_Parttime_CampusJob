@@ -49,12 +49,28 @@ export interface RecruiterEkycVerificationResultDto {
 
 // --- Job Posting Types ---
 
-export type SalaryType = "HOURLY" | "SHIFT" | "DAILY" | "MONTHLY"
+export enum JobType {
+  SpecificShift = 1,
+  RecurringParttime = 2,
+  ProjectDeadline = 3,
+}
+
+export type SalaryType = "HOURLY" | "SHIFT" | "DAILY" | "MONTHLY" | "PROJECT"
 
 export interface CreateJobShiftPayload {
   workDate: string // YYYY-MM-DD
   startTime: string // HH:mm:ss or HH:mm
   endTime: string // HH:mm:ss or HH:mm
+  vacancies: number
+}
+
+export interface CreateRecurringShiftPayload {
+  shiftName: string
+  daysOfWeek: string // JSON string e.g. "[1,2,3,4,5]"
+  startTime: string // HH:mm:ss or HH:mm
+  endTime: string // HH:mm:ss or HH:mm
+  startDate: string // YYYY-MM-DD
+  endDate: string // YYYY-MM-DD
   vacancies: number
 }
 
@@ -70,6 +86,10 @@ export interface CreateJobSkillPayload {
 }
 
 export interface CreateJobPayload {
+  jobType?: number
+  vacancies?: number | null
+  deadline?: string | null
+  isRemote?: boolean
   categoryId: number
   title: string
   description: string
@@ -82,7 +102,8 @@ export interface CreateJobPayload {
   salaryType?: SalaryType
   expiredAtUtc?: string | null
   publishNow: boolean
-  shifts: CreateJobShiftPayload[]
+  shifts?: CreateJobShiftPayload[]
+  recurringShifts?: CreateRecurringShiftPayload[]
   requiredSkills?: CreateJobSkillPayload[]
   candidateCriteria: CreateJobCriterionPayload[]
 }
@@ -95,6 +116,17 @@ export interface UpdateJobShiftPayload {
   vacancies: number
 }
 
+export interface UpdateRecurringShiftPayload {
+  id?: number | null
+  shiftName: string
+  daysOfWeek: string
+  startTime: string
+  endTime: string
+  startDate: string
+  endDate: string
+  vacancies: number
+}
+
 export interface UpdateJobCriterionPayload {
   id?: number
   criterionName: string
@@ -103,6 +135,10 @@ export interface UpdateJobCriterionPayload {
 }
 
 export interface UpdateJobPayload {
+  jobType?: number
+  vacancies?: number | null
+  deadline?: string | null
+  isRemote?: boolean
   categoryId: number
   title: string
   description: string
@@ -115,7 +151,8 @@ export interface UpdateJobPayload {
   salaryType?: SalaryType
   expiredAtUtc?: string | null
   publishNow: boolean
-  shifts: UpdateJobShiftPayload[]
+  shifts?: UpdateJobShiftPayload[]
+  recurringShifts?: UpdateRecurringShiftPayload[]
   requiredSkills?: CreateJobSkillPayload[]
   candidateCriteria: UpdateJobCriterionPayload[]
 }
@@ -136,8 +173,14 @@ export interface RecruiterJobSummaryDto {
   createdAtUtc: string
   expiredAtUtc?: string | null
   totalShifts: number
+  totalRecurringShifts?: number
   totalVacancies: number
+  totalConfirmed?: number
   totalApplications: number
+  jobType?: number | string
+  vacancies?: number | null
+  deadline?: string | null
+  isRemote?: boolean
 }
 
 export interface RecruiterJobShiftDetailDto {
@@ -150,6 +193,22 @@ export interface RecruiterJobShiftDetailDto {
   confirmedCount: number
   activeOfferedCount: number
   hasApplications: boolean
+}
+
+export interface JobRecurringShiftDto {
+  id: number
+  jobId: number
+  shiftName: string
+  daysOfWeek: string
+  startTime: string
+  endTime: string
+  startDate: string
+  endDate: string
+  vacancies: number
+  confirmedCount: number
+  activeOfferedCount: number
+  availableVacancies: number
+  totalApplications?: number
 }
 
 export interface JobRequiredSkillDetailDto {
@@ -186,6 +245,13 @@ export interface RecruiterJobDetailDto {
   managerModerationStatus: number | string
   createdAtUtc: string
   expiredAtUtc?: string | null
+  jobType?: number | string
+  vacancies?: number | null
+  deadline?: string | null
+  isRemote?: boolean
+  totalApplications?: number
+  totalConfirmed?: number
+  recurringShifts?: JobRecurringShiftDto[]
   shifts: RecruiterJobShiftDetailDto[]
   requiredSkills: JobRequiredSkillDetailDto[]
   candidateCriteria: JobCandidateCriterionDetailDto[]
@@ -255,6 +321,7 @@ export interface JobCriterionInputDto {
 
 export interface GetJobCandidatesQueryParams {
   jobTimeSlotId?: number
+  jobRecurringShiftId?: number
   status?: string | number
   keyword?: string
   matchedCriterionIds?: number[]
@@ -275,10 +342,18 @@ export interface CandidateCriterionBadgeDto {
 export interface JobCandidateItemDto {
   applicationId: number
   jobId: number
-  jobTimeSlotId: number
-  workDate: string
-  startTime: string
-  endTime: string
+  jobTimeSlotId?: number | null
+  jobRecurringShiftId?: number | null
+  recurringShiftName?: string | null
+  recurringDaysOfWeek?: string | null
+  recurringStartDate?: string | null
+  recurringEndDate?: string | null
+  jobType?: number | string
+  deadline?: string | null
+  isRemote?: boolean
+  workDate?: string | null
+  startTime?: string | null
+  endTime?: string | null
   // Thống kê sức chứa ca làm
   shiftVacancies: number
   shiftConfirmedCount: number
@@ -450,10 +525,18 @@ export interface RecruiterCandidateDetailDto {
   applicationId: number
   jobId: number
   jobTitle: string
-  jobTimeSlotId: number
-  workDate: string
-  startTime: string
-  endTime: string
+  jobTimeSlotId?: number | null
+  jobRecurringShiftId?: number | null
+  recurringShiftName?: string | null
+  recurringDaysOfWeek?: string | null
+  recurringStartDate?: string | null
+  recurringEndDate?: string | null
+  jobType?: number | string
+  deadline?: string | null
+  isRemote?: boolean
+  workDate?: string | null
+  startTime?: string | null
+  endTime?: string | null
   shiftVacancies: number
   shiftConfirmedCount: number
   shiftActiveOfferedCount: number
@@ -490,6 +573,10 @@ export interface RecruiterCandidateDetailDto {
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
   statusHistory: RecruiterApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null
+  // Job Type & Project Deadline metadata
+  jobType?: number | string
+  isRemote?: boolean
+  deadline?: string | null
 }
 
 export interface CandidateDecisionResultDto {
@@ -569,6 +656,71 @@ export function getJobStatusBadge(status: unknown): [string, string] {
   }
 }
 
+export function normalizeJobType(type: unknown): JobType {
+  if (
+    type === 2 ||
+    type === "2" ||
+    String(type).toUpperCase() === "RECURRINGPARTTIME" ||
+    String(type).toUpperCase() === "RECURRING_PARTTIME"
+  ) {
+    return JobType.RecurringParttime
+  }
+  if (
+    type === 3 ||
+    type === "3" ||
+    String(type).toUpperCase() === "PROJECTDEADLINE" ||
+    String(type).toUpperCase() === "PROJECT_DEADLINE"
+  ) {
+    return JobType.ProjectDeadline
+  }
+  return JobType.SpecificShift
+}
+
+export function getJobTypeBadge(type: unknown): [string, string] {
+  const norm = normalizeJobType(type)
+  switch (norm) {
+    case JobType.RecurringParttime:
+      return ["Part-time cố định", "bg-purple-100 text-purple-800 border border-purple-200"]
+    case JobType.ProjectDeadline:
+      return ["Dự án / Freelance", "bg-indigo-100 text-indigo-800 border border-indigo-200"]
+    case JobType.SpecificShift:
+    default:
+      return ["Theo ca cụ thể", "bg-sky text-brand border border-sky"]
+  }
+}
+
+export function formatDaysOfWeekVi(raw: string | number[] | undefined | null): string {
+  if (!raw) return ""
+  let days: number[] = []
+  if (Array.isArray(raw)) {
+    days = raw
+  } else if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) days = parsed.map(Number)
+      else days = raw.split(",").map((s) => Number(s.trim())).filter((n) => !isNaN(n))
+    } catch {
+      days = raw.split(",").map((s) => Number(s.trim())).filter((n) => !isNaN(n))
+    }
+  }
+  const dayNames: Record<number, string> = {
+    1: "T2",
+    2: "T3",
+    3: "T4",
+    4: "T5",
+    5: "T6",
+    6: "T7",
+    7: "CN",
+    0: "CN",
+  }
+  const sorted = [...new Set(days)].sort((a, b) => {
+    const na = a === 0 ? 7 : a
+    const nb = b === 0 ? 7 : b
+    return na - nb
+  })
+  return sorted.map((d) => dayNames[d] || `T${d}`).join(", ")
+}
+
 export function getAiModerationBadge(status: unknown): [string, string] {
   const upper = String(status ?? "").toUpperCase()
   if (status === 0 || status === "0" || upper === "PENDING") {
@@ -643,15 +795,20 @@ export function normalizeApplicationStatus(status: unknown): NormalizedApplicati
   return "Pending"
 }
 
-export function getApplicationStatusBadge(status: unknown): [string, string] {
+export function getApplicationStatusBadge(status: unknown, jobType?: unknown): [string, string] {
   const norm = normalizeApplicationStatus(status)
+  const normJobType = jobType !== undefined && jobType !== null ? normalizeJobType(jobType) : undefined
+  const isProjOrRecur =
+    normJobType === JobType.ProjectDeadline ||
+    normJobType === JobType.RecurringParttime
+
   switch (norm) {
     case "Pending":
       return ["Chờ duyệt", "bg-sky text-brand"]
     case "Offered":
       return ["Đã gửi lời mời", "bg-butter text-[#8a6a00]"]
     case "Confirmed":
-      return ["Đã chốt ca", "bg-mint text-[#12793a]"]
+      return [isProjOrRecur ? "Đã nhận việc" : "Đã chốt ca", "bg-mint text-[#12793a]"]
     case "Completed":
       return ["Hoàn thành", "bg-lilac text-[#5b34c9]"]
     case "Rejected":
@@ -808,6 +965,9 @@ export const recruitersApi = {
     if (params) {
       if (params.jobTimeSlotId !== undefined && params.jobTimeSlotId > 0) {
         searchParams.append("jobTimeSlotId", String(params.jobTimeSlotId))
+      }
+      if (params.jobRecurringShiftId !== undefined && params.jobRecurringShiftId > 0) {
+        searchParams.append("jobRecurringShiftId", String(params.jobRecurringShiftId))
       }
       if (params.status !== undefined && params.status !== "") {
         searchParams.append("status", String(params.status))

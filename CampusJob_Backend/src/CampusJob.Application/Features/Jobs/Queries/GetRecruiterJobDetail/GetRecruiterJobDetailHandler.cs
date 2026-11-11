@@ -53,9 +53,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 .ThenBy(s => s.StartTime)
                 .Select(s =>
                 {
-                var totalApps = s.Applications.Count;
-                    var confirmedCount = s.Applications.Count(a =>a.Status == ApplicationStatus.Confirmed ||a.Status == ApplicationStatus.Completed);
-                    var activeOfferedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Offered &&(!a.OfferExpiresAtUtc.HasValue||a.OfferExpiresAtUtc.Value > nowUtc));
+                    var totalApps = s.Applications.Count;
+                    var confirmedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
+                    var activeOfferedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
 
                     return new JobTimeSlotDetailDto
                     {
@@ -70,6 +70,32 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                         HasApplications = totalApps > 0
                     };
                 }).ToList();
+
+            var recurringShifts = (job.RecurringShifts ?? Array.Empty<JobRecurringShift>())
+                .OrderBy(r => r.StartDate)
+                .ThenBy(r => r.StartTime)
+                .Select(r =>
+                {
+                    var (confirmed, activeOffered, available) = r.GetCapacityStats(nowUtc);
+                    return new JobRecurringShiftDto(
+                        r.Id,
+                        r.JobId,
+                        r.ShiftName,
+                        r.DaysOfWeek,
+                        r.StartTime,
+                        r.EndTime,
+                        r.StartDate,
+                        r.EndDate,
+                        r.Vacancies,
+                        confirmed,
+                        activeOffered,
+                        available,
+                        r.Applications.Count
+                    );
+                }).ToList();
+
+            var totalApplications = job.Applications.Count;
+            var totalConfirmed = job.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
 
             var skills = job.JobRequiredSkills
                 .OrderBy(jr => jr.SkillId)
@@ -112,6 +138,13 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 ManagerModerationStatus = job.ManagerModerationStatus,
                 CreatedAtUtc = job.CreatedAtUtc,
                 ExpiredAtUtc = job.ExpiredAtUtc,
+                JobType = job.JobType,
+                Vacancies = job.Vacancies,
+                Deadline = job.Deadline,
+                IsRemote = job.IsRemote,
+                TotalApplications = totalApplications,
+                TotalConfirmed = totalConfirmed,
+                RecurringShifts = recurringShifts,
                 Shifts = shifts,
                 RequiredSkills = skills,
                 CandidateCriteria = criteria

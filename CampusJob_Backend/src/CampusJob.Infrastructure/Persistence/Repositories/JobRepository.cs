@@ -210,6 +210,7 @@ public class JobRepository : IJobRepository
             .AsNoTracking()
             .Include(j => j.Category)
             .Include(j => j.JobTimeSlots)
+            .Include(j => j.RecurringShifts)
             .Include(j => j.Applications)
             .Where(j => j.RecruiterId == rectuiterId);
 
@@ -250,6 +251,8 @@ public class JobRepository : IJobRepository
             .Include(j => j.Category)
             .Include(j => j.JobTimeSlots)
             .ThenInclude(s => s.Applications)
+            .Include(j => j.RecurringShifts)
+            .ThenInclude(rs => rs.Applications)
             .Include(j => j.JobRequiredSkills)
             .ThenInclude(rs => rs.Skill)
             .Include(j => j.JobCandidateCriteria)
@@ -263,14 +266,21 @@ public class JobRepository : IJobRepository
         var todayDate = DateOnly.FromDateTime(nowUtc);
         var yesterdayDate = todayDate.AddDays(-1);
         var currentTime = nowUtc.TimeOfDay;
-        // Lay cac tin OPEN ma da qua han ExpiredAtUtc hoac co ca lam viec va tat ca cac ca lam viec deu ket thuc
+        // Lay cac tin OPEN ma da qua han:
+        // 1. Qua han chung ExpiredAtUtc (neu co)
+        // 2. SPECIFIC_SHIFT: Co ca lam viec va tat ca cac ca lam viec deu da ket thuc
+        // 3. RECURRING_PARTTIME: Co nhom ca lap lai va tat ca cac nhom ca deu da qua end_date
+        // 4. PROJECT_DEADLINE: Co deadline va deadline da qua nowUtc
         return await _dbContext.Jobs
             .Where(j => j.Status == JobStatus.Open &&
                 ((j.ExpiredAtUtc.HasValue && j.ExpiredAtUtc.Value <= nowUtc) ||
-                 (j.JobTimeSlots.Any() && j.JobTimeSlots.All(s =>
+                 (j.JobType == JobType.SpecificShift && j.JobTimeSlots.Any() && j.JobTimeSlots.All(s =>
                      s.StartTime < s.EndTime
                          ? (s.WorkDate < todayDate || (s.WorkDate == todayDate && s.EndTime <= currentTime))
-                         : (s.WorkDate < yesterdayDate || (s.WorkDate == yesterdayDate && s.EndTime <= currentTime))))))
+                         : (s.WorkDate < yesterdayDate || (s.WorkDate == yesterdayDate && s.EndTime <= currentTime)))) ||
+                 (j.JobType == JobType.RecurringParttime && j.RecurringShifts.Any() && j.RecurringShifts.All(r =>
+                     r.EndDate < todayDate || (r.EndDate == todayDate && r.EndTime <= currentTime))) ||
+                 (j.JobType == JobType.ProjectDeadline && j.Deadline.HasValue && j.Deadline.Value <= nowUtc)))
             .ToListAsync(cancellationToken);
     }
 

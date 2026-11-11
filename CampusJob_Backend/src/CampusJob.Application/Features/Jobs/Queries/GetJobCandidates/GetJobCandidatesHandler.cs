@@ -98,7 +98,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 query.AiScreeningStatus,
                 pageNumber,
                 pageSize,
-                cancellationToken);
+                cancellationToken,
+                query.JobRecurringShiftId);
 
             if (applications.Count == 0)
             {
@@ -119,9 +120,56 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 .DistinctBy(s => s.Id)
                 .ToDictionary(s => s.Id, s => s.GetCapacityStats(nowUtc));
 
+            var capacityByRecurringShiftId = applications
+                .Where(a => a.JobRecurringShift is not null)
+                .Select(a => a.JobRecurringShift!)
+                .DistinctBy(s => s.Id)
+                .ToDictionary(s => s.Id, s => s.GetCapacityStats(nowUtc));
+
+            var jobConfirmedCount = job.Applications?.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed) ?? 0;
+            var jobActiveOfferedCount = job.Applications?.Count(a => a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc)) ?? 0;
+
             var dtos = applications.Select(a =>
             {
-                capacityBySlotId.TryGetValue(a.JobTimeSlotId, out var cap);
+                (int ConfirmedCount, int ActiveOfferedCount, int AvailableVacancies) cap;
+                int vacancies;
+                DateOnly workDate;
+                TimeSpan startTime;
+                TimeSpan endTime;
+
+                if (a.JobRecurringShiftId.HasValue && capacityByRecurringShiftId.TryGetValue(a.JobRecurringShiftId.Value, out var recCap))
+                {
+                    cap = recCap;
+                    vacancies = a.JobRecurringShift?.Vacancies ?? 0;
+                    workDate = a.JobRecurringShift?.StartDate ?? DateOnly.MinValue;
+                    startTime = a.JobRecurringShift?.StartTime ?? TimeSpan.Zero;
+                    endTime = a.JobRecurringShift?.EndTime ?? TimeSpan.Zero;
+                }
+                else if (a.JobTimeSlotId.HasValue && capacityBySlotId.TryGetValue(a.JobTimeSlotId.Value, out var slotCap))
+                {
+                    cap = slotCap;
+                    vacancies = a.JobTimeSlot?.Vacancies ?? 0;
+                    workDate = a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue;
+                    startTime = a.JobTimeSlot?.StartTime ?? TimeSpan.Zero;
+                    endTime = a.JobTimeSlot?.EndTime ?? TimeSpan.Zero;
+                }
+                else if (job.JobType == JobType.ProjectDeadline || a.Job?.JobType == JobType.ProjectDeadline)
+                {
+                    cap = (jobConfirmedCount, jobActiveOfferedCount, Math.Max(0, job.Vacancies - (jobConfirmedCount + jobActiveOfferedCount)));
+                    vacancies = job.Vacancies;
+                    workDate = job.Deadline.HasValue ? DateOnly.FromDateTime(job.Deadline.Value) : DateOnly.MinValue;
+                    startTime = TimeSpan.Zero;
+                    endTime = TimeSpan.Zero;
+                }
+                else
+                {
+                    cap = (0, 0, 0);
+                    vacancies = 0;
+                    workDate = DateOnly.MinValue;
+                    startTime = TimeSpan.Zero;
+                    endTime = TimeSpan.Zero;
+                }
+
                 reputationMap.TryGetValue(a.JobSeekerId, out var rep);
 
                 var aiStatus = totalJobCriteriaCount == 0 ? "NOT_REQUIRED" : a.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
@@ -159,12 +207,16 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     ApplicationId = a.Id,
                     JobId = a.JobId,
                     JobTimeSlotId = a.JobTimeSlotId,
-                    WorkDate = a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-                    StartTime = a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
-                    EndTime = a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+                    JobRecurringShiftId = a.JobRecurringShiftId,
+                    RecurringShiftName = a.JobRecurringShift?.ShiftName,
+                    RecurringDaysOfWeek = a.JobRecurringShift?.DaysOfWeek,
+                    JobType = (a.Job ?? job).JobType,
+                    WorkDate = workDate,
+                    StartTime = startTime,
+                    EndTime = endTime,
 
                     // Thong ke suc chua ca lam
-                    ShiftVacancies = a.JobTimeSlot?.Vacancies ?? 0,
+                    ShiftVacancies = vacancies,
                     ShiftConfirmedCount = cap.ConfirmedCount,
                     ShiftActiveOfferedCount = cap.ActiveOfferedCount,
 

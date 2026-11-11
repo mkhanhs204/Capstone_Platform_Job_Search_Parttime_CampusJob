@@ -56,6 +56,13 @@ public record RecruiterJobDetailDto
     public JobManagerModerationStatus ManagerModerationStatus { get; init; }
     public DateTime CreatedAtUtc { get; init; }
     public DateTime? ExpiredAtUtc { get; init; }
+    public JobType JobType { get; init; } = JobType.SpecificShift;
+    public int Vacancies { get; init; } = 1;
+    public DateTime? Deadline { get; init; }
+    public bool IsRemote { get; init; } = false;
+    public int TotalApplications { get; init; }
+    public int TotalConfirmed { get; init; }
+    public IReadOnlyList<JobRecurringShiftDto> RecurringShifts { get; init; } = Array.Empty<JobRecurringShiftDto>();
     public IReadOnlyList<JobTimeSlotDetailDto> Shifts { get; init; } = Array.Empty<JobTimeSlotDetailDto>();
     public IReadOnlyList<JobRequiredSkillDetailDto> RequiredSkills { get; init; } = Array.Empty<JobRequiredSkillDetailDto>();
     public IReadOnlyList<JobCandidateCriterionDetailDto> CandidateCriteria { get; init; } = Array.Empty<JobCandidateCriterionDetailDto>();

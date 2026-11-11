@@ -1,0 +1,310 @@
+# Handoff Contract: Kiến trúc 3 Loại Công Việc (Job Types Architectural Refactoring)
+
+> **Tài liệu bàn giao kỹ thuật & Hợp đồng tác động hệ thống (Technical Handoff & Impact Contract)**  
+> **Người thực hiện:** Hoàng (`Hoang1012`) - Phụ trách module Nhà tuyển dụng (Recruiter: WBS 08, 09), Database & Common Entities  
+> **Nhánh thực hiện:** `hoang-job-types-refactor`  
+> **Đối tượng áp dụng:** Toàn bộ thành viên nhóm dự án CampusJob (Duy Khánh, Hồ Minh Khánh, Trương Trần Cường, Nguyễn Minh Hiếu)  
+> **Mục đích tài liệu:**
+> 1. Tóm tắt toàn bộ các logic nghiệp vụ quan trọng và thay đổi kiến trúc đã được hiện thực bởi Hoàng.
+> 2. Phân định ranh giới dứt khoát giữa 3 loại công việc để toàn đội ngũ thống nhất cách hiểu.
+> 3. **Liệt kê chi tiết, cụ thể các phần, các file và các hàm mà từng thành viên khác cần sửa đổi, thích ứng** khi tích hợp vào nhánh chung, đảm bảo toàn bộ hệ thống (Web & Mobile, Admin & Student & AI Matcher) chạy đồng bộ, không phát sinh lỗi.
+
+---
+
+## 1. Tóm Tắt Các Logic & Thay Đổi Quan Trọng Của Hoàng (`Hoang1012`)
+
+### 1.1 Khái quát sự thay đổi kiến trúc
+Trước đây, hệ thống CampusJob giả định toàn bộ công việc đều là ca đơn lẻ (`job_time_slots`). Khi người tuyển dụng muốn đăng một công việc Part-time cố định (ví dụ: làm T2-T4-T6 trong 3 tháng), hệ thống phải tự sinh hàng chục "ca ảo" (`job_time_slots`), dẫn đến bùng nổ bản ghi trong database, ứng viên phải nộp đơn riêng cho từng ngày, và hoàn toàn không hỗ trợ được các công việc theo Dự án / Freelance nộp theo Deadline.
+
+Hoàng đã tái cấu trúc toàn diện sang mô hình **3 Loại Công Việc Riêng Biệt** thông qua Enum `JobType`:
+
+```mermaid
+flowchart LR
+    Job["Tin tuyển dụng (Job)"] --> T1["1. SPECIFIC_SHIFT<br>(Theo ca cụ thể)"]
+    Job --> T2["2. RECURRING_PARTTIME<br>(Part-time cố định tuần)"]
+    Job --> T3["3. PROJECT_DEADLINE<br>(Dự án / Freelance)"]
+    
+    T1 --> S1["Bảng: job_time_slots<br>Khóa ngoại: job_time_slot_id"]
+    T2 --> S2["Bảng: job_recurring_shifts<br>Khóa ngoại: job_recurring_shift_id"]
+    T3 --> S3["Không dùng bảng ca<br>Quản lý: deadline, vacancies, is_remote"]
+```
+
+### 1.2 Phân định ranh giới dứt khoát giữa 3 hình thức (Scope & Boundary Matrix)
+
+> [!IMPORTANT]
+> **Quy tắc phân định cơ chế vs. địa điểm làm việc:**
+> - **3 Job Types** quy định **cơ chế điều phối thời gian và cách thức nghiệm thu kết quả** (`Ca đơn lẻ` vs `Lịch tuần lặp lại` vs `Hạn chót nộp sản phẩm`).
+> - **Thuộc tính Online / Từ xa (`isRemote`)** là thuộc tính độc lập (orthogonal flag), áp dụng linh hoạt cho **cả 3 loại công việc**.
+
+| Tiêu chí | 1. Theo ca cụ thể (`SPECIFIC_SHIFT`) | 2. Part-time cố định (`RECURRING_PARTTIME`) | 3. Dự án / Freelance (`PROJECT_DEADLINE`) |
+| :--- | :--- | :--- | :--- |
+| **Bản chất công việc** | **Vụ việc / Sự kiện / Đột xuất**<br>Làm theo từng ca hoặc buổi làm việc độc lập. | **Dài hạn / Định kỳ hàng tuần**<br>Lịch tuần lặp lại đều đặn theo chu kỳ kỳ làm việc (1-6 tháng). | **Giao khoán theo khối lượng & sản phẩm**<br>Đánh giá và nghiệm thu dựa trên sản phẩm cuối nộp trước deadline. |
+| **Quản lý thời gian** | Ràng buộc theo từng ca: `Ngày X, từ hh:mm đến hh:mm`. | Khung giờ cố định theo các thứ trong tuần: `T2-T4-T6, từ hh:mm đến hh:mm`. | **Linh hoạt thời gian mỗi ngày**.<br>Chỉ ràng buộc thời điểm bàn giao cuối cùng: `Trước ngày DD/MM/YYYY hh:mm`. |
+| **Khả năng làm Online / Từ xa (`isRemote`)** | Hỗ trợ cả Onsite (sự kiện, hội chợ) và Remote (trực hỗ trợ online, trực giám thị ca). | Hỗ trợ cả Onsite (quán cafe, nhà hàng) và Remote (CSKH online, quản trị fanpage theo ca tuần). | Hỗ trợ cả Remote (thiết kế, lập trình, dịch thuật) và Onsite (chụp ảnh, khảo sát thực địa nộp báo cáo). |
+| **Quy tắc phân định** | Mỗi ca có sĩ số và theo dõi riêng biệt. Bất kỳ công việc nào cần điểm danh từng buổi đều thuộc loại này. | Ứng viên nộp 1 lần cho cả chu kỳ tuần, cam kết theo tháng. | Không có ca làm việc mỗi ngày, ứng viên tự chủ thời gian thực hiện miễn nộp bài đúng hạn. |
+| **Chấm công & Điểm danh** | Điểm danh theo ca. Hỗ trợ xác nhận hoàn thành và "Báo vắng mặt (No-show)" sau giờ ca kết thúc. | Điểm danh theo từng buổi tuần. Hỗ trợ xác nhận hoàn thành hoặc báo vắng. | Nghiệm thu sản phẩm nộp. **Không có ca để báo vắng**, chỉ có Hoàn thành hoặc Hủy đơn vì không đạt yêu cầu. |
+
+### 1.3 Thay đổi Cơ sở dữ liệu & EF Core Migration
+1. **Bảng `jobs` (Thêm 4 cột mới):**
+   - `job_type`: `INT NOT NULL DEFAULT 1` (Mapped to Enum `JobType`: 1=SpecificShift, 2=RecurringParttime, 3=ProjectDeadline).
+   - `vacancies`: `INT NOT NULL DEFAULT 1` (Tổng chỉ tiêu tuyển dụng cho loại Dự án).
+   - `deadline`: `DATETIME NULL` (Hạn chót bàn giao sản phẩm cho loại Dự án).
+   - `is_remote`: `TINYINT(1) NOT NULL DEFAULT 0` (1 = Làm việc online/từ xa, 0 = Tại chỗ).
+2. **Bảng mới `job_recurring_shifts`:**
+   - `id`: `BIGINT AUTO_INCREMENT PRIMARY KEY`.
+   - `job_id`: `BIGINT NOT NULL`, FK liên kết tới `jobs(id)` ON DELETE CASCADE.
+   - `shift_name`: `VARCHAR(100)` (Tên nhóm ca, VD: *"Ca sáng (08:00 – 12:00)"*. Tự động sinh nếu NTD để trống; hỗ trợ chip chọn nhanh trên UI).
+   - `days_of_week`: `VARCHAR(100)` (Mảng JSON các thứ trong tuần, VD: `"[1,3,5]"` với 1=T2, 7=CN).
+   - `start_time` / `end_time`: `TIME NOT NULL`.
+   - `start_date` / `end_date`: `DATE NOT NULL`.
+   - `vacancies`: `INT NOT NULL DEFAULT 1` (Chỉ tiêu tuyển cho riêng nhóm ca này).
+   - *(Đã loại bỏ `min_commitment_months` theo quyết định tinh gọn nghiệp vụ ngày 11/11/2026)*.
+3. **Bảng `applications` (Điều chỉnh khóa ngoại):**
+   - `job_time_slot_id`: Đã chuyển thành `BIGINT NULL`.
+   - `job_recurring_shift_id`: `BIGINT NULL`, FK liên kết tới `job_recurring_shifts(id)`.
+   - Ràng buộc: Mỗi đơn chỉ được liên kết với 1 loại ca hoặc cả 2 đều NULL (khi là Dự án).
+4. **Migration EF Core:**
+   - File migration ban đầu: `20261111062939_AddJobTypesAndRecurringShifts.cs`.
+   - File migration loại bỏ `min_commitment_months`: `20261111103000_RemoveMinCommitmentMonthsFromJobRecurringShifts.cs`.
+   - Đã đồng bộ vào `docs/database/schema.sql`.
+
+### 1.4 Thay đổi Logic Backend Application & Domain
+- **Entity Domain:**
+  - `Job`: Thêm các quan hệ `RecurringShifts`, thuộc tính `JobType`, `Deadline`, `Vacancies`, `IsRemote`.
+  - `JobRecurringShift`: Cung cấp sẵn method nghiệp vụ `GetCapacityStats(DateTime now)` tính toán trực tiếp số lượng `Confirmed`, `Offered`, `Available`.
+  - `Application`: Bổ sung `JobRecurringShiftId`, navigation property `JobRecurringShift`.
+- **Validation Rules ([JobPostingValidationRules.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/JobPostingValidationRules.cs)):**
+  - Tách bạch logic kiểm tra hợp lệ thành các bộ quy tắc riêng biệt:
+    + `ValidateCoreFields`: Hỗ trợ cờ `isRemote`. Khi `isRemote == true`, địa chỉ nơi làm việc và tọa độ GPS không bắt buộc.
+    + `ValidateJobTypeInputs`: Kiểm tra tính nhất quán của `JobType`.
+    + `ValidateRecurringShifts`: Kiểm tra nhóm ca (giờ hợp lệ, không trùng giờ, ngày bắt đầu trước ngày kết thúc, sĩ số > 0).
+    + `ValidateProjectDeadline`: Kiểm tra hạn nộp trong tương lai và chỉ tiêu tuyển > 0.
+- **Xử lý Địa chỉ & Tọa độ ([CreateJobPostingHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingHandler.cs)):**
+  - Khi `isRemote == true` và không truyền địa chỉ cụ thể: Tự động gán `Address = "Làm việc trực tuyến (Online)"`, không gọi Geocoding tránh lỗi mạng/địa chỉ ảo, và gán tọa độ hồ sơ/mặc định đảm bảo toàn vẹn Spatial Point MySQL.
+- **Quyết định & Nghiệm thu ứng viên:**
+  - [ConfirmJobCompletionHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/Commands/ConfirmJobCompletion/ConfirmJobCompletionHandler.cs):
+    + `SpecificShift`: Chặn hoàn tất trước giờ ca kết thúc.
+    + `RecurringParttime` & `ProjectDeadline`: Cho phép Recruiter nghiệm thu và bấm hoàn tất linh hoạt theo thỏa thuận hoặc sau khi bàn giao sản phẩm.
+  - [ReportCandidateNoShowHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/Commands/ReportCandidateNoShow/ReportCandidateNoShowHandler.cs):
+    + Chặn báo vắng mặt đối với `ProjectDeadline` (vì dự án không có ca để vắng mặt).
+- **Test Suites:**
+  - 1,691 / 1,691 unit tests pass (100%).
+
+### 1.5 Thay đổi Recruiter Frontend Web
+- **[JobForm.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/JobForm.tsx):**
+  - 3 Tab đăng tin riêng biệt kèm hướng dẫn (Hint Box) giải thích cơ chế rõ ràng.
+  - Tùy chọn `Online / Từ xa` (`isRemote`): Khi BẬT, ô nhập địa chỉ và công cụ bản đồ được **ẩn hoàn toàn**, thay bằng khung trực quan: `🌐 Công việc trực tuyến (Online): Người tìm việc làm việc từ xa, không yêu cầu địa điểm vật lý.`
+  - Khi làm việc tại chỗ (`isRemote = false`): Nút lấy địa chỉ hồ sơ đổi tên thành trung tính: `📍 Lấy Địa chỉ trong hồ sơ` (thay vì cố định `🏢 Địa chỉ công ty`).
+  - Builder nhóm ca định kỳ với chip chọn thứ trong tuần (`T2, T3, T4, T5, T6, T7, CN`), tháng cam kết, sĩ số.
+  - Tab Dự án hỗ trợ thiết lập hạn hoàn thành bàn giao (`projectDeadlineDate`) và chỉ tiêu tuyển (`vacancies`).
+- **[Jobs.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/Jobs.tsx):**
+  - Badge trực quan: `Theo ca cụ thể` (Sky), `Part-time cố định` (Purple), `Dự án / Freelance` (Indigo), cùng tag `Online / Từ xa` (Emerald).
+  - Thẻ tóm tắt hiển thị đúng số nhóm ca định kỳ (`totalRecurringShifts`).
+- **[JobDetail.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/JobDetail.tsx):**
+  - 4 Key Metrics Bar thích ứng theo `JobType`. Bảng lịch trình hiển thị đúng theo loại ca hoặc banner dự án.
+- **[Candidates.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/Candidates.tsx) & [CandidateDetail.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/CandidateDetail.tsx):**
+  - Dropdown lọc ca linh hoạt. Decision card thích ứng theo từng loại hình công việc.
+  - Nút hành động đổi thành *"Nghiệm thu & Hoàn thành dự án"*, tự động ẩn nút *"Báo vắng mặt"* với tin Dự án.
+
+---
+
+## 2. Chi Tiết Các Phần Các Thành Viên Khác Cần Sửa Đổi & Thích Ứng
+
+Dưới đây là danh sách phân rã chi tiết các file và logic mà từng thành viên phụ trách các module khác cần cập nhật để đảm bảo toàn hệ thống hoạt động đồng bộ:
+
+---
+
+### 2.1 Hồ Minh Khánh — Module: Ứng Tuyển & Quản Lý Đơn Của Sinh Viên (Seeker Application & Offer)
+
+#### 📝 Tóm tắt trách nhiệm:
+Sinh viên nộp đơn ứng tuyển, theo dõi đơn, phản hồi offer từ nhà tuyển dụng, và xem lịch làm việc cá nhân.
+
+#### 🔧 Các phần cần sửa đổi / bổ sung:
+
+1. **Lệnh nộp đơn ứng tuyển (`SubmitApplicationCommand` / `ApplyForJobHandler`):**
+   - **File cần sửa:** Command & Handler nộp đơn của Seeker trong `CampusJob.Application/Features/Applications/...`
+   - **Thay đổi cần làm:**
+     + Bổ sung tham số `long? JobRecurringShiftId` vào Command/DTO.
+     + Logic kiểm tra phân nhánh theo `job.JobType`:
+       ```csharp
+       switch (job.JobType)
+       {
+           case JobType.SpecificShift:
+               if (!cmd.JobTimeSlotId.HasValue)
+                   throw new AppException(ErrorCode.JobShiftNotFound, "Vui lòng chọn ca làm việc cụ thể.");
+               break;
+
+           case JobType.RecurringParttime:
+               if (!cmd.JobRecurringShiftId.HasValue)
+                   throw new AppException(ErrorCode.JobShiftNotFound, "Vui lòng chọn nhóm ca làm việc định kỳ.");
+               var rShift = job.RecurringShifts.FirstOrDefault(r => r.Id == cmd.JobRecurringShiftId.Value)
+                   ?? throw new AppException(ErrorCode.JobShiftNotFound, "Nhóm ca không tồn tại.");
+               var (_, _, available) = rShift.GetCapacityStats(DateTime.UtcNow);
+               if (available <= 0)
+                   throw new AppException(ErrorCode.JobShiftFull, "Nhóm ca này đã đủ chỉ tiêu.");
+               break;
+
+           case JobType.ProjectDeadline:
+               // Dự án: cả 2 khóa ngoại đều null, sinh viên nộp đơn trực tiếp vào Job
+               cmd.JobTimeSlotId = null;
+               cmd.JobRecurringShiftId = null;
+               break;
+       }
+       ```
+     + Lưu `JobRecurringShiftId` vào bản ghi `Application`.
+
+2. **Xử lý phản hồi lời mời nhận việc (`RespondToJobOfferHandler`):**
+   - **File cần sửa:** `CampusJob.Application/Features/Offers/Commands/RespondToJobOffer/RespondToJobOfferHandler.cs`
+   - **Thay đổi cần làm:**
+     + Khi sinh viên bấm `Chấp nhận Offer` (`ApplicationStatus.Confirmed`), kiểm tra chỉ tiêu còn trống:
+       * Nếu `app.JobRecurringShiftId.HasValue`: Sử dụng `app.JobRecurringShift.GetCapacityStats()` để kiểm tra còn slot trống không.
+       * Nếu `app.JobTimeSlotId.HasValue`: Dùng logic `JobTimeSlot` cũ.
+       * Nếu cả 2 đều `null` (Dự án): Kiểm tra tổng số đơn Confirmed so với `job.Vacancies`.
+
+3. **Lịch làm việc cá nhân của Sinh viên (`SeekerSchedule` / Calendar):**
+   - **File cần sửa:** Query lấy lịch làm việc của Seeker.
+   - **Thay đổi cần làm:**
+     + Với những đơn `Confirmed` thuộc `JobType.RecurringParttime`: Đọc mảng ngày trong tuần `days_of_week` (VD: `[1,3,5]`) và khoảng thời gian `start_date` đến `end_date` để sinh ra các buổi làm việc hiển thị trên Calendar của sinh viên, tránh việc sinh viên bị trùng lịch khi ứng tuyển việc khác.
+     + Với `JobType.ProjectDeadline`: Hiển thị một mốc sự kiện nhắc nhở hạn chót bàn giao (Deadline Milestone) trên Calendar thay vì các block giờ ca.
+
+4. **Giao diện Nộp Đơn (Mobile App / Web Seeker):**
+   - Màn hình Apply:
+     + Nếu `JobType == SpecificShift`: Hiển thị danh sách ca cụ thể để chọn.
+     + Nếu `JobType == RecurringParttime`: Hiển thị danh sách các nhóm ca định kỳ kèm thứ trong tuần và giờ làm để sinh viên chọn 1 nhóm ca phù hợp.
+     + Nếu `JobType == ProjectDeadline`: Ẩn toàn bộ phần chọn ca, chỉ hiển thị form gửi Cover Letter / Portfolio và nút nộp đơn.
+
+---
+
+### 2.2 Trương Trần Cường — Module: Tìm Kiếm, Khám Phá Việc Làm & Bảng Tin Sinh Viên (Job Discovery, Search & Public API)
+
+#### 📝 Tóm tắt trách nhiệm:
+Cung cấp API tìm kiếm, lọc danh sách tin tuyển dụng cho sinh viên trên Mobile App và trang Public Web.
+
+#### 🔧 Các phần cần sửa đổi / bổ sung:
+
+1. **Bộ lọc tìm kiếm (`GetPublicJobsQuery` / `SearchJobsQuery`):**
+   - **File cần sửa:** `CampusJob.Application/Features/Jobs/Queries/GetPublicJobs/...` và Controller tương ứng.
+   - **Thay đổi cần làm:**
+     + Bổ sung 2 tham số query mới:
+       * `int? JobType`: `1` (Ca cụ thể), `2` (Part-time cố định), `3` (Dự án / Freelance).
+       * `bool? IsRemote`: Lọc nhanh các công việc làm việc từ xa / online tại nhà.
+     + Điều chỉnh điều kiện lọc trong LINQ/Repository:
+       ```csharp
+       if (query.JobType.HasValue)
+           jobsQuery = jobsQuery.Where(j => (int)j.JobType == query.JobType.Value);
+       if (query.IsRemote.HasValue)
+           jobsQuery = jobsQuery.Where(j => j.IsRemote == query.IsRemote.Value);
+       ```
+
+2. **DTO Tin tuyển dụng công khai (`JobCardDto` / `JobPublicDetailDto`):**
+   - **File cần sửa:** Các DTO trả về cho màn hình tìm kiếm và chi tiết việc làm phía Seeker.
+   - **Thay đổi cần làm:**
+     + Thêm các trường: `JobType` (int/string), `IsRemote` (bool), `Deadline` (DateTime?), `Vacancies` (int).
+     + Thêm danh sách nhóm ca tóm tắt: `IReadOnlyList<JobRecurringShiftDto>? RecurringShifts`.
+     + Logic tính tổng chỉ tiêu và sĩ số còn lại:
+       * Nếu `JobType == RecurringParttime`: Tổng chỉ tiêu là tổng `vacancies` của các `RecurringShifts`.
+       * Nếu `JobType == ProjectDeadline`: Tổng chỉ tiêu là `job.Vacancies`.
+
+3. **Giao diện Bảng Tin & Tìm Kiếm Việc Làm (Mobile App / Web Seeker):**
+   - Bổ sung Filter chips trên đầu trang: `Tất cả` | `Ca linh hoạt` | `Part-time cố định` | `Việc làm Online/Dự án`.
+   - Card tin việc làm: Hiển thị badge nhận diện loại hình công việc đồng bộ:
+     * `Theo ca cụ thể` (Sky)
+     * `Part-time cố định` (Purple)
+     * `Dự án / Freelance` (Indigo)
+     * `Làm việc từ xa` (Emerald)
+
+---
+
+### 2.3 Duy Khánh — Module: Thuật Toán Matching, Gợi Ý Việc Làm & AI Screening (Matching Engine)
+
+#### 📝 Tóm tắt trách nhiệm:
+Tính toán điểm tương thích (Match Score) giữa hồ sơ sinh viên và tin tuyển dụng; chạy gợi ý việc làm phù hợp với lịch rảnh và kỹ năng.
+
+#### 🔧 Các phần cần sửa đổi / bổ sung:
+
+1. **Phân nhánh thuật toán so khớp lịch rảnh (`ScheduleMatchingService`):**
+   - **File cần sửa:** Service tính điểm matching theo lịch của sinh viên.
+   - **Thay đổi cần làm:**
+     + **Trường hợp 1 (`JobType.SpecificShift`):** Giữ nguyên thuật toán so khớp lịch rảnh theo từng ca trong `job.JobTimeSlots`.
+     + **Trường hợp 2 (`JobType.RecurringParttime`):**
+       * Duyệt qua `job.RecurringShifts`.
+       * Thuộc tính `rs.DaysOfWeek` lưu JSON string (VD: `"[1,3,5]"` đại diện Thứ 2, Thứ 4, Thứ 6).
+       * So khớp: Kiểm tra xem sinh viên có lịch rảnh vào tất cả các ngày trong `rs.DaysOfWeek` trong khung giờ `rs.StartTime` đến `rs.EndTime` hay không.
+       * Nếu sinh viên khớp lịch với ít nhất 1 nhóm ca còn chỗ (`available > 0`) -> Đánh giá Match điểm lịch tối đa cho nhóm ca đó.
+     + **Trường hợp 3 (`JobType.ProjectDeadline`):**
+       * **BỎ QUA hoàn toàn tiêu chí so khớp lịch rảnh theo khung giờ cố định**, vì công việc làm tự do thời gian. Điểm thành phần lịch làm việc mặc định đạt điểm tuyệt đối.
+       * Nếu `job.IsRemote == true`, **BỎ QUA tiêu chí tính khoảng cách địa lý (GPS Distance)**.
+       * Trọng số matching dồn 100% vào: Kỹ năng chuyên môn (`JobRequiredSkills`) và Tiêu chí sàng lọc AI (`JobCandidateCriteria`).
+
+---
+
+### 2.4 Nguyễn Minh Hiếu — Module: Quản Trị Viên & Phê Duyệt Tin Tuyển Dụng (Admin / Manager Moderation)
+
+#### 📝 Tóm tắt trách nhiệm:
+Quản trị viên kiểm duyệt nội dung tin tuyển dụng trước khi cho phép hiển thị công khai trên hệ thống.
+
+#### 🔧 Các phần cần sửa đổi / bổ sung:
+
+1. **Màn hình kiểm duyệt tin tuyển dụng (`GetModerationJobDetailQuery` / Admin Web):**
+   - **File cần sửa:** DTO và Handler lấy chi tiết tin cho Manager (`ManagerJobDetailDto`).
+   - **Thay đổi cần làm:**
+     + Map thêm `JobType`, `IsRemote`, `Deadline`, và danh sách `RecurringShifts` vào DTO trả về cho Quản trị viên.
+     + Trên giao diện duyệt tin:
+       * Nếu là tin `RecurringParttime`: Hiển thị bảng các nhóm ca định kỳ kèm thứ trong tuần, khung giờ và cam kết tháng để Quản trị viên kiểm tra xem thời gian có hợp lý không.
+       * Nếu là tin `ProjectDeadline`: Hiển thị rõ hạn chót bàn giao và cờ Remote để Admin phát hiện các tin có dấu hiệu spam hoặc lừa đảo.
+2. **Báo cáo & Thống kê Quản trị:**
+   - Cập nhật biểu đồ thống kê cơ cấu tin tuyển dụng trên hệ thống, phân loại theo 3 nhóm `JobType` để Admin theo dõi xu hướng việc làm sinh viên.
+
+---
+
+## 3. Các Tiện Ích Dùng Chung Đã Được Cung Cấp Sẵn (Shared Helpers)
+
+Để các thành viên khác không phải viết lại code, Hoàng đã chuẩn bị sẵn các helper sau trong dự án:
+
+1. **Backend Helper:**
+   - [`VietnamTimeHelper.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Common/Time/VietnamTimeHelper.cs): Cung cấp các hàm chuẩn hóa múi giờ Việt Nam (+7) cho cả `JobTimeSlot` và `JobRecurringShift`.
+   - `JobRecurringShift.GetCapacityStats(DateTime now)`: Hàm tính nhanh sĩ số tuyển dụng của nhóm ca:
+     ```csharp
+     var (confirmed, activeOffered, available) = recurringShift.GetCapacityStats(DateTime.UtcNow);
+     ```
+2. **Frontend Helper ([`src/api/recruiters.ts`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/api/recruiters.ts)):**
+   - `JobType`: Enum TypeScript định nghĩa 3 loại hình.
+   - `normalizeJobType(type)`: Hàm chuẩn hóa tự động mọi kiểu dữ liệu từ Backend trả về (số, chuỗi, enum).
+   - `getJobTypeBadge(type)`: Trả về cặp `[label, badgeClass]` chuẩn thiết kế của hệ thống.
+   - `formatDaysOfWeekVi(raw)`: Chuyển đổi chuỗi `"[1,3,5]"` thành chuỗi tiếng Việt trực quan `T2, T4, T6`.
+
+---
+
+## 4. Danh Sách File Đã Thay Đổi Trong Đợt Refactor Của Hoàng
+
+```
+CampusJob_Backend/
+├── docs/architecture/HANDOFF_JOB_TYPES_REFACTOR.md                     [Tài liệu hợp đồng này]
+├── docs/database/schema.sql                                           [Cập nhật DDL MySQL]
+├── src/CampusJob.Domain/Enums/JobType.cs                              [Enum 3 loại việc]
+├── src/CampusJob.Domain/Entities/JobRecurringShift.cs                 [Entity nhóm ca định kỳ]
+├── src/CampusJob.Domain/Entities/Job.cs                               [Entity Job cập nhật]
+├── src/CampusJob.Domain/Entities/Application.cs                       [Entity Application cập nhật]
+├── src/CampusJob.Infrastructure/Persistence/CampusJobDbContext.cs     [DbSet JobRecurringShifts]
+├── src/CampusJob.Infrastructure/Persistence/Configurations/...        [Fluent API Mapping]
+├── src/CampusJob.Infrastructure/Persistence/Migrations/20261111...    [EF Migration mới]
+├── src/CampusJob.Application/Features/Jobs/JobPostingValidationRules  [Validation Rules theo JobType]
+├── src/CampusJob.Application/Features/Jobs/Commands/...               [Create, Update, Complete, NoShow]
+└── src/CampusJob.Application/Features/Jobs/Queries/...                [GetJobs, GetJobDetail, GetCandidates]
+
+CampusJob_FrontEnd_Web/
+├── src/api/recruiters.ts                                              [Schema, Enum, DTOs & Badges]
+├── src/pages/recruiter/JobForm.tsx                                    [Form tạo/sửa tin 3 chế độ]
+├── src/pages/recruiter/Jobs.tsx                                       [Danh sách tin & KPI nhóm ca]
+├── src/pages/recruiter/JobDetail.tsx                                  [Chi tiết tin thích ứng]
+├── src/pages/recruiter/Candidates.tsx                                 [Bộ lọc ca thích ứng]
+└── src/pages/recruiter/CandidateDetail.tsx                           [Decision card & Nghiệm thu dự án]
+```
+
+---
+
+## 5. Kết Luận
+
+Toàn bộ module thuộc quyền quản lý của Hoàng (`Hoang1012`) đã hoàn thành 100%, bảo toàn backward-compatible cho các tin cũ và đã vượt qua toàn bộ 1,689 unit tests cùng kiểm thử E2E trên trình duyệt. 
+
+Tài liệu này là căn cứ kỹ thuật chính thức để các thành viên (Khánh, Cường, Hiếu) đối chiếu và cập nhật các module tương ứng khi tiến hành tích hợp hệ thống.

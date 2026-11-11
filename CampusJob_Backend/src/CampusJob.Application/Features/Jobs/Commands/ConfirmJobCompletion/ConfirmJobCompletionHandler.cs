@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -52,10 +52,52 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
                 throw new AppException(ErrorCode.ApplicationNotFound);
             if (application.Status != ApplicationStatus.Confirmed)
                 throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
-            var shift = application.JobTimeSlot
-                ?? throw new AppException(ErrorCode.JobShiftNotFound);
             var nowUtc = DateTime.UtcNow;
-            var shiftEndUtc = VietnamTimeHelper.GetShiftEndUtc(shift);
+            DateTime shiftEndUtc;
+            string shiftDesc;
+            int vacancies;
+            int confirmedCount;
+            int activeOfferedCount;
+            int availableVacancies;
+
+            if (application.JobRecurringShift != null)
+            {
+                var rec = application.JobRecurringShift;
+                shiftEndUtc = VietnamTimeHelper.GetShiftEndUtc(rec);
+                shiftDesc = $"Nhóm ca: {rec.ShiftName}";
+                vacancies = rec.Vacancies;
+                var stats = rec.GetCapacityStats(nowUtc);
+                confirmedCount = stats.ConfirmedCount;
+                activeOfferedCount = stats.ActiveOfferedCount;
+                availableVacancies = stats.AvailableVacancies;
+            }
+            else if (application.JobTimeSlot != null)
+            {
+                var s = application.JobTimeSlot;
+                shiftEndUtc = VietnamTimeHelper.GetShiftEndUtc(s);
+                shiftDesc = $"Ngày {s.WorkDate:yyyy-MM-dd}";
+                vacancies = s.Vacancies;
+                var stats = s.GetCapacityStats(nowUtc);
+                confirmedCount = stats.ConfirmedCount;
+                activeOfferedCount = stats.ActiveOfferedCount;
+                availableVacancies = stats.AvailableVacancies;
+            }
+            else if (job.JobType == JobType.ProjectDeadline)
+            {
+                shiftEndUtc = DateTime.MinValue;
+                shiftDesc = "Dự án";
+                vacancies = job.Vacancies;
+                var confirmed = job.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
+                var offered = job.Applications.Count(a => a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
+                confirmedCount = confirmed;
+                activeOfferedCount = offered;
+                availableVacancies = Math.Max(0, vacancies - (confirmed + offered));
+            }
+            else
+            {
+                throw new AppException(ErrorCode.JobShiftNotFound);
+            }
+
             if (nowUtc < shiftEndUtc)
                 throw new AppException(ErrorCode.ShiftNotEndedCannotComplete);
             var previousStatus = application.Status;
@@ -83,7 +125,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
                     UserId = application.JobSeekerId,
                     NotificationType = "SHIFT_COMPLETED",
                     Title = "Xác nhận hoàn thành ca làm việc",
-                    Content = $"Nhà tuyển dụng đã xác nhận bạn hoàn thành ca làm việc cho công việc '{job.Title}' (Ngày {shift.WorkDate:yyyy-MM-dd}).",
+                    Content = $"Nhà tuyển dụng đã xác nhận bạn hoàn thành ca làm việc cho công việc '{job.Title}' ({shiftDesc}).",
                     IsRead = false,
                     CreatedAtUtc = nowUtc
                 };
@@ -97,7 +139,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
                     {
                         applicationId = application.Id,
                         jobId = job.Id,
-                        jobTimeSlotId = shift.Id,
+                        jobTimeSlotId = application.JobTimeSlotId,
+                        jobRecurringShiftId = application.JobRecurringShiftId,
                         newStatus = "COMPLETED",
                         completedAtUtc = nowUtc
                     }),
@@ -106,19 +149,20 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
                 };
                 await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
-                var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
                 return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
                 {
                     ApplicationId = application.Id,
                     JobId = job.Id,
-                    JobTimeSlotId = shift.Id,
+                    JobTimeSlotId = application.JobTimeSlotId,
+                    JobRecurringShiftId = application.JobRecurringShiftId,
+                    RecurringShiftName = application.JobRecurringShift?.ShiftName,
                     JobSeekerId = application.JobSeekerId,
                     PreviousStatus = previousStatus,
                     CurrentStatus = application.Status,
                     StatusReason = application.StatusReason,
                     CompletedAtUtc = application.CompletedAtUtc,
                     UpdatedAtUtc = application.UpdatedAtUtc,
-                    ShiftVacancies = shift.Vacancies,
+                    ShiftVacancies = vacancies,
                     ShiftConfirmedCount = confirmedCount,
                     ShiftActiveOfferedCount = activeOfferedCount,
                     ShiftAvailableVacancies = availableVacancies,

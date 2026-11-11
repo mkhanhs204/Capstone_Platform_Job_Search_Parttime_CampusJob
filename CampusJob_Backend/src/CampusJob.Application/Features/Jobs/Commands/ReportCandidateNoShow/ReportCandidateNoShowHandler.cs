@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -62,10 +62,36 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
             if (application.Status != ApplicationStatus.Confirmed)
                 throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
 
-            var shift = application.JobTimeSlot
-                ?? throw new AppException(ErrorCode.JobShiftNotFound);
             var nowUtc = DateTime.UtcNow;
-            var shiftStartUtc = VietnamTimeHelper.GetShiftStartUtc(shift);
+            DateTime shiftStartUtc;
+            string shiftDesc;
+            int vacancies;
+
+            if (application.JobRecurringShift != null)
+            {
+                var rec = application.JobRecurringShift;
+                shiftStartUtc = VietnamTimeHelper.GetShiftStartUtc(rec);
+                shiftDesc = $"Nhóm ca: {rec.ShiftName}";
+                vacancies = rec.Vacancies;
+            }
+            else if (application.JobTimeSlot != null)
+            {
+                var s = application.JobTimeSlot;
+                shiftStartUtc = VietnamTimeHelper.GetShiftStartUtc(s);
+                shiftDesc = $"Ngày {s.WorkDate:yyyy-MM-dd}";
+                vacancies = s.Vacancies;
+            }
+            else if (job.JobType == JobType.ProjectDeadline)
+            {
+                shiftStartUtc = DateTime.MinValue;
+                shiftDesc = "Dự án";
+                vacancies = job.Vacancies;
+            }
+            else
+            {
+                throw new AppException(ErrorCode.JobShiftNotFound);
+            }
+
             if (nowUtc < shiftStartUtc)
                 throw new AppException(ErrorCode.ShiftNotStartedCannotMarkOutcome);
 
@@ -96,7 +122,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                     UserId = application.JobSeekerId,
                     NotificationType = "APPLICATION_NO_SHOW",
                     Title = "Ghi nhận vắng mặt ca làm việc (No-Show)",
-                    Content = $"Nhà tuyển dụng đã báo cáo bạn vắng mặt không phép trong ca làm việc '{job.Title}' (Ngày {shift.WorkDate:yyyy-MM-dd}). Lý do: {normalizedReason}",
+                    Content = $"Nhà tuyển dụng đã báo cáo bạn vắng mặt không phép trong ca làm việc '{job.Title}' ({shiftDesc}). Lý do: {normalizedReason}",
                     IsRead = false,
                     CreatedAtUtc = nowUtc
                 };
@@ -110,7 +136,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                     {
                         applicationId = application.Id,
                         jobId = job.Id,
-                        jobTimeSlotId = shift.Id,
+                        jobTimeSlotId = application.JobTimeSlotId,
+                        jobRecurringShiftId = application.JobRecurringShiftId,
                         newStatus = "NO_SHOW"
                     }),
                     DeliveryStatus = NotificationOutboxDeliveryStatus.Pending,
@@ -119,18 +146,46 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-                var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
+                int confirmedCount;
+                int activeOfferedCount;
+                int availableVacancies;
+
+                if (application.JobRecurringShift != null)
+                {
+                    var stats = application.JobRecurringShift.GetCapacityStats(nowUtc);
+                    confirmedCount = stats.ConfirmedCount;
+                    activeOfferedCount = stats.ActiveOfferedCount;
+                    availableVacancies = stats.AvailableVacancies;
+                }
+                else if (application.JobTimeSlot != null)
+                {
+                    var stats = application.JobTimeSlot.GetCapacityStats(nowUtc);
+                    confirmedCount = stats.ConfirmedCount;
+                    activeOfferedCount = stats.ActiveOfferedCount;
+                    availableVacancies = stats.AvailableVacancies;
+                }
+                else
+                {
+                    var confirmed = job.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
+                    var offered = job.Applications.Count(a => a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
+                    confirmedCount = confirmed;
+                    activeOfferedCount = offered;
+                    availableVacancies = Math.Max(0, vacancies - (confirmed + offered));
+                }
+
                 return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
                 {
                     ApplicationId = application.Id,
                     JobId = job.Id,
-                    JobTimeSlotId = shift.Id,
+                    JobTimeSlotId = application.JobTimeSlotId,
+                    JobRecurringShiftId = application.JobRecurringShiftId,
+                    RecurringShiftName = application.JobRecurringShift?.ShiftName,
                     JobSeekerId = application.JobSeekerId,
                     PreviousStatus = previousStatus,
                     CurrentStatus = application.Status,
                     StatusReason = application.StatusReason,
                     UpdatedAtUtc = application.UpdatedAtUtc,
-                    ShiftVacancies = shift.Vacancies,
+                    ShiftVacancies = vacancies,
                     ShiftConfirmedCount = confirmedCount,
                     ShiftActiveOfferedCount = activeOfferedCount,
                     ShiftAvailableVacancies = availableVacancies,

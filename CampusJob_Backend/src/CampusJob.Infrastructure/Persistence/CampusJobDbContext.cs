@@ -28,6 +28,7 @@ public partial class CampusJobDbContext : DbContext
     public DbSet<JobSeekerSpecificBusyDate> JobSeekerSpecificBusyDates => Set<JobSeekerSpecificBusyDate>();
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<JobTimeSlot> JobTimeSlots => Set<JobTimeSlot>();
+    public DbSet<JobRecurringShift> JobRecurringShifts => Set<JobRecurringShift>();
     public DbSet<JobRequiredSkill> JobRequiredSkills => Set<JobRequiredSkill>();
     public DbSet<JobCandidateCriterion> JobCandidateCriteria => Set<JobCandidateCriterion>();
     public DbSet<ApplicationEntity> Applications => Set<ApplicationEntity>();
