@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { Card, SeekerShell } from "../../components/seeker"
 import { Button, Field, PasswordField } from "../../components/ui"
+import LocationPickerModal from "../../components/LocationPickerModal"
 import { actions, useStore } from "../../store"
-import { authApi, getErrorMessage, getValidationErrors } from "../../api"
+import { authApi, getErrorMessage, getValidationErrors, jobSeekersApi } from "../../api"
 
 export default function Account() {
   const { user } = useStore()
@@ -26,7 +27,14 @@ export default function Account() {
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPw, setSavingPw] = useState(false)
 
-  // Fetch full user profile on mount (UC-10)
+  // Address and Geolocation state for Job Matching
+  const [address, setAddress] = useState("")
+  const [coords, setCoords] = useState<{ lat: number | null; lng: number | null }>({ lat: null, lng: null })
+  const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false)
+  const [savingAddress, setSavingAddress] = useState(false)
+  const [addressMsg, setAddressMsg] = useState<{ type: "success" | "error"; text: string } | null>(null)
+
+  // Fetch full user profile and workspace on mount (UC-10)
   useEffect(() => {
     actions.fetchUserProfile().then((p) => {
       if (p) {
@@ -40,6 +48,19 @@ export default function Account() {
         if (p.avatarUrl) setAvatarUrl(p.avatarUrl)
       }
     })
+
+    jobSeekersApi
+      .getMyProfile()
+      .then((workspace) => {
+        if (workspace) {
+          setAddress(workspace.address ?? "")
+          setCoords({
+            lat: workspace.location?.latitude ?? null,
+            lng: workspace.location?.longitude ?? null,
+          })
+        }
+      })
+      .catch(() => {})
   }, [])
 
   if (!user) return null
@@ -71,6 +92,34 @@ export default function Account() {
     } finally {
       setUploadingAvatar(false)
       if (fileInputRef.current) fileInputRef.current.value = ""
+    }
+  }
+
+  // Address and Geolocation Update Handler for Job Matching
+  const handleAddressConfirm = async (loc: {
+    address: string
+    latitude: number
+    longitude: number
+    formattedAddress?: string
+  }) => {
+    setIsLocationPickerOpen(false)
+    setSavingAddress(true)
+    setAddressMsg(null)
+    try {
+      const chosenAddress = loc.formattedAddress || loc.address
+      const res = await jobSeekersApi.updateAddress({
+        address: chosenAddress,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+      })
+      setAddress(res.address)
+      setCoords({ lat: res.latitude, lng: res.longitude })
+      setAddressMsg({ type: "success", text: "Đã cập nhật địa chỉ nơi ở và tọa độ định vị thành công!" })
+      setTimeout(() => setAddressMsg(null), 4000)
+    } catch (err) {
+      setAddressMsg({ type: "error", text: getErrorMessage(err) })
+    } finally {
+      setSavingAddress(false)
     }
   }
 
@@ -241,6 +290,62 @@ export default function Account() {
               )}
             </div>
           </div>
+        </Card>
+
+        {/* Card Địa chỉ nơi ở & Định vị tìm việc (Matching) */}
+        <Card title="Địa chỉ nơi ở & Vị trí tìm việc">
+          <p className="text-xs text-ink-soft mb-4">
+            Địa chỉ này được dùng làm tâm điểm để hệ thống tính khoảng cách và gợi ý các công việc phù hợp gần bạn nhất (trong bán kính thiết lập ở Tiêu chí tìm việc).
+          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-snow border border-rule">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand text-lg">
+                📍
+              </span>
+              <div className="min-w-0">
+                <p className="font-semibold text-navy text-sm">
+                  {address || "Chưa cập nhật địa chỉ nơi ở"}
+                </p>
+                <p className="text-xs text-ink-soft mt-0.5">
+                  {coords.lat && coords.lng
+                    ? `Tọa độ: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
+                    : "Chọn vị trí trên bản đồ để tối ưu độ chính xác của khoảng cách"}
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="!text-xs !py-2 !px-4 shrink-0 font-semibold"
+              onClick={() => setIsLocationPickerOpen(true)}
+              disabled={savingAddress}
+            >
+              {savingAddress ? "Đang lưu..." : "🗺️ Chọn vị trí trên bản đồ"}
+            </Button>
+          </div>
+
+          {addressMsg && (
+            <p
+              className={`mt-3 text-xs font-semibold ${
+                addressMsg.type === "success" ? "text-[#12793a]" : "text-danger"
+              }`}
+            >
+              {addressMsg.text}
+            </p>
+          )}
+
+          {isLocationPickerOpen && (
+            <LocationPickerModal
+              isOpen={isLocationPickerOpen}
+              onClose={() => setIsLocationPickerOpen(false)}
+              onConfirm={handleAddressConfirm}
+              initialAddress={address}
+              initialLatitude={coords.lat}
+              initialLongitude={coords.lng}
+              title="Chọn địa chỉ nơi ở của bạn"
+              subtitle="Chọn địa chỉ hoặc ghim vị trí phòng trọ/nhà ở trên bản đồ để tìm việc làm part-time gần bạn nhất"
+            />
+          )}
         </Card>
 
         {/* Card Thông tin cá nhân */}

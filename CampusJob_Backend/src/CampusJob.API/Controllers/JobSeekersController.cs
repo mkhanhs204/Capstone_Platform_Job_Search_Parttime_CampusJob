@@ -1,5 +1,6 @@
 using CampusJob.API.Contracts.JobSeekers;
 using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateAddress;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortfolioLink;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePortfolioMedia;
@@ -312,6 +313,23 @@ public class JobSeekersController : ControllerBase
             cancellationToken);
 
         return NoContent();
+    }
+
+    /// <summary>Cập nhật địa chỉ sinh sống và tọa độ của sinh viên (dùng cho thuật toán Matching).</summary>
+    [HttpPut("address")]
+    [HttpPut("me/address")]
+    [ProducesResponseType(typeof(AddressDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<AddressDto>> UpdateAddress(
+        [FromBody] UpdateAddressCommand command,
+        [FromServices] UpdateAddressHandler handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(command, cancellationToken);
+        if (!result.IsSuccess)
+            return BadRequest(new { message = result.Error });
+        return Ok(result.Value);
     }
 
     [HttpPut("{id}/profile")]

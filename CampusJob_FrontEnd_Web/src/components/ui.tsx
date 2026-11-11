@@ -281,10 +281,17 @@ export function Header({ route }: { route: string }) {
                 aria-label="Menu tài khoản"
                 className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold transition hover:border-brand cursor-pointer"
               >
-                <span className={`relative grid size-8 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(user.name)}`}>
-                  {initials(user.name)}
-                  {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
-                </span>
+                {user.avatarUrl ? (
+                  <span className="relative size-8 shrink-0">
+                    <img src={user.avatarUrl} alt={user.name} className="size-8 rounded-full object-cover" />
+                    {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
+                  </span>
+                ) : (
+                  <span className={`relative grid size-8 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(user.name)}`}>
+                    {initials(user.name)}
+                    {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
+                  </span>
+                )}
                 <span>{isAdmin ? "Quản trị viên" : user.name.split(" ").pop()}</span>
               </button>
               {menu && (

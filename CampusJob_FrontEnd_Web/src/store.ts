@@ -392,7 +392,7 @@ export const actions = {
         ? { role, name: u.fullName || u.username || "Quản trị hệ thống", phone: u.phoneNumber || "", school: "", major: "", year: "" }
         : role === "recruiter"
         ? { role, name: u.fullName || u.username || "Trần Thu Hà", phone: u.phoneNumber || "0243 765 4321", school: "", major: "", year: "" }
-        : { role, name: u.fullName || u.username || "Nguyễn Minh Anh", phone: u.phoneNumber || "0912 345 678", school: "ĐH Quốc gia Hà Nội", major: "Quản trị kinh doanh", year: "2" }
+        : { role, name: u.fullName || u.username || "", phone: u.phoneNumber || "", school: "", major: "", year: "" }
 
     update((s) => ({
       ...s,
@@ -435,7 +435,7 @@ export const actions = {
         ? { role, name: "Quản trị hệ thống", phone: "", school: "", major: "", year: "" }
         : role === "recruiter"
         ? { role, name: "Trần Thu Hà", phone: "0243 765 4321", school: "", major: "", year: "" }
-        : { role, name: "Nguyễn Minh Anh", phone: "0912 345 678", school: "ĐH Quốc gia Hà Nội", major: "Quản trị kinh doanh", year: "2" }
+        : { role, name: "", phone: "", school: "", major: "", year: "" }
     update((s) => ({ ...s, user: { ...(s.user?.role === role ? s.user : demo), role, email } as State["user"] }))
   },
   async logout() {

@@ -42,10 +42,14 @@ export function SeekerShell({ active, title, intro, children, action }: { active
         <aside className="min-w-0 lg:sticky lg:top-24 lg:h-fit">
           <div className="rounded-[28px] bg-white p-5 shadow-[0_20px_50px_-30px_rgba(29,78,216,.45)]">
             <div className="flex items-center gap-3">
-              <span className="grid size-12 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">{initials(user.name)}</span>
+              {user.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user.name} className="size-12 rounded-2xl object-cover shadow-xs" />
+              ) : (
+                <span className="grid size-12 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">{initials(user.name)}</span>
+              )}
               <div className="min-w-0">
                 <p className="truncate font-display font-semibold">{user.name}</p>
-                <p className="truncate text-xs text-ink-soft">{user.school ? "Sinh viên · " + user.school : "Ứng viên tìm việc"}</p>
+                <p className="truncate text-xs text-ink-soft">{user.school ? "Sinh viên · " + user.school : "Sinh viên tìm việc"}</p>
               </div>
             </div>
             <nav className="-mx-1 mt-5 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:pb-0" aria-label="Chức năng người tìm việc">

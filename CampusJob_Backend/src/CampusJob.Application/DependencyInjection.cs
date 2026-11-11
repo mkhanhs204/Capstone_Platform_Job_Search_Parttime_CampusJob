@@ -98,6 +98,7 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortf
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
+using CampusJob.Application.Features.JobSeekers.Commands.UpdateAddress;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
@@ -248,6 +249,7 @@ public static class DependencyInjection
         services.AddScoped<UpdateProfileSkillsHandler>();
         services.AddScoped<UpdateSelfIntroductionValidator>();
         services.AddScoped<UpdateSelfIntroductionHandler>();
+        services.AddScoped<UpdateAddressHandler>();
         services.AddScoped<UploadPortfolioMediaValidator>();
         services.AddScoped<UploadPortfolioMediaHandler>();
         services.AddScoped<AddPortfolioLinkValidator>();
