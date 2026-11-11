@@ -15,6 +15,35 @@ public class GetRecruiterJobsHandlerTests
     private readonly FakeCurrentUser _currentUser = new();
     private readonly FakeJobRepository _jobRepo = new();
 
+    [Fact]
+    public async Task HandleAsync_UsesRecurringAndProjectVacanciesFromTheirOwnSchedules()
+    {
+        var deadline = new DateTime(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
+        _jobRepo.JobsToReturn =
+        [
+            new Job { Id = 1, JobType = JobType.RecurringParttime, RecurringShifts = [new() { Vacancies = 2 }, new() { Vacancies = 4 }] },
+            new Job { Id = 2, JobType = JobType.ProjectDeadline, Vacancies = 5, Deadline = deadline, IsRemote = true }
+        ];
+        _jobRepo.TotalCountToReturn = 2;
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobsQuery());
+
+        Assert.True(result.IsSuccess);
+        Assert.Collection(result.Value.Items,
+            recurring =>
+            {
+                Assert.Equal(JobType.RecurringParttime, recurring.JobType);
+                Assert.Equal((2, 6), (recurring.TotalRecurringShifts, recurring.TotalVacancies));
+            },
+            project =>
+            {
+                Assert.Equal(JobType.ProjectDeadline, project.JobType);
+                Assert.Equal(5, project.TotalVacancies);
+                Assert.Equal(deadline, project.Deadline);
+                Assert.True(project.IsRemote);
+            });
+    }
+
     private GetRecruiterJobsHandler CreateHandler()
     {
         return new GetRecruiterJobsHandler(_currentUser, _jobRepo);

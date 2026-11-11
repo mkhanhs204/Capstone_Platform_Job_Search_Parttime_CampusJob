@@ -25,6 +25,69 @@ public class UpdateJobPostingHandlerTests
     private readonly UpdateJobPostingValidator _validator = new();
     private readonly JobAiClientStub _aiClient = new();
 
+    [Theory]
+    [InlineData(JobType.SpecificShift)]
+    [InlineData(null)]
+    public async Task HandleAsync_RejectsInvalidProjectUpdatesBeforeMutatingTheJob(JobType? suppliedJobType)
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.ProjectDeadline;
+        job.SalaryType = SalaryType.Project;
+        job.Deadline = DateTime.UtcNow.AddDays(20);
+        job.JobTimeSlots.Clear();
+        _jobRepo.JobToReturn = job;
+        var originalDeadline = job.Deadline;
+        var originalSalary = job.Salary;
+        var command = CreateValidCommand() with
+        {
+            JobType = suppliedJobType, SalaryType = SalaryType.Hourly, Salary = 30000
+        };
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => CreateHandler().HandleAsync(command));
+
+        Assert.Equal(suppliedJobType.HasValue, error.Errors.ContainsKey("JobType"));
+        Assert.Contains("SalaryType", error.Errors.Keys);
+        Assert.Contains("Deadline", error.Errors.Keys);
+        Assert.Equal((JobType.ProjectDeadline, SalaryType.Project, originalSalary, originalDeadline),
+            (job.JobType, job.SalaryType, job.Salary, job.Deadline));
+        Assert.Equal(0, _aiClient.Calls);
+    }
+
+    [Theory]
+    [InlineData(JobType.SpecificShift, false)]
+    [InlineData(JobType.SpecificShift, true)]
+    [InlineData(JobType.RecurringParttime, false)]
+    [InlineData(JobType.RecurringParttime, true)]
+    [InlineData(JobType.ProjectDeadline, false)]
+    [InlineData(JobType.ProjectDeadline, true)]
+    public async Task HandleAsync_ValidatesUpdatesUsingStoredJobType(JobType jobType, bool includeJobType)
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        var command = CreateValidCommand();
+        if (jobType == JobType.RecurringParttime)
+        {
+            (job, command, _) = CreateRecurringUpdate();
+        }
+        else if (jobType == JobType.ProjectDeadline)
+        {
+            job.JobTimeSlots.Clear();
+            command = command with
+            {
+                SalaryType = SalaryType.Project, Salary = 2500000, Deadline = DateTime.UtcNow.AddDays(14),
+                Vacancies = 4, Shifts = []
+            };
+        }
+        job.JobType = jobType;
+        _jobRepo.JobToReturn = job;
+
+        var result = await CreateHandler().HandleAsync(command with { JobType = includeJobType ? jobType : null });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(jobType, job.JobType);
+        Assert.Equal(command.SalaryType, job.SalaryType);
+        Assert.Equal(command.Deadline, job.Deadline);
+    }
+
     private UpdateJobPostingHandler CreateHandler()
     {
         return new UpdateJobPostingHandler(
@@ -137,6 +200,143 @@ public class UpdateJobPostingHandlerTests
                 new() { Id = 50, CriterionName = "Năm sinh viên", CriterionValue = "Năm 2 trở lên", IsRequired = true }
             }
         };
+    }
+
+    private static (Job Job, UpdateJobPostingCommand Command, UpdateRecurringShiftInput Existing) CreateRecurringUpdate()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var input = new UpdateRecurringShiftInput(11, "Ca sáng", "[1,3]", TimeSpan.FromHours(8),
+            TimeSpan.FromHours(11), start, start.AddDays(30), 3);
+        job.JobType = JobType.RecurringParttime;
+        job.JobTimeSlots.Clear();
+        job.RecurringShifts.Add(new JobRecurringShift
+        {
+            Id = input.Id!.Value, JobId = job.Id, ShiftName = input.ShiftName, DaysOfWeek = input.DaysOfWeek,
+            StartTime = input.StartTime, EndTime = input.EndTime, StartDate = input.StartDate,
+            EndDate = input.EndDate, Vacancies = input.Vacancies
+        });
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime, SalaryType = SalaryType.Monthly, Salary = 3000000,
+            Shifts = [], RecurringShifts = [input]
+        };
+        return (job, command, input);
+    }
+
+    [Fact]
+    public async Task HandleAsync_UpdatesAddsAndRemovesUnreservedRecurringGroups()
+    {
+        var (job, command, existing) = CreateRecurringUpdate();
+        job.RecurringShifts.Add(new JobRecurringShift { Id = 12, JobId = job.Id });
+        _jobRepo.JobToReturn = job;
+        var newGroup = existing with { Id = null, ShiftName = "  Ca chiều  ", StartTime = TimeSpan.FromHours(14), EndTime = TimeSpan.FromHours(17) };
+        command = command with { RecurringShifts = [existing with { ShiftName = "", Vacancies = 5 }, newGroup] };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Collection(job.RecurringShifts,
+            shift =>
+            {
+                Assert.Equal(11L, shift.Id);
+                Assert.Equal(5, shift.Vacancies);
+                Assert.Contains("08:00", shift.ShiftName);
+            },
+            shift =>
+            {
+                Assert.Equal(job.Id, shift.JobId);
+                Assert.Equal("Ca chiều", shift.ShiftName);
+                Assert.Equal((newGroup.StartDate, newGroup.EndDate, newGroup.StartTime, newGroup.EndTime),
+                    (shift.StartDate, shift.EndDate, shift.StartTime, shift.EndTime));
+            });
+    }
+
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("start-time")]
+    [InlineData("end-time")]
+    [InlineData("start-date")]
+    [InlineData("end-date")]
+    [InlineData("days")]
+    [InlineData("capacity")]
+    [InlineData("unknown")]
+    public async Task HandleAsync_RejectsInvalidRecurringGroupChanges(string change)
+    {
+        var (job, command, existing) = CreateRecurringUpdate();
+        var group = Assert.Single(job.RecurringShifts);
+        group.Applications.Add(CreateApplication(1, ApplicationStatus.Confirmed));
+        group.Applications.Add(CreateApplication(2, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(1)));
+        _jobRepo.JobToReturn = job;
+        var (input, expected) = change switch
+        {
+            "remove" => (existing with { Id = null }, ErrorCode.AppliedShiftCannotBeDeleted),
+            "start-time" => (existing with { StartTime = TimeSpan.FromHours(9) }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "end-time" => (existing with { EndTime = TimeSpan.FromHours(12) }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "start-date" => (existing with { StartDate = existing.StartDate.AddDays(1) }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "end-date" => (existing with { EndDate = existing.EndDate.AddDays(1) }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "days" => (existing with { DaysOfWeek = "[2,4]" }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "capacity" => (existing with { Vacancies = 1 }, ErrorCode.ShiftVacanciesBelowReservedCount),
+            _ => (existing with { Id = 99 }, ErrorCode.JobShiftNotFound)
+        };
+        if (change == "unknown")
+            group.Applications.Clear();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(command with { RecurringShifts = [input] }));
+
+        Assert.Equal(expected, ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task HandleAsync_AllowsReducingRecurringCapacityToTheNumberOfActiveReservations()
+    {
+        var (job, command, existing) = CreateRecurringUpdate();
+        var group = Assert.Single(job.RecurringShifts);
+        group.Applications =
+        [
+            CreateApplication(1, ApplicationStatus.Confirmed),
+            CreateApplication(2, ApplicationStatus.Offered),
+            CreateApplication(3, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(-1)),
+            CreateApplication(4, ApplicationStatus.Pending)
+        ];
+        job.Applications = group.Applications.ToList();
+        _jobRepo.JobToReturn = job;
+
+        var result = await CreateHandler().HandleAsync(command with
+        {
+            CategoryId = 2,
+            RecurringShifts = [existing with { Vacancies = 2 }]
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, group.Vacancies);
+        Assert.Equal(2, job.CategoryId);
+    }
+
+    [Fact]
+    public async Task HandleAsync_SavesProjectDeadlineVacanciesAndRemoteAddress()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        job.JobType = JobType.ProjectDeadline;
+        job.JobTimeSlots.Clear();
+        _jobRepo.JobToReturn = job;
+        var previousLocation = job.Location;
+        var deadline = DateTime.UtcNow.AddDays(14);
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline, SalaryType = SalaryType.Project, Salary = 2500000,
+            Deadline = deadline, Vacancies = 4, IsRemote = true, Address = "", Latitude = null, Longitude = null,
+            Shifts = []
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal((4, (DateTime?)deadline, SalaryType.Project), (job.Vacancies, job.Deadline, job.SalaryType));
+        Assert.True(job.IsRemote);
+        Assert.Equal("Làm việc trực tuyến (Online)", job.Address);
+        Assert.Same(previousLocation, job.Location);
     }
 
     // =========================================================================

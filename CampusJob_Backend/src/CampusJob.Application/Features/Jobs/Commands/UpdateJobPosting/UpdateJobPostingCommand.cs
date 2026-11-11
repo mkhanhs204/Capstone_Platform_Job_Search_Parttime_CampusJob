@@ -23,7 +23,7 @@ public record UpdateJobPostingCommand
     public double? Longitude { get; init; }
     public decimal? Salary { get; init; }
     public SalaryType SalaryType { get; init; } = SalaryType.Hourly;
-    public JobType JobType { get; init; } = JobType.SpecificShift;
+    public JobType? JobType { get; init; }
     public int Vacancies { get; init; } = 1;
     public DateTime? Deadline { get; init; }
     public bool IsRemote { get; init; } = false;

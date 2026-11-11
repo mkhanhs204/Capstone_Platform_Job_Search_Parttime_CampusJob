@@ -23,6 +23,36 @@ public class ReportCandidateNoShowHandlerTests
     private readonly FakeApplicationRepository _appRepo = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
 
+    [Fact]
+    public async Task HandleAsync_ReportsNoShowAndReleasesRecurringGroupCapacity()
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.RecurringParttime;
+        _jobRepo.JobToReturn = job;
+        var group = new JobRecurringShift
+        {
+            Id = 21, ShiftName = "Ca sáng", StartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-2)),
+            StartTime = TimeSpan.FromHours(8), Vacancies = 2
+        };
+        var application = CreateApplication();
+        application.JobTimeSlotId = null;
+        application.JobRecurringShiftId = group.Id;
+        application.JobRecurringShift = group;
+        group.Applications.Add(application);
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var result = await CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("Ứng viên vắng mặt", job.Id, application.Id));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.NoShow, result.Value.CurrentStatus);
+        Assert.Equal(group.Id, result.Value.JobRecurringShiftId);
+        Assert.Equal(group.ShiftName, result.Value.RecurringShiftName);
+        Assert.Equal(2, result.Value.ShiftAvailableVacancies);
+        Assert.Equal("NO_SHOW", _appRepo.AddedStatusHistory!.NewStatus);
+        Assert.NotNull(_appRepo.AddedNotification);
+        Assert.Equal($"APP_STATUS:{application.Id}:NO_SHOW", _appRepo.AddedOutbox!.EventKey);
+    }
+
     private ReportCandidateNoShowHandler CreateHandler()
     {
         return new ReportCandidateNoShowHandler(_currentUser, _jobRepo, _appRepo, _unitOfWork);
@@ -186,6 +216,31 @@ public class ReportCandidateNoShowHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(ApplicationStatus.NoShow, result.Value.CurrentStatus);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HandleAsync_RejectsProjectNoShowWithoutWritingChanges(bool hasTimeSlot)
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.ProjectDeadline;
+        _jobRepo.JobToReturn = job;
+        var shift = hasTimeSlot ? CreateStartedShift() : null;
+        var application = CreateApplication(shift: shift);
+        application.JobTimeSlotId = shift?.Id;
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("Ứng viên vắng mặt", job.Id, application.Id)));
+
+        Assert.Equal(ErrorCode.NoShowNotSupportedForProject, ex.ErrorCode);
+        Assert.Equal(ApplicationStatus.Confirmed, application.Status);
+        Assert.False(_unitOfWork.BeginTransactionCalled);
+        Assert.Null(_appRepo.UpdatedApplication);
+        Assert.Null(_appRepo.AddedStatusHistory);
+        Assert.Null(_appRepo.AddedNotification);
+        Assert.Null(_appRepo.AddedOutbox);
     }
 
     // =========================================================================

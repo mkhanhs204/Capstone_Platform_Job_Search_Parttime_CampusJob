@@ -51,7 +51,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
-            _validator.Validate(command);
+            _validator.ValidateCommonFields(command);
 
             // Tai Job kem Shift, Application, Skill, Criteria
             var job = await _jobRepository.GetWithDetailsByIdAsync(command.JobId, cancellationToken);
@@ -60,6 +60,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                 throw new AppException(ErrorCode.JobForbidden);
+
+            _validator.ValidateForStoredJobType(command, job.JobType);
 
             // Chi cho phep chinh sua Job kji dang trang thai DRAFT hoac OPEN
             if (job.Status is JobStatus.Closed or JobStatus.Expired)

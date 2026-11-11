@@ -24,6 +24,22 @@ public class UpdateJobCriteriaHandlerTests
     private readonly UpdateJobCriteriaValidator _validator = new();
     private readonly JobAiClientStub _aiClient = new();
 
+    [Fact]
+    public async Task HandleAsync_ClearsDraftCriteriaAndReturnsSavedChanges_WhenReloadReturnsNoJob()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        _jobRepo.JobToReturn = job;
+        _jobRepo.ReturnNullOnReload = true;
+        var command = CreateValidCommand() with { Criteria = null! };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(job.JobCandidateCriteria);
+        Assert.Empty(result.Value.Criteria);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+    }
+
     private UpdateJobCriteriaHandler CreateHandler()
     {
         return new UpdateJobCriteriaHandler(
@@ -302,9 +318,15 @@ public class UpdateJobCriteriaHandlerTests
     private sealed class FakeJobRepository : IJobRepository
     {
         public Job? JobToReturn { get; set; }
+        public bool ReturnNullOnReload { get; set; }
+        private bool _hasLoadedJob;
 
         public Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default)
         {
+            if (ReturnNullOnReload && _hasLoadedJob)
+                return Task.FromResult<Job?>(null);
+
+            _hasLoadedJob = true;
             return Task.FromResult(JobToReturn);
         }
 

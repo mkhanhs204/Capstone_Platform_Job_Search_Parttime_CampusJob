@@ -10,6 +10,41 @@ public class CreateJobPostingValidatorTests
 {
     private readonly CreateJobPostingValidator _validator = new();
 
+    [Theory]
+    [InlineData("[1,3,5]", true)]
+    [InlineData(" [1, 7] ", true)]
+    [InlineData("", false)]
+    [InlineData("[]", false)]
+    [InlineData("invalid", false)]
+    [InlineData("[0]", false)]
+    [InlineData("[9]", false)]
+    [InlineData("[\"1\"]", false)]
+    [InlineData("[1,2.5]", false)]
+    [InlineData("{}", false)]
+    public void Validate_RequiresRecurringDaysToBeAnArrayOfWeekdayNumbers(string daysOfWeek, bool isValid)
+    {
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime,
+            SalaryType = SalaryType.Monthly,
+            Salary = 3000000,
+            Shifts = [],
+            RecurringShifts = [new CreateRecurringShiftInput(DaysOfWeek: daysOfWeek,
+                StartTime: TimeSpan.FromHours(8), EndTime: TimeSpan.FromHours(12),
+                StartDate: start, EndDate: start.AddDays(7))]
+        };
+
+        if (isValid)
+        {
+            _validator.Validate(command);
+            return;
+        }
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.Contains("Recurring shift #1: DaysOfWeek", Assert.Single(error.Errors["RecurringShifts"]));
+    }
+
     private static CreateJobPostingCommand CreateValidCommand()
     {
         var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
@@ -612,6 +647,29 @@ public class CreateJobPostingValidatorTests
 
         var exception = Record.Exception(() => _validator.Validate(command));
         Assert.Null(exception);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(21)]
+    public void Validate_RejectsInvalidRecurringGroups(int groupCount)
+    {
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var group = new CreateRecurringShiftInput(
+            new string('x', 101), " ", TimeSpan.FromHours(8), TimeSpan.FromHours(8),
+            start, start.AddDays(-1), 101);
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime,
+            SalaryType = SalaryType.Monthly,
+            Salary = 3000000,
+            Shifts = [],
+            RecurringShifts = Enumerable.Repeat(group, groupCount).ToList()
+        };
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+
+        Assert.Equal(groupCount == 1 ? 5 : 1, error.Errors["RecurringShifts"].Length);
     }
 
     [Fact]

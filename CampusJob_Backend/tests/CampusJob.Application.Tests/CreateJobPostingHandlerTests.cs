@@ -9,6 +9,7 @@ using CampusJob.Application.Features.Moderation.DTOs;
 using System.Text.Json;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using NetTopologySuite.Geometries;
 using Xunit;
 
 namespace CampusJob.Application.Tests;
@@ -99,10 +100,11 @@ public class CreateJobPostingHandlerTests
         public readonly HashSet<string> ExistingRecruiterIds = new();
         public readonly Dictionary<string, RecruiterQuota> Quotas = new();
         public readonly List<RecruiterQuotaLedger> Ledgers = new();
+        public Point? Location { get; set; }
 
         public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(ExistingRecruiterIds.Contains(id) ? new Recruiter { Id = id } : null);
+            return Task.FromResult(ExistingRecruiterIds.Contains(id) ? new Recruiter { Id = id, Location = Location } : null);
         }
 
         public Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default)
@@ -264,6 +266,102 @@ public class CreateJobPostingHandlerTests
                 new() { CriterionName = "Độ tuổi", CriterionValue = "18 - 25", IsRequired = true }
             }
         };
+    }
+
+    [Fact]
+    public async Task HandleAsync_StoresRecurringScheduleAndNormalizesShiftNames()
+    {
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var first = new CreateRecurringShiftInput("  Nhóm sáng  ", "[1,3,5]", TimeSpan.FromHours(8),
+            TimeSpan.FromHours(12), start, start.AddDays(30), 3);
+        var second = first with { ShiftName = "", StartTime = TimeSpan.FromHours(14), EndTime = TimeSpan.FromHours(17) };
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime,
+            SalaryType = SalaryType.Monthly,
+            Salary = 3000000,
+            PublishNow = true,
+            Shifts = [],
+            RecurringShifts = [first, second]
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(JobType.RecurringParttime, job.JobType);
+        Assert.Equal(JobStatus.Open, job.Status);
+        Assert.NotNull(job.FeaturedScoreUpdatedAtUtc);
+        Assert.Empty(job.JobTimeSlots);
+        Assert.Collection(job.RecurringShifts,
+            shift =>
+            {
+                Assert.Equal("Nhóm sáng", shift.ShiftName);
+                Assert.Equal(("[1,3,5]", first.StartTime, first.EndTime, start, start.AddDays(30), 3),
+                    (shift.DaysOfWeek, shift.StartTime, shift.EndTime, shift.StartDate, shift.EndDate, shift.Vacancies));
+            },
+            shift => Assert.Contains("14:00", shift.ShiftName));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HandleAsync_StoresRemoteProjectWithoutCallingGeocoder(bool hasRecruiterLocation)
+    {
+        if (hasRecruiterLocation)
+            _recruiterRepo.Location = new Point(106.7, 10.8) { SRID = 4326 };
+
+        var deadline = DateTime.UtcNow.AddDays(20);
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline,
+            SalaryType = SalaryType.Project,
+            Salary = 2500000,
+            Vacancies = 4,
+            Deadline = deadline,
+            PublishNow = true,
+            IsRemote = true,
+            Address = "",
+            Latitude = null,
+            Longitude = null,
+            Shifts = []
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal((JobType.ProjectDeadline, SalaryType.Project, 4, (DateTime?)deadline),
+            (job.JobType, job.SalaryType, job.Vacancies, job.Deadline));
+        Assert.True(job.IsRemote);
+        Assert.Equal("Làm việc trực tuyến (Online)", job.Address);
+        Assert.Equal(hasRecruiterLocation ? (106.7, 10.8) : (105.5253, 21.0134), (job.Location.X, job.Location.Y));
+        Assert.NotNull(job.FeaturedScoreUpdatedAtUtc);
+        Assert.Empty(job.JobTimeSlots);
+        Assert.Empty(job.RecurringShifts);
+        Assert.Equal(0, _locationService.GeocodeCallCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_UsesDefaultVacanciesAndEmptyCollectionsForOptionalDraftFields()
+    {
+        var command = CreateValidCommand() with
+        {
+            Requirements = "   ",
+            Vacancies = 0,
+            RequiredSkills = null!,
+            CandidateCriteria = null!
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(JobStatus.Draft, job.Status);
+        Assert.Null(job.Requirements);
+        Assert.Equal(1, job.Vacancies);
+        Assert.Empty(job.JobRequiredSkills);
+        Assert.Empty(job.JobCandidateCriteria);
     }
 
     [Fact]

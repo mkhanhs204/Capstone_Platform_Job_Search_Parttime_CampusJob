@@ -13,6 +13,44 @@ namespace CampusJob.Application.Tests;
 public class ProcessAiScreeningTasksHandlerTests
 {
     [Fact]
+    public async Task HandleAsync_NormalizesAiReasonsBeforePersistingThem()
+    {
+        var harness = new ScreeningTestHarness();
+        var application = harness.SeedPendingApplicationWithCriteria();
+        harness.EvaluationClient.NextResult =
+        [
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "   "),
+            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.Match, new string('x', 1001))
+        ];
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        var evaluations = harness.Repository.GetSavedResults(application.Id);
+        Assert.Equal("Đã đánh giá bởi hệ thống AI.", Assert.Single(evaluations, item => item.CriterionId == 101).AiReason);
+        Assert.Equal(new string('x', 1000), Assert.Single(evaluations, item => item.CriterionId == 102).AiReason);
+        Assert.Equal(AiScreeningTaskStatus.Completed, application.AiScreeningTask!.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_FallsBackToUnknownForAllCriteria_WhenAiReturnsNoResults()
+    {
+        var harness = new ScreeningTestHarness();
+        var application = harness.SeedPendingApplicationWithCriteria();
+        harness.EvaluationClient.NextResult = null!;
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        var evaluations = harness.Repository.GetSavedResults(application.Id);
+        Assert.Equal(2, evaluations.Count);
+        Assert.All(evaluations, item => Assert.Equal(CriteriaMatchStatus.Unknown, item.MatchStatus));
+        Assert.Equal(ApplicationStatus.Pending, application.Status);
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldReturnZero_WhenNoEligibleTasksExist()
     {
         var harness = new ScreeningTestHarness();
@@ -142,6 +180,12 @@ public class ProcessAiScreeningTasksHandlerTests
         var app = harness.SeedPendingApplicationWithCriteria(
             cvSnapshotUrl: "invalid-cv-ref",
             coverLetter: "Em có TOEIC 750 và 1 năm pha chế.");
+        app.JobSeeker.JobSeekerPortfolioMedia =
+        [
+            new JobSeekerPortfolioMedia { Id = 20, DisplayOrder = 2, Caption = "  Kinh nghiệm phục vụ  " },
+            new JobSeekerPortfolioMedia { Id = 10, DisplayOrder = 1, Caption = "  Chứng chỉ TOEIC  " },
+            new JobSeekerPortfolioMedia { Id = 30, DisplayOrder = 3, Caption = "  " }
+        ];
 
         harness.DocumentReader.Failure = new InvalidDataException("URL tài liệu không hợp lệ.");
         harness.EvaluationClient.NextResult =
@@ -155,7 +199,66 @@ public class ProcessAiScreeningTasksHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(1, result.Value);
         Assert.Equal(1, harness.EvaluationClient.Calls);
+        var evaluationInput = Assert.IsType<CandidateEvaluationInput>(harness.EvaluationClient.LastInput);
+        Assert.Empty(evaluationInput.Documents);
+        Assert.Equal(
+            [
+                new CandidateTextSource("cover-letter", "Em có TOEIC 750 và 1 năm pha chế."),
+                new CandidateTextSource("portfolio:10:caption", "Chứng chỉ TOEIC"),
+                new CandidateTextSource("portfolio:20:caption", "Kinh nghiệm phục vụ")
+            ],
+            evaluationInput.TextSources);
         Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_RollsBackAndSchedulesRetry_WhenSavingEvaluationsFails()
+    {
+        var harness = new ScreeningTestHarness();
+        var application = harness.SeedPendingApplicationWithCriteria();
+        harness.Repository.UpsertFailure = new InvalidOperationException("Unable to save evaluations");
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value);
+        Assert.Equal(1, harness.UnitOfWork.RollbackCalls);
+        Assert.Empty(harness.Repository.GetSavedResults(application.Id));
+        Assert.Equal(ApplicationStatus.Pending, application.Status);
+        var task = application.AiScreeningTask!;
+        Assert.Equal(AiScreeningTaskStatus.Pending, task.Status);
+        Assert.Equal(1, task.RetryCount);
+        Assert.NotNull(task.NextRetryAtUtc);
+        Assert.Null(task.CompletedAtUtc);
+    }
+
+    [Fact]
+    public async Task HandleAsync_PropagatesWorkerCancellationWithoutSchedulingRetry()
+    {
+        var harness = new ScreeningTestHarness();
+        var application = harness.SeedPendingApplicationWithCriteria();
+        using var cancellation = new CancellationTokenSource();
+        harness.EvaluationClient.OnEvaluate = cancellation.Cancel;
+        harness.EvaluationClient.Failure = new OperationCanceledException(cancellation.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            harness.Handler.HandleAsync("worker-1", cancellationToken: cancellation.Token));
+
+        Assert.Empty(harness.Repository.GetSavedResults(application.Id));
+        Assert.Equal(0, application.AiScreeningTask!.RetryCount);
+        Assert.Null(application.AiScreeningTask.NextRetryAtUtc);
+    }
+
+    [Fact]
+    public void SanitizeErrorMessage_ClassifiesProviderTimeoutWithoutExposingTheRequestUrl()
+    {
+        var error = new TimeoutException("Timed out at https://example.test/path?private=value");
+
+        var message = ProcessAiScreeningTasksHandler.SanitizeErrorMessage(error);
+
+        Assert.StartsWith("AI_PROVIDER_TIMEOUT", message);
+        Assert.Contains("[REDACTED_URL]", message);
+        Assert.DoesNotContain("private=value", message);
     }
 
     [Theory]
@@ -357,7 +460,9 @@ public class ProcessAiScreeningTasksHandlerTests
     private sealed class StubEvaluationClient : ICandidateEvaluationClient
     {
         public int Calls { get; private set; }
+        public CandidateEvaluationInput? LastInput { get; private set; }
         public Exception? Failure { get; set; }
+        public Action? OnEvaluate { get; set; }
         public IReadOnlyList<CandidateCriterionEvaluation> NextResult { get; set; } = [];
 
         public Task<IReadOnlyList<CandidateCriterionEvaluation>> EvaluateAsync(
@@ -365,6 +470,8 @@ public class ProcessAiScreeningTasksHandlerTests
             CancellationToken cancellationToken = default)
         {
             Calls++;
+            LastInput = input;
+            OnEvaluate?.Invoke();
             if (Failure is not null)
                 return Task.FromException<IReadOnlyList<CandidateCriterionEvaluation>>(Failure);
 
@@ -374,16 +481,22 @@ public class ProcessAiScreeningTasksHandlerTests
 
     private sealed class FakeUnitOfWork : IUnitOfWork
     {
+        public int RollbackCalls { get; private set; }
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            RollbackCalls++;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeScreeningApplicationRepository : IApplicationRepository
     {
         public List<ApplicationEntity> Applications { get; } = [];
         public List<AiScreeningTask> Tasks { get; } = [];
+        public Exception? UpsertFailure { get; set; }
         private readonly List<ApplicationCriteriaResult> _results = [];
 
         public IReadOnlyList<ApplicationCriteriaResult> GetSavedResults(long applicationId) =>
@@ -428,6 +541,9 @@ public class ProcessAiScreeningTasksHandlerTests
             IReadOnlyList<ApplicationCriteriaResult> evaluations,
             CancellationToken cancellationToken = default)
         {
+            if (UpsertFailure is not null)
+                return Task.FromException(UpsertFailure);
+
             foreach (var item in evaluations.GroupBy(e => e.CriterionId).Select(g => g.Last()))
             {
                 var existing = _results.FirstOrDefault(r => r.ApplicationId == applicationId && r.CriterionId == item.CriterionId);

@@ -76,8 +76,8 @@ flowchart LR
 - **Validation Rules ([JobPostingValidationRules.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/JobPostingValidationRules.cs)):**
   - Tách bạch logic kiểm tra hợp lệ thành các bộ quy tắc riêng biệt:
     + `ValidateCoreFields`: Hỗ trợ cờ `isRemote`. Khi `isRemote == true`, địa chỉ nơi làm việc và tọa độ GPS không bắt buộc.
-    + `ValidateJobTypeInputs`: Kiểm tra tính nhất quán của `JobType`.
-    + `ValidateRecurringShifts`: Kiểm tra nhóm ca (giờ hợp lệ, không trùng giờ, ngày bắt đầu trước ngày kết thúc, sĩ số > 0).
+    + Khi sửa tin, API dùng `JobType` đã lưu để kiểm tra lương, lịch và hạn. Request có thể bỏ qua `JobType`; nếu gửi loại khác loại đã lưu, API trả `400 Bad Request` với lỗi tại trường `JobType`.
+    + `ValidateRecurringShifts` kiểm tra giờ, khoảng ngày, chỉ tiêu và `DaysOfWeek` khi tạo và sửa tin. `DaysOfWeek` phải là chuỗi chứa mảng JSON không rỗng gồm các số nguyên từ `1` (Thứ Hai) đến `7` (Chủ Nhật). API trả lỗi tại `RecurringShifts` và nêu số thứ tự nhóm ca không hợp lệ.
     + `ValidateProjectDeadline`: Kiểm tra hạn nộp trong tương lai và chỉ tiêu tuyển > 0.
 - **Xử lý Địa chỉ & Tọa độ ([CreateJobPostingHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingHandler.cs)):**
   - Khi `isRemote == true` và không truyền địa chỉ cụ thể: Tự động gán `Address = "Làm việc trực tuyến (Online)"`, không gọi Geocoding tránh lỗi mạng/địa chỉ ảo, và gán tọa độ hồ sơ/mặc định đảm bảo toàn vẹn Spatial Point MySQL.
@@ -86,7 +86,7 @@ flowchart LR
     + `SpecificShift`: Chặn hoàn tất trước giờ ca kết thúc.
     + `RecurringParttime` & `ProjectDeadline`: Cho phép Recruiter nghiệm thu và bấm hoàn tất linh hoạt theo thỏa thuận hoặc sau khi bàn giao sản phẩm.
   - [ReportCandidateNoShowHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/Commands/ReportCandidateNoShow/ReportCandidateNoShowHandler.cs):
-    + Chặn báo vắng mặt đối với `ProjectDeadline` (vì dự án không có ca để vắng mặt).
+    + Với `ProjectDeadline`, giao diện ẩn nút **Báo vắng mặt** và API trả `409 Conflict` với mã `3032` (`NoShowNotSupportedForProject`). Đơn vẫn ở `CONFIRMED` và hệ thống không ghi lịch sử trạng thái hay thông báo.
 - **Test Suites:**
   - 1,691 / 1,691 unit tests pass (100%).
 
@@ -155,11 +155,7 @@ Sinh viên nộp đơn ứng tuyển, theo dõi đơn, phản hồi offer từ n
 
 2. **Xử lý phản hồi lời mời nhận việc (`RespondToJobOfferHandler`):**
    - **File cần sửa:** `CampusJob.Application/Features/Offers/Commands/RespondToJobOffer/RespondToJobOfferHandler.cs`
-   - **Thay đổi cần làm:**
-     + Khi sinh viên bấm `Chấp nhận Offer` (`ApplicationStatus.Confirmed`), kiểm tra chỉ tiêu còn trống:
-       * Nếu `app.JobRecurringShiftId.HasValue`: Sử dụng `app.JobRecurringShift.GetCapacityStats()` để kiểm tra còn slot trống không.
-       * Nếu `app.JobTimeSlotId.HasValue`: Dùng logic `JobTimeSlot` cũ.
-       * Nếu cả 2 đều `null` (Dự án): Kiểm tra tổng số đơn Confirmed so với `job.Vacancies`.
+   - Dùng cùng quy tắc chọn đối tượng giữ chỗ, hạn phản hồi và kiểm tra trùng lịch với phía Recruiter. Khi ứng viên nhận một offer còn hiệu lực, chuyển chỗ mà offer đang giữ sang `CONFIRMED` trong cùng transaction để mỗi đơn chỉ chiếm một chỗ. Chi tiết phân công và quy tắc đề xuất nằm ở mục 2.1.1.
 
 3. **Lịch làm việc cá nhân của Sinh viên (`SeekerSchedule` / Calendar):**
    - **File cần sửa:** Query lấy lịch làm việc của Seeker.
@@ -172,6 +168,41 @@ Sinh viên nộp đơn ứng tuyển, theo dõi đơn, phản hồi offer từ n
      + Nếu `JobType == SpecificShift`: Hiển thị danh sách ca cụ thể để chọn.
      + Nếu `JobType == RecurringParttime`: Hiển thị danh sách các nhóm ca định kỳ kèm thứ trong tuần và giờ làm để sinh viên chọn 1 nhóm ca phù hợp.
      + Nếu `JobType == ProjectDeadline`: Ẩn toàn bộ phần chọn ca, chỉ hiển thị form gửi Cover Letter / Portfolio và nút nộp đơn.
+
+---
+
+#### 2.1.1 Phối hợp gửi, từ chối, nhận và hết hạn offer cho ba loại công việc
+
+**Trạng thái: Hoàng đã duyệt hướng nghiệp vụ phía Recruiter. Hồ Minh Khánh cần xác nhận hợp đồng kỹ thuật dùng chung trước khi triển khai.** Hai handler Recruiter hiện yêu cầu `JobTimeSlot`. Truy vấn `GetOfferMutationSnapshotAsync` cũng gắn ca cụ thể cho từng đơn đang hoạt động của ứng viên, nên một đơn định kỳ hoặc dự án không có `JobTimeSlotId` có thể làm truy vấn lỗi dù thao tác đang nhắm vào một đơn ca cụ thể.
+
+| Phạm vi | Người phối hợp và phần cần xử lý |
+| --- | --- |
+| Quyết định phía Recruiter | **Hoàng** tạo `SendJobOfferHandler` (`8ba386e`) và `RejectCandidateHandler` (`9d8feb2`). Hoàng phụ trách điều kiện theo loại tin, nội dung thông báo, kết quả trả về và phần giao diện ứng viên phía Recruiter. **Hồ Minh Khánh** bổ sung transaction, đọc lại đơn và giữ chỗ trong hai handler ở `6585c5e`; thay đổi phần đó cần thống nhất cùng Khánh. |
+| Truy vấn khóa và quy tắc offer dùng chung | **Hồ Minh Khánh** triển khai `GetOfferMutationSnapshotAsync`, `OfferMutationSnapshot` và cập nhật `OfferDeadlinePolicy` trong `6585c5e`; `OfferImpactCalculator` được thêm trong `e8434b3`. `ApplicationRepository.cs` là file dùng chung. Hai bên cần thống nhất hợp đồng cho snapshot trước khi sửa các handler gọi nó. |
+| Phản hồi và hết hạn phía sinh viên | **Hồ Minh Khánh** triển khai `RespondToJobOfferHandler` (`e1c399a`), inbox/chi tiết offer (`9796b80`, `e8434b3`) và logic hết hạn hiện tại, gồm `ExpireJobOfferHandler`, `GetOfferExpirationCandidatesHandler` và `OfferExpirationWorker` (`b29915e`). Phần giao diện offer trong `Applications.tsx` và `offers.ts` do Khánh triển khai ở `c62b2c0`. |
+| Nộp và rút đơn | **Hồ Minh Khánh** phụ trách luồng ứng tuyển và rút đơn. `ApplyForShiftHandler` có đóng góp của nhiều người; Khánh triển khai luồng nộp đơn có xác thực ở `995dd59`, còn Duy Khánh có thay đổi sau đó ở `01b001e`. Khi đối chiếu chỉ tiêu, cần giới hạn thay đổi vào điều kiện theo loại tin và phối hợp nếu ảnh hưởng phần khác của handler. |
+
+**Quy tắc nghiệp vụ Hoàng đã duyệt**
+
+| Loại công việc | Đối tượng giữ chỗ | Hạn phản hồi | Trùng lịch |
+| --- | --- | --- | --- |
+| `SpecificShift` | `JobTimeSlotId` | Giữ quy tắc hiện tại: mốc sớm hơn giữa 12 giờ kể từ lúc gửi và giờ bắt đầu ca. | Giữ kiểm tra theo khoảng thời gian của ca. |
+| `RecurringParttime` | `JobRecurringShiftId` | Chỉ gửi và nhận offer trước buổi đầu tiên thực tế, xác định từ `DaysOfWeek` và khoảng ngày của nhóm ca theo giờ Việt Nam. Hạn là mốc sớm hơn giữa 12 giờ kể từ lúc gửi và giờ bắt đầu buổi đó. Phiên bản này không tuyển bổ sung sau khi buổi đầu bắt đầu. | So khoảng giờ của các buổi thực tế với lịch đã xác nhận, kể cả phần giờ sang ngày hôm sau của ca qua đêm. Kiểm tra lại lúc ứng viên chấp nhận vì lịch có thể thay đổi sau lúc gửi. |
+| `ProjectDeadline` | `JobId`; hai ID ca đều `null` | Hạn phản hồi là mốc sớm nhất giữa 12 giờ kể từ lúc gửi, hạn tuyển (`ExpiredAtUtc`) nếu có và hạn bàn giao (`Deadline`). Hạn tuyển là mốc chốt tuyển của loại tin này. Hạn bàn giao hiển thị riêng với hạn phản hồi. | Dự án không có giờ làm cố định nên không đưa vào kiểm tra trùng ca. |
+
+**Hồ Minh Khánh cần xác nhận**
+
+1. **Đọc và khóa:** Chốt snapshot dùng chung hoặc truy vấn khóa phù hợp cho thao tác từ chối. Kết quả phải đọc được đơn trộn ba loại và hỗ trợ ID ca nullable. Cần xác định khóa trên ca, nhóm ca hoặc tin dự án và thứ tự lấy khóa để hai ứng viên khác nhau tranh chỗ cuối cũng được xử lý đúng. Đối chiếu với nộp/rút đơn, phản hồi và hết hạn offer.
+2. **Chỉ tiêu:** Đếm `CONFIRMED`, `COMPLETED` và offer còn hiệu lực trên đúng đối tượng giữ chỗ. Một offer chiếm một chỗ cho đến khi được nhận, bị từ chối hoặc hết hạn. Chấp nhận chuyển chỗ đang giữ sang `CONFIRMED` trong cùng transaction. Chốt cách đọc lại số liệu sau khi khóa và cách dùng chung kết quả giữa Recruiter và Seeker.
+3. **Hạn và trùng lịch:** Dùng cùng chính sách xác định hạn UTC khi gửi, nhận và hết hạn. Tại đúng thời điểm `OfferExpiresAtUtc`, offer đã hết hạn. Với lịch định kỳ, tính các buổi cần so trong phạm vi ngày giao nhau từ lịch đã lưu; không cần tạo bản ghi cho từng buổi. Chốt cách xử lý nhóm ca không có buổi hợp lệ và cách đọc các offer theo ca đã tồn tại.
+4. **Phản hồi phía sinh viên:** Cập nhật inbox, chi tiết, phản hồi và worker hết hạn để dùng cùng loại tin, ID nullable và hạn phản hồi với Recruiter. Phối hợp bật luồng offer cho hai loại mới sau khi kiểm chứng cả gửi lẫn nhận.
+
+**Thứ tự triển khai phía Hoàng**
+
+- **Đã thực hiện cho ca cụ thể:** Từ chối kiểm tra lại ca trong snapshot đã khóa trước khi ghi dữ liệu, và tính kết quả chỉ tiêu trước khi commit. Gửi offer dùng thời lượng 12 giờ từ `OfferDeadlinePolicy.ResponsePeriod`. Unit test kiểm tra đơn đã rút hoặc thiếu ca sau khi khóa.
+- **Bước 1 — Từ chối ứng viên:** Sau khi chốt hợp đồng đọc và khóa, cập nhật `RejectCandidateHandler` và `RejectCandidateHandlerTests` cho đơn `PENDING` ở ba loại tin. Kiểm tra lại trạng thái và quyền sở hữu sau khi lấy khóa, rồi ghi trạng thái, lịch sử và thông báo/outbox trong cùng transaction. Dùng ID ca hoặc nhóm ca nếu có; với dự án, nhận diện bằng `JobId`. Dùng kết quả chỉ tiêu từ phần dùng chung nếu UI cần hiển thị.
+- **Bước 2 — Gửi offer:** Sau khi phần dùng chung hỗ trợ ba loại, cập nhật `SendJobOfferHandler` và `SendJobOfferHandlerTests` để dùng cùng kết quả khóa, tính chỗ, hạn và trùng lịch với Seeker. Cập nhật thông báo và DTO phía Recruiter, hiển thị hạn phản hồi thực tế trên giao diện ứng viên. Triển khai cùng phần nhận và hết hạn offer của Khánh.
+- **Tiêu chí kiểm chứng MySQL:** gửi đồng thời hai offer cho chỗ cuối ở mỗi loại, phản hồi ngay trước và đúng hạn, worker hết hạn chạy cùng lúc ứng viên phản hồi, Recruiter từ chối cùng lúc sinh viên rút đơn, và xử lý một đơn của ứng viên có đơn đang hoạt động ở nhiều loại. Kiểm tra trạng thái cuối, chỉ tiêu và số bản ghi lịch sử, thông báo/outbox. Phối hợp với Khánh để bổ sung vào nhóm test `ApplicationMySqlConcurrencyTests.OfferCapacity`, `OfferResponses`, `OfferExpiration` và `Withdrawal` do Khánh tạo.
 
 ---
 

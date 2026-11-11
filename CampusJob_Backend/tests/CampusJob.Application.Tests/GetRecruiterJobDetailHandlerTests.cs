@@ -16,6 +16,45 @@ public class GetRecruiterJobDetailHandlerTests
     private readonly FakeCurrentUser _currentUser = new();
     private readonly FakeJobRepository _jobRepo = new();
 
+    [Fact]
+    public async Task HandleAsync_ReturnsOrderedRecurringGroupsWithCapacity()
+    {
+        var start = new DateOnly(2026, 12, 1);
+        var confirmed = CreateApplication(1, ApplicationStatus.Confirmed);
+        var offered = CreateApplication(2, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(1));
+        var pending = CreateApplication(3, ApplicationStatus.Pending);
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 100, RecruiterId = "recruiter_test_1", JobType = JobType.RecurringParttime,
+            Applications = [confirmed, offered, pending],
+            RecurringShifts =
+            [
+                new() { Id = 2, StartDate = start, StartTime = TimeSpan.FromHours(14) },
+                new()
+                {
+                    Id = 1, JobId = 100, ShiftName = "Ca sáng", DaysOfWeek = "[1,3]",
+                    StartDate = start, EndDate = start.AddDays(20),
+                    StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12),
+                    Vacancies = 3, Applications = [confirmed, offered, pending]
+                }
+            ]
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 100 });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value.TotalConfirmed);
+        Assert.Collection(result.Value.RecurringShifts,
+            morning =>
+            {
+                Assert.Equal("Ca sáng", morning.ShiftName);
+                Assert.Equal((start, start.AddDays(20), 1, 1, 1, 3),
+                    (morning.StartDate, morning.EndDate, morning.ConfirmedCount, morning.ActiveOfferedCount,
+                        morning.AvailableVacancies, morning.TotalApplications));
+            },
+            afternoon => Assert.Equal(2L, afternoon.Id));
+    }
+
     private GetRecruiterJobDetailHandler CreateHandler()
     {
         return new GetRecruiterJobDetailHandler(_currentUser, _jobRepo);

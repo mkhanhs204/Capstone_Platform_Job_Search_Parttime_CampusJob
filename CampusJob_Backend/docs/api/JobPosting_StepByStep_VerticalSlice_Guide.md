@@ -90,6 +90,8 @@ ON DUPLICATE KEY UPDATE
 
 ## 🚀 CHẶNG 1: API Tạo Tin Tuyển Dụng Kèm Nhiều Ca Làm (`POST /api/jobs`)
 
+Với tin định kỳ (`RecurringParttime`), mỗi nhóm ca gửi `DaysOfWeek` dưới dạng chuỗi chứa mảng JSON không rỗng, ví dụ `"[1,3,5]"`. Mỗi phần tử phải là số nguyên từ `1` (Thứ Hai) đến `7` (Chủ Nhật). Quy tắc dùng chung cho tạo và sửa tin trả `400 Bad Request` tại `RecurringShifts` nếu một nhóm ca không hợp lệ. Có thể kiểm tra bằng các giá trị `"[]"`, `"invalid"` và `"[9]"`.
+
 ### 🧠 1. Hiểu luồng logic của API Tạo tin tuyển dụng (UC-53 & UC-50)
 
 Khi một Recruiter đã đăng nhập điền form Tạo tin tuyển dụng (gồm thông tin công việc + danh sách các ca làm việc + kỹ năng + tiêu chí AI) và bấm **Lưu nháp** hoặc **Đăng tin**, chuyện gì diễn ra?
@@ -1486,6 +1488,8 @@ public class GetRecruiterJobDetailHandler
 
 ## ✏️ CHẶNG 4: API Chỉnh Sửa Tin Tuyển Dụng & Ca Làm (`PUT /api/jobs/{id:long}`)
 
+Sau khi tải tin và kiểm tra quyền sở hữu, handler truyền `job.JobType` đã lưu vào validator. Validator dùng loại đó để kiểm tra lương, lịch và hạn. Client có thể bỏ qua `JobType` hoặc gửi đúng loại đã lưu. Khi gửi loại khác, API trả `400 Bad Request` với lỗi tại `JobType` trước khi thay đổi dữ liệu. Ví dụ, request khai `SpecificShift` cho một tin `ProjectDeadline` phải bị từ chối và giữ nguyên đơn vị lương cùng hạn bàn giao.
+
 ### 🧠 1. Hiểu luồng logic phức tạp nhất của phần 08: Edit Job Posting (UC-54 & UC-50)
 Chỉnh sửa tin tuyển dụng không đơn thuần là ghi đè (`overwrite`) dữ liệu! Theo **SRS UC-54 (Normal Flow bước 4-5 & Alternative Flow A1)** và **UC-50 (Alternative Flow A2)**, hệ thống phải xử lý **5 bài toán nghiệp vụ sống còn**:
 
@@ -1557,6 +1561,7 @@ public record UpdateJobCriterionInput(
 // File: src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/UpdateJobPostingCommand.cs
 using System.Text.Json.Serialization;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 
@@ -1574,9 +1579,15 @@ public record UpdateJobPostingCommand
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
     public decimal? Salary { get; init; }
+    public SalaryType SalaryType { get; init; } = SalaryType.Hourly;
+    public JobType? JobType { get; init; }
+    public int Vacancies { get; init; } = 1;
+    public DateTime? Deadline { get; init; }
+    public bool IsRemote { get; init; }
     public DateTime? ExpiredAtUtc { get; init; }
     public bool PublishNow { get; init; }
     public List<UpdateJobShiftInput> Shifts { get; init; } = new();
+    public List<UpdateRecurringShiftInput> RecurringShifts { get; init; } = new();
     public List<UpdateJobSkillInput> RequiredSkills { get; init; } = new();
     public List<UpdateJobCriterionInput> CandidateCriteria { get; init; } = new();
 }
@@ -1591,6 +1602,7 @@ Tạo file `src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/Up
 // File: src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/UpdateJobPostingValidator.cs
 using System.Collections.Generic;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 
@@ -1599,7 +1611,30 @@ public class UpdateJobPostingValidator
     public void Validate(UpdateJobPostingCommand command)
     {
         var errors = new Dictionary<string, string[]>();
+        CollectCommonErrors(command, errors);
+        CollectJobTypeErrors(command, command.JobType ?? JobType.SpecificShift, errors);
+        ThrowIfInvalid(errors);
+    }
 
+    public void ValidateCommonFields(UpdateJobPostingCommand command)
+    {
+        var errors = new Dictionary<string, string[]>();
+        CollectCommonErrors(command, errors);
+        ThrowIfInvalid(errors);
+    }
+
+    public void ValidateForStoredJobType(UpdateJobPostingCommand command, JobType storedJobType)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (command.JobType.HasValue && command.JobType.Value != storedJobType)
+            errors["JobType"] = ["The job type cannot be changed when editing a job posting."];
+
+        CollectJobTypeErrors(command, storedJobType, errors);
+        ThrowIfInvalid(errors);
+    }
+
+    private static void CollectCommonErrors(UpdateJobPostingCommand command, Dictionary<string, string[]> errors)
+    {
         if (command.JobId <= 0)
             errors["JobId"] = ["A valid JobId is required."];
 
@@ -1614,13 +1649,37 @@ public class UpdateJobPostingValidator
             command.Salary,
             command.Latitude,
             command.Longitude,
-            errors);
+            errors,
+            command.SalaryType,
+            command.IsRemote);
 
-        JobPostingValidationRules.ValidateShifts(command.Shifts, isCreate: false, errors);
-        JobPostingValidationRules.ValidateDeadline(command.ExpiredAtUtc, command.Shifts, errors);
         JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
         JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
+    }
 
+    private static void CollectJobTypeErrors(UpdateJobPostingCommand command, JobType jobType, Dictionary<string, string[]> errors)
+    {
+        JobPostingValidationRules.ValidateSalaryTypeForJobType(jobType, command.SalaryType, errors);
+
+        switch (jobType)
+        {
+            case JobType.SpecificShift:
+                JobPostingValidationRules.ValidateShifts(command.Shifts, isCreate: false, errors);
+                JobPostingValidationRules.ValidateDeadline(command.ExpiredAtUtc, command.Shifts, errors);
+                break;
+            case JobType.RecurringParttime:
+                JobPostingValidationRules.ValidateRecurringShifts(command.RecurringShifts, errors);
+                JobPostingValidationRules.ValidateApplicationDeadline(command.ExpiredAtUtc, errors);
+                break;
+            case JobType.ProjectDeadline:
+                JobPostingValidationRules.ValidateProjectDeadline(command.Deadline, command.Vacancies, command.ExpiredAtUtc, errors);
+                JobPostingValidationRules.ValidateApplicationDeadline(command.ExpiredAtUtc, errors);
+                break;
+        }
+    }
+
+    private static void ThrowIfInvalid(Dictionary<string, string[]> errors)
+    {
         if (errors.Count > 0)
             throw new ValidationException(errors);
     }
@@ -1681,8 +1740,8 @@ public class UpdateJobPostingHandler
         if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
             throw new AppException(ErrorCode.AuthenticationRequired);
 
-        // 2. Validate đầu vào
-        _validator.Validate(command);
+        // 2. Kiểm tra các trường chung trước khi truy vấn
+        _validator.ValidateCommonFields(command);
 
         // 3. Tải Job kèm Shifts, Applications, Skills, Criteria
         var job = await _jobRepository.GetWithDetailsByIdAsync(command.JobId, cancellationToken);
@@ -1690,8 +1749,10 @@ public class UpdateJobPostingHandler
             throw new AppException(ErrorCode.JobNotFound);
 
         // 4. Kiểm tra quyền sở hữu (Resource Ownership)
-        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.Ordinal))
+        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
+
+        _validator.ValidateForStoredJobType(command, job.JobType);
 
         // 5. Chỉ cho phép chỉnh sửa khi Job đang ở trạng thái DRAFT hoặc OPEN (UC-54 Alternative Flow A2)
         if (job.Status is JobStatus.Closed or JobStatus.Expired)

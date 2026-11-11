@@ -27,6 +27,21 @@ Yêu cầu bắt buộc:
 
 ## 📋 Tóm Tắt Tất Cả Các Thay Đổi Đã Chuẩn Hóa Trong Code
 
+### WBS 08 — Kiểm tra loại công việc và lịch định kỳ
+
+- **SRS (`Report3.md`, UC-53 và UC-54):** Khi tạo hoặc sửa tin định kỳ, mỗi nhóm ca phải có ít nhất một ngày làm từ Thứ Hai đến Chủ Nhật. Luồng sửa tin giữ loại công việc đã chọn khi tạo.
+- **SDD (`Report4.md`, API tạo và sửa tin):** `DaysOfWeek` là chuỗi chứa mảng JSON không rỗng gồm số nguyên `1`–`7`. Khi sửa tin, loại đã lưu quyết định quy tắc lương, lịch và hạn. Request có thể bỏ qua `JobType`. Nếu gửi loại khác, API trả `400 Bad Request` với lỗi tại `JobType`. Lỗi ngày làm được trả tại `RecurringShifts` kèm số thứ tự nhóm ca.
+
+### WBS 09 — Giới hạn báo vắng theo loại công việc
+
+- **SRS (`Report3.md`, UC-48 và mục 9.4):** Dự án theo deadline (`ProjectDeadline`) không có ca để ghi nhận vắng mặt. Giao diện không hiển thị hành động **Báo vắng mặt** cho loại tin này.
+- **SDD (`Report4.md`, mục IV.3.3):** Điều kiện chuyển từ `CONFIRMED` sang `NO_SHOW` loại trừ `ProjectDeadline`. API báo vắng trả `409 Conflict` với mã `3032` (`NoShowNotSupportedForProject`) trước khi mở transaction. Đơn vẫn ở `CONFIRMED` và không phát sinh lịch sử trạng thái, thông báo hay outbox.
+
+### WBS 09 — Gửi offer và từ chối ứng viên theo loại công việc
+
+- **SDD, luồng ca cụ thể đã triển khai:** API từ chối đọc lại trạng thái, quyền sở hữu và ca sau khi lấy khóa. Nếu đơn đã rút hoặc ca không còn hợp lệ, luồng dừng trước khi ghi trạng thái, lịch sử hoặc thông báo. Hạn phản hồi offer dùng thời lượng chung 12 giờ và được chặn tại giờ bắt đầu ca.
+- **SRS/SDD, chờ tích hợp:** Quy tắc đã duyệt cho ca định kỳ và dự án nằm ở [mục 2.1.1 của tài liệu bàn giao](HANDOFF_JOB_TYPES_REFACTOR.md#211-phối-hợp-gửi-từ-chối-nhận-và-hết-hạn-offer-cho-ba-loại-công-việc). Cần có hợp đồng đọc và khóa cho ba loại đơn để mở rộng thao tác từ chối; gửi offer còn phụ thuộc vào khả năng phản hồi và hết hạn phía Seeker.
+
 1. **Giới hạn thời lượng ca làm việc `1–12 giờ` & Hỗ trợ Ca Đêm / Ca Qua Đêm (`ShiftTimeRules`):**
    - **Thời lượng 1 ca (`MinShiftDuration` – `MaxShiftDuration`):** Từ **tối thiểu 1 giờ** đến **tối đa 12 giờ** (ngăn chặn lỗi nhập ngược giờ bắt đầu/kết thúc tạo ra ca 16–20 tiếng bất hợp lý).
    - **Ca trong ngày (`start_time < end_time`):** Bắt đầu và kết thúc trong cùng ngày `work_date` (múi giờ `Asia/Ho_Chi_Minh`, `UTC+7`).

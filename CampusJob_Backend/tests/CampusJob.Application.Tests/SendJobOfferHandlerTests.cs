@@ -477,7 +477,15 @@ public class SendJobOfferHandlerTests
     public async Task HandleAsync_CreatesNotificationAndOutbox_WithCorrectPayloadAndEventKey()
     {
         _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100, "Nhân viên Kho");
-        var shift = CreateFutureShift(10, 100, vacancies: 2, hoursFromNow: 20);
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = 100,
+            WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+            StartTime = TimeSpan.FromHours(8),
+            EndTime = TimeSpan.FromHours(12),
+            Vacancies = 2
+        };
         var app = CreateApplication(77, 100, 10, "seeker_xyz", ApplicationStatus.Pending, shift);
         _appRepo.ApplicationWithShiftToReturn = app;
 

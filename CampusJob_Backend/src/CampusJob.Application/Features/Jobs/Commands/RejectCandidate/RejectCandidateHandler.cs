@@ -57,10 +57,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
             if (application.Status != ApplicationStatus.Pending)
                 throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
 
-            var shift = application.JobTimeSlot
-            ?? throw new AppException(ErrorCode.JobShiftNotFound);
-            var nowUtc = DateTime.UtcNow;
-            var previousStatus = application.Status;
+            if (application.JobTimeSlot is null)
+                throw new AppException(ErrorCode.JobShiftNotFound);
 
             await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
             try
@@ -71,8 +69,10 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
                 if (application.Status != ApplicationStatus.Pending) throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
                 job = application.Job;
                 if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase)) throw new AppException(ErrorCode.JobForbidden);
-                shift = application.JobTimeSlot;
-                nowUtc = DateTime.UtcNow;
+                var shift = application.JobTimeSlot
+                    ?? throw new AppException(ErrorCode.JobShiftNotFound);
+                var nowUtc = DateTime.UtcNow;
+                var previousStatus = application.Status;
                 ApplicationTransitions.Apply(application, ApplicationStatus.Rejected, nowUtc);
                 application.RespondedAtUtc = nowUtc;
                 application.StatusReason = "RECRUITER_REJECTED";
@@ -115,8 +115,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
                     CreatedAtUtc = nowUtc
                 };
                 await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
-                await _unitOfWork.CommitTransactionAsync(cancellationToken);
                 var (confirmedCount, activeOfferedCount, availableVacancies) = snapshot.Capacity(shift, nowUtc, validateTerms: false);
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
                 return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
                 {
                     ApplicationId = application.Id,

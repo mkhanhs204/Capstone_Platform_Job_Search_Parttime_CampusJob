@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
@@ -359,9 +360,9 @@ public static class JobPostingValidationRules
                 shiftErrors.Add($"Recurring shift #{i + 1}: Shift name cannot exceed 100 characters.");
             }
 
-            if (string.IsNullOrWhiteSpace(shift.DaysOfWeek) || shift.DaysOfWeek.Trim() == "[]")
+            if (!HasValidRecurringDays(shift.DaysOfWeek))
             {
-                shiftErrors.Add($"Recurring shift #{i + 1}: At least one working day of week is required.");
+                shiftErrors.Add($"Recurring shift #{i + 1}: DaysOfWeek must be a non-empty JSON array of integers from 1 to 7.");
             }
 
             if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))
@@ -409,9 +410,9 @@ public static class JobPostingValidationRules
                 shiftErrors.Add($"Recurring shift #{i + 1}: Shift name cannot exceed 100 characters.");
             }
 
-            if (string.IsNullOrWhiteSpace(shift.DaysOfWeek) || shift.DaysOfWeek.Trim() == "[]")
+            if (!HasValidRecurringDays(shift.DaysOfWeek))
             {
-                shiftErrors.Add($"Recurring shift #{i + 1}: At least one working day of week is required.");
+                shiftErrors.Add($"Recurring shift #{i + 1}: DaysOfWeek must be a non-empty JSON array of integers from 1 to 7.");
             }
 
             if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))
@@ -432,6 +433,28 @@ public static class JobPostingValidationRules
 
         if (shiftErrors.Count > 0)
             errors["RecurringShifts"] = shiftErrors.ToArray();
+    }
+
+    private static bool HasValidRecurringDays(string? daysOfWeek)
+    {
+        if (string.IsNullOrWhiteSpace(daysOfWeek))
+            return false;
+
+        try
+        {
+            using var document = JsonDocument.Parse(daysOfWeek);
+            var days = document.RootElement;
+            return days.ValueKind == JsonValueKind.Array &&
+                days.GetArrayLength() > 0 &&
+                days.EnumerateArray().All(day =>
+                    day.ValueKind == JsonValueKind.Number &&
+                    day.TryGetInt32(out var value) &&
+                    value is >= 1 and <= 7);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     public static string GenerateDefaultShiftName(TimeSpan startTime, TimeSpan endTime)

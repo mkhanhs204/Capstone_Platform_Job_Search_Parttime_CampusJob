@@ -16,6 +16,50 @@ public class GetRecruiterCandidateDetailHandlerTests
     private readonly FakeJobRepository _jobRepo = new();
     private readonly FakeApplicationRepository _appRepo = new();
 
+    [Theory]
+    [InlineData(JobType.RecurringParttime)]
+    [InlineData(JobType.ProjectDeadline)]
+    public async Task HandleAsync_MapsCandidateDetailForNonSpecificJobs(JobType jobType)
+    {
+        var deadline = new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc);
+        var job = CreateSampleJob();
+        job.JobType = jobType;
+        job.Vacancies = 4;
+        job.Deadline = jobType == JobType.ProjectDeadline ? deadline : null;
+        job.IsRemote = true;
+        _jobRepo.JobToReturn = job;
+        var application = CreateSampleApplication(status: ApplicationStatus.Confirmed);
+        application.Job = job;
+        application.JobTimeSlotId = null;
+        application.JobTimeSlot = null;
+        job.Applications = [application, CreateAppWithStatus(2, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(1))];
+        if (jobType == JobType.RecurringParttime)
+        {
+            application.JobRecurringShift = new JobRecurringShift
+            {
+                Id = 22, ShiftName = "Ca tối", DaysOfWeek = "[2,4]", StartDate = new DateOnly(2026, 12, 1),
+                EndDate = new DateOnly(2026, 12, 20), StartTime = TimeSpan.FromHours(18),
+                EndTime = TimeSpan.FromHours(22), Vacancies = 3, Applications = job.Applications
+            };
+            application.JobRecurringShiftId = application.JobRecurringShift.Id;
+        }
+        _appRepo.CandidateDetailToReturn = application;
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterCandidateDetailQuery(job.Id, application.Id));
+
+        Assert.True(result.IsSuccess);
+        var detail = result.Value;
+        Assert.Equal(jobType, detail.JobType);
+        Assert.Equal(job.Deadline, detail.Deadline);
+        Assert.True(detail.IsRemote);
+        Assert.Null(detail.JobTimeSlotId);
+        Assert.Equal(application.JobRecurringShiftId, detail.JobRecurringShiftId);
+        Assert.Equal(application.JobRecurringShift?.EndDate, detail.RecurringEndDate);
+        Assert.Equal(jobType == JobType.ProjectDeadline ? DateOnly.FromDateTime(deadline) : new DateOnly(2026, 12, 1), detail.WorkDate);
+        Assert.Equal((jobType == JobType.ProjectDeadline ? 4 : 3, 1, 1),
+            (detail.ShiftVacancies, detail.ShiftConfirmedCount, detail.ShiftActiveOfferedCount));
+    }
+
     private GetRecruiterCandidateDetailHandler CreateHandler()
     {
         return new GetRecruiterCandidateDetailHandler(_currentUser, _jobRepo, _appRepo);

@@ -9,7 +9,30 @@ public class UpdateJobPostingValidator
     public void Validate(UpdateJobPostingCommand command)
     {
         var errors = new Dictionary<string, string[]>();
+        CollectCommonErrors(command, errors);
+        CollectJobTypeErrors(command, command.JobType ?? JobType.SpecificShift, errors);
+        ThrowIfInvalid(errors);
+    }
 
+    public void ValidateCommonFields(UpdateJobPostingCommand command)
+    {
+        var errors = new Dictionary<string, string[]>();
+        CollectCommonErrors(command, errors);
+        ThrowIfInvalid(errors);
+    }
+
+    public void ValidateForStoredJobType(UpdateJobPostingCommand command, JobType storedJobType)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (command.JobType.HasValue && command.JobType.Value != storedJobType)
+            errors["JobType"] = ["The job type cannot be changed when editing a job posting."];
+
+        CollectJobTypeErrors(command, storedJobType, errors);
+        ThrowIfInvalid(errors);
+    }
+
+    private static void CollectCommonErrors(UpdateJobPostingCommand command, Dictionary<string, string[]> errors)
+    {
         if (command.JobId <= 0)
             errors["JobId"] = ["A valid JobId is required."];
 
@@ -28,9 +51,15 @@ public class UpdateJobPostingValidator
             command.SalaryType,
             command.IsRemote);
 
-        JobPostingValidationRules.ValidateSalaryTypeForJobType(command.JobType, command.SalaryType, errors);
+        JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
+        JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
+    }
 
-        switch (command.JobType)
+    private static void CollectJobTypeErrors(UpdateJobPostingCommand command, JobType jobType, Dictionary<string, string[]> errors)
+    {
+        JobPostingValidationRules.ValidateSalaryTypeForJobType(jobType, command.SalaryType, errors);
+
+        switch (jobType)
         {
             case JobType.SpecificShift:
                 JobPostingValidationRules.ValidateShifts(command.Shifts, isCreate: false, errors);
@@ -45,10 +74,10 @@ public class UpdateJobPostingValidator
                 JobPostingValidationRules.ValidateApplicationDeadline(command.ExpiredAtUtc, errors);
                 break;
         }
+    }
 
-        JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
-        JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
-
+    private static void ThrowIfInvalid(Dictionary<string, string[]> errors)
+    {
         if (errors.Count > 0)
             throw new ValidationException(errors);
     }
