@@ -32,6 +32,8 @@ export interface ApplicationSummaryDto {
   status: ApplicationStatus
   appliedAtUtc: string
   offerExpiresAtUtc: string | null
+  companyLogoUrl?: string | null
+  address?: string | null
 }
 
 export interface PaginatedApplicationsDto {
@@ -485,6 +487,8 @@ function normalizeApplicationSummaryDto(raw: any): ApplicationSummaryDto {
     status: normalizeApplicationStatus(raw.status),
     appliedAtUtc: raw.appliedAtUtc ?? "",
     offerExpiresAtUtc: raw.offerExpiresAtUtc ?? null,
+    companyLogoUrl: raw.companyLogoUrl ?? raw.companyAvatarUrl ?? null,
+    address: raw.address ?? null,
   }
 }
 

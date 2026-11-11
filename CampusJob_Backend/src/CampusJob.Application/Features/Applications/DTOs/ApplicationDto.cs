@@ -15,7 +15,9 @@ public record ApplicationDto(
     decimal? Salary,
     ApplicationStatus Status,
     DateTime AppliedAtUtc,
-    DateTime? OfferExpiresAtUtc = null
+    DateTime? OfferExpiresAtUtc = null,
+    string? CompanyLogoUrl = null,
+    string? Address = null
 )
 {
     public string RecruiterName => CompanyName;

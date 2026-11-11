@@ -202,9 +202,9 @@ ON DUPLICATE KEY UPDATE `role` = VALUES(`role`), `organization` = VALUES(`organi
 -- ----------------------------------------------------------------------------
 INSERT INTO `jobseeker_work_experience_evidence` (`id`, `work_experience_id`, `storage_reference`, `original_file_name`, `content_type`, `uploaded_at_utc`) VALUES
 (201, 201, 'campusjob/evidence/evidence_exp1_cert.jpg', 'GiayXacNhan_AromaCoffee.jpg', 'image/jpeg', UTC_TIMESTAMP()),
-(202, 202, 'campusjob/evidence/evidence_exp2_contract.pdf', 'HopDong_Katinat_Parttime.pdf', 'application/pdf', UTC_TIMESTAMP()),
+(202, 202, 'campusjob/evidence/evidence_exp2_contract.jpg', 'HinhAnh_LamViec_Katinat.jpg', 'image/jpeg', UTC_TIMESTAMP()),
 (203, 203, 'campusjob/evidence/evidence_exp3_feedback.png', 'DanhGiaPhuHuynh_Toan8.png', 'image/png', UTC_TIMESTAMP()),
-(204, 204, 'campusjob/evidence/evidence_exp4_internship.pdf', 'ThuXacNhanThucTap_SoHoaViet.pdf', 'application/pdf', UTC_TIMESTAMP()),
+(204, 204, 'campusjob/evidence/evidence_exp4_internship.jpg', 'GiayXacNhan_ThucTap_SoHoaViet.jpg', 'image/jpeg', UTC_TIMESTAMP()),
 (205, 205, 'campusjob/evidence/evidence_exp5_circlek.jpg', 'TheNhanVien_CircleK.jpg', 'image/jpeg', UTC_TIMESTAMP())
 ON DUPLICATE KEY UPDATE `storage_reference` = VALUES(`storage_reference`);
 

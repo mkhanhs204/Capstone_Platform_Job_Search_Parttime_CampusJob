@@ -52,6 +52,14 @@ export default function Applications({
   const userId = user?.id
   const [tab, setTab] = useState<"applied" | "offers" | "saved">(initialTab)
 
+  const jobsById = useMemo(() => {
+    const map = new Map<number, { companyAvatarUrl?: string | null; address?: string }>()
+    for (const j of savedItems || []) {
+      map.set(Number(j.jobId), { companyAvatarUrl: j.companyAvatarUrl, address: j.address })
+    }
+    return map
+  }, [savedItems])
+
   // Request & session guards (prevent cross-account cache bleed — F02 pattern)
   const requestScope = useRef(0)
   const listRequestRef = useRef(0)
@@ -731,8 +739,8 @@ export default function Applications({
   return (
     <SeekerShell
       active="applications"
-      title="Ứng tuyển & Lời mời nhận ca"
-      intro="Theo dõi trạng thái đơn ứng tuyển, phản hồi lời mời nhận ca và quản lý các tin đã đánh dấu."
+      title="Việc của tôi"
+      intro="Theo dõi trạng thái đơn ứng tuyển, phản hồi lời mời nhận ca và quản lý các tin đã lưu."
     >
       {/* Top-level tab switcher */}
       <div role="tablist" className="mb-6 flex flex-wrap gap-2">
@@ -749,8 +757,10 @@ export default function Applications({
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${
-              tab === k ? "bg-navy text-white" : "bg-white text-ink-soft hover:text-brand"
+            className={`rounded-full px-5 py-2.5 text-sm font-semibold transition-all ${
+              tab === k
+                ? "bg-navy text-white shadow-sm"
+                : "border border-rule bg-white text-ink-soft hover:border-brand/40 hover:text-brand"
             }`}
           >
             {l}
@@ -843,46 +853,94 @@ export default function Applications({
                     item.status === "OFFERED"
                       ? formatOfferRemainingVi(item.offerExpiresAtUtc, nowTickMs)
                       : null
+                  const fallbackJob = jobsById.get(item.jobId)
+                  const logoUrl = item.companyLogoUrl || fallbackJob?.companyAvatarUrl || null
+                  const addressText = item.address || fallbackJob?.address || null
 
                   return (
                     <li key={item.id}>
-                      <Card className="!p-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <a
-                              href={`#/job/${item.jobId}`}
-                              className="font-display text-lg font-bold text-navy hover:text-brand"
-                            >
-                              {item.jobTitle || `Tin tuyển dụng #${item.jobId}`}
-                            </a>
-                            <p className="mt-0.5 text-sm text-ink-soft">
-                              <span className="font-semibold text-ink">{item.companyName}</span>
-                              {" · "}
-                              {formatShiftWindowVi(item.workDate, item.startTime, item.endTime)}
-                              {" · "}
-                              <span className="font-medium text-navy">
-                                {formatShiftSalaryVi(item.salary)}
-                              </span>
-                            </p>
-                          </div>
-                          <span
-                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${meta.badgeClass}`}
+                      <Card
+                        className={`!p-5 transition hover:border-brand/35 hover:shadow-md ${
+                          item.status === "OFFERED" ? "border-2 border-[#f59e0b]/40" : ""
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start gap-4">
+                          {/* Company Logo / Avatar */}
+                          <a
+                            href={`#/job/${item.jobId}`}
+                            className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-snow transition hover:opacity-90"
                           >
-                            {meta.label}
-                          </span>
+                            {logoUrl ? (
+                              <img
+                                src={logoUrl}
+                                alt={item.companyName}
+                                className="size-14 object-cover"
+                              />
+                            ) : (
+                              <span className="grid size-14 place-items-center bg-gradient-to-br from-sky to-brand/15 font-display text-base font-extrabold text-brand">
+                                {initials(item.companyName || "CJ")}
+                              </span>
+                            )}
+                          </a>
+
+                          {/* Main Job Info */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <a
+                                  href={`#/job/${item.jobId}`}
+                                  className="block truncate font-display text-lg font-bold text-navy transition hover:text-brand"
+                                >
+                                  {item.jobTitle || `Tin tuyển dụng #${item.jobId}`}
+                                </a>
+                                <p className="mt-0.5 text-sm font-semibold text-ink">
+                                  {item.companyName}
+                                  {addressText && (
+                                    <span className="font-normal text-ink-soft">
+                                      {" · 📍 "}
+                                      {addressText}
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-bold ${meta.badgeClass}`}
+                              >
+                                {meta.label}
+                              </span>
+                            </div>
+
+                            {/* Shift & Salary Badges */}
+                            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 rounded-xl bg-snow px-3 py-1.5 font-semibold text-navy">
+                                🗓️ {formatShiftWindowVi(item.workDate, item.startTime, item.endTime)}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 rounded-xl bg-mint/70 px-3 py-1.5 font-bold text-[#12793a]">
+                                💰 {formatShiftSalaryVi(item.salary)}
+                              </span>
+                            </div>
+                          </div>
                         </div>
 
                         {offerCountdown && (
-                          <p className="mt-3 rounded-2xl bg-butter px-3.5 py-2 text-xs font-semibold text-[#8a6a00]">
-                            {offerCountdown} (Hạn: {formatUtcDateTimeVi(item.offerExpiresAtUtc)})
-                          </p>
+                          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-butter px-4 py-2.5 text-xs font-semibold text-[#8a6a00]">
+                            <span>
+                              ⏳ {offerCountdown} (Hạn phản hồi: {formatUtcDateTimeVi(item.offerExpiresAtUtc)})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openOfferModal(item.id)}
+                              className="rounded-full bg-navy px-3.5 py-1 font-bold text-white transition hover:bg-brand"
+                            >
+                              Xác nhận ngay →
+                            </button>
+                          </div>
                         )}
 
-                        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule/70 pt-3 text-sm text-ink-soft">
-                          <span>Nộp lúc: {formatUtcDateTimeVi(item.appliedAtUtc)}</span>
-                          <span>Mã ca: #{item.jobTimeSlotId}</span>
+                        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-rule/70 pt-3 text-xs text-ink-soft">
+                          <span>Ứng tuyển lúc: {formatUtcDateTimeVi(item.appliedAtUtc)}</span>
 
-                          <div className="ml-auto flex flex-wrap items-center gap-4">
+                          <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
                             {item.status === "OFFERED" && (
                               <button
                                 type="button"
@@ -895,7 +953,7 @@ export default function Applications({
                             <button
                               type="button"
                               onClick={() => openDetailModal(item.id)}
-                              className="font-semibold text-brand hover:underline"
+                              className="text-xs font-semibold text-brand hover:underline"
                             >
                               Xem chi tiết
                             </button>
@@ -913,7 +971,7 @@ export default function Applications({
                                     endTime: item.endTime,
                                   })
                                 }
-                                className="font-semibold text-danger hover:underline disabled:opacity-50"
+                                className="text-xs font-semibold text-danger hover:underline disabled:opacity-50"
                               >
                                 Rút hồ sơ
                               </button>
@@ -1046,38 +1104,78 @@ export default function Applications({
                     : null
                   const canRespondNow =
                     !isCardOfferExpired && (offer.canConfirm || offer.canDecline)
+                  const fallbackJob = jobsById.get(offer.jobId)
+                  const logoUrl = offer.companyLogoUrl || fallbackJob?.companyAvatarUrl || null
+                  const addressText = offer.address || fallbackJob?.address || null
 
                   return (
                     <li key={offer.applicationId}>
-                      <Card className="!p-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <a
-                              href={`#/job/${offer.jobId}`}
-                              className="font-display text-lg font-bold text-navy hover:text-brand"
-                            >
-                              {offer.jobTitle || `Tin tuyển dụng #${offer.jobId}`}
-                            </a>
-                            <p className="mt-0.5 text-sm text-ink-soft">
-                              <span className="font-semibold text-ink">{offer.companyName}</span>
-                              {" · "}
-                              {formatShiftWindowVi(offer.workDate, offer.startTime, offer.endTime)}
-                              {" · "}
-                              <span className="font-medium text-navy">
-                                {formatShiftSalaryVi(offer.salary)}
-                              </span>
-                            </p>
-                          </div>
-                          <span
-                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${meta.badgeClass}`}
+                      <Card
+                        className={`!p-5 transition hover:border-brand/35 hover:shadow-md ${
+                          canRespondNow ? "border-2 border-[#f59e0b]/45" : ""
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start gap-4">
+                          {/* Company Logo / Avatar */}
+                          <a
+                            href={`#/job/${offer.jobId}`}
+                            className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-snow transition hover:opacity-90"
                           >
-                            {meta.label}
-                          </span>
+                            {logoUrl ? (
+                              <img
+                                src={logoUrl}
+                                alt={offer.companyName}
+                                className="size-14 object-cover"
+                              />
+                            ) : (
+                              <span className="grid size-14 place-items-center bg-gradient-to-br from-sky to-brand/15 font-display text-base font-extrabold text-brand">
+                                {initials(offer.companyName || "CJ")}
+                              </span>
+                            )}
+                          </a>
+
+                          {/* Main Offer Info */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <a
+                                  href={`#/job/${offer.jobId}`}
+                                  className="block truncate font-display text-lg font-bold text-navy transition hover:text-brand"
+                                >
+                                  {offer.jobTitle || `Tin tuyển dụng #${offer.jobId}`}
+                                </a>
+                                <p className="mt-0.5 text-sm font-semibold text-ink">
+                                  {offer.companyName}
+                                  {addressText && (
+                                    <span className="font-normal text-ink-soft">
+                                      {" · 📍 "}
+                                      {addressText}
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-bold ${meta.badgeClass}`}
+                              >
+                                {meta.label}
+                              </span>
+                            </div>
+
+                            {/* Shift & Salary Badges */}
+                            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 rounded-xl bg-snow px-3 py-1.5 font-semibold text-navy">
+                                🗓️ {formatShiftWindowVi(offer.workDate, offer.startTime, offer.endTime)}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 rounded-xl bg-mint/70 px-3 py-1.5 font-bold text-[#12793a]">
+                                💰 {formatShiftSalaryVi(offer.salary)}
+                              </span>
+                            </div>
+                          </div>
                         </div>
 
                         {/* Offer deadline & conflict banners */}
                         {!offer.hasValidOfferTerms && (
-                          <p className="mt-3 rounded-2xl bg-peach px-3.5 py-2 text-xs font-semibold text-[#a24b00]">
+                          <p className="mt-3.5 rounded-2xl bg-peach px-3.5 py-2 text-xs font-semibold text-[#a24b00]">
                             Thông tin thời hạn lời mời chưa hợp lệ. Vui lòng xem chi tiết hoặc tải lại dữ liệu.
                           </p>
                         )}
@@ -1086,12 +1184,13 @@ export default function Applications({
                           offer.status === "OFFERED" &&
                           offer.effectiveDeadlineUtc && (
                             <p
-                              className={`mt-3 rounded-2xl px-3.5 py-2 text-xs font-semibold ${
+                              className={`mt-3.5 rounded-2xl px-4 py-2.5 text-xs font-semibold ${
                                 isCardOfferExpired
                                   ? "bg-peach text-[#a24b00]"
                                   : "bg-butter text-[#8a6a00]"
                               }`}
                             >
+                              ⏳{" "}
                               {isCardOfferExpired
                                 ? "Lời mời đã quá thời hạn phản hồi"
                                 : deadlineText}{" "}
@@ -1101,18 +1200,17 @@ export default function Applications({
 
                         {offer.hasConfirmedShiftConflict && offer.status === "OFFERED" && (
                           <p className="mt-2.5 rounded-2xl bg-danger/10 px-3.5 py-2 text-xs font-semibold text-danger">
-                            Ca làm việc này bị trùng khung giờ với một ca khác bạn đã chốt — bạn chỉ có thể xem chi tiết hoặc từ chối lời mời.
+                            ⚠️ Ca làm việc này bị trùng khung giờ với một ca khác bạn đã chốt — bạn chỉ có thể xem chi tiết hoặc từ chối lời mời.
                           </p>
                         )}
 
-                        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule/70 pt-3 text-sm text-ink-soft">
+                        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-rule/70 pt-3 text-xs text-ink-soft">
                           {offer.offeredAtUtc && (
                             <span>Nhận lời mời: {formatUtcDateTimeVi(offer.offeredAtUtc)}</span>
                           )}
                           {offer.respondedAtUtc && (
                             <span>Phản hồi lúc: {formatUtcDateTimeVi(offer.respondedAtUtc)}</span>
                           )}
-                          <span>Mã ca: #{offer.jobTimeSlotId}</span>
 
                           <div className="ml-auto flex flex-wrap items-center gap-3">
                             <button

@@ -236,48 +236,53 @@ export default function Account() {
       intro="Quản lý thông tin định danh cá nhân, ảnh đại diện và bảo mật tài khoản sinh viên của bạn."
     >
       <div className="space-y-6">
-        {/* Card Ảnh đại diện (Avatar) */}
-        <Card title="Ảnh đại diện">
-          <div className="flex flex-wrap items-center gap-6">
+        {/* Card Ảnh đại diện + Thông tin cá nhân hợp nhất */}
+        <Card title="Hồ sơ định danh & Liên hệ">
+          <div className="mb-6 flex flex-wrap items-center gap-5 rounded-2xl border border-rule bg-snow/70 p-4">
             <div className="relative group size-20 shrink-0">
               {avatarUrl ? (
                 <img
                   src={avatarUrl}
                   alt={f.name || "Ảnh đại diện"}
-                  className="size-20 rounded-full object-cover border-2 border-brand/30 shadow-sm"
+                  className="size-20 rounded-3xl object-cover border-2 border-white shadow-sm"
                 />
               ) : (
-                <div className="grid size-20 place-items-center rounded-full bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
+                <div className="grid size-20 place-items-center rounded-3xl bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
                   {initials}
                 </div>
               )}
               {uploadingAvatar && (
-                <div className="absolute inset-0 grid place-items-center rounded-full bg-black/40 text-white text-xs font-semibold">
+                <div className="absolute inset-0 grid place-items-center rounded-3xl bg-black/40 text-white text-xs font-semibold">
                   Đang tải...
                 </div>
               )}
             </div>
 
-            <div className="space-y-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/jpg,image/webp"
-                className="hidden"
-                onChange={handleAvatarChange}
-                disabled={uploadingAvatar}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="!text-xs !py-2 !px-4 font-semibold"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadingAvatar}
-              >
-                {uploadingAvatar ? "Đang xử lý ảnh..." : "📷 Thay đổi ảnh đại diện"}
-              </Button>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  className="hidden"
+                  onChange={handleAvatarChange}
+                  disabled={uploadingAvatar}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="!text-xs !py-2 !px-4 font-semibold"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingAvatar}
+                >
+                  {uploadingAvatar ? "Đang xử lý ảnh..." : "📷 Thay đổi ảnh đại diện"}
+                </Button>
+                <span className="text-xs text-ink-soft">
+                  JPG, PNG, WebP ≤ 5MB
+                </span>
+              </div>
               <p className="text-xs text-ink-soft">
-                Hỗ trợ định dạng JPG, PNG, WebP dung lượng ≤ 5MB. Ảnh rõ mặt giúp tăng cơ hội được tuyển dụng.
+                Ảnh đại diện rõ mặt giúp nhà tuyển dụng nhận diện và tin tưởng hồ sơ của bạn hơn.
               </p>
               {avatarMsg && (
                 <p
@@ -290,12 +295,72 @@ export default function Account() {
               )}
             </div>
           </div>
+
+          <form onSubmit={saveProfile} noValidate className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Họ và tên *"
+              value={f.name}
+              onChange={(e) => setF({ ...f, name: e.target.value })}
+              error={pe.name}
+              placeholder="VD: Nguyễn Văn A"
+            />
+            <Field
+              label="Email đăng nhập"
+              value={user.email}
+              disabled
+              hint="Email dùng để đăng nhập và nhận thông báo."
+            />
+            <Field
+              label="Số điện thoại liên hệ"
+              value={f.phone}
+              onChange={(e) => setF({ ...f, phone: e.target.value })}
+              error={pe.phone}
+              placeholder="VD: 0912345678"
+            />
+
+            {/* Ngày sinh (Date of birth) */}
+            <Field
+              label="Ngày sinh"
+              type="date"
+              value={f.dateOfBirth}
+              onChange={(e) => setF({ ...f, dateOfBirth: e.target.value })}
+              error={pe.dateOfBirth}
+            />
+
+            {/* Giới tính (Gender) */}
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-navy">
+                Giới tính
+              </label>
+              <select
+                value={f.gender}
+                onChange={(e) => setF({ ...f, gender: e.target.value })}
+                className="w-full rounded-xl border border-rule bg-white px-4 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
+              >
+                <option value="Male">Nam</option>
+                <option value="Female">Nữ</option>
+                <option value="Other">Khác</option>
+              </select>
+              {pe.gender && <p className="mt-1 text-xs text-danger">{pe.gender}</p>}
+            </div>
+
+            <div className="flex items-center gap-4 sm:col-span-2 pt-2">
+              <Button type="submit" disabled={savingProfile}>
+                {savingProfile ? "Đang lưu thay đổi..." : "Lưu thay đổi hồ sơ"}
+              </Button>
+              {ok && (
+                <span role="status" className="text-sm font-semibold text-[#12793a]">
+                  ✓ {ok}
+                </span>
+              )}
+            </div>
+          </form>
         </Card>
 
         {/* Card Địa chỉ nơi ở & Định vị tìm việc (Matching) */}
         <Card title="Địa chỉ nơi ở & Vị trí tìm việc">
           <p className="text-xs text-ink-soft mb-4">
-            Địa chỉ này được dùng làm tâm điểm để hệ thống tính khoảng cách và gợi ý các công việc phù hợp gần bạn nhất (trong bán kính thiết lập ở Tiêu chí tìm việc).
+            Vị trí này dùng làm tâm điểm để hệ thống tính khoảng cách và gợi ý các ca làm gần bạn nhất.
           </p>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-snow border border-rule">
             <div className="flex items-start gap-3">
@@ -308,8 +373,8 @@ export default function Account() {
                 </p>
                 <p className="text-xs text-ink-soft mt-0.5">
                   {coords.lat && coords.lng
-                    ? `Tọa độ: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
-                    : "Chọn vị trí trên bản đồ để tối ưu độ chính xác của khoảng cách"}
+                    ? `Đã ghim tọa độ định vị trên bản đồ`
+                    : "Chọn vị trí trên bản đồ để tính khoảng cách chính xác"}
                 </p>
               </div>
             </div>
@@ -346,70 +411,6 @@ export default function Account() {
               subtitle="Chọn địa chỉ hoặc ghim vị trí phòng trọ/nhà ở trên bản đồ để tìm việc làm part-time gần bạn nhất"
             />
           )}
-        </Card>
-
-        {/* Card Thông tin cá nhân */}
-        <Card title="Thông tin cá nhân">
-          <form onSubmit={saveProfile} noValidate className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Họ và tên *"
-              value={f.name}
-              onChange={(e) => setF({ ...f, name: e.target.value })}
-              error={pe.name}
-              placeholder="VD: Nguyễn Văn A"
-            />
-            <Field
-              label="Email đăng nhập"
-              value={user.email}
-              disabled
-              hint="Email dùng để đăng nhập và nhận thông báo, không thể thay đổi."
-            />
-            <Field
-              label="Số điện thoại liên hệ"
-              value={f.phone}
-              onChange={(e) => setF({ ...f, phone: e.target.value })}
-              error={pe.phone}
-              placeholder="VD: 0912345678"
-            />
-
-            {/* Ngày sinh (Date of birth) */}
-            <Field
-              label="Ngày sinh"
-              type="date"
-              value={f.dateOfBirth}
-              onChange={(e) => setF({ ...f, dateOfBirth: e.target.value })}
-              error={pe.dateOfBirth}
-              hint="Độ tuổi đi làm part-time phù hợp từ 15 tuổi trở lên."
-            />
-
-            {/* Giới tính (Gender) */}
-            <div>
-              <label className="mb-1.5 block text-sm font-semibold text-navy">
-                Giới tính
-              </label>
-              <select
-                value={f.gender}
-                onChange={(e) => setF({ ...f, gender: e.target.value })}
-                className="w-full rounded-xl border border-rule bg-white px-4 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
-              >
-                <option value="Male">Nam</option>
-                <option value="Female">Nữ</option>
-                <option value="Other">Khác</option>
-              </select>
-              {pe.gender && <p className="mt-1 text-xs text-danger">{pe.gender}</p>}
-            </div>
-
-            <div className="flex items-center gap-4 sm:col-span-2 pt-2">
-              <Button type="submit" disabled={savingProfile}>
-                {savingProfile ? "Đang lưu thay đổi..." : "Lưu thay đổi hồ sơ"}
-              </Button>
-              {ok && (
-                <span role="status" className="text-sm font-semibold text-[#12793a]">
-                  ✓ {ok}
-                </span>
-              )}
-            </div>
-          </form>
         </Card>
 
         {/* Card Đổi mật khẩu */}

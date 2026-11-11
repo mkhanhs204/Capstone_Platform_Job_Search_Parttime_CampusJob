@@ -42,11 +42,7 @@ export function JobCard({ j }: { j: JobCardInput }) {
   const id = isMatchingDto || savedDto ? Number(j.jobId) : j.id
   const title = j.title
   const company = isMatchingDto || dto || savedDto ? j.companyName : j.company
-  const avatar = isMatchingDto
-    ? j.companyAvatarUrl
-    : dto
-      ? j.companyAvatarUrl
-      : undefined
+  const avatar = isMatchingDto || dto || savedDto ? j.companyAvatarUrl : undefined
   const category = isMatchingDto
     ? j.category || "Việc làm"
     : dto

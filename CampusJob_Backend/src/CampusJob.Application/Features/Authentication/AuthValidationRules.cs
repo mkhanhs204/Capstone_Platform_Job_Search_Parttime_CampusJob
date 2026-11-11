@@ -13,7 +13,8 @@ public static class AuthValidationRules
 {
     public const int MinPasswordLength = 8;
     public const int MaxEmailLength = 100;
-    public const int MaxUsernameLength = 50;
+    public const int MinUsernameLength = 4;
+    public const int MaxUsernameLength = 30;
     public const int MaxFullNameLength = 100;
     public const int MaxPhoneLength = 20;
 
@@ -61,8 +62,8 @@ public static class AuthValidationRules
             errors[nameof(command.FullName)] = new[] { $"The input exceeds the maximum length of {MaxFullNameLength} characters." };
         if (string.IsNullOrWhiteSpace(command.Username))
             errors[nameof(command.Username)] = new[] { "This field is required." };
-        else if (command.Username.Length > MaxUsernameLength)
-            errors[nameof(command.Username)] = new[] { $"The input exceeds the maximum length of {MaxUsernameLength} characters." };
+        else if (command.Username.Length < MinUsernameLength || command.Username.Length > MaxUsernameLength)
+            errors[nameof(command.Username)] = new[] { $"Username must be between {MinUsernameLength} and {MaxUsernameLength} characters." };
         if (!IsValidEmail(command.Email))
             errors[nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." };
 
