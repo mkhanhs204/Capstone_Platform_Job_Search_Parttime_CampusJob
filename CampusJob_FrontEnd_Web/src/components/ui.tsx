@@ -109,8 +109,8 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
 
 const seekerNav = [
   { label: "Khám phá", href: "#/home", match: ["home", "jobs", "job"] },
-  { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"] },
-  { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"] },
+  { label: "Lịch cá nhân", href: "#/schedule", match: ["schedule"] },
+  { label: "Việc của tôi", href: "#/applications", match: ["applications"] },
   { label: "Cộng đồng", href: "/community", match: ["community"] },
 ]
 
