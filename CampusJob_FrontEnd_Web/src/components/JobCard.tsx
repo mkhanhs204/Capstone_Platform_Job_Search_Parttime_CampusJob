@@ -112,7 +112,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
         ? j.availableShiftsCount > 0
           ? `${j.availableShiftsCount} ca còn chỗ`
           : "Hết ca"
-        : j.shiftType
+        : "shiftType" in j
+          ? j.shiftType
+          : null
 
   const timeBadge = savedDto
     ? null
@@ -124,7 +126,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
         ? j.nextStartTime && j.nextEndTime
           ? `${j.nextStartTime.slice(0, 5)} - ${j.nextEndTime.slice(0, 5)}`
           : "Giờ linh hoạt"
-        : j.shift
+        : "shift" in j
+          ? j.shift
+          : "Giờ linh hoạt"
 
   const postedText = savedDto
     ? `Đã lưu ${new Date(j.savedAtUtc).toLocaleDateString("vi-VN")}`
@@ -132,7 +136,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
       ? formatPosted(j.createdAtUtc)
       : isMatchingDto
         ? category
-        : j.posted
+        : "posted" in j
+          ? j.posted
+          : ""
 
   const closed =
     savedDto && (j.isExpired || j.jobStatus.toUpperCase() !== "OPEN")

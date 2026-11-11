@@ -14,6 +14,7 @@ USE `campusjob`;
 SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 SET FOREIGN_KEY_CHECKS = 0;
+SET SQL_SAFE_UPDATES = 0;
 
 -- ----------------------------------------------------------------------------
 -- 1. ROLES (4 Quyền chuẩn hệ thống)
@@ -596,6 +597,7 @@ INSERT INTO `restore_history` (`id`, `backup_id`, `status`, `requested_by_user_i
 (202, 202, 'COMPLETED', 'usr-admin-01', 'Thử nghiệm khôi phục môi trường Staging', NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR + INTERVAL 5 MINUTE, NULL, 'campusjob_test')
 ON DUPLICATE KEY UPDATE `status` = VALUES(`status`);
 
+SET SQL_SAFE_UPDATES = 1;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ============================================================================
