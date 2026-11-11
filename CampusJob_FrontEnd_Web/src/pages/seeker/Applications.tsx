@@ -1324,7 +1324,7 @@ export default function Applications({
                       <div className="mt-2 flex items-center justify-between px-3">
                         <button
                           type="button"
-                          onClick={() => actions.toggleSave(Number(j.jobId))}
+                          onClick={() => actions.toggleSave(Number(j.jobId), true)}
                           className="text-xs font-semibold text-danger hover:underline"
                         >
                           ✕ Bỏ lưu việc này

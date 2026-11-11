@@ -121,6 +121,7 @@ export type State = {
   user: { id?: string; role?: Role; name: string; email: string; phone: string; school: string; major: string; year: string; dateOfBirth?: string; gender?: string; avatarUrl?: string; accountStatus?: string } | null
   saved: number[]
   savedItems: SavedJobDto[]
+  removedSavedIds: number[]
   apps: Application[]
   busy: string[]
   scheduleOverview: JobSeekerScheduleOverviewDto | null
@@ -278,8 +279,9 @@ const initial: State = {
   admin: adminSeed,
   recruiter: recruiterSeed,
   user: null,
-  saved: [9018, 9005],
+  saved: [],
   savedItems: [],
+  removedSavedIds: [],
   apps: [
     { jobId: 9014, status: "Mời phỏng vấn", at: "12/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
     { jobId: 8992, status: "Đã xem hồ sơ", at: "14/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
@@ -396,6 +398,7 @@ export const actions = {
 
     update((s) => ({
       ...s,
+      removedSavedIds: [],
       user: {
         ...(s.user?.id === u.id && s.user?.role === role ? s.user : demo),
         id: u.id,
@@ -446,7 +449,13 @@ export const actions = {
     } finally {
       localStorage.removeItem("cjs_access_token")
       localStorage.removeItem("cjs_user")
-      update((s) => ({ ...s, user: null }))
+      update((s) => ({
+        ...s,
+        user: null,
+        saved: [],
+        savedItems: [],
+        removedSavedIds: [],
+      }))
       window.location.hash = "#/login"
     }
   },
@@ -489,41 +498,68 @@ export const actions = {
         if (!result.hasNextPage || result.items.length === 0) break
         page += 1
       }
+      const savedIds = items.map((item) => Number(item.jobId))
       update((s) => ({
         ...s,
-        saved: items.map((item) => Number(item.jobId)),
+        saved: savedIds,
         savedItems: items,
+        removedSavedIds: s.removedSavedIds.filter((id) => !savedIds.includes(id)),
       }))
     } catch {
       // Keep local mock if API fails
     }
   },
-  async toggleSave(id: number) {
-    const isSaved = state.saved.includes(id)
+  async toggleSave(id: number, forceCurrentSavedState?: boolean) {
     const token = localStorage.getItem("cjs_access_token")
     const userId = state.user?.id
 
-    // Optimistic Update
-    update((s) => ({
-      ...s,
-      saved: isSaved ? s.saved.filter((x) => x !== id) : [id, ...s.saved],
-    }))
+    const isCurrentlySaved = forceCurrentSavedState !== undefined
+      ? forceCurrentSavedState
+      : (state.saved.includes(id) && !state.removedSavedIds.includes(id))
 
-    if (token) {
-      try {
-        if (isSaved) {
+    if (isCurrentlySaved) {
+      // HỦY LƯU TIN (Unsave)
+      update((s) => ({
+        ...s,
+        saved: s.saved.filter((x) => x !== id),
+        savedItems: s.savedItems.filter((item) => Number(item.jobId) !== id),
+        removedSavedIds: s.removedSavedIds.includes(id) ? s.removedSavedIds : [...s.removedSavedIds, id],
+      }))
+
+      if (token) {
+        try {
           await savedJobsApi.removeSavedJob(id)
-        } else {
-          await savedJobsApi.saveJob(id)
+        } catch {
+          if (!actions.isCurrentUser(userId)) return
+          // Rollback on server error
+          update((s) => ({
+            ...s,
+            saved: [id, ...s.saved.filter((x) => x !== id)],
+            removedSavedIds: s.removedSavedIds.filter((x) => x !== id),
+          }))
           if (actions.isCurrentUser(userId)) void actions.fetchSavedJobs()
         }
-      } catch {
-        if (!actions.isCurrentUser(userId)) return
-        // Rollback on server error
-        update((s) => ({
-          ...s,
-          saved: isSaved ? [id, ...s.saved] : s.saved.filter((x) => x !== id),
-        }))
+      }
+    } else {
+      // LƯU TIN (Save)
+      update((s) => ({
+        ...s,
+        saved: s.saved.includes(id) ? s.saved : [id, ...s.saved],
+        removedSavedIds: s.removedSavedIds.filter((x) => x !== id),
+      }))
+
+      if (token) {
+        try {
+          await savedJobsApi.saveJob(id)
+          if (actions.isCurrentUser(userId)) void actions.fetchSavedJobs()
+        } catch {
+          if (!actions.isCurrentUser(userId)) return
+          // Rollback on server error
+          update((s) => ({
+            ...s,
+            saved: s.saved.filter((x) => x !== id),
+          }))
+        }
       }
     }
   },

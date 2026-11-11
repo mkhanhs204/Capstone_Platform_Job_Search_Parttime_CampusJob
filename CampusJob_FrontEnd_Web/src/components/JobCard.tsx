@@ -34,7 +34,7 @@ export type JobCardInput =
   | MatchingJobDto
 
 export function JobCard({ j }: { j: JobCardInput }) {
-  const { saved, user } = useStore()
+  const { saved, removedSavedIds = [], user } = useStore()
   const isMatchingDto = "jobId" in j && "matchScore" in j && !("savedAtUtc" in j)
   const savedDto = "jobId" in j && "savedAtUtc" in j
   const dto = "companyName" in j && !isMatchingDto && !savedDto
@@ -83,7 +83,13 @@ export function JobCard({ j }: { j: JobCardInput }) {
       ? j.highlights
       : []
 
-  const isSaved = saved.includes(id) || (dto && Boolean(j.isSaved))
+  const isSaved = Boolean(
+    user && (
+      saved.includes(id) ||
+      (dto && Boolean(j.isSaved) && !removedSavedIds.includes(id)) ||
+      (savedDto && !removedSavedIds.includes(id))
+    )
+  )
   const initials = company
     ? company
         .split(" ")
@@ -144,7 +150,7 @@ export function JobCard({ j }: { j: JobCardInput }) {
       window.location.hash = `#/login?next=job/${id}`
       return
     }
-    actions.toggleSave(id)
+    actions.toggleSave(id, isSaved)
   }
 
   return (
