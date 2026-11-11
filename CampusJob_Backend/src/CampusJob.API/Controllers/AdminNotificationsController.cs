@@ -43,6 +43,10 @@ public sealed class AdminNotificationsController : ControllerBase
     public async Task<IActionResult> GetBroadcastHistory(CancellationToken cancellationToken = default)
     {
         var items = await _db.Notifications.AsNoTracking()
+            .Where(n => n.SourceEventType == "SYSTEM_ANNOUNCEMENT"
+                     || n.SourceEventType == "SYSTEM_BROADCAST"
+                     || (n.SourceEventKey != null && (n.SourceEventKey.StartsWith("BROADCAST:") || n.SourceEventKey.StartsWith("evt-broadcast-")))
+                     || n.NotificationType == "BROADCAST")
             .GroupBy(n => new { n.Title, n.Content, n.NotificationType, n.CreatedAtUtc })
             .OrderByDescending(g => g.Key.CreatedAtUtc)
             .Take(50)

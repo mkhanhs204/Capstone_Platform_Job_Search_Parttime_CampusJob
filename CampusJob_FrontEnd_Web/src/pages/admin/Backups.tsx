@@ -580,68 +580,119 @@ export default function Backups() {
             {restores.data && (
               <>
                 <div className="overflow-x-auto">
-                  <table className="w-full">
+                  <table className="w-full min-w-[760px]">
                     <caption className="sr-only">Lịch sử khôi phục dữ liệu</caption>
                     <thead className="border-y border-[#E2E8F0] bg-[#F8FAFC]">
                       <tr>
-                        {[
-                          "Bản sao lưu nguồn",
-                          "Cơ sở dữ liệu đích",
-                          "Thời gian bắt đầu",
-                          "Thời gian hoàn tất",
-                          "Trạng thái",
-                          "Thao tác",
-                        ].map((label) => (
-                          <th
-                            key={label}
-                            scope="col"
-                            className={"whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B] " + (label === "Thao tác" ? "!text-right" : "")}
-                          >
-                            {label}
-                          </th>
-                        ))}
+                        <th scope="col" className="w-[300px] whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          Bản sao lưu nguồn
+                        </th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          Cơ sở dữ liệu đích
+                        </th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          Thời gian bắt đầu
+                        </th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          Thời gian hoàn tất
+                        </th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          Trạng thái
+                        </th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                          Thao tác
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0]">
                       {restores.data.items.map((row) => (
                         <tr key={row.id} className="transition-colors hover:bg-[#F8FAFC]">
-                          <td className={adminCell}>
+                          {/* Cột 1: Bản sao lưu nguồn */}
+                          <td className="px-4 py-3.5">
                             <button
                               type="button"
-                              className="flex items-center gap-2 text-left font-semibold text-[#111827] hover:text-[#2563EB]"
                               onClick={() => setDetail({ kind: "restore", id: row.id })}
+                              className="group flex items-center gap-3 text-left"
                             >
-                              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#FFFBEB] text-[#B45309]">
+                              <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FFFBEB] text-[#B45309] transition-colors group-hover:bg-[#FEF3C7]">
                                 <HistoryIcon name="restore" />
+                              </div>
+                              <span className="min-w-0 max-w-[220px] sm:max-w-[260px]">
+                                <span
+                                  className="block truncate font-mono text-xs font-semibold text-[#111827] group-hover:text-[#2563EB]"
+                                  title={row.backupName ?? `#${row.backupId}`}
+                                >
+                                  {row.backupName ?? `#${row.backupId}`}
+                                </span>
+                                <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#64748B]">
+                                  <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#FEF3C7] text-[#92400E]">
+                                    Khôi phục
+                                  </span>
+                                  <span>·</span>
+                                  <span>Mã yêu cầu #{row.id}</span>
+                                </span>
                               </span>
-                              <span className="break-all font-mono text-xs">{row.backupName ?? "#" + row.backupId}</span>
                             </button>
                           </td>
-                          <td className={adminCell}>
-                            <span className="rounded-md bg-[#F1F5F9] px-2 py-1 font-mono text-xs font-medium text-[#334155]">
-                              {row.targetDatabase || "campusjob_restore"}
+
+                          {/* Cột 2: Cơ sở dữ liệu đích */}
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 font-mono text-xs font-semibold text-[#334155]">
+                              <svg className="size-3.5 text-[#64748B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <ellipse cx="12" cy="5" rx="9" ry="3" />
+                                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                              </svg>
+                              <span>{row.targetDatabase || "campusjob_restore"}</span>
                             </span>
                           </td>
-                          <td className={adminCell + " whitespace-nowrap text-xs font-medium tabular-nums text-[#111827]"}>
-                            {row.startedAtUtc
-                              ? `${backupDate(row.startedAtUtc, "time")} · ${backupDate(row.startedAtUtc)}`
-                              : "Đang chờ"}
+
+                          {/* Cột 3: Thời gian bắt đầu */}
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            {row.startedAtUtc ? (
+                              <div>
+                                <div className="font-mono text-xs font-semibold tabular-nums text-[#111827]">
+                                  {backupDate(row.startedAtUtc, "time")}
+                                </div>
+                                <div className="font-mono text-[11px] tabular-nums text-[#64748B]">
+                                  {backupDate(row.startedAtUtc, "date")}
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-[#94A3B8]">Đang chờ</span>
+                            )}
                           </td>
-                          <td className={adminCell + " whitespace-nowrap text-xs tabular-nums text-[#64748B]"}>
-                            {row.completedAtUtc
-                              ? `${backupDate(row.completedAtUtc, "time")} · ${backupDate(row.completedAtUtc)}`
-                              : "—"}
+
+                          {/* Cột 4: Thời gian hoàn tất */}
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            {row.completedAtUtc ? (
+                              <div>
+                                <div className="font-mono text-xs font-semibold tabular-nums text-[#111827]">
+                                  {backupDate(row.completedAtUtc, "time")}
+                                </div>
+                                <div className="font-mono text-[11px] tabular-nums text-[#64748B]">
+                                  {backupDate(row.completedAtUtc, "date")}
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-[#94A3B8]">—</span>
+                            )}
                           </td>
-                          <td className={adminCell + " whitespace-nowrap"}>
+
+                          {/* Cột 5: Trạng thái */}
+                          <td className="whitespace-nowrap px-4 py-3.5">
                             <StatusBadge value={row.status} />
                           </td>
-                          <td className={adminCell + " whitespace-nowrap text-right"}>
+
+                          {/* Cột 6: Thao tác */}
+                          <td className="whitespace-nowrap px-4 py-3.5 text-right">
                             <button
                               type="button"
                               onClick={() => setDetail({ kind: "restore", id: row.id })}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#2563EB] shadow-2xs transition-colors hover:border-[#2563EB] hover:bg-[#EFF6FF] cursor-pointer"
                             >
-                              Chi tiết
+                              <HistoryIcon name="restore" />
+                              <span>Chi tiết</span>
                             </button>
                           </td>
                         </tr>

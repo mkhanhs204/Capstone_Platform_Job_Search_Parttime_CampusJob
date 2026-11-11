@@ -48,7 +48,7 @@ export default function Login({ next }: { next: string | null }) {
         : userRole === "admin"
           ? adminLoginDestination(next)
           : userRole === "manager"
-            ? "#/m"
+            ? (next && destinations[next]) || "#/home"
             : next?.startsWith("job/")
               ? `#/${next}`
               : (next && destinations[next]) || "#/me"
@@ -104,7 +104,7 @@ export default function Login({ next }: { next: string | null }) {
           : userRole === "admin"
             ? adminLoginDestination(next)
             : userRole === "manager"
-              ? "#/m"
+              ? (next && map[next]) || "#/home"
               : next?.startsWith("job/")
                 ? `#/${next}`
                 : (next && map[next]) || "#/me"

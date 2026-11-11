@@ -43,6 +43,7 @@ type Post = {
   content: string
   authorId: string
   authorName: string
+  authorRole?: string
   type: string | number
   likeCount: number
   createdAtUtc: string
@@ -52,6 +53,45 @@ type Post = {
   moderationReason?: string
   violationEvidence?: string
   aiModerationResultJson?: string
+}
+
+function formatRoleBadge(role?: string | null, userId?: string | null, userName?: string | null) {
+  const r = (role || "").toUpperCase()
+  if (r === "RECRUITER") {
+    return { label: "Nhà tuyển dụng", badgeClass: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]" }
+  }
+  if (r === "JOBSEEKER" || r === "SEEKER") {
+    return { label: "Người tìm việc", badgeClass: "bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]" }
+  }
+  if (r === "MANAGER") {
+    return { label: "Quản lý", badgeClass: "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]" }
+  }
+  if (r === "ADMIN") {
+    return { label: "Quản trị viên", badgeClass: "bg-[#FEE2E2] text-[#B91C1C] border-[#FECACA]" }
+  }
+
+  // Fallback theo mã ID hoặc tên hiển thị
+  if (userId?.startsWith("usr-rec")) {
+    return { label: "Nhà tuyển dụng", badgeClass: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]" }
+  }
+  if (userId?.startsWith("usr-sv")) {
+    return { label: "Người tìm việc", badgeClass: "bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]" }
+  }
+  if (userId?.startsWith("usr-mgr")) {
+    return { label: "Quản lý", badgeClass: "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]" }
+  }
+  if (userId?.startsWith("usr-admin")) {
+    return { label: "Quản trị viên", badgeClass: "bg-[#FEE2E2] text-[#B91C1C] border-[#FECACA]" }
+  }
+  if (
+    userName?.toLowerCase().includes("thầy") ||
+    userName?.toLowerCase().includes("gia sư") ||
+    userName?.toLowerCase().includes("công ty") ||
+    userName?.toLowerCase().includes("quán")
+  ) {
+    return { label: "Nhà tuyển dụng", badgeClass: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]" }
+  }
+  return null
 }
 
 function getPostModerationInfo(post: Post) {
@@ -94,6 +134,7 @@ type Comment = {
   id: number
   userId: string
   userName?: string
+  userRole?: string
   content: string
   createdAtUtc?: string
 }
@@ -1247,9 +1288,20 @@ function CommunityContent() {
                         {initials(post.authorName)}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] font-semibold text-[#050505] leading-snug">
-                          {post.authorName}
-                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="truncate text-[15px] font-semibold text-[#050505] leading-snug">
+                            {post.authorName}
+                          </p>
+                          {(() => {
+                            const roleInfo = formatRoleBadge(post.authorRole, post.authorId, post.authorName)
+                            if (!roleInfo) return null
+                            return (
+                              <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-semibold leading-none shadow-2xs ${roleInfo.badgeClass}`}>
+                                {roleInfo.label}
+                              </span>
+                            )
+                          })()}
+                        </div>
                         <time
                           dateTime={post.createdAtUtc}
                           title="Giờ đăng"
@@ -1475,6 +1527,15 @@ function CommunityContent() {
                                       <span className="font-semibold text-[#050505] text-[13.5px]">
                                         {commentAuthor}
                                       </span>
+                                      {(() => {
+                                        const roleInfo = formatRoleBadge(comment.userRole, comment.userId, commentAuthor)
+                                        if (!roleInfo) return null
+                                        return (
+                                          <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${roleInfo.badgeClass}`}>
+                                            {roleInfo.label}
+                                          </span>
+                                        )
+                                      })()}
                                       <span className="text-slate-400">·</span>
                                       <span
                                         className="text-xs text-[#64748B]"
@@ -1680,7 +1741,10 @@ function CommunityContent() {
         </main>
 
         {/* Cột phải: Sidebar (Quy chuẩn cộng đồng, Bài viết của tôi tóm tắt, Top thành viên) */}
-        <aside className="space-y-5" aria-label="Thông tin cộng đồng">
+        <aside
+          className="sticky top-[88px] self-start space-y-5 max-h-[calc(100vh-100px)] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          aria-label="Thông tin cộng đồng"
+        >
           {/* Card 1: Quy chuẩn cộng đồng */}
           <section className="rounded-2xl border border-sky-100 bg-[#F0F7FF]/70 p-5 shadow-2xs">
             <div className="flex items-start gap-3.5">

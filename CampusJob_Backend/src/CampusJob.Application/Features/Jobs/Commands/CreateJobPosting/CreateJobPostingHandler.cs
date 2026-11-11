@@ -19,7 +19,8 @@ public class CreateJobPostingHandler(
     ILocationService locationService,
     IUnitOfWork unitOfWork,
     CreateJobPostingValidator validator,
-    AnalyzeJobHandler analyzeJobHandler)
+    AnalyzeJobHandler analyzeJobHandler,
+    IModerationNotificationService? moderationNotificationService = null)
 {
     public async Task<Result<CreateJobPostingResultDto>> HandleAsync(
         CreateJobPostingCommand command,
@@ -162,6 +163,13 @@ public class CreateJobPostingHandler(
             }
 
             await unitOfWork.CommitTransactionAsync(cancellationToken);
+
+            if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending && moderationNotificationService is not null)
+            {
+                await moderationNotificationService.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                await moderationNotificationService.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+            }
+
             return Result<CreateJobPostingResultDto>.Success(new(
                 JobId: job.Id,
                 Status: job.Status.ToString().ToUpperInvariant(),

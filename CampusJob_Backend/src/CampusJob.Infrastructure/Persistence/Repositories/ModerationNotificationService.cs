@@ -1,0 +1,458 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Realtime;
+using CampusJob.Application.Features.Notifications.DTOs;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace CampusJob.Infrastructure.Persistence.Repositories;
+
+public class ModerationNotificationService : IModerationNotificationService
+{
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<ModerationNotificationService> _logger;
+
+    public ModerationNotificationService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<ModerationNotificationService> logger)
+    {
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
+
+    private static string CleanSnippet(string? input, int maxLength = 70)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+        var text = Regex.Replace(input, "<.*?>", " ");
+        text = WebUtility.HtmlDecode(text);
+        text = Regex.Replace(text, @"\s+", " ").Trim();
+        if (text.Length > maxLength)
+            text = text[..(maxLength - 3)] + "...";
+        return text;
+    }
+
+    private static async Task SendRealtimeSafelyAsync(
+        IRealtimeNotifier? notifier,
+        string userId,
+        Notification notification,
+        object? payload,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        if (notifier is null) return;
+        try
+        {
+            await notifier.SendNotificationToUserAsync(
+                userId,
+                new RealtimeNotificationEvent(
+                    Guid.NewGuid().ToString("N"),
+                    notification.Id,
+                    notification.NotificationType,
+                    notification.Title,
+                    notification.Content,
+                    notification.CreatedAtUtc,
+                    payload),
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Không thể gửi realtime notification tới user {UserId}", userId);
+        }
+    }
+
+    public async Task NotifyManagersPendingJobAsync(long jobId, string jobTitle, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var managerIds = await context.Users
+                .AsNoTracking()
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Select(u => u.Id)
+                .ToListAsync(cancellationToken);
+
+            if (managerIds.Count == 0) return;
+
+            var now = DateTime.UtcNow;
+            var cleanTitle = (jobTitle ?? "").Trim();
+            var title = "Tin tuyển dụng mới cần kiểm duyệt";
+            var content = $"Nhà tuyển dụng vừa gửi tin \"{cleanTitle}\". Vui lòng kiểm tra và phê duyệt nội dung.";
+
+            var notifications = managerIds.Select(uid => new Notification
+            {
+                UserId = uid,
+                NotificationType = "JOB_MODERATION",
+                Title = title,
+                Content = content,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = "JOB_PENDING",
+                SourceEventKey = $"JOB_MOD:{jobId}:PENDING:{uid}:{now.Ticks}"
+            }).ToList();
+
+            await context.Notifications.AddRangeAsync(notifications, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            foreach (var n in notifications)
+            {
+                await SendRealtimeSafelyAsync(notifier, n.UserId, n, new { jobId, target = "job", status = "PENDING" }, _logger, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo tin tuyển dụng mới #{JobId} tới Managers", jobId);
+        }
+    }
+
+    public async Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(recruiterId)) return;
+
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var now = DateTime.UtcNow;
+            var cleanTitle = (jobTitle ?? "").Trim();
+            var title = "Tin tuyển dụng đang chờ kiểm duyệt";
+            var content = $"Tin tuyển dụng \"{cleanTitle}\" của bạn đã được ghi nhận và đang trong hàng đợi chờ Quản lý kiểm duyệt trước khi hiển thị công khai.";
+
+            var notification = new Notification
+            {
+                UserId = recruiterId,
+                NotificationType = "JOB_MODERATION",
+                Title = title,
+                Content = content,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = "JOB_PENDING_RECRUITER",
+                SourceEventKey = $"JOB_MOD:{jobId}:PENDING:RECRUITER:{recruiterId}:{now.Ticks}"
+            };
+
+            await context.Notifications.AddAsync(notification, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            await SendRealtimeSafelyAsync(notifier, recruiterId, notification, new { jobId, target = "job", status = "PENDING" }, _logger, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo tin tuyển dụng #{JobId} đang chờ duyệt tới Recruiter {RecruiterId}", jobId, recruiterId);
+        }
+    }
+
+    public async Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var managerIds = await context.Users
+                .AsNoTracking()
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Select(u => u.Id)
+                .ToListAsync(cancellationToken);
+
+            if (managerIds.Count == 0) return;
+
+            var now = DateTime.UtcNow;
+            var snippet = CleanSnippet(contentSnippet);
+            var title = "Bài viết cộng đồng mới cần kiểm duyệt";
+            var content = string.IsNullOrWhiteSpace(snippet)
+                ? "Có bài viết cộng đồng mới trong hàng đợi chờ Quản lý kiểm duyệt."
+                : $"Có bài viết mới trong hàng chờ duyệt: \"{snippet}\".";
+
+            var notifications = managerIds.Select(uid => new Notification
+            {
+                UserId = uid,
+                NotificationType = "COMMUNITY_POST_MODERATION",
+                Title = title,
+                Content = content,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = "POST_PENDING",
+                SourceEventKey = $"POST_MOD:{postId}:PENDING:{uid}:{now.Ticks}"
+            }).ToList();
+
+            await context.Notifications.AddRangeAsync(notifications, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            foreach (var n in notifications)
+            {
+                await SendRealtimeSafelyAsync(notifier, n.UserId, n, new { postId, target = "post", status = "PENDING" }, _logger, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo bài viết mới #{PostId} tới Managers", postId);
+        }
+    }
+
+    public async Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(authorId)) return;
+
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var now = DateTime.UtcNow;
+            var snippet = CleanSnippet(contentSnippet);
+            var title = "Bài viết đang chờ kiểm duyệt";
+            var content = string.IsNullOrWhiteSpace(snippet)
+                ? "Bài viết của bạn đã được ghi nhận và đang trong hàng đợi chờ Quản lý kiểm duyệt trước khi hiển thị công khai."
+                : $"Bài viết \"{snippet}\" của bạn đã được tiếp nhận và đang trong hàng đợi chờ Quản lý kiểm duyệt trước khi hiển thị công khai.";
+
+            var notification = new Notification
+            {
+                UserId = authorId,
+                NotificationType = "COMMUNITY_POST_MODERATION",
+                Title = title,
+                Content = content,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = "POST_PENDING_AUTHOR",
+                SourceEventKey = $"POST_MOD:{postId}:PENDING:AUTHOR:{authorId}:{now.Ticks}"
+            };
+
+            await context.Notifications.AddAsync(notification, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            await SendRealtimeSafelyAsync(notifier, authorId, notification, new { postId, target = "post", status = "PENDING" }, _logger, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo bài viết #{PostId} đang chờ duyệt tới tác giả {AuthorId}", postId, authorId);
+        }
+    }
+
+    public async Task NotifyRecruiterJobModeratedAsync(
+        string recruiterId,
+        long jobId,
+        string jobTitle,
+        string decision,
+        string? note,
+        string? managerId = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var dec = (decision ?? "").Trim().ToUpperInvariant();
+            string title;
+            string content;
+            var reasonText = string.IsNullOrWhiteSpace(note) ? "Nội dung chưa phù hợp tiêu chuẩn kiểm duyệt." : note.Trim();
+
+            if (dec == "APPROVED" || dec == "APPROVE")
+            {
+                title = "Tin tuyển dụng đã được phê duyệt";
+                content = $"Tin tuyển dụng \"{jobTitle}\" của bạn đã được kiểm duyệt thành công và đang hiển thị công khai trên CampusJob.";
+            }
+            else if (dec == "REJECTED" || dec == "REJECT")
+            {
+                title = "Tin tuyển dụng bị từ chối kiểm duyệt";
+                content = $"Tin tuyển dụng \"{jobTitle}\" của bạn đã bị từ chối kiểm duyệt. Lý do: {reasonText}";
+            }
+            else if (dec == "CHANGES_REQUESTED" || dec == "CHANGES")
+            {
+                title = "Yêu cầu chỉnh sửa tin tuyển dụng";
+                content = $"Tin tuyển dụng \"{jobTitle}\" của bạn cần được chỉnh sửa trước khi đăng. Ghi chú từ người kiểm duyệt: {reasonText}";
+            }
+            else
+            {
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+
+            // 1. Gửi thông báo đến Nhà tuyển dụng (Người đăng)
+            if (!string.IsNullOrWhiteSpace(recruiterId))
+            {
+                var recruiterNotification = new Notification
+                {
+                    UserId = recruiterId,
+                    NotificationType = "JOB_MODERATION",
+                    Title = title,
+                    Content = content,
+                    IsRead = false,
+                    CreatedAtUtc = now,
+                    SourceEventType = $"JOB_MOD_{dec}",
+                    SourceEventKey = $"JOB_MOD:{jobId}:{dec}:{now.Ticks}"
+                };
+
+                await context.Notifications.AddAsync(recruiterNotification, cancellationToken);
+                await context.SaveChangesAsync(cancellationToken);
+                await SendRealtimeSafelyAsync(notifier, recruiterId, recruiterNotification, new { jobId, decision = dec }, _logger, cancellationToken);
+            }
+
+            // 2. Gửi thông báo xác nhận đến Quản lý thực hiện thao tác
+            if (!string.IsNullOrWhiteSpace(managerId))
+            {
+                string mgrTitle = dec switch
+                {
+                    "APPROVED" or "APPROVE" => "Đã phê duyệt tin tuyển dụng",
+                    "REJECTED" or "REJECT" => "Đã từ chối tin tuyển dụng",
+                    _ => "Đã yêu cầu chỉnh sửa tin tuyển dụng"
+                };
+                string mgrContent = dec switch
+                {
+                    "APPROVED" or "APPROVE" => $"Bạn đã phê duyệt thành công tin tuyển dụng \"{jobTitle}\". Tin hiện đang hiển thị công khai.",
+                    "REJECTED" or "REJECT" => $"Bạn đã từ chối tin tuyển dụng \"{jobTitle}\". Lý do: {reasonText}",
+                    _ => $"Bạn đã gửi yêu cầu chỉnh sửa tin \"{jobTitle}\". Ghi chú: {reasonText}"
+                };
+
+                var mgrNotification = new Notification
+                {
+                    UserId = managerId,
+                    NotificationType = "JOB_MODERATION",
+                    Title = mgrTitle,
+                    Content = mgrContent,
+                    IsRead = false,
+                    CreatedAtUtc = now,
+                    SourceEventType = $"JOB_MOD_MGR_{dec}",
+                    SourceEventKey = $"JOB_MOD:{jobId}:MGR_{dec}:{managerId}:{now.Ticks}"
+                };
+
+                await context.Notifications.AddAsync(mgrNotification, cancellationToken);
+
+                // Đánh dấu các thông báo chờ duyệt trước đó của tin này là đã đọc
+                var pendingNotifs = await context.Notifications
+                    .Where(n => n.UserId == managerId && n.SourceEventType == "JOB_PENDING" && n.SourceEventKey != null && n.SourceEventKey.StartsWith($"JOB_MOD:{jobId}:PENDING:"))
+                    .ToListAsync(cancellationToken);
+                foreach (var pn in pendingNotifs)
+                {
+                    pn.IsRead = true;
+                }
+
+                await context.SaveChangesAsync(cancellationToken);
+                await SendRealtimeSafelyAsync(notifier, managerId, mgrNotification, new { jobId, decision = dec, isManager = true }, _logger, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo kết quả kiểm duyệt tin #{JobId} tới Recruiter {RecruiterId}", jobId, recruiterId);
+        }
+    }
+
+    public async Task NotifyAuthorPostModeratedAsync(
+        string authorId,
+        long postId,
+        string contentSnippet,
+        bool isHidden,
+        string? reason,
+        string? managerId = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var snippet = CleanSnippet(contentSnippet);
+            string title;
+            string content;
+            var reasonText = string.IsNullOrWhiteSpace(reason) ? "Vi phạm tiêu chuẩn cộng đồng." : reason.Trim();
+
+            if (!isHidden)
+            {
+                title = "Bài viết cộng đồng đã được phê duyệt";
+                content = string.IsNullOrWhiteSpace(snippet)
+                    ? "Bài viết của bạn đã được quản trị viên phê duyệt và hiển thị công khai trên cộng đồng CampusJob."
+                    : $"Bài viết \"{snippet}\" của bạn đã được quản trị viên phê duyệt và hiển thị công khai trên cộng đồng CampusJob.";
+            }
+            else
+            {
+                title = "Bài viết cộng đồng đã bị ẩn / từ chối";
+                content = string.IsNullOrWhiteSpace(snippet)
+                    ? $"Bài viết của bạn đã bị ẩn do vi phạm quy định. Lý do: {reasonText}"
+                    : $"Bài viết \"{snippet}\" của bạn đã bị ẩn do vi phạm quy định. Lý do: {reasonText}";
+            }
+
+            var now = DateTime.UtcNow;
+
+            // 1. Gửi thông báo đến Tác giả bài viết (Người đăng)
+            if (!string.IsNullOrWhiteSpace(authorId))
+            {
+                var authorNotification = new Notification
+                {
+                    UserId = authorId,
+                    NotificationType = "COMMUNITY_POST_MODERATION",
+                    Title = title,
+                    Content = content,
+                    IsRead = false,
+                    CreatedAtUtc = now,
+                    SourceEventType = isHidden ? "POST_MOD_HIDDEN" : "POST_MOD_APPROVED",
+                    SourceEventKey = $"POST_MOD:{postId}:{(isHidden ? "HIDDEN" : "APPROVED")}:{now.Ticks}"
+                };
+
+                await context.Notifications.AddAsync(authorNotification, cancellationToken);
+                await context.SaveChangesAsync(cancellationToken);
+                await SendRealtimeSafelyAsync(notifier, authorId, authorNotification, new { postId, isHidden, reason }, _logger, cancellationToken);
+            }
+
+            // 2. Gửi thông báo xác nhận đến Quản lý thực hiện thao tác
+            if (!string.IsNullOrWhiteSpace(managerId))
+            {
+                var mgrTitle = !isHidden ? "Đã phê duyệt bài viết cộng đồng" : "Đã ẩn bài viết cộng đồng vi phạm";
+                var mgrContent = !isHidden
+                    ? (string.IsNullOrWhiteSpace(snippet)
+                        ? "Bạn đã phê duyệt thành công một bài viết cộng đồng. Bài viết hiện đang hiển thị công khai."
+                        : $"Bạn đã phê duyệt thành công bài viết: \"{snippet}\". Bài viết hiện đang hiển thị công khai trên cộng đồng.")
+                    : (string.IsNullOrWhiteSpace(snippet)
+                        ? $"Bạn đã ẩn một bài viết cộng đồng vi phạm. Lý do: {reasonText}"
+                        : $"Bạn đã ẩn bài viết: \"{snippet}\". Lý do: {reasonText}");
+
+                var mgrNotification = new Notification
+                {
+                    UserId = managerId,
+                    NotificationType = "COMMUNITY_POST_MODERATION",
+                    Title = mgrTitle,
+                    Content = mgrContent,
+                    IsRead = false,
+                    CreatedAtUtc = now,
+                    SourceEventType = isHidden ? "POST_MOD_MGR_HIDDEN" : "POST_MOD_MGR_APPROVED",
+                    SourceEventKey = $"POST_MOD:{postId}:MGR_{(isHidden ? "HIDDEN" : "APPROVED")}:{managerId}:{now.Ticks}"
+                };
+
+                await context.Notifications.AddAsync(mgrNotification, cancellationToken);
+
+                // Đánh dấu các thông báo chờ duyệt trước đó của bài viết này là đã đọc cho Manager này
+                var pendingNotifs = await context.Notifications
+                    .Where(n => n.UserId == managerId && n.SourceEventType == "POST_PENDING" && n.SourceEventKey != null && n.SourceEventKey.StartsWith($"POST_MOD:{postId}:PENDING:"))
+                    .ToListAsync(cancellationToken);
+                foreach (var pn in pendingNotifs)
+                {
+                    pn.IsRead = true;
+                }
+
+                await context.SaveChangesAsync(cancellationToken);
+                await SendRealtimeSafelyAsync(notifier, managerId, mgrNotification, new { postId, isHidden, isManager = true }, _logger, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo kết quả kiểm duyệt bài viết #{PostId} tới Author {AuthorId}", postId, authorId);
+        }
+    }
+}

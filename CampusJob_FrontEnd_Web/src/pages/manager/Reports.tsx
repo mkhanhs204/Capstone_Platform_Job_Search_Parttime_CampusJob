@@ -46,25 +46,13 @@ function stripHtml(input?: string | null): string {
   return text
 }
 
-// Cấu hình liên kết đến đối tượng gốc (bài post không hiện link mà bấm vào xem chi tiết trực tiếp)
+// Cấu hình liên kết đến đối tượng gốc (chỉ mở bài viết tuyển dụng hoặc tài khoản người dùng)
 function getTargetLink(targetType: string, targetId: string): { url: string; label: string } | null {
   const normType = normalizeReportTargetType(targetType)
-  if (normType === "POST") {
-    return {
-      url: `/community?postId=${targetId}`,
-      label: "Mở xem bài viết trên trang Cộng đồng",
-    }
-  }
-  if (normType === "COMMENT") {
-    return {
-      url: `/community`,
-      label: "Mở xem trang Cộng đồng",
-    }
-  }
   if (normType === "JOB") {
     return {
       url: `/#/job/${targetId}`,
-      label: "Mở tin tuyển dụng trong tab mới",
+      label: "Mở bài viết trong tab mới",
     }
   }
   if (normType === "USER") {
@@ -271,6 +259,7 @@ export default function Reports() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [f, setF] = useState<string>("PENDING")
+  const [targetFilter, setTargetFilter] = useState<string>("")
   const [q, setQ] = useState("")
   const [id, setId] = useState<number | null>(null)
   const [accept, setAccept] = useState(true)
@@ -448,7 +437,7 @@ export default function Reports() {
     }
   }
 
-  // Danh sách đã lọc theo trạng thái và tìm kiếm, tuân thủ nguyên tắc FIFO: Báo cáo đầu xử lý đầu, báo cáo cuối xử lý cuối
+  // Danh sách đã lọc theo trạng thái, loại đối tượng và tìm kiếm
   const list = useMemo(() => {
     const filtered = reports.filter((r) => {
       const status = normalizeReportStatus(r.status)
@@ -456,6 +445,10 @@ export default function Reports() {
         if (f === "PENDING" && status !== "PENDING") return false
         if (f === "RESOLVED" && status !== "RESOLVED") return false
         if (f === "REJECTED" && status !== "REJECTED") return false
+      }
+      if (targetFilter) {
+        const normTarget = normalizeReportTargetType(r.targetType)
+        if (normTarget !== targetFilter) return false
       }
       if (!q.trim()) return true
       const kw = q.trim().toLowerCase()
@@ -480,7 +473,7 @@ export default function Reports() {
       if (timeA !== timeB) return timeA - timeB
       return a.id - b.id
     })
-  }, [reports, f, q])
+  }, [reports, f, targetFilter, q])
 
   // Thống kê nhanh số lượng theo 3 nhóm trạng thái chuẩn
   const stats = useMemo(() => {
@@ -497,11 +490,69 @@ export default function Reports() {
     return { total, pending, resolved, rejected }
   }, [reports])
 
+  // Thống kê số lượng theo loại đối tượng (Tin tuyển dụng, Bài viết, Bình luận, Người dùng)
+  const targetCounts = useMemo(() => {
+    const base = reports.filter((r) => {
+      const s = normalizeReportStatus(r.status)
+      if (f === "PENDING") return s === "PENDING"
+      if (f === "RESOLVED") return s === "RESOLVED"
+      if (f === "REJECTED") return s === "REJECTED"
+      return true
+    })
+    return {
+      all: base.length,
+      job: base.filter((r) => normalizeReportTargetType(r.targetType) === "JOB").length,
+      post: base.filter((r) => normalizeReportTargetType(r.targetType) === "POST").length,
+      comment: base.filter((r) => normalizeReportTargetType(r.targetType) === "COMMENT").length,
+      user: base.filter((r) => normalizeReportTargetType(r.targetType) === "USER").length,
+    }
+  }, [reports, f])
+
   const tabs: Array<{ key: string; label: string; count: number; dotColor?: string }> = [
     { key: "", label: "Tất cả", count: stats.total },
     { key: "PENDING", label: "Chờ xử lý", count: stats.pending, dotColor: "bg-amber-500 animate-pulse" },
     { key: "RESOLVED", label: "Đã xử lý", count: stats.resolved, dotColor: "bg-emerald-500" },
     { key: "REJECTED", label: "Đã từ chối", count: stats.rejected, dotColor: "bg-rose-400" },
+  ]
+
+  const targetFilterTabs = [
+    {
+      key: "",
+      label: "Tất cả",
+      count: targetCounts.all,
+      icon: (
+        <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </svg>
+      ),
+    },
+    {
+      key: "JOB",
+      label: "Tin tuyển dụng",
+      count: targetCounts.job,
+      icon: targetTypeConfig.JOB?.icon,
+    },
+    {
+      key: "POST",
+      label: "Bài viết",
+      count: targetCounts.post,
+      icon: targetTypeConfig.POST?.icon,
+    },
+    {
+      key: "COMMENT",
+      label: "Bình luận",
+      count: targetCounts.comment,
+      icon: targetTypeConfig.COMMENT?.icon,
+    },
+    {
+      key: "USER",
+      label: "Người dùng",
+      count: targetCounts.user,
+      icon: targetTypeConfig.USER?.icon,
+    },
   ]
 
   return (
@@ -561,41 +612,41 @@ export default function Reports() {
         </div>
       )}
 
-      {/* Thanh công cụ gọn gàng & trực quan (Tabs + Tìm kiếm) */}
-      <div className="mb-5 space-y-3">
-        {/* Hàng Tab phân loại hiện đại, phong cách segmented gọn nhẹ */}
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-100/80 p-1.5 border border-slate-200/70">
-          {tabs.map((tab) => {
-            const active = f === tab.key
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setF(tab.key)}
-                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                  active
-                    ? "bg-white text-navy font-bold shadow-xs ring-1 ring-slate-900/5"
-                    : "text-slate-600 hover:text-navy hover:bg-white/60"
-                }`}
-              >
-                {tab.dotColor && <span className={`size-2 rounded-full ${tab.dotColor}`} />}
-                <span>{tab.label}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors ${
+      {/* Thanh công cụ điều hướng & bộ lọc hài hòa */}
+      <div className="mb-6 space-y-3">
+        {/* Hàng 1: Tabs trạng thái (gọn gàng, vừa vặn w-fit) & Ô tìm kiếm ở bên phải */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-100/90 p-1.5 border border-slate-200/80 shadow-2xs">
+            {tabs.map((tab) => {
+              const active = f === tab.key
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setF(tab.key)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                     active
-                      ? "bg-brand text-white"
-                      : "bg-slate-200/70 text-slate-600"
+                      ? "bg-white text-navy font-bold shadow-xs ring-1 ring-slate-900/5"
+                      : "text-slate-600 hover:text-navy hover:bg-white/60"
                   }`}
                 >
-                  {tab.count}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+                  {tab.dotColor && <span className={`size-2 rounded-full ${tab.dotColor}`} />}
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                      active
+                        ? "bg-brand text-white"
+                        : "bg-slate-200/80 text-slate-600"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
 
-        {/* Hàng Tìm kiếm & Chỉ báo thứ tự hàng đợi FIFO */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative flex-1 min-w-[260px] max-w-md">
+          <div className="relative w-full sm:w-72 md:w-80">
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
               <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="8" />
@@ -608,10 +659,11 @@ export default function Reports() {
               placeholder="Tìm kiếm nội dung, đối tượng, người báo cáo…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs font-medium text-navy placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 shadow-2xs"
+              className="w-full rounded-2xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs font-medium text-navy placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 shadow-2xs transition"
             />
             {q && (
               <button
+                type="button"
                 onClick={() => setQ("")}
                 className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-navy cursor-pointer"
                 title="Xóa tìm kiếm"
@@ -623,13 +675,61 @@ export default function Reports() {
               </button>
             )}
           </div>
+        </div>
 
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white px-3 py-1.5 text-xs text-slate-600 shadow-2xs">
-            <svg className="size-3.5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10" />
-              <polyline points="12 6 12 12 16 14" />
-            </svg>
-            <span>Hàng đợi: <strong className="text-navy font-semibold">Báo cáo đầu xử lý đầu (FIFO)</strong></span>
+        {/* Hàng 2: Bộ lọc theo loại đối tượng & Đếm kết quả */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-2.5 border border-slate-200/80 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Bộ lọc loại đối tượng">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 flex items-center gap-1">
+              <svg className="size-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+              </svg>
+              <span>Đối tượng:</span>
+            </span>
+            {targetFilterTabs.map((t) => {
+              const active = targetFilter === t.key
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTargetFilter(t.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs transition-all cursor-pointer ${
+                    active
+                      ? "bg-brand text-white font-bold shadow-xs ring-1 ring-brand/30"
+                      : "bg-slate-50 text-slate-600 hover:text-navy hover:bg-slate-100 border border-slate-200/60 font-medium"
+                  }`}
+                  aria-pressed={active}
+                >
+                  <span className={active ? "text-white" : "text-slate-500"}>{t.icon}</span>
+                  <span>{t.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold transition-colors ${
+                      active ? "bg-white/25 text-white" : "bg-slate-200/70 text-slate-600"
+                    }`}
+                  >
+                    {t.count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 px-2 text-xs text-slate-500 font-medium">
+            <span>
+              Hiển thị <strong className="text-navy font-semibold">{list.length}</strong> báo cáo
+            </span>
+            {(targetFilter || q) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTargetFilter("")
+                  setQ("")
+                }}
+                className="text-xs font-semibold text-brand hover:underline cursor-pointer ml-1"
+              >
+                Đặt lại
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -674,8 +774,6 @@ export default function Reports() {
             const formattedDateTime = formatReportDateTime(r.createdAtUtc)
             const isPending = status === "PENDING"
             const targetLink = getTargetLink(r.targetType as string, r.targetId)
-            const isFirstItem = idx === 0
-            const isLastItem = idx === list.length - 1 && list.length > 1
 
             return (
               <div
@@ -688,7 +786,7 @@ export default function Reports() {
                     : "border-slate-200/90 border-l-[3.5px] border-l-rose-400"
                 }`}
               >
-                {/* Hàng 1: Thứ tự hàng đợi, Loại đối tượng, Thời gian gửi và Badge trạng thái */}
+                {/* Hàng 1: Mã báo cáo, Loại đối tượng, Thời gian gửi và Badge trạng thái */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 border border-slate-200/80">
@@ -709,36 +807,6 @@ export default function Reports() {
                       </svg>
                       <span>{formattedDateTime}</span>
                     </span>
-
-                    {/* Huy hiệu ưu tiên rõ ràng cho báo cáo đầu và báo cáo cuối */}
-                    {isPending && isFirstItem && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 text-[11px] font-bold shadow-2xs">
-                        <span>⚡ Báo cáo đầu · Xử lý trước</span>
-                      </span>
-                    )}
-                    {isPending && isLastItem && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 text-[11px] font-medium">
-                        <span>Báo cáo cuối · Xử lý sau</span>
-                      </span>
-                    )}
-
-                    {/* Nút mở tab mới chỉ dành cho Job/User (không áp dụng cho Post) */}
-                    {targetLink && (
-                      <a
-                        href={targetLink.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md bg-slate-100 hover:bg-slate-200/80 text-slate-700 hover:text-brand px-2 py-0.5 text-[11px] font-semibold transition"
-                        title={`${targetLink.label} (mở trong tab mới)`}
-                      >
-                        <span>Mở tab mới</span>
-                        <svg className="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                          <polyline points="15 3 21 3 21 9" />
-                          <line x1="10" y1="14" x2="21" y2="3" />
-                        </svg>
-                      </a>
-                    )}
                   </div>
 
                   <StatusBadge status={status} />
@@ -767,9 +835,6 @@ export default function Reports() {
                       title="Nhấp để xem toàn bộ nội dung bài viết"
                     >
                       <span className="group-hover/tlink:underline leading-snug">{targetTitle}</span>
-                      <span className="inline-flex items-center gap-1 text-xs font-normal text-brand bg-brand/10 px-2 py-0.5 rounded-md shrink-0">
-                        <span>Xem chi tiết bài viết</span>
-                      </span>
                     </button>
                   </div>
                 ) : (
@@ -824,7 +889,7 @@ export default function Reports() {
                         className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-navy transition cursor-pointer"
                         title={targetLink.label}
                       >
-                        <span>{type === "POST" ? "Mở bài viết ↗" : type === "COMMENT" ? "Mở Cộng đồng ↗" : "Xem liên kết ↗"}</span>
+                        <span>{type === "JOB" ? "Mở bài viết ↗" : "Xem tài khoản ↗"}</span>
                       </a>
                     )}
 
