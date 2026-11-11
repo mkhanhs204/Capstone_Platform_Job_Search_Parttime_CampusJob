@@ -84,6 +84,7 @@ namespace CampusJob.Application.Features.Community.DTOs
         }
         public string AuthorId { get; set; } = string.Empty;
         public string AuthorName { get; set; } = string.Empty;
+        public string? AuthorRole { get; set; }
         public int LikeCount { get; set; }
         public int CommentCount {  get; set; }
     }

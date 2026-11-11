@@ -14,7 +14,7 @@ export { showAdminToast }
 export const adminNav = [
   { key: "dash", label: "Tổng quan", href: "/admin" },
   { key: "users", label: "Người dùng", href: "/admin/users" },
-  { key: "moderation", label: "Kiểm duyệt nội dung", href: "/admin/moderation" },
+  { key: "moderation", label: "Quy tắc AI", href: "/admin/moderation" },
   { key: "logs", label: "Nhật ký hệ thống", href: "/admin/logs" },
   { key: "reports", label: "Báo cáo quản trị", href: "/admin/reports" },
   { key: "backups", label: "Sao lưu & khôi phục", href: "/admin/backups" },
