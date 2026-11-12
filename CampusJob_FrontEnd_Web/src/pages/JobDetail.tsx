@@ -54,7 +54,7 @@ export default function JobDetail({ id }: { id: number }) {
   const relatedCategoryId = jobDetail?.id === id ? jobDetail.categoryId : undefined
 
   // Active tab state
-  const [activeTab, setActiveTab] = useState<"desc" | "reqs" | "benefits" | "shifts">("desc")
+  const [activeTab, setActiveTab] = useState<"desc" | "reqs" | "criteria" | "shifts">("desc")
 
   useEffect(() => {
     setSimilarJobs([])
@@ -257,6 +257,22 @@ export default function JobDetail({ id }: { id: number }) {
     }
   }, [jobDetail?.expiredAtUtc])
 
+  const shiftDisplayText = useMemo(() => {
+    if (shifts.length === 0) return "Chưa mở ca"
+    if (shifts.length === 1) {
+      return `${shifts[0].startTime.slice(0, 5)} - ${shifts[0].endTime.slice(0, 5)}`
+    }
+    return `${shifts.length} ca làm việc`
+  }, [shifts])
+
+  const shiftSubText = useMemo(() => {
+    if (shifts.length === 0) return "Đang cập nhật"
+    if (shifts.length === 1) {
+      return `Ngày ${formatWorkDateVi(shifts[0].workDate)}`
+    }
+    return "Đăng ký theo ca"
+  }, [shifts])
+
   if (loadingJob && !jobDetail) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center px-5 py-24 text-center" role="status">
@@ -274,7 +290,11 @@ export default function JobDetail({ id }: { id: number }) {
   if (jobNotFound) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center px-5 py-24 text-center">
-        <div className="grid size-16 place-items-center rounded-3xl bg-snow text-2xl">🔍</div>
+        <div className="grid size-16 place-items-center rounded-3xl bg-snow text-ink-soft">
+          <svg className="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </div>
         <h1 className="mt-4 font-display text-2xl font-bold text-navy">Không tìm thấy tin tuyển dụng</h1>
         <p className="mt-2 text-sm text-ink-soft">Tin này có thể đã hết hạn hoặc bị gỡ bỏ khỏi hệ thống.</p>
         <a href="#/jobs" className={`${linkBtn()} mt-6 inline-block`}>
@@ -307,6 +327,7 @@ export default function JobDetail({ id }: { id: number }) {
 
   const jobTitle = jobDetail.title || `Tin tuyển dụng #${jobDetail.id}`
   const companyName = jobDetail.recruiter.companyName || "Nhà tuyển dụng CampusJob"
+  const isRecruiterVerified = Boolean(jobDetail.recruiter.isVerified)
   const companyTagline = jobDetail.categoryName || "Đối tác tuyển dụng trên CampusJob"
   const jobAddress =
     jobDetail.address || jobDetail.recruiter.companyAddress || "Chưa cập nhật địa chỉ cụ thể"
@@ -326,9 +347,7 @@ export default function JobDetail({ id }: { id: number }) {
     "Thực hiện công việc theo phân công ca làm việc của quản lý.",
   ])
 
-  const requirementItems = splitLines(jobDetail.requirements, [
-    "Đúng giờ, có trách nhiệm với ca làm việc đã đăng ký.",
-  ])
+  const requirementItems = splitLines(jobDetail.requirements, [])
 
   const companyInitials = companyName
     ? companyName
@@ -469,20 +488,19 @@ export default function JobDetail({ id }: { id: number }) {
 
   return (
     <div className="min-h-screen bg-[#f4f7fc] pb-14 pt-4 text-ink">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* 1. Breadcrumb navigation */}
         <nav className="flex items-center gap-2 text-xs sm:text-sm text-gray-500 py-2">
           <a
             href="#/jobs"
-            className="flex items-center gap-1.5 font-medium hover:text-brand transition"
+            className="font-medium hover:text-brand transition"
           >
-            <span>🏠</span>
-            <span>Tìm việc</span>
+            Tìm việc
           </a>
           <span>&gt;</span>
           <a
-            href={`#/jobs?category=${jobDetail.categoryId}`}
-            className="hover:text-brand font-medium transition"
+            href={`#/jobs?category=${jobDetail.categoryId}&cat=${encodeURIComponent(jobDetail.categoryName || "")}`}
+            className="hover:text-brand font-medium transition cursor-pointer"
           >
             {jobDetail.categoryName}
           </a>
@@ -533,26 +551,39 @@ export default function JobDetail({ id }: { id: number }) {
 
                 <div className="mt-1.5 flex items-center gap-1.5 text-sm text-gray-600">
                   <span className="font-semibold text-gray-900">{companyName}</span>
-                  <span
-                    className="inline-flex size-4 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white"
-                    title="Nhà tuyển dụng đã xác thực"
-                  >
-                    ✓
-                  </span>
+                  {isRecruiterVerified && (
+                    <span
+                      className="inline-flex size-4 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white shadow-2xs"
+                      title="Nhà tuyển dụng đã xác minh"
+                    >
+                      ✓
+                    </span>
+                  )}
                 </div>
 
                 {/* Badges row */}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {jobDetail.urgent && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#fff1f2] border border-[#ffe4e6] px-3 py-1 text-xs font-bold text-[#e11d48]">
-                      <span>⚡</span> Tuyển gấp
+                  {isRecruiterVerified && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
+                      <span className="text-[11px] font-bold">✓</span>
+                      <span>Đã xác minh</span>
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#eff6ff] border border-[#dbeafe] px-3 py-1 text-xs font-semibold text-[#2563eb]">
-                    <span>💼</span> {jobDetail.categoryName || "Part-time"}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#f0fdf4] border border-[#dcfce7] px-3 py-1 text-xs font-semibold text-[#16a34a]">
-                    <span>👥</span> Còn {totalRemainingSlots} vị trí
+                  {jobDetail.urgent && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff1f2] border border-[#ffe4e6] px-3 py-1 text-xs font-bold text-[#e11d48]">
+                      <span className="size-1.5 rounded-full bg-rose-500 animate-pulse" />
+                      Tuyển gấp
+                    </span>
+                  )}
+                  <a
+                    href={`#/jobs?category=${jobDetail.categoryId}&cat=${encodeURIComponent(jobDetail.categoryName || "")}`}
+                    className="inline-flex items-center rounded-full bg-[#eff6ff] border border-[#dbeafe] px-3 py-1 text-xs font-semibold text-[#2563eb] hover:bg-[#dbeafe] hover:border-[#bfdbfe] transition cursor-pointer"
+                    title={`Lọc tất cả việc làm ngành ${jobDetail.categoryName}`}
+                  >
+                    {jobDetail.categoryName || "Part-time"}
+                  </a>
+                  <span className="inline-flex items-center rounded-full bg-[#f0fdf4] border border-[#dcfce7] px-3 py-1 text-xs font-semibold text-[#16a34a]">
+                    Còn {totalRemainingSlots} vị trí
                   </span>
                 </div>
               </div>
@@ -571,7 +602,9 @@ export default function JobDetail({ id }: { id: number }) {
                       : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50"
                   }`}
                 >
-                  <span>{isSaved ? "❤️" : "🤍"}</span>
+                  <svg className="size-3.5" fill={isSaved ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                  </svg>
                   <span>{isSaved ? "Đã lưu" : "Lưu tin"}</span>
                 </button>
               ) : (
@@ -579,7 +612,9 @@ export default function JobDetail({ id }: { id: number }) {
                   href={gate}
                   className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:border-gray-300 hover:bg-gray-50 transition"
                 >
-                  <span>🤍</span>
+                  <svg className="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                  </svg>
                   <span>Lưu tin</span>
                 </a>
               )}
@@ -589,7 +624,9 @@ export default function JobDetail({ id }: { id: number }) {
                 onClick={share}
                 className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:border-gray-300 hover:bg-gray-50 transition cursor-pointer"
               >
-                <span>🔗</span>
+                <svg className="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                </svg>
                 <span>{copied ? "Đã sao chép" : "Chia sẻ"}</span>
               </button>
             </div>
@@ -599,8 +636,10 @@ export default function JobDetail({ id }: { id: number }) {
           <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-gray-100 pt-5">
             {/* 1. Mức lương */}
             <div className="flex items-center gap-3">
-              <div className="grid size-11 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 text-lg">
-                💰
+              <div className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+                <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
               </div>
               <div>
                 <p className="text-xs text-gray-500 font-medium">Mức lương</p>
@@ -612,8 +651,11 @@ export default function JobDetail({ id }: { id: number }) {
 
             {/* 2. Địa điểm */}
             <div className="flex items-center gap-3">
-              <div className="grid size-11 place-items-center rounded-2xl bg-blue-50 text-blue-600 text-lg">
-                📍
+              <div className="grid size-10 place-items-center rounded-xl bg-blue-50 text-blue-600">
+                <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-gray-500 font-medium">Địa điểm</p>
@@ -625,21 +667,28 @@ export default function JobDetail({ id }: { id: number }) {
 
             {/* 3. Ca làm */}
             <div className="flex items-center gap-3">
-              <div className="grid size-11 place-items-center rounded-2xl bg-amber-50 text-amber-600 text-lg">
-                📅
+              <div className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-600">
+                <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-gray-500 font-medium">Ca làm</p>
-                <p className="font-bold text-gray-900 text-sm sm:text-base leading-tight mt-0.5">
-                  Linh hoạt
+                <p className="font-bold text-gray-900 text-sm sm:text-base leading-tight mt-0.5 truncate">
+                  {shiftDisplayText}
+                </p>
+                <p className="text-[11px] text-gray-400 font-medium truncate">
+                  {shiftSubText}
                 </p>
               </div>
             </div>
 
             {/* 4. Hạn ứng tuyển */}
             <div className="flex items-center gap-3">
-              <div className="grid size-11 place-items-center rounded-2xl bg-rose-50 text-rose-600 text-lg">
-                ⏳
+              <div className="grid size-10 place-items-center rounded-xl bg-rose-50 text-rose-600">
+                <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
               </div>
               <div>
                 <p className="text-xs text-gray-500 font-medium">Hạn ứng tuyển</p>
@@ -660,62 +709,59 @@ export default function JobDetail({ id }: { id: number }) {
           <div className="space-y-6">
             <div className="rounded-3xl border border-[#e5edf8] bg-white p-6 sm:p-7 shadow-xs">
               {/* Tab Navigation Bar */}
-              <div className="flex items-center gap-2 border-b border-gray-100 pb-3 text-sm font-semibold overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-1 sm:gap-2 border-b border-gray-100 pb-3 text-sm font-semibold overflow-x-auto no-scrollbar">
                 <button
                   type="button"
                   onClick={() => scrollToSection("section-desc", "desc")}
-                  className={`flex items-center gap-1.5 pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
+                  className={`pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
                     activeTab === "desc"
                       ? "border-brand text-brand"
                       : "border-transparent text-gray-500 hover:text-gray-900"
                   }`}
                 >
-                  <span>📄</span>
-                  <span>Mô tả công việc</span>
+                  Mô tả công việc
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollToSection("section-reqs", "reqs")}
-                  className={`flex items-center gap-1.5 pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
+                  className={`pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
                     activeTab === "reqs"
                       ? "border-brand text-brand"
                       : "border-transparent text-gray-500 hover:text-gray-900"
                   }`}
                 >
-                  <span>👤</span>
-                  <span>Yêu cầu ứng viên</span>
+                  Yêu cầu ứng viên
                 </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("section-benefits", "benefits")}
-                  className={`flex items-center gap-1.5 pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
-                    activeTab === "benefits"
-                      ? "border-brand text-brand"
-                      : "border-transparent text-gray-500 hover:text-gray-900"
-                  }`}
-                >
-                  <span>🎁</span>
-                  <span>Quyền lợi</span>
-                </button>
+                {(jobDetail.candidateCriteria.length > 0 || jobDetail.requiredSkills.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection("section-criteria", "criteria")}
+                    className={`pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
+                      activeTab === "criteria"
+                        ? "border-brand text-brand"
+                        : "border-transparent text-gray-500 hover:text-gray-900"
+                    }`}
+                  >
+                    Tiêu chí NTD ({jobDetail.candidateCriteria.length + jobDetail.requiredSkills.length})
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => scrollToSection("section-shifts", "shifts")}
-                  className={`flex items-center gap-1.5 pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
+                  className={`pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
                     activeTab === "shifts"
                       ? "border-brand text-brand"
                       : "border-transparent text-gray-500 hover:text-gray-900"
                   }`}
                 >
-                  <span>⏰</span>
-                  <span>Danh sách ca làm ({shifts.length})</span>
+                  Danh sách ca làm ({shifts.length})
                 </button>
               </div>
 
               {/* Section 1: Mô tả công việc */}
               <section id="section-desc" className="pt-6">
-                <h2 className="flex items-center gap-2 font-display text-lg font-bold text-gray-900 mb-4">
-                  <span className="text-brand">📄</span>
-                  <span>Mô tả công việc</span>
+                <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
+                  Mô tả công việc
                 </h2>
                 <ul className="space-y-3">
                   {descriptionItems.map((item, idx) => (
@@ -727,28 +773,32 @@ export default function JobDetail({ id }: { id: number }) {
                 </ul>
               </section>
 
-              {/* Section 2: Yêu cầu ứng viên */}
+              {/* Section 2: Yêu cầu ứng viên (Dữ liệu thật từ requirements) */}
               <section id="section-reqs" className="mt-8 pt-6 border-t border-gray-100">
-                <h2 className="flex items-center gap-2 font-display text-lg font-bold text-gray-900 mb-4">
-                  <span className="text-brand">👤</span>
-                  <span>Yêu cầu ứng viên</span>
+                <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
+                  Yêu cầu ứng viên
                 </h2>
-                <ul className="space-y-3">
-                  {requirementItems.map((item, idx) => (
-                    <li key={`req-${idx}`} className="flex items-start gap-3 leading-relaxed text-gray-700 text-sm sm:text-base">
-                      <span className="mt-2 size-2 shrink-0 rounded-full bg-brand" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
+                {requirementItems.length > 0 ? (
+                  <ul className="space-y-3">
+                    {requirementItems.map((item, idx) => (
+                      <li key={`req-${idx}`} className="flex items-start gap-3 leading-relaxed text-gray-700 text-sm sm:text-base">
+                        <span className="mt-2 size-2 shrink-0 rounded-full bg-brand" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-gray-200 bg-snow p-4 text-xs sm:text-sm text-gray-500">
+                    Nhà tuyển dụng không đặt yêu cầu ràng buộc nào cho vị trí này. Phù hợp cho mọi sinh viên đáp ứng được thời gian ca làm việc.
+                  </div>
+                )}
               </section>
 
               {/* Section 3: Tiêu chí từ NTD & Kỹ năng yêu cầu (Dữ liệu thật) */}
               {(jobDetail.candidateCriteria.length > 0 || jobDetail.requiredSkills.length > 0) && (
-                <section className="mt-8 pt-6 border-t border-gray-100">
-                  <h2 className="flex items-center gap-2 font-display text-lg font-bold text-gray-900 mb-4">
-                    <span className="text-brand">🎯</span>
-                    <span>Tiêu chí tuyển dụng từ nhà tuyển dụng</span>
+                <section id="section-criteria" className="mt-8 pt-6 border-t border-gray-100">
+                  <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
+                    Tiêu chí tuyển dụng từ nhà tuyển dụng
                   </h2>
 
                   {/* Candidate Criteria */}
@@ -804,66 +854,11 @@ export default function JobDetail({ id }: { id: number }) {
                 </section>
               )}
 
-              {/* Section 4: Quyền lợi (4 thẻ bo tròn đồng điệu với ảnh mẫu) */}
-              <section id="section-benefits" className="mt-8 pt-6 border-t border-gray-100">
-                <h2 className="flex items-center gap-2 font-display text-lg font-bold text-gray-900 mb-4">
-                  <span className="text-brand">🎁</span>
-                  <span>Quyền lợi</span>
-                </h2>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {/* Card 1: Thu nhập */}
-                  <div className="rounded-2xl bg-[#eff6ff] p-4 text-center transition hover:shadow-xs">
-                    <div className="mx-auto grid size-10 place-items-center rounded-xl bg-white text-blue-600 text-lg shadow-2xs">
-                      💰
-                    </div>
-                    <h3 className="mt-3 text-xs sm:text-sm font-bold text-gray-900">
-                      Thu nhập ổn định
-                    </h3>
-                    <p className="mt-1 text-xs font-semibold text-brand">{salaryLabel}</p>
-                  </div>
-
-                  {/* Card 2: Đào tạo bài bản */}
-                  <div className="rounded-2xl bg-[#eff6ff] p-4 text-center transition hover:shadow-xs">
-                    <div className="mx-auto grid size-10 place-items-center rounded-xl bg-white text-blue-600 text-lg shadow-2xs">
-                      🎓
-                    </div>
-                    <h3 className="mt-3 text-xs sm:text-sm font-bold text-gray-900">
-                      Đào tạo bài bản
-                    </h3>
-                    <p className="mt-1 text-xs text-gray-500">Kỹ năng phục vụ, ca làm</p>
-                  </div>
-
-                  {/* Card 3: Ưu đãi & cam kết */}
-                  <div className="rounded-2xl bg-[#eff6ff] p-4 text-center transition hover:shadow-xs">
-                    <div className="mx-auto grid size-10 place-items-center rounded-xl bg-white text-blue-600 text-lg shadow-2xs">
-                      🛡️
-                    </div>
-                    <h3 className="mt-3 text-xs sm:text-sm font-bold text-gray-900">
-                      Bảo vệ quyền lợi
-                    </h3>
-                    <p className="mt-1 text-xs text-gray-500">Minh bạch giờ làm CJS</p>
-                  </div>
-
-                  {/* Card 4: Lịch làm linh hoạt */}
-                  <div className="rounded-2xl bg-[#eff6ff] p-4 text-center transition hover:shadow-xs">
-                    <div className="mx-auto grid size-10 place-items-center rounded-xl bg-white text-blue-600 text-lg shadow-2xs">
-                      📅
-                    </div>
-                    <h3 className="mt-3 text-xs sm:text-sm font-bold text-gray-900">
-                      Lịch làm linh hoạt
-                    </h3>
-                    <p className="mt-1 text-xs text-gray-500">Phù hợp lịch học</p>
-                  </div>
-                </div>
-              </section>
-
               {/* Section 5: Danh sách ca làm việc thực tế */}
               <section id="section-shifts" className="mt-8 pt-6 border-t border-gray-100">
                 <div className="flex items-center justify-between gap-2 mb-4">
-                  <h2 className="flex items-center gap-2 font-display text-lg font-bold text-gray-900">
-                    <span className="text-brand">⏰</span>
-                    <span>Danh sách ca làm việc thực tế</span>
+                  <h2 className="font-display text-lg font-bold text-gray-900">
+                    Danh sách ca làm việc thực tế
                   </h2>
                   <span className="rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-semibold text-brand">
                     {shifts.length} ca mở
@@ -1011,7 +1006,6 @@ export default function JobDetail({ id }: { id: number }) {
                     onClick={() => openApplyModal()}
                     className="w-full rounded-full bg-[#ffd426] hover:bg-[#fed012] text-gray-950 font-extrabold text-center py-3.5 px-6 shadow-md transition text-sm sm:text-base cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2"
                   >
-                    <span>⚡</span>
                     <span>
                       {loadingJob
                         ? "Đang tải ca làm..."
@@ -1019,14 +1013,15 @@ export default function JobDetail({ id }: { id: number }) {
                           ? "Hiện chưa có ca trống"
                           : "Ứng tuyển ngay"}
                     </span>
+                    <span className="text-base font-bold">→</span>
                   </button>
                 ) : (
                   <a
                     href={gate}
                     className="w-full rounded-full bg-[#ffd426] hover:bg-[#fed012] text-gray-950 font-extrabold text-center py-3.5 px-6 shadow-md transition text-sm sm:text-base inline-flex items-center justify-center gap-2"
                   >
-                    <span>⚡</span>
                     <span>Ứng tuyển ngay</span>
+                    <span className="text-base font-bold">→</span>
                   </a>
                 )}
               </div>
@@ -1038,7 +1033,7 @@ export default function JobDetail({ id }: { id: number }) {
                   onClick={() => scrollToSection("section-shifts", "shifts")}
                   className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition cursor-pointer"
                 >
-                  📅 Xem ca làm
+                  Xem ca làm
                 </button>
                 {user ? (
                   <button
@@ -1046,14 +1041,14 @@ export default function JobDetail({ id }: { id: number }) {
                     onClick={() => setModal("report")}
                     className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition cursor-pointer"
                   >
-                    💬 Báo cáo tin
+                    Báo cáo tin
                   </button>
                 ) : (
                   <a
                     href={gate}
                     className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition"
                   >
-                    💬 Báo cáo tin
+                    Báo cáo tin
                   </a>
                 )}
               </div>
@@ -1071,74 +1066,13 @@ export default function JobDetail({ id }: { id: number }) {
               )}
             </div>
 
-            {/* 2. Thông tin nhà tuyển dụng (White Card) */}
-            <div className="rounded-3xl border border-[#e5edf8] bg-white p-5 sm:p-6 shadow-xs">
-              <h2 className="flex items-center gap-2 font-display text-base font-bold text-gray-900 mb-4">
-                <span>🏢</span>
-                <span>Thông tin nhà tuyển dụng</span>
-              </h2>
-
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  {jobDetail.recruiter.avatarUrl ? (
-                    <img
-                      src={jobDetail.recruiter.avatarUrl}
-                      alt={companyName}
-                      className="size-11 shrink-0 rounded-full object-cover border border-gray-100"
-                    />
-                  ) : (
-                    <div className="grid size-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 font-bold text-white text-sm">
-                      {companyInitials}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-bold text-gray-900 text-sm truncate flex items-center gap-1">
-                      <span>{companyName}</span>
-                      <span className="size-3.5 inline-flex items-center justify-center rounded-full bg-blue-600 text-[8px] font-bold text-white">
-                        ✓
-                      </span>
-                    </p>
-                    <p className="text-xs text-gray-500 truncate">{companyTagline}</p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => actions.toggleSave(jobDetail.id)}
-                  className="rounded-full border border-gray-200 px-3 py-1 text-xs font-semibold text-gray-700 hover:border-gray-300 hover:bg-gray-50 transition cursor-pointer shrink-0"
-                >
-                  {isSaved ? "Đã theo dõi" : "Theo dõi"}
-                </button>
-              </div>
-
-              {/* Chi tiết phụ */}
-              <div className="mt-4 space-y-2 border-t border-gray-100 pt-3 text-xs text-gray-600">
-                <div className="flex items-center justify-between py-1">
-                  <span className="flex items-center gap-2">
-                    <span>👥</span>
-                    <span>Quy mô đối tác</span>
-                  </span>
-                  <span className="font-semibold text-gray-900">Doanh nghiệp CJS</span>
-                </div>
-                <div className="flex items-center justify-between py-1">
-                  <span className="flex items-center gap-2">
-                    <span>📍</span>
-                    <span>Khu vực</span>
-                  </span>
-                  <span className="font-medium text-gray-900 truncate max-w-[170px]">
-                    {jobDetail.recruiter.companyAddress || jobAddress}
-                  </span>
-                </div>
-              </div>
-            </div>
 
             {/* 3. Địa điểm làm việc & Bản đồ (Chuẩn MapLibre/TrackAsia từ lúc tạo việc) */}
             <div className="rounded-3xl border border-[#e5edf8] bg-white p-5 sm:p-6 shadow-xs">
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div>
-                  <h2 className="flex items-center gap-1.5 font-display text-base font-bold text-gray-900">
-                    <span>📍</span>
-                    <span>Địa điểm làm việc</span>
+                  <h2 className="font-display text-base font-bold text-gray-900">
+                    Địa điểm làm việc
                   </h2>
                   <p className="mt-1 font-bold text-sm text-gray-900">{districtLabel}</p>
                   <p className="text-xs text-gray-500 truncate max-w-[210px]">{jobAddress}</p>
@@ -1169,7 +1103,7 @@ export default function JobDetail({ id }: { id: number }) {
                 </div>
               ) : (
                 <div className="mt-3 rounded-2xl border border-dashed border-gray-200 bg-snow p-4 text-center text-xs text-gray-500">
-                  📍 Địa chỉ: {jobAddress} (Chưa có tọa độ GPS)
+                  Địa chỉ: {jobAddress} (Chưa có tọa độ GPS)
                 </div>
               )}
             </div>
@@ -1177,7 +1111,9 @@ export default function JobDetail({ id }: { id: number }) {
             {/* 4. Lưu ý an toàn khi ứng tuyển (Thẻ màu vàng kem) */}
             <div className="rounded-3xl border border-amber-200/80 bg-[#fffbeb] p-5 shadow-xs">
               <h3 className="flex items-center gap-1.5 font-display text-xs font-bold text-amber-900">
-                <span>ⓘ</span>
+                <svg className="size-4 shrink-0 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
                 <span>Lưu ý an toàn khi ứng tuyển</span>
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-amber-800">

@@ -132,6 +132,7 @@ export interface PublicJobRecruiterSummaryDto {
   companyName: string
   companyAddress: string | null
   avatarUrl: string | null
+  isVerified?: boolean
 }
 
 export interface PublicJobDetailDto {
@@ -660,6 +661,7 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
       companyName: String(recruiterRaw.companyName ?? raw?.companyName ?? ""),
       companyAddress: recruiterRaw.companyAddress ?? null,
       avatarUrl: recruiterRaw.avatarUrl ?? recruiterRaw.logoUrl ?? null,
+      isVerified: Boolean(recruiterRaw.isVerified ?? raw?.recruiterIsVerified ?? raw?.isVerified),
     },
     shifts,
     requiredSkills,

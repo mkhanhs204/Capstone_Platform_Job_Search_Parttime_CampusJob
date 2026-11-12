@@ -169,9 +169,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {isUrgent && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
-                <span className="size-1.5 rounded-full bg-white animate-ping" />
-                🚨 Tuyển gấp
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                <span className="size-1.5 rounded-full bg-white animate-pulse" />
+                Tuyển gấp
               </span>
             )}
             {matchPercent != null && (
@@ -184,12 +184,12 @@ export function JobCard({ j }: { j: JobCardInput }) {
                       : "border-purple-200 bg-purple-50 text-purple-700"
                 }`}
               >
-                {matchPercent >= 80 ? "🔥" : "✨"} {matchPercent}% phù hợp
+                {matchPercent}% phù hợp
               </span>
             )}
             {distanceKm != null && (
               <span className="inline-flex items-center gap-1 rounded-full bg-mist/70 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft">
-                📍 Cách {distanceKm.toFixed(1)} km
+                Cách {distanceKm.toFixed(1)} km
               </span>
             )}
           </div>

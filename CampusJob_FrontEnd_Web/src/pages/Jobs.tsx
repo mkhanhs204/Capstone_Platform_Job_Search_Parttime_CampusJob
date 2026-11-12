@@ -33,13 +33,7 @@ const fold = (s: string) =>
     .replace(/đ/g, "d")
     .toLowerCase()
 
-const QUICK_TAGS = [
-  { name: "Phục vụ", icon: "☕" },
-  { name: "Bán hàng", icon: "🛍️" },
-  { name: "Gia sư", icon: "🎓" },
-  { name: "Nhập liệu", icon: "💻" },
-  { name: "Sự kiện", icon: "🎪" },
-]
+const QUICK_TAGS = ["Phục vụ", "Bán hàng", "Gia sư", "Nhập liệu", "Sự kiện"]
 
 function shuffleArray<T>(array: T[]): T[] {
   const arr = [...array]
@@ -73,8 +67,15 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     params.get("province") ?? (params.get("area") ? "01" : "01")
   )
   const [districtCode, setDistrictCode] = useState(params.get("district") ?? "")
-  const [selectedCatId, setSelectedCatId] = useState<number | undefined>(undefined)
-  const [selectedCatName, setSelectedCatName] = useState<string>(params.get("cat") ?? "")
+  const rawCatParam = params.get("category") ?? params.get("cat") ?? params.get("categoryId")
+  const parsedCatId =
+    rawCatParam && !isNaN(Number(rawCatParam)) && Number(rawCatParam) > 0
+      ? Number(rawCatParam)
+      : undefined
+  const [selectedCatId, setSelectedCatId] = useState<number | undefined>(parsedCatId)
+  const [selectedCatName, setSelectedCatName] = useState<string>(
+    params.get("cat") ?? (!parsedCatId ? (rawCatParam ?? "") : "")
+  )
   const [onlyUrgent, setOnlyUrgent] = useState<boolean>(initialTab === "urgent")
   const [pay, setPay] = useState("")
   const [ts, setTs] = useState<string[]>([])
@@ -210,6 +211,38 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       setDebouncedQ(paramQ)
       setPage(1)
     }
+
+    const rawCat = params.get("category") ?? params.get("cat") ?? params.get("categoryId")
+    if (rawCat) {
+      const numId = Number(rawCat)
+      if (!isNaN(numId) && numId > 0) {
+        setSelectedCatId(numId)
+        if (categoriesList.length > 0) {
+          const found = categoriesList.find((c) => c.id === numId)
+          if (found) {
+            setSelectedCatName(found.name)
+            const idx = categoriesList.findIndex((c) => c.id === found.id)
+            if (idx >= 6) setMore(true)
+          }
+        }
+      } else {
+        setSelectedCatName(rawCat)
+        if (categoriesList.length > 0) {
+          const found = categoriesList.find(
+            (c) =>
+              c.name.toLowerCase() === rawCat.toLowerCase() ||
+              c.name.toLowerCase().includes(rawCat.toLowerCase()) ||
+              rawCat.toLowerCase().includes(c.name.toLowerCase())
+          )
+          if (found) {
+            setSelectedCatId(found.id)
+            const idx = categoriesList.findIndex((c) => c.id === found.id)
+            if (idx >= 6) setMore(true)
+          }
+        }
+      }
+      setPage(1)
+    }
   }, [params.toString()])
 
   // Tải danh mục ngành nghề từ backend
@@ -220,16 +253,21 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       .then((data) => {
         if (isMounted && data && data.length > 0) {
           setCategoriesList(data)
-          const initialCatName = params.get("cat")
-          if (initialCatName) {
+          const rawCat = params.get("category") ?? params.get("cat") ?? params.get("categoryId")
+          if (rawCat) {
+            const numId = Number(rawCat)
             const found = data.find(
               (c) =>
-                c.name.toLowerCase() === initialCatName.toLowerCase() ||
-                c.name.toLowerCase().includes(initialCatName.toLowerCase())
+                (!isNaN(numId) && numId > 0 && c.id === numId) ||
+                c.name.toLowerCase() === rawCat.toLowerCase() ||
+                c.name.toLowerCase().includes(rawCat.toLowerCase()) ||
+                rawCat.toLowerCase().includes(c.name.toLowerCase())
             )
             if (found) {
               setSelectedCatId(found.id)
               setSelectedCatName(found.name)
+              const idx = data.findIndex((c) => c.id === found.id)
+              if (idx >= 6) setMore(true)
             }
           }
         }
@@ -435,11 +473,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   }
 
   // Áp dụng chip gợi ý
-  const applyQuickTag = (tag: { name: string }) => {
-    setQ(tag.name)
-    setDebouncedQ(tag.name)
+  const applyQuickTag = (tagName: string) => {
+    setQ(tagName)
+    setDebouncedQ(tagName)
     setPage(1)
-    saveSearchKeyword(tag.name, userKey)
+    saveSearchKeyword(tagName, userKey)
   }
 
   // Danh sách chip lọc đang áp dụng
@@ -447,7 +485,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     ...(onlyUrgent
       ? [
           [
-            "🚨 Chỉ tin tuyển gấp",
+            "Chỉ tin tuyển gấp",
             () => {
               setOnlyUrgent(false)
               if (activeTab === "urgent") setActiveTab("all")
@@ -678,31 +716,26 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       case "urgent":
         return {
           title: "Việc làm tuyển gấp",
-          icon: "⚡",
           countText: `${activeTotalCount} việc làm tuyển gấp đang mở`,
         }
       case "featured":
         return {
           title: "Việc làm nổi bật & đãi ngộ cao",
-          icon: "⭐",
           countText: `${activeTotalCount} việc làm nổi bật lương hấp dẫn`,
         }
       case "matching":
         return {
           title: "Việc làm gợi ý phù hợp (AI Matching)",
-          icon: "🎯",
           countText: `${activeTotalCount} việc làm khớp với lịch học và hồ sơ`,
         }
       case "saved":
         return {
           title: "Việc làm đã theo dõi",
-          icon: "❤️",
           countText: `${activeTotalCount} việc làm bạn đang theo dõi`,
         }
       default:
         return {
           title: "Tất cả việc làm",
-          icon: "💼",
           countText: `${activeTotalCount} việc làm ${
             debouncedQ || districtCode || selectedCatId || pay || onlyUrgent
               ? "phù hợp tiêu chí"
@@ -765,7 +798,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           size === "sm" ? "size-10 text-sm" : "size-11 text-base"
         } shrink-0 place-items-center rounded-xl bg-gradient-to-br ${color} font-bold shadow-2xs`}
       >
-        {job.companyName ? job.companyName.charAt(0).toUpperCase() : "💼"}
+        {job.companyName ? job.companyName.charAt(0).toUpperCase() : "CJ"}
       </div>
     )
   }
@@ -855,13 +888,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               <span className="font-medium text-slate-500">Gợi ý tìm kiếm:</span>
               {QUICK_TAGS.map((tag) => (
                 <button
-                  key={tag.name}
+                  key={tag}
                   type="button"
                   onClick={() => applyQuickTag(tag)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-3.5 py-1.5 font-medium text-slate-700 shadow-2xs transition hover:bg-white hover:shadow-xs active:scale-95 cursor-pointer"
+                  className="inline-flex items-center rounded-full border border-slate-200/80 bg-white/90 px-3.5 py-1.5 font-medium text-slate-700 shadow-2xs transition hover:bg-white hover:border-brand/40 hover:text-brand hover:shadow-xs active:scale-95 cursor-pointer"
                 >
-                  <span>{tag.icon}</span>
-                  <span>{tag.name}</span>
+                  <span>{tag}</span>
                 </button>
               ))}
             </div>
@@ -913,7 +945,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       }}
                       className="size-4 accent-red-600 cursor-pointer"
                     />
-                    🚨 Chỉ hiện tin tuyển gấp
+                    <span className="size-1.5 rounded-full bg-red-500 animate-pulse" />
+                    <span>Chỉ hiện tin tuyển gấp</span>
                   </span>
                 </label>
               </Group>
@@ -981,10 +1014,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     : "border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect width="18" height="18" x="3" y="4" rx="2" />
-                  <path d="M16 2v4M8 2v4M3 10h18" />
-                </svg>
                 <span>Tất cả việc làm</span>
               </button>
 
@@ -998,7 +1027,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     : "border border-slate-200/80 bg-white text-slate-700 hover:bg-red-50 hover:text-red-600"
                 }`}
               >
-                <span className="text-red-500 text-sm">⚡</span>
                 <span>Tuyển gấp</span>
                 {urgentJobs.length > 0 && (
                   <span
@@ -1021,7 +1049,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     : "border border-slate-200/80 bg-white text-slate-700 hover:bg-amber-50 hover:text-amber-600"
                 }`}
               >
-                <span className="text-amber-400 text-sm">⭐</span>
                 <span>Nổi bật</span>
               </button>
 
@@ -1035,7 +1062,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     : "border border-slate-200/80 bg-white text-slate-700 hover:bg-purple-50 hover:text-purple-600"
                 }`}
               >
-                <span className="text-purple-500 text-sm">🎯</span>
                 <span>Gợi ý cho bạn</span>
                 {matchingJobs.length > 0 && (
                   <span
@@ -1058,7 +1084,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     : "border border-slate-200/80 bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-600"
                 }`}
               >
-                <span className="text-rose-500 text-sm">❤️</span>
                 <span>Theo dõi</span>
                 {saved.length > 0 && (
                   <span
@@ -1103,42 +1128,33 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
             {/* BANNER THEO TAB KHI KHÔNG Ở TAB "TẤT CẢ" */}
             {activeTab === "urgent" && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50/70 p-4 text-xs">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xl">⚡</span>
-                  <div>
-                    <div className="font-bold text-red-900 text-sm">Việc làm tuyển gấp trong ngày</div>
-                    <div className="text-red-700">Các vị trí cần nhân sự đi làm ngay hôm nay hoặc ca gần nhất. Ưu tiên duyệt nhanh.</div>
-                  </div>
+                <div>
+                  <div className="font-bold text-red-900 text-sm">Việc làm tuyển gấp trong ngày</div>
+                  <div className="text-red-700">Các vị trí cần nhân sự đi làm ngay hôm nay hoặc ca gần nhất. Ưu tiên duyệt nhanh.</div>
                 </div>
                 <span className="rounded-full bg-red-100 px-3 py-1 font-bold text-red-800 shrink-0">
-                  🔥 Tuyển dụng gấp
+                  Tuyển dụng gấp
                 </span>
               </div>
             )}
 
             {activeTab === "featured" && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xl">⭐</span>
-                  <div>
-                    <div className="font-bold text-amber-900 text-sm">Việc làm nổi bật & lương cao</div>
-                    <div className="text-amber-700">Các vị trí được quan tâm nhiều nhất, mức thu nhập tốt và môi trường làm việc minh bạch.</div>
-                  </div>
+                <div>
+                  <div className="font-bold text-amber-900 text-sm">Việc làm nổi bật & lương cao</div>
+                  <div className="text-amber-700">Các vị trí được quan tâm nhiều nhất, mức thu nhập tốt và môi trường làm việc minh bạch.</div>
                 </div>
                 <span className="rounded-full bg-amber-100 px-3 py-1 font-bold text-amber-800 shrink-0">
-                  ⭐ Lương thưởng hấp dẫn
+                  Lương thưởng hấp dẫn
                 </span>
               </div>
             )}
 
             {activeTab === "matching" && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-purple-200 bg-purple-50/70 p-4 text-xs">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xl">🎯</span>
-                  <div>
-                    <div className="font-bold text-purple-900 text-sm">Gợi ý AI Matching theo hồ sơ của bạn</div>
-                    <div className="text-purple-700">Thuật toán phân tích lịch học rảnh, khoảng cách di chuyển và ngành nghề bạn quan tâm.</div>
-                  </div>
+                <div>
+                  <div className="font-bold text-purple-900 text-sm">Gợi ý AI Matching theo hồ sơ của bạn</div>
+                  <div className="text-purple-700">Thuật toán phân tích lịch học rảnh, khoảng cách di chuyển và ngành nghề bạn quan tâm.</div>
                 </div>
                 {user && (
                   <div className="flex items-center gap-2 shrink-0">
@@ -1146,13 +1162,13 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       href="#/schedule"
                       className="rounded-xl bg-emerald-600 px-3.5 py-1.5 font-bold text-white shadow-2xs hover:bg-emerald-700 transition"
                     >
-                      ⏰ Lịch rảnh
+                      Lịch rảnh
                     </a>
                     <a
                       href="#/preferences"
                       className="rounded-xl border border-purple-300 bg-white px-3.5 py-1.5 font-bold text-purple-700 shadow-2xs hover:bg-purple-50 transition"
                     >
-                      🎯 Trọng số AI
+                      Trọng số AI
                     </a>
                   </div>
                 )}
@@ -1161,15 +1177,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
             {activeTab === "saved" && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-xs">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xl">❤️</span>
-                  <div>
-                    <div className="font-bold text-rose-900 text-sm">Việc làm đã lưu & đang theo dõi</div>
-                    <div className="text-rose-700">Danh sách các công việc bạn đã lưu để theo dõi trạng thái hoặc chuẩn bị nộp hồ sơ.</div>
-                  </div>
+                <div>
+                  <div className="font-bold text-rose-900 text-sm">Việc làm đã lưu & đang theo dõi</div>
+                  <div className="text-rose-700">Danh sách các công việc bạn đã lưu để theo dõi trạng thái hoặc chuẩn bị nộp hồ sơ.</div>
                 </div>
                 <span className="rounded-full bg-rose-100 px-3 py-1 font-bold text-rose-800 shrink-0">
-                  ❤️ {filteredSavedJobs.length} đã lưu
+                  {filteredSavedJobs.length} đã lưu
                 </span>
               </div>
             )}
@@ -1183,7 +1196,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 <section className="rounded-3xl border border-red-100 bg-[#fff5f5] p-5 sm:p-6 shadow-2xs overflow-hidden">
                   <div className="flex items-center justify-between pb-3.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xl">⚡</span>
                       <h2 className="text-lg font-bold text-slate-900">Công việc tuyển gấp</h2>
                       <span className="hidden sm:inline-flex items-center rounded-full bg-red-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
                         Chạy tự động • Di chuột để dừng
@@ -1196,7 +1208,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                         onClick={() => setUrgentJobs((prev) => shuffleArray(prev))}
                         className="inline-flex items-center gap-1.5 rounded-full border border-red-200/90 bg-white/90 px-3 py-1 text-xs font-semibold text-red-600 hover:bg-white hover:shadow-2xs transition active:scale-95 cursor-pointer"
                       >
-                        <span>🎲</span>
+                        <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>
+                        </svg>
                         <span className="hidden sm:inline">Trộn ngẫu nhiên</span>
                       </button>
                       <button
@@ -1235,7 +1249,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                     {job.title}
                                   </div>
                                   <div className="mt-1 inline-flex items-center gap-1 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600">
-                                    <span>⚡</span>
+                                    <span className="size-1.5 rounded-full bg-red-500 animate-pulse" />
                                     <span>Tuyển gấp</span>
                                   </div>
                                   <div className="mt-1 truncate text-xs text-slate-500 font-medium">
@@ -1266,11 +1280,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                 {job.salaryPerHour ? `${job.salaryPerHour.toLocaleString("vi-VN")}đ/giờ` : "Thỏa thuận"}
                               </div>
                               <div className="flex items-center gap-1.5 text-slate-500 truncate">
-                                <span>📍</span>
+                                <svg className="size-3.5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
                                 <span className="truncate">{job.address}</span>
                               </div>
                               <div className="flex items-center gap-1.5 text-slate-500 truncate">
-                                <span>🕒</span>
+                                <svg className="size-3.5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                  <circle cx="12" cy="12" r="9" strokeWidth={1.8} />
+                                  <path strokeWidth={1.8} strokeLinecap="round" d="M12 7v5l3 2" />
+                                </svg>
                                 <span className="truncate">
                                   {job.nextStartTime && job.nextEndTime
                                     ? `Ca làm (${job.nextStartTime.slice(0, 5)} – ${job.nextEndTime.slice(0, 5)})`
@@ -1295,7 +1315,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                   <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-2">
-                        <span className="text-xl">⭐</span>
                         <h2 className="text-base font-bold text-slate-900">Công việc nổi bật</h2>
                       </div>
                       <button
@@ -1329,8 +1348,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                               <div className="font-bold text-sm text-[#059669]">
                                 {job.salaryPerHour ? `${job.salaryPerHour.toLocaleString("vi-VN")}đ/giờ` : "Thỏa thuận"}
                               </div>
-                              <div className="text-xs text-slate-500 truncate max-w-[120px]">
-                                📍 {job.address.split(",").slice(-2).join(",").trim() || job.address}
+                              <div className="flex items-center justify-end gap-1 text-xs text-slate-500 truncate max-w-[130px]">
+                                <svg viewBox="0 0 24 24" className="size-3 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 21c-4.418-5.373-7-8.988-7-12a7 7 0 1 1 14 0c0 3.012-2.582 6.627-7 12z" />
+                                  <circle cx="12" cy="9" r="2.5" />
+                                </svg>
+                                <span className="truncate">{job.address.split(",").slice(-2).join(",").trim() || job.address}</span>
                               </div>
                             </div>
                             <button
@@ -1358,7 +1381,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                   <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-2">
-                        <span className="text-xl">🎯</span>
                         <h2 className="text-base font-bold text-slate-900">Công việc gợi ý cho bạn</h2>
                       </div>
                       <button
@@ -1398,7 +1420,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                 />
                               ) : (
                                 <div className="grid size-10 text-sm shrink-0 place-items-center rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 font-bold text-white shadow-2xs">
-                                  {company ? company.charAt(0).toUpperCase() : "🎯"}
+                                  {company ? company.charAt(0).toUpperCase() : "CJ"}
                                 </div>
                               )}
                               <div className="min-w-0">
@@ -1418,8 +1440,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                             <div className="flex items-center gap-3 shrink-0">
                               <div className="text-right">
                                 <div className="font-bold text-sm text-[#059669]">{salary}</div>
-                                <div className="text-xs text-slate-500 truncate max-w-[120px]">
-                                  📍 {address.split(",").slice(-2).join(",").trim() || address}
+                                <div className="flex items-center justify-end gap-1 text-xs text-slate-500 truncate max-w-[130px]">
+                                  <svg viewBox="0 0 24 24" className="size-3 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 21c-4.418-5.373-7-8.988-7-12a7 7 0 1 1 14 0c0 3.012-2.582 6.627-7 12z" />
+                                    <circle cx="12" cy="9" r="2.5" />
+                                  </svg>
+                                  <span className="truncate">{address.split(",").slice(-2).join(",").trim() || address}</span>
                                 </div>
                               </div>
                               <button
@@ -1453,9 +1479,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
             <section className="pt-2">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="flex items-center gap-2 text-lg sm:text-xl font-bold text-slate-900">
-                    <span>{tabMeta.icon}</span>
-                    <span>{tabMeta.title}</span>
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                    {tabMeta.title}
                   </h2>
                   <p className="mt-0.5 text-xs sm:text-sm text-slate-500 font-medium">
                     {tabMeta.countText}
@@ -1485,8 +1510,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               {/* Xử lý các trường hợp đặc biệt: chưa đăng nhập hoặc danh sách rỗng */}
               {activeTab === "matching" && !user ? (
                 <div className="rounded-3xl border border-dashed border-purple-200 bg-white p-10 text-center shadow-xs">
-                  <div className="mx-auto size-14 rounded-2xl bg-purple-50 grid place-items-center text-2xl text-purple-600 mb-4">
-                    🎯
+                  <div className="mx-auto size-12 rounded-2xl bg-purple-50 grid place-items-center text-purple-600 mb-4">
+                    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
+                      <circle cx="12" cy="12" r="9" />
+                      <circle cx="12" cy="12" r="5" />
+                      <circle cx="12" cy="12" r="1" />
+                    </svg>
                   </div>
                   <h3 className="text-lg font-bold text-slate-900">
                     Vui lòng đăng nhập để sử dụng tính năng gợi ý AI Matching
@@ -1504,8 +1533,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 </div>
               ) : activeTab === "saved" && !user ? (
                 <div className="rounded-3xl border border-dashed border-rose-200 bg-white p-10 text-center shadow-xs">
-                  <div className="mx-auto size-14 rounded-2xl bg-rose-50 grid place-items-center text-2xl text-rose-600 mb-4">
-                    ❤️
+                  <div className="mx-auto size-12 rounded-2xl bg-rose-50 grid place-items-center text-rose-500 mb-4">
+                    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                    </svg>
                   </div>
                   <h3 className="text-lg font-bold text-slate-900">
                     Vui lòng đăng nhập để xem danh sách việc làm đã theo dõi
@@ -1523,14 +1554,16 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 </div>
               ) : activeTab === "saved" && user && currentCatalogItems.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center shadow-xs">
-                  <div className="mx-auto size-14 rounded-2xl bg-slate-100 grid place-items-center text-2xl text-slate-400 mb-4">
-                    ❤️
+                  <div className="mx-auto size-12 rounded-2xl bg-slate-100 grid place-items-center text-slate-400 mb-4">
+                    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                    </svg>
                   </div>
                   <h3 className="text-lg font-bold text-slate-900">
                     Bạn chưa theo dõi việc làm nào
                   </h3>
                   <p className="mt-2 text-sm text-slate-500 max-w-md mx-auto">
-                    Hãy bấm vào biểu tượng trái tim ❤️ ở bất kỳ tin tuyển dụng nào để lưu lại và theo dõi tại đây.
+                    Hãy bấm vào nút "Lưu tin" ở bất kỳ tin tuyển dụng nào để theo dõi tại đây.
                   </p>
                   <button
                     type="button"
@@ -1543,8 +1576,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 </div>
               ) : activeTab === "matching" && user && currentCatalogItems.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-purple-200 bg-white p-12 text-center shadow-xs">
-                  <div className="mx-auto size-14 rounded-2xl bg-purple-50 grid place-items-center text-2xl text-purple-600 mb-4">
-                    🎯
+                  <div className="mx-auto size-12 rounded-2xl bg-purple-50 grid place-items-center text-purple-600 mb-4">
+                    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
+                      <circle cx="12" cy="12" r="9" />
+                      <circle cx="12" cy="12" r="5" />
+                      <circle cx="12" cy="12" r="1" />
+                    </svg>
                   </div>
                   <h3 className="text-lg font-bold text-slate-900">
                     Chưa có công việc khớp với bộ lọc và lịch học hiện tại
@@ -1557,13 +1594,13 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       href="#/schedule"
                       className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 transition"
                     >
-                      <span>⏰ Cập nhật khung giờ rảnh</span>
+                      <span>Cập nhật khung giờ rảnh</span>
                     </a>
                     <a
                       href="#/preferences"
                       className="inline-flex items-center gap-1.5 rounded-xl border border-purple-300 bg-white px-5 py-2.5 text-xs font-bold text-purple-700 hover:bg-purple-50 transition"
                     >
-                      <span>🎯 Chỉnh tiêu chí AI</span>
+                      <span>Chỉnh tiêu chí AI</span>
                     </a>
                     <button
                       type="button"
@@ -1576,8 +1613,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 </div>
               ) : currentCatalogItems.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center shadow-xs">
-                  <div className="mx-auto size-14 rounded-2xl bg-slate-100 grid place-items-center text-2xl text-slate-400 mb-4">
-                    🔍
+                  <div className="mx-auto size-12 rounded-2xl bg-slate-100 grid place-items-center text-slate-400 mb-4">
+                    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
+                      <circle cx="11" cy="11" r="7" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
+                    </svg>
                   </div>
                   <h3 className="text-lg font-bold text-slate-900">
                     Không tìm thấy việc làm phù hợp
@@ -1609,20 +1649,18 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                             {/* Badges */}
                             <div className="mb-3 flex flex-wrap items-center gap-1.5">
                               {job.urgent && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-2xs">
-                                  <span>⚡</span>
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-2xs">
+                                  <span className="size-1.5 rounded-full bg-white animate-pulse" />
                                   <span>Tuyển gấp</span>
                                 </span>
                               )}
                               {activeTab === "featured" && (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-2xs">
-                                  <span>⭐</span>
                                   <span>Nổi bật</span>
                                 </span>
                               )}
                               {job.matchScore != null && job.matchScore > 0 && (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 border border-purple-200 px-2.5 py-0.5 text-[11px] font-bold text-purple-700">
-                                  <span>🎯</span>
                                   <span>
                                     {Math.round(job.matchScore > 1 ? job.matchScore : job.matchScore * 100)}% phù hợp
                                   </span>
@@ -1630,7 +1668,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                               )}
                               {job.distanceKm != null && job.distanceKm > 0 && (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                                  📍 Cách {job.distanceKm.toFixed(1)}km
+                                  <svg viewBox="0 0 24 24" className="size-2.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 21c-4.418-5.373-7-8.988-7-12a7 7 0 1 1 14 0c0 3.012-2.582 6.627-7 12z" />
+                                    <circle cx="12" cy="9" r="2.5" />
+                                  </svg>
+                                  <span>Cách {job.distanceKm.toFixed(1)}km</span>
                                 </span>
                               )}
                             </div>
@@ -1689,9 +1731,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                 {job.highlights.slice(0, 2).map((h, idx) => (
                                   <span
                                     key={idx}
-                                    className="inline-flex items-center rounded-md bg-purple-50 border border-purple-100 px-2 py-0.5 text-[11px] text-purple-700 font-medium"
+                                    className="inline-flex items-center gap-1 rounded-md bg-purple-50 border border-purple-100 px-2 py-0.5 text-[11px] text-purple-700 font-medium"
                                   >
-                                    ✓ {h}
+                                    <svg viewBox="0 0 24 24" className="size-3 shrink-0 text-purple-600" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                      <polyline points="20 6 9 17 4 12" />
+                                    </svg>
+                                    <span>{h}</span>
                                   </span>
                                 ))}
                               </div>
@@ -1704,8 +1749,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                 ? `${Number(job.salaryPerHour).toLocaleString("vi-VN")}đ/giờ`
                                 : "Lương thỏa thuận"}
                             </div>
-                            <div className="flex items-center gap-1 text-slate-500 truncate">
-                              <span>📍</span>
+                            <div className="flex items-center gap-1 text-slate-500 truncate max-w-[200px]">
+                              <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21c-4.418-5.373-7-8.988-7-12a7 7 0 1 1 14 0c0 3.012-2.582 6.627-7 12z" />
+                                <circle cx="12" cy="9" r="2.5" />
+                              </svg>
                               <span className="truncate">{job.address || "Hà Nội"}</span>
                             </div>
                           </div>

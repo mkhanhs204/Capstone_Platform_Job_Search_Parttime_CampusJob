@@ -62,7 +62,7 @@ const createMarkerElement = (label: string): HTMLElement => {
       text-overflow: ellipsis;
       transition: all 0.2s ease;
     ">
-      📍 <span class="marker-tooltip-text">${label || "Vị trí làm việc"}</span>
+      <span class="marker-tooltip-text">${label || "Vị trí làm việc"}</span>
     </div>
 
     <!-- Sóng radar tỏa tròn phát sáng tại tâm cắm ghim -->
@@ -247,9 +247,8 @@ export function JobLocationMap({
       {!hideTopBar && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-white px-3.5 py-2 text-xs">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-navy flex items-center gap-1.5">
-              <span>{mapProvider === "trackasia" ? "🌏" : "🌐"}</span>
-              <span className="hidden sm:inline">Vị trí</span>
+            <span className="font-semibold text-navy">
+              Bản đồ vị trí
             </span>
             <span className="rounded-full bg-brand/10 text-brand px-2 py-0.5 text-[10px] font-bold">
               {mapProvider === "trackasia" ? "TrackAsia" : "Google"}
@@ -266,10 +265,14 @@ export function JobLocationMap({
             <button
               type="button"
               onClick={handleRecenter}
-              className="rounded-full border border-rule bg-snow px-2 py-1 text-[11px] font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer"
+              className="rounded-full border border-rule bg-snow px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer inline-flex items-center gap-1"
               title="Về vị trí ghim"
             >
-              🎯
+              <svg className="size-3 text-ink-soft" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="7" strokeWidth="2" />
+                <path strokeWidth="2" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+              </svg>
+              <span>Về ghim</span>
             </button>
           </div>
         </div>
@@ -283,7 +286,8 @@ export function JobLocationMap({
       {/* Map footer info */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 text-xs text-ink-soft border-t border-rule">
         <span className="font-medium text-navy flex items-center gap-1.5">
-          📍 {address} ({latitude.toFixed(5)}, {longitude.toFixed(5)})
+          <span>{address}</span>
+          <span className="text-gray-400">({latitude.toFixed(5)}, {longitude.toFixed(5)})</span>
         </span>
         <div className="flex items-center gap-3">
           <button
