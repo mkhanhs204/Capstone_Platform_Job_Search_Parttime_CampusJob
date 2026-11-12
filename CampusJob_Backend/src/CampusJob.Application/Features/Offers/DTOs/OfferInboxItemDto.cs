@@ -24,4 +24,6 @@ public sealed record OfferInboxItemDto(
     bool IsExpired,
     bool HasConfirmedShiftConflict,
     bool CanConfirm,
-    bool CanDecline);
+    bool CanDecline,
+    string? CompanyLogoUrl = null,
+    string? Address = null);

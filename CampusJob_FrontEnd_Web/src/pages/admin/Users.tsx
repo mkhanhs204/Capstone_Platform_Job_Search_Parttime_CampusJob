@@ -813,7 +813,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
     ev.preventDefault()
     if (submitting) return
     const n: Record<string, string> = {}
-    if (!/^[a-z0-9._]{3,50}$/i.test(f.username.trim())) n.username = "Từ 3–50 ký tự, chỉ gồm chữ, số, dấu chấm hoặc gạch dưới."
+    if (!/^[a-z0-9._]{4,30}$/i.test(f.username.trim())) n.username = "Từ 4–30 ký tự, chỉ gồm chữ, số, dấu chấm hoặc gạch dưới."
     if (!f.name.trim()) n.name = "Vui lòng nhập họ tên."
     if (!mail.test(f.email.trim())) n.email = "Email chưa đúng định dạng."
     if (f.phone.trim() && !/^(0|\+84)\d{9,10}$/.test(f.phone.replace(/\s/g, ""))) n.phone = "Số điện thoại chưa hợp lệ."
@@ -900,7 +900,7 @@ function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: (
     ev.preventDefault()
     if (submitting) return
     const n: Record<string, string> = {}
-    if (!/^[a-z0-9._]{3,50}$/i.test(f.username.trim())) n.username = "Từ 3–50 ký tự, chỉ gồm chữ, số, dấu chấm hoặc gạch dưới."
+    if (!/^[a-z0-9._]{4,30}$/i.test(f.username.trim())) n.username = "Từ 4–30 ký tự, chỉ gồm chữ, số, dấu chấm hoặc gạch dưới."
     if (!f.name.trim()) n.name = "Vui lòng nhập họ tên."
     if (!mail.test(f.email.trim())) n.email = "Email chưa đúng định dạng."
     if (f.phone.trim() && !/^(0|\+84)\d{9,10}$/.test(f.phone.replace(/\s/g, ""))) n.phone = "Số điện thoại chưa hợp lệ."

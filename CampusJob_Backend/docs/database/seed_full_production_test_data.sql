@@ -64,7 +64,7 @@ INSERT INTO `skills` (`id`, `name`, `description`) VALUES
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
 
 -- ----------------------------------------------------------------------------
--- 4. TIME_SLOTS (Khung giờ chuẩn: Đảm bảo start_time < end_time)
+-- 4. TIME_SLOTS (Khung giờ chuẩn & Lưới 24h hỗ trợ cả ca ngày và ca đêm)
 -- ----------------------------------------------------------------------------
 INSERT INTO `time_slots` (`id`, `start_time`, `end_time`) VALUES
 (1, '07:00:00', '11:00:00'),
@@ -72,7 +72,31 @@ INSERT INTO `time_slots` (`id`, `start_time`, `end_time`) VALUES
 (3, '15:00:00', '19:00:00'),
 (4, '18:00:00', '22:00:00'),
 (5, '19:00:00', '23:00:00'),
-(6, '08:00:00', '17:00:00')
+(6, '08:00:00', '17:00:00'),
+(7, '12:00:00', '13:00:00'),
+(8, '13:00:00', '14:00:00'),
+(9, '14:00:00', '15:00:00'),
+(10, '15:00:00', '16:00:00'),
+(11, '16:00:00', '17:00:00'),
+(12, '17:00:00', '18:00:00'),
+(13, '18:00:00', '19:00:00'),
+(14, '19:00:00', '20:00:00'),
+(15, '20:00:00', '21:00:00'),
+(16, '21:00:00', '22:00:00'),
+(17, '22:00:00', '23:00:00'),
+(19, '00:00:00', '01:00:00'),
+(20, '01:00:00', '02:00:00'),
+(21, '02:00:00', '03:00:00'),
+(22, '03:00:00', '04:00:00'),
+(23, '04:00:00', '05:00:00'),
+(24, '05:00:00', '06:00:00'),
+(25, '06:00:00', '07:00:00'),
+(26, '07:00:00', '08:00:00'),
+(27, '08:00:00', '09:00:00'),
+(28, '09:00:00', '10:00:00'),
+(29, '10:00:00', '11:00:00'),
+(30, '11:00:00', '12:00:00'),
+(31, '23:00:00', '24:00:00')
 ON DUPLICATE KEY UPDATE `start_time` = VALUES(`start_time`), `end_time` = VALUES(`end_time`);
 
 -- ----------------------------------------------------------------------------
@@ -88,23 +112,23 @@ ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `price` = VALUES(`price`), `is_
 
 -- ----------------------------------------------------------------------------
 -- 6. USERS (15 Tài khoản kiểm thử cho 4 Role + Edge Cases)
--- BCrypt Hash: $2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW => Password@123
+-- BCrypt Hash: $2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO => Password@123
 -- ----------------------------------------------------------------------------
 INSERT INTO `users` (`id`, `username`, `email`, `google_subject`, `password_hash`, `full_name`, `date_of_birth`, `phone_number`, `gender`, `avatar_url`, `account_status`, `email_verified_at`, `phone_verified_at`, `role_id`, `created_at`, `updated_at`) VALUES
-('usr-admin-01', 'admin.campusjob', 'admin@campusjob.vn', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Ban Quản Trị Hệ Thống', '1990-01-01', '0900000001', 'MALE', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb', 'ACTIVE', NOW(), NOW(), 1, NOW(), NOW()),
-('usr-staff-01', 'moderator.hieu', 'moderator@campusjob.vn', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Nguyễn Minh Hiếu (Kiểm Duyệt Viên)', '1998-05-12', '0900000002', 'MALE', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d', 'ACTIVE', NOW(), NOW(), 2, NOW(), NOW()),
-('usr-rec-01', 'recruiter.coffeehouse', 'hr@thecoffeehouse.vn', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'The Coffee House Tuyển Dụng', '1992-04-15', '0901234501', 'MALE', 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-02', 'recruiter.phuclong', 'careers@phuclong.com.vn', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Phúc Long Coffee & Tea', '1991-08-20', '0901234502', 'FEMALE', 'https://images.unsplash.com/photo-1554118811-1e0d58224f24', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-03', 'recruiter.banhmicoba', 'banhmicoba@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Bánh Mì Chảo Cô Ba (Cửa hàng)', '1988-12-10', '0901234503', 'FEMALE', 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-04', 'recruiter.giasukhoitri', 'khoitri.edu@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Thầy Nguyễn Văn Khởi (Gia sư)', '1985-07-22', '0901234504', 'MALE', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-05', 'recruiter.fashion20s', 'shop20s.fashion@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Tiệm Thời Trang 20s (Hết Quota)', '1995-11-03', '0901234505', 'FEMALE', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-06', 'recruiter.blocked', 'spammer.recruiter@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Đơn Vị Vi Phạm (Bị Khóa)', '1990-09-09', '0901234506', 'OTHER', NULL, 'BLOCKED', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-sv-01', 'seeker.khanh', 'duykhanh.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Bùi Duy Khánh', '2004-03-15', '0981234501', 'MALE', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-02', 'seeker.hieu', 'minhhieu.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Nguyễn Minh Hiếu', '2004-07-20', '0981234502', 'MALE', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-03', 'seeker.cuong', 'vancuong.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Trần Văn Cường', '2003-10-12', '0981234503', 'MALE', 'https://images.unsplash.com/photo-1527980965255-d3b416303d12', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-04', 'seeker.hoang', 'huyhoang.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Nguyễn Huy Hoàng', '2004-12-05', '0981234504', 'MALE', 'https://images.unsplash.com/photo-1580489944761-15a19d654956', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-05', 'seeker.trang', 'thutrang.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Phạm Thu Trang', '2004-09-18', '0981234505', 'FEMALE', 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-06', 'seeker.unverified', 'unverified.ghost@gmail.com', NULL, '$2a$11$gfbE3cqKJ.YfDPHFBokz6uk.P2JJFAKmXnRxjPglQS4pitySLBIJW', 'Tài Khoản Ảo Chưa Xác Thực', '2005-01-01', '0981234506', 'OTHER', NULL, 'PENDING_VERIFICATION', NULL, NULL, 3, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 3 DAY)),
+('usr-admin-01', 'admin.campusjob', 'admin@campusjob.vn', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Ban Quản Trị Hệ Thống', '1990-01-01', '0900000001', 'MALE', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb', 'ACTIVE', NOW(), NOW(), 1, NOW(), NOW()),
+('usr-staff-01', 'moderator.hieu', 'moderator@campusjob.vn', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Nguyễn Minh Hiếu (Kiểm Duyệt Viên)', '1998-05-12', '0900000002', 'MALE', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d', 'ACTIVE', NOW(), NOW(), 2, NOW(), NOW()),
+('usr-rec-01', 'recruiter.coffeehouse', 'hr@thecoffeehouse.vn', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'The Coffee House Tuyển Dụng', '1992-04-15', '0901234501', 'MALE', 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
+('usr-rec-02', 'recruiter.phuclong', 'careers@phuclong.com.vn', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Phúc Long Coffee & Tea', '1991-08-20', '0901234502', 'FEMALE', 'https://images.unsplash.com/photo-1554118811-1e0d58224f24', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
+('usr-rec-03', 'recruiter.banhmicoba', 'banhmicoba@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Bánh Mì Chảo Cô Ba (Cửa hàng)', '1988-12-10', '0901234503', 'FEMALE', 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
+('usr-rec-04', 'recruiter.giasukhoitri', 'khoitri.edu@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Thầy Nguyễn Văn Khởi (Gia sư)', '1985-07-22', '0901234504', 'MALE', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
+('usr-rec-05', 'recruiter.fashion20s', 'shop20s.fashion@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Tiệm Thời Trang 20s (Hết Quota)', '1995-11-03', '0901234505', 'FEMALE', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
+('usr-rec-06', 'recruiter.blocked', 'spammer.recruiter@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Đơn Vị Vi Phạm (Bị Khóa)', '1990-09-09', '0901234506', 'OTHER', NULL, 'BLOCKED', NOW(), NOW(), 4, NOW(), NOW()),
+('usr-sv-01', 'seeker.khanh', 'duykhanh.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Bùi Duy Khánh', '2004-03-15', '0981234501', 'MALE', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
+('usr-sv-02', 'seeker.hieu', 'minhhieu.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Nguyễn Minh Hiếu', '2004-07-20', '0981234502', 'MALE', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
+('usr-sv-03', 'seeker.cuong', 'vancuong.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Trần Văn Cường', '2003-10-12', '0981234503', 'MALE', 'https://images.unsplash.com/photo-1527980965255-d3b416303d12', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
+('usr-sv-04', 'seeker.hoang', 'huyhoang.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Nguyễn Huy Hoàng', '2004-12-05', '0981234504', 'MALE', 'https://images.unsplash.com/photo-1580489944761-15a19d654956', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
+('usr-sv-05', 'seeker.trang', 'thutrang.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Phạm Thu Trang', '2004-09-18', '0981234505', 'FEMALE', 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
+('usr-sv-06', 'seeker.unverified', 'unverified.ghost@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Tài Khoản Ảo Chưa Xác Thực', '2005-01-01', '0981234506', 'OTHER', NULL, 'PENDING_VERIFICATION', NULL, NULL, 3, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 3 DAY)),
 ('usr-sv-07', 'seeker.google', 'google.user@gmail.com', 'google-oauth2|10987654321', NULL, 'Lê Hoàng Nam (Google Auth)', '2004-06-25', '0981234507', 'MALE', 'https://images.unsplash.com/photo-1628157582853-a796fa650a6a', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW())
 ON DUPLICATE KEY UPDATE `username` = VALUES(`username`), `account_status` = VALUES(`account_status`), `email_verified_at` = VALUES(`email_verified_at`);
 
@@ -202,9 +226,9 @@ ON DUPLICATE KEY UPDATE `role` = VALUES(`role`), `organization` = VALUES(`organi
 -- ----------------------------------------------------------------------------
 INSERT INTO `jobseeker_work_experience_evidence` (`id`, `work_experience_id`, `storage_reference`, `original_file_name`, `content_type`, `uploaded_at_utc`) VALUES
 (201, 201, 'campusjob/evidence/evidence_exp1_cert.jpg', 'GiayXacNhan_AromaCoffee.jpg', 'image/jpeg', UTC_TIMESTAMP()),
-(202, 202, 'campusjob/evidence/evidence_exp2_contract.pdf', 'HopDong_Katinat_Parttime.pdf', 'application/pdf', UTC_TIMESTAMP()),
+(202, 202, 'campusjob/evidence/evidence_exp2_contract.jpg', 'HinhAnh_LamViec_Katinat.jpg', 'image/jpeg', UTC_TIMESTAMP()),
 (203, 203, 'campusjob/evidence/evidence_exp3_feedback.png', 'DanhGiaPhuHuynh_Toan8.png', 'image/png', UTC_TIMESTAMP()),
-(204, 204, 'campusjob/evidence/evidence_exp4_internship.pdf', 'ThuXacNhanThucTap_SoHoaViet.pdf', 'application/pdf', UTC_TIMESTAMP()),
+(204, 204, 'campusjob/evidence/evidence_exp4_internship.jpg', 'GiayXacNhan_ThucTap_SoHoaViet.jpg', 'image/jpeg', UTC_TIMESTAMP()),
 (205, 205, 'campusjob/evidence/evidence_exp5_circlek.jpg', 'TheNhanVien_CircleK.jpg', 'image/jpeg', UTC_TIMESTAMP())
 ON DUPLICATE KEY UPDATE `storage_reference` = VALUES(`storage_reference`);
 

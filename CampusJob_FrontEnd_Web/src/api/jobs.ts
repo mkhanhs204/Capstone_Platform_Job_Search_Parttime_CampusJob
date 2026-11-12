@@ -91,6 +91,9 @@ export interface MatchingJobDto {
   availableShiftsCount?: number
   nextStartTime?: string | null
   nextEndTime?: string | null
+  jobType?: number | string
+  isRemote?: boolean
+  deadline?: string | null
 }
 
 export interface JobSearchQuery {

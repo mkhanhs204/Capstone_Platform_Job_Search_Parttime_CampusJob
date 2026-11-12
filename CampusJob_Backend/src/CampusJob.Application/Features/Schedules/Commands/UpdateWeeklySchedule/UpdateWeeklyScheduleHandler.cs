@@ -64,8 +64,8 @@ namespace CampusJob.Application.Features.Schedules.Commands.UpdateWeeklySchedule
                         .OrderBy(bs => bs.TimeSlot.StartTime)
                         .Select(bs => new TimeSlotItemDto(
                             bs.TimeSlotId,
-                            bs.TimeSlot.StartTime.ToString(@"hh\:mm"),
-                            bs.TimeSlot.EndTime.ToString(@"hh\:mm")))
+                            FormatTime(bs.TimeSlot.StartTime),
+                            FormatTime(bs.TimeSlot.EndTime)))
                         .ToList();
                     resultList.Add(new WeeklyDayScheduleDto(dayName, slots));
                 }
@@ -76,5 +76,8 @@ namespace CampusJob.Application.Features.Schedules.Commands.UpdateWeeklySchedule
             }
             return Result<IReadOnlyList<WeeklyDayScheduleDto>>.Success(resultList);
         }
+
+        private static string FormatTime(TimeSpan time) =>
+            time >= TimeSpan.FromHours(24) ? "24:00" : time.ToString(@"hh\:mm");
     }
 }

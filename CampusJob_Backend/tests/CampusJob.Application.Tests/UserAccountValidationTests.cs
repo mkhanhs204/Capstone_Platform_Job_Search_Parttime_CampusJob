@@ -100,9 +100,9 @@ public class UserAccountValidationTests
     [Fact]
     public void CreateAndUpdate_ValidateLengthLimitsAndTrimProfileValues()
     {
-        var valid = Valid() with { Username = " " + new string('a', 50) + " ", FullName = new string('A', 100), Email = new string('a', 88) + "@example.com" };
+        var valid = Valid() with { Username = " " + new string('a', 30) + " ", FullName = new string('A', 100), Email = new string('a', 88) + "@example.com" };
         new CreateUserAccountValidator().Validate(valid);
-        var invalid = valid with { Username = new string('a', 51), FullName = new string('A', 101), Email = new string('a', 89) + "@example.com" };
+        var invalid = valid with { Username = new string('a', 31), FullName = new string('A', 101), Email = new string('a', 89) + "@example.com" };
         var error = Assert.Throws<ValidationException>(() => new UpdateUserAccountValidator().Validate(
             new("user-1", invalid.Username, invalid.Email, invalid.FullName)));
         Assert.Equal(new[] { "Email", "FullName", "Username" }, error.Errors.Keys.OrderBy(key => key));

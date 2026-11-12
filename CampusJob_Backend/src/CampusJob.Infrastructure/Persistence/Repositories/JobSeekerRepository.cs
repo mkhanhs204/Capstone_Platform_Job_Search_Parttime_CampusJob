@@ -112,8 +112,11 @@ public class JobSeekerRepository : IJobSeekerRepository
     {
         var allSlots = await _dbContext.TimeSlots.AsNoTracking().OrderBy(ts => ts.StartTime).ThenBy(ts => ts.EndTime).ToListAsync(cancellationToken);
 
-        // Chỉ lấy các khung giờ tròn 60 phút
-        return allSlots.Where(ts => ts.StartTime.Minutes == 0 && ts.StartTime.Seconds == 0 && (ts.EndTime - ts.StartTime) == TimeSpan.FromHours(1)).ToList();
+        // Chỉ lấy các khung giờ tròn 60 phút (bao gồm cả khung giờ đêm 23:00 -> 24:00 / 00:00)
+        return allSlots.Where(ts => ts.StartTime.Minutes == 0 && ts.StartTime.Seconds == 0 && (
+            (ts.EndTime - ts.StartTime) == TimeSpan.FromHours(1) ||
+            (ts.StartTime == TimeSpan.FromHours(23) && (ts.EndTime == TimeSpan.FromHours(24) || ts.EndTime == TimeSpan.Zero))
+        )).ToList();
     }
 
     public async Task<IReadOnlyList<JobSeekerSchedule>> GetWeeklySchedulesWithSlotsAsync(string jobSeekerId, CancellationToken cancellationToken = default)

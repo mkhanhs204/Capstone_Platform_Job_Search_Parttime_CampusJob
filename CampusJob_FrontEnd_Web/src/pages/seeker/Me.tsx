@@ -37,9 +37,9 @@ const proficiencyBadgeStyles: Record<ProficiencyLevel, string> = {
 }
 
 const mediaTypeLabels: Record<PortfolioMediaType, string> = {
-  IMAGE: "Hình ảnh",
-  VIDEO: "Video",
-  LINK: "Liên kết",
+  IMAGE: "Ảnh / Bằng cấp",
+  VIDEO: "Video giới thiệu",
+  LINK: "Liên kết ngoài",
 }
 
 const mediaTypeBadgeStyles: Record<PortfolioMediaType, string> = {
@@ -79,7 +79,7 @@ export default function Me() {
 
   // 04.03 — Portfolio media states
   const [portfolioItems, setPortfolioItems] = useState<PortfolioMediaDto[]>([])
-  const [portfolioMode, setPortfolioMode] = useState<"file" | "link" | null>(null)
+  const [portfolioMode, setPortfolioMode] = useState<"video" | "image" | "link" | null>(null)
   const [portfolioFile, setPortfolioFile] = useState<File | null>(null)
   const [portfolioMediaType, setPortfolioMediaType] = useState<"IMAGE" | "VIDEO">("IMAGE")
   const [portfolioLinkUrl, setPortfolioLinkUrl] = useState("")
@@ -103,6 +103,8 @@ export default function Me() {
 
   // 04.08, 04.09, 04.10 — Current CV states
   const [currentCv, setCurrentCv] = useState<CurrentCvDto | null>(null)
+  const [cvPreviewUrl, setCvPreviewUrl] = useState<string | null>(null)
+  const [loadingCvPreview, setLoadingCvPreview] = useState(false)
   const [cvMutation, setCvMutation] = useState<"upload" | "delete" | null>(null)
   // Block a second mutation immediately, before React renders disabled controls.
   const cvMutationRef = useRef<"upload" | "delete" | null>(null)
@@ -112,6 +114,9 @@ export default function Me() {
   const [cvErr, setCvErr] = useState("")
   const [cvSuccess, setCvSuccess] = useState("")
   const file = useRef<HTMLInputElement>(null)
+
+  // Lightbox state for Portfolio image/video preview
+  const [lightboxItem, setLightboxItem] = useState<PortfolioMediaDto | null>(null)
 
   // 04.06 — Public Profile Preview states
   const [previewData, setPreviewData] = useState<PublicProfilePreviewDto | null>(null)
@@ -253,6 +258,36 @@ export default function Me() {
     }
   }, [tab, workspaceOwnerId, userId, loadPublicPreview])
 
+  useEffect(() => {
+    if (!currentCv) {
+      setCvPreviewUrl(null)
+      return
+    }
+    if ((tab === "CV" || tab === "Xem trước") && workspaceOwnerId === userId) {
+      let cancelled = false
+      const scope = requestScope.current
+      setLoadingCvPreview(true)
+      jobSeekersApi
+        .getCurrentCvAccess(false)
+        .then((res) => {
+          if (!cancelled && isCurrentRequest(scope) && res.accessUrl) {
+            setCvPreviewUrl(res.accessUrl)
+          }
+        })
+        .catch(() => {
+          // Silent fallback to stylized A4 card if preview URL cannot be prefetched
+        })
+        .finally(() => {
+          if (!cancelled && isCurrentRequest(scope)) {
+            setLoadingCvPreview(false)
+          }
+        })
+      return () => {
+        cancelled = true
+      }
+    }
+  }, [tab, currentCv, workspaceOwnerId, userId, isCurrentRequest])
+
   const experience = useWorkExperiences(userId, Boolean(userId && workspaceOwnerId === userId && !loadingWorkspace))
 
   if (!user) return null
@@ -275,7 +310,7 @@ export default function Me() {
   const checks = [
     ["Giới thiệu bản thân", intro.trim().length >= 40],
     ["Ít nhất 3 kỹ năng", effectiveSkillsCount >= 3],
-    ["Sản phẩm Portfolio hoặc kinh nghiệm", portfolioItems.length >= 1 || experience.items.length >= 1],
+    ["Hình ảnh, Video hoặc kinh nghiệm", portfolioItems.length >= 1 || experience.items.length >= 1],
     ["Tải lên CV PDF", hasCv],
     ["Thông tin liên hệ", Boolean(user.phone) && Boolean(user.school || address)],
   ] as const
@@ -343,8 +378,26 @@ export default function Me() {
     setPortfolioError("")
     const isVideo = selected.type.toLowerCase().startsWith("video/")
     const isImage = selected.type.toLowerCase().startsWith("image/")
+
+    if (portfolioMode === "video" && !isVideo) {
+      setPortfolioError("Vui lòng chọn tệp định dạng video (MP4, WebM, MOV...).")
+      return
+    }
+    if (portfolioMode === "image" && !isImage) {
+      setPortfolioError("Vui lòng chọn tệp định dạng hình ảnh (JPG, PNG, WEBP...).")
+      return
+    }
     if (!isImage && !isVideo) {
-      setPortfolioError("Chỉ hỗ trợ tệp hình ảnh (image/*) hoặc video (video/*).")
+      setPortfolioError("Chỉ hỗ trợ tệp hình ảnh hoặc video.")
+      return
+    }
+
+    if (isVideo && selected.size > 50 * 1024 * 1024) {
+      setPortfolioError("Dung lượng video không được vượt quá 50MB (chuẩn SRS UC-32).")
+      return
+    }
+    if (isImage && selected.size > 10 * 1024 * 1024) {
+      setPortfolioError("Dung lượng hình ảnh không được vượt quá 10MB.")
       return
     }
 
@@ -360,7 +413,11 @@ export default function Me() {
     setPortfolioSuccess("")
 
     if (!portfolioFile) {
-      setPortfolioError("Vui lòng chọn tệp hình ảnh hoặc video cần tải lên.")
+      setPortfolioError(
+        portfolioMediaType === "VIDEO"
+          ? "Vui lòng chọn tệp video giới thiệu cần tải lên."
+          : "Vui lòng chọn tệp hình ảnh hoặc bằng cấp cần tải lên.",
+      )
       return
     }
     if (portfolioCaption.trim().length > MAX_CAPTION_LENGTH) {
@@ -383,7 +440,11 @@ export default function Me() {
       setPortfolioFile(null)
       setPortfolioCaption("")
       setPortfolioMode(null)
-      setPortfolioSuccess("Đã tải sản phẩm lên Portfolio thành công.")
+      setPortfolioSuccess(
+        portfolioMediaType === "VIDEO"
+          ? "Đã tải video giới thiệu bản thân thành công."
+          : "Đã tải hình ảnh / bằng cấp thành công.",
+      )
       setTimeout(() => setPortfolioSuccess(""), 2200)
     } catch (err) {
       if (isCurrentRequest(scope)) setPortfolioError(getErrorMessage(err))
@@ -427,7 +488,7 @@ export default function Me() {
       setPortfolioLinkUrl("")
       setPortfolioCaption("")
       setPortfolioMode(null)
-      setPortfolioSuccess("Đã thêm liên kết vào Portfolio.")
+      setPortfolioSuccess("Đã thêm liên kết vào hồ sơ thành công.")
       setTimeout(() => setPortfolioSuccess(""), 2200)
     } catch (err) {
       if (isCurrentRequest(scope)) setPortfolioError(getErrorMessage(err))
@@ -701,27 +762,62 @@ export default function Me() {
       <fieldset disabled={!workspaceReady} aria-busy={loadingWorkspace} className="m-0 min-w-0 border-0 p-0">
       {/* Header Profile Card (04.01 & 04.07) */}
       <Card className="mb-6 overflow-hidden !p-0">
-        <div className="h-20 bg-gradient-to-r from-brand via-[#2a63ff] to-aqua" />
+        <div className="relative h-24 bg-gradient-to-r from-brand via-[#2a63ff] to-aqua px-6 pt-3">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_20%,rgba(255,255,255,0.28),transparent_50%)]" />
+          <div className="relative flex justify-end">
+            <a
+              href="#/account"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/30"
+            >
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-3.5">
+                <path d="M13.5 3.5a2.12 2.12 0 0 1 3 3L7 16l-4 1 1-4 9.5-9.5Z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Cập nhật thông tin & ảnh đại diện
+            </a>
+          </div>
+        </div>
         <div className="flex flex-wrap items-end gap-5 px-6 pb-6">
-          {effectiveAvatar ? (
-            <img
-              src={effectiveAvatar}
-              alt={effectiveName}
-              className="-mt-9 size-20 rounded-3xl border-4 border-white bg-white object-cover shadow-md"
-            />
-          ) : (
-            <span className="-mt-9 grid size-20 place-items-center rounded-3xl border-4 border-white bg-sun font-display text-2xl font-extrabold text-navy">
-              {initials(effectiveName)}
+          <a
+            href="#/account"
+            title="Nhấn để đổi ảnh đại diện"
+            className="group relative -mt-11 shrink-0 rounded-3xl"
+          >
+            {effectiveAvatar ? (
+              <img
+                src={effectiveAvatar}
+                alt={effectiveName}
+                className="size-24 rounded-3xl border-4 border-white bg-white object-cover shadow-md transition group-hover:brightness-95"
+              />
+            ) : (
+              <span className="grid size-24 place-items-center rounded-3xl border-4 border-white bg-sun font-display text-2xl font-extrabold text-navy shadow-md">
+                {initials(effectiveName)}
+              </span>
+            )}
+            <span className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full border-2 border-white bg-navy text-white shadow-sm transition group-hover:bg-brand">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-3.5">
+                <path d="M3 7a2 2 0 0 1 2-2h1.5L8 3h4l1.5 2H15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+                <circle cx="10" cy="11" r="2.5" />
+              </svg>
             </span>
-          )}
-          <div className="min-w-0 flex-1 pt-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-display text-xl font-bold text-navy">{effectiveName}</p>
+          </a>
+
+          <div className="min-w-0 flex-1 pt-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <p className="font-display text-2xl font-extrabold text-navy">{effectiveName}</p>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  profile.published ? "bg-mint text-[#12793a]" : "bg-mist text-ink-soft"
+                }`}
+              >
+                <span className={`size-1.5 rounded-full ${profile.published ? "bg-[#12793a]" : "bg-ink-faint"}`} />
+                {profile.published ? "Hồ sơ công khai" : "Đang ẩn"}
+              </span>
               {loadingWorkspace && (
                 <span className="text-xs font-medium text-ink-soft">Đang đồng bộ...</span>
               )}
             </div>
-            <p className="text-sm text-ink-soft">
+
+            <p className="mt-1 text-sm text-ink-soft">
               {[
                 user.major,
                 user.year ? `Năm ${user.year}` : "",
@@ -729,28 +825,66 @@ export default function Me() {
                 address,
               ]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(" · ") || "Chưa cập nhật trường học & địa chỉ"}
             </p>
-            {publishedAtUtc && profile.published && (
-              <p className="mt-0.5 text-xs text-ink-soft">
-                Công khai lần cuối: {formatUtcDateTimeVi(publishedAtUtc)}
-              </p>
-            )}
+
+            {/* Quick Summary Stat Pills */}
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setTab("Kỹ năng & kinh nghiệm")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-snow px-3 py-1.5 font-semibold text-ink transition hover:bg-sky hover:text-brand"
+              >
+                <span className="text-brand">⚡</span>
+                {effectiveSkillsCount} kỹ năng
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("Kỹ năng & kinh nghiệm")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-snow px-3 py-1.5 font-semibold text-ink transition hover:bg-sky hover:text-brand"
+              >
+                <span className="text-brand">💼</span>
+                {experience.items.length} kinh nghiệm
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("Tổng quan")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-snow px-3 py-1.5 font-semibold text-ink transition hover:bg-sky hover:text-brand"
+              >
+                <span className="text-brand">🎬</span>
+                {portfolioItems.length} ảnh / video
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("CV")}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold transition ${
+                  hasCv
+                    ? "bg-mint/70 text-[#12793a] hover:bg-mint"
+                    : "bg-peach text-[#b4531a] hover:brightness-95"
+                }`}
+              >
+                <span>📄</span>
+                {hasCv ? "Đã tải CV PDF" : "Chưa có CV"}
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-3 rounded-2xl bg-snow px-4 py-3">
+
+          <div className="flex items-center gap-3 rounded-2xl border border-rule bg-snow/80 px-4 py-3">
             <Toggle
               on={profile.published}
               onChange={handleToggleVisibility}
               label="Công khai hồ sơ"
             />
             <div>
-              <p className="text-sm font-semibold">
-                {profile.published ? "Đang công khai" : "Đang ẩn"}
+              <p className="text-sm font-bold text-navy">
+                {profile.published ? "Cho phép tìm kiếm" : "Tạm ẩn hồ sơ"}
               </p>
               <p className="text-xs text-ink-soft">
                 {profile.published
-                  ? "Nhà tuyển dụng có thể tìm thấy bạn"
-                  : "Chỉ bạn nhìn thấy hồ sơ"}
+                  ? publishedAtUtc
+                    ? `Bật lúc ${formatUtcDateTimeVi(publishedAtUtc)}`
+                    : "Nhà tuyển dụng có thể mời bạn nhận ca"
+                  : "Chỉ hiện khi bạn chủ động ứng tuyển"}
               </p>
             </div>
           </div>
@@ -758,17 +892,17 @@ export default function Me() {
       </Card>
 
       {/* Navigation Tabs */}
-      <div role="tablist" className="mb-6 flex gap-2 overflow-x-auto">
+      <div role="tablist" className="mb-6 flex gap-2 overflow-x-auto pb-1">
         {tabs.map((t) => (
           <button
             key={t}
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={`shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-sm font-semibold transition-colors ${
+            className={`shrink-0 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition-all ${
               tab === t
-                ? "bg-navy text-white"
-                : "bg-white text-ink-soft hover:text-brand"
+                ? "bg-navy text-white shadow-sm"
+                : "border border-rule bg-white text-ink-soft hover:border-brand/40 hover:text-brand"
             }`}
           >
             {t}
@@ -778,10 +912,21 @@ export default function Me() {
 
       {/* TAB 1: TỔNG QUAN (04.01, 04.02, 04.03) */}
       {tab === "Tổng quan" && (
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_290px]">
           <div className="min-w-0 space-y-6">
             {/* 04.02 — Manage Self-Introduction */}
-            <Card title="Giới thiệu bản thân">
+            <Card
+              title="Giới thiệu bản thân"
+              aside={
+                savedIntro ? (
+                  <span role="status" className="rounded-full bg-mint px-3 py-1 text-xs font-semibold text-[#12793a]">
+                    ✓ Đã lưu
+                  </span>
+                ) : (
+                  <span className="text-xs text-ink-soft">Tối thiểu 40 ký tự</span>
+                )
+              }
+            >
               {introError && (
                 <p
                   role="alert"
@@ -793,10 +938,10 @@ export default function Me() {
               <textarea
                 value={intro}
                 onChange={(e) => setIntro(e.target.value)}
-                rows={6}
+                rows={5}
                 className={areaCls}
                 aria-label="Giới thiệu bản thân"
-                placeholder="Hãy giới thiệu ngắn gọn về bản thân, thế mạnh, lịch trình phù hợp và mục tiêu công việc của bạn."
+                placeholder="Hãy giới thiệu ngắn gọn về bản thân, thế mạnh, ca làm phù hợp và mục tiêu công việc của bạn..."
               />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span
@@ -808,56 +953,72 @@ export default function Me() {
                 >
                   {intro.length}/{MAX_INTRO_LENGTH} ký tự
                 </span>
-                <div className="flex items-center gap-3">
-                  {savedIntro && (
-                    <span role="status" className="font-semibold text-[#12793a]">
-                      Đã lưu giới thiệu
-                    </span>
-                  )}
-                  <Button
-                    onClick={saveIntro}
-                    disabled={intro.length > MAX_INTRO_LENGTH || savingIntro}
-                    className="!px-5 !py-2"
-                  >
-                    {savingIntro ? "Đang lưu..." : "Lưu giới thiệu"}
-                  </Button>
-                </div>
+                <Button
+                  onClick={saveIntro}
+                  disabled={intro.length > MAX_INTRO_LENGTH || savingIntro}
+                  className="!px-5 !py-2"
+                >
+                  {savingIntro ? "Đang lưu..." : "Lưu giới thiệu"}
+                </Button>
               </div>
             </Card>
 
-            {/* 04.03 — Manage Portfolio Media */}
-            <Card
-              title="Sản phẩm & Bằng chứng năng lực (Portfolio)"
-              aside={
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-sky px-3 py-1 text-xs font-semibold text-brand">
-                    {portfolioItems.length} mục
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="!px-3.5 !py-1.5 !text-xs"
-                    onClick={() => {
-                      setPortfolioError("")
-                      setPortfolioMode(portfolioMode === "file" ? null : "file")
-                    }}
-                  >
-                    + Tải Ảnh/Video
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="!px-3.5 !py-1.5 !text-xs"
-                    onClick={() => {
-                      setPortfolioError("")
-                      setPortfolioMode(portfolioMode === "link" ? null : "link")
-                    }}
-                  >
-                    + Thêm Liên kết
-                  </Button>
+            {/* 04.03 — Manage Portfolio Media (Visual Gallery Grid) */}
+            <Card>
+              <div className="mb-5 space-y-2.5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="font-display text-lg font-bold text-navy">
+                      Hình ảnh, Video giới thiệu & Bằng cấp
+                    </h2>
+                    <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-xs font-bold text-brand">
+                      {portfolioItems.length} mục
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortfolioError("")
+                        setPortfolioFile(null)
+                        setPortfolioMediaType("VIDEO")
+                        setPortfolioMode(portfolioMode === "video" ? null : "video")
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-lilac/40 bg-lilac/15 px-3.5 py-1.5 text-xs font-bold text-[#5b34c9] transition hover:bg-lilac/30"
+                    >
+                      <span>🎬</span>
+                      <span>Video giới thiệu</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortfolioError("")
+                        setPortfolioFile(null)
+                        setPortfolioMediaType("IMAGE")
+                        setPortfolioMode(portfolioMode === "image" ? null : "image")
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-brand/25 bg-sky/60 px-3.5 py-1.5 text-xs font-bold text-brand transition hover:border-brand hover:bg-sky"
+                    >
+                      <span>🖼️</span>
+                      <span>Ảnh / Bằng cấp</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortfolioError("")
+                        setPortfolioMode(portfolioMode === "link" ? null : "link")
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-white px-3.5 py-1.5 text-xs font-semibold text-ink-soft transition hover:border-brand hover:text-brand"
+                    >
+                      <span>🔗</span>
+                      <span>Thêm Liên kết</span>
+                    </button>
+                  </div>
                 </div>
-              }
-            >
+                <p className="text-xs text-ink-soft leading-relaxed">
+                  Tạo điểm nhấn với nhà tuyển dụng bằng video ngắn 30–60s tự giới thiệu, hình ảnh làm việc thực tế hoặc bằng cấp, chứng chỉ.
+                </p>
+              </div>
               {portfolioError && (
                 <p
                   role="alert"
@@ -875,249 +1036,546 @@ export default function Me() {
                 </p>
               )}
 
-              {/* Form Upload File (Image / Video) */}
-              {portfolioMode === "file" && (
-                <form
-                  onSubmit={handleUploadPortfolioFile}
-                  className="mb-5 space-y-3 rounded-2xl border border-rule bg-snow p-4"
+              {/* Modal Upload Video */}
+              {portfolioMode === "video" && (
+                <Modal
+                  title="Tải Video ngắn giới thiệu bản thân"
+                  onClose={() => {
+                    setPortfolioMode(null)
+                    setPortfolioFile(null)
+                  }}
                 >
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-bold text-navy">
-                      Tải tệp Hình ảnh hoặc Video lên Portfolio
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setPortfolioMode(null)}
-                      className="text-xs font-semibold text-ink-soft hover:text-brand"
-                    >
-                      Đóng
-                    </button>
-                  </div>
-                  <input
-                    ref={portfolioFileInputRef}
-                    type="file"
-                    accept="image/*,video/*"
-                    onChange={onSelectPortfolioFile}
-                    className="hidden"
-                  />
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="!px-4 !py-2 !text-xs"
-                      onClick={() => portfolioFileInputRef.current?.click()}
-                    >
-                      {portfolioFile ? "Chọn tệp khác" : "Chọn tệp từ thiết bị"}
-                    </Button>
-                    {portfolioFile ? (
-                      <span className="text-xs font-medium text-ink">
-                        {portfolioFile.name} ({mediaTypeLabels[portfolioMediaType]})
-                      </span>
-                    ) : (
-                      <span className="text-xs text-ink-soft">
-                        Hỗ trợ ảnh (JPG, PNG, WEBP) hoặc video (MP4)
-                      </span>
-                    )}
-                  </div>
-                  <Field
-                    label="Chú thích / Mô tả ngắn (tối đa 500 ký tự)"
-                    placeholder="Ví dụ: Chứng chỉ TOEIC 750+ hoặc ảnh sự kiện CLB"
-                    maxLength={MAX_CAPTION_LENGTH}
-                    value={portfolioCaption}
-                    onChange={(e) => setPortfolioCaption(e.target.value)}
-                  />
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="!px-4 !py-2 !text-xs"
-                      onClick={() => setPortfolioMode(null)}
-                    >
-                      Hủy
-                    </Button>
-                    <Button
-                      type="submit"
-                      disabled={submittingPortfolio || !portfolioFile}
-                      className="!px-5 !py-2 !text-xs"
-                    >
-                      {submittingPortfolio ? "Đang tải lên..." : "Tải lên"}
-                    </Button>
-                  </div>
-                </form>
-              )}
+                  <form
+                    onSubmit={handleUploadPortfolioFile}
+                    className="space-y-4"
+                  >
+                    <div className="rounded-xl border border-lilac/30 bg-lilac/10 p-3.5 text-xs text-[#4b28a8]">
+                      <div className="mb-1 flex items-center gap-1.5 font-bold">
+                        <span>🎬</span>
+                        <span>Bí quyết tạo điểm nhấn:</span>
+                      </div>
+                      <p className="leading-relaxed">
+                        Quay clip <strong>30–60 giây</strong> tự giới thiệu: Họ tên, trường/ngành học, sự nhanh nhẹn, kinh nghiệm làm ca hoặc mong muốn nhận việc. Nhà tuyển dụng rất ấn tượng với ứng viên tự tin trước ống kính!
+                      </p>
+                    </div>
 
-              {/* Form Add Portfolio Link */}
-              {portfolioMode === "link" && (
-                <form
-                  onSubmit={handleAddPortfolioLink}
-                  className="mb-5 space-y-3 rounded-2xl border border-rule bg-snow p-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-bold text-navy">
-                      Thêm liên kết dự án ngoài (GitHub, Behance, Google Drive...)
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setPortfolioMode(null)}
-                      className="text-xs font-semibold text-ink-soft hover:text-brand"
-                    >
-                      Đóng
-                    </button>
-                  </div>
-                  <Field
-                    label="Đường dẫn liên kết (URL) *"
-                    placeholder="https://github.com/..."
-                    value={portfolioLinkUrl}
-                    onChange={(e) => setPortfolioLinkUrl(e.target.value)}
-                    required
-                  />
-                  <Field
-                    label="Chú thích / Mô tả ngắn (tối đa 500 ký tự)"
-                    placeholder="Ví dụ: Dự án thiết kế poster cho sự kiện trường"
-                    maxLength={MAX_CAPTION_LENGTH}
-                    value={portfolioCaption}
-                    onChange={(e) => setPortfolioCaption(e.target.value)}
-                  />
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="!px-4 !py-2 !text-xs"
-                      onClick={() => setPortfolioMode(null)}
-                    >
-                      Hủy
-                    </Button>
-                    <Button
-                      type="submit"
-                      disabled={submittingPortfolio}
-                      className="!px-5 !py-2 !text-xs"
-                    >
-                      {submittingPortfolio ? "Đang lưu..." : "Lưu liên kết"}
-                    </Button>
-                  </div>
-                </form>
-              )}
+                    <input
+                      ref={portfolioFileInputRef}
+                      type="file"
+                      accept="video/*"
+                      onChange={onSelectPortfolioFile}
+                      className="hidden"
+                    />
 
-              {/* Portfolio Items List */}
-              {portfolioItems.length > 0 ? (
-                <ul className="space-y-3">
-                  {portfolioItems.map((item, idx) => (
-                    <li
-                      key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-snow p-4"
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                        {item.mediaType === "IMAGE" ? (
-                          <img
-                            src={item.mediaUrl}
-                            alt={item.caption || "Ảnh Portfolio"}
-                            className="size-14 shrink-0 rounded-xl border border-rule bg-white object-cover"
-                          />
-                        ) : (
-                          <span
-                            className={`grid size-14 shrink-0 place-items-center rounded-xl text-xs font-bold ${mediaTypeBadgeStyles[item.mediaType]}`}
-                          >
-                            {item.mediaType}
-                          </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${mediaTypeBadgeStyles[item.mediaType]}`}
-                            >
-                              {mediaTypeLabels[item.mediaType]}
-                            </span>
-                            <span className="text-xs text-ink-soft">
-                              Thứ tự #{idx + 1}
+                    <div className="rounded-xl border-2 border-dashed border-lilac/40 bg-lilac/5 p-5 text-center">
+                      {portfolioFile ? (
+                        <div className="space-y-2">
+                          <div className="inline-flex items-center gap-2 rounded-xl bg-lilac/25 px-3 py-1.5 text-xs font-bold text-[#4b28a8]">
+                            <span>🎥</span>
+                            <span className="max-w-xs truncate">{portfolioFile.name}</span>
+                            <span className="font-normal text-ink-soft">
+                              ({(portfolioFile.size / (1024 * 1024)).toFixed(1)} MB)
                             </span>
                           </div>
-                          <p className="mt-1 truncate text-sm font-semibold text-ink">
-                            {item.caption || item.mediaUrl}
-                          </p>
-                          <a
-                            href={item.mediaUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-0.5 block truncate text-xs font-medium text-brand hover:underline"
-                          >
-                            {item.mediaUrl}
-                          </a>
+                          <div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="!px-3 !py-1 !text-xs !text-[#4b28a8]"
+                              onClick={() => portfolioFileInputRef.current?.click()}
+                            >
+                              Chọn video khác
+                            </Button>
+                          </div>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="text-3xl">📹</div>
+                          <p className="text-xs font-bold text-navy">Chọn video giới thiệu từ thiết bị</p>
+                          <p className="text-[11px] text-ink-soft">Hỗ trợ MP4, WebM (tối đa 50MB theo chuẩn SRS UC-32)</p>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="!mt-2 !border-lilac/40 !bg-white !px-4 !py-1.5 !text-xs !text-[#4b28a8] hover:!bg-lilac/20"
+                            onClick={() => portfolioFileInputRef.current?.click()}
+                          >
+                            Chọn tệp video
+                          </Button>
+                        </div>
+                      )}
+                    </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={idx === 0 || reorderingPortfolio}
-                          onClick={() => handleMovePortfolioItem(idx, -1)}
-                          aria-label="Đưa lên trên"
-                          title="Đưa lên trên"
-                          className="grid size-8 place-items-center rounded-xl border border-rule bg-white text-xs font-bold text-ink-soft hover:border-brand hover:text-brand disabled:opacity-40"
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          disabled={
-                            idx === portfolioItems.length - 1 || reorderingPortfolio
-                          }
-                          onClick={() => handleMovePortfolioItem(idx, 1)}
-                          aria-label="Đưa xuống dưới"
-                          title="Đưa xuống dưới"
-                          className="grid size-8 place-items-center rounded-xl border border-rule bg-white text-xs font-bold text-ink-soft hover:border-brand hover:text-brand disabled:opacity-40"
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDel({
-                              kind: "portfolio",
-                              id: item.id,
-                              label: item.caption || item.mediaUrl,
-                            })
-                          }
-                          className="ml-2 text-sm font-semibold text-danger hover:underline"
-                        >
-                          Xóa
-                        </button>
+                    <Field
+                      label="Tiêu đề / Lời dẫn video (tối đa 500 ký tự)"
+                      placeholder="Ví dụ: Clip 30s tự giới thiệu bản thân - Khánh Barista"
+                      maxLength={MAX_CAPTION_LENGTH}
+                      value={portfolioCaption}
+                      onChange={(e) => setPortfolioCaption(e.target.value)}
+                    />
+
+                    <div className="flex justify-end gap-2 border-t border-rule/60 pt-3">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="!px-4 !py-2 !text-xs"
+                        onClick={() => {
+                          setPortfolioMode(null)
+                          setPortfolioFile(null)
+                        }}
+                      >
+                        Hủy
+                      </Button>
+                      <Button
+                        type="submit"
+                        disabled={submittingPortfolio || !portfolioFile}
+                        className="!bg-brand !px-5 !py-2 !text-xs text-white shadow-xs"
+                      >
+                        {submittingPortfolio ? "Đang tải video..." : "Tải lên ngay"}
+                      </Button>
+                    </div>
+                  </form>
+                </Modal>
+              )}
+
+              {/* Modal Upload Image / Certificate */}
+              {portfolioMode === "image" && (
+                <Modal
+                  title="Tải Hình ảnh / Bằng cấp & Chứng chỉ"
+                  onClose={() => {
+                    setPortfolioMode(null)
+                    setPortfolioFile(null)
+                  }}
+                >
+                  <form
+                    onSubmit={handleUploadPortfolioFile}
+                    className="space-y-4"
+                  >
+                    <div className="rounded-xl border border-sky/40 bg-sky/20 p-3.5 text-xs text-brand">
+                      <div className="mb-1 flex items-center gap-1.5 font-bold">
+                        <span>🖼️</span>
+                        <span>Gợi ý hình ảnh uy tín:</span>
                       </div>
-                    </li>
-                  ))}
+                      <p className="leading-relaxed text-ink">
+                        Ảnh bạn đang làm ca thực tế (pha chế quầy bar, phục vụ bàn, bán hàng...), ảnh đồng phục/quán cũ, hoặc ảnh bằng cấp, chứng chỉ kỹ năng (Pha chế, MOS Tin học, IELTS, Sơ cứu...).
+                      </p>
+                    </div>
+
+                    <input
+                      ref={portfolioFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={onSelectPortfolioFile}
+                      className="hidden"
+                    />
+
+                    <div className="rounded-xl border-2 border-dashed border-brand/30 bg-sky/10 p-5 text-center">
+                      {portfolioFile ? (
+                        <div className="space-y-2">
+                          <div className="inline-flex items-center gap-2 rounded-xl bg-sky px-3 py-1.5 text-xs font-bold text-brand">
+                            <span>🖼️</span>
+                            <span className="max-w-xs truncate">{portfolioFile.name}</span>
+                            <span className="font-normal text-ink-soft">
+                              ({(portfolioFile.size / (1024 * 1024)).toFixed(1)} MB)
+                            </span>
+                          </div>
+                          <div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="!px-3 !py-1 !text-xs !text-brand"
+                              onClick={() => portfolioFileInputRef.current?.click()}
+                            >
+                              Chọn ảnh khác
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="text-3xl">📷</div>
+                          <p className="text-xs font-bold text-navy">Chọn hình ảnh từ thiết bị</p>
+                          <p className="text-[11px] text-ink-soft">Hỗ trợ JPG, PNG, WEBP (tối đa 10MB)</p>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="!mt-2 !border-brand/30 !bg-white !px-4 !py-1.5 !text-xs !text-brand hover:!bg-sky"
+                            onClick={() => portfolioFileInputRef.current?.click()}
+                          >
+                            Chọn tệp ảnh
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+
+                    <Field
+                      label="Tên / Chú thích hình ảnh (tối đa 500 ký tự)"
+                      placeholder="Ví dụ: Chứng chỉ pha chế Cà phê Espresso cơ bản"
+                      maxLength={MAX_CAPTION_LENGTH}
+                      value={portfolioCaption}
+                      onChange={(e) => setPortfolioCaption(e.target.value)}
+                    />
+
+                    <div className="flex justify-end gap-2 border-t border-rule/60 pt-3">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="!px-4 !py-2 !text-xs"
+                        onClick={() => {
+                          setPortfolioMode(null)
+                          setPortfolioFile(null)
+                        }}
+                      >
+                        Hủy
+                      </Button>
+                      <Button
+                        type="submit"
+                        disabled={submittingPortfolio || !portfolioFile}
+                        className="!bg-brand !px-5 !py-2 !text-xs text-white shadow-xs"
+                      >
+                        {submittingPortfolio ? "Đang tải ảnh..." : "Tải lên ngay"}
+                      </Button>
+                    </div>
+                  </form>
+                </Modal>
+              )}
+
+              {/* Modal Add Portfolio Link */}
+              {portfolioMode === "link" && (
+                <Modal
+                  title="Thêm liên kết ngoài / Mạng xã hội"
+                  onClose={() => setPortfolioMode(null)}
+                >
+                  <form
+                    onSubmit={handleAddPortfolioLink}
+                    className="space-y-4"
+                  >
+                    <div className="rounded-xl border border-peach/40 bg-peach/15 p-3.5 text-xs text-[#b4531a]">
+                      <div className="mb-1 flex items-center gap-1.5 font-bold">
+                        <span>🔗</span>
+                        <span>Gợi ý liên kết:</span>
+                      </div>
+                      <p className="leading-relaxed text-ink">
+                        Đường dẫn video TikTok/YouTube của bạn, bài viết chuyên môn, tài liệu chứng nhận lưu trên Google Drive hoặc portfolio cá nhân.
+                      </p>
+                    </div>
+
+                    <Field
+                      label="Đường dẫn liên kết (URL) *"
+                      placeholder="https://youtube.com/... hoặc https://drive.google.com/..."
+                      value={portfolioLinkUrl}
+                      onChange={(e) => setPortfolioLinkUrl(e.target.value)}
+                      required
+                    />
+                    <Field
+                      label="Tiêu đề / Tên liên kết (tối đa 500 ký tự)"
+                      placeholder="Ví dụ: Video TikTok biểu diễn kỹ thuật Latte Art"
+                      maxLength={MAX_CAPTION_LENGTH}
+                      value={portfolioCaption}
+                      onChange={(e) => setPortfolioCaption(e.target.value)}
+                    />
+                    <div className="flex justify-end gap-2 border-t border-rule/60 pt-3">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="!px-4 !py-2 !text-xs"
+                        onClick={() => setPortfolioMode(null)}
+                      >
+                        Hủy
+                      </Button>
+                      <Button
+                        type="submit"
+                        disabled={submittingPortfolio}
+                        className="!bg-brand !px-5 !py-2 !text-xs text-white shadow-xs"
+                      >
+                        {submittingPortfolio ? "Đang lưu..." : "Lưu liên kết"}
+                      </Button>
+                    </div>
+                  </form>
+                </Modal>
+              )}
+
+              {/* Portfolio Visual Gallery Grid */}
+              {portfolioItems.length > 0 ? (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {portfolioItems.map((item, idx) => {
+                    let linkHost = "Liên kết ngoài"
+                    if (item.mediaType === "LINK") {
+                      try {
+                        linkHost = new URL(item.mediaUrl).hostname.replace(/^www\./, "")
+                      } catch {
+                        linkHost = "Liên kết dự án"
+                      }
+                    }
+
+                    return (
+                      <li
+                        key={item.id}
+                        className="group flex flex-col overflow-hidden rounded-2xl border border-rule bg-white shadow-xs transition hover:border-brand/40 hover:shadow-md"
+                      >
+                        {/* Media Preview Area */}
+                        <div className="relative h-44 w-full overflow-hidden bg-navy/5">
+                          {item.mediaType === "IMAGE" ? (
+                            <button
+                              type="button"
+                              onClick={() => setLightboxItem(item)}
+                              className="relative block h-full w-full cursor-pointer text-left focus:outline-none"
+                            >
+                              <img
+                                src={item.mediaUrl}
+                                alt={item.caption || "Ảnh minh chứng"}
+                                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                              />
+                              <div className="absolute inset-0 flex items-center justify-center bg-navy/0 opacity-0 transition group-hover:bg-navy/35 group-hover:opacity-100">
+                                <span className="rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-bold text-navy shadow-sm">
+                                  🔍 Xem ảnh lớn
+                                </span>
+                              </div>
+                            </button>
+                          ) : item.mediaType === "VIDEO" ? (
+                            <video
+                              src={item.mediaUrl}
+                              controls
+                              preload="metadata"
+                              className="h-full w-full bg-black object-cover"
+                            />
+                          ) : (
+                            <a
+                              href={item.mediaUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex h-full w-full flex-col justify-between bg-gradient-to-br from-sky via-white to-peach/50 p-5 transition group-hover:from-sky/80"
+                            >
+                              <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-brand shadow-2xs">
+                                🌐 {linkHost}
+                              </span>
+                              <div>
+                                <p className="line-clamp-2 font-display text-base font-bold text-navy group-hover:text-brand">
+                                  {item.caption || linkHost}
+                                </p>
+                                <p className="mt-1 truncate text-xs font-medium text-brand">
+                                  Nhấn để mở liên kết ↗
+                                </p>
+                              </div>
+                            </a>
+                          )}
+
+                          {/* Top-left Media Badge */}
+                          <span className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-navy/80 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs backdrop-blur-md">
+                            {item.mediaType === "IMAGE"
+                              ? "🖼️ Ảnh"
+                              : item.mediaType === "VIDEO"
+                              ? "🎬 Video"
+                              : "🔗 Link"}
+                          </span>
+
+                          {/* Top-right Floating Action Bar */}
+                          <div className="absolute right-3 top-3 flex items-center gap-0.5 rounded-xl border border-white/80 bg-white/95 p-1 shadow-md backdrop-blur-md transition">
+                            <button
+                              type="button"
+                              disabled={idx === 0 || reorderingPortfolio}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleMovePortfolioItem(idx, -1)
+                              }}
+                              aria-label="Đưa lên trước"
+                              title="Đưa lên trước"
+                              className="grid size-6 place-items-center rounded-lg text-ink-soft transition hover:bg-sky hover:text-brand disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink-soft"
+                            >
+                              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="size-3.5">
+                                <path d="m15 12.5-5-5-5 5" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === portfolioItems.length - 1 || reorderingPortfolio}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleMovePortfolioItem(idx, 1)
+                              }}
+                              aria-label="Đưa ra sau"
+                              title="Đưa ra sau"
+                              className="grid size-6 place-items-center rounded-lg text-ink-soft transition hover:bg-sky hover:text-brand disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink-soft"
+                            >
+                              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="size-3.5">
+                                <path d="m5 7.5 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </button>
+                            <div className="mx-0.5 h-3.5 w-px bg-rule/80" />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setDel({
+                                  kind: "portfolio",
+                                  id: item.id,
+                                  label: item.caption || item.mediaUrl,
+                                })
+                              }}
+                              aria-label="Xóa mục này"
+                              title="Xóa mục này"
+                              className="grid size-6 place-items-center rounded-lg text-ink-muted transition hover:bg-danger/10 hover:text-danger"
+                            >
+                              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-3.5">
+                                <path d="M4 6h12M8.5 3h3a1 1 0 0 1 1 1v2H7.5V4a1 1 0 0 1 1-1ZM5.5 6l.8 10a1.5 1.5 0 0 0 1.5 1.4h4.4a1.5 1.5 0 0 0 1.5-1.4l.8-10M8 9.5v5M12 9.5v5" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Card Body Info & Clean Link */}
+                        <div className="flex flex-1 flex-col justify-between p-4">
+                          <p
+                            className="line-clamp-2 text-sm font-bold leading-snug text-navy"
+                            title={item.caption || item.mediaUrl}
+                          >
+                            {item.caption ||
+                              (item.mediaType === "VIDEO"
+                                ? "Video giới thiệu bản thân"
+                                : item.mediaType === "IMAGE"
+                                ? "Hình ảnh minh chứng / Bằng cấp"
+                                : linkHost)}
+                          </p>
+
+                          <div className="mt-3 flex items-center justify-between border-t border-rule/70 pt-2.5 text-xs">
+                            <span className="truncate text-ink-soft">
+                              {item.mediaType === "IMAGE"
+                                ? "Ảnh đính kèm"
+                                : item.mediaType === "VIDEO"
+                                ? "Clip tự giới thiệu"
+                                : linkHost}
+                            </span>
+                            {item.mediaType === "IMAGE" ? (
+                              <button
+                                type="button"
+                                onClick={() => setLightboxItem(item)}
+                                className="inline-flex shrink-0 items-center gap-1 font-semibold text-brand hover:underline"
+                              >
+                                🔍 Xem ảnh lớn
+                              </button>
+                            ) : (
+                              <a
+                                href={item.mediaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex shrink-0 items-center gap-1 font-semibold text-brand hover:underline"
+                              >
+                                Mở tab mới ↗
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </li>
+                    )
+                  })}
                 </ul>
               ) : (
-                <p className="text-sm text-ink-soft">
-                  Chưa có sản phẩm Portfolio nào. Bạn có thể tải ảnh chứng chỉ, video giới thiệu hoặc gắn liên kết dự án thực tế.
-                </p>
+                <div className="rounded-2xl border-2 border-dashed border-rule bg-snow/60 p-8 text-center">
+                  <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-sky font-display text-xl text-brand">
+                    🎬
+                  </div>
+                  <p className="mt-3 font-display text-base font-bold text-navy">
+                    Tạo điểm nhấn hồ sơ bằng Video, Hình ảnh & Bằng cấp
+                  </p>
+                  <p className="mx-auto mt-1 max-w-md text-xs text-ink-soft">
+                    Đăng tải video ngắn 30–60s tự giới thiệu bản thân, ảnh chụp khi làm việc thực tế, hoặc các chứng chỉ/bằng cấp để nhà tuyển dụng tin tưởng và ưu tiên liên hệ bạn trước.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortfolioError("")
+                        setPortfolioFile(null)
+                        setPortfolioMediaType("VIDEO")
+                        setPortfolioMode("video")
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-lilac/40 bg-lilac/20 px-4 py-2 text-xs font-bold text-[#5b34c9] transition hover:bg-lilac/30"
+                    >
+                      <span>🎬</span>
+                      <span>Tải Video giới thiệu (30-60s)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortfolioError("")
+                        setPortfolioFile(null)
+                        setPortfolioMediaType("IMAGE")
+                        setPortfolioMode("image")
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-brand/25 bg-sky px-4 py-2 text-xs font-bold text-brand transition hover:bg-sky/80"
+                    >
+                      <span>🖼️</span>
+                      <span>Tải Ảnh / Bằng cấp</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortfolioError("")
+                        setPortfolioMode("link")
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-white px-4 py-2 text-xs font-semibold text-ink-soft transition hover:border-brand hover:text-brand"
+                    >
+                      <span>🔗</span>
+                      <span>Thêm Liên kết</span>
+                    </button>
+                  </div>
+                </div>
               )}
             </Card>
           </div>
 
           {/* Profile Completeness Card */}
-          <Card title="Độ hoàn thiện">
-            <p className="font-display text-4xl font-extrabold text-brand">{pct}%</p>
+          <Card title="Độ hoàn thiện hồ sơ" className="h-fit">
+            <div className="flex items-baseline justify-between">
+              <p className="font-display text-4xl font-extrabold text-brand">{pct}%</p>
+              <span className="text-xs font-semibold text-ink-soft">
+                {checks.filter((c) => c[1]).length}/{checks.length} hạng mục
+              </span>
+            </div>
             <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-mist">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-brand to-aqua transition-all"
+                className="h-full rounded-full bg-gradient-to-r from-brand to-aqua transition-all duration-500"
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <ul className="mt-4 space-y-2 text-sm">
-              {checks.map(([l, ok]) => (
-                <li
-                  key={l}
-                  className={`flex items-center gap-2 ${ok ? "text-ink" : "text-ink-soft"}`}
-                >
-                  <span
-                    className={`grid size-5 place-items-center rounded-full text-[11px] font-bold ${
-                      ok ? "bg-mint text-[#12793a]" : "border border-rule"
+            <ul className="mt-5 space-y-2.5 text-sm">
+              {checks.map(([l, ok]) => {
+                const handleJump = () => {
+                  if (l === "Ít nhất 3 kỹ năng" || l === "Sản phẩm Portfolio hoặc kinh nghiệm") {
+                    setTab(l === "Ít nhất 3 kỹ năng" ? "Kỹ năng & kinh nghiệm" : "Tổng quan")
+                  } else if (l === "Tải lên CV PDF") {
+                    setTab("CV")
+                  } else if (l === "Thông tin liên hệ") {
+                    window.location.hash = "#/account"
+                  }
+                }
+                return (
+                  <li
+                    key={l}
+                    className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition ${
+                      ok ? "bg-snow/70 text-ink" : "bg-peach/35 text-navy"
                     }`}
                   >
-                    {ok ? "✓" : ""}
-                  </span>
-                  {l}
-                </li>
-              ))}
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${
+                          ok ? "bg-mint text-[#12793a]" : "bg-white text-[#b4531a] shadow-2xs"
+                        }`}
+                      >
+                        {ok ? "✓" : "!"}
+                      </span>
+                      <span className={ok ? "font-medium" : "font-semibold"}>{l}</span>
+                    </div>
+                    {!ok && (
+                      <button
+                        type="button"
+                        onClick={handleJump}
+                        className="shrink-0 text-xs font-bold text-brand hover:underline"
+                      >
+                        Bổ sung →
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           </Card>
         </div>
@@ -1131,10 +1589,14 @@ export default function Me() {
             title="Kỹ năng & Mức độ thành thạo"
             aside={
               skillsSaved ? (
-                <span role="status" className="text-xs font-semibold text-[#12793a]">
-                  Đã lưu kỹ năng
+                <span role="status" className="rounded-full bg-mint px-3 py-1 text-xs font-semibold text-[#12793a]">
+                  ✓ Đã lưu kỹ năng
                 </span>
-              ) : undefined
+              ) : (
+                <span className="rounded-full bg-sky px-3 py-1 text-xs font-semibold text-brand">
+                  {selectedSkills.length} kỹ năng
+                </span>
+              )
             }
           >
             {(skillsError || skillOptionsError) && (
@@ -1157,54 +1619,79 @@ export default function Me() {
             )}
 
             {selectedSkills.length > 0 ? (
-              <ul className="space-y-2.5">
-                {selectedSkills.map((s) => (
-                  <li
-                    key={s.skillId}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-snow px-4 py-3"
-                  >
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="font-semibold text-navy">{s.name}</span>
-                      {s.proficiencyLevel && (
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${proficiencyBadgeStyles[s.proficiencyLevel]}`}
+              <ul className="grid gap-3.5 sm:grid-cols-2">
+                {selectedSkills.map((s) => {
+                  return (
+                    <li
+                      key={s.skillId}
+                      className="group flex flex-col justify-between gap-3 rounded-2xl border border-rule/90 bg-white p-4 shadow-2xs transition hover:border-brand/40 hover:shadow-xs"
+                    >
+                      {/* Top Row: Skill Name & Delete Button */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-display text-sm font-bold text-navy sm:text-base">
+                            {s.name}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingSkills}
+                          aria-label={`Xóa kỹ năng ${s.name}`}
+                          title={`Xóa kỹ năng ${s.name}`}
+                          onClick={() => handleRemoveSkill(s.skillId)}
+                          className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-danger/10 hover:text-danger"
                         >
-                          {proficiencyLabels[s.proficiencyLevel]}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <select
-                        aria-label={`Mức độ thành thạo của ${s.name}`}
-                        value={s.proficiencyLevel ?? ""}
-                        disabled={savingSkills}
-                        onChange={(e) =>
-                          handleUpdateSkillProficiency(
-                            s.skillId,
-                            e.target.value === ""
-                              ? null
-                              : (e.target.value as ProficiencyLevel),
-                          )
-                        }
-                        className="rounded-xl border border-rule bg-white px-3 py-1.5 text-xs font-medium text-ink focus:border-brand focus:outline-none"
-                      >
-                        <option value="">Chưa chọn mức độ</option>
-                        <option value="BEGINNER">Cơ bản (Beginner)</option>
-                        <option value="INTERMEDIATE">Trung bình (Intermediate)</option>
-                        <option value="ADVANCED">Thành thạo (Advanced)</option>
-                      </select>
-                      <button
-                        type="button"
-                        disabled={savingSkills}
-                        aria-label={`Xóa kỹ năng ${s.name}`}
-                        onClick={() => handleRemoveSkill(s.skillId)}
-                        className="rounded-xl px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger/10"
-                      >
-                        Xóa
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-4">
+                            <path d="M4 6h12M8.5 3h3a1 1 0 0 1 1 1v2H7.5V4a1 1 0 0 1 1-1ZM5.5 6l.8 10a1.5 1.5 0 0 0 1.5 1.4h4.4a1.5 1.5 0 0 0 1.5-1.4l.8-10M8 9.5v5M12 9.5v5" strokeLinecap="round" strokeLinejoin="round"/>
+                          </svg>
+                        </button>
+                      </div>
+
+                      {/* Bottom Row: 3-segment Interactive Level Selector */}
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-ink-soft">
+                          <span>Mức độ thành thạo:</span>
+                          <span
+                            className={
+                              s.proficiencyLevel === "ADVANCED"
+                                ? "font-bold text-[#12793a]"
+                                : s.proficiencyLevel === "INTERMEDIATE"
+                                ? "font-bold text-[#8a6a00]"
+                                : "font-bold text-brand"
+                            }
+                          >
+                            {s.proficiencyLevel ? proficiencyLabels[s.proficiencyLevel] : "Chưa chọn"}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist/60 p-1">
+                          {(["BEGINNER", "INTERMEDIATE", "ADVANCED"] as const).map((lvl) => {
+                            const isSelected = s.proficiencyLevel === lvl
+                            return (
+                              <button
+                                key={lvl}
+                                type="button"
+                                disabled={savingSkills}
+                                onClick={() => handleUpdateSkillProficiency(s.skillId, lvl)}
+                                className={`rounded-lg py-1 text-center text-xs font-semibold transition-all ${
+                                  isSelected
+                                    ? lvl === "ADVANCED"
+                                      ? "bg-mint text-[#12793a] shadow-xs"
+                                      : lvl === "INTERMEDIATE"
+                                      ? "bg-butter text-[#8a6a00] shadow-xs"
+                                      : "bg-sky text-brand shadow-xs"
+                                    : "text-ink-soft hover:bg-white/80 hover:text-navy"
+                                }`}
+                              >
+                                {proficiencyLabels[lvl]}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </li>
+                  )
+                })}
               </ul>
             ) : (
               <p className="text-sm text-ink-soft">
@@ -1212,50 +1699,62 @@ export default function Me() {
               </p>
             )}
 
-            <form
-              onSubmit={handleAddSkillFromCatalog}
-              className="mt-5 grid min-w-0 gap-3 border-t border-rule pt-5 sm:grid-cols-[minmax(0,1fr)_200px_auto]"
-            >
-              <select
-                aria-label="Chọn kỹ năng từ danh mục"
-                value={selectedSkillId}
-                disabled={loadingSkillOptions || Boolean(skillOptionsError) || savingSkills}
-                onChange={(e) => setSelectedSkillId(e.target.value)}
-                className={areaCls}
-              >
-                <option value="">
-                  {loadingSkillOptions ? "Đang tải danh mục..." : "-- Chọn kỹ năng từ danh mục hệ thống --"}
-                </option>
-                {availableSkillChoices.map((opt) => (
-                  <option key={opt.skillId} value={opt.skillId}>
-                    {opt.name}
-                    {opt.description ? ` — ${opt.description}` : ""}
-                  </option>
-                ))}
-              </select>
+            {/* Form Thêm Kỹ Năng */}
+            <div className="mt-6 rounded-2xl border border-rule/80 bg-snow/60 p-4">
+              <div className="mb-3 flex items-center gap-2">
+                <span className="grid size-6 place-items-center rounded-lg bg-sky text-xs text-brand font-bold">⚡</span>
+                <p className="text-xs font-bold uppercase tracking-wider text-navy">
+                  Thêm kỹ năng mới vào hồ sơ
+                </p>
+              </div>
 
-              <select
-                aria-label="Mức độ thành thạo"
-                value={selectedProficiency}
-                onChange={(e) =>
-                  setSelectedProficiency(e.target.value as "" | ProficiencyLevel)
-                }
-                className={areaCls}
+              <form
+                onSubmit={handleAddSkillFromCatalog}
+                className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_160px_auto]"
               >
-                <option value="BEGINNER">Cơ bản</option>
-                <option value="INTERMEDIATE">Trung bình</option>
-                <option value="ADVANCED">Thành thạo</option>
-                <option value="">Không chỉ định</option>
-              </select>
+                <div className="relative">
+                  <select
+                    aria-label="Chọn kỹ năng từ danh mục"
+                    value={selectedSkillId}
+                    disabled={loadingSkillOptions || Boolean(skillOptionsError) || savingSkills}
+                    onChange={(e) => setSelectedSkillId(e.target.value)}
+                    className="w-full rounded-xl border border-rule bg-white px-3.5 py-2.5 text-sm font-medium text-navy focus:border-brand focus:outline-none"
+                  >
+                    <option value="">
+                      {loadingSkillOptions ? "Đang tải danh mục..." : "-- Chọn kỹ năng từ danh mục --"}
+                    </option>
+                    {availableSkillChoices.map((opt) => (
+                      <option key={opt.skillId} value={opt.skillId}>
+                        {opt.name}
+                        {opt.description ? ` — ${opt.description}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <Button
-                type="submit"
-                disabled={savingSkills || loadingSkillOptions || Boolean(skillOptionsError) || !selectedSkillId}
-                className="shrink-0"
-              >
-                {savingSkills ? "Đang lưu..." : "Thêm kỹ năng"}
-              </Button>
-            </form>
+                <select
+                  aria-label="Mức độ thành thạo"
+                  value={selectedProficiency}
+                  onChange={(e) =>
+                    setSelectedProficiency(e.target.value as "" | ProficiencyLevel)
+                  }
+                  className="rounded-xl border border-rule bg-white px-3.5 py-2.5 text-sm font-medium text-navy focus:border-brand focus:outline-none"
+                >
+                  <option value="BEGINNER">Cơ bản</option>
+                  <option value="INTERMEDIATE">Trung bình</option>
+                  <option value="ADVANCED">Thành thạo</option>
+                  <option value="">Không chỉ định</option>
+                </select>
+
+                <Button
+                  type="submit"
+                  disabled={savingSkills || loadingSkillOptions || Boolean(skillOptionsError) || !selectedSkillId}
+                  className="!px-5 !py-2.5 whitespace-nowrap"
+                >
+                  {savingSkills ? "Đang lưu..." : "+ Thêm kỹ năng"}
+                </Button>
+              </form>
+            </div>
           </Card>
 
           <WorkExperienceCard key={userId} model={experience} />
@@ -1265,7 +1764,7 @@ export default function Me() {
       {/* TAB 3: QUẢN LÝ CV HIỆN HÀNH (04.08, 04.09, 04.10) */}
       {tab === "CV" && (
         <Card
-          title="Quản lý CV hiện hành"
+          title="CV ứng tuyển của bạn"
           aside={
             <Button
               onClick={() => file.current?.click()}
@@ -1289,10 +1788,6 @@ export default function Me() {
             className="hidden"
           />
 
-          <p className="mb-4 text-xs leading-relaxed text-ink-soft">
-            Mỗi hồ sơ lưu <strong>01 bản CV PDF hiện hành</strong> (tối đa 5 MB) được bảo vệ trên đám mây. Khi bạn thay thế hoặc xóa CV tại đây, bản chụp CV (Snapshot) của các đơn ứng tuyển đã nộp trước đó vẫn được giữ nguyên.
-          </p>
-
           {cvErr && (
             <p
               role="alert"
@@ -1311,72 +1806,159 @@ export default function Me() {
           )}
 
           {currentCv ? (
-            <div className="flex flex-wrap items-center gap-4 rounded-2xl bg-snow p-5">
-              <span className="grid size-12 place-items-center rounded-xl bg-peach text-xs font-extrabold text-[#b4531a]">
-                PDF
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="truncate font-semibold text-navy">
-                    {currentCv.originalFileName || "CV_Hien_Hanh.pdf"}
-                  </p>
-                  <span className="rounded-full bg-mint px-3 py-0.5 text-xs font-semibold text-[#12793a]">
-                    CV hiện hành
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-ink-soft">
-                  Cập nhật lúc: {formatUtcDateTimeVi(currentCv.uploadedAtUtc)}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={openingCvAccess !== null || cvBusy}
-                  onClick={() => handleOpenCvAccess(false)}
-                  className="!px-4 !py-2 !text-xs"
-                >
-                  {openingCvAccess === "view" ? "Đang mở..." : "Xem CV"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={openingCvAccess !== null || cvBusy}
-                  onClick={() => handleOpenCvAccess(true)}
-                  className="!px-4 !py-2 !text-xs"
-                >
-                  {openingCvAccess === "download" ? "Đang tải..." : "Tải xuống"}
-                </Button>
+            <div className="grid gap-6 rounded-3xl border border-rule bg-snow/70 p-6 md:grid-cols-[240px_minmax(0,1fr)]">
+              {/* Interactive CV Thumbnail Preview Card */}
+              <div className="flex flex-col items-center">
                 <button
                   type="button"
-                  disabled={cvBusy}
-                  onClick={() =>
-                    setDel({
-                      kind: "cv",
-                      id: currentCv.id,
-                      label: currentCv.originalFileName || "CV hiện hành",
-                    })
-                  }
-                  className="text-sm font-semibold text-danger hover:underline"
+                  disabled={openingCvAccess !== null || cvBusy}
+                  onClick={() => handleOpenCvAccess(false)}
+                  title="Nhấn để mở CV hoàn chỉnh ở tab mới"
+                  className="group relative aspect-[210/297] w-full max-w-[240px] cursor-pointer overflow-hidden rounded-2xl border-2 border-rule bg-white text-left shadow-md transition hover:-translate-y-0.5 hover:border-brand hover:shadow-lg focus:outline-none"
                 >
-                  Xóa
+                  {cvPreviewUrl ? (
+                    <iframe
+                      src={`${cvPreviewUrl}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`}
+                      title={currentCv.originalFileName || "Xem trước CV PDF"}
+                      className="pointer-events-none h-full w-full border-0 bg-white"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col justify-between bg-gradient-to-b from-white to-snow p-5">
+                      <div className="space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <span className="grid size-9 place-items-center rounded-xl bg-brand/10 font-display text-xs font-extrabold text-brand">
+                            CV
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="h-2.5 w-3/4 rounded-full bg-navy/20" />
+                            <div className="h-2 w-1/2 rounded-full bg-navy/10" />
+                          </div>
+                        </div>
+                        <div className="h-px w-full bg-rule" />
+                        <div className="space-y-1.5 pt-1">
+                          <div className="h-2 w-1/3 rounded-full bg-brand/30" />
+                          <div className="h-1.5 w-full rounded-full bg-navy/10" />
+                          <div className="h-1.5 w-5/6 rounded-full bg-navy/10" />
+                          <div className="h-1.5 w-4/6 rounded-full bg-navy/10" />
+                        </div>
+                        <div className="space-y-1.5 pt-2">
+                          <div className="h-2 w-2/5 rounded-full bg-brand/30" />
+                          <div className="h-1.5 w-full rounded-full bg-navy/10" />
+                          <div className="h-1.5 w-11/12 rounded-full bg-navy/10" />
+                          <div className="h-1.5 w-3/4 rounded-full bg-navy/10" />
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-peach/60 px-3 py-2 text-center">
+                        <p className="truncate text-[11px] font-bold text-[#b4531a]">
+                          {loadingCvPreview ? "Đang tạo ảnh thu nhỏ..." : currentCv.originalFileName || "CV.pdf"}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Hover Action Overlay */}
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-navy/0 p-4 text-center opacity-0 transition duration-200 group-hover:bg-navy/55 group-hover:opacity-100">
+                    <span className="rounded-full bg-white px-4 py-2 text-xs font-bold text-navy shadow-md">
+                      🔍 Mở CV ở tab mới ↗
+                    </span>
+                  </div>
+
+                  {/* Bottom Hint Strip */}
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-navy/85 via-navy/55 to-transparent px-3 pb-2.5 pt-6 text-center">
+                    <span className="text-[11px] font-semibold text-white">
+                      Nhấn vào ảnh để mở bản đầy đủ ↗
+                    </span>
+                  </div>
                 </button>
+              </div>
+
+              {/* Right Column — CV Details & Actions */}
+              <div className="flex flex-col justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="rounded-xl bg-peach px-2.5 py-1 text-xs font-extrabold text-[#b4531a]">
+                      PDF
+                    </span>
+                    <span className="rounded-full bg-mint px-3 py-1 text-xs font-semibold text-[#12793a]">
+                      ✓ Đang sử dụng để ứng tuyển
+                    </span>
+                  </div>
+
+                  <h3 className="mt-3 break-all font-display text-xl font-bold text-navy">
+                    {currentCv.originalFileName || "CV_Hien_Hanh.pdf"}
+                  </h3>
+                  <p className="mt-1 text-xs text-ink-soft">
+                    Tải lên lúc: {formatUtcDateTimeVi(currentCv.uploadedAtUtc)}
+                  </p>
+
+                  <div className="mt-4 rounded-2xl border border-rule bg-white p-4 text-xs leading-relaxed text-ink-soft">
+                    <p className="font-semibold text-navy">💡 Mẹo hiển thị tốt nhất</p>
+                    <p className="mt-1">
+                      Nhấn trực tiếp vào ảnh thu nhỏ bên trái hoặc nút <strong>Xem CV</strong> để kiểm tra bố cục toàn trang trên tab mới. Khi bạn thay CV mới, các đơn ứng tuyển đã gửi trước đó vẫn giữ nguyên bản CV tại thời điểm nộp.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-rule pt-4">
+                  <Button
+                    type="button"
+                    disabled={openingCvAccess !== null || cvBusy}
+                    onClick={() => handleOpenCvAccess(false)}
+                    className="!px-5 !py-2.5 !text-xs"
+                  >
+                    {openingCvAccess === "view" ? "Đang mở..." : "Xem CV"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={openingCvAccess !== null || cvBusy}
+                    onClick={() => handleOpenCvAccess(true)}
+                    className="!px-4 !py-2.5 !text-xs"
+                  >
+                    {openingCvAccess === "download" ? "Đang tải..." : "Tải xuống"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={cvBusy}
+                    onClick={() => file.current?.click()}
+                    className="!px-4 !py-2.5 !text-xs"
+                  >
+                    Đổi tệp khác
+                  </Button>
+                  <button
+                    type="button"
+                    disabled={cvBusy}
+                    onClick={() =>
+                      setDel({
+                        kind: "cv",
+                        id: currentCv.id,
+                        label: currentCv.originalFileName || "CV hiện hành",
+                      })
+                    }
+                    className="ml-auto text-sm font-semibold text-danger hover:underline"
+                  >
+                    Xóa
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
-            <div className="rounded-2xl border-2 border-dashed border-rule bg-snow/60 p-8 text-center">
-              <p className="font-display text-base font-bold text-navy">
-                Bạn chưa tải lên CV hiện hành
+            <div className="rounded-3xl border-2 border-dashed border-rule bg-snow/60 p-10 text-center">
+              <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-peach font-display text-xl font-extrabold text-[#b4531a]">
+                PDF
+              </div>
+              <p className="mt-4 font-display text-lg font-bold text-navy">
+                Bạn chưa tải lên CV ứng tuyển
               </p>
-              <p className="mt-1 text-xs text-ink-soft">
-                Chỉ chấp nhận định dạng tệp PDF (.pdf), dung lượng tối đa 5 MB.
+              <p className="mx-auto mt-1 max-w-md text-xs text-ink-soft">
+                Tải lên 01 bản CV định dạng PDF (tối đa 5 MB) để ứng tuyển nhanh vào các ca làm chỉ với 1 chạm.
               </p>
               <Button
                 type="button"
-                variant="ghost"
                 onClick={() => file.current?.click()}
                 disabled={cvBusy}
-                className="mt-4 !px-5 !py-2 !text-xs"
+                className="mt-5 !px-6 !py-2.5 !text-xs"
               >
                 Chọn tệp PDF từ máy
               </Button>
@@ -1388,9 +1970,9 @@ export default function Me() {
       {/* TAB 4: XEM TRƯỚC HỒ SƠ CÔNG KHAI (04.06 & 04.07) */}
       {tab === "Xem trước" && (
         <div>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rule bg-white px-4 py-3">
             <p className="text-sm text-ink-soft">
-              Đây là dữ liệu hồ sơ công khai mà Nhà tuyển dụng nhìn thấy khi bạn ứng tuyển
+              👀 Giao diện hồ sơ hiển thị với Nhà tuyển dụng khi bạn ứng tuyển
               {profile.published ? " hoặc khi họ tìm kiếm ứng viên" : ""}.
             </p>
             <Button
@@ -1413,56 +1995,56 @@ export default function Me() {
             </p>
           )}
 
-          <Card className="mx-auto max-w-2xl">
-            <div className="flex flex-wrap items-center gap-4">
+          <Card className="mx-auto max-w-3xl">
+            <div className="flex flex-wrap items-center gap-4 border-b border-rule pb-5">
               {previewAvatar ? (
                 <img
                   src={previewAvatar}
                   alt={previewName}
-                  className="size-16 rounded-2xl border border-rule object-cover"
+                  className="size-20 rounded-3xl border border-rule object-cover shadow-xs"
                 />
               ) : (
-                <span className="grid size-16 place-items-center rounded-2xl bg-sun font-display text-xl font-extrabold text-navy">
+                <span className="grid size-20 place-items-center rounded-3xl bg-sun font-display text-2xl font-extrabold text-navy">
                   {initials(previewName)}
                 </span>
               )}
-              <div>
-                <p className="font-display text-xl font-bold text-navy">{previewName}</p>
-                <p className="text-sm text-ink-soft">
-                  {[user.major, user.year ? `Năm ${user.year}` : "", user.school]
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-2xl font-bold text-navy">{previewName}</p>
+                <p className="mt-0.5 text-sm text-ink-soft">
+                  {[user.major, user.year ? `Năm ${user.year}` : "", user.school, address]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
               </div>
               <span
-                className={`ml-auto rounded-full px-3 py-1 text-xs font-semibold ${
+                className={`rounded-full px-3.5 py-1 text-xs font-semibold ${
                   profile.published ? "bg-mint text-[#12793a]" : "bg-mist text-ink-soft"
                 }`}
               >
-                {profile.published ? "Công khai" : "Đang ẩn"}
+                {profile.published ? "Đang công khai" : "Đang ẩn"}
               </span>
             </div>
 
             <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
               Giới thiệu bản thân
             </h3>
-            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">
+            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink">
               {previewIntro || "Chưa có phần giới thiệu."}
             </p>
 
             <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
-              Kỹ năng
+              Kỹ năng ({previewSkills.length})
             </h3>
             {previewSkills.length > 0 ? (
-              <ul className="mt-2 flex flex-wrap gap-2">
+              <ul className="mt-2.5 flex flex-wrap gap-2">
                 {previewSkills.map((s) => (
                   <li
                     key={s.skillId}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-sky px-3.5 py-1 text-sm font-medium text-brand"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-sky px-3.5 py-1.5 text-sm font-semibold text-brand"
                   >
                     <span>{s.name}</span>
                     {s.proficiencyLevel && (
-                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-navy">
+                      <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-navy">
                         {proficiencyLabels[s.proficiencyLevel]}
                       </span>
                     )}
@@ -1473,37 +2055,107 @@ export default function Me() {
               <p className="mt-2 text-sm text-ink-soft">Chưa cập nhật kỹ năng.</p>
             )}
 
-            <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">Kinh nghiệm làm việc</h3>
-            {!loadingPreview && !previewError && previewData && (previewData.workExperiences.length ? <ul className="mt-2 space-y-3">{previewData.workExperiences.map(item => <li key={item.id} className="min-w-0 rounded-2xl bg-snow p-4"><WorkExperienceDetails item={item} context={{ kind: "owner" }} /></li>)}</ul> : <p className="mt-2 text-sm text-ink-soft">Chưa cập nhật kinh nghiệm.</p>)}
+            <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
+              Kinh nghiệm làm việc
+            </h3>
+            {!loadingPreview &&
+              !previewError &&
+              previewData &&
+              (previewData.workExperiences.length ? (
+                <ul className="mt-2.5 space-y-3">
+                  {previewData.workExperiences.map((item) => (
+                    <li key={item.id} className="min-w-0 rounded-2xl border border-rule bg-snow/70 p-4">
+                      <WorkExperienceDetails item={item} context={{ kind: "owner" }} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-ink-soft">Chưa cập nhật kinh nghiệm.</p>
+              ))}
 
             <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
-              Sản phẩm Portfolio ({previewPortfolio.length})
+              Hình ảnh & Video giới thiệu ({previewPortfolio.length})
             </h3>
             {previewPortfolio.length > 0 ? (
-              <ul className="mt-2 grid gap-3 sm:grid-cols-2">
+              <ul className="mt-2.5 grid gap-3.5 sm:grid-cols-2">
                 {previewPortfolio.map((item) => (
                   <li
                     key={item.id}
-                    className="flex items-center gap-3 rounded-2xl bg-snow p-3 text-sm"
+                    className="group overflow-hidden rounded-2xl border border-rule bg-snow/60"
                   >
-                    <span
-                      className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold ${mediaTypeBadgeStyles[item.mediaType]}`}
-                    >
-                      {mediaTypeLabels[item.mediaType]}
-                    </span>
-                    <a
-                      href={item.mediaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="truncate font-medium text-brand hover:underline"
-                    >
-                      {item.caption || item.mediaUrl}
-                    </a>
+                    {item.mediaType === "IMAGE" ? (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxItem(item)}
+                        className="block h-36 w-full overflow-hidden bg-navy/5 text-left"
+                      >
+                        <img
+                          src={item.mediaUrl}
+                          alt={item.caption || "Ảnh minh chứng"}
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                      </button>
+                    ) : item.mediaType === "VIDEO" ? (
+                      <video
+                        src={item.mediaUrl}
+                        controls
+                        preload="metadata"
+                        className="h-36 w-full bg-navy object-cover"
+                      />
+                    ) : null}
+                    <div className="flex items-center gap-2.5 p-3 text-sm">
+                      <span
+                        className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-bold ${mediaTypeBadgeStyles[item.mediaType]}`}
+                      >
+                        {mediaTypeLabels[item.mediaType]}
+                      </span>
+                      <a
+                        href={item.mediaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="truncate font-semibold text-navy hover:text-brand hover:underline"
+                      >
+                        {item.caption || item.mediaUrl} ↗
+                      </a>
+                    </div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-2 text-sm text-ink-soft">Chưa có sản phẩm Portfolio.</p>
+              <p className="mt-2 text-sm text-ink-soft">Chưa có hình ảnh hoặc video giới thiệu.</p>
+            )}
+
+            {/* CV Preview Strip inside Public Profile Preview */}
+            {currentCv && (
+              <>
+                <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
+                  Hồ sơ CV đính kèm
+                </h3>
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-snow/80 p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-peach text-xs font-extrabold text-[#b4531a]">
+                      PDF
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-navy">
+                        {currentCv.originalFileName || "CV_Ung_Tuyen.pdf"}
+                      </p>
+                      <p className="text-xs text-ink-soft">
+                        Cập nhật: {formatUtcDateTimeVi(currentCv.uploadedAtUtc)}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={openingCvAccess !== null}
+                    onClick={() => handleOpenCvAccess(false)}
+                    className="!px-4 !py-2 !text-xs"
+                  >
+                    Mở CV ở tab mới ↗
+                  </Button>
+                </div>
+              </>
             )}
 
             <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-rule pt-5">
@@ -1523,6 +2175,54 @@ export default function Me() {
         </div>
       )}
 
+      {/* Portfolio Media Lightbox Modal */}
+      {lightboxItem && (
+        <Modal
+          title={
+            lightboxItem.caption ||
+            (lightboxItem.mediaType === "VIDEO"
+              ? "Video giới thiệu"
+              : "Hình ảnh / Bằng cấp")
+          }
+          onClose={() => setLightboxItem(null)}
+        >
+          <div className="overflow-hidden rounded-2xl bg-black">
+            {lightboxItem.mediaType === "VIDEO" ? (
+              <video
+                src={lightboxItem.mediaUrl}
+                controls
+                autoPlay
+                className="max-h-[65vh] w-full object-contain"
+              />
+            ) : (
+              <img
+                src={lightboxItem.mediaUrl}
+                alt={lightboxItem.caption || "Hình ảnh"}
+                className="max-h-[65vh] w-full object-contain"
+              />
+            )}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-ink-soft">
+              {mediaTypeLabels[lightboxItem.mediaType]}
+            </span>
+            <div className="flex items-center gap-2">
+              <a
+                href={lightboxItem.mediaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-deep"
+              >
+                {lightboxItem.mediaType === "VIDEO" ? "Mở video ở tab mới ↗" : "Mở ảnh gốc ở tab mới ↗"}
+              </a>
+              <Button variant="ghost" onClick={() => setLightboxItem(null)} className="!px-4 !py-2 !text-xs">
+                Đóng
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       {/* Confirmation Modal */}
       {del && (
         <Modal title="Xác nhận xóa" onClose={() => !deleting && setDel(null)}>
@@ -1531,7 +2231,7 @@ export default function Me() {
           </p>
           {del.kind === "cv" && (
             <p className="mt-2 text-xs text-ink-soft">
-              Lưu ý: Các đơn ứng tuyển đã nộp trước đó vẫn giữ nguyên bản chụp CV (Snapshot) tại thời điểm nộp.
+              Lưu ý: Các đơn ứng tuyển đã nộp trước đó vẫn giữ nguyên bản CV tại thời điểm nộp.
             </p>
           )}
           <div className="mt-6 flex justify-end gap-3">

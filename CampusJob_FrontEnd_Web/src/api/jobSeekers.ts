@@ -380,4 +380,19 @@ export const jobSeekersApi = {
   async deleteMyCv(): Promise<void> {
     await apiClient.delete("/job-seekers/me/profile/cv")
   },
+
+  /**
+   * Cập nhật địa chỉ sinh sống và tọa độ của sinh viên (dùng cho thuật toán Matching)
+   */
+  async updateAddress(payload: {
+    address: string
+    latitude?: number
+    longitude?: number
+  }): Promise<{ address: string; latitude: number; longitude: number }> {
+    const { data } = await apiClient.put<{ address: string; latitude: number; longitude: number }>(
+      "/job-seekers/address",
+      payload,
+    )
+    return data
+  },
 }

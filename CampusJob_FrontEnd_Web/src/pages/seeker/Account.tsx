@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { Card, SeekerShell } from "../../components/seeker"
 import { Button, Field, PasswordField } from "../../components/ui"
+import LocationPickerModal from "../../components/LocationPickerModal"
 import { actions, useStore } from "../../store"
-import { authApi, getErrorMessage, getValidationErrors } from "../../api"
+import { authApi, getErrorMessage, getValidationErrors, jobSeekersApi } from "../../api"
 
 export default function Account() {
   const { user } = useStore()
@@ -26,7 +27,14 @@ export default function Account() {
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPw, setSavingPw] = useState(false)
 
-  // Fetch full user profile on mount (UC-10)
+  // Address and Geolocation state for Job Matching
+  const [address, setAddress] = useState("")
+  const [coords, setCoords] = useState<{ lat: number | null; lng: number | null }>({ lat: null, lng: null })
+  const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false)
+  const [savingAddress, setSavingAddress] = useState(false)
+  const [addressMsg, setAddressMsg] = useState<{ type: "success" | "error"; text: string } | null>(null)
+
+  // Fetch full user profile and workspace on mount (UC-10)
   useEffect(() => {
     actions.fetchUserProfile().then((p) => {
       if (p) {
@@ -40,6 +48,19 @@ export default function Account() {
         if (p.avatarUrl) setAvatarUrl(p.avatarUrl)
       }
     })
+
+    jobSeekersApi
+      .getMyProfile()
+      .then((workspace) => {
+        if (workspace) {
+          setAddress(workspace.address ?? "")
+          setCoords({
+            lat: workspace.location?.latitude ?? null,
+            lng: workspace.location?.longitude ?? null,
+          })
+        }
+      })
+      .catch(() => {})
   }, [])
 
   if (!user) return null
@@ -71,6 +92,34 @@ export default function Account() {
     } finally {
       setUploadingAvatar(false)
       if (fileInputRef.current) fileInputRef.current.value = ""
+    }
+  }
+
+  // Address and Geolocation Update Handler for Job Matching
+  const handleAddressConfirm = async (loc: {
+    address: string
+    latitude: number
+    longitude: number
+    formattedAddress?: string
+  }) => {
+    setIsLocationPickerOpen(false)
+    setSavingAddress(true)
+    setAddressMsg(null)
+    try {
+      const chosenAddress = loc.formattedAddress || loc.address
+      const res = await jobSeekersApi.updateAddress({
+        address: chosenAddress,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+      })
+      setAddress(res.address)
+      setCoords({ lat: res.latitude, lng: res.longitude })
+      setAddressMsg({ type: "success", text: "Đã cập nhật địa chỉ nơi ở và tọa độ định vị thành công!" })
+      setTimeout(() => setAddressMsg(null), 4000)
+    } catch (err) {
+      setAddressMsg({ type: "error", text: getErrorMessage(err) })
+    } finally {
+      setSavingAddress(false)
     }
   }
 
@@ -187,48 +236,53 @@ export default function Account() {
       intro="Quản lý thông tin định danh cá nhân, ảnh đại diện và bảo mật tài khoản sinh viên của bạn."
     >
       <div className="space-y-6">
-        {/* Card Ảnh đại diện (Avatar) */}
-        <Card title="Ảnh đại diện">
-          <div className="flex flex-wrap items-center gap-6">
+        {/* Card Ảnh đại diện + Thông tin cá nhân hợp nhất */}
+        <Card title="Hồ sơ định danh & Liên hệ">
+          <div className="mb-6 flex flex-wrap items-center gap-5 rounded-2xl border border-rule bg-snow/70 p-4">
             <div className="relative group size-20 shrink-0">
               {avatarUrl ? (
                 <img
                   src={avatarUrl}
                   alt={f.name || "Ảnh đại diện"}
-                  className="size-20 rounded-full object-cover border-2 border-brand/30 shadow-sm"
+                  className="size-20 rounded-3xl object-cover border-2 border-white shadow-sm"
                 />
               ) : (
-                <div className="grid size-20 place-items-center rounded-full bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
+                <div className="grid size-20 place-items-center rounded-3xl bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
                   {initials}
                 </div>
               )}
               {uploadingAvatar && (
-                <div className="absolute inset-0 grid place-items-center rounded-full bg-black/40 text-white text-xs font-semibold">
+                <div className="absolute inset-0 grid place-items-center rounded-3xl bg-black/40 text-white text-xs font-semibold">
                   Đang tải...
                 </div>
               )}
             </div>
 
-            <div className="space-y-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/jpg,image/webp"
-                className="hidden"
-                onChange={handleAvatarChange}
-                disabled={uploadingAvatar}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="!text-xs !py-2 !px-4 font-semibold"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadingAvatar}
-              >
-                {uploadingAvatar ? "Đang xử lý ảnh..." : "📷 Thay đổi ảnh đại diện"}
-              </Button>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  className="hidden"
+                  onChange={handleAvatarChange}
+                  disabled={uploadingAvatar}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="!text-xs !py-2 !px-4 font-semibold"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingAvatar}
+                >
+                  {uploadingAvatar ? "Đang xử lý ảnh..." : "📷 Thay đổi ảnh đại diện"}
+                </Button>
+                <span className="text-xs text-ink-soft">
+                  JPG, PNG, WebP ≤ 5MB
+                </span>
+              </div>
               <p className="text-xs text-ink-soft">
-                Hỗ trợ định dạng JPG, PNG, WebP dung lượng ≤ 5MB. Ảnh rõ mặt giúp tăng cơ hội được tuyển dụng.
+                Ảnh đại diện rõ mặt giúp nhà tuyển dụng nhận diện và tin tưởng hồ sơ của bạn hơn.
               </p>
               {avatarMsg && (
                 <p
@@ -241,10 +295,7 @@ export default function Account() {
               )}
             </div>
           </div>
-        </Card>
 
-        {/* Card Thông tin cá nhân */}
-        <Card title="Thông tin cá nhân">
           <form onSubmit={saveProfile} noValidate className="grid gap-4 sm:grid-cols-2">
             <Field
               label="Họ và tên *"
@@ -257,7 +308,7 @@ export default function Account() {
               label="Email đăng nhập"
               value={user.email}
               disabled
-              hint="Email dùng để đăng nhập và nhận thông báo, không thể thay đổi."
+              hint="Email dùng để đăng nhập và nhận thông báo."
             />
             <Field
               label="Số điện thoại liên hệ"
@@ -274,7 +325,6 @@ export default function Account() {
               value={f.dateOfBirth}
               onChange={(e) => setF({ ...f, dateOfBirth: e.target.value })}
               error={pe.dateOfBirth}
-              hint="Độ tuổi đi làm part-time phù hợp từ 15 tuổi trở lên."
             />
 
             {/* Giới tính (Gender) */}
@@ -305,6 +355,62 @@ export default function Account() {
               )}
             </div>
           </form>
+        </Card>
+
+        {/* Card Địa chỉ nơi ở & Định vị tìm việc (Matching) */}
+        <Card title="Địa chỉ nơi ở & Vị trí tìm việc">
+          <p className="text-xs text-ink-soft mb-4">
+            Vị trí này dùng làm tâm điểm để hệ thống tính khoảng cách và gợi ý các ca làm gần bạn nhất.
+          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-snow border border-rule">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand text-lg">
+                📍
+              </span>
+              <div className="min-w-0">
+                <p className="font-semibold text-navy text-sm">
+                  {address || "Chưa cập nhật địa chỉ nơi ở"}
+                </p>
+                <p className="text-xs text-ink-soft mt-0.5">
+                  {coords.lat && coords.lng
+                    ? `Đã ghim tọa độ định vị trên bản đồ`
+                    : "Chọn vị trí trên bản đồ để tính khoảng cách chính xác"}
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="!text-xs !py-2 !px-4 shrink-0 font-semibold"
+              onClick={() => setIsLocationPickerOpen(true)}
+              disabled={savingAddress}
+            >
+              {savingAddress ? "Đang lưu..." : "🗺️ Chọn vị trí trên bản đồ"}
+            </Button>
+          </div>
+
+          {addressMsg && (
+            <p
+              className={`mt-3 text-xs font-semibold ${
+                addressMsg.type === "success" ? "text-[#12793a]" : "text-danger"
+              }`}
+            >
+              {addressMsg.text}
+            </p>
+          )}
+
+          {isLocationPickerOpen && (
+            <LocationPickerModal
+              isOpen={isLocationPickerOpen}
+              onClose={() => setIsLocationPickerOpen(false)}
+              onConfirm={handleAddressConfirm}
+              initialAddress={address}
+              initialLatitude={coords.lat}
+              initialLongitude={coords.lng}
+              title="Chọn địa chỉ nơi ở của bạn"
+              subtitle="Chọn địa chỉ hoặc ghim vị trí phòng trọ/nhà ở trên bản đồ để tìm việc làm part-time gần bạn nhất"
+            />
+          )}
         </Card>
 
         {/* Card Đổi mật khẩu */}

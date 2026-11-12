@@ -216,9 +216,13 @@ export function RecruiterShell({
         {/* User Card */}
         <div className="m-3 rounded-[22px] bg-snow p-4 ring-1 ring-rule">
           <div className="flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy font-display text-sm font-bold text-sun">
-              {initials(companyName)}
-            </span>
+            {user?.avatarUrl ? (
+              <img src={user.avatarUrl} alt={companyName} className="size-10 shrink-0 rounded-full object-cover shadow-xs" />
+            ) : (
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy font-display text-sm font-bold text-sun">
+                {initials(companyName)}
+              </span>
+            )}
             <div className="min-w-0">
               <b className="block truncate text-sm text-navy">{companyName}</b>
               <small className="flex items-center gap-1 text-xs text-ink-soft">

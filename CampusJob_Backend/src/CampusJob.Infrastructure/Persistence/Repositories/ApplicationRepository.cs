@@ -142,6 +142,7 @@ public class ApplicationRepository : IApplicationRepository
             .Include(application => application.JobTimeSlot)
                 .ThenInclude(shift => shift.Job)
                     .ThenInclude(job => job.Recruiter)
+                        .ThenInclude(recruiter => recruiter.User)
             .OrderByDescending(application => application.AppliedAtUtc)
             .ThenByDescending(application => application.Id)
             .Skip((pageNumber - 1) * pageSize)
@@ -164,7 +165,9 @@ public class ApplicationRepository : IApplicationRepository
         if (status.HasValue) query = query.Where(application => application.Status == status.Value);
         var count = await query.CountAsync(cancellationToken);
         var items = await query
-            .Include(application => application.Job).ThenInclude(job => job.Recruiter)
+            .Include(application => application.Job)
+                .ThenInclude(job => job.Recruiter)
+                    .ThenInclude(recruiter => recruiter.User)
             .Include(application => application.JobTimeSlot)
             .OrderByDescending(application => application.OfferedAtUtc).ThenByDescending(application => application.Id)
             .Skip((pageNumber - 1) * pageSize).Take(pageSize)
