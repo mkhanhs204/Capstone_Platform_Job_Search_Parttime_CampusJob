@@ -24,6 +24,8 @@ export default function RAccount() {
   const [pw, setPw] = useState({ cur: "", next: "", again: "" })
   const [we, setWe] = useState<Record<string, string>>({})
   const [wok, setWok] = useState(false)
+  const [staySignedIn, setStaySignedIn] = useState(true)
+  const [pwSuccessMessage, setPwSuccessMessage] = useState("")
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPw, setSavingPw] = useState(false)
 
@@ -144,14 +146,26 @@ export default function RAccount() {
 
     setSavingPw(true)
     try {
-      await authApi.changePassword({
+      const res = await authApi.changePassword({
         currentPassword: pw.cur,
         newPassword: pw.next,
         confirmNewPassword: pw.again,
+        staySignedIn,
       })
+      if (res.accessToken && res.stayedSignedIn) {
+        localStorage.setItem("cjs_access_token", res.accessToken)
+        setPwSuccessMessage(res.message || "Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất.")
+      } else {
+        setPwSuccessMessage(res.message || "Đổi mật khẩu thành công. Vui lòng đăng nhập lại.")
+        setTimeout(() => {
+          localStorage.removeItem("cjs_access_token")
+          localStorage.removeItem("cjs_user")
+          window.location.hash = "#/login"
+        }, 1500)
+      }
       setWok(true)
       setPw({ cur: "", next: "", again: "" })
-      setTimeout(() => setWok(false), 4000)
+      setTimeout(() => setWok(false), 5000)
     } catch (err) {
       const fieldErrors = getValidationErrors(err)
       if (fieldErrors.currentpassword) {
@@ -333,9 +347,20 @@ export default function RAccount() {
               onChange={(e) => setPw({ ...pw, again: e.target.value })}
               error={we.again}
             />
+            <div className="pt-0.5">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-soft hover:text-ink">
+                <input
+                  type="checkbox"
+                  checked={staySignedIn}
+                  onChange={(e) => setStaySignedIn(e.target.checked)}
+                  className="mt-0.5 size-4 accent-[var(--color-brand)]"
+                />
+                <span>Duy trì đăng nhập trên thiết bị này (tự động đăng xuất khỏi các thiết bị khác)</span>
+              </label>
+            </div>
             {wok && (
               <p role="status" className="rounded-2xl bg-mint px-4 py-2.5 text-sm font-semibold text-[#12793a]">
-                ✓ Đổi mật khẩu thành công.
+                ✓ {pwSuccessMessage}
               </p>
             )}
             <div>

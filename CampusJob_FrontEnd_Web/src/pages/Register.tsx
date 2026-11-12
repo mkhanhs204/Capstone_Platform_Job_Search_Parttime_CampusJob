@@ -8,6 +8,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
   const [kind, setKind] = useState<Kind>(initial || "seeker")
   const [step, setStep] = useState(0)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [serverError, setServerError] = useState("")
   const [infoMessage, setInfoMessage] = useState("")
   const [f, setF] = useState<Record<string, string>>({})
@@ -17,11 +18,104 @@ export default function Register({ initial }: { initial: Kind | null }) {
   const [pending, setPending] = useState(false)
   const [resending, setResending] = useState(false)
 
-  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setF({ ...f, [k]: e.target.value })
-    if (errors[k]) setErrors((prev) => ({ ...prev, [k]: "" }))
-  }
   const v = (k: string) => f[k] ?? ""
+
+  const isStrongPassword = (pwd: string) =>
+    pwd.length >= 8 && /\d/.test(pwd) && /[^a-zA-Z0-9]/.test(pwd)
+
+  const validateField = (
+    key: string,
+    val: string,
+    currentForm: Record<string, string> = f
+  ): string => {
+    const value = val ?? ""
+    switch (key) {
+      case "name":
+        if (!value.trim()) {
+          return kind === "seeker"
+            ? "Vui lòng nhập họ và tên."
+            : "Vui lòng nhập họ và tên người đại diện / liên hệ."
+        }
+        return ""
+
+      case "username": {
+        const u = value.trim()
+        if (!u) return "Vui lòng nhập tên đăng nhập."
+        if (u.length < 4 || u.length > 30) return "Tên đăng nhập phải từ 4–30 ký tự."
+        if (!/^[a-zA-Z0-9_]+$/.test(u)) {
+          return "Tên đăng nhập không được chứa khoảng trắng hoặc ký tự đặc biệt (chỉ dùng chữ cái, chữ số và _)."
+        }
+        return ""
+      }
+
+      case "company":
+        if (kind === "recruiter" && !value.trim()) {
+          return "Vui lòng nhập tên người hoặc đơn vị tuyển dụng."
+        }
+        return ""
+
+      case "email": {
+        const trimmed = value.trim()
+        if (!trimmed) return "Vui lòng nhập địa chỉ email."
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+          return "Email không đúng định dạng (ví dụ: name@domain.com)."
+        }
+        return ""
+      }
+
+      case "phone": {
+        const cleanPhone = value.replace(/\s/g, "")
+        if (kind === "recruiter" && !cleanPhone) {
+          return "Vui lòng nhập số điện thoại liên hệ."
+        }
+        if (cleanPhone && !/^(0|\+84)\d{9}$/.test(cleanPhone)) {
+          return "Số điện thoại không đúng định dạng (gồm 10 chữ số, bắt đầu bằng 0 hoặc +84)."
+        }
+        return ""
+      }
+
+      case "password":
+        if (!value) return "Vui lòng nhập mật khẩu."
+        if (!isStrongPassword(value)) {
+          return "Mật khẩu cần ít nhất 8 ký tự, bao gồm ít nhất 1 chữ số và 1 ký tự đặc biệt (VD: @, #, $, !)."
+        }
+        return ""
+
+      case "confirm":
+        if (!value) return "Vui lòng nhập lại mật khẩu."
+        if (value !== (currentForm.password ?? "")) {
+          return "Mật khẩu xác nhận chưa khớp."
+        }
+        return ""
+
+      default:
+        return ""
+    }
+  }
+
+  const handleBlur = (k: string) => {
+    setTouched((prev) => ({ ...prev, [k]: true }))
+    const err = validateField(k, v(k))
+    setErrors((prev) => ({ ...prev, [k]: err }))
+  }
+
+  const handleChange = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const val = e.target.value
+    const nextF = { ...f, [k]: val }
+    setF(nextF)
+
+    // Nếu field đã được người dùng chạm vào (touched) hoặc đang hiển thị lỗi, cập nhật validate real-time
+    if (touched[k] || errors[k]) {
+      const err = validateField(k, val, nextF)
+      setErrors((prev) => ({ ...prev, [k]: err }))
+    }
+
+    // Nếu đổi password, đồng thời re-validate confirm password nếu confirm đã có giá trị
+    if (k === "password" && (touched.confirm || errors.confirm || nextF.confirm)) {
+      const confirmErr = validateField("confirm", nextF.confirm || "", nextF)
+      setErrors((prev) => ({ ...prev, confirm: confirmErr }))
+    }
+  }
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const emailVal = e.target.value
@@ -33,21 +127,29 @@ export default function Register({ initial }: { initial: Kind | null }) {
       const cleanPrefix = emailPrefix.toLowerCase().replace(/[^a-z0-9_]/g, "")
       if (cleanPrefix) {
         nextF.username = cleanPrefix.slice(0, 30)
-        if (errors.username) {
-          setErrors((prev) => ({ ...prev, username: "" }))
+        if (touched.username || errors.username) {
+          const uErr = validateField("username", nextF.username, nextF)
+          setErrors((prev) => ({ ...prev, username: uErr }))
         }
       }
     }
 
     setF(nextF)
-    if (errors.email) setErrors((prev) => ({ ...prev, email: "" }))
+    if (touched.email || errors.email) {
+      const err = validateField("email", emailVal, nextF)
+      setErrors((prev) => ({ ...prev, email: err }))
+    }
   }
 
   const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setUserModifiedUsername(true)
     const val = e.target.value.replace(/[^a-zA-Z0-9_]/g, "")
-    setF({ ...f, username: val })
-    if (errors.username) setErrors((prev) => ({ ...prev, username: "" }))
+    const nextF = { ...f, username: val }
+    setF(nextF)
+    if (touched.username || errors.username) {
+      const err = validateField("username", val, nextF)
+      setErrors((prev) => ({ ...prev, username: err }))
+    }
   }
 
   const steps = [
@@ -56,51 +158,59 @@ export default function Register({ initial }: { initial: Kind | null }) {
     "Hoàn tất",
   ]
 
-  const isStrongPassword = (pwd: string) =>
-    pwd.length >= 8 && /\d/.test(pwd) && /[^a-zA-Z0-9]/.test(pwd)
-
-  const check = (rules: Record<string, string | false>) => {
-    const n: Record<string, string> = {}
-    for (const [k, m] of Object.entries(rules)) if (m) n[k] = m
-    setErrors(n)
-    return !Object.keys(n).length
-  }
-
   async function one(e: React.FormEvent) {
     e.preventDefault()
     setServerError("")
     setInfoMessage("")
 
-    const usernameVal = v("username").trim()
-    const isValidUsername = /^[a-zA-Z0-9_]{4,30}$/.test(usernameVal)
+    // Touch all fields to show any existing validation errors
+    const allTouched: Record<string, boolean> = {
+      name: true,
+      username: true,
+      company: true,
+      email: true,
+      phone: true,
+      password: true,
+      confirm: true,
+      terms: true,
+    }
+    setTouched(allTouched)
 
-    const isValid = check({
-      name: !v("name").trim() && (kind === "seeker" ? "Vui lòng nhập họ và tên." : "Vui lòng nhập họ và tên người đại diện / liên hệ."),
-      username: !usernameVal
-        ? "Vui lòng nhập tên đăng nhập."
-        : !isValidUsername
-        ? "Tên đăng nhập từ 4–30 ký tự, chỉ gồm chữ cái, chữ số và dấu gạch dưới (_)."
-        : false,
-      company: kind === "recruiter" && !v("company").trim() && "Vui lòng nhập tên người hoặc đơn vị tuyển dụng.",
-      email: !/^\S+@\S+\.\S+$/.test(v("email")) && "Email chưa đúng định dạng.",
-      phone:
-        kind === "recruiter" && !v("phone").trim()
-          ? "Vui lòng nhập số điện thoại liên hệ."
-          : !!v("phone") && !/^(0|\+84)\d{9}$/.test(v("phone").replace(/\s/g, "")) && "Số điện thoại chưa hợp lệ (9-11 số).",
-      password:
-        !v("password")
-          ? "Vui lòng nhập mật khẩu."
-          : !isStrongPassword(v("password"))
-          ? "Mật khẩu cần ít nhất 8 ký tự, bao gồm ít nhất 1 chữ số và 1 ký tự đặc biệt (VD: @, #, $, !)."
-          : false,
-      confirm: v("confirm") !== v("password") && "Mật khẩu xác nhận chưa khớp.",
-      terms: !terms && "Bạn cần đồng ý với điều khoản để tiếp tục.",
-    })
-    if (!isValid || pending) return
+    const nextErrors: Record<string, string> = {}
+    const nameErr = validateField("name", v("name"))
+    if (nameErr) nextErrors.name = nameErr
+
+    const usernameErr = validateField("username", v("username"))
+    if (usernameErr) nextErrors.username = usernameErr
+
+    if (kind === "recruiter") {
+      const companyErr = validateField("company", v("company"))
+      if (companyErr) nextErrors.company = companyErr
+    }
+
+    const emailErr = validateField("email", v("email"))
+    if (emailErr) nextErrors.email = emailErr
+
+    const phoneErr = validateField("phone", v("phone"))
+    if (phoneErr) nextErrors.phone = phoneErr
+
+    const pwErr = validateField("password", v("password"))
+    if (pwErr) nextErrors.password = pwErr
+
+    const confirmErr = validateField("confirm", v("confirm"))
+    if (confirmErr) nextErrors.confirm = confirmErr
+
+    if (!terms) {
+      nextErrors.terms = "Bạn cần đồng ý với điều khoản để tiếp tục."
+    }
+
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0 || pending) return
 
     setPending(true)
     try {
       const email = v("email").trim()
+      const usernameVal = v("username").trim()
 
       await authApi.register({
         fullName: v("name").trim(),
@@ -250,6 +360,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
               onClick={() => {
                 setKind("seeker")
                 setErrors({})
+                setTouched({})
                 setServerError("")
               }}
               className={`flex items-center justify-center gap-2 rounded-xl py-2.5 transition-all ${
@@ -266,6 +377,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
               onClick={() => {
                 setKind("recruiter")
                 setErrors({})
+                setTouched({})
                 setServerError("")
               }}
               className={`flex items-center justify-center gap-2 rounded-xl py-2.5 transition-all ${
@@ -287,18 +399,20 @@ export default function Register({ initial }: { initial: Kind | null }) {
             <Field
               label={kind === "seeker" ? "Họ và tên *" : "Họ và tên người đại diện / liên hệ *"}
               autoComplete="name"
-              placeholder={kind === "seeker" ? "Ví dụ: Nguyễn Văn An" : "Ví dụ: Trần Văn Nam"}
+              placeholder="Nhập họ và tên"
               value={v("name")}
-              onChange={set("name")}
+              onChange={handleChange("name")}
+              onBlur={() => handleBlur("name")}
               error={errors.name}
             />
 
             <Field
               label="Tên đăng nhập / Username *"
               autoComplete="username"
-              placeholder="Ví dụ: vanan2026 hoặc quan_cafe_moc"
+              placeholder="Nhập tên đăng nhập (4–30 ký tự, không chứa ký tự đặc biệt)"
               value={v("username")}
               onChange={handleUsernameChange}
+              onBlur={() => handleBlur("username")}
               error={errors.username}
               hint="4–30 ký tự, gồm chữ cái, chữ số và gạch dưới (_). Không được trùng lặp."
             />
@@ -306,9 +420,10 @@ export default function Register({ initial }: { initial: Kind | null }) {
             {kind === "recruiter" && (
               <Field
                 label="Tên người / Đơn vị tuyển dụng *"
-                placeholder="Ví dụ: Quán Cà Phê Mộc, Gia đình anh Tuấn, hoặc Cty ABC"
+                placeholder="Nhập tên người hoặc đơn vị tuyển dụng"
                 value={v("company")}
-                onChange={set("company")}
+                onChange={handleChange("company")}
+                onBlur={() => handleBlur("company")}
                 error={errors.company}
                 hint="Tên này sẽ hiển thị công khai trên các tin tuyển dụng của bạn."
               />
@@ -318,9 +433,10 @@ export default function Register({ initial }: { initial: Kind | null }) {
               label={kind === "seeker" ? "Email *" : "Email liên hệ *"}
               type="email"
               autoComplete="email"
-              placeholder="example@email.com"
+              placeholder="Nhập địa chỉ email"
               value={v("email")}
               onChange={handleEmailChange}
+              onBlur={() => handleBlur("email")}
               error={errors.email}
               hint="Mã xác thực OTP sẽ được gửi đến email này để kích hoạt tài khoản."
             />
@@ -329,9 +445,10 @@ export default function Register({ initial }: { initial: Kind | null }) {
               label={kind === "seeker" ? "Số điện thoại (không bắt buộc)" : "Số điện thoại liên hệ *"}
               type="tel"
               autoComplete="tel"
-              placeholder="0912 345 678"
+              placeholder="Nhập số điện thoại"
               value={v("phone")}
-              onChange={set("phone")}
+              onChange={handleChange("phone")}
+              onBlur={() => handleBlur("phone")}
               error={errors.phone}
               hint={kind === "recruiter" ? "Dùng để liên hệ trao đổi công việc và nhận thông báo ứng tuyển." : undefined}
             />
@@ -339,18 +456,20 @@ export default function Register({ initial }: { initial: Kind | null }) {
             <PasswordField
               label="Mật khẩu *"
               autoComplete="new-password"
-              placeholder="Tối thiểu 8 ký tự, gồm số và ký tự đặc biệt"
+              placeholder="Nhập mật khẩu (tối thiểu 8 ký tự, gồm số và ký tự đặc biệt)"
               value={v("password")}
-              onChange={set("password")}
+              onChange={handleChange("password")}
+              onBlur={() => handleBlur("password")}
               error={errors.password}
             />
 
             <PasswordField
               label="Nhập lại mật khẩu *"
               autoComplete="new-password"
-              placeholder="Nhập lại chính xác mật khẩu"
+              placeholder="Nhập lại mật khẩu"
               value={v("confirm")}
-              onChange={set("confirm")}
+              onChange={handleChange("confirm")}
+              onBlur={() => handleBlur("confirm")}
               error={errors.confirm}
             />
 
@@ -404,6 +523,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
               type="button"
               onClick={() => {
                 setErrors({})
+                setTouched({})
                 setServerError("")
                 setStep(0)
               }}
@@ -433,6 +553,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
               type="button"
               onClick={() => {
                 setErrors({})
+                setTouched({})
                 setServerError("")
                 setStep(0)
               }}

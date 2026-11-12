@@ -124,10 +124,17 @@ export interface ResetPasswordRequest {
 
 export interface ChangePasswordRequest {
   currentPassword: string
-
   newPassword: string
-
   confirmNewPassword: string
+  staySignedIn?: boolean
+}
+
+export interface ChangePasswordResponse {
+  message: string
+  stayedSignedIn: boolean
+  accessToken?: string
+  refreshToken?: string
+  expiresInSeconds?: number
 }
 
 export interface UserProfileDto {
@@ -291,10 +298,8 @@ export const authApi = {
    * Đổi mật khẩu tài khoản khi đang đăng nhập
    */
 
-  async changePassword(payload: ChangePasswordRequest): Promise<{
-    message: string
-  }> {
-    const res = await apiClient.post<{ message: string }>(
+  async changePassword(payload: ChangePasswordRequest): Promise<ChangePasswordResponse> {
+    const res = await apiClient.post<ChangePasswordResponse>(
       "/Auth/change-password",
       payload,
     )
