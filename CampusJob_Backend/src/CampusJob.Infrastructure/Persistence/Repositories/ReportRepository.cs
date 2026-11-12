@@ -224,6 +224,55 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 _realtimeNotifications.AddRange(notifications);
             }
 
+            // Lưu vết hình thức xử lý & kết luận vào moderation_actions nếu chưa có bản ghi gắn với reportId này
+            if (!string.IsNullOrWhiteSpace(managerId))
+            {
+                var existingMod = await _context.ModerationActions
+                    .Where(m => m.ReportId == report.Id)
+                    .OrderByDescending(m => m.Id)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (existingMod != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(managerNote))
+                    {
+                        existingMod.Reason = managerNote;
+                    }
+                    if (!string.IsNullOrWhiteSpace(actionNote) && string.IsNullOrWhiteSpace(existingMod.NewStatus))
+                    {
+                        existingMod.NewStatus = actionNote;
+                    }
+                }
+                else
+                {
+                    var contentType = report.TargetType switch
+                    {
+                        ReportTargetType.Job => ModerationActionContentType.Job,
+                        ReportTargetType.Post => ModerationActionContentType.Post,
+                        ReportTargetType.Comment => ModerationActionContentType.Comment,
+                        ReportTargetType.Review => ModerationActionContentType.Review,
+                        ReportTargetType.User => ModerationActionContentType.User,
+                        _ => ModerationActionContentType.Post
+                    };
+
+                    var isRej = newStatus == ReportStatus.Rejected;
+                    await _context.ModerationActions.AddAsync(new ModerationAction
+                    {
+                        ModeratorId = managerId,
+                        ReportId = report.Id,
+                        ContentType = contentType,
+                        TargetId = report.TargetId,
+                        Action = isRej ? ModerationActionAction.Reject : ModerationActionAction.Approve,
+                        Reason = managerNote,
+                        PreviousStatus = "PENDING",
+                        NewStatus = isRej
+                            ? "Không áp dụng chế tài (Từ chối báo cáo)"
+                            : (!string.IsNullOrWhiteSpace(actionNote) ? actionNote : "Cảnh cáo đối tượng"),
+                        CreatedAtUtc = now
+                    }, cancellationToken);
+                }
+            }
+
             return notifiedUserIds.ToList();
         }
 
@@ -375,6 +424,32 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     ? await _context.Reviews.AsNoTracking().Where(r => reviewIds.Contains(r.Id)).Select(r => new { r.Id, Comment = r.Comment ?? $"Đánh giá {r.Rating} sao" }).ToDictionaryAsync(r => r.Id, r => r.Comment, cancellationToken)
                     : new Dictionary<long, string>();
 
+                var reportIds = items.Select(i => i.Id).Distinct().ToList();
+                var moderationList = reportIds.Count > 0
+                    ? await _context.ModerationActions
+                        .AsNoTracking()
+                        .Include(m => m.Moderator)
+                        .Where(m => m.ReportId != null && reportIds.Contains(m.ReportId.Value))
+                        .OrderByDescending(m => m.CreatedAtUtc)
+                        .ThenByDescending(m => m.Id)
+                        .Select(m => new
+                        {
+                            ReportId = m.ReportId!.Value,
+                            m.Action,
+                            m.Reason,
+                            m.NewStatus,
+                            m.CreatedAtUtc,
+                            ModeratorName = m.Moderator != null && m.Moderator.FullName != null && m.Moderator.FullName != ""
+                                ? m.Moderator.FullName
+                                : (m.Moderator != null ? m.Moderator.Username : m.ModeratorId)
+                        })
+                        .ToListAsync(cancellationToken)
+                    : new();
+
+                var moderationMap = moderationList
+                    .GroupBy(m => m.ReportId)
+                    .ToDictionary(g => g.Key, g => g.First());
+
                 foreach (var item in items)
                 {
                     switch (item.TargetType)
@@ -409,12 +484,72 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                             }
                             break;
                     }
+
+                    if (item.Status != ReportStatus.Pending && item.Status != ReportStatus.InReview)
+                    {
+                        if (moderationMap.TryGetValue(item.Id, out var mod))
+                        {
+                            item.ResolvedAtUtc = mod.CreatedAtUtc;
+                            item.ResolvedBy = mod.ModeratorName;
+                            item.ResolutionNote = mod.Reason;
+                            if (item.Status == ReportStatus.Rejected || mod.Action == ModerationActionAction.Reject)
+                            {
+                                item.ResolutionAction = "Không áp dụng chế tài (Từ chối báo cáo)";
+                            }
+                            else if (mod.Action == ModerationActionAction.Block)
+                            {
+                                item.ResolutionAction = "Chặn tài khoản người dùng";
+                            }
+                            else if (mod.Action == ModerationActionAction.Hide)
+                            {
+                                item.ResolutionAction = item.TargetType switch
+                                {
+                                    ReportTargetType.Job => "Gỡ/ẩn tin tuyển dụng",
+                                    ReportTargetType.Post => "Gỡ/ẩn bài viết vi phạm",
+                                    ReportTargetType.Comment => "Xóa/ẩn bình luận vi phạm",
+                                    ReportTargetType.Review => "Gỡ/ẩn đánh giá vi phạm",
+                                    _ => "Gỡ/ẩn nội dung vi phạm"
+                                };
+                            }
+                            else if (!string.IsNullOrWhiteSpace(mod.NewStatus) &&
+                                     !string.Equals(mod.NewStatus, "BLOCKED", StringComparison.OrdinalIgnoreCase) &&
+                                     !string.Equals(mod.NewStatus, "HIDDEN", StringComparison.OrdinalIgnoreCase) &&
+                                     !string.Equals(mod.NewStatus, "Deleted", StringComparison.OrdinalIgnoreCase))
+                            {
+                                item.ResolutionAction = mod.NewStatus;
+                            }
+                            else
+                            {
+                                item.ResolutionAction = GetDefaultResolutionAction(item.TargetType, item.Status);
+                            }
+                        }
+                        else
+                        {
+                            item.ResolutionAction = GetDefaultResolutionAction(item.TargetType, item.Status);
+                        }
+                    }
                 }
             }
             catch
             {
                 // Gracefully fallback to default formatting without interrupting report loading
             }
+        }
+
+        private static string GetDefaultResolutionAction(ReportTargetType targetType, ReportStatus status)
+        {
+            if (status == ReportStatus.Rejected)
+                return "Không áp dụng chế tài (Từ chối báo cáo)";
+
+            return targetType switch
+            {
+                ReportTargetType.User => "Chặn tài khoản người dùng",
+                ReportTargetType.Job => "Gỡ/ẩn tin tuyển dụng",
+                ReportTargetType.Post => "Gỡ/ẩn bài viết vi phạm",
+                ReportTargetType.Comment => "Xóa/ẩn bình luận vi phạm",
+                ReportTargetType.Review => "Gỡ/ẩn đánh giá vi phạm",
+                _ => "Gỡ/ẩn nội dung vi phạm"
+            };
         }
 
         private static string StripHtmlTags(string? input)

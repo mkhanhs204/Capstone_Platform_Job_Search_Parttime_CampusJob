@@ -1013,6 +1013,11 @@ export const recruitersApi = {
     return { ...data, workExperiences: Array.isArray(data.workExperiences) ? data.workExperiences.map(normalizeProfileWorkExperience) : [] }
   },
 
+  async reEvaluateCandidateAi(jobId: number, applicationId: number): Promise<RecruiterCandidateDetailDto> {
+    const { data } = await apiClient.post<RecruiterCandidateDetailDto>(`/jobs/${jobId}/applications/${applicationId}/re-evaluate-ai`)
+    return { ...data, workExperiences: Array.isArray(data.workExperiences) ? data.workExperiences.map(normalizeProfileWorkExperience) : [] }
+  },
+
   async getCandidateCvAccess(jobId: number, applicationId: number, download = false, signal?: AbortSignal): Promise<{ accessUrl: string; expiresAtUtc: string }> {
     const { data } = await apiClient.get<{ accessUrl: string; expiresAtUtc: string }>(
       `/jobs/${jobId}/applications/${applicationId}/cv/access`, { params: { download }, signal },

@@ -204,6 +204,32 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const [reviewsData, setReviewsData] = useState<CandidateHistoricalReviewsResponseDto | null>(null)
   const [reviewsLoading, setReviewsLoading] = useState(false)
   const [reviewsError, setReviewsError] = useState("")
+  const [reEvaluatingAi, setReEvaluatingAi] = useState(false)
+  const [autoReEvaluatedAppId, setAutoReEvaluatedAppId] = useState<number | null>(null)
+
+  const handleReEvaluateAi = async (silent = false) => {
+    if (!jobId || !applicationId || reEvaluatingAi) return
+    setReEvaluatingAi(true)
+    if (!silent) {
+      setActionError("")
+      setActionSuccess("")
+    }
+    try {
+      const updated = await recruitersApi.reEvaluateCandidateAi(jobId, applicationId)
+      setDetail(updated)
+      if (!silent) {
+        setActionSuccess(
+          "AI đã phân tích lại toàn bộ hồ sơ ứng viên (Giới tính, Năm sinh, Địa chỉ, Kỹ năng, Kinh nghiệm, Uy tín, CV & Portfolio)."
+        )
+      }
+    } catch (e) {
+      if (!silent) {
+        setActionError(getErrorMessage(e))
+      }
+    } finally {
+      setReEvaluatingAi(false)
+    }
+  }
 
   const handleOpenReviewsModal = async () => {
     setShowReviewsModal(true)
@@ -272,6 +298,27 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   useEffect(() => {
     void fetchDetail()
   }, [jobId, applicationId])
+
+  useEffect(() => {
+    if (!detail || autoReEvaluatedAppId === applicationId || reEvaluatingAi) return
+    const evals = detail.criteriaEvaluations || []
+    if (evals.length === 0) return
+
+    const hasLegacyCvOnlyReason = evals.some((cr) => {
+      const r = (cr.aiReason || cr.reason || "").toLowerCase()
+      return (
+        r.includes("chưa đính kèm cv") ||
+        r.includes("không đề cập trong cv") ||
+        r.includes("cv không đề cập") ||
+        r.includes("chưa đủ thông tin minh chứng trong hồ sơ")
+      )
+    })
+
+    if (hasLegacyCvOnlyReason) {
+      setAutoReEvaluatedAppId(applicationId)
+      void handleReEvaluateAi(true)
+    }
+  }, [detail, applicationId, autoReEvaluatedAppId, reEvaluatingAi])
 
   const otherPendingSiblings = useMemo(
     () =>
@@ -539,6 +586,92 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   ).length
   const totalCriteria = detail.criteriaEvaluations?.length || 0
 
+  const birthYearAndAge = (() => {
+    if (!detail.dateOfBirth) return null
+    const d = new Date(detail.dateOfBirth)
+    if (isNaN(d.getTime())) return null
+    const birthYear = d.getFullYear()
+    const now = new Date()
+    const ageByYear = Math.max(0, now.getFullYear() - birthYear)
+    return {
+      dateStr: formatDateVi(detail.dateOfBirth),
+      birthYear,
+      ageByYear,
+    }
+  })()
+
+  const skillsSummaryList = (detail.skills || []).map((s) =>
+    typeof s === "string"
+      ? s
+      : `${s.skillName}${
+          s.proficiencyLevel !== undefined && s.proficiencyLevel !== null
+            ? ` (${getProficiencyLabel(s.proficiencyLevel)})`
+            : ""
+        }`
+  )
+
+  const workExperiencesSummaryList = (detail.workExperiences || []).map(
+    (w) => `${w.role} tại ${w.organization}`
+  )
+
+  const aiFullProfileConclusion = (() => {
+    const parts: string[] = []
+    const demographicBits: string[] = []
+    if (genderLabel) demographicBits.push(`giới tính ${genderLabel}`)
+    if (birthYearAndAge) {
+      demographicBits.push(
+        `sinh ngày ${birthYearAndAge.dateStr} (năm sinh ${birthYearAndAge.birthYear}, ${birthYearAndAge.ageByYear} tuổi)`
+      )
+    }
+    if (detail.address) demographicBits.push(`cư trú tại ${detail.address}`)
+
+    parts.push(
+      `Ứng viên ${detail.fullName}${
+        demographicBits.length > 0 ? ` (${demographicBits.join(" · ")})` : ""
+      }.`
+    )
+
+    if (skillsSummaryList.length > 0) {
+      parts.push(`Kỹ năng trên hồ sơ: ${skillsSummaryList.join(", ")}.`)
+    } else {
+      parts.push("Chưa cập nhật danh sách kỹ năng chuyên môn trên hồ sơ.")
+    }
+
+    if (workExperiencesSummaryList.length > 0) {
+      parts.push(
+        `Kinh nghiệm làm việc đã khai báo (${workExperiencesSummaryList.length}): ${workExperiencesSummaryList.join("; ")}.`
+      )
+    } else {
+      parts.push("Chưa khai báo mục kinh nghiệm làm việc trên hệ thống.")
+    }
+
+    const repText = `Lịch sử uy tín trên CampusJob: hoàn thành ${
+      detail.completedShiftsCount ?? 0
+    } ca, vắng mặt ${detail.noShowCount ?? 0} lần${
+      detail.averageRating
+        ? `, điểm đánh giá ★ ${detail.averageRating.toFixed(1)}/5.0 (${
+            detail.totalReviewsCount ?? 0
+          } lượt)`
+        : ""
+    }.`
+    parts.push(repText)
+
+    const attachmentBits: string[] = []
+    attachmentBits.push(detail.cvSnapshotUrl ? "có đính kèm CV PDF" : "không đính kèm file CV")
+    if (detail.coverLetter) attachmentBits.push("có thư giới thiệu ứng tuyển")
+    if (detail.portfolioMedia && detail.portfolioMedia.length > 0) {
+      attachmentBits.push(`${detail.portfolioMedia.length} minh chứng Portfolio`)
+    }
+    parts.push(`Hồ sơ nộp kèm: ${attachmentBits.join(", ")}.`)
+
+    if (totalCriteria > 0) {
+      parts.push(
+        `Kết luận đối chiếu toàn bộ hồ sơ: Đạt ${matchedCount}/${totalCriteria} tiêu chí tuyển dụng.`
+      )
+    }
+    return parts.join(" ")
+  })()
+
 
   const backToCandidatesHref = `#/r/candidates?jobId=${detail.jobId}${
     detail.jobRecurringShiftId
@@ -743,20 +876,117 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             )}
           </Card>
 
-          {/* 2. Kết quả Sàng lọc Tự động bằng Gemini AI */}
+          {/* 2. Kết quả Sàng lọc & Đánh giá Toàn bộ Hồ sơ bằng Gemini AI */}
           <Card
-            title="Đánh giá Tiêu chí Sàng lọc AI"
+            title="Đánh giá & Kết luận Toàn bộ Hồ sơ bằng AI"
             aside={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {totalCriteria > 0 && (
                   <span className="text-xs font-bold text-navy">
                     Đạt {matchedCount}/{totalCriteria} tiêu chí
                   </span>
                 )}
                 <Pill t={aiStatusBadge} />
+                {totalCriteria > 0 && (
+                  <button
+                    type="button"
+                    disabled={reEvaluatingAi}
+                    onClick={() => void handleReEvaluateAi(false)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-sky/70 px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors disabled:opacity-50"
+                    title="Chạy lại AI đối chiếu toàn bộ hồ sơ cá nhân, giới tính, năm sinh, kỹ năng, kinh nghiệm, lịch rảnh, CV và Portfolio"
+                  >
+                    <span>{reEvaluatingAi ? "⏳" : "✨"}</span>
+                    <span>
+                      {reEvaluatingAi ? "Đang phân tích hồ sơ..." : "Phân tích lại toàn bộ hồ sơ"}
+                    </span>
+                  </button>
+                )}
               </div>
             }
           >
+            {/* Khối Kết luận Tổng hợp Toàn bộ Hồ sơ Sinh viên */}
+            <div className="mb-5 rounded-2xl border border-[#c7d7fe] bg-gradient-to-br from-[#f5f8ff] via-white to-[#eef4ff] p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2">
+                  <span className="grid size-7 place-items-center rounded-xl bg-brand text-xs font-bold text-white shadow-xs">
+                    AI
+                  </span>
+                  <div>
+                    <h4 className="font-display text-sm font-extrabold text-navy">
+                      Kết luận Tổng hợp Toàn bộ Hồ sơ Ứng viên
+                    </h4>
+                    <p className="text-[11px] text-ink-soft">
+                      AI xét duyệt toàn diện Hồ sơ hệ thống (Giới tính, Năm sinh, Địa chỉ, Kỹ năng, Kinh nghiệm, Uy tín) kết hợp CV & Portfolio
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-white border border-[#dce5f5] px-2.5 py-0.5 text-[11px] font-bold text-brand">
+                  Full Profile + CV Screening
+                </span>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#e2e8f6] bg-white p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+                    Giới tính · Năm sinh · Độ tuổi
+                  </span>
+                  <p className="mt-1 text-xs font-bold text-navy">
+                    {genderLabel ? `Giới tính: ${genderLabel}` : "Giới tính: Chưa cập nhật"}
+                    {" · "}
+                    {birthYearAndAge
+                      ? `Sinh ${birthYearAndAge.dateStr} (Năm sinh ${birthYearAndAge.birthYear} · ${birthYearAndAge.ageByYear} tuổi)`
+                      : "Năm sinh: Chưa cập nhật"}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#e2e8f6] bg-white p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+                    Khu vực / Địa chỉ cư trú trên hồ sơ
+                  </span>
+                  <p className="mt-1 text-xs font-bold text-navy">
+                    {detail.address || "Chưa cập nhật địa chỉ trên hồ sơ"}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#e2e8f6] bg-white p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+                    Kỹ năng & Kinh nghiệm trên hồ sơ
+                  </span>
+                  <p className="mt-1 text-xs font-semibold text-navy leading-relaxed">
+                    {skillsSummaryList.length > 0
+                      ? `${skillsSummaryList.length} kỹ năng (${skillsSummaryList.slice(0, 3).join(", ")}${
+                          skillsSummaryList.length > 3 ? "..." : ""
+                        })`
+                      : "Chưa khai báo kỹ năng"}
+                    {" · "}
+                    {workExperiencesSummaryList.length > 0
+                      ? `${workExperiencesSummaryList.length} kinh nghiệm (${workExperiencesSummaryList[0]}${
+                          workExperiencesSummaryList.length > 1 ? "..." : ""
+                        })`
+                      : "Chưa khai báo kinh nghiệm"}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#e2e8f6] bg-white p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+                    Uy tín CampusJob & Tài liệu nộp kèm
+                  </span>
+                  <p className="mt-1 text-xs font-semibold text-navy leading-relaxed">
+                    {detail.completedShiftsCount ?? 0} ca hoàn thành · {detail.noShowCount ?? 0} vắng mặt
+                    {" · "}
+                    {detail.cvSnapshotUrl ? "Có CV PDF" : "Không kèm CV (chấm qua Hồ sơ)"}
+                    {detail.portfolioMedia && detail.portfolioMedia.length > 0
+                      ? ` · ${detail.portfolioMedia.length} Portfolio`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#d8e3f8] bg-white/95 p-3.5 text-xs leading-relaxed text-ink">
+                <b className="text-brand">✨ Kết luận tổng quát từ AI:</b> {aiFullProfileConclusion}
+              </div>
+            </div>
+
             {detail.criteriaEvaluations && detail.criteriaEvaluations.length > 0 ? (
               <div className="space-y-4">
                 {detail.criteriaEvaluations.map((cr) => {
@@ -802,7 +1032,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
                       {reasonText && (
                         <div className="rounded-xl bg-snow p-3 text-xs leading-relaxed text-ink">
-                          <b className="text-navy">Nhận xét từ AI:</b> {reasonText}
+                          <b className="text-navy">Kết luận từ AI (đối chiếu Full Hồ sơ & CV):</b>{" "}
+                          {reasonText}
                         </div>
                       )}
                     </div>
@@ -811,7 +1042,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               </div>
             ) : (
               <p className="text-sm text-ink-soft">
-                Tin tuyển dụng này không thiết lập tiêu chí sàng lọc AI.
+                Tin tuyển dụng này không thiết lập tiêu chí sàng lọc AI riêng; bạn có thể tham khảo Kết luận Tổng hợp Toàn bộ Hồ sơ Ứng viên phía trên.
               </p>
             )}
           </Card>

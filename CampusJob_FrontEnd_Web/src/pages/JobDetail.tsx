@@ -1252,8 +1252,13 @@ export default function JobDetail({ id }: { id: number }) {
             {/* Optional CV Snapshot Attachment */}
             <div className="mt-5">
               <span className="block text-sm font-semibold text-navy">
-                2. Đính kèm CV hiện hành (không bắt buộc)
+                2. Hồ sơ xét duyệt AI & Đính kèm CV hiện hành (không bắt buộc)
               </span>
+              <p className="mt-1 rounded-xl border border-brand/20 bg-sky/50 px-3 py-2 text-xs leading-relaxed text-navy">
+                ✨ <strong>AI xét duyệt toàn bộ hồ sơ:</strong> Hệ thống AI tự động tổng hợp{" "}
+                <strong>Giới tính, Năm sinh, Địa chỉ, Kỹ năng, Kinh nghiệm làm việc, Lịch rảnh & Portfolio</strong>{" "}
+                trên hồ sơ trực tuyến của bạn kết hợp cùng file CV đính kèm (nếu có).
+              </p>
               {loadingCv ? (
                 <p className="mt-1.5 rounded-2xl bg-snow px-4 py-3 text-xs text-ink-soft">
                   Đang kiểm tra CV hiện tại trong hồ sơ của bạn...

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { JobCardInput } from "../components/JobCard"
 import { JobSearchBox } from "../components/JobSearchBox"
-import { hourly, jobs as mockJobs } from "../data"
+import { hourly } from "../data"
 import { getDistrictByCode, getProvinceByCode } from "../data/administrative"
 import {
   categoriesApi,
@@ -97,7 +97,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [pendingCatNames, setPendingCatNames] = useState<string[]>(initialCats.names)
   const [onlyUrgent, setOnlyUrgent] = useState<boolean>(initialTab === "urgent")
   const [pay, setPay] = useState("")
-  const [ts, setTs] = useState<string[]>([])
+  const [ts, setTs] = useState<string[]>(() =>
+    params.get("time") === "evening" ? ["Buổi tối"] : []
+  )
   const [sh, setSh] = useState<string[]>([])
   const [sort, setSort] = useState(initialTab === "matching" ? "match" : "new")
   const [page, setPage] = useState(1)
@@ -222,6 +224,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               : "all"
     setActiveTab(t)
     setOnlyUrgent(t === "urgent")
+    setTs(params.get("time") === "evening" ? ["Buổi tối"] : [])
     if (t === "matching") setSort("match")
 
     const paramQ = params.get("q") ?? ""
@@ -359,6 +362,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       minSalary: pay === "mid" ? 25000 : pay === "high" ? 40000 : undefined,
       maxSalary: pay === "low" ? 25000 : pay === "mid" ? 40000 : undefined,
       urgent: isUrgentTab ? true : undefined,
+      startTime: ts.includes("Buổi tối") ? "17:00:00" : undefined,
+      endTime: ts.includes("Buổi tối") ? "23:59:59" : undefined,
       sortBy: isFeaturedTab || sort === "pay" ? "salary" : "createdAt",
       sortOrder: "desc",
       page,
@@ -382,33 +387,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         }
       })
       .catch((err) => {
-        console.warn("API getJobs failed, falling back to local data:", err)
+        console.warn("API getJobs failed:", err)
         if (!isMounted) return
-        let r = mockJobs.filter((j) => {
-          const hay = fold(`${j.title} ${j.company} ${j.tagline} ${j.cat} ${j.district}`)
-          if (debouncedQ && !fold(debouncedQ).split(" ").every((w) => hay.includes(w))) return false
-          if (distName && !fold(j.district).includes(fold(distName))) return false
-          if (selectedCatIds.length > 0) {
-            const selectedNames = categoriesList
-              .filter((c) => selectedCatIds.includes(c.id))
-              .map((c) => fold(c.name))
-            if (selectedNames.length > 0 && !selectedNames.some((sn) => fold(j.cat).includes(sn))) return false
-          }
-          if (ts.length && !ts.includes(j.time)) return false
-          if (sh.length && !sh.includes(j.shiftType)) return false
-          if (isUrgentTab && !(j as any).urgent) return false
-          const h = hourly(j)
-          if (pay === "low" && h >= 25000) return false
-          if (pay === "mid" && (h < 25000 || h > 40000)) return false
-          if (pay === "high" && h <= 40000) return false
-          return true
-        })
-        if (isFeaturedTab || sort === "pay") r = [...r].sort((a, b) => hourly(b) - hourly(a))
-        const p = Math.max(1, Math.ceil(r.length / PER))
-        const cur = Math.min(page, p)
-        setJobItems(r.slice((cur - 1) * PER, cur * PER) as unknown as JobSummaryDto[])
-        setTotalCount(r.length)
-        setTotalPages(p)
+        setJobItems([])
+        setTotalCount(0)
+        setTotalPages(1)
       })
       .finally(() => {
         if (isMounted) setLoading(false)
