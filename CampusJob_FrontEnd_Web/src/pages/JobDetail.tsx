@@ -20,6 +20,7 @@ import {
 } from "../api"
 import { Modal, areaCls } from "../components/seeker"
 import { JobCard } from "../components/JobCard"
+import { JobLocationMap } from "../components/JobLocationMap"
 import { Button, linkBtn } from "../components/ui"
 import { actions, useStore } from "../store"
 
@@ -950,7 +951,7 @@ export default function JobDetail({ id }: { id: number }) {
             </div>
           </Block>
 
-          {/* Địa điểm làm việc & Bản đồ - Real Address & Real Geocoordinates */}
+          {/* Địa điểm làm việc & Bản đồ - Dùng cùng công nghệ bản đồ tương tác với phần tạo công việc */}
           <Block title="Địa điểm làm việc & Bản đồ">
             <div className="space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-rule bg-snow p-4">
@@ -976,54 +977,19 @@ export default function JobDetail({ id }: { id: number }) {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-brand border border-rule shadow-xs hover:bg-sky transition"
                   >
-                    <span>Xem Google Maps</span>
+                    <span>Mở Google Maps</span>
                     <span>↗</span>
                   </a>
                 )}
               </div>
 
               {jobDetail.latitude && jobDetail.longitude ? (
-                <div className="overflow-hidden rounded-2xl border border-rule bg-snow shadow-xs">
-                  <iframe
-                    title={`Bản đồ vị trí làm việc tại ${jobAddress}`}
-                    width="100%"
-                    height="280"
-                    frameBorder="0"
-                    scrolling="no"
-                    marginHeight={0}
-                    marginWidth={0}
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${(
-                      jobDetail.longitude - 0.015
-                    ).toFixed(6)}%2C${(jobDetail.latitude - 0.01).toFixed(6)}%2C${(
-                      jobDetail.longitude + 0.015
-                    ).toFixed(6)}%2C${(jobDetail.latitude + 0.01).toFixed(6)}&layer=mapnik&marker=${jobDetail.latitude.toFixed(
-                      6,
-                    )}%2C${jobDetail.longitude.toFixed(6)}`}
-                    className="w-full"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 text-xs text-ink-soft border-t border-rule">
-                    <span>Vị trí thực tế trên bản đồ ({jobAddress})</span>
-                    <div className="flex items-center gap-3">
-                      <a
-                        href={`https://www.openstreetmap.org/?mlat=${jobDetail.latitude}&mlon=${jobDetail.longitude}#map=16/${jobDetail.latitude}/${jobDetail.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium text-brand hover:underline"
-                      >
-                        Mở OpenStreetMap ↗
-                      </a>
-                      <span>•</span>
-                      <a
-                        href={`https://www.google.com/maps/search/?api=1&query=${jobDetail.latitude},${jobDetail.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-semibold text-brand hover:underline"
-                      >
-                        Chỉ đường Google Maps ↗
-                      </a>
-                    </div>
-                  </div>
-                </div>
+                <JobLocationMap
+                  latitude={jobDetail.latitude}
+                  longitude={jobDetail.longitude}
+                  address={jobAddress}
+                  companyName={companyName}
+                />
               ) : (
                 <div className="rounded-2xl border border-dashed border-rule bg-snow p-6 text-center text-sm text-ink-soft">
                   Vị trí làm việc: {jobAddress} (Chưa có tọa độ số)
