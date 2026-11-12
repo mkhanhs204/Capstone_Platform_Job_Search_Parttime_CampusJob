@@ -1353,7 +1353,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 21c-4.418-5.373-7-8.988-7-12a7 7 0 1 1 14 0c0 3.012-2.582 6.627-7 12z" />
                                   <circle cx="12" cy="9" r="2.5" />
                                 </svg>
-                                <span className="truncate">{job.address.split(",").slice(-2).join(",").trim() || job.address}</span>
+                                <span className="truncate">{(job.address || (job as any).district || "Hà Nội").split(",").slice(-2).join(",").trim() || job.address || "Hà Nội"}</span>
                               </div>
                             </div>
                             <button
@@ -1445,7 +1445,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 21c-4.418-5.373-7-8.988-7-12a7 7 0 1 1 14 0c0 3.012-2.582 6.627-7 12z" />
                                     <circle cx="12" cy="9" r="2.5" />
                                   </svg>
-                                  <span className="truncate">{address.split(",").slice(-2).join(",").trim() || address}</span>
+                                  <span className="truncate">{(address || "Hà Nội").split(",").slice(-2).join(",").trim() || address || "Hà Nội"}</span>
                                 </div>
                               </div>
                               <button
