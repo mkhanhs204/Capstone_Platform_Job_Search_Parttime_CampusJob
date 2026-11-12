@@ -57,7 +57,10 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              Content = p.Content,
                              Type = p.Type,
                              IsHidden = p.IsHidden,
-                             ModerationStatus = CampusJob.Application.Features.Moderation.DTOs.PostModerationDecision.StatusCode(p.ModerationStatus),
+                             ModerationStatus = p.ModerationStatus == PostModerationStatus.Passed ? "PASSED"
+                                : p.ModerationStatus == PostModerationStatus.Flagged ? "FLAGGED"
+                                : p.ModerationStatus == PostModerationStatus.PendingReview ? "PENDING_REVIEW"
+                                : p.ModerationStatus == PostModerationStatus.Hidden ? "HIDDEN" : "NOT_ANALYZED",
                              AiConfidenceScore = p.AiConfidenceScore,
                              AiModerationResultJson = p.AiModerationResultJson,
                              CreatedAtUtc = p.CreatedAtUtc,
@@ -121,7 +124,10 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     Content = post.Content,
                     Type = post.Type,
                     IsHidden = post.IsHidden,
-                    ModerationStatus = CampusJob.Application.Features.Moderation.DTOs.PostModerationDecision.StatusCode(post.ModerationStatus),
+                    ModerationStatus = post.ModerationStatus == PostModerationStatus.Passed ? "PASSED"
+                        : post.ModerationStatus == PostModerationStatus.Flagged ? "FLAGGED"
+                        : post.ModerationStatus == PostModerationStatus.PendingReview ? "PENDING_REVIEW"
+                        : post.ModerationStatus == PostModerationStatus.Hidden ? "HIDDEN" : "NOT_ANALYZED",
                     AiConfidenceScore = post.AiConfidenceScore,
                     AiModerationResultJson = post.AiModerationResultJson,
                     CreatedAtUtc = post.CreatedAtUtc,

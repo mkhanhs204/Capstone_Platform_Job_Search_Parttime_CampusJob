@@ -103,7 +103,26 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                     var portfolioMedia = app.JobSeeker?.JobSeekerPortfolioMedia?.ToList()
                         ?? new List<JobSeekerPortfolioMedia>();
 
-                    // B2: Chuan bi du lieu dau vao (CV PDF + Portfolio + CoverLetter)
+                    (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null;
+                    if (!string.IsNullOrWhiteSpace(app.JobSeekerId))
+                    {
+                        try
+                        {
+                            var repMap = await _applicationRepository.GetCandidatesReputationStatsAsync(
+                                [app.JobSeekerId],
+                                cancellationToken);
+                            if (repMap.TryGetValue(app.JobSeekerId, out var rep))
+                            {
+                                reputationStats = rep;
+                            }
+                        }
+                        catch (NotSupportedException)
+                        {
+                            // Fallback cho in-memory fake repository trong unit test
+                        }
+                    }
+
+                    // B2: Chuan bi du lieu dau vao (Full Profile + CV PDF + Portfolio + CoverLetter)
                     CandidateEvaluationInput evaluationInput;
                     try
                     {
@@ -115,17 +134,21 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                             app.CvSnapshotUrl,
                             app.CoverLetter,
                             portfolioMedia,
-                            cancellationToken);
+                            cancellationToken,
+                            app,
+                            reputationStats);
                     }
                     catch (InvalidDataException)
                     {
-                        // Neu tai lieu dinh kem khong hop le/khong doc duoc, khong danh sap ngay neu van co CoverLetter/Caption
+                        // Neu tai lieu dinh kem khong hop le/khong doc duoc, khong danh sap ngay neu van co ho so/CoverLetter/Caption
                         evaluationInput = BuildTextOnlyFallbackInput(
                             app.Job.Title,
                             app.Job.Description,
                             criteriaInputs,
                             app.CoverLetter,
-                            portfolioMedia);
+                            portfolioMedia,
+                            app,
+                            reputationStats);
                     }
 
                     IReadOnlyList<CandidateCriterionEvaluation> aiEvaluations;
@@ -287,14 +310,198 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
             return combined.Length > 1000 ? combined[..1000] : combined;
         }
 
+        public async Task<Result<bool>> ReEvaluateApplicationAsync(
+            long applicationId,
+            CancellationToken cancellationToken = default)
+        {
+            var app = await _applicationRepository.GetApplicationForAiScreeningAsync(
+                applicationId,
+                cancellationToken);
+
+            if (app is null || app.Job is null || app.Job.JobCandidateCriteria.Count == 0)
+            {
+                return Result<bool>.Success(false);
+            }
+
+            var nowUtc = DateTime.UtcNow;
+            var taskEntity = app.AiScreeningTask;
+            if (taskEntity is null)
+            {
+                taskEntity = new AiScreeningTask
+                {
+                    ApplicationId = app.Id,
+                    Application = app,
+                    Status = AiScreeningTaskStatus.Processing,
+                    WorkerId = "manual-recheck",
+                    StartedAtUtc = nowUtc,
+                    CreatedAtUtc = nowUtc,
+                    UpdatedAtUtc = nowUtc
+                };
+                app.AiScreeningTask = taskEntity;
+            }
+            else
+            {
+                taskEntity.Status = AiScreeningTaskStatus.Processing;
+                taskEntity.WorkerId = "manual-recheck";
+                taskEntity.RetryCount = 0;
+                taskEntity.LastError = null;
+                taskEntity.NextRetryAtUtc = null;
+                taskEntity.LockedUntil = nowUtc.Add(DefaultLeaseDuration);
+                taskEntity.UpdatedAtUtc = nowUtc;
+            }
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            try
+            {
+                var criteriaInputs = app.Job.JobCandidateCriteria
+                    .OrderBy(c => c.Id)
+                    .Select(c => new CandidateCriterionInput(
+                        c.Id,
+                        c.CriterionName,
+                        c.CriterionValue,
+                        c.IsRequired))
+                    .ToList();
+
+                var portfolioMedia = app.JobSeeker?.JobSeekerPortfolioMedia?.ToList()
+                    ?? new List<JobSeekerPortfolioMedia>();
+
+                (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null;
+                if (!string.IsNullOrWhiteSpace(app.JobSeekerId))
+                {
+                    try
+                    {
+                        var repMap = await _applicationRepository.GetCandidatesReputationStatsAsync(
+                            [app.JobSeekerId],
+                            cancellationToken);
+                        if (repMap.TryGetValue(app.JobSeekerId, out var rep))
+                        {
+                            reputationStats = rep;
+                        }
+                    }
+                    catch (NotSupportedException)
+                    {
+                    }
+                }
+
+                CandidateEvaluationInput evaluationInput;
+                try
+                {
+                    evaluationInput = await _inputBuilder.BuildAsync(
+                        app.Job.Title,
+                        app.Job.Description,
+                        criteriaInputs,
+                        app.JobSeekerId,
+                        app.CvSnapshotUrl,
+                        app.CoverLetter,
+                        portfolioMedia,
+                        cancellationToken,
+                        app,
+                        reputationStats);
+                }
+                catch (InvalidDataException)
+                {
+                    evaluationInput = BuildTextOnlyFallbackInput(
+                        app.Job.Title,
+                        app.Job.Description,
+                        criteriaInputs,
+                        app.CoverLetter,
+                        portfolioMedia,
+                        app,
+                        reputationStats);
+                }
+
+                IReadOnlyList<CandidateCriterionEvaluation> aiEvaluations;
+                if (evaluationInput.Documents.Count == 0 && evaluationInput.TextSources.Count == 0)
+                {
+                    aiEvaluations = criteriaInputs
+                        .Select(c => new CandidateCriterionEvaluation(
+                            c.Id,
+                            CriteriaMatchStatus.Unknown,
+                            "Ứng viên chưa đính kèm CV, thư giới thiệu hoặc minh chứng hồ sơ để đánh giá tiêu chí này."))
+                        .ToList();
+                }
+                else
+                {
+                    aiEvaluations = await _evaluationClient.EvaluateAsync(evaluationInput, cancellationToken);
+                }
+
+                var evaluatedAtUtc = DateTime.UtcNow;
+                var aiByCriterionId = (aiEvaluations ?? Array.Empty<CandidateCriterionEvaluation>())
+                    .GroupBy(e => e.CriterionId)
+                    .ToDictionary(g => g.Key, g => g.Last());
+
+                var finalEntities = new List<ApplicationCriteriaResult>(criteriaInputs.Count);
+                foreach (var criterion in criteriaInputs)
+                {
+                    if (aiByCriterionId.TryGetValue(criterion.Id, out var eval) &&
+                        Enum.IsDefined(typeof(CriteriaMatchStatus), eval.MatchStatus))
+                    {
+                        var reason = string.IsNullOrWhiteSpace(eval.AiReason)
+                            ? "Đã đánh giá toàn bộ hồ sơ bởi hệ thống AI."
+                            : eval.AiReason.Trim();
+
+                        finalEntities.Add(new ApplicationCriteriaResult
+                        {
+                            ApplicationId = app.Id,
+                            CriterionId = criterion.Id,
+                            MatchStatus = eval.MatchStatus,
+                            AiReason = reason.Length > 1000 ? reason[..1000] : reason,
+                            EvaluatedAtUtc = evaluatedAtUtc
+                        });
+                    }
+                    else
+                    {
+                        finalEntities.Add(new ApplicationCriteriaResult
+                        {
+                            ApplicationId = app.Id,
+                            CriterionId = criterion.Id,
+                            MatchStatus = CriteriaMatchStatus.Unknown,
+                            AiReason = "Chưa đủ thông tin minh chứng trong toàn bộ hồ sơ để kết luận tiêu chí này.",
+                            EvaluatedAtUtc = evaluatedAtUtc
+                        });
+                    }
+                }
+
+                await _unitOfWork.BeginTransactionAsync(cancellationToken);
+                try
+                {
+                    await _applicationRepository.UpsertApplicationCriteriaResultsAsync(
+                        app.Id,
+                        finalEntities,
+                        cancellationToken);
+
+                    MarkTaskCompleted(taskEntity, evaluatedAtUtc);
+
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    await _unitOfWork.CommitTransactionAsync(cancellationToken);
+                    return Result<bool>.Success(true);
+                }
+                catch
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    throw;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                ApplyRetryOrTerminalFailure(taskEntity, ex, DateTime.UtcNow);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                return Result<bool>.Success(false);
+            }
+        }
+
         private static CandidateEvaluationInput BuildTextOnlyFallbackInput(
             string jobTitle,
             string jobDescription,
             IReadOnlyList<CandidateCriterionInput> criteria,
             string? coverLetter,
-            IReadOnlyList<JobSeekerPortfolioMedia> portfolioMedia)
+            IReadOnlyList<JobSeekerPortfolioMedia> portfolioMedia,
+            Domain.Entities.Application? application = null,
+            (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null)
         {
             var textSources = new List<CandidateTextSource>();
+            textSources.AddRange(CandidateEvaluationInputBuilder.BuildProfileTextSources(application, reputationStats));
+
             if (!string.IsNullOrWhiteSpace(coverLetter))
             {
                 textSources.Add(new CandidateTextSource("cover-letter", coverLetter.Trim()));
@@ -305,6 +512,13 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                 if (!string.IsNullOrWhiteSpace(media.Caption))
                 {
                     textSources.Add(new CandidateTextSource($"portfolio:{media.Id}:caption", media.Caption.Trim()));
+                }
+                else if (media.MediaType == PortfolioMediaType.Link &&
+                         !string.IsNullOrWhiteSpace(media.MediaUrl))
+                {
+                    textSources.Add(new CandidateTextSource(
+                        $"portfolio:{media.Id}:link",
+                        $"Liên kết dự án Portfolio: {media.MediaUrl.Trim()}"));
                 }
             }
 

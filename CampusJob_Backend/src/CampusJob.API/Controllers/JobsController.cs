@@ -23,6 +23,7 @@ using CampusJob.Application.Features.Jobs.Queries.GetJobsList;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateCvAccess;
 using CampusJob.Application.Features.Applications.DTOs;
+using CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScreeningTasks;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
 using Microsoft.AspNetCore.Authorization;
@@ -278,6 +279,27 @@ public class JobsController : ControllerBase
         var query = new GetRecruiterCandidateDetailQuery(jobId, applicationId);
         var result = await _getRecruiterCandidateDetailHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "RecruiterOnly")]
+    [HttpPost("{jobId:long}/applications/{applicationId:long}/re-evaluate-ai")]
+    [ProducesResponseType(typeof(RecruiterCandidateDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<RecruiterCandidateDetailDto>> ReEvaluateCandidateAi(
+        [FromRoute] long jobId,
+        [FromRoute] long applicationId,
+        [FromServices] ProcessAiScreeningTasksHandler processAiScreeningTasksHandler,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new GetRecruiterCandidateDetailQuery(jobId, applicationId);
+        await _getRecruiterCandidateDetailHandler.HandleAsync(query, cancellationToken);
+
+        await processAiScreeningTasksHandler.ReEvaluateApplicationAsync(applicationId, cancellationToken);
+
+        var refreshed = await _getRecruiterCandidateDetailHandler.HandleAsync(query, cancellationToken);
+        return Ok(refreshed.Value);
     }
 
     [Authorize(Policy = "RecruiterOnly")]
