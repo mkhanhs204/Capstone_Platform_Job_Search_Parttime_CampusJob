@@ -91,8 +91,12 @@ public class JobRepository : IJobRepository
             .Include(j => j.Category)
             .Include(j => j.Recruiter)
                 .ThenInclude(r => r.User)
+            .Include(j => j.RecurringShifts).ThenInclude(r=>r.Applications)
+            .Include(j => j.Applications)
             .Include(j => j.JobTimeSlots)
                 .ThenInclude(s => s.Applications)
+            .Include(j => j.RecurringShifts).ThenInclude(r => r.Applications)
+            .Include(j => j.Applications)
             .Include(j => j.JobCandidateCriteria)
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
     }
@@ -151,6 +155,8 @@ public class JobRepository : IJobRepository
     {
         return await _dbContext.Categories
             .AsNoTracking()
+            .Include(c => c.Jobs).ThenInclude(j=>j.RecurringShifts).ThenInclude(r=>r.Applications)
+            .Include(c => c.Jobs).ThenInclude(j=>j.Applications)
             .Include(c => c.Jobs)
                 .ThenInclude(j => j.JobTimeSlots)
                     .ThenInclude(s => s.Applications)
@@ -413,6 +419,8 @@ public class JobRepository : IJobRepository
             jobsQuery = jobsQuery.Where(j => j.Urgent == criteria.Urgent.Value);
         }
 
+        if (criteria.JobType.HasValue) jobsQuery = jobsQuery.Where(j=>j.JobType == criteria.JobType.Value);
+        if (criteria.IsRemote.HasValue) jobsQuery = jobsQuery.Where(j=>j.IsRemote == criteria.IsRemote.Value);
         if (criteria.WorkDate.HasValue || criteria.StartTime.HasValue || criteria.EndTime.HasValue)
         {
             jobsQuery = jobsQuery.Where(j => j.JobTimeSlots.Any(s =>

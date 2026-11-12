@@ -52,12 +52,7 @@ public class GetFeaturedJobsHandler
                 .ThenBy(s => s.StartTime)
                 .FirstOrDefault();
 
-            var availableShiftsCount = job.JobTimeSlots.Count(s =>
-            {
-                var occupied = s.Applications.Count(a => a.Status == ApplicationStatus.Confirmed 
-                    || (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now));
-                return s.Vacancies > occupied;
-            });
+            var availableShiftsCount = JobAvailability.Count(job, now);
 
             // Phương án 1: Tự động ẩn các tin nổi bật nếu đã kín toàn bộ ca
             if (availableShiftsCount <= 0)

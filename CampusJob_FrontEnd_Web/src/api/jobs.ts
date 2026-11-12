@@ -1,7 +1,8 @@
+import type { ApplicationWork } from "./applicationWork"
 import { apiClient } from "./client"
 import type { PaginatedResult } from "./savedJobs"
 
-export interface JobSummaryDto {
+export interface JobSummaryDto extends ApplicationWork {
   id: number
   title: string
   companyName: string
@@ -97,6 +98,8 @@ export interface MatchingJobDto {
 }
 
 export interface JobSearchQuery {
+ jobType?: number
+ isRemote?: boolean
   keyword?: string
   provinceCode?: string
   districtCode?: string

@@ -1,3 +1,4 @@
+import { normalizeWork, type ApplicationWork } from './applicationWork'
 import axios from "axios"
 import { apiClient, getErrorMessage } from "./client"
 import { jobsApi } from "./jobs"
@@ -19,10 +20,10 @@ export type AiScreeningTaskStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FA
 
 export type CriteriaMatchStatus = "MATCH" | "NO_MATCH" | "UNKNOWN"
 
-export interface ApplicationSummaryDto {
+export interface ApplicationSummaryDto extends ApplicationWork {
   id: number
   jobId: number
-  jobTimeSlotId: number
+  jobTimeSlotId: number | null
   jobTitle: string
   companyName: string
   workDate: string
@@ -61,10 +62,10 @@ export interface ApplicationCriterionResultDto {
   evaluatedAtUtc: string
 }
 
-export interface ApplicationDetailDto {
+export interface ApplicationDetailDto extends ApplicationWork {
   id: number
   jobId: number
-  jobTimeSlotId: number
+  jobTimeSlotId: number | null
   jobTitle: string
   jobDescription: string
   address: string
@@ -102,7 +103,9 @@ export interface GetMyApplicationsParams {
 }
 
 export interface ApplyForShiftPayload {
-  jobTimeSlotId: number
+  jobId?: number
+  jobRecurringShiftId?: number | null
+  jobTimeSlotId: number | null
   coverNote?: string | null
   attachCurrentCv?: boolean
 }
@@ -131,7 +134,11 @@ export interface PublicJobRecruiterSummaryDto {
   isVerified?: boolean
 }
 
-export interface PublicJobDetailDto {
+export interface PublicJobDetailDto extends ApplicationWork {
+ recurringShifts?: import("./recruiters").JobRecurringShiftDto[]
+ remainingVacancies?: number
+ vacancies?: number
+ coverImageUrl?: string | null
   id: number
   title: string
   description: string
@@ -490,7 +497,8 @@ function normalizeApplicationSummaryDto(raw: any): ApplicationSummaryDto {
   return {
     id: Number(raw.id),
     jobId: Number(raw.jobId),
-    jobTimeSlotId: Number(raw.jobTimeSlotId),
+    ...normalizeWork(raw),
+    jobTimeSlotId: raw.jobTimeSlotId == null ? null : Number(raw.jobTimeSlotId),
     jobTitle: raw.jobTitle ?? "",
     companyName: raw.companyName ?? "",
     workDate: String(raw.workDate ?? ""),
@@ -531,7 +539,8 @@ function normalizeApplicationDetailDto(raw: any): ApplicationDetailDto {
   return {
     id: Number(raw.id),
     jobId: Number(raw.jobId),
-    jobTimeSlotId: Number(raw.jobTimeSlotId),
+    ...normalizeWork(raw),
+    jobTimeSlotId: raw.jobTimeSlotId == null ? null : Number(raw.jobTimeSlotId),
     jobTitle: raw.jobTitle ?? "",
     jobDescription: raw.jobDescription ?? "",
     address: raw.address ?? "",
@@ -644,6 +653,8 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
     : []
 
   return {
+    ...normalizeWork(raw),
+    recurringShifts: raw.recurringShifts ?? [], remainingVacancies: raw.remainingVacancies ?? 0, vacancies: raw.vacancies, coverImageUrl:raw.coverImageUrl,
     id: Number(raw?.id ?? fallbackJobId),
     title: String(raw?.title ?? ""),
     description: String(raw?.description ?? ""),
@@ -740,6 +751,7 @@ export const applicationsApi = {
     const trimmedNote = payload.coverNote?.trim() ?? null
     const { data } = await apiClient.post<any>("/applications", {
       jobTimeSlotId: payload.jobTimeSlotId,
+      jobId: payload.jobId, jobRecurringShiftId: payload.jobRecurringShiftId,
       coverNote: trimmedNote ? trimmedNote : null,
       attachCurrentCv: Boolean(payload.attachCurrentCv),
     })
