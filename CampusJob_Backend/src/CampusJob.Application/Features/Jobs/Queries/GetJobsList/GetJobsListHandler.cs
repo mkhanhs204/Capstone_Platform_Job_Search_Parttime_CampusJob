@@ -26,9 +26,33 @@ public class GetJobsListHandler
         var page = query.Page <= 0 ? 1 : query.Page;
         var pageSize = query.PageSize <= 0 ? 10 : Math.Min(query.PageSize, 50);
 
+        var categoryIdSet = new HashSet<int>();
+        if (query.CategoryIds != null && query.CategoryIds.Count > 0)
+        {
+            foreach (var cid in query.CategoryIds)
+            {
+                if (cid > 0) categoryIdSet.Add(cid);
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(query.Categories))
+        {
+            foreach (var part in query.Categories.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (int.TryParse(part, out var cid) && cid > 0)
+                {
+                    categoryIdSet.Add(cid);
+                }
+            }
+        }
+        if (query.CategoryId.HasValue && query.CategoryId.Value > 0)
+        {
+            categoryIdSet.Add(query.CategoryId.Value);
+        }
+
         var criteria = new JobSearchCriteriaDto(
             Keyword: query.Keyword,
             CategoryId: query.CategoryId,
+            CategoryIds: categoryIdSet.Count > 0 ? categoryIdSet : null,
             MinSalary: query.MinSalary,
             MaxSalary: query.MaxSalary,
             Urgent: query.Urgent,

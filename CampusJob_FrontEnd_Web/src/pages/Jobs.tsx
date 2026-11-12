@@ -68,15 +68,33 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     params.get("province") ?? (params.get("area") ? "01" : "01")
   )
   const [districtCode, setDistrictCode] = useState(params.get("district") ?? "")
-  const rawCatParam = params.get("category") ?? params.get("cat") ?? params.get("categoryId")
-  const parsedCatId =
-    rawCatParam && !isNaN(Number(rawCatParam)) && Number(rawCatParam) > 0
-      ? Number(rawCatParam)
-      : undefined
-  const [selectedCatId, setSelectedCatId] = useState<number | undefined>(parsedCatId)
-  const [selectedCatName, setSelectedCatName] = useState<string>(
-    params.get("cat") ?? (!parsedCatId ? (rawCatParam ?? "") : "")
-  )
+  const parseCatParams = (sp: URLSearchParams) => {
+    const rawIds = sp.get("categories") ?? sp.get("categoryIds") ?? sp.get("category") ?? sp.get("categoryId")
+    const rawCatName = sp.get("cat") ?? ""
+    const ids: number[] = []
+    const names: string[] = []
+
+    if (rawIds) {
+      for (const p of rawIds.split(",")) {
+        const num = Number(p.trim())
+        if (!isNaN(num) && num > 0) {
+          if (!ids.includes(num)) ids.push(num)
+        } else if (p.trim() && !names.includes(p.trim())) {
+          names.push(p.trim())
+        }
+      }
+    }
+    if (rawCatName) {
+      for (const p of rawCatName.split(",")) {
+        if (p.trim() && !names.includes(p.trim())) names.push(p.trim())
+      }
+    }
+    return { ids, names }
+  }
+
+  const initialCats = parseCatParams(params)
+  const [selectedCatIds, setSelectedCatIds] = useState<number[]>(initialCats.ids)
+  const [pendingCatNames, setPendingCatNames] = useState<string[]>(initialCats.names)
   const [onlyUrgent, setOnlyUrgent] = useState<boolean>(initialTab === "urgent")
   const [pay, setPay] = useState("")
   const [ts, setTs] = useState<string[]>([])
@@ -213,34 +231,13 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       setPage(1)
     }
 
-    const rawCat = params.get("category") ?? params.get("cat") ?? params.get("categoryId")
-    if (rawCat) {
-      const numId = Number(rawCat)
-      if (!isNaN(numId) && numId > 0) {
-        setSelectedCatId(numId)
-        if (categoriesList.length > 0) {
-          const found = categoriesList.find((c) => c.id === numId)
-          if (found) {
-            setSelectedCatName(found.name)
-            const idx = categoriesList.findIndex((c) => c.id === found.id)
-            if (idx >= 6) setMore(true)
-          }
-        }
-      } else {
-        setSelectedCatName(rawCat)
-        if (categoriesList.length > 0) {
-          const found = categoriesList.find(
-            (c) =>
-              c.name.toLowerCase() === rawCat.toLowerCase() ||
-              c.name.toLowerCase().includes(rawCat.toLowerCase()) ||
-              rawCat.toLowerCase().includes(c.name.toLowerCase())
-          )
-          if (found) {
-            setSelectedCatId(found.id)
-            const idx = categoriesList.findIndex((c) => c.id === found.id)
-            if (idx >= 6) setMore(true)
-          }
-        }
+    const parsed = parseCatParams(params)
+    if (parsed.ids.length > 0 || parsed.names.length > 0) {
+      if (parsed.names.length > 0) {
+        setPendingCatNames(parsed.names)
+      }
+      if (parsed.ids.length > 0) {
+        setSelectedCatIds(parsed.ids)
       }
       setPage(1)
     }
@@ -254,21 +251,23 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       .then((data) => {
         if (isMounted && data && data.length > 0) {
           setCategoriesList(data)
-          const rawCat = params.get("category") ?? params.get("cat") ?? params.get("categoryId")
-          if (rawCat) {
-            const numId = Number(rawCat)
+          const parsed = parseCatParams(params)
+          const matchedIds = [...parsed.ids]
+          for (const name of parsed.names) {
             const found = data.find(
               (c) =>
-                (!isNaN(numId) && numId > 0 && c.id === numId) ||
-                c.name.toLowerCase() === rawCat.toLowerCase() ||
-                c.name.toLowerCase().includes(rawCat.toLowerCase()) ||
-                rawCat.toLowerCase().includes(c.name.toLowerCase())
+                c.name.toLowerCase() === name.toLowerCase() ||
+                c.name.toLowerCase().includes(name.toLowerCase()) ||
+                name.toLowerCase().includes(c.name.toLowerCase())
             )
-            if (found) {
-              setSelectedCatId(found.id)
-              setSelectedCatName(found.name)
-              const idx = data.findIndex((c) => c.id === found.id)
-              if (idx >= 6) setMore(true)
+            if (found && !matchedIds.includes(found.id)) {
+              matchedIds.push(found.id)
+            }
+          }
+          if (matchedIds.length > 0) {
+            setSelectedCatIds(matchedIds)
+            if (matchedIds.some((id) => data.findIndex((c) => c.id === id) >= 6)) {
+              setMore(true)
             }
           }
         }
@@ -278,6 +277,31 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       isMounted = false
     }
   }, [params])
+
+  // Map tên danh mục đang chờ sang ID khi categoriesList sẵn sàng
+  useEffect(() => {
+    if (pendingCatNames.length > 0 && categoriesList.length > 0) {
+      const addedIds: number[] = []
+      for (const name of pendingCatNames) {
+        const found = categoriesList.find(
+          (c) =>
+            c.name.toLowerCase() === name.toLowerCase() ||
+            c.name.toLowerCase().includes(name.toLowerCase()) ||
+            name.toLowerCase().includes(c.name.toLowerCase())
+        )
+        if (found && !selectedCatIds.includes(found.id) && !addedIds.includes(found.id)) {
+          addedIds.push(found.id)
+        }
+      }
+      if (addedIds.length > 0) {
+        setSelectedCatIds((prev) => Array.from(new Set([...prev, ...addedIds])))
+        setPendingCatNames([])
+        if (addedIds.some((id) => categoriesList.findIndex((c) => c.id === id) >= 6)) {
+          setMore(true)
+        }
+      }
+    }
+  }, [pendingCatNames, categoriesList, selectedCatIds])
 
   // Tải danh sách AI Matching nếu đăng nhập với vai trò seeker
   useEffect(() => {
@@ -329,7 +353,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       keyword: debouncedQ.trim() || undefined,
       provinceCode: provinceCode === "all" ? undefined : provinceCode || undefined,
       districtCode: districtCode || undefined,
-      categoryId: selectedCatId,
+      categoryId: selectedCatIds.length === 1 ? selectedCatIds[0] : undefined,
+      categoryIds: selectedCatIds.length > 0 ? selectedCatIds : undefined,
+      categories: selectedCatIds.length > 0 ? selectedCatIds.join(",") : undefined,
       minSalary: pay === "mid" ? 25000 : pay === "high" ? 40000 : undefined,
       maxSalary: pay === "low" ? 25000 : pay === "mid" ? 40000 : undefined,
       urgent: isUrgentTab ? true : undefined,
@@ -362,7 +388,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           const hay = fold(`${j.title} ${j.company} ${j.tagline} ${j.cat} ${j.district}`)
           if (debouncedQ && !fold(debouncedQ).split(" ").every((w) => hay.includes(w))) return false
           if (distName && !fold(j.district).includes(fold(distName))) return false
-          if (selectedCatName && j.cat !== selectedCatName) return false
+          if (selectedCatIds.length > 0) {
+            const selectedNames = categoriesList
+              .filter((c) => selectedCatIds.includes(c.id))
+              .map((c) => fold(c.name))
+            if (selectedNames.length > 0 && !selectedNames.some((sn) => fold(j.cat).includes(sn))) return false
+          }
           if (ts.length && !ts.includes(j.time)) return false
           if (sh.length && !sh.includes(j.shiftType)) return false
           if (isUrgentTab && !(j as any).urgent) return false
@@ -390,8 +421,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     debouncedQ,
     provinceCode,
     districtCode,
-    selectedCatId,
-    selectedCatName,
+    selectedCatIds,
     onlyUrgent,
     activeTab,
     pay,
@@ -420,15 +450,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     }
   }
 
-  // Toggle danh mục ngành nghề
+  // Toggle danh mục ngành nghề (chọn nhiều ngành nghề)
   const toggleCategory = (cat: CategoryDto) => {
-    if (selectedCatId === cat.id) {
-      setSelectedCatId(undefined)
-      setSelectedCatName("")
-    } else {
-      setSelectedCatId(cat.id)
-      setSelectedCatName(cat.name)
-    }
+    setSelectedCatIds((prev) =>
+      prev.includes(cat.id) ? prev.filter((id) => id !== cat.id) : [...prev, cat.id]
+    )
     setPage(1)
   }
 
@@ -444,8 +470,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     setDebouncedQ("")
     setProvinceCode("01")
     setDistrictCode("")
-    setSelectedCatId(undefined)
-    setSelectedCatName("")
+    setSelectedCatIds([])
     setOnlyUrgent(false)
     if (activeTab === "urgent") setActiveTab("all")
     setPay("")
@@ -530,17 +555,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
             ] as [string, () => void],
           ]
         : []),
-    ...(selectedCatName
-      ? [
-          [
-            `Ngành: ${selectedCatName}`,
-            () => {
-              setSelectedCatId(undefined)
-              setSelectedCatName("")
-            },
-          ] as [string, () => void],
-        ]
-      : []),
+    ...selectedCatIds.map((cid) => {
+      const cat = categoriesList.find((c) => c.id === cid)
+      const name = cat?.name ?? `Ngành #${cid}`
+      return [
+        `Ngành: ${name}`,
+        () => {
+          setSelectedCatIds((prev) => prev.filter((id) => id !== cid))
+          setPage(1)
+        },
+      ] as [string, () => void]
+    }),
     ...(pay
       ? [[pays.find((p) => p[0] === pay)![1], () => setPay("")] as [string, () => void]]
       : []),
@@ -567,10 +592,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         const hay = fold(`${m.title} ${m.companyName} ${m.category || ""} ${m.address || ""}`)
         if (!fold(debouncedQ).split(" ").every((w) => hay.includes(w))) return false
       }
-      if (selectedCatName) {
+      if (selectedCatIds.length > 0) {
+        const selectedNames = categoriesList
+          .filter((c) => selectedCatIds.includes(c.id))
+          .map((c) => fold(c.name))
         const jobCat = fold(m.category || "")
-        const targetCat = fold(selectedCatName)
-        if (!jobCat.includes(targetCat) && !targetCat.includes(jobCat)) return false
+        if (selectedNames.length > 0 && !selectedNames.some((sn) => jobCat.includes(sn) || sn.includes(jobCat))) return false
       }
       if (onlyUrgent && !m.urgent) return false
       const s = Number(m.salaryPerHour || 0)
@@ -579,7 +606,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       if (pay === "high" && s <= 40000) return false
       return true
     })
-  }, [matchingJobs, debouncedQ, selectedCatName, onlyUrgent, pay])
+  }, [matchingJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay])
 
   // Lọc danh sách việc làm đã theo dõi (saved)
   const filteredSavedJobs = useMemo(() => {
@@ -631,10 +658,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         const hay = fold(`${j.title} ${j.companyName} ${j.categoryName || ""} ${j.address || ""}`)
         if (!fold(debouncedQ).split(" ").every((w) => hay.includes(w))) return false
       }
-      if (selectedCatName && j.categoryName) {
+      if (selectedCatIds.length > 0 && j.categoryName) {
+        const selectedNames = categoriesList
+          .filter((c) => selectedCatIds.includes(c.id))
+          .map((c) => fold(c.name))
         const jobCat = fold(j.categoryName)
-        const targetCat = fold(selectedCatName)
-        if (!jobCat.includes(targetCat) && !targetCat.includes(jobCat)) return false
+        if (selectedNames.length > 0 && !selectedNames.some((sn) => jobCat.includes(sn) || sn.includes(jobCat))) return false
       }
       if (onlyUrgent && !j.urgent) return false
       const s = Number(j.salaryPerHour || 0)
@@ -643,7 +672,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       if (pay === "high" && s <= 40000) return false
       return true
     })
-  }, [savedJobs, saved, jobItems, featuredJobs, urgentJobs, debouncedQ, selectedCatName, onlyUrgent, pay])
+  }, [savedJobs, saved, jobItems, featuredJobs, urgentJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay])
 
   // Danh sách công việc hiển thị ở Catalog theo tab hiện tại
   const currentCatalogItems = useMemo(() => {
@@ -740,13 +769,13 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         return {
           title: "Tất cả việc làm",
           countText: `${activeTotalCount} việc làm ${
-            debouncedQ || districtCode || selectedCatId || pay || onlyUrgent
+            debouncedQ || districtCode || selectedCatIds.length > 0 || pay || onlyUrgent
               ? "phù hợp tiêu chí"
               : "đang mở tuyển dụng"
           }`,
         }
     }
-  }, [activeTab, activeTotalCount, debouncedQ, districtCode, selectedCatId, pay, onlyUrgent])
+  }, [activeTab, activeTotalCount, debouncedQ, districtCode, selectedCatIds, pay, onlyUrgent])
 
   // Danh sách gợi ý không trùng lặp với danh sách nổi bật
   const suggestedDisplayJobs = useMemo(() => {
@@ -958,7 +987,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 {visibleCats.map((c) => (
                   <Check
                     key={c.id}
-                    on={selectedCatId === c.id}
+                    on={selectedCatIds.includes(c.id)}
                     onChange={() => toggleCategory(c)}
                     label={c.name}
                     right={<span className="text-xs text-ink-soft">{c.totalActiveJobs}</span>}
