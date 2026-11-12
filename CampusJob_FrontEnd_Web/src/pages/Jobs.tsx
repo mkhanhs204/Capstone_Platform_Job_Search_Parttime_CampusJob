@@ -343,13 +343,15 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       .then((res) => {
         if (!isMounted) return
         if (res && res.items) {
-          const sortedItems = [...res.items].sort((a, b) => {
+          // Phương án 1: Tự động ẩn tin đã hết ca (chỉ lấy tin còn ít nhất 1 ca mở)
+          const openJobs = res.items.filter((j) => (j.availableShiftsCount ?? 0) > 0)
+          const sortedItems = [...openJobs].sort((a, b) => {
             if (a.urgent !== b.urgent) return a.urgent ? -1 : 1
             return 0
           })
           setJobItems(sortedItems)
-          setTotalCount(res.totalCount)
-          setTotalPages(Math.max(1, res.totalPages))
+          setTotalCount(openJobs.length)
+          setTotalPages(Math.max(1, Math.ceil(openJobs.length / PER)))
         }
       })
       .catch((err) => {

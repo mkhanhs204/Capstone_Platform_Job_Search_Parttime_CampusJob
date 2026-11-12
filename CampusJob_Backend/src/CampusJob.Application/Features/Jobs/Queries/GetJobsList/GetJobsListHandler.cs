@@ -87,6 +87,12 @@ public class GetJobsListHandler
                 return s.Vacancies > occupied;
             });
 
+            // Phương án 1: Tự động ẩn các tin tuyển dụng đã hết ca (không còn ca nào có chỗ trống)
+            if (availableShiftsCount <= 0)
+            {
+                continue;
+            }
+
             items.Add(new JobSummaryDto(
                 Id: job.Id,
                 Title: job.Title,
