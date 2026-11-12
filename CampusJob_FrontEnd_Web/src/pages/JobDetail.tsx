@@ -908,10 +908,21 @@ export default function JobDetail({ id }: { id: number }) {
                                 </span>
                               </div>
                               <p className="mt-1 text-xs text-gray-600">
-                                Chỉ tiêu:{" "}
-                                <strong className="text-gray-900 font-semibold">
-                                  Còn {s.remainingVacancies}/{s.vacancies} suất
-                                </strong>
+                                {isFull ? (
+                                  <span>
+                                    Chỉ tiêu: <strong className="text-gray-900 font-semibold">{s.vacancies} người</strong> · Đã nhận đủ ({s.vacancies}/{s.vacancies})
+                                  </span>
+                                ) : (
+                                  <span>
+                                    Chỉ tiêu: <strong className="text-gray-900 font-semibold">{s.vacancies} người</strong> ·{" "}
+                                    <strong className="text-emerald-700 font-semibold">
+                                      Còn trống {s.remainingVacancies} chỗ
+                                    </strong>{" "}
+                                    <span className="text-gray-500">
+                                      (Đã nhận {Math.max(0, s.vacancies - s.remainingVacancies)}/{s.vacancies})
+                                    </span>
+                                  </span>
+                                )}
                               </p>
                             </div>
                           </div>
@@ -1207,7 +1218,11 @@ export default function JobDetail({ id }: { id: number }) {
                               Ca #{s.id} · {formatShiftWindowVi(s.workDate, s.startTime, s.endTime)}
                             </p>
                             <p className="text-xs text-ink-soft">
-                              Còn {s.remainingVacancies}/{s.vacancies} suất
+                              {isFull ? (
+                                <span>Chỉ tiêu {s.vacancies} người · Đã nhận đủ ({s.vacancies}/{s.vacancies})</span>
+                              ) : (
+                                <span>Chỉ tiêu {s.vacancies} người · Còn trống {s.remainingVacancies} chỗ (Đã nhận {Math.max(0, s.vacancies - s.remainingVacancies)}/{s.vacancies})</span>
+                              )}
                             </p>
                           </div>
                         </div>

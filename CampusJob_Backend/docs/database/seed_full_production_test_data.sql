@@ -405,9 +405,10 @@ INSERT INTO `job_time_slots` (`id`, `job_id`, `work_date`, `start_time`, `end_ti
 (2004, 202, CURDATE() + INTERVAL 1 DAY, '18:00:00', '22:30:00', 3), -- 3 Confirmed -> ĐÃ ĐẦY (0/3)
 (2005, 202, CURDATE() + INTERVAL 2 DAY, '18:00:00', '22:30:00', 3), -- 1 Confirmed -> ĐANG THIẾU (CÒN 2/3)
 
--- Job 203: Phụ Bếp Bánh Mì Chảo (1 ca đang thiếu CÒN 1/2, 1 ca ĐÃ ĐỦ 0/1)
-(2006, 203, CURDATE() + INTERVAL 1 DAY, '06:00:00', '11:00:00', 2), -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2 SUẤT - APPLY ĐƯỢC!)
-(2025, 203, CURDATE() + INTERVAL 2 DAY, '06:00:00', '11:00:00', 1), -- 1 Confirmed -> ĐÃ ĐỦ SUẤT (0/1)
+-- Job 203: Phụ Bếp Bánh Mì Chảo (Ca 2006 & 2025 CÒN TRỐNG 1 CHỖ - APPLY ĐƯỢC; Ca 2027 ĐÃ ĐỦ SUẤT 1/1)
+(2006, 203, CURDATE() + INTERVAL 1 DAY, '06:00:00', '11:00:00', 2), -- 1 Confirmed -> CÒN TRỐNG 1/2 (APPLY ĐƯỢC!)
+(2025, 203, CURDATE() + INTERVAL 2 DAY, '06:00:00', '11:00:00', 2), -- 1 Confirmed -> CÒN TRỐNG 1/2 (APPLY ĐƯỢC!)
+(2027, 203, CURDATE() + INTERVAL 3 DAY, '06:00:00', '11:00:00', 1), -- 1 Confirmed -> ĐÃ NHẬN ĐỦ 1/1 (HẾT CHỖ)
 
 -- Job 204: Gia Sư Toán Ôn Thi (1 ca đầy, 1 ca đang thiếu)
 (2007, 204, CURDATE() + INTERVAL 1 DAY, '18:30:00', '20:30:00', 1), -- 1 Confirmed -> ĐÃ ĐẦY (0/1)
@@ -565,9 +566,10 @@ INSERT INTO `applications` (`id`, `jobseeker_id`, `job_id`, `job_time_slot_id`, 
 (208, 'usr-sv-03', 202, 2004, NULL, 'CONFIRMED', 'Em có kinh nghiệm bưng bê order món nhanh nhẹn.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 3 HOUR, NOW() - INTERVAL 3 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
 (209, 'usr-sv-04', 202, 2005, NULL, 'CONFIRMED', 'Em xin nhận ca tối ngày thứ 2.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
 (210, 'usr-sv-05', 202, 2005, NULL, 'PENDING', 'Em là sinh viên năm nhất ĐH Thủy Lợi muốn tìm việc làm thêm.', '/sample_cv.pdf', NOW() - INTERVAL 3 HOUR, NULL, NULL, NULL, NULL, NULL, NULL, NOW()),
--- Job 203: Bánh Mì Chảo (Slot 2006 có 1 confirmed -> CÒN 1/2 SUẤT; Slot 2025 có 1 confirmed -> ĐÃ ĐỦ 0/1)
+-- Job 203: Bánh Mì Chảo (Slot 2006 có 1 confirmed -> CÒN 1/2; Slot 2025 có 1 confirmed -> CÒN 1/2; Slot 2027 có 1 confirmed -> ĐÃ ĐỦ 1/1)
 (211, 'usr-sv-01', 203, 2006, NULL, 'CONFIRMED', 'Em xin phụ bếp ca sáng bánh mì chảo.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() + INTERVAL 12 HOUR, NOW() - INTERVAL 6 HOUR, NOW() - INTERVAL 6 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
 (226, 'usr-sv-02', 203, 2025, NULL, 'CONFIRMED', 'Em đăng ký phụ bếp ca sáng ngày kia.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 4 HOUR, NOW() - INTERVAL 4 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(245, 'usr-sv-03', 203, 2027, NULL, 'CONFIRMED', 'Em xin nhận ca sáng ngày thứ 3 đã kín chỗ.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
 
 -- Job 204: Gia Sư Toán
 (212, 'usr-sv-02', 204, 2007, NULL, 'CONFIRMED', 'Em từng đạt giải Nhì Toán tỉnh, rất mong nhận lớp gia sư này.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
