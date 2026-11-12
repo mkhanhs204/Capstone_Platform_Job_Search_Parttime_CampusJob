@@ -140,11 +140,15 @@ public class JobRepository : IJobRepository
 
         return await _dbContext.Jobs
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(j => j.Category)
             .Include(j => j.Recruiter)
                 .ThenInclude(r => r.User)
             .Include(j => j.JobTimeSlots)
                 .ThenInclude(ts => ts.Applications)
+            .Include(j => j.RecurringShifts)
+                .ThenInclude(rs => rs.Applications)
+            .Include(j => j.Applications)
             .Where(j =>
                 //  Trạng thái đang mở
                 j.Status == JobStatus.Open &&
@@ -156,12 +160,30 @@ public class JobRepository : IJobRepository
                  j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired) &&
                 // Tin chưa hết hạn (nếu có đặt ngày hết hạn)
                 (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc) &&
-                // Tồn tại ít nhất 1 ca làm tương lai còn chỗ trống
-                j.JobTimeSlots.Any(ts =>
-                    ts.WorkDate >= today && // Ca làm từ hôm nay trở đi
-                    ts.Vacancies > ts.Applications.Count(a =>
-                        a.Status == ApplicationStatus.Confirmed || // Ứng viên đã được xác nhận đi làm
-                        (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc) // Hoặc đang giữ chỗ offer chưa hết hạn
+                (
+                    // 1. SPECIFIC_SHIFT: Tồn tại ít nhất 1 ca làm tương lai còn chỗ trống
+                    (j.JobType == JobType.SpecificShift && j.JobTimeSlots.Any(ts =>
+                        ts.WorkDate >= today && // Ca làm từ hôm nay trở đi
+                        ts.Vacancies > ts.Applications.Count(a =>
+                            a.Status == ApplicationStatus.Confirmed || // Ứng viên đã được xác nhận đi làm
+                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc) // Hoặc đang giữ chỗ offer chưa hết hạn
+                        )
+                    )) ||
+                    // 2. RECURRING_PARTTIME: Tồn tại ít nhất 1 nhóm ca còn hạn và còn chỗ trống
+                    (j.JobType == JobType.RecurringParttime && j.RecurringShifts.Any(rs =>
+                        rs.EndDate >= today &&
+                        rs.Vacancies > rs.Applications.Count(a =>
+                            a.Status == ApplicationStatus.Confirmed ||
+                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc)
+                        )
+                    )) ||
+                    // 3. PROJECT_DEADLINE: Chưa qua deadline (nếu có) và còn chỉ tiêu
+                    (j.JobType == JobType.ProjectDeadline &&
+                        (!j.Deadline.HasValue || j.Deadline.Value > nowUtc) &&
+                        j.Vacancies > j.Applications.Count(a =>
+                            a.Status == ApplicationStatus.Confirmed ||
+                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc)
+                        )
                     )
                 )
             )

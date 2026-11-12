@@ -231,6 +231,189 @@ public class AvailabilityMatchingTests
         Assert.NotEmpty(result.Value);
     }
 
+    [Fact]
+    public async Task GetRecommendationsAsync_ShouldMatchRecurringJob_WhenCandidateScheduleIsFree()
+    {
+        // Arrange
+        var seekerId = "seeker-recurring-01";
+        var fakeJobRepo = new FakeJobRepository();
+        var fakeSeekerRepo = new FakeJobSeekerRepository();
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var query = new GetMatchingJobsQuery(
+            JobSeekerId: seekerId,
+            Latitude: 21.0285,
+            Longitude: 105.8542,
+            PreferredSalary: 25000m
+        );
+
+        fakeJobRepo.Jobs.Add(new Job
+        {
+            Id = 201,
+            Title = "Nhân viên trực tổng đài part-time",
+            JobType = JobType.RecurringParttime,
+            CategoryId = 1,
+            Category = new Category { Id = 1, Name = "CSKH" },
+            Salary = 28000m,
+            Status = JobStatus.Open,
+            Location = GeoFactory.CreatePoint(new Coordinate(105.8542, 21.0285)),
+            RecurringShifts = new List<JobRecurringShift>
+            {
+                new()
+                {
+                    Id = 1,
+                    ShiftName = "Ca tối (18:00 – 22:00)",
+                    DaysOfWeek = "[1,3,5]", // T2, T4, T6
+                    StartTime = new TimeSpan(18, 0, 0),
+                    EndTime = new TimeSpan(22, 0, 0),
+                    StartDate = today,
+                    EndDate = today.AddDays(30),
+                    Vacancies = 2
+                }
+            }
+        });
+
+        fakeSeekerRepo.Preferences = new JobSeekerPreference
+        {
+            JobSeekerId = seekerId,
+            MaxDistanceKm = 10m,
+            ExpectedSalaryMin = 25000m
+        };
+
+        var coordinator = new MatchingCoordinator(fakeJobRepo, fakeSeekerRepo);
+
+        // Act
+        var result = await coordinator.GetRecommendationsAsync(query);
+
+        // Assert
+        Assert.Single(result);
+        Assert.Equal(201, result[0].JobId);
+        Assert.Equal(JobType.RecurringParttime, result[0].JobType);
+        Assert.Equal(1.0, result[0].Explanation?.ScheduleScore);
+        Assert.Contains(result[0].Explanation!.Highlights, h => h.Contains("Khớp 100% lịch rảnh"));
+    }
+
+    [Fact]
+    public async Task GetRecommendationsAsync_ShouldFilterOutRecurringJob_WhenScheduleConflicts()
+    {
+        // Arrange
+        var seekerId = "seeker-recurring-busy";
+        var fakeJobRepo = new FakeJobRepository();
+        var fakeSeekerRepo = new FakeJobSeekerRepository();
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var query = new GetMatchingJobsQuery(
+            JobSeekerId: seekerId,
+            Latitude: 21.0285,
+            Longitude: 105.8542,
+            PreferredSalary: 25000m
+        );
+
+        fakeJobRepo.Jobs.Add(new Job
+        {
+            Id = 202,
+            Title = "Nhân viên trực fanpage cố định",
+            JobType = JobType.RecurringParttime,
+            CategoryId = 1,
+            Salary = 30000m,
+            Status = JobStatus.Open,
+            Location = GeoFactory.CreatePoint(new Coordinate(105.8542, 21.0285)),
+            RecurringShifts = new List<JobRecurringShift>
+            {
+                new()
+                {
+                    Id = 2,
+                    ShiftName = "Ca sáng (08:00 – 12:00)",
+                    DaysOfWeek = "[1]", // Chỉ làm Thứ Hai
+                    StartTime = new TimeSpan(8, 0, 0),
+                    EndTime = new TimeSpan(12, 0, 0),
+                    StartDate = today,
+                    EndDate = today.AddDays(30),
+                    Vacancies = 1
+                }
+            }
+        });
+
+        // Seeker is busy every Monday 08:00 - 12:00
+        var mondaySchedule = new JobSeekerSchedule
+        {
+            JobSeekerId = seekerId,
+            DayOfWeek = ScheduleDay.Monday,
+            JobSeekerBusySlots = new List<JobSeekerBusySlot>
+            {
+                new()
+                {
+                    TimeSlot = new TimeSlot { StartTime = new TimeSpan(8, 0, 0), EndTime = new TimeSpan(12, 0, 0) }
+                }
+            }
+        };
+        fakeSeekerRepo.WeeklySchedules.Add(mondaySchedule);
+
+        var coordinator = new MatchingCoordinator(fakeJobRepo, fakeSeekerRepo);
+
+        // Act
+        var result = await coordinator.GetRecommendationsAsync(query);
+
+        // Assert
+        Assert.Empty(result); // 100% conflict -> filtered out
+    }
+
+    [Fact]
+    public async Task GetRecommendationsAsync_ShouldMatchProjectDeadlineJob_AndIgnoreDistance_WhenIsRemote()
+    {
+        // Arrange
+        var seekerId = "seeker-project-remote";
+        var fakeJobRepo = new FakeJobRepository();
+        var fakeSeekerRepo = new FakeJobSeekerRepository();
+
+        var query = new GetMatchingJobsQuery(
+            JobSeekerId: seekerId,
+            Latitude: 21.0285,
+            Longitude: 105.8542, // Hanoi
+            PreferredSalary: 50000m
+        );
+
+        // Job located in Ho Chi Minh City (10.7769, 106.7009), >1000km away, but isRemote = true
+        fakeJobRepo.Jobs.Add(new Job
+        {
+            Id = 301,
+            Title = "Thiết kế Banner và Landing Page Dự án",
+            JobType = JobType.ProjectDeadline,
+            IsRemote = true,
+            CategoryId = 5,
+            Category = new Category { Id = 5, Name = "Thiết kế đồ họa" },
+            Salary = 60000m,
+            Vacancies = 3,
+            Deadline = DateTime.UtcNow.AddDays(14),
+            Status = JobStatus.Open,
+            Location = GeoFactory.CreatePoint(new Coordinate(106.7009, 10.7769))
+        });
+
+        // Seeker has max distance of only 10km
+        fakeSeekerRepo.Preferences = new JobSeekerPreference
+        {
+            JobSeekerId = seekerId,
+            MaxDistanceKm = 10m,
+            ExpectedSalaryMin = 50000m
+        };
+
+        var coordinator = new MatchingCoordinator(fakeJobRepo, fakeSeekerRepo);
+
+        // Act
+        var result = await coordinator.GetRecommendationsAsync(query);
+
+        // Assert
+        Assert.Single(result);
+        var matched = result[0];
+        Assert.Equal(301, matched.JobId);
+        Assert.Equal(JobType.ProjectDeadline, matched.JobType);
+        Assert.True(matched.IsRemote);
+        Assert.Equal(0.0, matched.DistanceKm); // Distance ignored
+        Assert.Equal(1.0, matched.Explanation?.DistanceScore); // Distance gets perfect score
+        Assert.Equal(1.0, matched.Explanation?.ScheduleScore); // Flexible schedule gets 1.0
+        Assert.Contains(matched.Explanation!.Highlights, h => h.Contains("Làm việc trực tuyến (Online)"));
+    }
+
     // =========================================================================
     // Fake Repositories for Unit Testing
     // =========================================================================

@@ -1,3 +1,4 @@
+using CampusJob.Domain.Enums;
 using CampusJob.Domain.Services;
 
 namespace CampusJob.Application.Features.Matching.DTOs;
@@ -16,5 +17,8 @@ public record MatchingJobDto(
     string? CompanyAvatarUrl = null,
     int AvailableShiftsCount = 0,
     TimeSpan? NextStartTime = null,
-    TimeSpan? NextEndTime = null
+    TimeSpan? NextEndTime = null,
+    JobType JobType = JobType.SpecificShift,
+    bool IsRemote = false,
+    DateTime? Deadline = null
 );
