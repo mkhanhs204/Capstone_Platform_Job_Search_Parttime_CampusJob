@@ -107,7 +107,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var send = SendOffer(sendContext, a).HandleAsync(new(a.JobId, pending), timeout.Token);
         try
         {
-            var waiting = database.WaitForRowLockAsync(sendContext, timeout.Token, "job_time_slots");
+            var waiting = database.WaitForRowLockAsync(sendContext, timeout.Token, "jobs");
             if (await Task.WhenAny(send, waiting) == send) await send;
             await waiting;
         }

@@ -14,6 +14,11 @@ public class JobRepository : IJobRepository
     public async Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         if (_dbContext.Database.CurrentTransaction is null) throw new InvalidOperationException("Shift changes require an active transaction.");
+        // Offer snapshots take the parent before its schedules. Use the same order here;
+        // do not refresh the tracked job, which contains the recruiter's requested edits.
+        var parent = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {job.Id} FOR UPDATE")
+            .AsNoTracking().ToListAsync(cancellationToken);
+        if (parent.Count == 0) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.JobNotFound);
         var ids = await _dbContext.JobTimeSlots.AsNoTracking().Where(shift => shift.JobId == job.Id).Select(shift => shift.Id)
             .OrderBy(id => id).ToArrayAsync(cancellationToken);
         foreach (var id in ids)
