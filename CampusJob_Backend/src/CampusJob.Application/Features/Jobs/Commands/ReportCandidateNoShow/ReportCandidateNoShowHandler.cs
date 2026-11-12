@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -9,7 +9,6 @@ using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -61,11 +60,35 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 throw new AppException(ErrorCode.ApplicationNotFound);
             if (application.Status != ApplicationStatus.Confirmed)
                 throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
+            if (job.JobType == JobType.ProjectDeadline)
+                throw new AppException(ErrorCode.NoShowNotSupportedForProject);
 
-            var shift = application.JobTimeSlot
-                ?? throw new AppException(ErrorCode.JobShiftNotFound);
             var nowUtc = DateTime.UtcNow;
-            var shiftStartUtc = VietnamTimeHelper.GetShiftStartUtc(shift);
+            var recurringShift = application.JobRecurringShift;
+            var timeSlot = application.JobTimeSlot;
+            DateTime shiftStartUtc;
+            string shiftDesc;
+            int vacancies;
+
+            if (recurringShift != null)
+            {
+                var schedule = VietnamTimeHelper.GetRecurringShiftWindowUtc(recurringShift)
+                    ?? throw new AppException(ErrorCode.JobShiftNotFound);
+                shiftStartUtc = schedule.StartUtc;
+                shiftDesc = $"Nhóm ca: {recurringShift.ShiftName}";
+                vacancies = recurringShift.Vacancies;
+            }
+            else if (timeSlot != null)
+            {
+                shiftStartUtc = VietnamTimeHelper.GetShiftStartUtc(timeSlot);
+                shiftDesc = $"Ngày {timeSlot.WorkDate:yyyy-MM-dd}";
+                vacancies = timeSlot.Vacancies;
+            }
+            else
+            {
+                throw new AppException(ErrorCode.JobShiftNotFound);
+            }
+
             if (nowUtc < shiftStartUtc)
                 throw new AppException(ErrorCode.ShiftNotStartedCannotMarkOutcome);
 
@@ -96,7 +119,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                     UserId = application.JobSeekerId,
                     NotificationType = "APPLICATION_NO_SHOW",
                     Title = "Ghi nhận vắng mặt ca làm việc (No-Show)",
-                    Content = $"Nhà tuyển dụng đã báo cáo bạn vắng mặt không phép trong ca làm việc '{job.Title}' (Ngày {shift.WorkDate:yyyy-MM-dd}). Lý do: {normalizedReason}",
+                    Content = $"Nhà tuyển dụng đã báo cáo bạn vắng mặt không phép trong ca làm việc '{job.Title}' ({shiftDesc}). Lý do: {normalizedReason}",
                     IsRead = false,
                     CreatedAtUtc = nowUtc
                 };
@@ -110,7 +133,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                     {
                         applicationId = application.Id,
                         jobId = job.Id,
-                        jobTimeSlotId = shift.Id,
+                        jobTimeSlotId = application.JobTimeSlotId,
+                        jobRecurringShiftId = application.JobRecurringShiftId,
                         newStatus = "NO_SHOW"
                     }),
                     DeliveryStatus = NotificationOutboxDeliveryStatus.Pending,
@@ -119,18 +143,22 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-                var (confirmedCount, activeOfferedCount, availableVacancies) = shift.GetCapacityStats(nowUtc);
+                var (confirmedCount, activeOfferedCount, availableVacancies) =
+                    recurringShift?.GetCapacityStats(nowUtc) ?? timeSlot!.GetCapacityStats(nowUtc);
+
                 return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
                 {
                     ApplicationId = application.Id,
                     JobId = job.Id,
-                    JobTimeSlotId = shift.Id,
+                    JobTimeSlotId = application.JobTimeSlotId,
+                    JobRecurringShiftId = application.JobRecurringShiftId,
+                    RecurringShiftName = application.JobRecurringShift?.ShiftName,
                     JobSeekerId = application.JobSeekerId,
                     PreviousStatus = previousStatus,
                     CurrentStatus = application.Status,
                     StatusReason = application.StatusReason,
                     UpdatedAtUtc = application.UpdatedAtUtc,
-                    ShiftVacancies = shift.Vacancies,
+                    ShiftVacancies = vacancies,
                     ShiftConfirmedCount = confirmedCount,
                     ShiftActiveOfferedCount = activeOfferedCount,
                     ShiftAvailableVacancies = availableVacancies,

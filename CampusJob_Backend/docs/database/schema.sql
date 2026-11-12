@@ -1,7 +1,7 @@
 -- ============================================================================  
 -- CAMPUSJOB (CJS) - FULL REVISED DATABASE SCHEMA (MySQL 8.0+)  
 -- Date: 2026-10-11 | Status: PROPOSED, aligned with six user decisions  
--- Source: supplied 38-table Flat Media DDL; now 42 tables including ai_screening_tasks, application_status_history, notification_outbox and daily_analytics_snapshots.
+-- Current schema: 45 application tables, including work experience, evidence, and evidence cleanup.
 -- IMPORTANT: CREATE schema for a NEW/EMPTY deployment; NOT a migration for live data.  
 -- Decision 1: report.target_id required (polymorphic reference).  
 -- Decision 2: application PER SHIFT; job_time_slots.vacancies authoritative.  
@@ -214,6 +214,48 @@ CREATE TABLE jobseeker_portfolio_media (
 
 -- 4. RECOMMENDATION PREFERENCES
 
+CREATE TABLE jobseeker_work_experiences (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    jobseeker_id VARCHAR(50) NOT NULL,
+    role VARCHAR(150) NOT NULL,
+    organization VARCHAR(200) NOT NULL,
+    employment_type ENUM('FULL_TIME','PART_TIME','INTERNSHIP','VOLUNTEER','OTHER') NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NULL,
+    is_current BOOLEAN NOT NULL,
+    recurring_shift VARCHAR(500) NULL,
+    description VARCHAR(2000) NULL,
+    created_at_utc DATETIME(6) NOT NULL,
+    updated_at_utc DATETIME(6) NOT NULL,
+    version CHAR(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+    CONSTRAINT ck_work_experience_period CHECK (
+        (is_current = 1 AND end_date IS NULL) OR (is_current = 0 AND end_date IS NOT NULL AND end_date >= start_date)
+    ),
+    CONSTRAINT fk_work_experience_jobseeker FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE,
+    INDEX ix_work_experience_owner_order (jobseeker_id, is_current, start_date, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE jobseeker_work_experience_evidence (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    work_experience_id BIGINT NOT NULL,
+    storage_reference VARCHAR(500) NOT NULL,
+    original_file_name VARCHAR(255) NOT NULL,
+    content_type VARCHAR(50) NOT NULL,
+    uploaded_at_utc DATETIME(6) NOT NULL,
+    CONSTRAINT fk_experience_evidence_experience FOREIGN KEY (work_experience_id) REFERENCES jobseeker_work_experiences(id) ON DELETE CASCADE,
+    INDEX IX_jobseeker_work_experience_evidence_work_experience_id (work_experience_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE work_experience_evidence_cleanup (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    owner_id VARCHAR(50) NOT NULL,
+    work_experience_id BIGINT NOT NULL,
+    storage_reference VARCHAR(500) NOT NULL,
+    attempts INT NOT NULL,
+    next_attempt_at_utc DATETIME(6) NOT NULL,
+    INDEX ix_experience_cleanup_due (next_attempt_at_utc)
+) ENGINE=InnoDB;
+
 CREATE TABLE jobseeker_preferences (
 
    jobseeker_id VARCHAR(50) PRIMARY KEY,
@@ -317,12 +359,17 @@ CREATE TABLE jobs (
     title VARCHAR(150) NOT NULL,  
     description TEXT NOT NULL,  
     requirements TEXT NULL,  
+    cover_image_url VARCHAR(2048) NULL,
     -- REVISED: capacity is managed per job_time_slots.vacancies, not jobs.vacancies.  
     urgent BOOLEAN NOT NULL DEFAULT FALSE,  
     address VARCHAR(255) NOT NULL,  
     location POINT SRID 4326 NOT NULL,  
+    job_type VARCHAR(30) NOT NULL DEFAULT 'SPECIFIC_SHIFT',
+    vacancies INT NOT NULL DEFAULT 1,
+    deadline DATETIME NULL,
+    is_remote BOOLEAN NOT NULL DEFAULT FALSE,
     salary DECIMAL(12,2) NULL,
-    salary_type VARCHAR(20) NOT NULL DEFAULT 'HOURLY',  
+    salary_type VARCHAR(20) NOT NULL DEFAULT 'HOURLY',  -- HOURLY | SHIFT | DAILY | MONTHLY | PROJECT
     job_status ENUM('DRAFT','OPEN','CLOSED','EXPIRED') NOT NULL DEFAULT 'DRAFT',  
     is_hidden BOOLEAN NOT NULL DEFAULT FALSE,  
     ai_moderation_status ENUM('PENDING','APPROVED','FLAGGED','REJECTED') NOT NULL DEFAULT 'PENDING',  
@@ -357,20 +404,19 @@ CREATE TABLE job_time_slots (
     CONSTRAINT chk_shift_vacancies CHECK (vacancies > 0)  
 ) ENGINE=InnoDB;
 
-CREATE TABLE job_required_skills (
-
-   job_id BIGINT NOT NULL,
-
-   skill_id BIGINT NOT NULL,
-
-   minimum_level ENUM('BEGINNER','INTERMEDIATE','ADVANCED') NULL,
-
-   PRIMARY KEY (job_id, skill_id),
-
-   CONSTRAINT fk_job_skill_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
-
-   CONSTRAINT fk_job_skill_skill FOREIGN KEY (skill_id) REFERENCES skills(id) ON DELETE RESTRICT
-
+CREATE TABLE job_recurring_shifts (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    job_id BIGINT NOT NULL,
+    shift_name VARCHAR(100) NOT NULL,
+    days_of_week VARCHAR(50) NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    vacancies INT NOT NULL DEFAULT 1,
+    created_at_utc DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_recurring_shifts_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    INDEX idx_recurring_shifts_job_id (job_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE job_candidate_criteria (
@@ -395,7 +441,8 @@ CREATE TABLE applications (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,  
     jobseeker_id VARCHAR(50) NOT NULL,  
     job_id BIGINT NOT NULL,  
-    job_time_slot_id BIGINT NOT NULL COMMENT 'One application targets exactly one shift',  
+    job_time_slot_id BIGINT NULL COMMENT 'Targets a shift, a recurring shift group, or whole job',  
+    job_recurring_shift_id BIGINT NULL COMMENT 'Targets a specific recurring shift group',  
     status ENUM(  
         'PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED',  
         'CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW'  
@@ -414,6 +461,8 @@ CREATE TABLE applications (
     CONSTRAINT fk_app_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_app_shift_job FOREIGN KEY (job_time_slot_id, job_id)  
         REFERENCES job_time_slots(id, job_id) ON DELETE RESTRICT,  
+    CONSTRAINT fk_app_recurring_shift FOREIGN KEY (job_recurring_shift_id) REFERENCES job_recurring_shifts(id) ON DELETE SET NULL,  
+    INDEX idx_app_recurring_shift (job_recurring_shift_id),  
     UNIQUE KEY uq_app_jobseeker_shift (jobseeker_id, job_time_slot_id),  
     INDEX idx_app_shift_status_expires (job_time_slot_id,status,offer_expires_at),  
     INDEX idx_app_job_status (job_id,status),  

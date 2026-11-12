@@ -326,21 +326,7 @@ export default function JobDetail({ id }: { id: number }) {
     "Thực hiện công việc theo phân công ca làm việc của quản lý.",
   ])
 
-  const requirementItems = (() => {
-    const lines = splitLines(jobDetail.requirements)
-    if (lines.length > 0) return lines
-    if (jobDetail.requiredSkills.length > 0) {
-      return jobDetail.requiredSkills.map((s) =>
-        s.minimumLevel ? `${s.skillName} (Mức tối thiểu: ${s.minimumLevel})` : s.skillName,
-      )
-    }
-    if (jobDetail.candidateCriteria.length > 0) {
-      return jobDetail.candidateCriteria.map(
-        (c) => `${c.criterionName}: ${c.criterionValue}${c.isRequired ? " (Bắt buộc)" : ""}`,
-      )
-    }
-    return ["Đúng giờ, có trách nhiệm với ca làm việc đã đăng ký."]
-  })()
+  const requirementItems = splitLines(jobDetail.requirements)
 
   const share = () => {
     navigator.clipboard?.writeText(window.location.href).catch(() => {})
@@ -652,18 +638,9 @@ export default function JobDetail({ id }: { id: number }) {
           <Block title="Mô tả công việc">
             <Bullets items={descriptionItems} />
           </Block>
-          <Block title="Yêu cầu công việc">
-            <Bullets items={requirementItems} />
-          </Block>
-          {jobDetail.requiredSkills.length > 0 && (
-            <Block title="Kỹ năng ưu tiên">
-              <div className="flex flex-wrap gap-2">
-                {jobDetail.requiredSkills.map((skill) => (
-                  <span key={skill.skillId} className="rounded-full bg-sky px-3 py-1.5 text-xs font-semibold text-brand">
-                    {skill.skillName}{skill.minimumLevel ? ` (${skill.minimumLevel})` : ""}
-                  </span>
-                ))}
-              </div>
+          {requirementItems.length > 0 && (
+            <Block title="Yêu cầu công việc">
+              <Bullets items={requirementItems} />
             </Block>
           )}
           <Block title="Quyền lợi & Đãi ngộ">

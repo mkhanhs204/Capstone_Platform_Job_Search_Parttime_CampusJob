@@ -39,12 +39,6 @@ export interface JobShiftDetailDto {
   remainingVacancies: number
 }
 
-export interface JobSkillDto {
-  skillId: number
-  skillName: string
-  minimumLevel?: string | null
-}
-
 export interface JobCriterionDto {
   id: number
   criterionName: string
@@ -68,7 +62,6 @@ export interface JobDetailDto {
   categoryName: string
   recruiter: RecruiterSummaryDto
   shifts: JobShiftDetailDto[]
-  requiredSkills: JobSkillDto[]
   candidateCriteria: JobCriterionDto[]
   isSaved: boolean
   hasApplied: boolean

@@ -1630,6 +1630,8 @@ Mở [`src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationReposito
 
 ## ❌ CHẶNG 4 (Task `10.06`): API Từ Chối Ứng Viên (`POST /api/jobs/{jobId}/applications/{applicationId}/reject`)
 
+Với ca cụ thể, sau khi lấy snapshot trong transaction, kiểm tra lại quyền sở hữu, trạng thái `PENDING` và `JobTimeSlot` trước khi đổi trạng thái. Tính kết quả chỉ tiêu từ snapshot trước khi commit. Nếu đơn đã được rút hoặc snapshot thiếu ca, trả lỗi và rollback trước khi ghi lịch sử hay thông báo. Chặng 3 sử dụng `OfferDeadlinePolicy.ResponsePeriod` để dùng cùng thời lượng 12 giờ với phía nhận offer. Phạm vi hỗ trợ nhóm ca và dự án cần hợp đồng đọc và khóa nêu trong tài liệu bàn giao.
+
 ### 🧠 1. Hiểu luồng nghiệp vụ của API Từ Chối Ứng Viên (UC-49, SRS 9.3, SDD IV.3.4)
 - Recruiter có thể từ chối ứng viên không phù hợp đang ở trạng thái `PENDING`.
 - Việc từ chối ứng viên chuyển trạng thái đơn từ `PENDING` $\rightarrow$ `REJECTED`, **không tiêu tốn chỉ tiêu (`Vacancies`)** của ca làm việc.
@@ -2295,6 +2297,7 @@ Theo **SRS Mục 9.4 & SDD Mục IV.3.3, IV.3.4**:
 1. **Chỉ áp dụng cho đơn đang ở trạng thái `CONFIRMED`:**
    - Ứng viên đã đồng ý nhận việc (`CONFIRMED`) nhưng không đến làm việc.
    - Quy tắc bất biến trong SDD IV.3.3: *"DECLINED, OFFER_EXPIRED, CANCELLED_CONFLICT and WITHDRAWN must never be classified as NO_SHOW"*.
+   - **Dự án theo deadline (`ProjectDeadline`) không hỗ trợ báo vắng.** Với đơn `CONFIRMED` thuộc loại này, API trả `409 Conflict`, mã `3032` (`NoShowNotSupportedForProject`), trước khi mở transaction.
 2. **Điều kiện thời gian:** Ca làm việc phải đã bắt đầu/kết thúc (`nowUtc >= VietnamTimeHelper.GetShiftStartUtc(shift)`). Không thể báo cáo ứng viên bỏ ca khi chưa tới giờ làm!
 3. **Bắt buộc nhập lý do (`Reason`):** Recruiter cần cung cấp ghi chú/lý do xác nhận việc vắng mặt (1–500 ký tự) theo SRS 9.4 (*"Explanation / evidence: Collect no-show note"*).
 4. **Hệ quả:** Đơn chuyển sang `NO_SHOW`, ghi lịch sử `application_status_history` và tăng bộ đếm `NoShowCount` trên hồ sơ ứng viên.
@@ -2387,6 +2390,9 @@ public class ReportCandidateNoShowHandler
         // 1. Chỉ áp dụng cho đơn đang ở trạng thái CONFIRMED (SRS 9.4 & SDD IV.3.3)
         if (application.Status != ApplicationStatus.Confirmed)
             throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
+
+        if (job.JobType == JobType.ProjectDeadline)
+            throw new AppException(ErrorCode.NoShowNotSupportedForProject);
 
         var shift = application.JobTimeSlot
             ?? throw new AppException(ErrorCode.JobShiftNotFound);
@@ -2522,6 +2528,7 @@ UPDATE job_time_slots SET work_date = CURDATE() - INTERVAL 1 DAY WHERE id = <shi
 ```
 - Gọi `POST /api/jobs/{jobId}/applications/{applicationId}/complete` $\rightarrow$ đơn chuyển sang `COMPLETED`!
 - Với 1 đơn `CONFIRMED` khác, gọi `POST /api/jobs/{jobId}/applications/{applicationId}/no-show` với `{ "reason": "Không đến ca làm và không liên lạc được" }` $\rightarrow$ đơn chuyển sang `NO_SHOW`!
+- Với đơn `CONFIRMED` của tin `ProjectDeadline`, gọi cùng endpoint và kiểm tra phản hồi `409 Conflict` với mã `3032`. Đơn phải giữ `CONFIRMED` và không có bản ghi lịch sử, thông báo hoặc outbox mới.
 
 ---
 

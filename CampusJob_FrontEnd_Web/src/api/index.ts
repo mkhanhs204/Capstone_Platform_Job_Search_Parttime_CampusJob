@@ -18,6 +18,7 @@ export * from "./workExperiences"
 export * from "./applications"
 export * from "./offers"
 export * from "./reports"
+export * from "./reviews"
 
 // Disambiguate exports between recruiters and applications
 export {

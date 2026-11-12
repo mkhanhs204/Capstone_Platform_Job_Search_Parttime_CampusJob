@@ -19,7 +19,8 @@ public class CreateJobPostingHandler(
     ILocationService locationService,
     IUnitOfWork unitOfWork,
     CreateJobPostingValidator validator,
-    AnalyzeJobHandler analyzeJobHandler)
+    AnalyzeJobHandler analyzeJobHandler,
+    IModerationNotificationService? moderationNotificationService = null)
 {
     public async Task<Result<CreateJobPostingResultDto>> HandleAsync(
         CreateJobPostingCommand command,
@@ -31,18 +32,16 @@ public class CreateJobPostingHandler(
 
         validator.Validate(command);
 
-        if (!await recruiterRepository.ExistsAsync(recruiterId, cancellationToken))
+        var recruiter = await recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
+        if (recruiter is null)
             throw new AppException(ErrorCode.RecruiterProfileNotFound);
 
         if (!await jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken))
             throw new AppException(ErrorCode.CategoryNotFound);
 
-        if (command.RequiredSkills is { Count: > 0 })
-        {
-            var skillIds = command.RequiredSkills.Select(skill => skill.SkillId).ToList();
-            if (!await jobRepository.AllSkillsExistAsync(skillIds, cancellationToken))
-                throw new AppException(ErrorCode.SkillNotFound);
-        }
+        string finalAddress = command.IsRemote && string.IsNullOrWhiteSpace(command.Address)
+            ? "Làm việc trực tuyến (Online)"
+            : command.Address.Trim();
 
         double latitude;
         double longitude;
@@ -51,9 +50,23 @@ public class CreateJobPostingHandler(
             latitude = command.Latitude.Value;
             longitude = command.Longitude.Value;
         }
+        else if (command.IsRemote)
+        {
+            // Voi tin Online khong bat buoc toa do GPS, su dung toa do ho so hoac toa do mac dinh
+            if (recruiter.Location != null)
+            {
+                latitude = recruiter.Location.Y;
+                longitude = recruiter.Location.X;
+            }
+            else
+            {
+                latitude = 21.0134;
+                longitude = 105.5253;
+            }
+        }
         else
         {
-            var geocoded = await locationService.GeocodeAddressAsync(command.Address.Trim(), cancellationToken);
+            var geocoded = await locationService.GeocodeAddressAsync(finalAddress, cancellationToken);
             if (geocoded is null)
                 throw new AppException(ErrorCode.GeocodingFailed);
 
@@ -69,24 +82,39 @@ public class CreateJobPostingHandler(
             Description = command.Description.Trim(),
             Requirements = string.IsNullOrWhiteSpace(command.Requirements) ? null : command.Requirements.Trim(),
             Urgent = command.Urgent,
-            Address = command.Address.Trim(),
+            Address = finalAddress,
             Location = new Point(longitude, latitude) { SRID = 4326 },
             Salary = command.Salary,
             SalaryType = command.SalaryType,
             Status = command.PublishNow ? JobStatus.Open : JobStatus.Draft,
             ExpiredAtUtc = command.ExpiredAtUtc,
-            JobTimeSlots = command.Shifts.Select(shift => new JobTimeSlot
-            {
-                WorkDate = shift.WorkDate,
-                StartTime = shift.StartTime,
-                EndTime = shift.EndTime,
-                Vacancies = shift.Vacancies
-            }).ToList(),
-            JobRequiredSkills = command.RequiredSkills?.Select(skill => new JobRequiredSkill
-            {
-                SkillId = skill.SkillId,
-                MinimumLevel = skill.MinimumLevel
-            }).ToList() ?? [],
+            JobType = command.JobType,
+            Vacancies = command.JobType == JobType.ProjectDeadline ? command.Vacancies : (command.Vacancies > 0 ? command.Vacancies : 1),
+            Deadline = command.JobType == JobType.ProjectDeadline ? command.Deadline : null,
+            IsRemote = command.IsRemote,
+            JobTimeSlots = command.JobType == JobType.SpecificShift && command.Shifts != null
+                ? command.Shifts.Select(shift => new JobTimeSlot
+                {
+                    WorkDate = shift.WorkDate,
+                    StartTime = shift.StartTime,
+                    EndTime = shift.EndTime,
+                    Vacancies = shift.Vacancies
+                }).ToList()
+                : new List<JobTimeSlot>(),
+            RecurringShifts = command.JobType == JobType.RecurringParttime && command.RecurringShifts != null
+                ? command.RecurringShifts.Select(rs => new JobRecurringShift
+                {
+                    ShiftName = !string.IsNullOrWhiteSpace(rs.ShiftName)
+                        ? rs.ShiftName.Trim()
+                        : JobPostingValidationRules.GenerateDefaultShiftName(rs.StartTime, rs.EndTime),
+                    DaysOfWeek = rs.DaysOfWeek.Trim(),
+                    StartTime = rs.StartTime,
+                    EndTime = rs.EndTime,
+                    StartDate = rs.StartDate,
+                    EndDate = rs.EndDate,
+                    Vacancies = rs.Vacancies
+                }).ToList()
+                : new List<JobRecurringShift>(),
             JobCandidateCriteria = command.CandidateCriteria?.Select(criterion => new JobCandidateCriterion
             {
                 CriterionName = criterion.CriterionName.Trim(),
@@ -113,7 +141,12 @@ public class CreateJobPostingHandler(
                     ValidApplicationCount: 0,
                     SaveCount: 0,
                     ViewCount: 0,
-                    HasAvailableShift: job.JobTimeSlots.Count > 0,
+                    HasAvailableShift: job.JobType switch
+                    {
+                        JobType.RecurringParttime => job.RecurringShifts.Count > 0,
+                        JobType.ProjectDeadline => true,
+                        _ => job.JobTimeSlots.Count > 0
+                    },
                     RecruiterIsVerified: true,
                     ConfirmedReportCount: 0,
                     PendingReportCount: 0),
@@ -162,6 +195,13 @@ public class CreateJobPostingHandler(
             }
 
             await unitOfWork.CommitTransactionAsync(cancellationToken);
+
+            if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending && moderationNotificationService is not null)
+            {
+                await moderationNotificationService.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                await moderationNotificationService.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+            }
+
             return Result<CreateJobPostingResultDto>.Success(new(
                 JobId: job.Id,
                 Status: job.Status.ToString().ToUpperInvariant(),

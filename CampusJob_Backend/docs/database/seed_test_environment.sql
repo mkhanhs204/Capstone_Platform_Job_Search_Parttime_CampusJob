@@ -69,9 +69,6 @@ DELETE FROM `saved_job`
 WHERE `jobseeker_id` LIKE 'usr-seed-%'
    OR `job_id` IN (9001, 9002, 9003);
 
-DELETE FROM `job_required_skills`
-WHERE `job_id` IN (9001, 9002, 9003);
-
 DELETE FROM `job_candidate_criteria`
 WHERE `job_id` IN (9001, 9002, 9003);
 
@@ -158,7 +155,7 @@ WHERE NOT EXISTS (
 );
 
 -- ----------------------------------------------------------------------------
--- 3. SKILLS (Danh mục kỹ năng hệ thống — phục vụ Task 04.04 & Yêu cầu Job)
+-- 3. SKILLS (Danh mục kỹ năng hồ sơ sinh viên)
 -- ----------------------------------------------------------------------------
 INSERT INTO `skills` (`name`, `description`)
 SELECT seed.`name`, seed.`description`

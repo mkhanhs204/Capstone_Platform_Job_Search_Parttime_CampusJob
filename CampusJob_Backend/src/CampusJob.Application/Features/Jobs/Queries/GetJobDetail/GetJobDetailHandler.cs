@@ -69,10 +69,6 @@ public class GetJobDetailHandler
             })
             .ToList();
 
-        var skills = job.JobRequiredSkills
-            .Select(s => new JobSkillDto(s.SkillId, s.Skill?.Name ?? string.Empty, s.MinimumLevel?.ToString()))
-            .ToList();
-
         var criteria = job.JobCandidateCriteria
             .Select(c => new JobCriterionDto(c.Id, c.CriterionName, c.CriterionValue, c.IsRequired))
             .ToList();
@@ -100,7 +96,7 @@ public class GetJobDetailHandler
             job.Category?.Name ?? string.Empty,
             recruiterDto,
             shifts,
-            skills,
+            Array.Empty<JobSkillDto>(),
             criteria,
             isSaved,
             hasApplied

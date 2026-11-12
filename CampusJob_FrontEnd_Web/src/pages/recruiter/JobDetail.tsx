@@ -3,12 +3,16 @@ import { Pill, RecruiterShell } from "../../components/recruiter"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
 import {
+  formatDaysOfWeekVi,
   getAiModerationBadge,
   getErrorMessage,
   getJobStatusBadge,
+  getJobTypeBadge,
   getManagerModerationBadge,
   getProficiencyLabel,
+  JobType,
   normalizeJobStatus,
+  normalizeJobType,
   recruitersApi,
   type JobCriteriaManagementDto,
   type JobCriterionInputDto,
@@ -32,6 +36,22 @@ function localizeLockReason(reason?: string | null): string {
     return "Bộ tiêu chí AI đã được khóa cố định vì tin tuyển dụng đã có ứng viên nộp hồ sơ."
   }
   return reason
+}
+
+function formatSalary(salary?: number | null, salaryType?: string | unknown, isProject?: boolean): string {
+  if (!salary) return "Thỏa thuận"
+  const st = String(salaryType ?? "").toUpperCase()
+  const unit =
+    st === "PROJECT" || st === "4" || (isProject && (st === "DAILY" || st === "2" || st === "SHIFT" || st === "1"))
+      ? "VNĐ/dự án"
+      : st === "SHIFT" || st === "1"
+      ? "VNĐ/ca"
+      : st === "DAILY" || st === "2"
+      ? "VNĐ/ngày"
+      : st === "MONTHLY" || st === "3"
+      ? "VNĐ/tháng"
+      : "VNĐ/giờ"
+  return `${Number(salary).toLocaleString("vi-VN")} ${unit}`
 }
 
 export default function RJobDetail({ id }: { id: number }) {
@@ -246,7 +266,18 @@ export default function RJobDetail({ id }: { id: number }) {
   const aiBadge = getAiModerationBadge(job.aiModerationStatus)
   const mgrBadge = getManagerModerationBadge(job.managerModerationStatus)
   const isEditable = normStatus === "Draft" || normStatus === "Open"
-  const isExpired = Boolean(job.expiredAtUtc && new Date(job.expiredAtUtc).getTime() < Date.now())
+
+  const jobType = normalizeJobType(job.jobType)
+  const isRecurring = jobType === JobType.RecurringParttime
+  const isProject = jobType === JobType.ProjectDeadline
+
+  const effectiveExpiredAt = job.expiredAtUtc
+    ? new Date(job.expiredAtUtc)
+    : isProject && job.deadline
+    ? new Date(job.deadline)
+    : null
+  const isExpired = Boolean(effectiveExpiredAt && effectiveExpiredAt.getTime() < Date.now())
+
   const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
   const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
   const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
@@ -270,9 +301,30 @@ export default function RJobDetail({ id }: { id: number }) {
     !isMgrPending &&
     !isAiScanning
 
-  const totalVacancies = job.shifts.reduce((acc, s) => acc + s.vacancies, 0)
-  const totalConfirmed = job.shifts.reduce((acc, s) => acc + s.confirmedCount, 0)
-  const totalApplications = job.shifts.reduce((acc, s) => acc + s.totalApplications, 0)
+  const totalVacancies = isRecurring
+    ? (job.recurringShifts?.reduce((acc, s) => acc + s.vacancies, 0) ?? 0)
+    : isProject
+    ? (job.vacancies ?? 1)
+    : job.shifts.reduce((acc, s) => acc + s.vacancies, 0)
+
+  const totalConfirmed =
+    job.totalConfirmed !== undefined
+      ? job.totalConfirmed
+      : isRecurring
+      ? (job.recurringShifts?.reduce((acc, s) => acc + s.confirmedCount, 0) ?? 0)
+      : isProject
+      ? 0
+      : job.shifts.reduce((acc, s) => acc + s.confirmedCount, 0)
+
+  const totalApplications =
+    job.totalApplications !== undefined
+      ? job.totalApplications
+      : isRecurring
+      ? (job.recurringShifts?.reduce((acc, s) => acc + (s.totalApplications ?? 0), 0) ?? 0)
+      : isProject
+      ? 0
+      : job.shifts.reduce((acc, s) => acc + s.totalApplications, 0)
+
   const fillPct =
     totalVacancies > 0 ? Math.min(100, Math.round((totalConfirmed / totalVacancies) * 100)) : 0
 
@@ -291,7 +343,12 @@ export default function RJobDetail({ id }: { id: number }) {
       active="jobs"
       title={job.title}
       titleClassName={job.urgent ? "text-[#b42318]" : "text-navy"}
-      intro={`Ngành nghề: ${job.categoryName}`}
+      intro={[
+        "Ngành nghề: " + job.categoryName,
+        formatSalary(job.salary, job.salaryType, isProject),
+        getJobTypeBadge(jobType)[0],
+        ...(job.isRemote ? ["Online / Từ xa"] : []),
+      ].join(" · ")}
       action={
         <div className="flex flex-wrap items-center gap-2">
           <a
@@ -301,7 +358,7 @@ export default function RJobDetail({ id }: { id: number }) {
             ← Danh sách tin
           </a>
 
-          {isEditable && (
+          {isEditable && !isExpired ? (
             <a
               href={`#/r/edit/${job.id}`}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
@@ -312,7 +369,17 @@ export default function RJobDetail({ id }: { id: number }) {
             >
               {mgrBadge[0] === "Cần chỉnh sửa" ? "Sửa tin ngay" : "Chỉnh sửa tin"}
             </a>
-          )}
+          ) : isExpired ? (
+            <button
+              type="button"
+              disabled
+              title="Tin đã quá hạn nhận hồ sơ, không thể chỉnh sửa."
+              className="rounded-full border border-slate-200 bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-400 cursor-not-allowed inline-flex items-center gap-1.5 opacity-80"
+            >
+              <span>🔒</span>
+              <span>Đã hết hạn nộp</span>
+            </button>
+          ) : null}
 
           {/* Menu Dropdown ba chấm cho các thao tác quản trị trạng thái */}
           {(canToggleVisibility || canCloseJob) && (
@@ -412,14 +479,22 @@ export default function RJobDetail({ id }: { id: number }) {
 
       {/* 4 THẺ CHỈ SỐ NHANH (KEY METRICS BAR) */}
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {/* Thẻ 1: Tổng số ca */}
+        {/* Thẻ 1: Loại công việc / Số ca */}
         <div className="rounded-2xl border border-rule bg-white p-4 shadow-sm">
-          <span className="block text-xs font-medium text-ink-soft">Tổng số ca</span>
+          <span className="block text-xs font-medium text-ink-soft">
+            {isRecurring ? "Số nhóm ca" : isProject ? "Hình thức" : "Tổng số ca"}
+          </span>
           <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl font-extrabold text-navy">
-              {job.shifts.length}
+            <span className="font-display text-xl sm:text-2xl font-extrabold text-navy">
+              {isRecurring
+                ? job.recurringShifts?.length ?? 0
+                : isProject
+                ? "Dự án"
+                : job.shifts.length}
             </span>
-            <span className="text-xs font-semibold text-ink-soft">ca</span>
+            <span className="text-xs font-semibold text-ink-soft">
+              {isRecurring ? "nhóm" : isProject ? "· Khoán việc" : "ca"}
+            </span>
           </div>
         </div>
 
@@ -464,85 +539,243 @@ export default function RJobDetail({ id }: { id: number }) {
 
       {/* BỐ CỤC 2 CỘT CÂN ĐỐI */}
       <div className="grid gap-6 xl:grid-cols-[1fr_360px] items-start">
-        {/* CỘT TRÁI (2/3): Bảng Ca làm việc, Tiêu chí AI, Nội dung chi tiết */}
+        {/* CỘT TRÁI (2/3): Bảng Ca làm việc / Nhóm ca / Dự án, Tiêu chí AI, Nội dung chi tiết */}
         <div className="space-y-6">
-          {/* 1. Bảng tiến độ ca làm việc */}
-          <Card title="Lịch các ca làm việc">
-            {job.shifts.length > 0 ? (
+          {job.coverImageUrl && (
+            <img
+              key={job.coverImageUrl}
+              src={job.coverImageUrl}
+              alt={`Ảnh bìa tin ${job.title}`}
+              className="aspect-video w-full rounded-2xl border border-rule object-cover"
+              onError={(event) => { event.currentTarget.style.display = "none" }}
+            />
+          )}
+          {/* 1. Bảng tiến độ ca làm việc / nhóm ca / thông tin dự án */}
+          {isRecurring ? (
+            <Card title="Lịch các nhóm ca làm việc cố định">
+              {job.recurringShifts && job.recurringShifts.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-rule text-xs font-bold uppercase text-ink-soft">
+                        <th className="py-3 px-2">Nhóm ca</th>
+                        <th className="py-3 px-3">Lịch trong tuần</th>
+                        <th className="py-3 px-3">Giờ làm việc</th>
+                        <th className="py-3 px-3">Giai đoạn</th>
+                        <th className="py-3 px-3 text-center">Chỉ tiêu</th>
+                        <th className="py-3 px-3 text-center">Đã tuyển</th>
+                        <th className="py-3 px-3 text-center">Chờ phản hồi</th>
+                        <th className="py-3 px-3 text-center">Còn trống</th>
+                        <th className="py-3 px-3 text-right">Đơn ứng tuyển</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-rule font-medium">
+                      {job.recurringShifts.map((rs, idx) => {
+                        const available = rs.availableVacancies
+                        return (
+                          <tr key={rs.id} className="hover:bg-snow/60">
+                            <td className="py-3.5 px-2">
+                              <span className="font-bold text-xs text-brand block">{rs.shiftName || `Nhóm ca ${idx + 1}`}</span>
+                            </td>
+                            <td className="py-3.5 px-3 font-semibold text-navy text-xs">
+                              {formatDaysOfWeekVi(rs.daysOfWeek)}
+                            </td>
+                            <td className="py-3.5 px-3 text-xs">
+                              <span className="font-mono font-semibold tabular-nums text-ink-soft">
+                                {toShortTime(rs.startTime)} – {toShortTime(rs.endTime)}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-3 text-xs text-ink-soft">
+                              <span>{formatWorkDateVi(rs.startDate)} – {formatWorkDateVi(rs.endDate)}</span>
+                            </td>
+                            <td className="py-3.5 px-3 text-center font-bold text-navy">{rs.vacancies}</td>
+                            <td className="py-3.5 px-3 text-center font-bold text-[#12793a]">{rs.confirmedCount}</td>
+                            <td className="py-3.5 px-3 text-center font-bold text-[#8a6a00]">{rs.activeOfferedCount}</td>
+                            <td className="py-3.5 px-3 text-center">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                  available > 0 ? "bg-mint text-[#12793a]" : "bg-pink text-[#b4235a]"
+                                }`}
+                              >
+                                {available > 0 ? `Còn ${available}` : "Đã đủ"}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-3 text-right">
+                              <a
+                                href={`#/r/candidates?jobId=${job.id}&recurringShiftId=${rs.id}`}
+                                className="inline-block rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
+                              >
+                                {rs.totalApplications ?? 0} đơn →
+                              </a>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm text-ink-soft">Chưa có nhóm ca làm việc nào.</p>
+              )}
+            </Card>
+          ) : isProject ? (
+            <Card title="Tiến độ thực hiện & Bàn giao sản phẩm">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-rule text-xs font-bold uppercase text-ink-soft">
-                      <th className="py-3 px-2">Ca</th>
-                      <th className="py-3 px-3">Ngày làm việc</th>
-                      <th className="py-3 px-3">Giờ làm việc</th>
+                      <th className="py-3 px-3">Hạng mục công việc</th>
+                      <th className="py-3 px-3">Hạn chót bàn giao</th>
                       <th className="py-3 px-3 text-center">Chỉ tiêu</th>
                       <th className="py-3 px-3 text-center">Đã tuyển</th>
-                      <th className="py-3 px-3 text-center">Chờ phản hồi</th>
                       <th className="py-3 px-3 text-center">Còn trống</th>
                       <th className="py-3 px-3 text-right">Đơn ứng tuyển</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-rule font-medium">
-                    {job.shifts.map((s, idx) => {
-                      const available = Math.max(0, s.vacancies - s.confirmedCount - s.activeOfferedCount)
-                      const overnight = isOvernightShift(s.startTime, s.endTime)
-                      const night = isNightShift(s.startTime, s.endTime)
-                      return (
-                        <tr key={s.id} className="hover:bg-snow/60">
-                          <td className="py-3.5 px-2 font-bold text-xs text-brand">Ca {idx + 1}</td>
-                          <td className="py-3.5 px-3 font-semibold text-navy tabular-nums">
-                            {formatWorkDateVi(s.workDate)}
-                          </td>
-                          <td className="py-3.5 px-3 text-xs">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-ink-soft whitespace-nowrap">
-                                <span className="font-mono font-semibold tabular-nums">
-                                  {toShortTime(s.startTime)} – {toShortTime(s.endTime)}
-                                </span>
-                                {overnight && (
-                                  <span className="ml-1 font-sans font-medium text-indigo-700">
-                                    ({getOvernightEndPeriodVi(s.endTime)})
-                                  </span>
-                                )}
-                              </span>
-                              {night && (
-                                <span className="inline-flex items-center rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-700">
-                                  {overnight ? "Ca qua đêm" : "Ca đêm"}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-3 text-center font-bold text-navy">{s.vacancies}</td>
-                          <td className="py-3.5 px-3 text-center font-bold text-[#12793a]">{s.confirmedCount}</td>
-                          <td className="py-3.5 px-3 text-center font-bold text-[#8a6a00]">{s.activeOfferedCount}</td>
-                          <td className="py-3.5 px-3 text-center">
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                available > 0 ? "bg-mint text-[#12793a]" : "bg-pink text-[#b4235a]"
-                              }`}
-                            >
-                              {available > 0 ? `Còn ${available}` : "Đã đủ"}
+                    <tr className="hover:bg-snow/60">
+                      <td className="py-3.5 px-3">
+                        <span className="font-bold text-xs text-brand block">
+                          Bàn giao sản phẩm dự án
+                        </span>
+                        <span className="text-[11px] text-ink-soft block mt-0.5 max-w-xs truncate">
+                          {job.title}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-3">
+                        {job.deadline ? (
+                          <div>
+                            <span className="font-semibold text-navy text-xs block">
+                              {new Date(job.deadline).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} ·{" "}
+                              {new Date(job.deadline).toLocaleDateString("vi-VN", {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                              })}
                             </span>
-                          </td>
-                          <td className="py-3.5 px-3 text-right">
-                            <a
-                              href={`#/r/candidates?jobId=${job.id}&shiftId=${s.id}`}
-                              className="inline-block rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
-                            >
-                              {s.totalApplications} đơn →
-                            </a>
-                          </td>
-                        </tr>
-                      )
-                    })}
+                            {(() => {
+                              const diffDays = Math.ceil(
+                                (new Date(job.deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+                              )
+                              return (
+                                <span
+                                  className={`inline-block mt-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    diffDays <= 3
+                                      ? "bg-amber-100 text-amber-800 border border-amber-300"
+                                      : "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                  }`}
+                                >
+                                  {diffDays > 0 ? `⏳ Còn ${diffDays} ngày` : "⛔ Đã đến hạn"}
+                                </span>
+                              )
+                            })()}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-ink-soft">Không quy định</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-3 text-center font-bold text-navy">{totalVacancies}</td>
+                      <td className="py-3.5 px-3 text-center font-bold text-[#12793a]">{totalConfirmed}</td>
+                      <td className="py-3.5 px-3 text-center">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                            totalVacancies - totalConfirmed > 0 ? "bg-mint text-[#12793a]" : "bg-pink text-[#b4235a]"
+                          }`}
+                        >
+                          {totalVacancies - totalConfirmed > 0 ? `Còn ${totalVacancies - totalConfirmed}` : "Đã đủ"}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-3 text-right">
+                        <a
+                          href={`#/r/candidates?jobId=${job.id}`}
+                          className="inline-block rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
+                        >
+                          {totalApplications} đơn →
+                        </a>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
-            ) : (
-              <p className="text-sm text-ink-soft">Chưa có ca làm việc nào.</p>
-            )}
-          </Card>
+            </Card>
+          ) : (
+            <Card title="Lịch các ca làm việc">
+              {job.shifts.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-rule text-xs font-bold uppercase text-ink-soft">
+                        <th className="py-3 px-2">Ca</th>
+                        <th className="py-3 px-3">Ngày làm việc</th>
+                        <th className="py-3 px-3">Giờ làm việc</th>
+                        <th className="py-3 px-3 text-center">Chỉ tiêu</th>
+                        <th className="py-3 px-3 text-center">Đã tuyển</th>
+                        <th className="py-3 px-3 text-center">Chờ phản hồi</th>
+                        <th className="py-3 px-3 text-center">Còn trống</th>
+                        <th className="py-3 px-3 text-right">Đơn ứng tuyển</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-rule font-medium">
+                      {job.shifts.map((s, idx) => {
+                        const available = Math.max(0, s.vacancies - s.confirmedCount - s.activeOfferedCount)
+                        const overnight = isOvernightShift(s.startTime, s.endTime)
+                        const night = isNightShift(s.startTime, s.endTime)
+                        return (
+                          <tr key={s.id} className="hover:bg-snow/60">
+                            <td className="py-3.5 px-2 font-bold text-xs text-brand">Ca {idx + 1}</td>
+                            <td className="py-3.5 px-3 font-semibold text-navy tabular-nums">
+                              {formatWorkDateVi(s.workDate)}
+                            </td>
+                            <td className="py-3.5 px-3 text-xs">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-ink-soft whitespace-nowrap">
+                                  <span className="font-mono font-semibold tabular-nums">
+                                    {toShortTime(s.startTime)} – {toShortTime(s.endTime)}
+                                  </span>
+                                  {overnight && (
+                                    <span className="ml-1 font-sans font-medium text-indigo-700">
+                                      ({getOvernightEndPeriodVi(s.endTime)})
+                                    </span>
+                                  )}
+                                </span>
+                                {night && (
+                                  <span className="inline-flex items-center rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 font-sans text-[10px] font-semibold text-indigo-700">
+                                    {overnight ? "Ca qua đêm" : "Ca đêm"}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3 text-center font-bold text-navy">{s.vacancies}</td>
+                            <td className="py-3.5 px-3 text-center font-bold text-[#12793a]">{s.confirmedCount}</td>
+                            <td className="py-3.5 px-3 text-center font-bold text-[#8a6a00]">{s.activeOfferedCount}</td>
+                            <td className="py-3.5 px-3 text-center">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                  available > 0 ? "bg-mint text-[#12793a]" : "bg-pink text-[#b4235a]"
+                                }`}
+                              >
+                                {available > 0 ? `Còn ${available}` : "Đã đủ"}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-3 text-right">
+                              <a
+                                href={`#/r/candidates?jobId=${job.id}&shiftId=${s.id}`}
+                                className="inline-block rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
+                              >
+                                {s.totalApplications} đơn →
+                              </a>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm text-ink-soft">Chưa có ca làm việc nào.</p>
+              )}
+            </Card>
+          )}
 
           {/* 2. Tiêu chí sàng lọc AI */}
           <Card
@@ -744,7 +977,7 @@ export default function RJobDetail({ id }: { id: number }) {
           </Card>
         </div>
 
-        {/* CỘT PHẢI (1/3): Thông tin tổng quan & Kỹ năng yêu cầu */}
+        {/* CỘT PHẢI (1/3): Thông tin tổng quan */}
         <div className="space-y-6">
           {/* Cảnh báo nổi bật duy nhất theo thứ tự ưu tiên (Single Notification Banner) */}
           {normStatus !== "Draft" && (() => {
@@ -865,7 +1098,15 @@ export default function RJobDetail({ id }: { id: number }) {
           })()}
 
           {/* 4. Thông tin tổng quan & Kiểm duyệt */}
-          <Card title="Thông tin tuyển dụng" aside={<Pill t={badge} />}>
+          <Card
+            title="Thông tin tuyển dụng"
+            aside={
+              <div className="flex items-center gap-1.5">
+                <Pill t={getJobTypeBadge(jobType)} />
+                <Pill t={badge} />
+              </div>
+            }
+          >
             <div className="space-y-4 text-sm">
               {job.urgent && (
                 <div className="flex flex-wrap gap-2">
@@ -877,22 +1118,35 @@ export default function RJobDetail({ id }: { id: number }) {
 
               <div className="space-y-3 rounded-2xl border border-rule bg-snow p-4 text-xs">
                 <div className="flex items-center justify-between">
+                  <span className="text-ink-soft">Hình thức công việc</span>
+                  <div className="flex items-center gap-1.5">
+                    <b className="text-navy">{getJobTypeBadge(jobType)[0]}</b>
+                    {job.isRemote && (
+                      <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 border border-blue-200">
+                        Online / Từ xa
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {isProject && job.deadline && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-ink-soft">Hạn hoàn thành</span>
+                    <b className="text-navy">
+                      {new Date(job.deadline).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} ·{" "}
+                      {new Date(job.deadline).toLocaleDateString("vi-VN", {
+                        day: "2-digit",
+                        month: "2-digit",
+                        year: "numeric",
+                      })}
+                    </b>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between">
                   <span className="text-ink-soft">Mức lương</span>
                   <b className="text-sm text-[#12793a]">
-                    {job.salary
-                      ? `${job.salary.toLocaleString("vi-VN")} ${
-                          (() => {
-                            const st = String(job.salaryType ?? "").toUpperCase()
-                            return st === "SHIFT" || st === "1"
-                              ? "VNĐ/ca"
-                              : st === "DAILY" || st === "2"
-                              ? "VNĐ/ngày"
-                              : st === "MONTHLY" || st === "3"
-                              ? "VNĐ/tháng"
-                              : "VNĐ/giờ"
-                          })()
-                        }`
-                      : "Thỏa thuận"}
+                    {formatSalary(job.salary, job.salaryType, isProject)}
                   </b>
                 </div>
 
@@ -907,23 +1161,38 @@ export default function RJobDetail({ id }: { id: number }) {
                   </b>
                 </div>
 
-                {job.expiredAtUtc && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-ink-soft">Hạn nhận hồ sơ</span>
-                    <b className="text-navy">
-                      {new Date(job.expiredAtUtc).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} ·{" "}
-                      {new Date(job.expiredAtUtc).toLocaleDateString("vi-VN", {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                      })}
-                    </b>
-                  </div>
-                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-ink-soft">Hạn nhận hồ sơ</span>
+                  <b className={`text-right ${isExpired ? "text-danger font-bold" : "text-navy font-bold"}`}>
+                    {effectiveExpiredAt ? (
+                      <>
+                        <span className={isExpired ? "text-danger" : ""}>
+                          {effectiveExpiredAt.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} ·{" "}
+                          {effectiveExpiredAt.toLocaleDateString("vi-VN", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "numeric",
+                          })}
+                        </span>
+                        {isExpired && (
+                          <span className="block text-[10px] font-extrabold text-danger mt-0.5">
+                            🔒 Đã quá hạn
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      "Chưa thiết lập"
+                    )}
+                  </b>
+                </div>
 
                 <div className="border-t border-rule pt-2.5">
                   <span className="block text-ink-soft mb-1">Địa điểm làm việc</span>
-                  <p className="font-semibold text-navy leading-relaxed">{job.address}</p>
+                  <p className="font-semibold text-navy leading-relaxed">
+                    {job.isRemote
+                      ? "🌐 Làm việc Online / Từ xa (Không yêu cầu có mặt tại văn phòng)"
+                      : job.address}
+                  </p>
                 </div>
               </div>
 
@@ -962,30 +1231,6 @@ export default function RJobDetail({ id }: { id: number }) {
             </div>
           </Card>
 
-          {/* 5. Kỹ năng yêu cầu */}
-          <Card title={`Kỹ năng yêu cầu (${job.requiredSkills?.length || 0})`}>
-            {job.requiredSkills && job.requiredSkills.length > 0 ? (
-              <div className="space-y-2.5">
-                {job.requiredSkills.map((sk) => (
-                  <div
-                    key={sk.skillId}
-                    className="flex items-center justify-between rounded-xl border border-rule bg-snow px-3.5 py-2.5 text-xs"
-                  >
-                    <span className="font-bold text-navy">
-                      {sk.skillName || `Kỹ năng #${sk.skillId}`}
-                    </span>
-                    <span className="rounded-md bg-sky px-2.5 py-1 font-bold text-brand">
-                      {getProficiencyLabel(sk.minimumLevel)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-ink-soft">
-                Không bắt buộc kỹ năng chuyên môn cụ thể.
-              </p>
-            )}
-          </Card>
         </div>
       </div>
 

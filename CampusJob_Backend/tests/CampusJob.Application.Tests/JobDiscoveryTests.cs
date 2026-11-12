@@ -117,8 +117,8 @@ public class JobDiscoveryTests
         // Shift had vacancies = 3, occupied = 1 confirmed -> remaining = 2
         Assert.Equal(3, dto.Shifts[0].Vacancies);
         Assert.Equal(2, dto.Shifts[0].RemainingVacancies);
-        Assert.Single(dto.RequiredSkills);
-        Assert.Equal("Pha chế", dto.RequiredSkills[0].SkillName);
+        Assert.Empty(dto.RequiredSkills);
+        Assert.Equal("18-25 years old", dto.Requirements);
     }
 
     [Theory]
@@ -235,13 +235,6 @@ public class JobDiscoveryTests
         shift.Applications.First().MoveToTestStatus(ApplicationStatus.Confirmed);
 
         job.JobTimeSlots.Add(shift);
-        job.JobRequiredSkills.Add(new JobRequiredSkill
-        {
-            JobId = id,
-            SkillId = 1,
-            MinimumLevel = ProficiencyLevel.Beginner,
-            Skill = new Skill { Id = 1, Name = "Pha chế" }
-        });
         job.JobCandidateCriteria.Add(new JobCandidateCriterion
         {
             Id = 1,

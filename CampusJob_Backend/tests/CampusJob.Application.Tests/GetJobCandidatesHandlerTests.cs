@@ -15,6 +15,52 @@ public class GetJobCandidatesHandlerTests
     private readonly FakeJobRepository _jobRepo = new();
     private readonly FakeApplicationRepository _appRepo = new();
 
+    [Theory]
+    [InlineData(JobType.RecurringParttime)]
+    [InlineData(JobType.ProjectDeadline)]
+    public async Task HandleAsync_MapsCandidatesWithoutASpecificTimeSlot(JobType jobType)
+    {
+        var job = CreateSampleJob();
+        job.JobType = jobType;
+        job.Vacancies = 5;
+        job.JobTimeSlots.Clear();
+        job.Deadline = jobType == JobType.ProjectDeadline
+            ? new DateTime(2026, 12, 3, 9, 0, 0, DateTimeKind.Utc)
+            : null;
+        _jobRepo.JobToReturn = job;
+        var application = CreateApplication(1, job.Id, 0, "seeker_1", ApplicationStatus.Confirmed);
+        application.Job = job;
+        application.JobTimeSlotId = null;
+        job.Applications.Add(application);
+        long? groupId = null;
+        if (jobType == JobType.RecurringParttime)
+        {
+            var group = new JobRecurringShift
+            {
+                Id = 21, ShiftName = "Ca sáng", DaysOfWeek = "[1,3]", StartDate = new DateOnly(2026, 12, 1),
+                StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12),
+                Vacancies = 3, Applications = [application]
+            };
+            application.JobRecurringShift = group;
+            application.JobRecurringShiftId = groupId = group.Id;
+            job.RecurringShifts.Add(group);
+        }
+        _appRepo.CandidatesToReturn = ([application], 1);
+
+        var result = await CreateHandler().HandleAsync(new GetJobCandidatesQuery { JobId = job.Id, JobRecurringShiftId = groupId });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(groupId, _appRepo.CapturedJobRecurringShiftId);
+        var candidate = Assert.Single(result.Value.Items);
+        Assert.Equal(jobType, candidate.JobType);
+        Assert.Null(candidate.JobTimeSlotId);
+        Assert.Equal(groupId, candidate.JobRecurringShiftId);
+        Assert.Equal(groupId.HasValue ? "Ca sáng" : null, candidate.RecurringShiftName);
+        Assert.Equal(groupId.HasValue ? new DateOnly(2026, 12, 1) : new DateOnly(2026, 12, 3), candidate.WorkDate);
+        Assert.Equal(groupId.HasValue ? 3 : 5, candidate.ShiftVacancies);
+        Assert.Equal(1, candidate.ShiftConfirmedCount);
+    }
+
     private GetJobCandidatesHandler CreateHandler()
     {
         return new GetJobCandidatesHandler(_currentUser, _jobRepo, _appRepo);
@@ -817,7 +863,6 @@ public class GetJobCandidatesHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
@@ -842,6 +887,7 @@ public class GetJobCandidatesHandlerTests
 
         public long CapturedJobId { get; private set; }
         public long? CapturedJobTimeSlotId { get; private set; }
+        public long? CapturedJobRecurringShiftId { get; private set; }
         public ApplicationStatus? CapturedStatus { get; private set; }
         public string? CapturedKeyword { get; private set; }
         public IReadOnlyCollection<long>? CapturedMatchedCriterionIds { get; private set; }
@@ -861,10 +907,12 @@ public class GetJobCandidatesHandlerTests
             AiScreeningTaskStatus? aiScreeningStatus,
             int pageNumber,
             int pageSize,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken,
+            long? jobRecurringShiftId)
         {
             CapturedJobId = jobId;
             CapturedJobTimeSlotId = jobTimeSlotId;
+            CapturedJobRecurringShiftId = jobRecurringShiftId;
             CapturedStatus = status;
             CapturedKeyword = keyword;
             CapturedMatchedCriterionIds = matchedCriterionIds;

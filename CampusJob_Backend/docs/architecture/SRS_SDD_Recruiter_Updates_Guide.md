@@ -27,6 +27,31 @@ Yêu cầu bắt buộc:
 
 ## 📋 Tóm Tắt Tất Cả Các Thay Đổi Đã Chuẩn Hóa Trong Code
 
+### WBS 08 — Ảnh bìa tùy chọn của tin tuyển dụng
+
+- **SRS (`Report3.md`, UC-53 và UC-54):** Chủ tin có thể chọn, xem trước, thay hoặc gỡ một ảnh bìa. Ảnh xuất hiện trong form, danh sách và chi tiết tin Recruiter. Với tin mới có ảnh, hệ thống lưu nháp, tải ảnh rồi xuất bản nếu được yêu cầu. Nếu upload lỗi, Recruiter có thể thử lại trên bản nháp.
+- **SDD (`Report4.md`, bảng `jobs` và API Recruiter):** `cover_image_url` là cột nullable. `PUT /api/jobs/{jobId}/cover-image` nhận multipart field `file` (JPEG, PNG hoặc WebP tối đa 5 MB); `DELETE` gỡ ảnh. API kiểm tra quyền sở hữu và dùng phiên bản tin để phát hiện ghi đồng thời. Dữ liệu ảnh trong các DTO Recruiter có thể `null`.
+
+### WBS 08 — Kiểm tra loại công việc và lịch định kỳ
+
+- Khoảng ngày của nhóm ca phải có ít nhất một buổi trùng với thứ đã chọn. Khi tự đóng tin theo lịch, hệ thống dùng giờ Việt Nam và xét cả giờ kết thúc ngày hôm sau.
+- Danh sách tin áp dụng lọc kiểm duyệt trước khi phân trang. Tab Đang tuyển dùng điều kiện công khai hiện hành. Khi không tải được dữ liệu, hiển thị lỗi và thao tác Thử lại.
+
+- **SRS (`Report3.md`, UC-53 và UC-54):** Khi tạo hoặc sửa tin định kỳ, mỗi nhóm ca phải có ít nhất một ngày làm từ Thứ Hai đến Chủ Nhật. Luồng sửa tin giữ loại công việc đã chọn khi tạo.
+- **SDD (`Report4.md`, API tạo và sửa tin):** `DaysOfWeek` là chuỗi chứa mảng JSON không rỗng gồm số nguyên `1`–`7`. Khi sửa tin, loại đã lưu quyết định quy tắc lương, lịch và hạn. Request có thể bỏ qua `JobType`. Nếu gửi loại khác, API trả `400 Bad Request` với lỗi tại `JobType`. Lỗi ngày làm được trả tại `RecurringShifts` kèm số thứ tự nhóm ca.
+
+### WBS 09 — Giới hạn báo vắng theo loại công việc
+
+- Với nhóm định kỳ, báo vắng từ giờ bắt đầu buổi đầu và xác nhận hoàn thành sau giờ kết thúc buổi cuối thực tế. API chi tiết ứng viên trả hai mốc UTC để giao diện dùng cùng mốc với backend. Cửa sổ tự hoàn thành 72 giờ hiện áp dụng cho ca cụ thể.
+
+- **SRS (`Report3.md`, UC-48 và mục 9.4):** Dự án theo deadline (`ProjectDeadline`) không có ca để ghi nhận vắng mặt. Giao diện không hiển thị hành động **Báo vắng mặt** cho loại tin này.
+- **SDD (`Report4.md`, mục IV.3.3):** Điều kiện chuyển từ `CONFIRMED` sang `NO_SHOW` loại trừ `ProjectDeadline`. API báo vắng trả `409 Conflict` với mã `3032` (`NoShowNotSupportedForProject`) trước khi mở transaction. Đơn vẫn ở `CONFIRMED` và không phát sinh lịch sử trạng thái, thông báo hay outbox.
+
+### WBS 09 — Gửi offer và từ chối ứng viên theo loại công việc
+
+- **SDD, luồng ca cụ thể đã triển khai:** API từ chối đọc lại trạng thái, quyền sở hữu và ca sau khi lấy khóa. Nếu đơn đã rút hoặc ca không còn hợp lệ, luồng dừng trước khi ghi trạng thái, lịch sử hoặc thông báo. Hạn phản hồi offer dùng thời lượng chung 12 giờ và được chặn tại giờ bắt đầu ca.
+- **SRS/SDD, chờ tích hợp:** Quy tắc đã duyệt cho ca định kỳ và dự án nằm ở [mục 2.1.1 của tài liệu bàn giao](HANDOFF_JOB_TYPES_REFACTOR.md#211-phối-hợp-gửi-từ-chối-nhận-và-hết-hạn-offer-cho-ba-loại-công-việc). Cần có hợp đồng đọc và khóa cho ba loại đơn để mở rộng thao tác từ chối; gửi offer còn phụ thuộc vào khả năng phản hồi và hết hạn phía Seeker.
+
 1. **Giới hạn thời lượng ca làm việc `1–12 giờ` & Hỗ trợ Ca Đêm / Ca Qua Đêm (`ShiftTimeRules`):**
    - **Thời lượng 1 ca (`MinShiftDuration` – `MaxShiftDuration`):** Từ **tối thiểu 1 giờ** đến **tối đa 12 giờ** (ngăn chặn lỗi nhập ngược giờ bắt đầu/kết thúc tạo ra ca 16–20 tiếng bất hợp lý).
    - **Ca trong ngày (`start_time < end_time`):** Bắt đầu và kết thúc trong cùng ngày `work_date` (múi giờ `Asia/Ho_Chi_Minh`, `UTC+7`).
@@ -444,3 +469,11 @@ An Offer deadline is the earlier of 12 hours after issuance and shift start, aft
 | shift\_start\_utc \= ToUtc(work\_date \+ start\_time, Asia/Ho\_Chi\_Minh)  shift\_end\_date \= (end\_time \> start\_time) ? work\_date : work\_date.AddDays(1)  shift\_end\_utc \= ToUtc(shift\_end\_date \+ end\_time, Asia/Ho\_Chi\_Minh)  offer\_expires\_at\_utc \= min(offered\_at\_utc \+ 12 hours, shift\_start\_utc)  active\_reserved \= count(CONFIRMED) \+ count(OFFERED with offer\_expires\_at \> now\_utc)  available\_capacity \= job\_time\_slots.vacancies \- active\_reserved |
 | :---- |
 ```
+
+
+## Yêu cầu kỹ năng của tin tuyển dụng
+
+- SRS §3.2.18 và quy tắc gán kỹ năng duy nhất theo tin (§3.3): bỏ quan hệ kỹ năng của tin; giữ quy tắc kỹ năng hồ sơ sinh viên.
+- SRS UC-53, UC-54 và mô tả màn hình đăng tin: dùng “Yêu cầu đối với sinh viên” (trường `requirements`) cho kỹ năng và các điều kiện công khai. Giữ UC-50 cho tiêu chí sàng lọc AI.
+- SDD §3.18: bỏ bảng `job_required_skills`, khóa liên kết và cột `minimum_level`. Giữ `skills`, `jobseeker_skills` và `job_candidate_criteria`.
+- Chi tiết công khai hiển thị `requirements` khi có nội dung. API trả `requiredSkills: []` trong đợt chuyển đổi để tương thích với client cũ.

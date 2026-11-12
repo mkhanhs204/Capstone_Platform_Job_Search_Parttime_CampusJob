@@ -1,4 +1,5 @@
 using CampusJob.API.Contracts.Community;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
 using CampusJob.Application.Features.Community.Commands.DeletePost;
@@ -9,9 +10,12 @@ using CampusJob.Application.Features.Community.Commands.UpdatePost;
 using CampusJob.Application.Features.Community.Commands.UploadPostImage;
 using CampusJob.Application.Features.Community.DTOs;
 using CampusJob.Application.Features.Community.Queries.GetCommunityPosts;
+using CampusJob.Domain.Enums;
+using CampusJob.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
 namespace CampusJob.API.Controllers
@@ -192,5 +196,66 @@ namespace CampusJob.API.Controllers
 
             return NoContent();
         }
+
+        /// <summary>Ẩn hoặc hiển thị lại bài viết cộng đồng (dành cho Quản lý / Admin).</summary>
+        [HttpPatch("{id:long}/visibility")]
+        [Authorize(Roles = "MANAGER,ADMIN")]
+        public async Task<ActionResult> ToggleVisibility(
+            long id,
+            [FromBody] TogglePostVisibilityRequest request,
+            [FromServices] CampusJobDbContext db,
+            [FromServices] IModerationNotificationService moderationNotificationService,
+            CancellationToken cancellationToken)
+        {
+            var post = await db.Posts.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+            if (post == null)
+            {
+                return NotFound(new { Message = "Không tìm thấy bài viết cộng đồng cần cập nhật." });
+            }
+
+            post.IsHidden = request.IsHidden;
+            if (!string.IsNullOrWhiteSpace(request.ModerationStatus) &&
+                Enum.TryParse<PostModerationStatus>(request.ModerationStatus, true, out var modStatus))
+            {
+                post.ModerationStatus = modStatus;
+            }
+            else
+            {
+                post.ModerationStatus = request.IsHidden ? PostModerationStatus.Hidden : PostModerationStatus.Passed;
+            }
+
+            if (request.IsHidden && !string.IsNullOrWhiteSpace(request.Reason))
+            {
+                post.AiModerationResultJson = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    Status = 4,
+                    Decision = "HIDE",
+                    Summary = request.Reason,
+                    ModeratedBy = CurrentUserId,
+                    ModeratedAt = DateTime.UtcNow
+                });
+            }
+            await db.SaveChangesAsync(cancellationToken);
+
+            // Gửi thông báo đến Tác giả bài viết và Quản lý về kết quả kiểm duyệt
+            await moderationNotificationService.NotifyAuthorPostModeratedAsync(
+                post.UserId,
+                post.Id,
+                post.Content,
+                post.IsHidden,
+                request.Reason,
+                managerId: CurrentUserId,
+                cancellationToken: cancellationToken);
+
+            return Ok(new
+            {
+                Id = post.Id,
+                IsHidden = post.IsHidden,
+                ModerationStatus = post.ModerationStatus.ToString(),
+                Message = request.IsHidden ? "Đã ẩn bài viết cộng đồng vi phạm." : "Đã cập nhật trạng thái bài viết."
+            });
+        }
     }
+
+    public sealed record TogglePostVisibilityRequest(bool IsHidden, string? Reason = null, string? ModerationStatus = null);
 }

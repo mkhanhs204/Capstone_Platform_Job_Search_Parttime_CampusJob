@@ -3,6 +3,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Common.Time;
 using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
@@ -45,7 +46,22 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 throw new AppException(ErrorCode.ApplicationNotFound);
 
             var nowUtc = DateTime.UtcNow;
-            var (confirmedCount, activeOfferedCount, _) = app.JobTimeSlot?.GetCapacityStats(nowUtc) ?? (0, 0, 0);
+            var workWindow = app.JobRecurringShift is { } recurringShift
+                ? VietnamTimeHelper.GetRecurringShiftWindowUtc(recurringShift)
+                : app.JobTimeSlot is { } timeSlot
+                    ? VietnamTimeHelper.GetShiftIntervalUtc(timeSlot.WorkDate, timeSlot.StartTime, timeSlot.EndTime)
+                    : null;
+            var (confirmedCount, activeOfferedCount, _) = app.JobRecurringShift != null
+                ? app.JobRecurringShift.GetCapacityStats(nowUtc)
+                : app.JobTimeSlot != null
+                    ? app.JobTimeSlot.GetCapacityStats(nowUtc)
+                    : ((app.Job ?? job).JobType == JobType.ProjectDeadline
+                        ? (
+                            (app.Job ?? job).Applications?.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed) ?? 0,
+                            (app.Job ?? job).Applications?.Count(a => a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc)) ?? 0,
+                            0
+                        )
+                        : (0, 0, 0));
 
             var reputationMap = await _applicationRepository.GetCandidatesReputationStatsAsync([app.JobSeekerId], cancellationToken);
             reputationMap.TryGetValue(app.JobSeekerId, out var rep);
@@ -94,10 +110,24 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 JobId = app.JobId,
                 JobTitle = app.Job?.Title ?? job.Title,
                 JobTimeSlotId = app.JobTimeSlotId,
-                WorkDate = app.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-                StartTime = app.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
-                EndTime = app.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
-                ShiftVacancies = app.JobTimeSlot?.Vacancies ?? 0,
+                JobRecurringShiftId = app.JobRecurringShiftId,
+                RecurringShiftName = app.JobRecurringShift?.ShiftName,
+                RecurringDaysOfWeek = app.JobRecurringShift?.DaysOfWeek,
+                RecurringStartDate = app.JobRecurringShift?.StartDate,
+                RecurringEndDate = app.JobRecurringShift?.EndDate,
+                WorkStartsAtUtc = workWindow?.StartUtc,
+                WorkEndsAtUtc = workWindow?.EndUtc,
+                JobType = (app.Job ?? job).JobType,
+                Deadline = (app.Job ?? job).Deadline,
+                IsRemote = (app.Job ?? job).IsRemote,
+                WorkDate = app.JobRecurringShift?.StartDate
+                    ?? app.JobTimeSlot?.WorkDate
+                    ?? ((app.Job ?? job).JobType == JobType.ProjectDeadline && (app.Job ?? job).Deadline.HasValue ? DateOnly.FromDateTime((app.Job ?? job).Deadline!.Value) : DateOnly.MinValue),
+                StartTime = app.JobRecurringShift?.StartTime ?? app.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
+                EndTime = app.JobRecurringShift?.EndTime ?? app.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+                ShiftVacancies = app.JobRecurringShift?.Vacancies
+                    ?? app.JobTimeSlot?.Vacancies
+                    ?? ((app.Job ?? job).JobType == JobType.ProjectDeadline ? (app.Job ?? job).Vacancies : 0),
                 ShiftConfirmedCount = confirmedCount,
                 ShiftActiveOfferedCount = activeOfferedCount,
                 Status = app.Status,

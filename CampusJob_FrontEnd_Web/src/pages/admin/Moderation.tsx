@@ -276,7 +276,7 @@ export default function Moderation() {
   return (
     <AdminShell
       active="moderation"
-      title="Kiểm duyệt nội dung"
+      title="Quy tắc AI"
       intro="Quản lý quy tắc và ngưỡng độ tin cậy AI để tự động sàng lọc nội dung. Tài khoản bị cảnh báo vi phạm quá 5 lần sẽ tự động bị khóa vĩnh viễn."
     >
       {/* KPI Stats Cards */}

@@ -6,7 +6,7 @@ namespace CampusJob.Application.Features.Offers.DTOs;
 public sealed record OfferInboxItemDto(
     long ApplicationId,
     long JobId,
-    long JobTimeSlotId,
+    long? JobTimeSlotId,
     string JobTitle,
     string RecruiterId,
     string CompanyName,

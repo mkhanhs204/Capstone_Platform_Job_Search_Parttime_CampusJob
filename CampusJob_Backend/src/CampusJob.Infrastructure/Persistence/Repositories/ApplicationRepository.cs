@@ -287,8 +287,9 @@ public class ApplicationRepository : IApplicationRepository
         string? keyword,
         int pageNumber,
         int pageSize,
-        CancellationToken cancellationToken = default) =>
-        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, null, false, null, pageNumber, pageSize, cancellationToken);
+        CancellationToken cancellationToken = default,
+        long? jobRecurringShiftId = null) =>
+        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, null, false, null, pageNumber, pageSize, cancellationToken, jobRecurringShiftId);
 
     public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
         long jobId,
@@ -300,12 +301,17 @@ public class ApplicationRepository : IApplicationRepository
         AiScreeningTaskStatus? aiScreeningStatus,
         int pageNumber,
         int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        long? jobRecurringShiftId = null)
     {
         var query = _dbContext.Applications.Where(a => a.JobId == jobId);
         if (jobTimeSlotId.HasValue)
         {
             query = query.Where(a => a.JobTimeSlotId == jobTimeSlotId.Value);
+        }
+        if (jobRecurringShiftId.HasValue)
+        {
+            query = query.Where(a => a.JobRecurringShiftId == jobRecurringShiftId.Value);
         }
         if (status.HasValue)
         {
@@ -363,6 +369,8 @@ public class ApplicationRepository : IApplicationRepository
                     .ThenInclude(jss => jss.Skill)
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Applications)
+            .Include(a => a.JobRecurringShift)
+                .ThenInclude(rs => rs.Applications)
             .Include(a => a.AiScreeningTask)
             .Include(a => a.ApplicationCriteriaResults)
             .Include(a => a.Review)
@@ -424,7 +432,9 @@ public class ApplicationRepository : IApplicationRepository
             .AsTracking()
             .AsSplitQuery()
             .Include(a => a.Job).ThenInclude(j => j.JobCandidateCriteria)
+            .Include(a => a.Job).ThenInclude(j => j.Applications)
             .Include(a => a.JobTimeSlot).ThenInclude(ts => ts.Applications)
+            .Include(a => a.JobRecurringShift).ThenInclude(rs => rs.Applications)
             .Include(a => a.JobSeeker).ThenInclude(js => js.User)
             .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerSkills).ThenInclude(jss => jss.Skill)
             .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerPortfolioMedia)
@@ -441,6 +451,10 @@ public class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Applications)
+            .Include(a => a.JobRecurringShift)
+                .ThenInclude(rs => rs.Applications)
+            .Include(a => a.Job)
+                .ThenInclude(j => j.Applications)
             .Include(a => a.Review)
             .FirstOrDefaultAsync(a => a.Id == applicationId && a.JobId == jobId, cancellationToken);
     }
@@ -465,6 +479,7 @@ public class ApplicationRepository : IApplicationRepository
             .AsNoTracking()
             .Include(a => a.Job)
             .Include(a => a.JobTimeSlot)
+            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobSeeker)
                 .ThenInclude(js => js.User)
             .Where(a =>

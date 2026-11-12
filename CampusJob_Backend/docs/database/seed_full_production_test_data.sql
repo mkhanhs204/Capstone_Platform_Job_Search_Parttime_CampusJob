@@ -2,7 +2,7 @@
 -- CAMPUSJOB (CJS) — BỘ DỮ LIỆU SEED KIỂM THỬ TOÀN DIỆN (MySQL 8.0+)
 -- Database: campusjob
 -- Character Set: utf8mb4
--- Số lượng bảng: 45 BẢNG (100% schema dự án)
+-- Nạp dữ liệu mẫu cho các chức năng chính sau khi chạy migration EF Core.
 -- Lưu ý an toàn: Sử dụng dải ID 200+ và prefix 'usr-*' để KHÔNG BAO GIỜ xung đột
 --               với dữ liệu thật hoặc tài khoản cá nhân của bạn hiện có trong DB!
 --
@@ -18,12 +18,12 @@ SET FOREIGN_KEY_CHECKS = 0;
 -- ----------------------------------------------------------------------------
 -- 1. ROLES (4 Quyền chuẩn hệ thống)
 -- ----------------------------------------------------------------------------
-INSERT INTO `roles` (`id`, `name`) VALUES
+INSERT IGNORE INTO `roles` (`id`, `name`) VALUES
 (1, 'ADMIN'),
-(2, 'STAFF'),
+(2, 'MANAGER'),
 (3, 'JOBSEEKER'),
-(4, 'RECRUITER')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
+(4, 'RECRUITER'),
+(6, 'STAFF');
 
 -- ----------------------------------------------------------------------------
 -- 2. CATEGORIES (8 Ngành nghề việc làm part-time)
@@ -387,30 +387,8 @@ INSERT INTO `job_time_slots` (`id`, `job_id`, `work_date`, `start_time`, `end_ti
 ON DUPLICATE KEY UPDATE `work_date` = VALUES(`work_date`), `start_time` = VALUES(`start_time`), `end_time` = VALUES(`end_time`), `vacancies` = VALUES(`vacancies`);
 
 -- ----------------------------------------------------------------------------
--- 21. JOB_REQUIRED_SKILLS & JOB_CANDIDATE_CRITERIA
+-- 21. JOB_CANDIDATE_CRITERIA
 -- ----------------------------------------------------------------------------
-INSERT INTO `job_required_skills` (`job_id`, `skill_id`, `minimum_level`) VALUES
-(201, 1, 'INTERMEDIATE'),
-(201, 2, 'INTERMEDIATE'),
-(201, 5, 'BEGINNER'),
-(202, 2, 'ADVANCED'),
-(202, 16, 'INTERMEDIATE'),
-(202, 5, 'BEGINNER'),
-(203, 16, 'BEGINNER'),
-(203, 18, 'INTERMEDIATE'),
-(204, 7, 'ADVANCED'),
-(204, 2, 'INTERMEDIATE'),
-(205, 6, 'INTERMEDIATE'),
-(205, 4, 'INTERMEDIATE'),
-(209, 4, 'ADVANCED'),
-(209, 5, 'INTERMEDIATE'),
-(210, 2, 'ADVANCED'),
-(210, 3, 'INTERMEDIATE'),
-(210, 13, 'ADVANCED'),
-(211, 1, 'INTERMEDIATE'),
-(211, 18, 'ADVANCED')
-ON DUPLICATE KEY UPDATE `minimum_level` = VALUES(`minimum_level`);
-
 INSERT INTO `job_candidate_criteria` (`id`, `job_id`, `criterion_name`, `criterion_value`, `is_required`) VALUES
 (201, 201, 'Kinh nghiệm Pha chế', 'Từng làm việc tại quán cà phê ít nhất 3 tháng', 1),
 (202, 201, 'Thái độ đúng giờ', 'Cam kết không đi muộn, tác phong gọn gàng', 1),
@@ -583,27 +561,41 @@ ON DUPLICATE KEY UPDATE `jobs_created` = VALUES(`jobs_created`), `reports_create
 -- 30. SYSTEM_LOGS (20 Audit Logs — Đủ phân trang Server-side)
 -- ----------------------------------------------------------------------------
 INSERT INTO `system_logs` (`id`, `actor_user_id`, `actor_display_name`, `event_type`, `category`, `level`, `message`, `source`, `trace_id`, `request_method`, `request_path`, `status_code`, `duration_milliseconds`, `details_json`, `created_at`) VALUES
-(201, 'usr-admin-01', 'Ban Quản Trị Hệ Thống', 'USER_LOGIN', 'AUTHENTICATION', 'INFORMATION', 'Admin đăng nhập thành công vào trang quản trị', 'AuthService', 'trace-201', 'POST', '/api/auth/login', 200, 125, '{"ip":"::1","role":"ADMIN"}', NOW() - INTERVAL 5 DAY),
-(202, 'usr-rec-01', 'The Coffee House Tuyển Dụng', 'USER_LOGIN', 'AUTHENTICATION', 'INFORMATION', 'Nhà tuyển dụng The Coffee House đăng nhập hệ thống', 'AuthService', 'trace-202', 'POST', '/api/auth/login', 200, 95, '{"ip":"::1"}', NOW() - INTERVAL 4 DAY),
-(203, 'usr-rec-01', 'The Coffee House Tuyển Dụng', 'CREATE_JOB', 'DATA_CHANGE', 'INFORMATION', 'Tạo mới tin tuyển dụng: [GẤP] Nhân viên Pha chế Cà phê (Barista)', 'JobService', 'trace-203', 'POST', '/api/jobs', 201, 310, '{"jobId":201,"urgent":true}', NOW() - INTERVAL 4 DAY),
-(204, 'usr-sv-01', 'Bùi Duy Khánh', 'USER_LOGIN', 'AUTHENTICATION', 'INFORMATION', 'Ứng viên Bùi Duy Khánh đăng nhập thành công', 'AuthService', 'trace-204', 'POST', '/api/auth/login', 200, 110, '{"ip":"::1"}', NOW() - INTERVAL 3 DAY),
-(205, 'usr-sv-01', 'Bùi Duy Khánh', 'APPLY_SHIFT', 'DATA_CHANGE', 'INFORMATION', 'Ứng tuyển thành công ca làm #2001 tại The Coffee House', 'ApplicationService', 'trace-205', 'POST', '/api/applications', 201, 240, '{"shiftId":2001,"jobId":201}', NOW() - INTERVAL 2 DAY),
-(206, 'usr-rec-01', 'The Coffee House Tuyển Dụng', 'OFFER_APPLICATION', 'DATA_CHANGE', 'INFORMATION', 'Gửi lời mời nhận việc tới ứng viên Bùi Duy Khánh', 'OfferService', 'trace-206', 'POST', '/api/offers', 200, 180, '{"applicationId":201}', NOW() - INTERVAL 1 DAY),
-(207, 'usr-sv-01', 'Bùi Duy Khánh', 'CONFIRM_OFFER', 'DATA_CHANGE', 'INFORMATION', 'Ứng viên xác nhận đồng ý đi làm ca #2001', 'OfferService', 'trace-207', 'POST', '/api/offers/confirm', 200, 290, '{"applicationId":201}', NOW() - INTERVAL 12 HOUR),
-(208, 'usr-staff-01', 'Nguyễn Minh Hiếu (Kiểm Duyệt Viên)', 'MODERATE_POST', 'SECURITY', 'WARNING', 'Ẩn bài viết vi phạm #212 do nghi vấn lừa đảo đa cấp', 'ModerationService', 'trace-208', 'POST', '/api/moderation/actions', 200, 150, '{"postId":212,"action":"HIDE"}', NOW() - INTERVAL 12 HOUR),
-(209, 'usr-admin-01', 'Ban Quản Trị Hệ Thống', 'TRIGGER_BACKUP', 'SYSTEM', 'INFORMATION', 'Kích hoạt sao lưu toàn bộ cơ sở dữ liệu thủ công', 'BackupWorker', 'trace-209', 'POST', '/api/admin/backups', 202, 1200, '{"type":"MANUAL"}', NOW() - INTERVAL 10 HOUR),
-(210, 'usr-sv-02', 'Nguyễn Minh Hiếu', 'UPDATE_SCHEDULE', 'DATA_CHANGE', 'INFORMATION', 'Cập nhật lại ma trận thời gian biểu tuần', 'ScheduleService', 'trace-210', 'PUT', '/api/seeker/schedule', 200, 85, '{"busySlotsCount":6}', NOW() - INTERVAL 8 HOUR),
-(211, 'usr-rec-02', 'Phúc Long Coffee & Tea', 'CREATE_JOB', 'DATA_CHANGE', 'INFORMATION', 'Đăng tin tuyển dụng ca tối Phúc Long Chùa Bộc', 'JobService', 'trace-211', 'POST', '/api/jobs', 201, 275, '{"jobId":202}', NOW() - INTERVAL 7 HOUR),
-(212, 'usr-sv-03', 'Trần Văn Cường', 'UPDATE_PREFERENCES', 'DATA_CHANGE', 'INFORMATION', 'Điều chỉnh trọng số AI Matching: Tăng trọng số Khoảng cách lên 1.5', 'MatchingService', 'trace-212', 'PUT', '/api/seeker/preferences', 200, 95, '{"weightDistance":1.5}', NOW() - INTERVAL 6 HOUR),
-(213, 'usr-admin-01', 'Ban Quản Trị Hệ Thống', 'BROADCAST_NOTIFICATION', 'SYSTEM', 'INFORMATION', 'Phát thông báo bảo trì toàn hệ thống tới 15 người dùng', 'NotificationService', 'trace-213', 'POST', '/api/admin/notifications/broadcast', 200, 450, '{"targetsCount":15}', NOW() - INTERVAL 5 HOUR),
-(214, NULL, 'System Background Worker', 'RUN_PRUNER_WORKER', 'SYSTEM', 'INFORMATION', 'Worker NS-14 quét và dọn dẹp các tài khoản chưa xác thực quá 24h', 'UnverifiedAccountPrunerWorker', 'trace-214', NULL, NULL, NULL, 65, '{"scanned":1,"deleted":0}', NOW() - INTERVAL 4 HOUR),
-(215, NULL, 'System Background Worker', 'RUN_TOKEN_SWEEPER', 'SECURITY', 'INFORMATION', 'Worker NS-09 thu hồi 3 session token đã hết hạn', 'ExpiredTokenSweeperWorker', 'trace-215', NULL, NULL, NULL, 40, '{"expiredTokensCount":3}', NOW() - INTERVAL 3 HOUR),
-(216, 'usr-sv-04', 'Nguyễn Huy Hoàng', 'DOWNLOAD_CV', 'DATA_CHANGE', 'INFORMATION', 'Nhà tuyển dụng The Coffee House xem CV ứng viên Nguyễn Huy Hoàng', 'CvService', 'trace-216', 'GET', '/api/seeker/cv', 200, 110, '{"cvId":204}', NOW() - INTERVAL 2 HOUR),
-(217, 'usr-sv-05', 'Phạm Thu Trang', 'CREATE_POST', 'DATA_CHANGE', 'INFORMATION', 'Đăng bài viết mới lên diễn đàn cộng đồng: Top 5 công cụ AI', 'CommunityService', 'trace-217', 'POST', '/api/community/posts', 201, 190, '{"postId":206}', NOW() - INTERVAL 1 HOUR),
-(218, 'usr-rec-03', 'Bánh Mì Chảo Cô Ba', 'BUY_PACKAGE', 'DATA_CHANGE', 'INFORMATION', 'Mua Gói Trải Nghiệm Khởi Đầu qua cổng thanh toán PayOS', 'PaymentService', 'trace-218', 'POST', '/api/packages/purchase', 200, 320, '{"orderCode":20003}', NOW() - INTERVAL 30 MINUTE),
-(219, 'usr-admin-01', 'Ban Quản Trị Hệ Thống', 'RESOLVE_REPORT', 'SECURITY', 'INFORMATION', 'Xử lý hoàn tất khiếu nại báo cáo #201', 'ReportService', 'trace-219', 'PUT', '/api/admin/reports/201', 200, 140, '{"reportId":201,"action":"RESOLVED"}', NOW() - INTERVAL 15 MINUTE),
-(220, 'usr-sv-01', 'Bùi Duy Khánh', 'ADD_WORK_EXPERIENCE', 'DATA_CHANGE', 'INFORMATION', 'Bổ sung kinh nghiệm làm việc: Trưởng ca Pha chế tại Katinat', 'WorkExperienceService', 'trace-220', 'POST', '/api/seeker/work-experiences', 201, 210, '{"experienceId":202}', NOW() - INTERVAL 5 MINUTE)
-ON DUPLICATE KEY UPDATE `message` = VALUES(`message`);
+(201, 'usr-admin-01', 'Ban Quản Trị Hệ Thống', 'LOGIN_SUCCESS', 'AUTHENTICATION', 'INFORMATION', 'Admin đăng nhập thành công vào trang quản trị', 'AuthService', 'trace-201', 'POST', '/api/auth/login', 200, 125, '{"ip":"::1","role":"ADMIN"}', UTC_TIMESTAMP() - INTERVAL 5 DAY),
+(202, 'usr-rec-01', 'The Coffee House Tuyển Dụng', 'LOGIN_SUCCESS', 'AUTHENTICATION', 'INFORMATION', 'Nhà tuyển dụng The Coffee House đăng nhập hệ thống', 'AuthService', 'trace-202', 'POST', '/api/auth/login', 200, 95, '{"ip":"::1"}', UTC_TIMESTAMP() - INTERVAL 4 DAY),
+(203, 'usr-rec-01', 'The Coffee House Tuyển Dụng', 'JOB_MODERATION_CHANGED', 'DATA_CHANGE', 'INFORMATION', 'Tạo mới tin tuyển dụng: [GẤP] Nhân viên Pha chế Cà phê (Barista)', 'JobService', 'trace-203', 'POST', '/api/jobs', 201, 310, '{"jobId":201,"urgent":true}', UTC_TIMESTAMP() - INTERVAL 4 DAY),
+(204, 'usr-sv-01', 'Bùi Duy Khánh', 'LOGIN_SUCCESS', 'AUTHENTICATION', 'INFORMATION', 'Ứng viên Bùi Duy Khánh đăng nhập thành công', 'AuthService', 'trace-204', 'POST', '/api/auth/login', 200, 110, '{"ip":"::1"}', UTC_TIMESTAMP() - INTERVAL 3 DAY),
+(205, 'usr-sv-01', 'Bùi Duy Khánh', 'APPLICATION_CREATED', 'DATA_CHANGE', 'INFORMATION', 'Ứng tuyển thành công ca làm #2001 tại The Coffee House', 'ApplicationService', 'trace-205', 'POST', '/api/applications', 201, 240, '{"shiftId":2001,"jobId":201}', UTC_TIMESTAMP() - INTERVAL 2 DAY),
+(206, 'usr-rec-01', 'The Coffee House Tuyển Dụng', 'OFFER_SENT', 'DATA_CHANGE', 'INFORMATION', 'Gửi lời mời nhận việc tới ứng viên Bùi Duy Khánh', 'OfferService', 'trace-206', 'POST', '/api/offers', 200, 180, '{"applicationId":201}', UTC_TIMESTAMP() - INTERVAL 1 DAY),
+(207, 'usr-sv-01', 'Bùi Duy Khánh', 'OFFER_CONFIRMED', 'DATA_CHANGE', 'INFORMATION', 'Ứng viên xác nhận đồng ý đi làm ca #2001', 'OfferService', 'trace-207', 'POST', '/api/offers/confirm', 200, 290, '{"applicationId":201}', UTC_TIMESTAMP() - INTERVAL 12 HOUR),
+(208, 'usr-staff-01', 'Nguyễn Minh Hiếu (Kiểm Duyệt Viên)', 'MODERATION_ACTION', 'DATA_CHANGE', 'WARNING', 'Ẩn bài viết vi phạm #212 do nghi vấn lừa đảo đa cấp', 'ModerationService', 'trace-208', 'POST', '/api/moderation/actions', 200, 150, '{"postId":212,"action":"HIDE"}', UTC_TIMESTAMP() - INTERVAL 12 HOUR),
+(209, 'usr-admin-01', 'Ban Quản Trị Hệ Thống', 'BACKUP_COMPLETED', 'SYSTEM', 'INFORMATION', 'Kích hoạt sao lưu toàn bộ cơ sở dữ liệu thủ công', 'BackupWorker', 'trace-209', 'POST', '/api/admin/backups', 202, 1200, '{"type":"MANUAL"}', UTC_TIMESTAMP() - INTERVAL 10 HOUR),
+(210, 'usr-sv-02', 'Nguyễn Minh Hiếu', 'POST_VISIBILITY_CHANGED', 'DATA_CHANGE', 'INFORMATION', 'Cập nhật lại chế độ hiển thị hồ sơ cá nhân', 'ScheduleService', 'trace-210', 'PUT', '/api/seeker/schedule', 200, 85, '{"busySlotsCount":6}', UTC_TIMESTAMP() - INTERVAL 8 HOUR),
+(211, 'usr-rec-02', 'Phúc Long Coffee & Tea', 'POSTING_QUOTA_CHANGED', 'DATA_CHANGE', 'INFORMATION', 'Cộng quota tin đăng tuyển dụng ca tối Phúc Long Chùa Bộc', 'JobService', 'trace-211', 'POST', '/api/jobs', 201, 275, '{"jobId":202}', UTC_TIMESTAMP() - INTERVAL 7 HOUR),
+(212, 'usr-sv-03', 'Trần Văn Cường', 'AI_POLICY_UPDATED', 'DATA_CHANGE', 'INFORMATION', 'Điều chỉnh trọng số AI Matching: Tăng trọng số Khoảng cách lên 1.5', 'MatchingService', 'trace-212', 'PUT', '/api/seeker/preferences', 200, 95, '{"weightDistance":1.5}', UTC_TIMESTAMP() - INTERVAL 6 HOUR),
+(213, 'usr-admin-01', 'Ban Quản Trị Hệ Thống', 'COMMUNITY_POST_FLAGGED', 'SYSTEM', 'INFORMATION', 'Hệ thống AI phát hiện bài viết chứa từ khóa nhạy cảm', 'NotificationService', 'trace-213', 'POST', '/api/admin/notifications/broadcast', 200, 450, '{"targetsCount":15}', UTC_TIMESTAMP() - INTERVAL 5 HOUR),
+(214, NULL, 'System Background Worker', 'JOB_COMPLETED', 'SYSTEM', 'INFORMATION', 'Worker NS-14 quét và dọn dẹp các tài khoản chưa xác thực quá 24h', 'UnverifiedAccountPrunerWorker', 'trace-214', NULL, NULL, NULL, 65, '{"scanned":1,"deleted":0}', UTC_TIMESTAMP() - INTERVAL 4 HOUR),
+(215, NULL, 'System Background Worker', 'WORKER_STARTED', 'SYSTEM', 'INFORMATION', 'Worker NS-09 khởi động tiến trình quét session token đã hết hạn', 'ExpiredTokenSweeperWorker', 'trace-215', NULL, NULL, NULL, 40, '{"expiredTokensCount":3}', UTC_TIMESTAMP() - INTERVAL 3 HOUR),
+(216, 'usr-sv-04', 'Nguyễn Huy Hoàng', 'AI_MODERATION_RESULT', 'DATA_CHANGE', 'INFORMATION', 'Hệ thống AI kiểm duyệt tự động hồ sơ CV ứng viên đạt 95 điểm', 'CvService', 'trace-216', 'GET', '/api/seeker/cv', 200, 110, '{"cvId":204}', UTC_TIMESTAMP() - INTERVAL 2 HOUR),
+(217, 'usr-sv-05', 'Phạm Thu Trang', 'REPORT_CREATED', 'DATA_CHANGE', 'INFORMATION', 'Người dùng gửi báo cáo vi phạm nội dung diễn đàn cộng đồng', 'CommunityService', 'trace-217', 'POST', '/api/community/posts', 201, 190, '{"postId":206}', UTC_TIMESTAMP() - INTERVAL 1 HOUR),
+(218, 'usr-rec-03', 'Bánh Mì Chảo Cô Ba', 'PAYMENT_STATUS_CHANGED', 'DATA_CHANGE', 'INFORMATION', 'Mua Gói Trải Nghiệm Khởi Đầu qua cổng thanh toán PayOS', 'PaymentService', 'trace-218', 'POST', '/api/packages/purchase', 200, 320, '{"orderCode":20003}', UTC_TIMESTAMP() - INTERVAL 30 MINUTE),
+(219, 'usr-admin-01', 'Ban Quản Trị Hệ Thống', 'REPORT_STATUS_CHANGED', 'DATA_CHANGE', 'INFORMATION', 'Xử lý hoàn tất khiếu nại báo cáo vi phạm #201', 'ReportService', 'trace-219', 'PUT', '/api/admin/reports/201', 200, 140, '{"reportId":201,"action":"RESOLVED"}', UTC_TIMESTAMP() - INTERVAL 15 MINUTE),
+(220, 'usr-sv-01', 'Bùi Duy Khánh', 'APPLICATION_COMPLETED', 'DATA_CHANGE', 'INFORMATION', 'Xác nhận hoàn thành ca làm việc: Trưởng ca Pha chế', 'WorkExperienceService', 'trace-220', 'POST', '/api/seeker/work-experiences', 201, 210, '{"experienceId":202}', UTC_TIMESTAMP() - INTERVAL 5 MINUTE)
+ON DUPLICATE KEY UPDATE
+  `actor_user_id` = VALUES(`actor_user_id`),
+  `actor_display_name` = VALUES(`actor_display_name`),
+  `event_type` = VALUES(`event_type`),
+  `category` = VALUES(`category`),
+  `level` = VALUES(`level`),
+  `message` = VALUES(`message`),
+  `source` = VALUES(`source`),
+  `trace_id` = VALUES(`trace_id`),
+  `request_method` = VALUES(`request_method`),
+  `request_path` = VALUES(`request_path`),
+  `status_code` = VALUES(`status_code`),
+  `duration_milliseconds` = VALUES(`duration_milliseconds`),
+  `details_json` = VALUES(`details_json`),
+  `created_at` = VALUES(`created_at`);
 
 -- ----------------------------------------------------------------------------
 -- 31. BACKUP_RECORDS & RESTORE_HISTORY
@@ -623,5 +615,5 @@ ON DUPLICATE KEY UPDATE `status` = VALUES(`status`);
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ============================================================================
--- HOÀN TẤT NẠP SEED DATA TOÀN BỘ 45 BẢNG CSDL CAMPUSJOB
+-- HOÀN TẤT NẠP DỮ LIỆU MẪU CAMPUSJOB
 -- ============================================================================
