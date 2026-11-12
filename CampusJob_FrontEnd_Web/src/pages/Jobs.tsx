@@ -5,6 +5,7 @@ import { hourly, jobs as mockJobs } from "../data"
 import { getDistrictByCode, getProvinceByCode } from "../data/administrative"
 import {
   categoriesApi,
+  formatShiftSalaryVi,
   jobsApi,
   savedJobsApi,
   type CategoryDto,
@@ -343,15 +344,15 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       .then((res) => {
         if (!isMounted) return
         if (res && res.items) {
-          // Phương án 1: Tự động ẩn tin đã hết ca (chỉ lấy tin còn ít nhất 1 ca mở)
-          const openJobs = res.items.filter((j) => (j.availableShiftsCount ?? 0) > 0)
+          // Backend đã tự động lọc các tin còn ít nhất 1 ca trống (availableShiftsCount > 0) trước khi phân trang
+          const openJobs = res.items.filter((j) => (j.availableShiftsCount ?? 1) > 0)
           const sortedItems = [...openJobs].sort((a, b) => {
             if (a.urgent !== b.urgent) return a.urgent ? -1 : 1
             return 0
           })
           setJobItems(sortedItems)
-          setTotalCount(openJobs.length)
-          setTotalPages(Math.max(1, Math.ceil(openJobs.length / PER)))
+          setTotalCount(res.totalCount ?? openJobs.length)
+          setTotalPages(Math.max(1, res.totalPages || Math.ceil((res.totalCount ?? openJobs.length) / PER)))
         }
       })
       .catch((err) => {
@@ -1279,7 +1280,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
                             <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-col gap-1 text-xs">
                               <div className="font-bold text-sm text-[#059669]">
-                                {job.salaryPerHour ? `${job.salaryPerHour.toLocaleString("vi-VN")}đ/giờ` : "Thỏa thuận"}
+                                {formatShiftSalaryVi(job.salaryPerHour, (job as any).salaryType, job.title)}
                               </div>
                               <div className="flex items-center gap-1.5 text-slate-500 truncate">
                                 <svg className="size-3.5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -1348,7 +1349,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                           <div className="flex items-center gap-3 shrink-0">
                             <div className="text-right">
                               <div className="font-bold text-sm text-[#059669]">
-                                {job.salaryPerHour ? `${job.salaryPerHour.toLocaleString("vi-VN")}đ/giờ` : "Thỏa thuận"}
+                                {formatShiftSalaryVi(job.salaryPerHour, (job as any).salaryType, job.title)}
                               </div>
                               <div className="flex items-center justify-end gap-1 text-xs text-slate-500 truncate max-w-[130px]">
                                 <svg viewBox="0 0 24 24" className="size-3 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1401,9 +1402,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                         const title = item.title
                         const company = item.companyName
                         const avatar = "companyAvatarUrl" in item ? item.companyAvatarUrl : undefined
-                        const salary = item.salaryPerHour
-                          ? `${item.salaryPerHour.toLocaleString("vi-VN")}đ/giờ`
-                          : "Thỏa thuận"
+                        const salary = formatShiftSalaryVi(item.salaryPerHour, (item as any).salaryType, item.title)
                         const address = item.address || "Hà Nội"
                         const matchScore = "matchScore" in item ? item.matchScore : undefined
 
@@ -1747,9 +1746,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
                           <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="font-bold text-sm text-[#059669]">
-                              {job.salaryPerHour
-                                ? `${Number(job.salaryPerHour).toLocaleString("vi-VN")}đ/giờ`
-                                : "Lương thỏa thuận"}
+                              {formatShiftSalaryVi(job.salaryPerHour, (job as any).salaryType, job.title)}
                             </div>
                             <div className="flex items-center gap-1 text-slate-500 truncate max-w-[200px]">
                               <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">
