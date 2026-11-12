@@ -144,7 +144,7 @@ public class ApplicationRepository : IApplicationRepository
 
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
     {
-        return await _dbContext.Applications
+        return await _dbContext.Applications.AsNoTracking()
             .Include(a => a.Job).ThenInclude(j => j.Recruiter)
             .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)

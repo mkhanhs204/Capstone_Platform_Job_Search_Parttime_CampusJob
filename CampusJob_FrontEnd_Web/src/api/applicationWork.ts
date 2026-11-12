@@ -39,7 +39,7 @@ export function formatWorkSummary(work: ApplicationWork): string {
 export function expandWorkOccurrences<T extends ApplicationWork>(work:T, from: string, to: string): T[] {
  const type=normalizeJobType(work.jobType)
  if(type===3)return work.deadline ? [{...work,
- workDate:work.deadline.slice(0,10),
+ workDate:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(work.deadline)),
  startTime:'',
  endTime:''}] : []
  if(type!==2)return [work]

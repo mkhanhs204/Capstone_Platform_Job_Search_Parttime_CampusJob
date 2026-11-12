@@ -11,6 +11,57 @@ namespace CampusJob.Integration.Tests;
 public partial class ApplicationMySqlConcurrencyTests
 {
     [ApplicationMySqlTheory]
+    [InlineData(JobType.SpecificShift, "withdraw", ApplicationStatus.Withdrawn)]
+    [InlineData(JobType.SpecificShift, "reject", ApplicationStatus.Rejected)]
+    [InlineData(JobType.SpecificShift, "decline", ApplicationStatus.Declined)]
+    [InlineData(JobType.SpecificShift, "expire", ApplicationStatus.OfferExpired)]
+    [InlineData(JobType.RecurringParttime, "withdraw", ApplicationStatus.Withdrawn)]
+    [InlineData(JobType.RecurringParttime, "reject", ApplicationStatus.Rejected)]
+    [InlineData(JobType.RecurringParttime, "decline", ApplicationStatus.Declined)]
+    [InlineData(JobType.RecurringParttime, "expire", ApplicationStatus.OfferExpired)]
+    [InlineData(JobType.ProjectDeadline, "withdraw", ApplicationStatus.Withdrawn)]
+    [InlineData(JobType.ProjectDeadline, "reject", ApplicationStatus.Rejected)]
+    [InlineData(JobType.ProjectDeadline, "decline", ApplicationStatus.Declined)]
+    [InlineData(JobType.ProjectDeadline, "expire", ApplicationStatus.OfferExpired)]
+    public async Task ThreeTypeOutcome_WithdrawRejectDeclineAndExpireAreAtomic(JobType type,string flow,ApplicationStatus status)
+    {
+        var a = await database.SeedAsync();
+        long? recurringId = null;
+        await using (var seed = database.Context())
+        {
+            var job = (await seed.Jobs.FindAsync(a.JobId))!;
+            job.JobType = type; job.Deadline = ApplicationMySqlTestDatabase.Now.AddDays(10);
+            if (type == JobType.RecurringParttime)
+            {
+                var group = new JobRecurringShift { JobId = job.Id, ShiftName = "Morning", DaysOfWeek = "[3,5]",
+                    StartDate = new(2026,11,3), EndDate = new(2026,11,10), StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12), Vacancies = 1 };
+                seed.JobRecurringShifts.Add(group); await seed.SaveChangesAsync(); recurringId = group.Id;
+            }
+            await seed.SaveChangesAsync();
+        }
+        long id;
+        await using(var context=database.Context()) id=(await Apply(context,a).HandleAsync(new(type==JobType.SpecificShift?a.FirstShift:null,"Cover",true,a.JobId,recurringId))).Value;
+        await using(var context=database.Context())
+        {
+            if(flow=="withdraw") await Withdraw(context,a).HandleAsync(new(id));
+            else if(flow=="reject") {
+                var recruiter=await context.Jobs.Where(j=>j.Id==a.JobId).Select(j=>j.RecruiterId).SingleAsync();
+                await new CampusJob.Application.Features.Jobs.Commands.RejectCandidate.RejectCandidateHandler(new Actor(recruiter),new JobRepository(context),new ApplicationRepository(context),new EfUnitOfWork(context)).HandleAsync(new(Reason: "Not suitable", JobId: a.JobId, ApplicationId: id));
+            }
+            else {
+                await SendOffer(context,a).HandleAsync(new(a.JobId,id));
+                if(flow=="decline") await Respond(context,a).DeclineAsync(id);
+                else Assert.True((await ExpireOffer(context,clock:new OfferClock(ApplicationMySqlTestDatabase.Now.AddHours(12))).HandleAsync(new(id,a.Owner))).Value);
+            }
+        }
+        await using var check=database.Context();
+        var stored=(await check.Applications.FindAsync(id))!;
+        Assert.Equal(status,stored.Status);Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
+        Assert.Equal(flow=="withdraw"||flow=="reject"?2:3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
+        Assert.Equal(flow=="withdraw"||flow=="reject"?1:3,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+    }
+
+    [ApplicationMySqlTheory]
     [InlineData(JobType.SpecificShift)]
     [InlineData(JobType.RecurringParttime)]
     [InlineData(JobType.ProjectDeadline)]
