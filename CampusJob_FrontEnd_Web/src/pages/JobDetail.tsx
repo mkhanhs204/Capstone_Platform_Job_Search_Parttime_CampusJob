@@ -347,7 +347,7 @@ export default function JobDetail({ id }: { id: number }) {
     "Thực hiện công việc theo phân công ca làm việc của quản lý.",
   ])
 
-  const requirementItems = splitLines(jobDetail.requirements, [])
+  const requirementItems = splitLines(jobDetail.requirements)
 
   const companyInitials = companyName
     ? companyName
@@ -732,7 +732,7 @@ export default function JobDetail({ id }: { id: number }) {
                 >
                   Yêu cầu ứng viên
                 </button>
-                {(jobDetail.candidateCriteria.length > 0 || jobDetail.requiredSkills.length > 0) && (
+                {jobDetail.candidateCriteria.length > 0 && (
                   <button
                     type="button"
                     onClick={() => scrollToSection("section-criteria", "criteria")}
@@ -742,7 +742,7 @@ export default function JobDetail({ id }: { id: number }) {
                         : "border-transparent text-gray-500 hover:text-gray-900"
                     }`}
                   >
-                    Tiêu chí NTD ({jobDetail.candidateCriteria.length + jobDetail.requiredSkills.length})
+                    Tiêu chí NTD ({jobDetail.candidateCriteria.length})
                   </button>
                 )}
                 <button
@@ -794,63 +794,41 @@ export default function JobDetail({ id }: { id: number }) {
                 )}
               </section>
 
-              {/* Section 3: Tiêu chí từ NTD & Kỹ năng yêu cầu (Dữ liệu thật) */}
-              {(jobDetail.candidateCriteria.length > 0 || jobDetail.requiredSkills.length > 0) && (
+              {/* Section 3: Tiêu chí từ NTD (Dữ liệu thật) */}
+              {jobDetail.candidateCriteria.length > 0 && (
                 <section id="section-criteria" className="mt-8 pt-6 border-t border-gray-100">
                   <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
                     Tiêu chí tuyển dụng từ nhà tuyển dụng
                   </h2>
 
                   {/* Candidate Criteria */}
-                  {jobDetail.candidateCriteria.length > 0 && (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {jobDetail.candidateCriteria.map((c) => (
-                        <div
-                          key={c.id}
-                          className="flex flex-col justify-between rounded-2xl border border-[#e5edf8] bg-[#f8fafd] p-4 transition hover:bg-white hover:shadow-xs"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="font-semibold text-gray-900 text-sm flex items-center gap-1.5">
-                              <span className="text-brand">✓</span> {c.criterionName}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {jobDetail.candidateCriteria.map((c) => (
+                      <div
+                        key={c.id}
+                        className="flex flex-col justify-between rounded-2xl border border-[#e5edf8] bg-[#f8fafd] p-4 transition hover:bg-white hover:shadow-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold text-gray-900 text-sm flex items-center gap-1.5">
+                            <span className="text-brand">✓</span> {c.criterionName}
+                          </span>
+                          {c.isRequired ? (
+                            <span className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">
+                              Bắt buộc
                             </span>
-                            {c.isRequired ? (
-                              <span className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">
-                                Bắt buộc
-                              </span>
-                            ) : (
-                              <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-medium text-brand">
-                                Ưu tiên
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-2 text-xs text-gray-600">
-                            Yêu cầu cụ thể:{" "}
-                            <strong className="text-gray-900 font-medium">{c.criterionValue}</strong>
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Skills tags */}
-                  {jobDetail.requiredSkills.length > 0 && (
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {jobDetail.requiredSkills.map((s) => (
-                        <span
-                          key={s.skillId}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-sky/70 border border-sky px-3 py-1.5 text-xs font-semibold text-brand"
-                        >
-                          <span>•</span>
-                          <span>{s.skillName}</span>
-                          {s.minimumLevel && (
-                            <span className="rounded-full bg-white px-2 py-0.2 text-[10px] font-bold text-gray-700">
-                              {s.minimumLevel}
+                          ) : (
+                            <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-medium text-brand">
+                              Ưu tiên
                             </span>
                           )}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                        </div>
+                        <p className="mt-2 text-xs text-gray-600">
+                          Yêu cầu cụ thể:{" "}
+                          <strong className="text-gray-900 font-medium">{c.criterionValue}</strong>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 </section>
               )}
 

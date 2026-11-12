@@ -5,15 +5,12 @@ import { actions, useStore } from "../store"
 
 export const managerNav = [
   { key: "dash", label: "Tổng quan", href: "#/m" },
-  { key: "jobs", label: "Kiểm duyệt tin", href: "#/m/jobs" },
+  { key: "jobs", label: "Kiểm duyệt nội dung", href: "#/m/jobs" },
   { key: "analytics", label: "Phân tích", href: "#/m/analytics" },
   { key: "reports", label: "Báo cáo vi phạm", href: "#/m/reports" },
-  { key: "community", label: "Cộng đồng", href: "/community" },
-  { key: "users", label: "Giám sát người dùng", href: "#/m/users" },
   { key: "packages", label: "Gói đăng tin", href: "#/m/packages" },
   { key: "tx", label: "Giao dịch", href: "#/m/tx" },
   { key: "reviews", label: "Đánh giá", href: "#/m/reviews" },
-  { key: "history", label: "Lịch sử xử lý", href: "#/m/history" },
   { key: "notifications", label: "Thông báo", href: "#/notifications" },
   { key: "account", label: "Tài khoản", href: "#/m/account" },
 ]
@@ -23,7 +20,6 @@ const navIcons: Record<string, ReactNode> = {
   jobs: <><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="m9 14 2 2 4-4" /></>,
   analytics: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   reports: <><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></>,
-  community: <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></>,
   users: <><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.8-3.4 2.7-5 5.5-5s4.7 1.6 5.5 5M16 11a2.5 2.5 0 0 0 0-5M17 14c2 .4 3.2 2.1 3.5 5" /></>,
   packages: <><path d="m16.5 9.4-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><polyline points="3.27 6.96 12 12.01 20.73 6.96" /><line x1="12" y1="22.08" x2="12" y2="12" /></>,
   tx: <><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></>,
@@ -38,7 +34,6 @@ const eyebrow: Record<string, string> = {
   jobs: "Kiểm duyệt nội dung",
   analytics: "Số liệu & xu hướng",
   reports: "Xử lý khiếu nại",
-  community: "Không gian sinh viên",
   users: "Giám sát tài khoản",
   packages: "Dịch vụ nhà tuyển dụng",
   tx: "Giao dịch gói tin",
@@ -60,12 +55,14 @@ export function ManagerShell({
   intro,
   children,
   action,
+  bgClass = "bg-snow",
 }: {
   active: string
   title: string
   intro?: string
   children: ReactNode
   action?: ReactNode
+  bgClass?: string
 }) {
   const { user, unreadNotificationCount } = useStore()
   const unread = unreadNotificationCount
@@ -90,7 +87,7 @@ export function ManagerShell({
   }
 
   return (
-    <div className="flex min-h-screen bg-snow">
+    <div className={`flex min-h-screen ${bgClass}`}>
       {/* Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rule bg-white lg:flex">
         <a href="#/home" className="flex items-center gap-3 px-6 py-5">
@@ -179,7 +176,7 @@ export function ManagerShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={`flex min-w-0 flex-1 flex-col ${bgClass}`}>
         {/* Top Navbar */}
         <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-4 px-5 lg:px-8">
@@ -266,17 +263,17 @@ export function ManagerShell({
         </header>
 
         {/* Content Canvas */}
-        <main className="min-w-0 flex-1 px-5 py-7 lg:px-8">
+        <main className={`min-w-0 flex-1 px-5 py-7 lg:px-8 ${bgClass}`}>
           <div className="mx-auto max-w-[1280px]">
             <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px] font-semibold uppercase tracking-wider border border-blue-100">
                   {eyebrow[active] ?? "Vận hành hệ thống"}
-                </p>
-                <h1 className="mt-1.5 font-display text-3xl font-extrabold tracking-tight text-navy sm:text-4xl">
+                </span>
+                <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                   {title}
                 </h1>
-                {intro && <p className="mt-2 max-w-2xl text-ink-soft">{intro}</p>}
+                {intro && <p className="mt-1.5 max-w-2xl text-xs sm:text-sm text-slate-500 leading-relaxed">{intro}</p>}
               </div>
               {action}
             </div>

@@ -50,7 +50,8 @@ public class SendJobOfferHandler(ICurrentUser currentUser, IJobRepository jobs, 
 
             ApplicationTransitions.Apply(application, ApplicationStatus.Offered, now);
             application.OfferedAtUtc = now;
-            application.OfferExpiresAtUtc = now.AddHours(12) < start ? now.AddHours(12) : start;
+            var responseDeadline = now.Add(OfferDeadlinePolicy.ResponsePeriod);
+            application.OfferExpiresAtUtc = responseDeadline < start ? responseDeadline : start;
             application.StatusReason = "RECRUITER_SENT_OFFER";
             await applications.UpdateAsync(application, cancellationToken);
             await applications.AddStatusHistoryAsync(new ApplicationStatusHistory

@@ -4,6 +4,7 @@ using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,7 +39,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs
             };
 
             var (jobs, totalCount) = await _jobRepository.GetRecruiterJobsPagedAsync(
-                recruiterId, query.Keyword, query.Status, query.IsHidden, query.AiModerationStatus, pageNumber, pageSize, cancellationToken);
+                recruiterId, query.Keyword, query.Status, query.IsHidden, query.AiModerationStatus,
+                query.ModerationFilter, query.PublicOnly, pageNumber, pageSize, cancellationToken);
 
             var dtos = jobs.Select(j=> new RecruiterJobSummaryDto {
                 Id = j.Id, CategoryId = j.CategoryId,
@@ -54,8 +56,19 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs
                 ManagerModerationStatus = j.ManagerModerationStatus,
                 CreatedAtUtc = j.CreatedAtUtc,
                 ExpiredAtUtc = j.ExpiredAtUtc,
+                JobType = j.JobType,
+                Deadline = j.Deadline,
+                CoverImageUrl = j.CoverImageUrl,
+                IsRemote = j.IsRemote,
                 TotalShifts = j.JobTimeSlots.Count,
-                TotalVacancies = j.JobTimeSlots.Sum(s=> s.Vacancies),
+                TotalRecurringShifts = j.RecurringShifts.Count,
+                TotalVacancies = j.JobType switch
+                {
+                    JobType.RecurringParttime => j.RecurringShifts.Sum(rs => rs.Vacancies),
+                    JobType.ProjectDeadline => j.Vacancies,
+                    _ => j.JobTimeSlots.Sum(s => s.Vacancies)
+                },
+                TotalConfirmed = j.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed),
                 TotalApplications = j.Applications.Count
             }).ToList();
 

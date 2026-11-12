@@ -16,5 +16,8 @@ public enum SalaryType
     Daily = 2,
 
     [EnumMember(Value = "MONTHLY")]
-    Monthly = 3
+    Monthly = 3,
+
+    [EnumMember(Value = "PROJECT")]
+    Project = 4
 }

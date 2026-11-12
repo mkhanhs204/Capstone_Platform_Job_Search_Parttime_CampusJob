@@ -355,6 +355,8 @@ public sealed class ErrorCode
         new(3030, "The confirmation impact has changed. Review the latest impact before confirming.", ErrorType.Conflict);
     public static readonly ErrorCode OfferImpactVersionRequired =
         new(3031, "A valid impact version from the offer detail is required.", ErrorType.Validation);
+    public static readonly ErrorCode NoShowNotSupportedForProject =
+        new(3032, "No-show reporting is not supported for deadline-based projects.", ErrorType.Conflict);
 
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =

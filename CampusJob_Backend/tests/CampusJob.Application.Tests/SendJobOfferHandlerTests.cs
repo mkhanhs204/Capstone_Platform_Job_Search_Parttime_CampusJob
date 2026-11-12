@@ -38,7 +38,6 @@ public class SendJobOfferHandlerTests
             Title = title,
             Status = JobStatus.Open, AiModerationStatus = JobAiModerationStatus.Approved,
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
     }
@@ -477,7 +476,15 @@ public class SendJobOfferHandlerTests
     public async Task HandleAsync_CreatesNotificationAndOutbox_WithCorrectPayloadAndEventKey()
     {
         _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100, "Nhân viên Kho");
-        var shift = CreateFutureShift(10, 100, vacancies: 2, hoursFromNow: 20);
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = 100,
+            WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+            StartTime = TimeSpan.FromHours(8),
+            EndTime = TimeSpan.FromHours(12),
+            Vacancies = 2
+        };
         var app = CreateApplication(77, 100, 10, "seeker_xyz", ApplicationStatus.Pending, shift);
         _appRepo.ApplicationWithShiftToReturn = app;
 
@@ -656,7 +663,6 @@ public class SendJobOfferHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(

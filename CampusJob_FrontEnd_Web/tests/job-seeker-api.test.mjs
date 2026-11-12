@@ -527,7 +527,7 @@ test("09.03, 09.04, 09.05 & 09.06 — applyForShift, withdrawApplication, state 
           remainingVacancies: 2,
         },
       ],
-      requiredSkills: [{ skillId: 1, skillName: "Giao tiếp", minimumLevel: "Beginner" }],
+      requiredSkills: [],
       candidateCriteria: [],
       isSaved: false,
       hasApplied: false,
@@ -536,6 +536,7 @@ test("09.03, 09.04, 09.05 & 09.06 — applyForShift, withdrawApplication, state 
   const jobDetail = await applicationsApi.getPublicJobDetail(1)
   assert.equal(jobDetail.id, 1)
   assert.equal(jobDetail.title, "Phục vụ bàn ca tối")
+  assert.equal(jobDetail.requirements, "Nhanh nhẹn\nĐúng giờ")
   assert.equal(jobDetail.recruiter.companyName, "The Coffee Campus")
   assert.equal(jobDetail.salaryPerHour, 35000)
   assert.equal(jobDetail.shifts.length, 1)

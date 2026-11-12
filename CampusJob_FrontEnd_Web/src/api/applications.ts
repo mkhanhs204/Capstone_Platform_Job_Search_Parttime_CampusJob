@@ -114,12 +114,6 @@ export interface JobShiftOptionDto {
   remainingVacancies: number
 }
 
-export interface PublicJobSkillDto {
-  skillId: number
-  skillName: string
-  minimumLevel: string | null
-}
-
 export interface PublicJobCriterionDto {
   id: number
   criterionName: string
@@ -151,7 +145,6 @@ export interface PublicJobDetailDto {
   categoryName: string
   recruiter: PublicJobRecruiterSummaryDto
   shifts: JobShiftOptionDto[]
-  requiredSkills: PublicJobSkillDto[]
   candidateCriteria: PublicJobCriterionDto[]
   isSaved: boolean
   hasApplied: boolean
@@ -618,13 +611,6 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
   const shifts = Array.isArray(raw?.shifts)
     ? raw.shifts.map(normalizeJobShiftOptionDto).filter((s: JobShiftOptionDto) => s.id > 0)
     : []
-  const requiredSkills = Array.isArray(raw?.requiredSkills ?? raw?.skills)
-    ? (raw.requiredSkills ?? raw.skills).map((s: any) => ({
-        skillId: Number(s.skillId ?? s.id ?? 0),
-        skillName: String(s.skillName ?? s.name ?? ""),
-        minimumLevel: s.minimumLevel ?? null,
-      }))
-    : []
   const candidateCriteria = Array.isArray(raw?.candidateCriteria ?? raw?.criteria)
     ? (raw.candidateCriteria ?? raw.criteria).map((c: any) => ({
         id: Number(c.id ?? 0),
@@ -664,7 +650,6 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
       isVerified: Boolean(recruiterRaw.isVerified ?? raw?.recruiterIsVerified ?? raw?.isVerified),
     },
     shifts,
-    requiredSkills,
     candidateCriteria,
     isSaved: Boolean(raw?.isSaved),
     hasApplied: Boolean(raw?.hasApplied),

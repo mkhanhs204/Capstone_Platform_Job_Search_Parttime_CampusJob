@@ -1,5 +1,6 @@
 using System.Globalization;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -55,8 +56,6 @@ public class JobRepository : IJobRepository
                 .ThenInclude(r => r.User)
             .Include(j => j.JobTimeSlots)
                 .ThenInclude(s => s.Applications)
-            .Include(j => j.JobRequiredSkills)
-                .ThenInclude(rs => rs.Skill)
             .Include(j => j.JobCandidateCriteria)
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
     }
@@ -192,26 +191,18 @@ public class JobRepository : IJobRepository
         return await _dbContext.Categories.AnyAsync(c => c.Id == categoryId, cancellationToken);
     }
 
-    public async Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default)
-    {
-        if (skillIds.Count == 0)
-        {
-            return true;
-        }
-        var distinctIds = skillIds.Distinct().ToList();
-        var existingCount = await _dbContext.Skills.CountAsync(s => distinctIds.Contains(s.Id), cancellationToken);
+    public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string recruiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+        => GetRecruiterJobsPagedAsync(recruiterId, keyword, status, isHidden, aiModerationStatus, null, false, pageNumber, pageSize, cancellationToken);
 
-        return existingCount == distinctIds.Count;
-    }
-
-    public async Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string rectuiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+    public async Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string recruiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, RecruiterJobModerationFilter? moderationFilter, bool publicOnly, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
     {
         var query = _dbContext.Jobs
             .AsNoTracking()
             .Include(j => j.Category)
             .Include(j => j.JobTimeSlots)
+            .Include(j => j.RecurringShifts)
             .Include(j => j.Applications)
-            .Where(j => j.RecruiterId == rectuiterId);
+            .Where(j => j.RecruiterId == recruiterId);
 
         if (!string.IsNullOrWhiteSpace(keyword))
         {
@@ -234,6 +225,29 @@ public class JobRepository : IJobRepository
             query = query.Where(j => j.AiModerationStatus == aiModerationStatus.Value);
         }
 
+        if (publicOnly)
+        {
+            var nowUtc = DateTime.UtcNow;
+            query = query.Where(j => j.Status == JobStatus.Open && !j.IsHidden
+                && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > nowUtc))
+                .Where(JobPublicationRules.ModerationApproved);
+        }
+
+        query = moderationFilter switch
+        {
+            RecruiterJobModerationFilter.Pending => query.Where(j =>
+                j.ManagerModerationStatus == JobManagerModerationStatus.Pending
+                || (j.AiModerationStatus == JobAiModerationStatus.Pending
+                    && j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired)),
+            RecruiterJobModerationFilter.Approved => query.Where(JobPublicationRules.ModerationApproved),
+            RecruiterJobModerationFilter.ChangesRequested => query.Where(j =>
+                j.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested),
+            RecruiterJobModerationFilter.Rejected => query.Where(j =>
+                j.ManagerModerationStatus == JobManagerModerationStatus.Rejected
+                || j.AiModerationStatus == JobAiModerationStatus.Rejected),
+            _ => query
+        };
+
         var totalCount = await query.CountAsync(cancellationToken);
 
         var items = await query.OrderByDescending(j => j.CreatedAtUtc)
@@ -250,8 +264,8 @@ public class JobRepository : IJobRepository
             .Include(j => j.Category)
             .Include(j => j.JobTimeSlots)
             .ThenInclude(s => s.Applications)
-            .Include(j => j.JobRequiredSkills)
-            .ThenInclude(rs => rs.Skill)
+            .Include(j => j.RecurringShifts)
+            .ThenInclude(rs => rs.Applications)
             .Include(j => j.JobCandidateCriteria)
             .Include(j => j.Applications)
             .ThenInclude(a => a.ApplicationCriteriaResults)
@@ -260,18 +274,34 @@ public class JobRepository : IJobRepository
 
     public async Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
     {
-        var todayDate = DateOnly.FromDateTime(nowUtc);
+        var vietnamNow = VietnamTimeHelper.ToVietnamTime(nowUtc);
+        var todayDate = DateOnly.FromDateTime(vietnamNow);
         var yesterdayDate = todayDate.AddDays(-1);
-        var currentTime = nowUtc.TimeOfDay;
-        // Lay cac tin OPEN ma da qua han ExpiredAtUtc hoac co ca lam viec va tat ca cac ca lam viec deu ket thuc
-        return await _dbContext.Jobs
+        var currentTime = vietnamNow.TimeOfDay;
+        // The last selected weekday can fall up to six days before EndDate.
+        var latestRecurringEndDate = todayDate.AddDays(6);
+        // Lay cac tin OPEN ma da qua han:
+        // 1. Qua han chung ExpiredAtUtc (neu co)
+        // 2. SPECIFIC_SHIFT: Co ca lam viec va tat ca cac ca lam viec deu da ket thuc
+        // 3. RECURRING_PARTTIME: Tat ca buoi lam cuoi cung da ket thuc
+        // 4. PROJECT_DEADLINE: Co deadline va deadline da qua nowUtc
+        var candidates = await _dbContext.Jobs
+            .Include(j => j.RecurringShifts)
             .Where(j => j.Status == JobStatus.Open &&
                 ((j.ExpiredAtUtc.HasValue && j.ExpiredAtUtc.Value <= nowUtc) ||
-                 (j.JobTimeSlots.Any() && j.JobTimeSlots.All(s =>
+                 (j.JobType == JobType.SpecificShift && j.JobTimeSlots.Any() && j.JobTimeSlots.All(s =>
                      s.StartTime < s.EndTime
                          ? (s.WorkDate < todayDate || (s.WorkDate == todayDate && s.EndTime <= currentTime))
-                         : (s.WorkDate < yesterdayDate || (s.WorkDate == yesterdayDate && s.EndTime <= currentTime))))))
+                         : (s.WorkDate < yesterdayDate || (s.WorkDate == yesterdayDate && s.EndTime <= currentTime)))) ||
+                 (j.JobType == JobType.RecurringParttime && j.RecurringShifts.Any() && j.RecurringShifts.All(r =>
+                     r.EndDate <= latestRecurringEndDate)) ||
+                 (j.JobType == JobType.ProjectDeadline && j.Deadline.HasValue && j.Deadline.Value <= nowUtc)))
             .ToListAsync(cancellationToken);
+
+        return candidates.Where(job => job.JobType != JobType.RecurringParttime
+            || job.ExpiredAtUtc <= nowUtc
+            || job.RecurringShifts.All(shift => VietnamTimeHelper.GetRecurringShiftWindowUtc(shift) is { } window
+                && window.EndUtc <= nowUtc)).ToList();
     }
 
     public async Task<IReadOnlyList<Job>> SearchActiveJobsAsync(JobSearchCriteriaDto criteria, CancellationToken cancellationToken = default)

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
 
@@ -21,11 +22,27 @@ public class CreateJobPostingValidator
             command.Latitude,
             command.Longitude,
             errors,
-            command.SalaryType);
+            command.SalaryType,
+            command.IsRemote);
 
-        JobPostingValidationRules.ValidateShifts(command.Shifts, isCreate: true, errors);
-        JobPostingValidationRules.ValidateDeadline(command.ExpiredAtUtc, command.Shifts, errors);
-        JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
+        JobPostingValidationRules.ValidateSalaryTypeForJobType(command.JobType, command.SalaryType, errors);
+
+        switch (command.JobType)
+        {
+            case JobType.SpecificShift:
+                JobPostingValidationRules.ValidateShifts(command.Shifts, isCreate: true, errors);
+                JobPostingValidationRules.ValidateDeadline(command.ExpiredAtUtc, command.Shifts, errors);
+                break;
+            case JobType.RecurringParttime:
+                JobPostingValidationRules.ValidateRecurringShifts(command.RecurringShifts, errors);
+                JobPostingValidationRules.ValidateApplicationDeadline(command.ExpiredAtUtc, errors);
+                break;
+            case JobType.ProjectDeadline:
+                JobPostingValidationRules.ValidateProjectDeadline(command.Deadline, command.Vacancies, command.ExpiredAtUtc, errors);
+                JobPostingValidationRules.ValidateApplicationDeadline(command.ExpiredAtUtc, errors);
+                break;
+        }
+
         JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
 
         if (errors.Count > 0)
