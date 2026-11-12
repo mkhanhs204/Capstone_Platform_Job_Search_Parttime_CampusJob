@@ -12,9 +12,14 @@ public class Job : BaseEntity<long>
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string? Requirements { get; set; }
+    public string? CoverImageUrl { get; set; }
     public bool Urgent { get; set; } = false;
     public string Address { get; set; } = string.Empty;
     public Point Location { get; set; } = null!;
+    public JobType JobType { get; set; } = JobType.SpecificShift;
+    public int Vacancies { get; set; } = 1;
+    public DateTime? Deadline { get; set; }
+    public bool IsRemote { get; set; } = false;
     public decimal? Salary { get; set; }
     public SalaryType SalaryType { get; set; } = SalaryType.Hourly;
     public JobStatus Status { get; set; } = JobStatus.Draft;
@@ -32,7 +37,7 @@ public class Job : BaseEntity<long>
     public Recruiter Recruiter { get; set; } = null!;
     public Category Category { get; set; } = null!;
     public ICollection<JobTimeSlot> JobTimeSlots { get; set; } = new List<JobTimeSlot>();
-    public ICollection<JobRequiredSkill> JobRequiredSkills { get; set; } = new List<JobRequiredSkill>();
+    public ICollection<JobRecurringShift> RecurringShifts { get; set; } = new List<JobRecurringShift>();
     public ICollection<JobCandidateCriterion> JobCandidateCriteria { get; set; } = new List<JobCandidateCriterion>();
     public ICollection<Application> Applications { get; set; } = new List<Application>();
     public ICollection<SavedJob> SavedJobs { get; set; } = new List<SavedJob>();

@@ -11,7 +11,8 @@ public class Application : BaseEntity<long>
 {
     public string JobSeekerId { get; set; } = string.Empty;
     public long JobId { get; set; }
-    public long JobTimeSlotId { get; set; }
+    public long? JobTimeSlotId { get; set; }
+    public long? JobRecurringShiftId { get; set; }
     public ApplicationStatus Status { get; private set; } = ApplicationStatus.Pending;
     public string? CoverLetter { get; set; }
     public string? CvSnapshotUrl { get; set; }
@@ -25,7 +26,8 @@ public class Application : BaseEntity<long>
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
     public JobSeeker JobSeeker { get; set; } = null!;
     public Job Job { get; set; } = null!;
-    public JobTimeSlot JobTimeSlot { get; set; } = null!;
+    public JobTimeSlot? JobTimeSlot { get; set; }
+    public JobRecurringShift? JobRecurringShift { get; set; }
     public ICollection<ApplicationStatusHistory> ApplicationStatusHistories { get; set; } = new List<ApplicationStatusHistory>();
     public AiScreeningTask? AiScreeningTask { get; set; }
     public ICollection<ApplicationCriteriaResult> ApplicationCriteriaResults { get; set; } = new List<ApplicationCriteriaResult>();

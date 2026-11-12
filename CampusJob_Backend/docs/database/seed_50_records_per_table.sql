@@ -1,5 +1,5 @@
 -- Dữ liệu demo CampusJob cho MySQL 8.0, sau khi chạy toàn bộ migration EF Core.
--- Chọn database local/test trước khi chạy. Trên database mới, 41 bảng có 50 dòng.
+-- Chọn database local/test trước khi chạy. Nạp 50 dòng cho các bảng có dữ liệu demo theo lô.
 -- users có 102 dòng cho 50 ứng viên, 50 nhà tuyển dụng và 2 tài khoản lịch sử.
 -- roles gồm 4 vai trò hệ thống và 46 vai trò mẫu để thử dữ liệu danh mục.
 -- Tên, tổ chức và tình huống đều hư cấu. Tệp CV, portfolio và backup chỉ có metadata.
@@ -362,11 +362,6 @@ SELECT f.entity_id, f.entity_id, f.work_date,
        2 + MOD(f.n, 4)
 FROM seed50_rows AS f
 ON DUPLICATE KEY UPDATE id = job_time_slots.id;
-
-INSERT INTO job_required_skills (job_id, skill_id, minimum_level)
-SELECT f.entity_id, s.id, 'BEGINNER'
-FROM seed50_rows AS f JOIN skills AS s ON s.name = f.skill_name
-ON DUPLICATE KEY UPDATE job_id = job_required_skills.job_id;
 
 INSERT INTO job_candidate_criteria (id, job_id, criterion_name, criterion_value, is_required)
 SELECT f.entity_id, f.entity_id, f.skill_name, f.criterion, MOD(f.n, 3) <> 0

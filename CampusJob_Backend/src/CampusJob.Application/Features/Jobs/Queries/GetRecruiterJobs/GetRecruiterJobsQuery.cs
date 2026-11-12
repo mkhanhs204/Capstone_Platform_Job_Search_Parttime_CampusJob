@@ -13,6 +13,8 @@ public record GetRecruiterJobsQuery
     public JobStatus? Status { get; init; }
     public bool? IsHidden { get; init; }
     public JobAiModerationStatus? AiModerationStatus { get; init; }
+    public RecruiterJobModerationFilter? ModerationFilter { get; init; }
+    public bool PublicOnly { get; init; }
     public int PageNumber { get; init; } = 1;
     public int PageSize { get; init; } = 10;
 }

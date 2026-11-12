@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
@@ -33,6 +34,9 @@ public static class JobPostingValidationRules
     public const decimal MinMonthlySalary = 1_000_000m;
     public const decimal MaxMonthlySalary = 50_000_000m;
 
+    public const decimal MinProjectSalary = 50_000m;
+    public const decimal MaxProjectSalary = 100_000_000m;
+
     public const decimal MinSalary = MinHourlySalary;
     public const decimal MaxSalary = 100_000_000m;
 
@@ -52,7 +56,8 @@ public static class JobPostingValidationRules
         double? latitude,
         double? longitude,
         Dictionary<string, string[]> errors,
-        SalaryType salaryType = SalaryType.Hourly)
+        SalaryType salaryType = SalaryType.Hourly,
+        bool isRemote = false)
     {
         // Tieu de
         if (string.IsNullOrWhiteSpace(title))
@@ -89,17 +94,30 @@ public static class JobPostingValidationRules
         }
 
         // Dia chi lam viec
-        if (string.IsNullOrWhiteSpace(address))
+        if (isRemote)
         {
-            errors["Address"] = ["Workplace address is required."];
+            // Voi tin lam viec Online / Tu xa, dia chi vat ly la tuy chon (khong bat buoc)
+            if (!string.IsNullOrWhiteSpace(address))
+            {
+                var trimmedAddress = address.Trim();
+                if (trimmedAddress.Length > MaxAddressLength)
+                    errors["Address"] = [$"Workplace address cannot exceed {MaxAddressLength} characters."];
+            }
         }
         else
         {
-            var trimmedAddress = address.Trim();
-            if (trimmedAddress.Length < MinAddressLength)
-                errors["Address"] = [$"Workplace address must be at least {MinAddressLength} characters."];
-            else if (trimmedAddress.Length > MaxAddressLength)
-                errors["Address"] = [$"Workplace address cannot exceed {MaxAddressLength} characters."];
+            if (string.IsNullOrWhiteSpace(address))
+            {
+                errors["Address"] = ["Workplace address is required."];
+            }
+            else
+            {
+                var trimmedAddress = address.Trim();
+                if (trimmedAddress.Length < MinAddressLength)
+                    errors["Address"] = [$"Workplace address must be at least {MinAddressLength} characters."];
+                else if (trimmedAddress.Length > MaxAddressLength)
+                    errors["Address"] = [$"Workplace address cannot exceed {MaxAddressLength} characters."];
+            }
         }
 
         // Muc luong
@@ -116,6 +134,7 @@ public static class JobPostingValidationRules
                     SalaryType.Shift => (MinShiftSalary, MaxShiftSalary, "VNĐ/shift"),
                     SalaryType.Daily => (MinDailySalary, MaxDailySalary, "VNĐ/day"),
                     SalaryType.Monthly => (MinMonthlySalary, MaxMonthlySalary, "VNĐ/month"),
+                    SalaryType.Project => (MinProjectSalary, MaxProjectSalary, "VNĐ/project"),
                     _ => (MinHourlySalary, MaxHourlySalary, "VNĐ/hour")
                 };
 
@@ -137,6 +156,33 @@ public static class JobPostingValidationRules
                 errors["Latitude"] = ["Latitude must be between -90 and 90."];
             if (longitude.Value is < -180 or > 180)
                 errors["Longitude"] = ["Longitude must be between -180 and 180."];
+        }
+    }
+
+
+    public static void ValidateSalaryTypeForJobType(
+        JobType jobType,
+        SalaryType salaryType,
+        Dictionary<string, string[]> errors)
+    {
+        switch (jobType)
+        {
+            case JobType.SpecificShift:
+                if (salaryType == SalaryType.Monthly)
+                    errors["SalaryType"] = ["Specific shift jobs do not support monthly salary."];
+                else if (salaryType == SalaryType.Project)
+                    errors["SalaryType"] = ["Specific shift jobs do not support project salary."];
+                break;
+
+            case JobType.RecurringParttime:
+                if (salaryType == SalaryType.Project)
+                    errors["SalaryType"] = ["Recurring part-time jobs do not support project salary."];
+                break;
+
+            case JobType.ProjectDeadline:
+                if (salaryType != SalaryType.Project)
+                    errors["SalaryType"] = ["Project deadline jobs only support project salary (VNĐ/project)."];
+                break;
         }
     }
 
@@ -246,13 +292,15 @@ public static class JobPostingValidationRules
             errors["Shifts"] = shiftErrors.ToArray();
     }
 
-    public static void ValidateDeadline<TShift>(
+    public static void ValidateApplicationDeadline(
         DateTime? expiredAtUtc,
-        IReadOnlyList<TShift>? shifts,
-        Dictionary<string, string[]> errors) where TShift : IJobShiftInput
+        Dictionary<string, string[]> errors)
     {
         if (!expiredAtUtc.HasValue)
+        {
+            errors["ExpiredAtUtc"] = ["Application deadline (ExpiredAtUtc) is required."];
             return;
+        }
 
         var nowUtc = DateTime.UtcNow;
         if (expiredAtUtc.Value <= nowUtc)
@@ -260,24 +308,207 @@ public static class JobPostingValidationRules
             errors["ExpiredAtUtc"] = ["Job expiration time must be in the future."];
             return;
         }
-
-        // Expiration date must be in the future (BR-11, BR-12)
     }
 
-    public static void ValidateSkills<TSkill>(
-        IReadOnlyList<TSkill>? skills,
-        Dictionary<string, string[]> errors) where TSkill : IJobSkillInput
+    public static void ValidateDeadline<TShift>(
+        DateTime? expiredAtUtc,
+        IReadOnlyList<TShift>? shifts,
+        Dictionary<string, string[]> errors) where TShift : IJobShiftInput
     {
-        if (skills is not { Count: > 0 })
+        ValidateApplicationDeadline(expiredAtUtc, errors);
+    }
+
+    public static void ValidateRecurringShifts(
+        IReadOnlyList<CreateRecurringShiftInput>? recurringShifts,
+        Dictionary<string, string[]> errors)
+    {
+        if (recurringShifts is null || recurringShifts.Count == 0)
+        {
+            errors["RecurringShifts"] = ["At least one recurring shift group is required for recurring part-time jobs."];
             return;
+        }
 
-        var duplicateSkills = skills
-            .GroupBy(s => s.SkillId)
-            .Where(g => g.Count() > 1)
-            .Select(g => g.Key)
-            .ToList();
+        if (recurringShifts.Count > 20)
+        {
+            errors["RecurringShifts"] = ["A job posting cannot contain more than 20 recurring shift groups."];
+            return;
+        }
 
-        if (duplicateSkills.Count > 0)
-            errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
+        var shiftErrors = new List<string>();
+        for (int i = 0; i < recurringShifts.Count; i++)
+        {
+            var shift = recurringShifts[i];
+            if (!string.IsNullOrWhiteSpace(shift.ShiftName) && shift.ShiftName.Trim().Length > 100)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: Shift name cannot exceed 100 characters.");
+            }
+
+            if (!HasValidRecurringDays(shift.DaysOfWeek))
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: DaysOfWeek must be a non-empty JSON array of integers from 1 to 7.");
+            }
+            else if (shift.StartDate <= shift.EndDate
+                && VietnamTimeHelper.GetRecurringWorkDates(shift.StartDate, shift.EndDate, shift.DaysOfWeek) is null)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: The selected weekdays must occur at least once in the date range.");
+            }
+
+            if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: StartTime ({shift.StartTime}) and EndTime ({shift.EndTime}) must be valid times within 00:00-24:00 and cannot be identical.");
+            }
+
+            if (shift.EndDate < shift.StartDate)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: EndDate ({shift.EndDate:yyyy-MM-dd}) cannot be before StartDate ({shift.StartDate:yyyy-MM-dd}).");
+            }
+
+            if (shift.Vacancies < MinShiftVacancies || shift.Vacancies > MaxShiftVacancies)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: Vacancies must be an integer between {MinShiftVacancies} and {MaxShiftVacancies}.");
+            }
+        }
+
+        if (shiftErrors.Count > 0)
+            errors["RecurringShifts"] = shiftErrors.ToArray();
+    }
+
+    public static void ValidateRecurringShifts(
+        IReadOnlyList<UpdateRecurringShiftInput>? recurringShifts,
+        Dictionary<string, string[]> errors)
+    {
+        if (recurringShifts is null || recurringShifts.Count == 0)
+        {
+            errors["RecurringShifts"] = ["At least one recurring shift group is required for recurring part-time jobs."];
+            return;
+        }
+
+        if (recurringShifts.Count > 20)
+        {
+            errors["RecurringShifts"] = ["A job posting cannot contain more than 20 recurring shift groups."];
+            return;
+        }
+
+        var shiftErrors = new List<string>();
+        for (int i = 0; i < recurringShifts.Count; i++)
+        {
+            var shift = recurringShifts[i];
+            if (!string.IsNullOrWhiteSpace(shift.ShiftName) && shift.ShiftName.Trim().Length > 100)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: Shift name cannot exceed 100 characters.");
+            }
+
+            if (!HasValidRecurringDays(shift.DaysOfWeek))
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: DaysOfWeek must be a non-empty JSON array of integers from 1 to 7.");
+            }
+            else if (shift.StartDate <= shift.EndDate
+                && VietnamTimeHelper.GetRecurringWorkDates(shift.StartDate, shift.EndDate, shift.DaysOfWeek) is null)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: The selected weekdays must occur at least once in the date range.");
+            }
+
+            if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: StartTime ({shift.StartTime}) and EndTime ({shift.EndTime}) must be valid times within 00:00-24:00 and cannot be identical.");
+            }
+
+            if (shift.EndDate < shift.StartDate)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: EndDate ({shift.EndDate:yyyy-MM-dd}) cannot be before StartDate ({shift.StartDate:yyyy-MM-dd}).");
+            }
+
+            if (shift.Vacancies < MinShiftVacancies || shift.Vacancies > MaxShiftVacancies)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: Vacancies must be an integer between {MinShiftVacancies} and {MaxShiftVacancies}.");
+            }
+        }
+
+        if (shiftErrors.Count > 0)
+            errors["RecurringShifts"] = shiftErrors.ToArray();
+    }
+
+    private static bool HasValidRecurringDays(string? daysOfWeek)
+    {
+        if (string.IsNullOrWhiteSpace(daysOfWeek))
+            return false;
+
+        try
+        {
+            using var document = JsonDocument.Parse(daysOfWeek);
+            var days = document.RootElement;
+            return days.ValueKind == JsonValueKind.Array &&
+                days.GetArrayLength() > 0 &&
+                days.EnumerateArray().All(day =>
+                    day.ValueKind == JsonValueKind.Number &&
+                    day.TryGetInt32(out var value) &&
+                    value is >= 1 and <= 7);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    public static string GenerateDefaultShiftName(TimeSpan startTime, TimeSpan endTime)
+    {
+        var startHours = startTime.Hours;
+        var endHours = endTime.Hours;
+
+        string period;
+        if (startHours >= 5 && startHours < 12)
+        {
+            period = endHours > 16 ? "Ca cả ngày" : "Ca sáng";
+        }
+        else if (startHours >= 12 && startHours < 18)
+        {
+            period = "Ca chiều";
+        }
+        else if (startHours >= 18 && startHours < 23)
+        {
+            period = "Ca tối";
+        }
+        else
+        {
+            period = "Ca đêm";
+        }
+
+        var startStr = startTime.ToString(@"hh\:mm");
+        var endStr = endTime.ToString(@"hh\:mm");
+        return $"{period} ({startStr} – {endStr})";
+    }
+
+    public static void ValidateProjectDeadline(
+        DateTime? deadline,
+        int vacancies,
+        Dictionary<string, string[]> errors)
+    {
+        ValidateProjectDeadline(deadline, vacancies, null, errors);
+    }
+
+    public static void ValidateProjectDeadline(
+        DateTime? deadline,
+        int vacancies,
+        DateTime? expiredAtUtc,
+        Dictionary<string, string[]> errors)
+    {
+        if (!deadline.HasValue)
+        {
+            errors["Deadline"] = ["Deadline is required for project-based jobs."];
+        }
+        else if (deadline.Value <= DateTime.UtcNow)
+        {
+            errors["Deadline"] = ["Project deadline must be in the future."];
+        }
+
+        if (vacancies < 1 || vacancies > 500)
+        {
+            errors["Vacancies"] = ["Vacancies for project-based job must be between 1 and 500."];
+        }
+
+        if (deadline.HasValue && expiredAtUtc.HasValue && expiredAtUtc.Value > deadline.Value)
+        {
+            errors["ExpiredAtUtc"] = ["Application deadline cannot be after the project delivery deadline."];
+        }
     }
 }

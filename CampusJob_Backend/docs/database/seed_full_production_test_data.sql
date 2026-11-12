@@ -2,7 +2,7 @@
 -- CAMPUSJOB (CJS) — BỘ DỮ LIỆU SEED KIỂM THỬ TOÀN DIỆN (MySQL 8.0+)
 -- Database: campusjob
 -- Character Set: utf8mb4
--- Số lượng bảng: 45 BẢNG (100% schema dự án)
+-- Nạp dữ liệu mẫu cho các chức năng chính sau khi chạy migration EF Core.
 -- Lưu ý an toàn: Sử dụng dải ID 200+ và prefix 'usr-*' để KHÔNG BAO GIỜ xung đột
 --               với dữ liệu thật hoặc tài khoản cá nhân của bạn hiện có trong DB!
 --
@@ -363,30 +363,8 @@ INSERT INTO `job_time_slots` (`id`, `job_id`, `work_date`, `start_time`, `end_ti
 ON DUPLICATE KEY UPDATE `work_date` = VALUES(`work_date`), `start_time` = VALUES(`start_time`), `end_time` = VALUES(`end_time`), `vacancies` = VALUES(`vacancies`);
 
 -- ----------------------------------------------------------------------------
--- 21. JOB_REQUIRED_SKILLS & JOB_CANDIDATE_CRITERIA
+-- 21. JOB_CANDIDATE_CRITERIA
 -- ----------------------------------------------------------------------------
-INSERT INTO `job_required_skills` (`job_id`, `skill_id`, `minimum_level`) VALUES
-(201, 1, 'INTERMEDIATE'),
-(201, 2, 'INTERMEDIATE'),
-(201, 5, 'BEGINNER'),
-(202, 2, 'ADVANCED'),
-(202, 16, 'INTERMEDIATE'),
-(202, 5, 'BEGINNER'),
-(203, 16, 'BEGINNER'),
-(203, 18, 'INTERMEDIATE'),
-(204, 7, 'ADVANCED'),
-(204, 2, 'INTERMEDIATE'),
-(205, 6, 'INTERMEDIATE'),
-(205, 4, 'INTERMEDIATE'),
-(209, 4, 'ADVANCED'),
-(209, 5, 'INTERMEDIATE'),
-(210, 2, 'ADVANCED'),
-(210, 3, 'INTERMEDIATE'),
-(210, 13, 'ADVANCED'),
-(211, 1, 'INTERMEDIATE'),
-(211, 18, 'ADVANCED')
-ON DUPLICATE KEY UPDATE `minimum_level` = VALUES(`minimum_level`);
-
 INSERT INTO `job_candidate_criteria` (`id`, `job_id`, `criterion_name`, `criterion_value`, `is_required`) VALUES
 (201, 201, 'Kinh nghiệm Pha chế', 'Từng làm việc tại quán cà phê ít nhất 3 tháng', 1),
 (202, 201, 'Thái độ đúng giờ', 'Cam kết không đi muộn, tác phong gọn gàng', 1),
@@ -613,5 +591,5 @@ ON DUPLICATE KEY UPDATE `status` = VALUES(`status`);
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ============================================================================
--- HOÀN TẤT NẠP SEED DATA TOÀN BỘ 45 BẢNG CSDL CAMPUSJOB
+-- HOÀN TẤT NẠP DỮ LIỆU MẪU CAMPUSJOB
 -- ============================================================================

@@ -11,6 +11,20 @@ public class UpdateJobCriteriaValidatorTests
 {
     private readonly UpdateJobCriteriaValidator _validator = new();
 
+    [Fact]
+    public void Validate_RejectsCriterionNameAndValueBelowMinimumAfterTrimming()
+    {
+        var command = CreateValidCommand() with
+        {
+            Criteria = [new JobCriterionInputDto { CriterionName = " A ", CriterionValue = " 1 " }]
+        };
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+
+        Assert.Contains(error.Errors["Criteria"], message => message.Contains("CriterionName must be at least"));
+        Assert.Contains(error.Errors["Criteria"], message => message.Contains("CriterionValue must be at least"));
+    }
+
     private static UpdateJobCriteriaCommand CreateValidCommand(long jobId = 100)
     {
         return new UpdateJobCriteriaCommand

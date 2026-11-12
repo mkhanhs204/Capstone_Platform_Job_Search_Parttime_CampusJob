@@ -7,10 +7,12 @@ import { categories as defaultCategories } from "../../data"
 import {
   categoriesApi,
   type CategoryDto,
+  formatDaysOfWeekVi,
   getErrorMessage,
+  JobType,
   normalizeJobStatus,
+  normalizeJobType,
   recruitersApi,
-  type CreateJobSkillPayload,
   type RecruiterJobDetailDto,
   type SalaryType,
 } from "../../api"
@@ -31,17 +33,26 @@ import {
   toTimeSpanString,
 } from "../../utils/shiftTimeHelper"
 
-interface SelectedSkill {
-  skillId: number
-  skillName: string
-  minimumLevel: "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
-}
-
 interface ShiftFormItem {
   id?: number
   workDate: string
   startTime: string
   endTime: string
+  vacancies: number
+  hasApplications?: boolean
+  confirmedCount?: number
+  activeOfferedCount?: number
+  totalApplications?: number
+}
+
+interface RecurringShiftFormItem {
+  id?: number
+  shiftName: string
+  daysOfWeek: number[]
+  startTime: string
+  endTime: string
+  startDate: string
+  endDate: string
   vacancies: number
   hasApplications?: boolean
   confirmedCount?: number
@@ -56,12 +67,25 @@ interface CriterionFormItem {
   isRequired: boolean
 }
 
-const AVAILABLE_SKILLS = [
-  { id: 1, name: "Giao tiếp tiếng Anh" },
-  { id: 2, name: "Pha chế cơ bản" },
-  { id: 3, name: "Tin học văn phòng" },
-  { id: 4, name: "Làm việc nhóm" },
-]
+function generateAutoShiftName(startTime: string, endTime: string): string {
+  const startHour = Number(startTime.slice(0, 2))
+  const endHour = Number(endTime.slice(0, 2))
+
+  let period = "Ca làm việc"
+  if (startHour >= 5 && startHour < 12) {
+    period = endHour > 16 ? "Ca cả ngày" : "Ca sáng"
+  } else if (startHour >= 12 && startHour < 18) {
+    period = "Ca chiều"
+  } else if (startHour >= 18 && startHour < 23) {
+    period = "Ca tối"
+  } else {
+    period = "Ca đêm"
+  }
+
+  const shortStart = toShortTime(startTime)
+  const shortEnd = toShortTime(endTime)
+  return `${period} (${shortStart} – ${shortEnd})`
+}
 
 export default function JobForm({ id }: { id?: number }) {
   const { recruiter: r } = useStore()
@@ -70,6 +94,22 @@ export default function JobForm({ id }: { id?: number }) {
   const [loading, setLoading] = useState(Boolean(id))
   const [submitting, setSubmitting] = useState(false)
   const [existingJob, setExistingJob] = useState<RecruiterJobDetailDto | null>(null)
+  const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null)
+  const [coverFile, setCoverFile] = useState<File | null>(null)
+  const [coverPreview, setCoverPreview] = useState<string | null>(null)
+  const [removeCover, setRemoveCover] = useState(false)
+  const [coverError, setCoverError] = useState("")
+  const savedDraftId = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!coverFile) {
+      setCoverPreview(null)
+      return
+    }
+    const previewUrl = URL.createObjectURL(coverFile)
+    setCoverPreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [coverFile])
 
   // Form Fields
   const [title, setTitle] = useState("")
@@ -77,7 +117,7 @@ export default function JobForm({ id }: { id?: number }) {
   const [address, setAddress] = useState("")
   const [latitude, setLatitude] = useState<string>("")
   const [longitude, setLongitude] = useState<string>("")
-  const [showGps, setShowGps] = useState(false)
+  const [isMapVerified, setIsMapVerified] = useState(false)
   const [isMapModalOpen, setIsMapModalOpen] = useState(false)
   const [geocoding, setGeocoding] = useState(false)
   const [geocodeNotice, setGeocodeNotice] = useState("")
@@ -98,7 +138,7 @@ export default function JobForm({ id }: { id?: number }) {
       if (res && res.latitude && res.longitude) {
         setLatitude(String(res.latitude))
         setLongitude(String(res.longitude))
-        setShowGps(true)
+        setIsMapVerified(false)
         setGeocodeNotice(`Đã định vị thành công: ${res.latitude.toFixed(4)}, ${res.longitude.toFixed(4)}${res.formattedAddress ? ` (${res.formattedAddress})` : ""}`)
         setErr((prev) => {
           const next = { ...prev }
@@ -131,7 +171,6 @@ export default function JobForm({ id }: { id?: number }) {
         const lng = pos.coords.longitude
         setLatitude(String(lat))
         setLongitude(String(lng))
-        setShowGps(true)
         setGeocodeNotice(`Đã lấy vị trí GPS thiết bị: ${lat.toFixed(4)}, ${lng.toFixed(4)}`)
         setErr((prev) => {
           const next = { ...prev }
@@ -149,15 +188,12 @@ export default function JobForm({ id }: { id?: number }) {
     )
   }
   const [salary, setSalary] = useState<string>("")
-  const [salaryType, setSalaryType] = useState<SalaryType>("HOURLY")
+  const [salaryType, setSalaryType] = useState<SalaryType>("SHIFT")
   const [urgent, setUrgent] = useState(false)
   const [desc, setDesc] = useState("")
   const [req, setReq] = useState("")
   const [deadlineDate, setDeadlineDate] = useState("")
-  const [deadlineTime, setDeadlineTime] = useState("23:59")
-
-  // Skills (JobRequiredSkills)
-  const [selectedSkills, setSelectedSkills] = useState<SelectedSkill[]>([])
+  const [deadlineTime, setDeadlineTime] = useState("")
 
   // Shifts (JobTimeSlots)
   const [shifts, setShifts] = useState<ShiftFormItem[]>([])
@@ -167,6 +203,26 @@ export default function JobForm({ id }: { id?: number }) {
   const [newShiftStart, setNewShiftStart] = useState("")
   const [newShiftEnd, setNewShiftEnd] = useState("")
   const [newShiftVacancies, setNewShiftVacancies] = useState<number | "">("")
+
+  // Chế độ loại hình công việc (JobType: 1=SpecificShift, 2=RecurringParttime, 3=ProjectDeadline)
+  const [scheduleMode, setScheduleMode] = useState<"SPECIFIC" | "RECURRING" | "DEADLINE">("SPECIFIC")
+  const [shiftBatchNotice, setShiftBatchNotice] = useState("")
+
+  // Nhóm ca lặp lại (JobType = RecurringParttime = 2) - Khởi tạo rỗng, không chọn sẵn
+  const [recurringShifts, setRecurringShifts] = useState<RecurringShiftFormItem[]>([])
+  const [newRecurName, setNewRecurName] = useState("")
+  const [newRecurDays, setNewRecurDays] = useState<number[]>([])
+  const [newRecurStart, setNewRecurStart] = useState("")
+  const [newRecurEnd, setNewRecurEnd] = useState("")
+  const [newRecurStartDate, setNewRecurStartDate] = useState("")
+  const [newRecurEndDate, setNewRecurEndDate] = useState("")
+  const [newRecurVacancies, setNewRecurVacancies] = useState<number | "">("")
+
+  // Công việc theo Deadline (JobType = ProjectDeadline = 3) - Khởi tạo rỗng, không chọn sẵn
+  const [projectVacancies, setProjectVacancies] = useState<number | "">("")
+  const [projectDeadlineDate, setProjectDeadlineDate] = useState("")
+  const [projectDeadlineTime, setProjectDeadlineTime] = useState("")
+  const [isRemote, setIsRemote] = useState(false)
 
   // AI Screening Criteria
   const [criteria, setCriteria] = useState<CriterionFormItem[]>([])
@@ -184,6 +240,7 @@ export default function JobForm({ id }: { id?: number }) {
     let active = true
 
     ractions.fetchQuota().catch(() => {})
+    ractions.fetchCompanyProfile().catch(() => {})
 
     void categoriesApi
       .getCategories()
@@ -205,18 +262,20 @@ export default function JobForm({ id }: { id?: number }) {
         .then((job) => {
           if (!active) return
           setExistingJob(job)
+          setCoverImageUrl(job.coverImageUrl ?? null)
           setTitle(job.title)
           setCategoryId(job.categoryId)
           setAddress(job.address)
           if (job.latitude !== undefined && job.latitude !== null && job.longitude !== undefined && job.longitude !== null) {
             setLatitude(String(job.latitude))
             setLongitude(String(job.longitude))
-            setShowGps(true)
+            setIsMapVerified(true)
           }
           setSalary(job.salary !== undefined && job.salary !== null ? String(job.salary) : "")
           if (job.salaryType !== undefined && job.salaryType !== null) {
             const stUpper = String(job.salaryType).toUpperCase()
-            if (stUpper === "SHIFT" || stUpper === "1") setSalaryType("SHIFT")
+            if (stUpper === "PROJECT" || stUpper === "4") setSalaryType("PROJECT")
+            else if (stUpper === "SHIFT" || stUpper === "1") setSalaryType("SHIFT")
             else if (stUpper === "DAILY" || stUpper === "2") setSalaryType("DAILY")
             else if (stUpper === "MONTHLY" || stUpper === "3") setSalaryType("MONTHLY")
             else setSalaryType("HOURLY")
@@ -237,25 +296,53 @@ export default function JobForm({ id }: { id?: number }) {
             }
           }
 
-          // Load existing required skills
-          if (job.requiredSkills && job.requiredSkills.length > 0) {
-            setSelectedSkills(
-              job.requiredSkills.map((s) => ({
-                skillId: s.skillId,
-                skillName:
-                  s.skillName ||
-                  AVAILABLE_SKILLS.find((sk) => sk.id === s.skillId)?.name ||
-                  `Kỹ năng #${s.skillId}`,
-                minimumLevel: (s.minimumLevel === 2 || String(s.minimumLevel).toUpperCase() === "ADVANCED"
-                  ? "ADVANCED"
-                  : s.minimumLevel === 1 || String(s.minimumLevel).toUpperCase() === "INTERMEDIATE"
-                  ? "INTERMEDIATE"
-                  : "BEGINNER") as "BEGINNER" | "INTERMEDIATE" | "ADVANCED",
-              }))
-            )
+          // Load job type, remote, vacancies & deadline
+          const normType = normalizeJobType(job.jobType)
+          let detectedMode: "SPECIFIC" | "RECURRING" | "DEADLINE" = "SPECIFIC"
+          if (
+            normType === JobType.RecurringParttime ||
+            (job.recurringShifts && job.recurringShifts.length > 0)
+          ) {
+            detectedMode = "RECURRING"
+          } else if (
+            normType === JobType.ProjectDeadline ||
+            (Boolean(job.deadline) && (!job.shifts || job.shifts.length === 0))
+          ) {
+            detectedMode = "DEADLINE"
           } else {
-            setSelectedSkills([])
+            detectedMode = "SPECIFIC"
           }
+          setScheduleMode(detectedMode)
+          setIsRemote(Boolean(job.isRemote))
+
+          if (detectedMode === "DEADLINE") {
+            setSalaryType("PROJECT")
+            if (job.vacancies) {
+              setProjectVacancies(job.vacancies)
+            } else {
+              setProjectVacancies("")
+            }
+            if (job.deadline) {
+              const dl = new Date(job.deadline)
+              if (!isNaN(dl.getTime())) {
+                const dy = dl.getFullYear()
+                const dm = String(dl.getMonth() + 1).padStart(2, "0")
+                const dd = String(dl.getDate()).padStart(2, "0")
+                const dh = String(dl.getHours()).padStart(2, "0")
+                const dmin = String(dl.getMinutes()).padStart(2, "0")
+                setProjectDeadlineDate(`${dy}-${dm}-${dd}`)
+                setProjectDeadlineTime(`${dh}:${dmin}`)
+              }
+            } else {
+              setProjectDeadlineDate("")
+              setProjectDeadlineTime("")
+            }
+          } else {
+            setProjectVacancies("")
+            setProjectDeadlineDate("")
+            setProjectDeadlineTime("")
+          }
+
 
           // Load existing shifts WITH id and application stats preserved!
           if (job.shifts && job.shifts.length > 0) {
@@ -271,6 +358,35 @@ export default function JobForm({ id }: { id?: number }) {
                 activeOfferedCount: s.activeOfferedCount,
                 totalApplications: s.totalApplications,
               }))
+            )
+          }
+
+          // Load existing recurring shift groups WITH id and stats preserved!
+          if (job.recurringShifts && job.recurringShifts.length > 0) {
+            setRecurringShifts(
+              job.recurringShifts.map((r) => {
+                let days: number[] = [1, 2, 3, 4, 5]
+                try {
+                  const parsed = JSON.parse(r.daysOfWeek)
+                  if (Array.isArray(parsed)) days = parsed.map(Number)
+                } catch {
+                  days = r.daysOfWeek.split(",").map(Number).filter((n) => !isNaN(n))
+                }
+                return {
+                  id: r.id,
+                  shiftName: r.shiftName,
+                  daysOfWeek: days,
+                  startTime: r.startTime.length === 5 ? `${r.startTime}:00` : r.startTime,
+                  endTime: r.endTime.length === 5 ? `${r.endTime}:00` : r.endTime,
+                  startDate: r.startDate,
+                  endDate: r.endDate,
+                  vacancies: r.vacancies,
+                  confirmedCount: r.confirmedCount,
+                  activeOfferedCount: r.activeOfferedCount,
+                  totalApplications: (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0),
+                  hasApplications: (r.confirmedCount ?? 0) > 0 || (r.activeOfferedCount ?? 0) > 0,
+                }
+              })
             )
           }
 
@@ -301,33 +417,28 @@ export default function JobForm({ id }: { id?: number }) {
   }, [id])
 
   const jobHasApplications = Boolean(
-    existingJob && existingJob.shifts?.some((s) => s.hasApplications || s.totalApplications > 0)
+    existingJob && (
+      existingJob.shifts?.some((s) => s.hasApplications || s.totalApplications > 0) ||
+      existingJob.recurringShifts?.some((r) => (r.confirmedCount ?? 0) > 0 || (r.activeOfferedCount ?? 0) > 0) ||
+      (existingJob.totalApplications ?? 0) > 0
+    )
   )
   const normStatus = existingJob ? normalizeJobStatus(existingJob.status) : null
   const isExistingOpenJob = normStatus === "Open"
-  const isExistingClosedOrExpired = normStatus === "Closed" || normStatus === "Expired"
-  const totalVacancies = shifts.reduce((acc, s) => acc + s.vacancies, 0)
-
-  // Skills handlers
-  const toggleSkill = (skill: { id: number; name: string }) => {
-    setSelectedSkills((prev) => {
-      const exists = prev.find((s) => s.skillId === skill.id)
-      if (exists) {
-        return prev.filter((s) => s.skillId !== skill.id)
-      }
-      return [...prev, { skillId: skill.id, skillName: skill.name, minimumLevel: "BEGINNER" }]
-    })
-  }
-
-  const updateSkillLevel = (skillId: number, level: "BEGINNER" | "INTERMEDIATE" | "ADVANCED") => {
-    setSelectedSkills((prev) =>
-      prev.map((s) => (s.skillId === skillId ? { ...s, minimumLevel: level } : s))
-    )
-  }
-
-  const removeSkill = (skillId: number) => {
-    setSelectedSkills((prev) => prev.filter((s) => s.skillId !== skillId))
-  }
+  const isExistingExpired = Boolean(
+    existingJob &&
+      (normStatus === "Expired" ||
+        (existingJob.expiredAtUtc && new Date(existingJob.expiredAtUtc).getTime() <= Date.now()))
+  )
+  const isExistingClosedOrExpired = normStatus === "Closed" || isExistingExpired
+  const totalVacancies =
+    scheduleMode === "SPECIFIC"
+      ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
+      : scheduleMode === "RECURRING"
+      ? recurringShifts.reduce((acc, s) => acc + s.vacancies, 0)
+      : typeof projectVacancies === "number"
+      ? projectVacancies
+      : Number(projectVacancies) || 0
 
   const formatShiftTimeLabel = (startTime: string, endTime: string) =>
     formatShiftTimeRange(startTime, endTime, " - ")
@@ -431,6 +542,151 @@ export default function JobForm({ id }: { id?: number }) {
     setShifts((prev) => prev.filter((_, i) => i !== index))
   }
 
+  const toggleRecurDay = (day: number) => {
+    setNewRecurDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
+    setShiftBatchNotice("")
+    setErr((prev) => {
+      const copy = { ...prev }
+      delete copy.shift
+      return copy
+    })
+  }
+
+  const addRecurringShift = () => {
+    if (recurringShifts.length >= 20) {
+      setErr((prev) => ({ ...prev, shift: "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 20 nhóm ca lặp lại." }))
+      return
+    }
+    if (newRecurDays.length === 0) {
+      setErr((prev) => ({ ...prev, shift: "Vui lòng chọn ít nhất 1 thứ làm việc trong tuần." }))
+      return
+    }
+    if (!newRecurStart || !newRecurEnd) {
+      setErr((prev) => ({ ...prev, shift: "Vui lòng chọn giờ bắt đầu và kết thúc." }))
+      return
+    }
+    const normStart = toTimeSpanString(newRecurStart)
+    const normEnd = toTimeSpanString(newRecurEnd)
+    if (normStart === normEnd) {
+      setErr((prev) => ({ ...prev, shift: "Giờ bắt đầu và giờ kết thúc không được trùng nhau." }))
+      return
+    }
+    const duration = getShiftDurationMinutes(normStart, normEnd)
+    if (duration < MIN_SHIFT_DURATION_MINUTES || duration > MAX_SHIFT_DURATION_MINUTES) {
+      setErr((prev) => ({ ...prev, shift: "Thời lượng ca làm việc phải từ 1 đến 12 tiếng." }))
+      return
+    }
+
+    const name = newRecurName.trim()
+    const finalName = name || generateAutoShiftName(normStart, normEnd)
+    if (finalName.length > 100) {
+      setErr((prev) => ({ ...prev, shift: "Tên nhóm ca không được vượt quá 100 ký tự." }))
+      return
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10)
+    if (!newRecurStartDate) {
+      setErr((prev) => ({ ...prev, shift: "Vui lòng chọn ngày bắt đầu chu kỳ làm việc." }))
+      return
+    }
+    if (newRecurStartDate < todayStr) {
+      setErr((prev) => ({ ...prev, shift: "Ngày bắt đầu chu kỳ không được nằm trong quá khứ." }))
+      return
+    }
+    if (!newRecurEndDate) {
+      setErr((prev) => ({ ...prev, shift: "Vui lòng chọn ngày kết thúc chu kỳ làm việc." }))
+      return
+    }
+    if (newRecurEndDate < newRecurStartDate) {
+      setErr((prev) => ({ ...prev, shift: "Ngày kết thúc không được trước ngày bắt đầu." }))
+      return
+    }
+    const firstDate = new Date(`${newRecurStartDate}T00:00:00Z`)
+    const lastDate = new Date(`${newRecurEndDate}T00:00:00Z`)
+    const daysInRange = (lastDate.getTime() - firstDate.getTime()) / 86_400_000 + 1
+    const weekdaysInRange = Array.from({ length: Math.min(daysInRange, 7) }, (_, offset) =>
+      (firstDate.getUTCDay() + offset + 6) % 7 + 1,
+    )
+    if (!newRecurDays.some((day) => weekdaysInRange.includes(day))) {
+      setErr((prev) => ({ ...prev, shift: "Khoảng ngày đã chọn phải có ít nhất một buổi làm theo các thứ đã chọn." }))
+      return
+    }
+    const vac = typeof newRecurVacancies === "number" ? newRecurVacancies : Number(newRecurVacancies)
+    if (!vac || vac < 1 || !Number.isInteger(vac) || vac > 100) {
+      setErr((prev) => ({ ...prev, shift: "Số lượng tuyển mỗi nhóm ca phải từ 1 đến 100 người." }))
+      return
+    }
+
+    setRecurringShifts((prev) => [
+      ...prev,
+      {
+        shiftName: finalName,
+        daysOfWeek: [...newRecurDays],
+        startTime: normStart,
+        endTime: normEnd,
+        startDate: newRecurStartDate,
+        endDate: newRecurEndDate,
+        vacancies: vac,
+      },
+    ])
+    setErr((prev) => {
+      const copy = { ...prev }
+      delete copy.shift
+      return copy
+    })
+    setNewRecurName("")
+    setNewRecurVacancies("")
+    setNewRecurStart("")
+    setNewRecurEnd("")
+    setNewRecurDays([])
+    setNewRecurStartDate("")
+    setNewRecurEndDate("")
+    setShiftBatchNotice(`✓ Đã thêm nhóm ca "${finalName}" (${formatDaysOfWeekVi(newRecurDays)}, ${toShortTime(normStart)} – ${toShortTime(normEnd)}).`)
+  }
+
+  const removeRecurringShift = (index: number) => {
+    const target = recurringShifts[index]
+    if (target?.hasApplications) {
+      setErr((prev) => ({
+        ...prev,
+        shift: "Không thể xóa nhóm ca đã có ứng viên nộp đơn (chỉ được phép điều chỉnh chỉ tiêu).",
+      }))
+      return
+    }
+    setRecurringShifts((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  const updateRecurringShiftVacancies = (index: number, newVac: number) => {
+    if (newVac < 1 || newVac > 100 || !Number.isInteger(newVac)) return
+    setRecurringShifts((prev) =>
+      prev.map((r, i) => {
+        if (i !== index) return r
+        const minVac = Math.max(1, (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0))
+        return { ...r, vacancies: Math.min(100, Math.max(minVac, newVac)) }
+      })
+    )
+  }
+
+  const handleUseCompanyAddress = () => {
+    const compAddr = (r?.company?.address ?? "").trim()
+    if (compAddr && compAddr.length >= 5) {
+      setAddress(compAddr)
+      if (err.address) {
+        setErr((prev) => {
+          const next = { ...prev }
+          delete next.address
+          return next
+        })
+      }
+      void handleAutoGeocode(compAddr)
+    } else {
+      setErr((prev) => ({
+        ...prev,
+        address: "Hồ sơ của bạn chưa lưu địa chỉ. Vui lòng nhập địa chỉ bên dưới hoặc cập nhật trong Cài đặt hồ sơ.",
+      }))
+    }
+  }
+
   // Criteria handlers
   const addCriterion = () => {
     if (jobHasApplications) return
@@ -488,6 +744,7 @@ export default function JobForm({ id }: { id?: number }) {
   }
 
   const submit = async (publish: boolean) => {
+    if (submitting) return
     const n: Record<string, string> = {}
     if (!title.trim()) n.title = "Vui lòng nhập tiêu đề công việc."
     else if (title.trim().length < 5) n.title = "Tiêu đề công việc cần ít nhất 5 ký tự."
@@ -498,9 +755,13 @@ export default function JobForm({ id }: { id?: number }) {
 
     if (req.trim().length > 2000) n.req = "Yêu cầu công việc không được vượt quá 2000 ký tự."
 
-    if (!address.trim()) n.address = "Vui lòng nhập địa chỉ làm việc."
-    else if (address.trim().length < 5) n.address = "Địa chỉ làm việc cần ít nhất 5 ký tự."
-    else if (address.trim().length > 255) n.address = "Địa chỉ làm việc không được vượt quá 255 ký tự."
+    if (isRemote) {
+      if (address.trim().length > 255) n.address = "Địa chỉ không được vượt quá 255 ký tự."
+    } else {
+      if (!address.trim()) n.address = "Vui lòng nhập địa chỉ làm việc hoặc chọn vị trí trên bản đồ."
+      else if (address.trim().length < 5) n.address = "Địa chỉ làm việc cần ít nhất 5 ký tự."
+      else if (address.trim().length > 255) n.address = "Địa chỉ làm việc không được vượt quá 255 ký tự."
+    }
 
     const parsedSalary = salary.trim() === "" ? null : Number(salary)
     if (parsedSalary !== null) {
@@ -514,6 +775,7 @@ export default function JobForm({ id }: { id?: number }) {
           SHIFT: { min: 50000, max: 5000000, text: "theo ca phải nằm trong khoảng từ 50.000 đến 5.000.000 VNĐ." },
           DAILY: { min: 100000, max: 10000000, text: "theo ngày phải nằm trong khoảng từ 100.000 đến 10.000.000 VNĐ." },
           MONTHLY: { min: 1000000, max: 50000000, text: "theo tháng phải nằm trong khoảng từ 1.000.000 đến 50.000.000 VNĐ." },
+          PROJECT: { min: 50000, max: 100000000, text: "theo dự án phải nằm trong khoảng từ 50.000 đến 100.000.000 VNĐ." },
         }[salaryType] || { min: 10000, max: 1000000, text: "theo giờ phải nằm trong khoảng từ 10.000 đến 1.000.000 VNĐ." }
 
         if (parsedSalary < bounds.min || parsedSalary > bounds.max) {
@@ -522,49 +784,110 @@ export default function JobForm({ id }: { id?: number }) {
       }
     }
 
-    const hasLat = latitude.trim() !== ""
-    const hasLng = longitude.trim() !== ""
     let parsedLat: number | null = null
     let parsedLng: number | null = null
-    if (hasLat !== hasLng) {
-      n.gps = "Vui lòng nhập đầy đủ cả Vĩ độ (Latitude) và Kinh độ (Longitude), hoặc để trống cả hai."
-    } else if (hasLat && hasLng) {
-      parsedLat = Number(latitude)
-      parsedLng = Number(longitude)
-      if (Number.isNaN(parsedLat) || parsedLat < -90 || parsedLat > 90) {
-        n.gps = "Vĩ độ (Latitude) phải nằm trong khoảng từ -90 đến 90."
-      } else if (Number.isNaN(parsedLng) || parsedLng < -180 || parsedLng > 180) {
-        n.gps = "Kinh độ (Longitude) phải nằm trong khoảng từ -180 đến 180."
+    if (!isRemote) {
+      const hasLat = latitude.trim() !== ""
+      const hasLng = longitude.trim() !== ""
+      if (hasLat !== hasLng) {
+        n.gps = "Vui lòng nhập đầy đủ cả Vĩ độ (Latitude) và Kinh độ (Longitude), hoặc để trống cả hai."
+      } else if (hasLat && hasLng) {
+        parsedLat = Number(latitude)
+        parsedLng = Number(longitude)
+        if (Number.isNaN(parsedLat) || parsedLat < -90 || parsedLat > 90) {
+          n.gps = "Vĩ độ (Latitude) phải nằm trong khoảng từ -90 đến 90."
+        } else if (Number.isNaN(parsedLng) || parsedLng < -180 || parsedLng > 180) {
+          n.gps = "Kinh độ (Longitude) phải nằm trong khoảng từ -180 đến 180."
+        }
       }
     }
 
-    if (shifts.length === 0) {
-      n.shift = "Vui lòng thêm ít nhất 1 ca làm việc cụ thể."
-    } else if (shifts.length > 50) {
-      n.shift = "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 50 ca làm việc."
-    } else {
-      for (const s of shifts) {
-        if (!s.vacancies || s.vacancies < 1 || s.vacancies > 100 || !Number.isInteger(s.vacancies)) {
-          n.shift = "Số lượng tuyển mỗi ca phải là số nguyên từ 1 đến 100 người."
-          break
-        }
-      }
-      if (!n.shift) {
-        // Check overlap across all shifts using real time intervals (including overnight shifts)
-        const intervals = shifts
-          .map((s) => ({
-            shift: s,
-            ...getShiftIntervalMs(s.workDate, s.startTime, s.endTime),
-          }))
-          .sort((a, b) => a.startMs - b.startMs)
-
-        for (let i = 0; i < intervals.length - 1; i++) {
-          if (intervals[i].startMs < intervals[i + 1].endMs && intervals[i + 1].startMs < intervals[i].endMs) {
-            const s1 = intervals[i].shift
-            const s2 = intervals[i + 1].shift
-            n.shift = `Hai ca làm việc bị trùng khung giờ (${formatWorkDateVi(s1.workDate)} ${formatShiftTimeLabel(s1.startTime, s1.endTime)} và ${formatWorkDateVi(s2.workDate)} ${formatShiftTimeLabel(s2.startTime, s2.endTime)}).`
+    if (scheduleMode === "SPECIFIC") {
+      if (shifts.length === 0) {
+        n.shift = "Vui lòng thêm ít nhất 1 ca làm việc cụ thể."
+      } else if (shifts.length > 50) {
+        n.shift = "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 50 ca làm việc."
+      } else {
+        for (const s of shifts) {
+          if (!s.vacancies || s.vacancies < 1 || s.vacancies > 100 || !Number.isInteger(s.vacancies)) {
+            n.shift = "Số lượng tuyển mỗi ca phải là số nguyên từ 1 đến 100 người."
             break
           }
+        }
+        if (!n.shift) {
+          // Check overlap across all shifts using real time intervals (including overnight shifts)
+          const intervals = shifts
+            .map((s) => ({
+              shift: s,
+              ...getShiftIntervalMs(s.workDate, s.startTime, s.endTime),
+            }))
+            .sort((a, b) => a.startMs - b.startMs)
+
+          for (let i = 0; i < intervals.length - 1; i++) {
+            if (intervals[i].startMs < intervals[i + 1].endMs && intervals[i + 1].startMs < intervals[i].endMs) {
+              const s1 = intervals[i].shift
+              const s2 = intervals[i + 1].shift
+              n.shift = `Hai ca làm việc bị trùng khung giờ (${formatWorkDateVi(s1.workDate)} ${formatShiftTimeLabel(s1.startTime, s1.endTime)} và ${formatWorkDateVi(s2.workDate)} ${formatShiftTimeLabel(s2.startTime, s2.endTime)}).`
+              break
+            }
+          }
+        }
+      }
+    } else if (scheduleMode === "RECURRING") {
+      if (recurringShifts.length === 0) {
+        n.shift = "Vui lòng thêm ít nhất 1 nhóm ca làm việc định kỳ."
+      } else if (recurringShifts.length > 20) {
+        n.shift = "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 20 nhóm ca lặp lại."
+      } else {
+        for (const r of recurringShifts) {
+          if (!r.vacancies || r.vacancies < 1 || r.vacancies > 100 || !Number.isInteger(r.vacancies)) {
+            n.shift = "Số lượng tuyển mỗi nhóm ca phải là số nguyên từ 1 đến 100 người."
+            break
+          }
+        }
+      }
+    } else if (scheduleMode === "DEADLINE") {
+      const pVac = typeof projectVacancies === "number" ? projectVacancies : Number(projectVacancies)
+      if (!pVac || pVac < 1 || !Number.isInteger(pVac) || pVac > 100) {
+        n.shift = "Vui lòng nhập số lượng người cần tuyển (từ 1 đến 100 người)."
+      }
+      if (!projectDeadlineDate) {
+        n.shift = "Vui lòng chọn ngày hạn chót bàn giao kết quả (Deadline)."
+      } else {
+        const todayStr = new Date().toISOString().slice(0, 10)
+        if (projectDeadlineDate < todayStr) {
+          n.shift = "Hạn chót bàn giao không được nằm trong quá khứ."
+        }
+      }
+    }
+
+    // Bắt buộc nhập Hạn đóng nhận hồ sơ cho mọi loại hình tin tuyển dụng
+    if (!deadlineDate) {
+      n.deadline = "Vui lòng chọn hạn đóng nhận hồ sơ."
+    } else {
+      const time = deadlineTime && deadlineTime.trim() ? deadlineTime.trim() : "23:59"
+      const d = new Date(`${deadlineDate}T${time.length === 5 ? `${time}:00` : time}`)
+      if (isNaN(d.getTime())) {
+        n.deadline = "Định dạng ngày giờ hạn nộp không hợp lệ."
+      } else if (d.getTime() <= Date.now()) {
+        n.deadline = "Hạn đóng nhận hồ sơ phải lớn hơn thời điểm hiện tại."
+      } else if (scheduleMode === "SPECIFIC" && shifts.length > 0) {
+        const sortedShiftDates = shifts.map((s) => s.workDate).sort()
+        const earliestShiftDate = sortedShiftDates[0]
+        if (deadlineDate > earliestShiftDate) {
+          const formattedEarliest = earliestShiftDate.split("-").reverse().join("/")
+          n.deadline = `Hạn đóng nhận hồ sơ không được muộn hơn ngày diễn ra ca làm việc sớm nhất (${formattedEarliest}).`
+        }
+      } else if (scheduleMode === "RECURRING" && recurringShifts.length > 0) {
+        const sortedStartDates = recurringShifts.map((r) => r.startDate).sort()
+        const earliestStartDate = sortedStartDates[0]
+        if (deadlineDate > earliestStartDate) {
+          const formattedEarliest = earliestStartDate.split("-").reverse().join("/")
+          n.deadline = `Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc (${formattedEarliest}).`
+        }
+      } else if (scheduleMode === "DEADLINE" && projectDeadlineDate) {
+        if (deadlineDate > projectDeadlineDate) {
+          n.deadline = "Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án."
         }
       }
     }
@@ -595,105 +918,133 @@ export default function JobForm({ id }: { id?: number }) {
     setSubmitting(true)
     setMsg("")
 
-    const skillsPayload: CreateJobSkillPayload[] = selectedSkills.map((s) => ({
-      skillId: s.skillId,
-      minimumLevel: s.minimumLevel === "ADVANCED" ? 2 : s.minimumLevel === "INTERMEDIATE" ? 1 : 0,
-    }))
-
     // Chuyển đổi hạn chót (Ngày + Giờ:Phút) sang UTC ISO string
     let expiredIso: string | null = null
     if (deadlineDate) {
       const time = deadlineTime && deadlineTime.trim() ? deadlineTime.trim() : "23:59"
       const d = new Date(`${deadlineDate}T${time.length === 5 ? `${time}:00` : time}`)
       if (!isNaN(d.getTime())) {
-        if (d.getTime() <= Date.now()) {
-          setErr((prev) => ({ ...prev, deadline: "Hạn chót nhận hồ sơ phải lớn hơn thời điểm hiện tại." }))
-          setMsg("Hạn chót nhận hồ sơ phải lớn hơn thời điểm hiện tại.")
-          setSubmitting(false)
-          return
-        }
-        if (shifts.length > 0) {
-          const sortedShiftDates = shifts.map((s) => s.workDate).sort()
-          const earliestShiftDate = sortedShiftDates[0]
-          if (deadlineDate > earliestShiftDate) {
-            const formattedEarliest = earliestShiftDate.split("-").reverse().join("/")
-            setErr((prev) => ({
-              ...prev,
-              deadline: `Hạn nhận hồ sơ không nên muộn hơn ngày diễn ra ca làm việc sớm nhất (${formattedEarliest}).`,
-            }))
-            setMsg(`Hạn chót nhận hồ sơ không nên muộn hơn ngày diễn ra ca làm việc sớm nhất (${formattedEarliest}).`)
-            setSubmitting(false)
-            return
-          }
-        }
         expiredIso = d.toISOString()
       }
     }
 
+    const jobTypeNumeric =
+      scheduleMode === "SPECIFIC" ? 1 : scheduleMode === "RECURRING" ? 2 : 3
+
+    let projectDeadlineIso: string | null = null
+    if (jobTypeNumeric === 3 && projectDeadlineDate) {
+      const time = projectDeadlineTime && projectDeadlineTime.trim() ? projectDeadlineTime.trim() : "23:59"
+      const d = new Date(`${projectDeadlineDate}T${time.length === 5 ? `${time}:00` : time}`)
+      if (!isNaN(d.getTime())) {
+        projectDeadlineIso = d.toISOString()
+      }
+    }
+
+    const finalAddress = isRemote
+      ? (address.trim() || "Làm việc trực tuyến (Online)")
+      : address.trim()
+
+    const payloadCommon = {
+      jobType: jobTypeNumeric,
+      categoryId,
+      title: title.trim(),
+      description: desc.trim(),
+      requirements: req.trim() || null,
+      urgent,
+      address: finalAddress,
+      latitude: isRemote && !parsedLat ? undefined : (parsedLat ?? undefined),
+      longitude: isRemote && !parsedLng ? undefined : (parsedLng ?? undefined),
+      salary: parsedSalary,
+      salaryType: salaryType,
+      expiredAtUtc: expiredIso,
+      publishNow: publish,
+      vacancies: jobTypeNumeric === 3 ? (projectVacancies ? Number(projectVacancies) : 1) : undefined,
+      deadline: projectDeadlineIso,
+      isRemote: Boolean(isRemote),
+      shifts:
+        jobTypeNumeric === 1
+          ? shifts.map((s) => ({
+              id: s.id,
+              workDate: s.workDate,
+              startTime: s.startTime.length === 5 ? `${s.startTime}:00` : s.startTime,
+              endTime: s.endTime.length === 5 ? `${s.endTime}:00` : s.endTime,
+              vacancies: s.vacancies,
+            }))
+          : [],
+      recurringShifts:
+        jobTypeNumeric === 2
+          ? recurringShifts.map((r) => ({
+              id: r.id,
+              shiftName: r.shiftName,
+              daysOfWeek: JSON.stringify(r.daysOfWeek),
+              startTime: r.startTime.length === 5 ? `${r.startTime}:00` : r.startTime,
+              endTime: r.endTime.length === 5 ? `${r.endTime}:00` : r.endTime,
+              startDate: r.startDate,
+              endDate: r.endDate,
+              vacancies: r.vacancies,
+            }))
+          : [],
+    }
+
+    const coverChanged = Boolean(coverFile) || removeCover
+    const deferPublication = publish && coverChanged && !isExistingOpenJob
+    const updateCriteria = criteria.map(({ id, criterionName, criterionValue, isRequired }) => ({
+      id, criterionName, criterionValue, isRequired,
+    }))
+    let jobId = id ?? savedDraftId.current
+    let saved = false
+
     try {
-      if (id) {
-        // Update Job (preserve shift.id and criterion.id!)
-        await recruitersApi.updateJob(id, {
-          categoryId,
-          title: title.trim(),
-          description: desc.trim(),
-          requirements: req.trim() || null,
-          urgent,
-          address: address.trim(),
-          latitude: parsedLat,
-          longitude: parsedLng,
-          salary: parsedSalary,
-          salaryType: salaryType,
-          expiredAtUtc: expiredIso,
-          publishNow: publish,
-          requiredSkills: skillsPayload,
-          shifts: shifts.map((s) => ({
-            id: s.id,
-            workDate: s.workDate,
-            startTime: s.startTime.length === 5 ? `${s.startTime}:00` : s.startTime,
-            endTime: s.endTime.length === 5 ? `${s.endTime}:00` : s.endTime,
-            vacancies: s.vacancies,
-          })),
-          candidateCriteria: criteria.map((c) => ({
-            id: c.id,
-            criterionName: c.criterionName,
-            criterionValue: c.criterionValue,
-            isRequired: c.isRequired,
-          })),
+      let updatedJob: RecruiterJobDetailDto | undefined
+      if (jobId) {
+        updatedJob = await recruitersApi.updateJob(jobId, {
+          ...payloadCommon, publishNow: publish && !deferPublication, candidateCriteria: updateCriteria,
         })
       } else {
-        // Create Job
-        await recruitersApi.createJob({
-          categoryId,
-          title: title.trim(),
-          description: desc.trim(),
-          requirements: req.trim() || null,
-          urgent,
-          address: address.trim(),
-          latitude: parsedLat,
-          longitude: parsedLng,
-          salary: parsedSalary,
-          salaryType: salaryType,
-          expiredAtUtc: expiredIso,
-          publishNow: publish,
-          requiredSkills: skillsPayload,
-          shifts: shifts.map((s) => ({
-            workDate: s.workDate,
-            startTime: s.startTime.length === 5 ? `${s.startTime}:00` : s.startTime,
-            endTime: s.endTime.length === 5 ? `${s.endTime}:00` : s.endTime,
-            vacancies: s.vacancies,
+        const created = await recruitersApi.createJob({
+          ...payloadCommon,
+          publishNow: publish && !deferPublication,
+          candidateCriteria: updateCriteria.map(({ criterionName, criterionValue, isRequired }) => ({
+            criterionName, criterionValue, isRequired,
           })),
-          candidateCriteria: criteria.map((c) => ({
-            criterionName: c.criterionName,
-            criterionValue: c.criterionValue,
-            isRequired: c.isRequired,
+        })
+        jobId = created.jobId
+        if (coverChanged) savedDraftId.current = jobId
+      }
+      saved = true
+
+      if (coverFile) {
+        setCoverImageUrl(await recruitersApi.uploadJobCover(jobId, coverFile))
+        setCoverFile(null)
+      } else if (removeCover) {
+        await recruitersApi.removeJobCover(jobId)
+        setCoverImageUrl(null)
+        setRemoveCover(false)
+      }
+
+      if (deferPublication) {
+        const draft = updatedJob ?? await recruitersApi.getJobManageDetail(jobId)
+        await recruitersApi.updateJob(jobId, {
+          ...payloadCommon,
+          publishNow: true,
+          shifts: draft.shifts.map(({ id, workDate, startTime, endTime, vacancies }) => ({
+            id, workDate, startTime, endTime, vacancies,
+          })),
+          recurringShifts: draft.recurringShifts?.map(({ id, shiftName, daysOfWeek, startDate, endDate, startTime, endTime, vacancies }) => ({
+            id, shiftName, daysOfWeek, startDate, endDate, startTime, endTime, vacancies,
+          })),
+          candidateCriteria: draft.candidateCriteria.map(({ id, criterionName, criterionValue, isRequired }) => ({
+            id, criterionName, criterionValue, isRequired,
           })),
         })
       }
 
-      window.location.hash = id ? `#/r/job/${id}` : "#/r/jobs"
+      window.location.hash = id || coverChanged || savedDraftId.current ? `#/r/job/${jobId}` : "#/r/jobs"
     } catch (e) {
-      setMsg(getErrorMessage(e))
+      const error = getErrorMessage(e)
+      setMsg(saved && savedDraftId.current
+        ? `Đã lưu bản nháp. ${error} Bạn có thể thử lại trên form này.`
+        : saved && coverChanged ? `Đã lưu nội dung tin. ${error}` : error)
     } finally {
       setSubmitting(false)
     }
@@ -711,7 +1062,7 @@ export default function JobForm({ id }: { id?: number }) {
     <RecruiterShell
       active="new"
       title={id ? `Chỉnh sửa: ${existingJob?.title || title}` : "Đăng tin tuyển dụng theo ca"}
-      intro="Nhập thông tin chi tiết về vị trí, các ca làm việc cụ thể, kỹ năng cần thiết và tiêu chí sàng lọc tự động bằng AI."
+      intro="Nhập thông tin chi tiết về vị trí, các ca làm việc cụ thể, yêu cầu đối với sinh viên và tiêu chí sàng lọc tự động bằng AI."
       action={
         <a
           href={id ? `#/r/job/${id}` : "#/r/jobs"}
@@ -764,21 +1115,20 @@ export default function JobForm({ id }: { id?: number }) {
         <div className="grid gap-6 xl:grid-cols-[1fr_360px] items-start">
           {/* ===================== CỘT CHÍNH (MAIN CONTENT ~ 68%) ===================== */}
           <div className="space-y-6">
-            {/* 1. Thông tin chung về vị trí */}
+            {/* 1. Thông tin vị trí & Loại hình tuyển dụng */}
             <div id="sec-info">
-              <Card title="1. Thông tin chung về vị trí">
-                <div className="space-y-4">
-                  <Field
-                    label="Tiêu đề công việc *"
-                    right={<span className="text-xs font-normal text-ink-soft">{title.length}/150</span>}
-                    placeholder="Nhập tiêu đề công việc..."
-                    maxLength={150}
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    error={err.title}
-                  />
-
+              <Card title="1. Thông tin vị trí & Hình thức tuyển dụng">
+                <div className="space-y-5">
                   <div className="grid gap-4 sm:grid-cols-2">
+                    <Field
+                      label="Tiêu đề công việc *"
+                      placeholder="Nhập tiêu đề công việc..."
+                      maxLength={150}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      error={err.title}
+                    />
+
                     <label className="block">
                       <span className="mb-1.5 block text-sm font-semibold text-navy">Ngành nghề tuyển dụng *</span>
                       <select
@@ -799,215 +1149,464 @@ export default function JobForm({ id }: { id?: number }) {
                             ))}
                       </select>
                     </label>
+                  </div>
 
-                    <div>
-                      <span className="mb-1.5 block text-sm font-semibold text-navy">Mức lương & Đơn vị tính</span>
-                      <div
-                        className={`group flex items-center rounded-2xl border-2 bg-snow transition-all duration-150 ${
-                          err.salary
-                            ? "border-danger ring-2 ring-danger/10 bg-danger/[0.02]"
-                            : "border-rule focus-within:border-brand focus-within:bg-white focus-within:ring-4 focus-within:ring-brand/10 hover:border-brand/40"
-                        }`}
-                      >
-                        {/* Ô nhập số tiền */}
-                        <input
-                          type="number"
-                          min={0}
-                          step={1000}
-                          placeholder="Nhập mức lương (VD: 35.000)..."
-                          value={salary}
-                          onChange={(e) => setSalary(e.target.value)}
-                          className="w-full flex-1 border-0 bg-transparent pl-4 pr-1.5 py-3 text-[15px] font-semibold text-ink placeholder:font-normal placeholder:text-ink-soft/45 focus:outline-none focus:ring-0"
-                        />
+                  <div className="space-y-2">
+                    <label htmlFor="job-cover-image" className="block text-sm font-semibold text-navy">
+                      Ảnh bìa tin tuyển dụng <span className="font-normal text-ink-soft">(tùy chọn)</span>
+                    </label>
+                    {((coverFile && coverPreview) || (!removeCover && coverImageUrl)) && (
+                      <img
+                        key={(coverFile && coverPreview) || coverImageUrl}
+                        src={(coverFile && coverPreview) || coverImageUrl || undefined}
+                        alt="Ảnh bìa tin tuyển dụng"
+                        className="aspect-video w-full max-w-sm rounded-xl border border-rule object-cover"
+                        onError={(event) => { event.currentTarget.style.display = "none" }}
+                      />
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        id="job-cover-image"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={submitting || isExistingClosedOrExpired}
+                        className="block max-w-full text-sm text-ink-soft file:mr-3 file:rounded-lg file:border-0 file:bg-brand/10 file:px-3 file:py-2 file:font-semibold file:text-brand"
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0]
+                          event.currentTarget.value = ""
+                          if (!file) return
+                          if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size === 0 || file.size > 5 * 1024 * 1024) {
+                            setCoverError("Chọn ảnh JPEG, PNG hoặc WebP có dung lượng tối đa 5 MB.")
+                            return
+                          }
+                          setCoverFile(file)
+                          setRemoveCover(false)
+                          setCoverError("")
+                        }}
+                      />
+                      {(coverFile || (!removeCover && coverImageUrl)) && (
+                        <Button type="button" variant="ghost" disabled={submitting || isExistingClosedOrExpired}
+                          onClick={() => {
+                            setCoverFile(null)
+                            setRemoveCover(Boolean(coverImageUrl) && !coverFile)
+                            setCoverError("")
+                          }}>
+                          {coverFile ? "Bỏ ảnh đã chọn" : "Gỡ ảnh"}
+                        </Button>
+                      )}
+                      {removeCover && (
+                        <Button type="button" variant="ghost" disabled={submitting} onClick={() => setRemoveCover(false)}>
+                          Hoàn tác gỡ ảnh
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-xs text-ink-soft">JPEG, PNG hoặc WebP, tối đa 5 MB. Ảnh tỷ lệ 16:9 hiển thị đầy đủ trong danh sách.</p>
+                    {coverError && <p role="alert" className="text-sm text-danger">{coverError}</p>}
+                  </div>
 
-                        {/* Ký hiệu tiền tệ Suffix VNĐ */}
-                        <span className="select-none pr-3 text-xs font-bold text-ink-soft/75 uppercase tracking-wide">
-                          VNĐ
+                  {/* KHỐI CHỌN LOẠI HÌNH TUYỂN DỤNG CỐT LÕI */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-sm font-semibold text-navy">
+                        Hình thức & Loại hình tuyển dụng *
+                      </span>
+                      {Boolean(id || savedDraftId.current) && (
+                        <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-0.5 font-medium">
+                          🔒 Cố định theo bài đăng gốc
                         </span>
+                      )}
+                    </div>
+                    <div className="inline-flex flex-wrap rounded-xl border border-rule bg-snow p-1 gap-1 w-full sm:w-auto">
+                      {[
+                        { id: "SPECIFIC" as const, icon: "📅", label: "Theo ca cụ thể" },
+                        { id: "RECURRING" as const, icon: "🔄", label: "Part-time định kỳ theo tuần" },
+                        { id: "DEADLINE" as const, icon: "⏳", label: "Dự án / Freelance (Theo deadline)" },
+                      ].map((tab) => {
+                        const active = scheduleMode === tab.id
+                        const isLocked = Boolean(id || savedDraftId.current) && !active
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            disabled={isLocked}
+                            title={
+                              isLocked
+                                ? "Loại hình công việc đã cố định theo bài đăng ban đầu, không thể thay đổi khi chỉnh sửa."
+                                : undefined
+                            }
+                            onClick={() => {
+                              if (isLocked) return
+                              setScheduleMode(tab.id)
+                              if (tab.id === "DEADLINE") {
+                                setSalaryType("PROJECT")
+                              } else if (tab.id === "SPECIFIC") {
+                                if (salaryType === "PROJECT" || salaryType === "MONTHLY") {
+                                  setSalaryType("SHIFT")
+                                }
+                              } else if (tab.id === "RECURRING") {
+                                if (salaryType === "PROJECT" || salaryType === "DAILY") {
+                                  setSalaryType("HOURLY")
+                                }
+                              }
+                              setShiftBatchNotice("")
+                              setNewShiftDate("")
+                              setNewShiftStart("")
+                              setNewShiftEnd("")
+                              setNewShiftVacancies("")
+                              setNewRecurName("")
+                              setNewRecurDays([])
+                              setNewRecurStart("")
+                              setNewRecurEnd("")
+                              setNewRecurStartDate("")
+                              setNewRecurEndDate("")
+                              setNewRecurVacancies("")
+                            }}
+                            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                              active
+                                ? "bg-brand text-white shadow-2xs cursor-default"
+                                : isLocked
+                                ? "text-slate-400 opacity-60 cursor-not-allowed bg-transparent"
+                                : "text-ink-soft hover:text-navy hover:bg-white/60 cursor-pointer"
+                            }`}
+                          >
+                            <span>{tab.icon}</span>
+                            <span>{tab.label}</span>
+                            {isLocked && <span className="text-[10px] ml-0.5">🔒</span>}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
 
-                        {/* Đường kẻ dọc ngăn cách thanh mảnh */}
-                        <div className="h-6 w-px bg-rule shrink-0" />
+                  {/* KHỐI MỨC LƯƠNG & ĐƠN VỊ TÍNH (THÍCH ỨNG THEO LOẠI HÌNH) */}
+                  <div>
+                    <span className="mb-1.5 block text-sm font-semibold text-navy">
+                      {scheduleMode === "DEADLINE" ? "Thù lao trọn gói & Đơn vị tính" : "Mức lương & Đơn vị tính"}
+                    </span>
+                    <div
+                      className={`group flex items-center rounded-2xl border-2 bg-snow transition-all duration-150 ${
+                        err.salary
+                          ? "border-danger ring-2 ring-danger/10 bg-danger/[0.02]"
+                          : "border-rule focus-within:border-brand focus-within:bg-white focus-within:ring-4 focus-within:ring-brand/10 hover:border-brand/40"
+                      }`}
+                    >
+                      {/* Ô nhập số tiền */}
+                      <input
+                        type="number"
+                        min={0}
+                        step={1000}
+                        placeholder={
+                          scheduleMode === "DEADLINE"
+                            ? "Ví dụ: 2.500.000 (thù lao trọn gói khi bàn giao)..."
+                            : salaryType === "SHIFT"
+                            ? "Ví dụ: 150.000 (cho ca 4 tiếng)..."
+                            : salaryType === "HOURLY"
+                            ? "Ví dụ: 25.000 (từ 20.000 - 50.000/giờ)..."
+                            : salaryType === "DAILY"
+                            ? "Ví dụ: 250.000..."
+                            : salaryType === "MONTHLY"
+                            ? "Ví dụ: 3.500.000..."
+                            : "Nhập số tiền..."
+                        }
+                        value={salary}
+                        onChange={(e) => setSalary(e.target.value)}
+                        className="w-full flex-1 border-0 bg-transparent pl-4 pr-1.5 py-3 text-[15px] font-semibold text-ink placeholder:font-normal placeholder:text-ink-soft/45 focus:outline-none focus:ring-0"
+                      />
 
-                        {/* Dropdown Đơn vị tính liền mạch */}
+                      {/* Ký hiệu tiền tệ Suffix VNĐ */}
+                      <span className="select-none pr-3 text-xs font-bold text-ink-soft/75 uppercase tracking-wide">
+                        VNĐ
+                      </span>
+
+                      {/* Đường kẻ dọc ngăn cách */}
+                      <div className="h-6 w-px bg-rule shrink-0" />
+
+                      {/* Dropdown Đơn vị tính hoặc Nhãn cố định nếu là DEADLINE */}
+                      {scheduleMode === "DEADLINE" ? (
+                        <div className="shrink-0 px-3.5 py-3 text-xs font-bold uppercase tracking-wider text-brand select-none bg-brand/5 rounded-r-2xl">
+                          / Dự án
+                        </div>
+                      ) : (
                         <div className="relative shrink-0 pr-2">
                           <select
                             value={salaryType}
                             onChange={(e) => setSalaryType(e.target.value as SalaryType)}
                             className="cursor-pointer appearance-none border-0 bg-transparent py-3 pl-3 pr-7 text-xs font-bold uppercase tracking-wider text-navy focus:outline-none focus:ring-0"
                           >
-                            <option value="HOURLY">/ Giờ</option>
-                            <option value="SHIFT">/ Ca</option>
-                            <option value="DAILY">/ Ngày</option>
-                            <option value="MONTHLY">/ Tháng</option>
+                            {scheduleMode === "SPECIFIC" ? (
+                              <>
+                                <option value="SHIFT">/ Ca</option>
+                                <option value="HOURLY">/ Giờ</option>
+                                <option value="DAILY">/ Ngày</option>
+                              </>
+                            ) : (
+                              <>
+                                <option value="HOURLY">/ Giờ</option>
+                                <option value="SHIFT">/ Ca</option>
+                                <option value="MONTHLY">/ Tháng</option>
+                              </>
+                            )}
                           </select>
                           <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-ink-soft font-bold">
                             ▼
                           </span>
                         </div>
-                      </div>
+                      )}
+                    </div>
 
-                      {/* Khu vực phản hồi và hướng dẫn */}
-                      <div className="mt-2 min-h-[1.5rem] flex items-center">
-                        {err.salary ? (
-                          <span className="text-xs font-semibold text-danger flex items-center gap-1">
-                            ⚠️ {err.salary}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-ink-soft flex items-center gap-1">
-                            💡 Để trống nếu mức lương thỏa thuận trực tiếp khi phỏng vấn.
-                          </span>
-                        )}
-                      </div>
+                    {/* Khu vực phản hồi và hướng dẫn */}
+                    <div className="mt-2 min-h-[1.5rem] flex items-center">
+                      {err.salary ? (
+                        <span className="text-xs font-semibold text-danger flex items-center gap-1">
+                          ⚠️ {err.salary}
+                        </span>
+                      ) : scheduleMode === "DEADLINE" ? (
+                        <span className="text-xs text-ink-soft">
+                          Thù lao khoán trọn gói cho toàn bộ sản phẩm hoàn thành trước hạn nộp (để trống nếu thỏa thuận).
+                        </span>
+                      ) : (
+                        <span className="text-xs text-ink-soft">
+                          Để trống nếu lương thỏa thuận.
+                        </span>
+                      )}
                     </div>
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
-                      <span className="text-sm font-semibold text-navy">Địa chỉ nơi làm việc cụ thể *</span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setIsMapModalOpen(true)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-brand/10 hover:bg-brand/20 px-3 py-1.5 text-xs font-bold text-brand transition active:scale-95 shadow-2xs cursor-pointer"
-                          title="Mở bản đồ chọn vị trí và tọa độ"
-                        >
-                          <span>🗺️</span>
-                          <span>Mở bản đồ chọn vị trí</span>
-                        </button>
-                        <span className="text-xs font-normal text-ink-soft">{address.length}/255</span>
-                      </div>
-                    </div>
-                    <input
-                      ref={addressInputRef}
-                      type="text"
-                      placeholder="Số nhà, tên đường, phường/xã, quận/huyện, thành phố (Ví dụ: Đại học FPT, Hà Nội)"
-                      maxLength={255}
-                      value={address}
-                      onChange={(e) => {
-                        setAddress(e.target.value)
-                        if (err.address) setErr((prev) => { const n = { ...prev }; delete n.address; return n })
-                      }}
-                      onBlur={() => {
-                        if (address.trim().length >= 5 && (!latitude || !longitude)) {
-                          void handleAutoGeocode()
+                    {/* Tùy chọn làm việc Online / Từ xa NỔI BẬT & ĐIỀU HƯỚNG NGẮN GỌN */}
+                    <div
+                      onClick={() => {
+                        const next = !isRemote
+                        setIsRemote(next)
+                        if (next && err.address) {
+                          setErr((prev) => {
+                            const copy = { ...prev }
+                            delete copy.address
+                            return copy
+                          })
                         }
                       }}
-                      className={`${areaCls} !py-2.5 text-sm ${err.address ? "!border-danger" : ""}`}
-                    />
-                    {err.address && <p className="text-xs font-semibold text-danger mt-1">{err.address}</p>}
-
-                    {/* Card vị trí đã ghim trên bản đồ */}
-                    {latitude && longitude ? (
-                      <div className="mt-3 rounded-2xl border border-mint/80 bg-mint/20 p-4 transition-all shadow-2xs">
-                        <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
-                          <div className="space-y-1.5 flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#12793a] px-2.5 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider shadow-2xs">
-                                <span>✓</span> Đã ghim bản đồ
+                      className={`mb-3.5 cursor-pointer rounded-2xl border-2 p-3.5 transition-all select-none ${
+                        isRemote
+                          ? "border-emerald-500 bg-emerald-50 shadow-sm ring-2 ring-emerald-500/20"
+                          : "border-sky/50 bg-sky/15 hover:border-brand/60 hover:bg-sky/25"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-lg shadow-2xs border border-rule mt-0.5">
+                            🌐
+                          </span>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-navy">
+                                Làm việc Online / Từ xa
                               </span>
+                              {isRemote ? (
+                                <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
+                                  Đang bật
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
+                                  Tùy chọn
+                                </span>
+                              )}
                             </div>
-                            <p className="text-xs text-navy font-semibold leading-relaxed truncate">
-                              📍 {address || "Chưa có địa chỉ chi tiết"}
-                            </p>
-                            <p className="text-[11px] text-ink-soft">
-                              Hệ thống sẽ dùng tọa độ này để hiển thị trên bản đồ và gợi ý cho sinh viên lân cận theo bán kính.
+                            <p className="text-xs text-ink-soft mt-1 leading-relaxed">
+                              Làm việc qua Internet, không cần có mặt trực tiếp.{" "}
+                              <strong className={isRemote ? "text-emerald-800 font-semibold" : "text-navy font-semibold"}>
+                                Khi chọn, bạn không cần nhập địa chỉ làm việc.
+                              </strong>
                             </p>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              onClick={() => setIsMapModalOpen(true)}
-                              className="!py-1.5 !px-3 text-xs font-bold border border-brand/40 bg-white text-brand hover:bg-brand/10 transition cursor-pointer"
-                            >
-                              🗺️ Đổi vị trí
-                            </Button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLatitude("")
-                                setLongitude("")
-                                setGeocodeNotice("")
-                              }}
-                              className="rounded-xl border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-danger hover:bg-red-50 transition cursor-pointer"
-                              title="Xóa tọa độ đã ghim"
-                            >
-                              Xóa
-                            </button>
+                        </div>
+
+                        {/* Switch toggle visually indicating state */}
+                        <div className="shrink-0 pl-2">
+                          <div
+                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ease-in-out ${
+                              isRemote ? "bg-emerald-600" : "bg-slate-300"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block size-4 transform rounded-full bg-white transition duration-200 ease-in-out shadow-xs ${
+                                isRemote ? "translate-x-6" : "translate-x-1"
+                              }`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {isRemote ? (
+                      /* KHUNG TRỰC QUAN KHI BẬT ONLINE THEO YÊU CẦU */
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-emerald-950">
+                        <div className="flex items-start gap-3">
+                          <span className="text-xl leading-none">🌐</span>
+                          <div className="space-y-0.5">
+                            <p className="text-sm font-bold text-emerald-950">
+                              Công việc trực tuyến (Online)
+                            </p>
+                            <p className="text-xs text-emerald-800 leading-relaxed">
+                              Người tìm việc làm việc từ xa, không yêu cầu địa điểm vật lý.
+                            </p>
                           </div>
                         </div>
                       </div>
                     ) : (
-                      <div className="mt-3 flex items-center justify-between rounded-2xl border border-dashed border-rule bg-snow/80 p-3.5 text-xs text-ink-soft">
-                        <div className="flex items-center gap-2">
-                          <span className="text-base">📍</span>
-                          <span>Chưa ghim tọa độ GPS. Hãy mở bản đồ để sinh viên tìm thấy tin nhanh hơn theo bán kính.</span>
+                      /* KHỐI NHẬP ĐỊA CHỈ KHI LÀM TẠI CHỖ (KẾT HỢP ĐỀ XUẤT 1 + ĐỀ XUẤT 2) */
+                      <div>
+                        {/* Hàng nhãn + nút lấy địa chỉ hồ sơ */}
+                        <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
+                          <span className="text-sm font-semibold text-navy">Địa chỉ nơi làm việc *</span>
+                          <button
+                            type="button"
+                            onClick={handleUseCompanyAddress}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rule bg-snow hover:bg-mist px-2.5 py-1 text-xs font-semibold text-navy transition cursor-pointer"
+                            title="Tự động điền địa chỉ bạn đã đăng ký trong hồ sơ vào tin tuyển dụng này"
+                          >
+                            <span>📍</span>
+                            <span>Lấy Địa chỉ trong hồ sơ</span>
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsMapModalOpen(true)}
-                          className="shrink-0 font-bold text-brand hover:underline cursor-pointer ml-2"
-                        >
-                          Ghim trên bản đồ →
-                        </button>
-                      </div>
-                    )}
 
-                    {/* Tùy chọn nâng cao: Chỉnh sửa tọa độ thủ công */}
-                    <div className="mt-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setShowGps(!showGps)}
-                        className="text-[11px] text-ink-soft hover:text-navy hover:underline transition cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <span>{showGps ? "▲" : "▼"}</span>
-                        <span>{showGps ? "Thu gọn chỉnh sửa tọa độ thủ công" : "Tùy chọn nâng cao: Nhập tọa độ thủ công"}</span>
-                      </button>
-                    </div>
+                        {/* Ô nhập địa chỉ + Nút mở bản đồ nổi bật (Đề xuất 2) */}
+                        <div className="flex gap-2 items-center flex-col sm:flex-row">
+                          <div className="relative flex-1 w-full">
+                            <input
+                              ref={addressInputRef}
+                              type="text"
+                              placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
+                              maxLength={255}
+                              value={address}
+                              onChange={(e) => {
+                                setAddress(e.target.value)
+                                setIsMapVerified(false)
+                                if (err.address) setErr((prev) => { const n = { ...prev }; delete n.address; return n })
+                              }}
+                              onBlur={() => {
+                                if (address.trim().length >= 5 && (!latitude || !longitude)) {
+                                  void handleAutoGeocode()
+                                }
+                              }}
+                              className={`${areaCls} !py-2.5 text-sm ${err.address ? "!border-danger" : ""}`}
+                            />
+                          </div>
 
-                    {showGps && (
-                      <div className="mt-2 rounded-2xl border border-rule bg-snow p-3.5 space-y-2 text-xs">
-                        <p className="text-[11px] text-ink-soft">
-                          Bạn có thể tự nhập trực tiếp số vĩ độ và kinh độ nếu có tọa độ chính xác:
+                          <button
+                            type="button"
+                            onClick={() => setIsMapModalOpen(true)}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand text-white hover:bg-brand-hover px-4 py-2.5 text-xs font-bold shadow-xs hover:shadow transition cursor-pointer shrink-0"
+                            title="Mở bản đồ tương tác để chọn chính xác vị trí cơ sở làm việc"
+                          >
+                            <span>🗺️</span>
+                            <span>Chọn trên bản đồ</span>
+                            <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide">
+                              Khuyên dùng
+                            </span>
+                          </button>
+                        </div>
+                        {err.address && <p className="text-xs font-semibold text-danger mt-1">{err.address}</p>}
+
+                        {/* Thông điệp điều hướng khuyên chọn bản đồ */}
+                        <p className="mt-1 text-[11px] text-ink-soft leading-snug">
+                          💡 Bạn có thể nhập địa chỉ để hệ thống tự tìm tọa độ, hoặc bấm <strong className="text-navy">"Chọn trên bản đồ"</strong> để ghim vị trí chính xác nhất, giúp sinh viên quanh trường tìm thấy việc làm dễ dàng.
                         </p>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <div>
-                            <label className="block text-[11px] font-semibold text-ink-soft mb-1">Vĩ độ (Latitude, -90 đến 90)</label>
-                            <input
-                              type="number"
-                              step="any"
-                              placeholder="VD: 21.0134"
-                              value={latitude}
-                              onChange={(e) => setLatitude(e.target.value)}
-                              className={`${areaCls} !py-2 text-xs bg-white`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-ink-soft mb-1">Kinh độ (Longitude, -180 đến 180)</label>
-                            <input
-                              type="number"
-                              step="any"
-                              placeholder="VD: 105.5253"
-                              value={longitude}
-                              onChange={(e) => setLongitude(e.target.value)}
-                              className={`${areaCls} !py-2 text-xs bg-white`}
-                            />
-                          </div>
-                        </div>
-                        {err.gps && <p className="text-xs font-semibold text-danger">{err.gps}</p>}
+
+                        {/* Thẻ đánh giá độ chính xác vị trí & Nudge kiểm tra (Đề xuất 1) */}
+                        {latitude && longitude && (
+                          isMapVerified ? (
+                            /* Trạng thái 1: Đã xác thực ghim trực tiếp trên bản đồ (Chính xác 100%) */
+                            <div className="mt-2.5 flex items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-950">
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <span className="shrink-0 mt-0.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
+                                  ✓ Đã xác thực bản đồ
+                                </span>
+                                <div className="min-w-0">
+                                  <span className="truncate block font-semibold text-emerald-950">
+                                    {address || "Đã định vị bản đồ"}
+                                  </span>
+                                  <span className="text-[10px] text-emerald-700/90 font-medium">
+                                    Vị trí chuẩn xác cao ({Number(latitude).toFixed(4)}, {Number(longitude).toFixed(4)})
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setIsMapModalOpen(true)}
+                                  className="font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer"
+                                >
+                                  Đổi vị trí
+                                </button>
+                                <span className="text-emerald-300">·</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setLatitude("")
+                                    setLongitude("")
+                                    setIsMapVerified(false)
+                                    setGeocodeNotice("")
+                                  }}
+                                  className="font-semibold text-danger hover:underline cursor-pointer"
+                                >
+                                  Xóa
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            /* Trạng thái 2: Tọa độ tự động ước tính từ văn bản (Khuyến khích kiểm tra bản đồ) */
+                            <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-amber-300 bg-amber-50/90 p-3 text-xs text-amber-950">
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <span className="shrink-0 mt-0.5 rounded-full bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
+                                  📍 Vị trí ước tính
+                                </span>
+                                <div className="min-w-0">
+                                  <span className="truncate block font-semibold text-navy">
+                                    {address || "Đã ước tính vị trí"}
+                                  </span>
+                                  <span className="text-[11px] text-amber-800 leading-snug">
+                                    Tọa độ tự động có thể bị lệch số nhà/ngõ. Bạn nên kiểm tra lại trên bản đồ để sinh viên tìm đúng địa điểm.
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                                <button
+                                  type="button"
+                                  onClick={() => setIsMapModalOpen(true)}
+                                  className="inline-flex items-center gap-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer"
+                                >
+                                  <span>🗺️</span>
+                                  <span>Kiểm tra trên bản đồ</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setLatitude("")
+                                    setLongitude("")
+                                    setIsMapVerified(false)
+                                    setGeocodeNotice("")
+                                  }}
+                                  className="text-xs font-semibold text-danger hover:underline cursor-pointer px-1"
+                                >
+                                  Xóa
+                                </button>
+                              </div>
+                            </div>
+                          )
+                        )}
                       </div>
                     )}
                   </div>
 
                   <label className="block">
-                    <div className="flex items-center justify-between mb-1.5">
+                    <div className="mb-1.5">
                       <span className="text-sm font-semibold text-navy">Mô tả công việc & Nhiệm vụ *</span>
-                      <span className="text-xs font-normal text-ink-soft">{desc.length}/2000</span>
                     </div>
                     <textarea
                       rows={4}
                       maxLength={2000}
-                      placeholder="Mô tả cụ thể các nhiệm vụ sinh viên sẽ thực hiện trong ca làm việc (tối thiểu 10 ký tự, tối đa 2000 ký tự)..."
+                      placeholder="Mô tả các công việc cụ thể sinh viên sẽ thực hiện..."
                       value={desc}
                       onChange={(e) => setDesc(e.target.value)}
                       className={areaCls}
@@ -1016,14 +1615,13 @@ export default function JobForm({ id }: { id?: number }) {
                   </label>
 
                   <label className="block">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-sm font-semibold text-navy">Yêu cầu khác đối với sinh viên</span>
-                      <span className="text-xs font-normal text-ink-soft">{req.length}/2000</span>
+                    <div className="mb-1.5">
+                      <span className="text-sm font-semibold text-navy">Yêu cầu đối với sinh viên</span>
                     </div>
                     <textarea
                       rows={3}
                       maxLength={2000}
-                      placeholder="Trang phục, tác phong, tính đúng giờ, kỹ năng giao tiếp (tối đa 2000 ký tự)..."
+                      placeholder="Ví dụ: Biết sử dụng máy POS, có thể làm tối thứ Sáu."
                       value={req}
                       onChange={(e) => setReq(e.target.value)}
                       className={areaCls}
@@ -1034,368 +1632,598 @@ export default function JobForm({ id }: { id?: number }) {
               </Card>
             </div>
 
-            {/* 2. Kỹ năng yêu cầu từ danh mục */}
-            <div id="sec-skills">
+            {/* 2. Lịch làm việc */}
+            <div id="sec-shifts">
               <Card
-                title="2. Kỹ năng yêu cầu từ danh mục"
+                title={
+                  scheduleMode === "SPECIFIC"
+                    ? "2. Lịch làm việc & Ca làm"
+                    : scheduleMode === "RECURRING"
+                    ? "2. Lịch làm việc & Chu kỳ tuần"
+                    : "2. Hạn hoàn thành & Bàn giao sản phẩm"
+                }
                 aside={
-                  <span className="rounded-full bg-snow px-3 py-1 text-xs font-semibold text-ink-soft">
-                    Đã chọn {selectedSkills.length} kỹ năng
+                  <span className="rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand">
+                    {scheduleMode === "SPECIFIC"
+                      ? `${shifts.length} ca · ${totalVacancies} người`
+                      : scheduleMode === "RECURRING"
+                      ? `${recurringShifts.length} nhóm ca · ${totalVacancies} người`
+                      : `Dự án / Freelance · ${totalVacancies} người`}
                   </span>
                 }
               >
-                <p className="mb-4 text-xs text-ink-soft">
-                  Chọn các kỹ năng cố định từ danh mục hệ thống kèm cấp độ tối thiểu để tự động đối chiếu với hồ sơ sinh viên.
-                </p>
-
-                <div className="mb-4">
-                  <span className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                    Chọn kỹ năng từ danh mục:
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    {AVAILABLE_SKILLS.map((sk) => {
-                      const isSelected = selectedSkills.some((s) => s.skillId === sk.id)
-                      return (
-                        <button
-                          key={sk.id}
-                          type="button"
-                          onClick={() => toggleSkill(sk)}
-                          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                            isSelected
-                              ? "bg-brand text-white shadow-sm ring-2 ring-brand/20"
-                              : "border border-rule bg-white text-navy hover:bg-mist"
-                          }`}
-                        >
-                          <span>{isSelected ? "✓" : "+"}</span>
-                          <span>{sk.name}</span>
-                        </button>
-                      )
-                    })}
+                {/* Hướng dẫn giải thích cơ chế hình thức làm việc đã chọn */}
+                <div className="mb-4 rounded-xl border border-sky/40 bg-sky/15 p-3.5 text-xs text-navy">
+                  <div className="flex items-start gap-2.5">
+                    <span className="text-base leading-none">💡</span>
+                    <div className="space-y-1">
+                      <p className="font-semibold text-slate-800">
+                        {scheduleMode === "SPECIFIC" && "Hình thức đã chọn: Làm việc theo từng ca hoặc buổi làm việc độc lập"}
+                        {scheduleMode === "RECURRING" && "Hình thức đã chọn: Làm việc theo lịch trình lặp lại cố định các ngày trong tuần"}
+                        {scheduleMode === "DEADLINE" && "Hình thức đã chọn: Giao khoán khối lượng công việc theo thời hạn bàn giao sản phẩm"}
+                      </p>
+                      <p className="text-[11px] text-ink-soft leading-relaxed">
+                        {scheduleMode === "SPECIFIC" && "Mỗi ca có ngày làm việc và khung giờ bắt đầu – kết thúc riêng biệt. Nhà tuyển dụng quản lý sĩ số, theo dõi sự có mặt thực tế và có thể xác nhận hoàn thành hoặc báo vắng mặt (No-show) sau khi từng ca kết thúc."}
+                        {scheduleMode === "RECURRING" && "Ca làm việc diễn ra đều đặn theo chu kỳ tuần trong suốt thời gian diễn ra công việc (kỳ làm việc). Ứng viên nộp hồ sơ một lần cho toàn bộ chu kỳ và cam kết tham gia theo lịch đã thỏa thuận."}
+                        {scheduleMode === "DEADLINE" && "Không ràng buộc khung giờ làm việc mỗi ngày. Ứng viên chủ động phân bổ thời gian thực hiện, kết quả được đánh giá và nghiệm thu dựa trên sản phẩm cuối cùng nộp trước thời hạn chót."}
+                      </p>
+                    </div>
                   </div>
                 </div>
 
-                {selectedSkills.length > 0 ? (
-                  <div className="mt-4 space-y-2.5">
-                    <span className="block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                      Cấp độ tối thiểu yêu cầu:
-                    </span>
-                    <div className="divide-y divide-rule rounded-2xl border border-rule bg-snow px-4 py-1.5">
-                      {selectedSkills.map((sk) => (
-                        <div
-                          key={sk.skillId}
-                          className="flex flex-wrap items-center justify-between gap-3 py-2.5"
-                        >
-                          <span className="font-semibold text-sm text-navy">{sk.skillName}</span>
-                          <div className="flex items-center gap-2.5">
-                            <label className="text-xs text-ink-soft">Yêu cầu:</label>
-                            <select
-                              value={sk.minimumLevel}
-                              onChange={(e) =>
-                                updateSkillLevel(
-                                  sk.skillId,
-                                  e.target.value as "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
-                                )
-                              }
-                              className="rounded-xl border border-rule bg-white px-3 py-1.5 text-xs font-semibold text-navy focus:border-brand focus:outline-none"
-                            >
-                              <option value="BEGINNER">Cơ bản</option>
-                              <option value="INTERMEDIATE">Trung cấp</option>
-                              <option value="ADVANCED">Nâng cao</option>
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() => removeSkill(sk.skillId)}
-                              className="rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-red-50"
-                              title="Xóa kỹ năng này"
-                            >
-                              Xóa
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border border-dashed border-rule p-4 text-center text-xs text-ink-soft">
-                    Chưa chọn kỹ năng nào. Nhấn vào các kỹ năng ở trên nếu công việc có yêu cầu kỹ năng cụ thể.
-                  </div>
-                )}
-              </Card>
-            </div>
-
-            {/* 3. Lịch các ca làm việc cụ thể */}
-            <div id="sec-shifts">
-              <Card
-                title="3. Lịch các ca làm việc cụ thể"
-                aside={
-                  <span className="rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand">
-                    {shifts.length} ca · Tuyển {totalVacancies} người
-                  </span>
-                }
-              >
-                <p className="mb-4 text-xs text-ink-soft">
-                  Mỗi công việc có thể chia thành nhiều ca. Các ca làm việc trong cùng 1 ngày không được trùng khung giờ. Đối với ca đã có sinh viên nộp đơn, ngày/giờ sẽ được khóa cố định và chỉ cho phép điều chỉnh số lượng chỉ tiêu.
-                </p>
-
-                {/* Form thêm ca nhanh */}
-                <div className="rounded-2xl border border-sky/60 bg-sky/20 p-4">
-                  <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-navy">+ Thêm ca làm việc mới</h4>
-                  <div className="grid gap-3 sm:grid-cols-4 sm:items-end">
-                    <div>
-                      <label className="block text-xs font-semibold text-ink-soft mb-1">Ngày làm việc</label>
-                      <input
-                        type="date"
-                        min={new Date().toISOString().slice(0, 10)}
-                        value={newShiftDate}
-                        onChange={(e) => {
-                          setNewShiftDate(e.target.value)
-                          setErr((prev) => {
-                            const copy = { ...prev }
-                            delete copy.shift
-                            return copy
-                          })
-                        }}
-                        className={`${areaCls} !py-1.5 text-sm bg-white`}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-ink-soft mb-1">Bắt đầu</label>
-                      <input
-                        type="time"
-                        value={newShiftStart}
-                        onChange={(e) => {
-                          setNewShiftStart(e.target.value)
-                          setErr((prev) => {
-                            const copy = { ...prev }
-                            delete copy.shift
-                            return copy
-                          })
-                        }}
-                        className={`${areaCls} !py-1.5 text-sm bg-white`}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-ink-soft mb-1">Kết thúc</label>
-                      <input
-                        type="time"
-                        value={newShiftEnd}
-                        onChange={(e) => {
-                          setNewShiftEnd(e.target.value)
-                          setErr((prev) => {
-                            const copy = { ...prev }
-                            delete copy.shift
-                            return copy
-                          })
-                        }}
-                        className={`${areaCls} !py-1.5 text-sm bg-white`}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-ink-soft mb-1">Số lượng tuyển</label>
-                      <div className="flex gap-2">
+                {/* CHẾ ĐỘ 1: THEO CA LẺ */}
+                {scheduleMode === "SPECIFIC" && (
+                  <div className="rounded-2xl border border-sky/60 bg-sky/20 p-3.5">
+                    <div className="grid gap-2.5 sm:grid-cols-4 sm:items-end">
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">Ngày làm việc</label>
                         <input
-                          type="number"
-                          min={1}
-                          max={100}
-                          placeholder="Số người"
-                          value={newShiftVacancies}
+                          type="date"
+                          min={new Date().toISOString().slice(0, 10)}
+                          value={newShiftDate}
                           onChange={(e) => {
-                            setNewShiftVacancies(e.target.value === "" ? "" : Math.max(1, Number(e.target.value)))
+                            setNewShiftDate(e.target.value)
                             setErr((prev) => {
                               const copy = { ...prev }
                               delete copy.shift
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 !px-2.5 text-sm placeholder:text-xs flex-1 min-w-0 bg-white`}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
                         />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">Bắt đầu</label>
+                        <input
+                          type="time"
+                          value={newShiftStart}
+                          onChange={(e) => {
+                            setNewShiftStart(e.target.value)
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">Kết thúc</label>
+                        <input
+                          type="time"
+                          value={newShiftEnd}
+                          onChange={(e) => {
+                            setNewShiftEnd(e.target.value)
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">Số lượng</label>
+                        <div className="flex gap-2">
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            placeholder="Người"
+                            value={newShiftVacancies}
+                            onChange={(e) => {
+                              setNewShiftVacancies(e.target.value === "" ? "" : Math.max(1, Number(e.target.value)))
+                              setErr((prev) => {
+                                const copy = { ...prev }
+                                delete copy.shift
+                                return copy
+                              })
+                            }}
+                            className={`${areaCls} !py-1.5 !px-2.5 text-sm flex-1 min-w-0 bg-white`}
+                          />
+                          <Button
+                            type="button"
+                            onClick={addShift}
+                            className="!py-1.5 !px-3 text-xs whitespace-nowrap shrink-0"
+                          >
+                            + Thêm
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                    {(() => {
+                      if (!newShiftStart || !newShiftEnd) return null
+                      const s = toShortTime(newShiftStart)
+                      const e = toShortTime(newShiftEnd)
+                      if (s === e) {
+                        return (
+                          <p className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
+                            ⚠️ Giờ bắt đầu và kết thúc không được trùng nhau.
+                          </p>
+                        )
+                      }
+                      const mins = getShiftDurationMinutes(s, e)
+                      const durText = formatShiftDurationVi(s, e)
+                      if (mins < MIN_SHIFT_DURATION_MINUTES) {
+                        return (
+                          <p className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
+                            ⚠️ Thời lượng ca hiện tại là <b>{durText}</b> (tối thiểu 1 tiếng).
+                          </p>
+                        )
+                      }
+                      if (mins > MAX_SHIFT_DURATION_MINUTES) {
+                        return (
+                          <p className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
+                            ⚠️ Thời lượng <b>{durText}</b> vượt mức tối đa <b>12 tiếng/ca</b>.
+                          </p>
+                        )
+                      }
+                      if (e < s) {
+                        return (
+                          <p className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-800">
+                            🌙 Ca qua đêm ({durText}): {s} → {e} {getOvernightEndPeriodVi(e)}
+                            {newShiftDate ? ` (${getNextWorkDateShortVi(newShiftDate)})` : ""}
+                          </p>
+                        )
+                      }
+                      return null
+                    })()}
+                  </div>
+                )}
+
+                {/* CHẾ ĐỘ 2: LẶP THEO TUẦN / NHÓM CA CỐ ĐỊNH */}
+                {scheduleMode === "RECURRING" && (
+                  <div className="rounded-2xl border border-sky/60 bg-sky/20 p-3.5 space-y-3">
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">
+                          Tên nhóm ca <span className="font-normal text-[11px] text-ink-soft">(Tùy chọn)</span>
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Để trống hệ thống tự đặt theo giờ (hoặc nhập: Ca sáng, Barista...)"
+                          value={newRecurName}
+                          onChange={(e) => {
+                            setNewRecurName(e.target.value)
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">Từ ngày *</label>
+                        <input
+                          type="date"
+                          min={new Date().toISOString().slice(0, 10)}
+                          value={newRecurStartDate}
+                          onChange={(e) => {
+                            setNewRecurStartDate(e.target.value)
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">Đến ngày *</label>
+                        <input
+                          type="date"
+                          min={newRecurStartDate || new Date().toISOString().slice(0, 10)}
+                          value={newRecurEndDate}
+                          onChange={(e) => {
+                            setNewRecurEndDate(e.target.value)
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-navy mr-1">Các thứ làm việc:</span>
+                      {[
+                        { d: 1, label: "T2" },
+                        { d: 2, label: "T3" },
+                        { d: 3, label: "T4" },
+                        { d: 4, label: "T5" },
+                        { d: 5, label: "T6" },
+                        { d: 6, label: "T7" },
+                        { d: 0, label: "CN" },
+                      ].map((item) => {
+                        const active = newRecurDays.includes(item.d)
+                        return (
+                          <button
+                            key={item.d}
+                            type="button"
+                            onClick={() => toggleRecurDay(item.d)}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                              active
+                                ? "bg-brand text-white shadow-2xs"
+                                : "border border-rule bg-white text-ink-soft hover:text-navy"
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    <div className="grid gap-2.5 sm:grid-cols-4 sm:items-end">
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">Giờ bắt đầu *</label>
+                        <input
+                          type="time"
+                          value={newRecurStart}
+                          onChange={(e) => setNewRecurStart(e.target.value)}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">Giờ kết thúc *</label>
+                        <input
+                          type="time"
+                          value={newRecurEnd}
+                          onChange={(e) => setNewRecurEnd(e.target.value)}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">Chỉ tiêu (người) *</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          placeholder="Người"
+                          value={newRecurVacancies}
+                          onChange={(e) =>
+                            setNewRecurVacancies(e.target.value === "" ? "" : Math.max(1, Number(e.target.value)))
+                          }
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                      <div>
                         <Button
                           type="button"
-                          onClick={addShift}
-                          className="!py-1.5 !px-3 text-xs whitespace-nowrap shrink-0"
+                          onClick={addRecurringShift}
+                          className="w-full !py-2 !px-4 text-xs font-bold whitespace-nowrap shadow-xs hover:shadow transition"
                         >
-                          Thêm ca
+                          + Thêm nhóm ca
                         </Button>
                       </div>
                     </div>
                   </div>
-                  {(() => {
-                    if (err.shift) {
-                      return (
-                        <p className="mt-2.5 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">
-                          ⚠️ {err.shift}
-                        </p>
-                      )
-                    }
-                    if (!newShiftStart || !newShiftEnd) return null
-                    const s = toShortTime(newShiftStart)
-                    const e = toShortTime(newShiftEnd)
-                    if (s === e) {
-                      return (
-                        <p className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-                          ⚠️ Giờ bắt đầu và giờ kết thúc không được trùng nhau.
-                        </p>
-                      )
-                    }
-                    const mins = getShiftDurationMinutes(s, e)
-                    const durText = formatShiftDurationVi(s, e)
-                    if (mins < MIN_SHIFT_DURATION_MINUTES) {
-                      return (
-                        <p className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-                          ⚠️ Thời lượng ca hiện tại là <b>{durText}</b> (tối thiểu phải từ 1 tiếng trở lên).
-                        </p>
-                      )
-                    }
-                    if (mins > MAX_SHIFT_DURATION_MINUTES) {
-                      return (
-                        <p className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 leading-relaxed">
-                          ⚠️ Khoảng thời gian <b>{s} → {e}{e < s ? ` ${getOvernightEndPeriodVi(e)}` : ""}</b> kéo dài tới{" "}
-                          <b>{durText}</b> (tối đa chỉ cho phép <b>12 tiếng/ca</b>). Hãy kiểm tra lại xem bạn có nhập ngược Giờ bắt đầu và Giờ kết thúc không.
-                        </p>
-                      )
-                    }
-                    if (e < s) {
-                      return (
-                        <p className="mt-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-800">
-                          🌙 <b>Ca làm qua đêm ({durText}):</b> Bắt đầu lúc <b>{s}</b> và kết thúc lúc{" "}
-                          <b>
-                            {e} {getOvernightEndPeriodVi(e)}
-                            {newShiftDate ? ` (${getNextWorkDateShortVi(newShiftDate)})` : ""}
-                          </b>
-                          .
-                        </p>
-                      )
-                    }
-                    return null
-                  })()}
-                </div>
+                )}
 
-                {/* Danh sách ca đã tạo — Bố cục 1 dòng chia cột cố định, thẳng hàng tuyệt đối */}
-                {shifts.length > 0 ? (
-                  <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
-                    {shifts.map((s, index) => {
-                      const minVac = Math.max(1, (s.confirmedCount ?? 0) + (s.activeOfferedCount ?? 0))
-                      const overnight = isOvernightShift(s.startTime, s.endTime)
-                      const night = isNightShift(s.startTime, s.endTime)
-                      return (
-                        <div
-                          key={s.id ?? `new-${index}`}
-                          className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 hover:bg-snow/40 transition-colors"
-                        >
-                          {/* Cụm trái: Thứ tự ca, Ngày, Giờ, Nhãn gọn */}
-                          <div className="flex flex-wrap items-center gap-3 min-w-0">
-                            <span className="inline-flex w-14 shrink-0 items-center justify-center rounded-lg bg-sky py-1 text-xs font-bold text-brand">
-                              Ca {index + 1}
-                            </span>
+                {/* CHẾ ĐỘ 3: THEO DEADLINE / DỰ ÁN */}
+                {scheduleMode === "DEADLINE" && (
+                  <div className="rounded-2xl border border-sky/60 bg-sky/20 p-3.5 space-y-3">
+                    <div className="flex items-center gap-1.5 text-xs text-brand font-semibold">
+                      <span>📦</span>
+                      <span>Hạn hoàn thành & bàn giao toàn bộ sản phẩm dự án</span>
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-3 sm:items-end">
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">
+                          Ngày hoàn thành bàn giao *
+                        </label>
+                        <input
+                          type="date"
+                          min={new Date().toISOString().slice(0, 10)}
+                          value={projectDeadlineDate}
+                          onChange={(e) => {
+                            setProjectDeadlineDate(e.target.value)
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">
+                          Giờ chót bàn giao
+                        </label>
+                        <input
+                          type="time"
+                          value={projectDeadlineTime}
+                          onChange={(e) => setProjectDeadlineTime(e.target.value)}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">
+                          Chỉ tiêu tuyển (Số người) *
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          placeholder="Người"
+                          value={projectVacancies}
+                          onChange={(e) => {
+                            setProjectVacancies(e.target.value === "" ? "" : Math.max(1, Number(e.target.value)))
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
+                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
 
-                            <span className="w-24 shrink-0 font-semibold text-sm text-navy tabular-nums">
-                              {formatWorkDateVi(s.workDate)}
-                            </span>
+                {err.shift && (
+                  <p className="mt-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-1.5 text-xs font-semibold text-danger">
+                    ⚠️ {err.shift}
+                  </p>
+                )}
 
-                            <span className="shrink-0 text-xs text-ink-soft whitespace-nowrap">
-                              <span className="font-mono font-semibold tabular-nums">
-                                {toShortTime(s.startTime)} – {toShortTime(s.endTime)}
+                {shiftBatchNotice && !err.shift && (
+                  <p className="mt-2 rounded-xl border border-emerald-200 bg-mint/30 px-3 py-1.5 text-xs font-semibold text-[#12793a]">
+                    {shiftBatchNotice}
+                  </p>
+                )}
+
+                {/* DANH SÁCH HIỂN THỊ THEO LOẠI HÌNH */}
+                {scheduleMode === "SPECIFIC" && (
+                  shifts.length > 0 ? (
+                    <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
+                      {shifts.map((s, index) => {
+                        const minVac = Math.max(1, (s.confirmedCount ?? 0) + (s.activeOfferedCount ?? 0))
+                        const overnight = isOvernightShift(s.startTime, s.endTime)
+                        const night = isNightShift(s.startTime, s.endTime)
+                        return (
+                          <div
+                            key={s.id ?? `new-${index}`}
+                            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 hover:bg-snow/40 transition-colors"
+                          >
+                            <div className="flex flex-wrap items-center gap-3 min-w-0">
+                              <span className="inline-flex w-14 shrink-0 items-center justify-center rounded-lg bg-sky py-1 text-xs font-bold text-brand">
+                                Ca {index + 1}
                               </span>
-                              {overnight && (
-                                <span className="ml-1 font-sans font-medium text-indigo-700">
-                                  ({getOvernightEndPeriodVi(s.endTime)})
+                              <span className="w-24 shrink-0 font-semibold text-sm text-navy tabular-nums">
+                                {formatWorkDateVi(s.workDate)}
+                              </span>
+                              <span className="shrink-0 text-xs text-ink-soft whitespace-nowrap">
+                                <span className="font-mono font-semibold tabular-nums">
+                                  {toShortTime(s.startTime)} – {toShortTime(s.endTime)}
+                                </span>
+                                {overnight && (
+                                  <span className="ml-1 font-sans font-medium text-indigo-700">
+                                    ({getOvernightEndPeriodVi(s.endTime)})
+                                  </span>
+                                )}
+                              </span>
+                              {night && (
+                                <span className="shrink-0 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 whitespace-nowrap">
+                                  {overnight ? "Ca qua đêm" : "Ca đêm"}
                                 </span>
                               )}
-                            </span>
-
-                            {night && (
-                              <span className="shrink-0 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 whitespace-nowrap">
-                                {overnight ? "Ca qua đêm" : "Ca đêm"}
-                              </span>
-                            )}
-
-                            {s.hasApplications && (
-                              <span
-                                className="shrink-0 rounded-full bg-butter/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#8a6a00] whitespace-nowrap"
-                                title={`Đã tuyển: ${s.confirmedCount ?? 0} · Đang đề nghị: ${s.activeOfferedCount ?? 0} (Chỉ tiêu tối thiểu: ${minVac})`}
-                              >
-                                Đã có {s.totalApplications ?? 1} đơn
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Cụm phải: Chỉ tiêu & Hành động cố định độ rộng, không bao giờ gãy dòng */}
-                          <div className="flex shrink-0 items-center gap-4 ml-auto">
-                            <label className="flex shrink-0 items-center gap-2 text-xs text-navy whitespace-nowrap">
-                              <span className="text-ink-soft">Chỉ tiêu:</span>
-                              <input
-                                type="number"
-                                min={minVac}
-                                max={100}
-                                value={s.vacancies}
-                                onChange={(e) => updateShiftVacancies(index, Number(e.target.value))}
-                                className="w-16 rounded-lg border border-rule bg-snow px-2 py-1 text-center text-xs font-bold text-navy tabular-nums"
-                              />
-                              <span className="text-ink-soft">người</span>
-                            </label>
-
-                            <div className="w-16 text-right shrink-0 whitespace-nowrap">
-                              {s.hasApplications ? (
+                              {s.hasApplications && (
                                 <span
-                                  className="text-xs text-ink-soft"
-                                  title="Ca đã có ứng viên nộp đơn nên chỉ được điều chỉnh số lượng chỉ tiêu"
+                                  className="shrink-0 rounded-full bg-butter/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#8a6a00] whitespace-nowrap"
+                                  title={`Đã tuyển: ${s.confirmedCount ?? 0} · Đang đề nghị: ${s.activeOfferedCount ?? 0} (Chỉ tiêu tối thiểu: ${minVac})`}
                                 >
-                                  Đã khóa
+                                  Đã có {s.totalApplications ?? 1} đơn
                                 </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => removeShift(index)}
-                                  className="text-xs font-semibold text-danger hover:underline cursor-pointer"
-                                >
-                                  Xóa ca
-                                </button>
                               )}
                             </div>
+                            <div className="flex shrink-0 items-center gap-4 ml-auto">
+                              <label className="flex shrink-0 items-center gap-2 text-xs text-navy whitespace-nowrap">
+                                <span className="text-ink-soft">Chỉ tiêu:</span>
+                                <input
+                                  type="number"
+                                  min={minVac}
+                                  max={100}
+                                  value={s.vacancies}
+                                  onChange={(e) => updateShiftVacancies(index, Number(e.target.value))}
+                                  className="w-16 rounded-lg border border-rule bg-snow px-2 py-1 text-center text-xs font-bold text-navy tabular-nums"
+                                />
+                                <span className="text-ink-soft">người</span>
+                              </label>
+                              <div className="w-16 text-right shrink-0 whitespace-nowrap">
+                                {s.hasApplications ? (
+                                  <span
+                                    className="text-xs text-ink-soft"
+                                    title="Ca đã có ứng viên nộp đơn nên chỉ được điều chỉnh số lượng chỉ tiêu"
+                                  >
+                                    Đã khóa
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => removeShift(index)}
+                                    className="text-xs font-semibold text-danger hover:underline cursor-pointer"
+                                  >
+                                    Xóa ca
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <div className="mt-4 rounded-2xl border border-dashed border-rule p-4 text-center text-xs text-ink-soft">
-                    Chưa có ca làm việc nào. Vui lòng chọn ngày, giờ và bấm <b>"+ Thêm ca"</b> ở trên.
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <div className="mt-4 rounded-2xl border border-dashed border-rule p-4 text-center text-xs text-ink-soft">
+                      Chưa có ca làm việc nào. Vui lòng chọn ngày, giờ và bấm <b>"+ Thêm"</b> ở trên.
+                    </div>
+                  )
+                )}
+
+                {scheduleMode === "RECURRING" && (
+                  recurringShifts.length > 0 ? (
+                    <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
+                      {recurringShifts.map((r, index) => {
+                        const minVac = Math.max(1, (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0))
+                        return (
+                          <div
+                            key={r.id ?? `new-recur-${index}`}
+                            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 hover:bg-snow/40 transition-colors"
+                          >
+                            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                              <span className="inline-flex shrink-0 items-center justify-center rounded-lg bg-purple-100 px-2.5 py-1 text-xs font-bold text-purple-800">
+                                {r.shiftName || `Nhóm ${index + 1}`}
+                              </span>
+                              <span className="font-semibold text-xs text-navy">
+                                Lịch: {formatDaysOfWeekVi(r.daysOfWeek)}
+                              </span>
+                              <span className="text-xs text-ink-soft whitespace-nowrap">
+                                {toShortTime(r.startTime)} – {toShortTime(r.endTime)}
+                              </span>
+                              <span className="text-xs text-ink-soft">
+                                ({formatWorkDateVi(r.startDate)} → {formatWorkDateVi(r.endDate)})
+                              </span>
+                              {r.hasApplications && (
+                                <span
+                                  className="shrink-0 rounded-full bg-butter/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#8a6a00] whitespace-nowrap"
+                                  title={`Đã tuyển: ${r.confirmedCount ?? 0} · Đang đề nghị: ${r.activeOfferedCount ?? 0} (Chỉ tiêu tối thiểu: ${minVac})`}
+                                >
+                                  Đã có {r.totalApplications ?? 1} đơn
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-4 ml-auto">
+                              <label className="flex shrink-0 items-center gap-2 text-xs text-navy whitespace-nowrap">
+                                <span className="text-ink-soft">Chỉ tiêu:</span>
+                                <input
+                                  type="number"
+                                  min={minVac}
+                                  max={100}
+                                  value={r.vacancies}
+                                  onChange={(e) => updateRecurringShiftVacancies(index, Number(e.target.value))}
+                                  className="w-16 rounded-lg border border-rule bg-snow px-2 py-1 text-center text-xs font-bold text-navy tabular-nums"
+                                />
+                                <span className="text-ink-soft">người</span>
+                              </label>
+                              <div className="w-16 text-right shrink-0 whitespace-nowrap">
+                                {r.hasApplications ? (
+                                  <span
+                                    className="text-xs text-ink-soft"
+                                    title="Nhóm ca đã có ứng viên nộp đơn nên chỉ được điều chỉnh chỉ tiêu"
+                                  >
+                                    Đã khóa
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => removeRecurringShift(index)}
+                                    className="text-xs font-semibold text-danger hover:underline cursor-pointer"
+                                  >
+                                    Xóa nhóm
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <div className="mt-4 rounded-2xl border border-dashed border-rule p-4 text-center text-xs text-ink-soft">
+                      Chưa có nhóm ca lặp lại nào được tạo. Hãy điền thông tin và bấm <b>"+ Thêm nhóm ca"</b> ở trên.
+                    </div>
+                  )
+                )}
+
+                {scheduleMode === "DEADLINE" && (
+                  <div className="mt-4 rounded-2xl border border-rule bg-white p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
+                          Dự án theo hạn chót bàn giao
+                        </span>
+                        {isRemote && (
+                          <span className="rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-xs font-semibold">
+                            Làm việc trực tuyến (Online)
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-bold text-navy">
+                        Chỉ tiêu:{" "}
+                        <span className="text-brand font-extrabold text-sm">
+                          {projectVacancies ? `${projectVacancies} người` : "Chưa nhập"}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2 text-xs text-ink-soft">
+                      <div>
+                        <span className="font-semibold text-navy">Hạn chót bàn giao kết quả: </span>
+                        {projectDeadlineDate
+                          ? `${formatWorkDateVi(projectDeadlineDate)}${projectDeadlineTime ? ` (${projectDeadlineTime})` : ""}`
+                          : "Chưa chọn"}
+                      </div>
+                      <div>
+                        <span className="font-semibold text-navy">Địa điểm: </span>
+                        {isRemote ? "🌐 Làm việc trực tuyến (Online)" : address || "Tại địa chỉ làm việc"}
+                      </div>
+                    </div>
                   </div>
                 )}
               </Card>
             </div>
 
-            {/* 4. Tiêu chí sàng lọc CV tự động bằng AI */}
+            {/* 3. Tiêu chí sàng lọc CV tự động bằng AI */}
             <div id="sec-criteria">
               <Card
-                title="4. Tiêu chí sàng lọc CV tự động bằng AI"
+                title="3. Tiêu chí sàng lọc AI"
                 aside={
                   <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
-                    ✨ {criteria.length}/5 tiêu chí AI
+                    ✨ {criteria.length}/5 tiêu chí
                   </span>
                 }
               >
-                <p className="mb-4 text-xs text-ink-soft">
-                  Thiết lập tối đa <b>5 tiêu chí</b> để Trợ lý AI tự động phân tích CV ứng viên và trả về kết quả đối chiếu (Đạt / Không đạt / Chưa rõ).
-                </p>
-
                 {jobHasApplications ? (
-                  <div className="mb-4 rounded-2xl border border-butter bg-butter/20 p-3.5 text-xs font-semibold text-[#8a6a00]">
-                    🔒 <b>Bộ tiêu chí AI đã được khóa:</b> Tin tuyển dụng này đã có ứng viên nộp hồ sơ nên không thể thêm/sửa/xóa tiêu chí nhằm đảm bảo tính công bằng giữa các ứng viên.
+                  <div className="mb-3 rounded-xl border border-butter bg-butter/20 p-3 text-xs font-semibold text-[#8a6a00]">
+                    🔒 Bộ tiêu chí AI đã khóa vì tin đã có ứng viên nộp đơn.
                   </div>
                 ) : (
                   /* Form thêm tiêu chí mới */
-                  <div className="rounded-2xl border border-violet-200 bg-violet-50/50 p-4">
-                    <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-violet-900">
-                      + Thêm tiêu chí sàng lọc mới
-                    </h4>
+                  <div className="rounded-2xl border border-violet-200 bg-violet-50/50 p-3.5">
                     <div className="space-y-3">
                       <div className="grid gap-3 sm:grid-cols-3">
                         <div className="sm:col-span-2">
                           <Field
                             label="Tên tiêu chí *"
-                            right={<span className="text-xs font-normal text-ink-soft">{newCritName.length}/150</span>}
-                            placeholder="Nhập tên tiêu chí..."
+                            placeholder="Tên tiêu chuẩn đánh giá (như: Kỹ năng chuyên môn, Kinh nghiệm, Bằng cấp...)"
                             maxLength={150}
                             value={newCritName}
                             onChange={(e) => setNewCritName(e.target.value)}
@@ -1411,35 +2239,33 @@ export default function JobForm({ id }: { id?: number }) {
                               className="size-4 accent-[var(--color-brand)]"
                             />
                             <span className={newCritRequired ? "text-danger" : "text-ink-soft"}>
-                              {newCritRequired ? "Bắt buộc đáp ứng" : "Ưu tiên (Không bắt buộc)"}
+                              {newCritRequired ? "Bắt buộc" : "Ưu tiên"}
                             </span>
                           </label>
                         </div>
                       </div>
 
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-ink-soft">
-                          <span>Mô tả yêu cầu cụ thể *</span>
-                          <span className="font-normal">{newCritValue.length}/500</span>
+                      <div className="flex flex-wrap sm:flex-nowrap items-end gap-2.5">
+                        <div className="flex-1 w-full">
+                          <div className="mb-1 text-xs font-semibold text-ink-soft">
+                            <span>Mô tả yêu cầu cụ thể *</span>
+                          </div>
+                          <textarea
+                            rows={2}
+                            maxLength={500}
+                            placeholder="Mô tả chi tiết mức độ đáp ứng cần thiết để hệ thống AI tự động đối soát với hồ sơ của ứng viên..."
+                            value={newCritValue}
+                            onChange={(e) => setNewCritValue(e.target.value)}
+                            className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          />
                         </div>
-                        <textarea
-                          rows={2}
-                          maxLength={500}
-                          placeholder="Nhập mô tả chi tiết yêu cầu đối với tiêu chí này..."
-                          value={newCritValue}
-                          onChange={(e) => setNewCritValue(e.target.value)}
-                          className={`${areaCls} !py-2 text-sm bg-white`}
-                        />
-                      </div>
-
-                      <div className="flex justify-end">
                         <Button
                           type="button"
                           onClick={addCriterion}
                           disabled={criteria.length >= 5}
-                          className="!py-1.5 !px-4 text-xs"
+                          className="!py-2 !px-3.5 text-xs whitespace-nowrap shrink-0"
                         >
-                          {criteria.length >= 5 ? "Đã đạt tối đa 5 tiêu chí" : "Thêm tiêu chí"}
+                          {criteria.length >= 5 ? "Tối đa 5" : "+ Thêm"}
                         </Button>
                       </div>
                     </div>
@@ -1448,18 +2274,18 @@ export default function JobForm({ id }: { id?: number }) {
                 )}
 
                 {/* Danh sách tiêu chí đã tạo */}
-                {criteria.length > 0 ? (
-                  <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
+                {criteria.length > 0 && (
+                  <div className="mt-3 divide-y divide-rule rounded-2xl border border-rule bg-white">
                     {criteria.map((c, index) => (
-                      <div key={c.id ?? `crit-${index}`} className="flex items-start justify-between p-3.5">
-                        <div className="space-y-1">
+                      <div key={c.id ?? `crit-${index}`} className="flex items-start justify-between p-3">
+                        <div className="space-y-0.5">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-sm text-navy">{c.criterionName}</span>
                             <span
                               className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                 c.isRequired
-                                ? "bg-red-50 text-danger border border-red-200"
-                                : "bg-snow text-ink-soft border border-rule"
+                                  ? "bg-red-50 text-danger border border-red-200"
+                                  : "bg-snow text-ink-soft border border-rule"
                               }`}
                             >
                               {c.isRequired ? "Bắt buộc" : "Ưu tiên"}
@@ -1471,17 +2297,13 @@ export default function JobForm({ id }: { id?: number }) {
                           <button
                             type="button"
                             onClick={() => removeCriterion(index)}
-                            className="text-xs font-semibold text-danger hover:underline ml-4"
+                            className="text-xs font-semibold text-danger hover:underline ml-4 cursor-pointer"
                           >
                             Xóa
                           </button>
                         )}
                       </div>
                     ))}
-                  </div>
-                ) : (
-                  <div className="mt-4 rounded-2xl border border-dashed border-rule p-4 text-center text-xs text-ink-soft">
-                    Chưa thiết lập tiêu chí nào. Bạn có thể thêm tiêu chí ở trên hoặc để trống nếu công việc không có tiêu chí sàng lọc đặc thù.
                   </div>
                 )}
               </Card>
@@ -1626,11 +2448,20 @@ export default function JobForm({ id }: { id?: number }) {
                   )
                 )}
 
-                {/* Hạn chót nhận hồ sơ (Ngày & Giờ:Phút) */}
+                {/* Hạn đóng nhận hồ sơ ứng tuyển (Bắt buộc) */}
                 <div>
-                  <label className="block text-xs font-semibold text-ink-soft mb-1.5">
-                    Hạn chót nhận hồ sơ
-                  </label>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="block text-xs font-bold text-navy flex items-center gap-1">
+                      <span>⏰</span>
+                      <span>Hạn đóng nhận hồ sơ *</span>
+                    </label>
+                    <span className="text-[10px] text-danger font-bold bg-danger/10 px-1.5 py-0.5 rounded">
+                      Bắt buộc
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-ink-soft mb-2 leading-snug">
+                    Sau thời điểm này, tin tuyển dụng sẽ tự động đóng nhận thêm ứng viên mới.
+                  </p>
                   <div className="grid grid-cols-[1.5fr_1fr] gap-2">
                     <div>
                       <input
@@ -1646,7 +2477,8 @@ export default function JobForm({ id }: { id?: number }) {
                             return copy
                           })
                         }}
-                        className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full`}
+                        disabled={isExistingClosedOrExpired}
+                        className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-60 disabled:cursor-not-allowed`}
                         title="Ngày hết hạn nhận hồ sơ"
                       />
                     </div>
@@ -1662,38 +2494,31 @@ export default function JobForm({ id }: { id?: number }) {
                             return copy
                           })
                         }}
-                        disabled={!deadlineDate}
+                        disabled={!deadlineDate || isExistingClosedOrExpired}
                         className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-50 disabled:cursor-not-allowed`}
                         title="Giờ chót nhận hồ sơ"
                       />
                     </div>
                   </div>
                   {err.deadline && (
-                    <span className="mt-1 block text-xs font-semibold text-danger">{err.deadline}</span>
-                  )}
-                  {deadlineDate && shifts.length > 0 && deadlineDate > [...shifts.map((s) => s.workDate)].sort()[0] && (
-                    <p className="mt-1.5 text-[11px] font-semibold text-amber-700">
-                      ⚠️ Lưu ý: Hạn nhận hồ sơ đang muộn hơn ngày ca làm việc sớm nhất ({[...shifts.map((s) => s.workDate)].sort()[0].split("-").reverse().join("/")}).
+                    <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger">
+                      ⚠️ {err.deadline}
                     </p>
                   )}
-                  {deadlineDate && (
-                    <div className="mt-1.5 flex items-center justify-end text-[11px] text-ink-soft">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDeadlineDate("")
-                          setDeadlineTime("23:59")
-                          setErr((prev) => {
-                            const copy = { ...prev }
-                            delete copy.deadline
-                            return copy
-                          })
-                        }}
-                        className="text-danger hover:underline text-[10px] font-semibold"
-                      >
-                        Xóa hạn nộp
-                      </button>
-                    </div>
+                  {deadlineDate && shifts.length > 0 && scheduleMode === "SPECIFIC" && deadlineDate > [...shifts.map((s) => s.workDate)].sort()[0] && (
+                    <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
+                      ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn ngày diễn ra ca làm việc sớm nhất ({[...shifts.map((s) => s.workDate)].sort()[0].split("-").reverse().join("/")}).
+                    </p>
+                  )}
+                  {deadlineDate && recurringShifts.length > 0 && scheduleMode === "RECURRING" && deadlineDate > [...recurringShifts.map((r) => r.startDate)].sort()[0] && (
+                    <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
+                      ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc ({[...recurringShifts.map((r) => r.startDate)].sort()[0].split("-").reverse().join("/")}).
+                    </p>
+                  )}
+                  {scheduleMode === "DEADLINE" && deadlineDate && projectDeadlineDate && deadlineDate > projectDeadlineDate && (
+                    <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
+                      ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án ({projectDeadlineDate.split("-").reverse().join("/")}).
+                    </p>
                   )}
                 </div>
 
@@ -1707,7 +2532,7 @@ export default function JobForm({ id }: { id?: number }) {
                     {submitting
                       ? "Đang xử lý..."
                       : isExistingClosedOrExpired
-                      ? "Không thể sửa tin đã đóng/hết hạn"
+                      ? "🔒 Đã hết hạn nộp - Khóa chỉnh sửa"
                       : id
                       ? isExistingOpenJob
                         ? "Lưu cập nhật tin"
@@ -1750,6 +2575,7 @@ export default function JobForm({ id }: { id?: number }) {
           if (loc.address) setAddress(loc.address)
           setLatitude(String(loc.latitude))
           setLongitude(String(loc.longitude))
+          setIsMapVerified(true)
           setGeocodeNotice(`Đã định vị thành công: ${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`)
           setErr((prev) => {
             const next = { ...prev }
