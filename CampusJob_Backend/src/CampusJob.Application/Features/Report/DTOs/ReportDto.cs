@@ -16,4 +16,8 @@ public sealed class ReportDto
     public string Reason { get; set; } = string.Empty;
     public ReportStatus Status { get; set; } = ReportStatus.Pending;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public string? ResolutionAction { get; set; }
+    public string? ResolutionNote { get; set; }
+    public string? ResolvedBy { get; set; }
+    public DateTime? ResolvedAtUtc { get; set; }
 }

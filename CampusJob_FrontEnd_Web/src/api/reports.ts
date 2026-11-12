@@ -37,6 +37,10 @@ export interface ReportItemDto {
   reason: string
   status: BackendReportStatus
   createdAtUtc: string
+  resolutionAction?: string | null
+  resolutionNote?: string | null
+  resolvedBy?: string | null
+  resolvedAtUtc?: string | null
 }
 
 export interface ReportsListResponse {

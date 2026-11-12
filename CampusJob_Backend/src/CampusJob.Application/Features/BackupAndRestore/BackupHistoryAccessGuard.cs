@@ -18,6 +18,12 @@ public sealed class BackupHistoryAccessGuard(
 
         var account = await users.GetAccessAsync(userId, cancellationToken);
         if (account is null)
+        {
+            await Task.Delay(150, cancellationToken);
+            account = await users.GetAccessAsync(userId, cancellationToken);
+        }
+
+        if (account is null)
             throw new ForbiddenException("Bạn không có quyền xem lịch sử backup và restore.");
 
         if (account.Status != AccountStatus.Active)

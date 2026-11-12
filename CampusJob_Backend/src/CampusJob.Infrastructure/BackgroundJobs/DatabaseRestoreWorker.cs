@@ -216,20 +216,60 @@ public sealed class DatabaseRestoreWorker(
             {
                 "restore_history",
                 "backup_records",
-                "system_logs"
+                "system_logs",
+                "__efmigrationshistory"
             };
 
+            var targetTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var targetCmd = connection.CreateCommand())
+            {
+                targetCmd.CommandText = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'campusjob' AND table_type = 'BASE TABLE';";
+                await using var reader = await targetCmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    targetTables.Add(reader.GetString(0));
+                }
+            }
+
+            // Ensure current ADMIN accounts in primary DB are preserved in sourceDb before promoting,
+            // so restoring an older snapshot never locks out the currently logged-in administrator.
+            var prepSb = new System.Text.StringBuilder();
+            prepSb.AppendLine("SET FOREIGN_KEY_CHECKS = 0;");
+            if (tables.Contains("roles", StringComparer.OrdinalIgnoreCase) && targetTables.Contains("roles"))
+            {
+                prepSb.AppendLine($"INSERT IGNORE INTO `{sourceDb}`.`roles` SELECT * FROM `campusjob`.`roles`;");
+            }
+            if (tables.Contains("users", StringComparer.OrdinalIgnoreCase) && targetTables.Contains("users") && targetTables.Contains("roles"))
+            {
+                prepSb.AppendLine(
+                    $"INSERT IGNORE INTO `{sourceDb}`.`users` SELECT u.* FROM `campusjob`.`users` u " +
+                    "INNER JOIN `campusjob`.`roles` r ON u.`role_id` = r.`id` WHERE UPPER(r.`name`) = 'ADMIN';");
+            }
+
+            foreach (var table in tables)
+            {
+                if (excludedTables.Contains(table) || targetTables.Contains(table))
+                    continue;
+
+                prepSb.AppendLine($"CREATE TABLE IF NOT EXISTS `campusjob`.`{table}` LIKE `{sourceDb}`.`{table}`;");
+            }
+            prepSb.AppendLine("SET FOREIGN_KEY_CHECKS = 1;");
+            await db.Database.ExecuteSqlRawAsync(prepSb.ToString(), cancellationToken);
+
+            // Perform data replacement using pure DML inside a transaction so InnoDB MVCC keeps
+            // `users` and `roles` continuously readable without any empty-table window.
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("SET FOREIGN_KEY_CHECKS = 0;");
+            sb.AppendLine("START TRANSACTION;");
             foreach (var table in tables)
             {
                 if (excludedTables.Contains(table))
                     continue;
 
-                sb.AppendLine($"DROP TABLE IF EXISTS `campusjob`.`{table}`;");
-                sb.AppendLine($"CREATE TABLE `campusjob`.`{table}` LIKE `{sourceDb}`.`{table}`;");
+                sb.AppendLine($"DELETE FROM `campusjob`.`{table}`;");
                 sb.AppendLine($"INSERT INTO `campusjob`.`{table}` SELECT * FROM `{sourceDb}`.`{table}`;");
             }
+            sb.AppendLine("COMMIT;");
             sb.AppendLine("SET FOREIGN_KEY_CHECKS = 1;");
 
             await db.Database.ExecuteSqlRawAsync(sb.ToString(), cancellationToken);
