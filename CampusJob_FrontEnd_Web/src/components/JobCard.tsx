@@ -97,9 +97,11 @@ export function JobCard({ j }: { j: JobCardInput }) {
     : "CJ"
 
   const payDisplay =
-    isMatchingDto || dto || savedDto
-      ? formatShiftSalaryVi(j.salaryPerHour, (j as any).salaryType, title)
-      : payText(j)
+    (j as any).salaryDisplay
+      ? (j as any).salaryDisplay
+      : isMatchingDto || dto || savedDto
+        ? formatShiftSalaryVi((j as any).salary ?? j.salaryPerHour, (j as any).salaryType, title)
+        : payText(j)
 
   const isProject =
     (j as any).jobType === 3 ||

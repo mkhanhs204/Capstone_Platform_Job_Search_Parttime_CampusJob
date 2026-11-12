@@ -58,6 +58,19 @@ react(),
     preview: {
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
+      proxy: {
+        '/api': {
+          target: process.env.VITE_API_URL || env.VITE_API_URL || 'http://127.0.0.1:5042',
+          changeOrigin: true,
+          secure: false,
+        },
+        '/hubs': {
+          target: process.env.VITE_API_URL || env.VITE_API_URL || 'http://127.0.0.1:5042',
+          changeOrigin: true,
+          secure: false,
+          ws: true,
+        },
+      },
     },
   }
 })

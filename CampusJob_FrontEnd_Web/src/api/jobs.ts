@@ -94,6 +94,9 @@ export interface MatchingJobDto {
   jobType?: number | string
   isRemote?: boolean
   deadline?: string | null
+  salaryType?: string | number
+  salary?: number | null
+  salaryDisplay?: string | null
 }
 
 export interface JobSearchQuery {
