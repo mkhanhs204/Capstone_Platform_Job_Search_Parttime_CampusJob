@@ -55,6 +55,8 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public string? RecurringDaysOfWeek { get; init; }
         public DateOnly? RecurringStartDate { get; init; }
         public DateOnly? RecurringEndDate { get; init; }
+        public DateTime? WorkStartsAtUtc { get; init; }
+        public DateTime? WorkEndsAtUtc { get; init; }
         public JobType JobType { get; init; } = JobType.SpecificShift;
         public DateTime? Deadline { get; init; }
         public bool IsRemote { get; init; }

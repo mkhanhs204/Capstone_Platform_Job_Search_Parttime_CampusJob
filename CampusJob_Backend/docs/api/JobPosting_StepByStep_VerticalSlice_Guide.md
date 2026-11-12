@@ -878,6 +878,8 @@ dotnet run --project src/CampusJob.API/CampusJob.API.csproj
 
 ## 📋 CHẶNG 2: API Xem Danh Sách Tin Tuyển Dụng Của Recruiter (`GET /api/jobs/my-jobs`)
 
+**Bộ lọc kiểm duyệt:** `moderationFilter` nhận `Pending`, `Approved`, `ChangesRequested` hoặc `Rejected`. Dùng `publicOnly=true` cho tab Đang tuyển. Backend áp dụng bộ lọc trước khi tính tổng và phân trang. Web hiển thị lỗi tải và cho thử lại nếu request thất bại.
+
 ### 🧠 1. Hiểu luồng logic của API Xem danh sách tin đăng (UC-52 & UC-55, SRS 7.1)
 Trên màn hình **Manage Job Postings (SRS 7.1)**, Recruiter cần:
 - Chỉ nhìn thấy các tin tuyển dụng **thuộc quyền sở hữu của chính mình** (`RecruiterId == currentUser.UserId`).

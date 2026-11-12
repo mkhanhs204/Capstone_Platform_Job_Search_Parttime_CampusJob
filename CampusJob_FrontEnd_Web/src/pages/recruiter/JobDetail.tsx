@@ -343,24 +343,12 @@ export default function RJobDetail({ id }: { id: number }) {
       active="jobs"
       title={job.title}
       titleClassName={job.urgent ? "text-[#b42318]" : "text-navy"}
-      intro={
-        <span className="flex flex-wrap items-center gap-2 text-xs">
-          <span>
-            Ngành nghề: <b className="text-navy">{job.categoryName}</b>
-          </span>
-          <span>·</span>
-          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-bold text-[#12793a] border border-emerald-200">
-            💰 {formatSalary(job.salary, job.salaryType, isProject)}
-          </span>
-          <span>·</span>
-          <Pill t={getJobTypeBadge(jobType)} />
-          {job.isRemote && (
-            <span className="rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold">
-              Online / Từ xa
-            </span>
-          )}
-        </span>
-      }
+      intro={[
+        "Ngành nghề: " + job.categoryName,
+        formatSalary(job.salary, job.salaryType, isProject),
+        getJobTypeBadge(jobType)[0],
+        ...(job.isRemote ? ["Online / Từ xa"] : []),
+      ].join(" · ")}
       action={
         <div className="flex flex-wrap items-center gap-2">
           <a

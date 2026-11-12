@@ -39,7 +39,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs
             };
 
             var (jobs, totalCount) = await _jobRepository.GetRecruiterJobsPagedAsync(
-                recruiterId, query.Keyword, query.Status, query.IsHidden, query.AiModerationStatus, pageNumber, pageSize, cancellationToken);
+                recruiterId, query.Keyword, query.Status, query.IsHidden, query.AiModerationStatus,
+                query.ModerationFilter, query.PublicOnly, pageNumber, pageSize, cancellationToken);
 
             var dtos = jobs.Select(j=> new RecruiterJobSummaryDto {
                 Id = j.Id, CategoryId = j.CategoryId,

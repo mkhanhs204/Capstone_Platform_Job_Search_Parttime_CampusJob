@@ -34,10 +34,15 @@ Yêu cầu bắt buộc:
 
 ### WBS 08 — Kiểm tra loại công việc và lịch định kỳ
 
+- Khoảng ngày của nhóm ca phải có ít nhất một buổi trùng với thứ đã chọn. Khi tự đóng tin theo lịch, hệ thống dùng giờ Việt Nam và xét cả giờ kết thúc ngày hôm sau.
+- Danh sách tin áp dụng lọc kiểm duyệt trước khi phân trang. Tab Đang tuyển dùng điều kiện công khai hiện hành. Khi không tải được dữ liệu, hiển thị lỗi và thao tác Thử lại.
+
 - **SRS (`Report3.md`, UC-53 và UC-54):** Khi tạo hoặc sửa tin định kỳ, mỗi nhóm ca phải có ít nhất một ngày làm từ Thứ Hai đến Chủ Nhật. Luồng sửa tin giữ loại công việc đã chọn khi tạo.
 - **SDD (`Report4.md`, API tạo và sửa tin):** `DaysOfWeek` là chuỗi chứa mảng JSON không rỗng gồm số nguyên `1`–`7`. Khi sửa tin, loại đã lưu quyết định quy tắc lương, lịch và hạn. Request có thể bỏ qua `JobType`. Nếu gửi loại khác, API trả `400 Bad Request` với lỗi tại `JobType`. Lỗi ngày làm được trả tại `RecurringShifts` kèm số thứ tự nhóm ca.
 
 ### WBS 09 — Giới hạn báo vắng theo loại công việc
+
+- Với nhóm định kỳ, báo vắng từ giờ bắt đầu buổi đầu và xác nhận hoàn thành sau giờ kết thúc buổi cuối thực tế. API chi tiết ứng viên trả hai mốc UTC để giao diện dùng cùng mốc với backend. Cửa sổ tự hoàn thành 72 giờ hiện áp dụng cho ca cụ thể.
 
 - **SRS (`Report3.md`, UC-48 và mục 9.4):** Dự án theo deadline (`ProjectDeadline`) không có ca để ghi nhận vắng mặt. Giao diện không hiển thị hành động **Báo vắng mặt** cho loại tin này.
 - **SDD (`Report4.md`, mục IV.3.3):** Điều kiện chuyển từ `CONFIRMED` sang `NO_SHOW` loại trừ `ProjectDeadline`. API báo vắng trả `409 Conflict` với mã `3032` (`NoShowNotSupportedForProject`) trước khi mở transaction. Đơn vẫn ở `CONFIRMED` và không phát sinh lịch sử trạng thái, thông báo hay outbox.

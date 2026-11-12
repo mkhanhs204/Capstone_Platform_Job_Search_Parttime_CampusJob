@@ -72,7 +72,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
 
             if (recurringShift != null)
             {
-                shiftStartUtc = VietnamTimeHelper.GetShiftStartUtc(recurringShift);
+                var schedule = VietnamTimeHelper.GetRecurringShiftWindowUtc(recurringShift)
+                    ?? throw new AppException(ErrorCode.JobShiftNotFound);
+                shiftStartUtc = schedule.StartUtc;
                 shiftDesc = $"Nhóm ca: {recurringShift.ShiftName}";
                 vacancies = recurringShift.Vacancies;
             }

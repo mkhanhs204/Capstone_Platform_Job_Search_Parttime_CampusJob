@@ -92,6 +92,9 @@ flowchart LR
 
 ### 1.5 Thay đổi Recruiter Frontend Web
 
+- Danh sách Recruiter gửi bộ lọc kiểm duyệt lên API trước khi phân trang. Tab **Đang tuyển** dùng điều kiện công khai hiện hành. Khi tải lỗi, giao diện hiển thị nút **Thử lại**.
+- Chi tiết ứng viên dùng `workStartsAtUtc` và `workEndsAtUtc` cho nhóm ca. Hai mốc tính theo thứ làm việc thực tế, gồm ca qua đêm. Báo vắng mở từ buổi đầu, xác nhận hoàn thành mở sau buổi cuối. Worker hết hạn tin dùng giờ Việt Nam cho ca. Mốc tự hoàn thành 72 giờ hiện áp dụng cho ca cụ thể.
+
 **Yêu cầu kỹ năng của tin tuyển dụng:** Recruiter nhập văn bản vào `jobs.requirements`. Trang công khai dùng trường này cho mục “Yêu cầu công việc” và ẩn mục khi trống. Bỏ thẻ kỹ năng, mức kỹ năng và nội dung dự phòng từ tiêu chí AI. Cường, Duy Khánh và Hồ Minh Khánh đã đồng ý phạm vi thay đổi Public API và Web. API chi tiết giữ `requiredSkills: []` để tương thích với client cũ trong đợt chuyển đổi. Hồ sơ sinh viên vẫn dùng `skills` và `jobseeker_skills`.
 
 Xuất dữ liệu tin cũ, đối chiếu yêu cầu cần giữ và kiểm tra luồng chỉnh sửa tin trước khi áp dụng migration xóa `job_required_skills`. Backend đang chạy cần gỡ cả hai truy vấn đọc bảng trước thời điểm xóa. Nếu rollback về backend cũ, tạo lại bảng và phục hồi các liên kết đã xuất.
@@ -182,6 +185,11 @@ Sinh viên nộp đơn ứng tuyển, theo dõi đơn, phản hồi offer từ n
 
 #### 2.1.1 Phối hợp gửi, từ chối, nhận và hết hạn offer cho ba loại công việc
 
+**Việc còn bàn giao sau merge `develop`**
+
+- Luồng ứng tuyển phía sinh viên và hai thao tác Recruiter cần hợp đồng chung cho `JobTimeSlotId`, `JobRecurringShiftId` và `JobId`. UI Recruiter đang hiện hai thao tác cho đơn chờ xử lý. Hồ Minh Khánh phối hợp với Hoàng để thống nhất trạng thái khả dụng của nút theo hợp đồng mới.
+- Xác minh các test cạnh tranh báo vắng/xác nhận hoàn thành đang chờ khóa MySQL. Fixture `NotificationDelivery` cần đăng ký handler lưu kết quả gửi theo kênh và cấu hình kênh email phù hợp với phạm vi test.
+
 **Trạng thái: Hoàng đã duyệt hướng nghiệp vụ phía Recruiter. Hồ Minh Khánh cần xác nhận hợp đồng kỹ thuật dùng chung trước khi triển khai.** Hai handler Recruiter hiện yêu cầu `JobTimeSlot`. Truy vấn `GetOfferMutationSnapshotAsync` cũng gắn ca cụ thể cho từng đơn đang hoạt động của ứng viên, nên một đơn định kỳ hoặc dự án không có `JobTimeSlotId` có thể làm truy vấn lỗi dù thao tác đang nhắm vào một đơn ca cụ thể.
 
 | Phạm vi | Người phối hợp và phần cần xử lý |
@@ -216,6 +224,8 @@ Sinh viên nộp đơn ứng tuyển, theo dõi đơn, phản hồi offer từ n
 ---
 
 ### 2.2 Trương Trần Cường — Module: Tìm Kiếm, Khám Phá Việc Làm & Bảng Tin Sinh Viên (Job Discovery, Search & Public API)
+
+**Kiểm tra kiểu Web sau merge:** `JobCard.tsx` đang có ba lỗi TypeScript ở các trường `shiftType`, `shift` và `posted`. Cường rà kiểu dữ liệu của thẻ tin công khai, tin gợi ý và tin đã lưu trước khi sửa phần đọc dữ liệu.
 
 #### 📝 Tóm tắt trách nhiệm:
 Cung cấp API tìm kiếm, lọc danh sách tin tuyển dụng cho sinh viên trên Mobile App và trang Public Web.
@@ -279,6 +289,10 @@ Tính toán điểm tương thích (Match Score) giữa hồ sơ sinh viên và 
 ---
 
 ### 2.4 Nguyễn Minh Hiếu — Module: Quản Trị Viên & Phê Duyệt Tin Tuyển Dụng (Admin / Manager Moderation)
+
+**Bàn giao sau merge `develop`**
+
+`CreateJobPostingHandler` gửi thông báo cho quản trị viên và Recruiter khi tin mới chuyển sang chờ duyệt. `UpdateJobPostingHandler` cũng có thể đưa tin vào trạng thái này khi xuất bản bản nháp hoặc duyệt lại nội dung. Tin có ảnh bìa luôn xuất bản qua bản nháp. Nguyễn Minh Hiếu phối hợp với Hoàng để dùng cùng quy tắc phát thông báo khi tin thực sự chuyển sang chờ duyệt, tránh gửi lặp khi chỉnh sửa hoặc thử lại. Kiểm thử cả đăng trực tiếp và xuất bản bản nháp có ảnh.
 
 #### 📝 Tóm tắt trách nhiệm:
 Quản trị viên kiểm duyệt nội dung tin tuyển dụng trước khi cho phép hiển thị công khai trên hệ thống.

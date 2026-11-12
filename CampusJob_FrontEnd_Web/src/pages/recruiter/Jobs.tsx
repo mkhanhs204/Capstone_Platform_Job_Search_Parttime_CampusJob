@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import { Card, Empty } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
@@ -13,20 +13,22 @@ import {
   normalizeJobType,
   recruitersApi,
   type RecruiterJobSummaryDto,
+  type RecruiterJobModerationFilter,
 } from "../../api"
 
 export default function RJobs() {
   const [filter, setFilter] = useState<string>("ALL")
   const [visibilityFilter, setVisibilityFilter] = useState<"ALL" | "VISIBLE" | "HIDDEN">("ALL")
-  const [modFilter, setModFilter] = useState<string>("ALL")
+  const [modFilter, setModFilter] = useState<RecruiterJobModerationFilter | "ALL">("ALL")
   const [keyword, setKeyword] = useState("")
   const [page, setPage] = useState(1)
-  const [pageSize] = useState(8)
+  const [searchKeyword, setSearchKeyword] = useState("")
+  const [reloadVersion, setReloadVersion] = useState(0)
 
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState("")
   const [jobs, setJobs] = useState<RecruiterJobSummaryDto[]>([])
-  const [totalCount, setTotalCount] = useState(0)
+  const [loadError, setLoadError] = useState("")
   const [totalPages, setTotalPages] = useState(1)
 
   const [actionJobId, setActionJobId] = useState<number | null>(null)
@@ -36,49 +38,42 @@ export default function RJobs() {
   const [confirmCloseModal, setConfirmCloseModal] = useState<RecruiterJobSummaryDto | null>(null)
   const [openMenuJobId, setOpenMenuJobId] = useState<number | null>(null)
 
-  const fetchJobs = async (kwOverride?: string) => {
+  useEffect(() => {
+    const controller = new AbortController()
     setLoading(true)
-    setErrorMsg("")
-    try {
-      const activeKw = kwOverride !== undefined ? kwOverride : keyword
-      const res = await recruitersApi.getMyJobs({
-        pageNumber: page,
-        pageSize,
-        keyword: activeKw.trim() || undefined,
-        status: filter !== "ALL" ? filter : undefined,
-        isHidden:
-          visibilityFilter === "HIDDEN"
-            ? true
-            : visibilityFilter === "VISIBLE"
-            ? false
-            : undefined,
-      })
-      setJobs(res.items || [])
-      setTotalCount(res.totalCount || 0)
-      setTotalPages(res.totalPages || 1)
-    } catch (e) {
-      setErrorMsg(getErrorMessage(e))
-    } finally {
-      setLoading(false)
-    }
-  }
+    setLoadError("")
+
+    recruitersApi.getMyJobs({
+      pageNumber: page,
+      pageSize: 8,
+      keyword: searchKeyword || undefined,
+      status: filter !== "ALL" ? filter : undefined,
+      isHidden: visibilityFilter === "ALL" ? undefined : visibilityFilter === "HIDDEN",
+      moderationFilter: modFilter === "ALL" ? undefined : modFilter,
+      publicOnly: filter === "Open",
+    }, controller.signal).then((result) => {
+      if (controller.signal.aborted) return
+      setJobs(result.items)
+      setTotalPages(result.totalPages || 1)
+      if (page > result.totalPages) setPage(Math.max(1, result.totalPages))
+    }).catch((error) => {
+      if (!controller.signal.aborted) setLoadError(getErrorMessage(error))
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false)
+    })
+
+    return () => controller.abort()
+  }, [filter, visibilityFilter, modFilter, page, searchKeyword, reloadVersion])
 
   useEffect(() => {
-    void fetchJobs()
-  }, [filter, visibilityFilter, page])
-
-  const isInitialMount = useRef(true)
-  useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false
-      return
-    }
+    const nextKeyword = keyword.trim()
+    if (nextKeyword === searchKeyword) return
     const timer = setTimeout(() => {
       setPage(1)
-      void fetchJobs(keyword)
+      setSearchKeyword(nextKeyword)
     }, 350)
     return () => clearTimeout(timer)
-  }, [keyword])
+  }, [keyword, searchKeyword])
 
   useEffect(() => {
     const handleClickOutside = () => setOpenMenuJobId(null)
@@ -91,7 +86,7 @@ export default function RJobs() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
     setPage(1)
-    void fetchJobs()
+    setSearchKeyword(keyword.trim())
   }
 
   const handleConfirmToggleHide = async () => {
@@ -109,7 +104,7 @@ export default function RJobs() {
           : `Đã mở lại hiển thị tin "${job.title}" thành công.`
       )
       setConfirmModal(null)
-      await fetchJobs()
+      setReloadVersion((version) => version + 1)
     } catch (e) {
       setErrorMsg(getErrorMessage(e))
     } finally {
@@ -129,7 +124,7 @@ export default function RJobs() {
       await recruitersApi.closeJob(job.id)
       setSuccessMsg(`Đã đóng tin tuyển dụng "${job.title}" thành công.`)
       setConfirmCloseModal(null)
-      await fetchJobs()
+      setReloadVersion((version) => version + 1)
     } catch (e) {
       setErrorMsg(getErrorMessage(e))
     } finally {
@@ -212,16 +207,16 @@ export default function RJobs() {
             <select
               value={modFilter}
               onChange={(e) => {
-                setModFilter(e.target.value)
+                setModFilter(e.target.value as RecruiterJobModerationFilter | "ALL")
                 setPage(1)
               }}
               className="rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-semibold text-ink-soft outline-none"
             >
               <option value="ALL">Kiểm duyệt: Tất cả</option>
-              <option value="CHANGES_REQUESTED">⚠️ Cần chỉnh sửa</option>
-              <option value="PENDING">⏳ Chờ duyệt</option>
-              <option value="APPROVED">✓ Đã phê duyệt</option>
-              <option value="REJECTED">⛔ Bị từ chối</option>
+              <option value="ChangesRequested">⚠️ Cần chỉnh sửa</option>
+              <option value="Pending">⏳ Chờ duyệt</option>
+              <option value="Approved">✓ Đã phê duyệt</option>
+              <option value="Rejected">⛔ Bị từ chối</option>
             </select>
 
             <form onSubmit={handleSearch} className="flex gap-2">
@@ -239,7 +234,7 @@ export default function RJobs() {
                     onClick={() => {
                       setKeyword("")
                       setPage(1)
-                      void fetchJobs("")
+                      setSearchKeyword("")
                     }}
                     title="Xóa từ khóa"
                     className="absolute right-2.5 flex size-4 items-center justify-center rounded-full bg-snow text-ink-soft hover:bg-rule hover:text-ink text-[10px] font-bold"
@@ -278,40 +273,20 @@ export default function RJobs() {
         </div>
       )}
 
-      {/* Lọc hiển thị chuẩn xác: Tab "Đang tuyển" chỉ chứa tin thực sự đang hoạt động công khai */}
-      {(() => {
-        const displayedJobs = jobs.filter((p) => {
-          const normStatus = normalizeJobStatus(p.status)
-          const mgrBadge = getManagerModerationBadge(p.managerModerationStatus)
-          const aiBadge = getAiModerationBadge(p.aiModerationStatus)
-          const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
-          const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
-          const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
-          const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
-          const isAiScanning = aiBadge[0] === "AI: Đang quét"
-
-          // 1. Tab "Đang tuyển": Chỉ lấy tin thực sự đang hoạt động bình thường, sinh viên thấy và nộp hồ sơ được
-          if (filter === "Open") {
-            if (isChangesRequested || isMgrRejected || isMgrPending || isAiScanning || isAiFlagged) {
-              return false
-            }
-          }
-
-          // 2. Dropdown bộ lọc Kiểm duyệt
-          if (modFilter === "CHANGES_REQUESTED" && !isChangesRequested) return false
-          if (modFilter === "PENDING" && !isMgrPending && !isAiScanning) return false
-          if (modFilter === "APPROVED" && (isChangesRequested || isMgrRejected || isMgrPending || isAiFlagged || isAiScanning)) return false
-          if (modFilter === "REJECTED" && !isMgrRejected) return false
-
-          return true
-        })
-
-        return loading ? (
+      {loading ? (
           <div className="py-20 text-center text-ink-soft">Đang tải danh sách tin tuyển dụng...</div>
-        ) : displayedJobs.length > 0 ? (
+      ) : loadError ? (
+        <Card>
+          <div role="alert" className="space-y-3 py-6 text-center">
+            <h2 className="font-semibold text-navy">Không tải được danh sách tin</h2>
+            <p className="text-sm text-danger">{loadError}</p>
+            <Button type="button" onClick={() => setReloadVersion((version) => version + 1)}>Thử lại</Button>
+          </div>
+        </Card>
+      ) : jobs.length > 0 ? (
           <div className="space-y-4">
             <ul className="space-y-4">
-              {displayedJobs.map((p) => {
+              {jobs.map((p) => {
                 const normStatus = normalizeJobStatus(p.status)
                 const jobType = normalizeJobType(p.jobType)
                 const badge = getJobStatusBadge(p.status)
@@ -677,7 +652,7 @@ export default function RJobs() {
           {/* Phân trang */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm text-ink-soft">
             <span>
-              Hiển thị <b>{displayedJobs.length}</b> tin tuyển dụng
+              Hiển thị <b>{jobs.length}</b> tin tuyển dụng
             </span>
 
             <div className="flex items-center gap-2">
@@ -725,7 +700,7 @@ export default function RJobs() {
                   setVisibilityFilter("ALL")
                   setModFilter("ALL")
                   setPage(1)
-                  void fetchJobs("")
+                  setSearchKeyword("")
                 }}
                 className="rounded-full border border-rule bg-white px-4 py-1.5 text-xs font-semibold text-brand hover:border-brand hover:bg-snow transition-colors"
               >
@@ -734,8 +709,7 @@ export default function RJobs() {
             </div>
           )}
         </div>
-      )
-    })()}
+      )}
       {/* Hộp thoại xác nhận Ẩn / Hiện tin */}
       {confirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/40 p-4 backdrop-blur-sm">

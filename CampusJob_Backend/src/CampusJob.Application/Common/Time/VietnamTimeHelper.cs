@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Rules;
 
@@ -15,8 +16,8 @@ public static class VietnamTimeHelper
     public static DateTime GetShiftStartUtc(JobTimeSlot shift)
         => GetShiftStartUtc(shift.WorkDate, shift.StartTime);
 
-    public static DateTime GetShiftStartUtc(JobRecurringShift shift)
-        => GetShiftStartUtc(shift.StartDate, shift.StartTime);
+    public static DateTime ToVietnamTime(DateTime utc) =>
+        DateTime.SpecifyKind(utc.Add(VietnamUtcOffset), DateTimeKind.Unspecified);
 
     public static DateTime GetShiftStartUtc(DateOnly workDate, TimeSpan startTime)
     {
@@ -28,8 +29,53 @@ public static class VietnamTimeHelper
     public static DateTime GetShiftEndUtc(JobTimeSlot shift)
         => GetShiftEndUtc(shift.WorkDate, shift.StartTime, shift.EndTime);
 
-    public static DateTime GetShiftEndUtc(JobRecurringShift shift)
-        => GetShiftEndUtc(shift.EndDate, shift.StartTime, shift.EndTime);
+    public static (DateTime StartUtc, DateTime EndUtc)? GetRecurringShiftWindowUtc(JobRecurringShift shift)
+    {
+        var dates = GetRecurringWorkDates(shift.StartDate, shift.EndDate, shift.DaysOfWeek);
+        if (dates is not { } workDates)
+            return null;
+
+        return (GetShiftStartUtc(workDates.First, shift.StartTime),
+            GetShiftEndUtc(workDates.Last, shift.StartTime, shift.EndTime));
+    }
+
+    public static (DateOnly First, DateOnly Last)? GetRecurringWorkDates(DateOnly startDate, DateOnly endDate, string? daysOfWeek)
+    {
+        if (endDate < startDate || string.IsNullOrWhiteSpace(daysOfWeek))
+            return null;
+
+        var selected = new bool[7];
+        try
+        {
+            using var document = JsonDocument.Parse(daysOfWeek);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                return null;
+            foreach (var item in document.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var day) || day is < 1 or > 7)
+                    return null;
+                selected[day % 7] = true;
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        DateOnly? first = null;
+        DateOnly? last = null;
+        var maxOffset = Math.Min(6, endDate.DayNumber - startDate.DayNumber);
+        for (var offset = 0; offset <= maxOffset; offset++)
+        {
+            var fromStart = startDate.AddDays(offset);
+            var fromEnd = endDate.AddDays(-offset);
+            if (!first.HasValue && selected[(int)fromStart.DayOfWeek]) first = fromStart;
+            if (!last.HasValue && selected[(int)fromEnd.DayOfWeek]) last = fromEnd;
+            if (first.HasValue && last.HasValue) return (first.Value, last.Value);
+        }
+
+        return null;
+    }
 
     public static DateTime GetShiftEndUtc(DateOnly workDate, TimeSpan startTime, TimeSpan endTime)
     {

@@ -601,6 +601,16 @@ export default function JobForm({ id }: { id?: number }) {
       setErr((prev) => ({ ...prev, shift: "Ngày kết thúc không được trước ngày bắt đầu." }))
       return
     }
+    const firstDate = new Date(`${newRecurStartDate}T00:00:00Z`)
+    const lastDate = new Date(`${newRecurEndDate}T00:00:00Z`)
+    const daysInRange = (lastDate.getTime() - firstDate.getTime()) / 86_400_000 + 1
+    const weekdaysInRange = Array.from({ length: Math.min(daysInRange, 7) }, (_, offset) =>
+      (firstDate.getUTCDay() + offset + 6) % 7 + 1,
+    )
+    if (!newRecurDays.some((day) => weekdaysInRange.includes(day))) {
+      setErr((prev) => ({ ...prev, shift: "Khoảng ngày đã chọn phải có ít nhất một buổi làm theo các thứ đã chọn." }))
+      return
+    }
     const vac = typeof newRecurVacancies === "number" ? newRecurVacancies : Number(newRecurVacancies)
     if (!vac || vac < 1 || !Number.isInteger(vac) || vac > 100) {
       setErr((prev) => ({ ...prev, shift: "Số lượng tuyển mỗi nhóm ca phải từ 1 đến 100 người." }))
@@ -658,7 +668,7 @@ export default function JobForm({ id }: { id?: number }) {
   }
 
   const handleUseCompanyAddress = () => {
-    const compAddr = (r?.company?.companyAddress || r?.company?.address || "").trim()
+    const compAddr = (r?.company?.address ?? "").trim()
     if (compAddr && compAddr.length >= 5) {
       setAddress(compAddr)
       if (err.address) {

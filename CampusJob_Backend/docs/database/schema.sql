@@ -1,7 +1,7 @@
 -- ============================================================================  
 -- CAMPUSJOB (CJS) - FULL REVISED DATABASE SCHEMA (MySQL 8.0+)  
 -- Date: 2026-10-11 | Status: PROPOSED, aligned with six user decisions  
--- Source: supplied 38-table Flat Media DDL; now 42 tables including ai_screening_tasks, application_status_history, notification_outbox and daily_analytics_snapshots.
+-- Current schema: 45 application tables, including work experience, evidence, and evidence cleanup.
 -- IMPORTANT: CREATE schema for a NEW/EMPTY deployment; NOT a migration for live data.  
 -- Decision 1: report.target_id required (polymorphic reference).  
 -- Decision 2: application PER SHIFT; job_time_slots.vacancies authoritative.  
@@ -213,6 +213,48 @@ CREATE TABLE jobseeker_portfolio_media (
 ) ENGINE=InnoDB;
 
 -- 4. RECOMMENDATION PREFERENCES
+
+CREATE TABLE jobseeker_work_experiences (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    jobseeker_id VARCHAR(50) NOT NULL,
+    role VARCHAR(150) NOT NULL,
+    organization VARCHAR(200) NOT NULL,
+    employment_type ENUM('FULL_TIME','PART_TIME','INTERNSHIP','VOLUNTEER','OTHER') NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NULL,
+    is_current BOOLEAN NOT NULL,
+    recurring_shift VARCHAR(500) NULL,
+    description VARCHAR(2000) NULL,
+    created_at_utc DATETIME(6) NOT NULL,
+    updated_at_utc DATETIME(6) NOT NULL,
+    version CHAR(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+    CONSTRAINT ck_work_experience_period CHECK (
+        (is_current = 1 AND end_date IS NULL) OR (is_current = 0 AND end_date IS NOT NULL AND end_date >= start_date)
+    ),
+    CONSTRAINT fk_work_experience_jobseeker FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE,
+    INDEX ix_work_experience_owner_order (jobseeker_id, is_current, start_date, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE jobseeker_work_experience_evidence (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    work_experience_id BIGINT NOT NULL,
+    storage_reference VARCHAR(500) NOT NULL,
+    original_file_name VARCHAR(255) NOT NULL,
+    content_type VARCHAR(50) NOT NULL,
+    uploaded_at_utc DATETIME(6) NOT NULL,
+    CONSTRAINT fk_experience_evidence_experience FOREIGN KEY (work_experience_id) REFERENCES jobseeker_work_experiences(id) ON DELETE CASCADE,
+    INDEX IX_jobseeker_work_experience_evidence_work_experience_id (work_experience_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE work_experience_evidence_cleanup (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    owner_id VARCHAR(50) NOT NULL,
+    work_experience_id BIGINT NOT NULL,
+    storage_reference VARCHAR(500) NOT NULL,
+    attempts INT NOT NULL,
+    next_attempt_at_utc DATETIME(6) NOT NULL,
+    INDEX ix_experience_cleanup_due (next_attempt_at_utc)
+) ENGINE=InnoDB;
 
 CREATE TABLE jobseeker_preferences (
 

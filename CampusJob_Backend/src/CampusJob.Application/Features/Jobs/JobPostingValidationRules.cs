@@ -347,6 +347,11 @@ public static class JobPostingValidationRules
             {
                 shiftErrors.Add($"Recurring shift #{i + 1}: DaysOfWeek must be a non-empty JSON array of integers from 1 to 7.");
             }
+            else if (shift.StartDate <= shift.EndDate
+                && VietnamTimeHelper.GetRecurringWorkDates(shift.StartDate, shift.EndDate, shift.DaysOfWeek) is null)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: The selected weekdays must occur at least once in the date range.");
+            }
 
             if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))
             {
@@ -396,6 +401,11 @@ public static class JobPostingValidationRules
             if (!HasValidRecurringDays(shift.DaysOfWeek))
             {
                 shiftErrors.Add($"Recurring shift #{i + 1}: DaysOfWeek must be a non-empty JSON array of integers from 1 to 7.");
+            }
+            else if (shift.StartDate <= shift.EndDate
+                && VietnamTimeHelper.GetRecurringWorkDates(shift.StartDate, shift.EndDate, shift.DaysOfWeek) is null)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: The selected weekdays must occur at least once in the date range.");
             }
 
             if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))

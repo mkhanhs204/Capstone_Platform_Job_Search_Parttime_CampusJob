@@ -37,9 +37,9 @@ public class GetRecruiterCandidateDetailHandlerTests
         {
             application.JobRecurringShift = new JobRecurringShift
             {
-                Id = 22, ShiftName = "Ca tối", DaysOfWeek = "[2,4]", StartDate = new DateOnly(2026, 12, 1),
-                EndDate = new DateOnly(2026, 12, 20), StartTime = TimeSpan.FromHours(18),
-                EndTime = TimeSpan.FromHours(22), Vacancies = 3, Applications = job.Applications
+                Id = 22, ShiftName = "Ca tối", DaysOfWeek = "[2,4]", StartDate = new DateOnly(2026, 11, 30),
+                EndDate = new DateOnly(2026, 12, 20), StartTime = TimeSpan.FromHours(22),
+                EndTime = TimeSpan.FromHours(2), Vacancies = 3, Applications = job.Applications
             };
             application.JobRecurringShiftId = application.JobRecurringShift.Id;
         }
@@ -55,7 +55,11 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Null(detail.JobTimeSlotId);
         Assert.Equal(application.JobRecurringShiftId, detail.JobRecurringShiftId);
         Assert.Equal(application.JobRecurringShift?.EndDate, detail.RecurringEndDate);
-        Assert.Equal(jobType == JobType.ProjectDeadline ? DateOnly.FromDateTime(deadline) : new DateOnly(2026, 12, 1), detail.WorkDate);
+        Assert.Equal(jobType == JobType.ProjectDeadline ? DateOnly.FromDateTime(deadline) : new DateOnly(2026, 11, 30), detail.WorkDate);
+        Assert.Equal(jobType == JobType.RecurringParttime ? new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc) : (DateTime?)null,
+            detail.WorkStartsAtUtc);
+        Assert.Equal(jobType == JobType.RecurringParttime ? new DateTime(2026, 12, 17, 19, 0, 0, DateTimeKind.Utc) : (DateTime?)null,
+            detail.WorkEndsAtUtc);
         Assert.Equal((jobType == JobType.ProjectDeadline ? 4 : 3, 1, 1),
             (detail.ShiftVacancies, detail.ShiftConfirmedCount, detail.ShiftActiveOfferedCount));
     }

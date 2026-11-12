@@ -3,6 +3,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Common.Time;
 using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
@@ -45,6 +46,11 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 throw new AppException(ErrorCode.ApplicationNotFound);
 
             var nowUtc = DateTime.UtcNow;
+            var workWindow = app.JobRecurringShift is { } recurringShift
+                ? VietnamTimeHelper.GetRecurringShiftWindowUtc(recurringShift)
+                : app.JobTimeSlot is { } timeSlot
+                    ? VietnamTimeHelper.GetShiftIntervalUtc(timeSlot.WorkDate, timeSlot.StartTime, timeSlot.EndTime)
+                    : null;
             var (confirmedCount, activeOfferedCount, _) = app.JobRecurringShift != null
                 ? app.JobRecurringShift.GetCapacityStats(nowUtc)
                 : app.JobTimeSlot != null
@@ -109,6 +115,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 RecurringDaysOfWeek = app.JobRecurringShift?.DaysOfWeek,
                 RecurringStartDate = app.JobRecurringShift?.StartDate,
                 RecurringEndDate = app.JobRecurringShift?.EndDate,
+                WorkStartsAtUtc = workWindow?.StartUtc,
+                WorkEndsAtUtc = workWindow?.EndUtc,
                 JobType = (app.Job ?? job).JobType,
                 Deadline = (app.Job ?? job).Deadline,
                 IsRemote = (app.Job ?? job).IsRemote,

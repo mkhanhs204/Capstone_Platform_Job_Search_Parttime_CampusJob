@@ -63,7 +63,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
             if (application.JobRecurringShift != null)
             {
                 var rec = application.JobRecurringShift;
-                shiftEndUtc = VietnamTimeHelper.GetShiftEndUtc(rec);
+                var schedule = VietnamTimeHelper.GetRecurringShiftWindowUtc(rec)
+                    ?? throw new AppException(ErrorCode.JobShiftNotFound);
+                shiftEndUtc = schedule.EndUtc;
                 shiftDesc = $"Nhóm ca: {rec.ShiftName}";
                 vacancies = rec.Vacancies;
                 var stats = rec.GetCapacityStats(nowUtc);

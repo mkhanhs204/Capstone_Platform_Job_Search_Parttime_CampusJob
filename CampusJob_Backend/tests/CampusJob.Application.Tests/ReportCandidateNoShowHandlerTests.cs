@@ -32,7 +32,8 @@ public class ReportCandidateNoShowHandlerTests
         var group = new JobRecurringShift
         {
             Id = 21, ShiftName = "Ca sáng", StartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-2)),
-            StartTime = TimeSpan.FromHours(8), Vacancies = 2
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(5)), DaysOfWeek = "[1,2,3,4,5,6,7]",
+            StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12), Vacancies = 2
         };
         var application = CreateApplication();
         application.JobTimeSlotId = null;

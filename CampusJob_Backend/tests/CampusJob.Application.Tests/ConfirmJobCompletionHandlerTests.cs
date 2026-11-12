@@ -31,7 +31,7 @@ public class ConfirmJobCompletionHandlerTests
         var end = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(endDayOffset));
         var group = new JobRecurringShift
         {
-            Id = 21, ShiftName = "Ca đêm", StartDate = end.AddDays(-10), EndDate = end,
+            Id = 21, ShiftName = "Ca đêm", StartDate = end.AddDays(-10), EndDate = end, DaysOfWeek = "[1,2,3,4,5,6,7]",
             StartTime = TimeSpan.FromHours(22), EndTime = TimeSpan.FromHours(2), Vacancies = 2
         };
         var job = CreateSampleJob();

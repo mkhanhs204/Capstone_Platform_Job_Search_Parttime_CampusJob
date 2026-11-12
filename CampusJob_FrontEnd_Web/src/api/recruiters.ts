@@ -267,11 +267,15 @@ export interface CloseJobPostingResultDto {
   message: string
 }
 
+export type RecruiterJobModerationFilter = "Pending" | "Approved" | "ChangesRequested" | "Rejected"
+
 export interface GetRecruiterJobsQueryParams {
   keyword?: string
   status?: string | number
   isHidden?: boolean
   aiModerationStatus?: string | number
+  moderationFilter?: RecruiterJobModerationFilter
+  publicOnly?: boolean
   pageNumber?: number
   pageSize?: number
 }
@@ -521,6 +525,8 @@ export interface RecruiterCandidateDetailDto {
   recurringDaysOfWeek?: string | null
   recurringStartDate?: string | null
   recurringEndDate?: string | null
+  workStartsAtUtc?: string | null
+  workEndsAtUtc?: string | null
   jobType?: number | string
   deadline?: string | null
   isRemote?: boolean
@@ -563,10 +569,6 @@ export interface RecruiterCandidateDetailDto {
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
   statusHistory: RecruiterApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null
-  // Job Type & Project Deadline metadata
-  jobType?: number | string
-  isRemote?: boolean
-  deadline?: string | null
 }
 
 export interface CandidateDecisionResultDto {
@@ -901,9 +903,10 @@ export const recruitersApi = {
   },
 
   // --- Job Postings Management ---
-  async getMyJobs(params?: GetRecruiterJobsQueryParams): Promise<PaginatedResult<RecruiterJobSummaryDto>> {
+  async getMyJobs(params?: GetRecruiterJobsQueryParams, signal?: AbortSignal): Promise<PaginatedResult<RecruiterJobSummaryDto>> {
     const { data } = await apiClient.get<PaginatedResult<RecruiterJobSummaryDto>>("/jobs/my-jobs", {
       params,
+      signal,
     })
     return data
   },

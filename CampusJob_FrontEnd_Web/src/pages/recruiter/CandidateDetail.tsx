@@ -514,11 +514,18 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
   const isOvernight = isOvernightShift(startTimeStr, endTimeStr)
   const isNight = isNightShift(startTimeStr, endTimeStr)
-  const shiftEndMs = getShiftEndMs(workDateStr, startTimeStr, endTimeStr)
+  const workStartsAtMs = detail.workStartsAtUtc ? Date.parse(detail.workStartsAtUtc) : NaN
+  const workEndsAtMs = detail.workEndsAtUtc ? Date.parse(detail.workEndsAtUtc) : NaN
+  const shiftEndMs = Number.isFinite(workEndsAtMs)
+    ? workEndsAtMs
+    : isRecurring || isProject ? null : getShiftEndMs(workDateStr, startTimeStr, endTimeStr)
 
   const nowMs = Date.now()
-  const isShiftEnded = shiftEndMs !== null ? nowMs >= shiftEndMs : true
-  const isGraceExpired = shiftEndMs !== null ? nowMs > (shiftEndMs + 72 * 60 * 60 * 1000) : false
+  const isShiftEnded = isProject || (shiftEndMs !== null && nowMs >= shiftEndMs)
+  const isGraceExpired = !isProject && !isRecurring && shiftEndMs !== null
+    && nowMs >= shiftEndMs + 72 * 60 * 60 * 1000
+  const canReportNoShow = !isProject && !isGraceExpired
+    && (isRecurring ? Number.isFinite(workStartsAtMs) && nowMs >= workStartsAtMs : isShiftEnded)
 
   const shiftVacancies = detail.shiftVacancies || 0
   const shiftConfirmed = detail.shiftConfirmedCount || 0
@@ -1345,6 +1352,16 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     </div>
                   )}
 
+                  {isRecurring && !isShiftEnded && (
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-800">
+                      {shiftEndMs === null
+                        ? "Chưa xác định được lịch kết thúc của nhóm ca."
+                        : "Bạn có thể xác nhận hoàn thành sau buổi cuối, lúc " + new Intl.DateTimeFormat("vi-VN", {
+                          dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
+                        }).format(shiftEndMs) + "."}
+                    </div>
+                  )}
+
                   {isGraceExpired && (
                     <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-800 leading-relaxed">
                       <b>Đã quá hạn 72 giờ sau khi ca làm kết thúc.</b> Đơn ứng tuyển này đã được chuyển sang quy trình tự động xử lý bởi hệ thống.
@@ -1374,7 +1391,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                             setReason("")
                             setActionPrompt("noshow")
                           }}
-                          disabled={!isShiftEnded || isGraceExpired}
+                          disabled={!canReportNoShow}
                           className="w-full justify-center !text-danger border border-rule disabled:opacity-50"
                         >
                           Báo vắng mặt
