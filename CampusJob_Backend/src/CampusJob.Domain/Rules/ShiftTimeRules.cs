@@ -86,4 +86,13 @@ public static class ShiftTimeRules
         var (startLocalB, endLocalB) = GetLocalShiftInterval(dateB, startB, endB);
         return startLocalA < endLocalB && startLocalB < endLocalA;
     }
+
+    /// <summary>
+    /// Determines whether two intraday or overnight time ranges overlap on the same reference weekday.
+    /// </summary>
+    public static bool DoTimesOverlap(TimeSpan startA, TimeSpan endA, TimeSpan startB, TimeSpan endB)
+    {
+        var refDate = new DateOnly(2026, 1, 5); // A Monday
+        return DoShiftsOverlap(refDate, startA, endA, refDate, startB, endB);
+    }
 }

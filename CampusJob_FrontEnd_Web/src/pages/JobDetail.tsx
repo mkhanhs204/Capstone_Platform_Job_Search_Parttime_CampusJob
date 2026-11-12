@@ -35,7 +35,7 @@ function splitLines(text?: string | null, fallback: string[] = []): string[] {
 
 export default function JobDetail({ id }: { id: number }) {
   const [copied, setCopied] = useState(false)
-  const { user, saved } = useStore()
+  const { user, saved = [], removedSavedIds = [] } = useStore()
   const userId = user?.id
   const isSeeker = user?.role === "seeker"
 
@@ -385,7 +385,12 @@ export default function JobDetail({ id }: { id: number }) {
   }
 
   const gate = `#/login?next=job/${jobDetail.id}`
-  const isSaved = saved.includes(jobDetail.id)
+  const isSaved = Boolean(
+    user && (
+      saved?.includes(jobDetail.id) ||
+      (Boolean(jobDetail.isSaved) && !removedSavedIds?.includes(jobDetail.id))
+    )
+  )
 
   const openApplyModal = (preferredShiftId?: number) => {
     setErr("")

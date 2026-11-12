@@ -1,10 +1,51 @@
-import { useEffect, useRef, useState } from "react"
+import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react"
 import * as maplibregl from "maplibre-gl"
 import maplibreglWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
 
 // Cấu hình URL Web Worker cho MapLibre tương thích hoàn toàn với Vite
-maplibregl.setWorkerUrl(maplibreglWorker)
+try {
+  maplibregl.setWorkerUrl(maplibreglWorker)
+} catch {
+  // Bỏ qua nếu môi trường không hỗ trợ web worker
+}
+
+// Kiểm tra trình duyệt có hỗ trợ WebGL2 hay không để tránh lỗi GPUInitializationError làm crash trang
+export function isWebGL2Supported(): boolean {
+  if (typeof window === "undefined") return false
+  try {
+    const canvas = document.createElement("canvas")
+    return Boolean(
+      window.WebGL2RenderingContext &&
+        canvas.getContext("webgl2", { failIfMajorPerformanceCaveat: false })
+    )
+  } catch {
+    return false
+  }
+}
+
+// Error Boundary bảo vệ riêng cho khu vực bản đồ
+export class MapErrorBoundary extends Component<
+  { children: ReactNode; fallback?: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.warn("MapErrorBoundary bắt được lỗi khởi tạo bản đồ:", error, info)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback ?? null
+    }
+    return this.props.children
+  }
+}
 
 // API Key TrackAsia Maps chính thức của dự án CampusJob (đồng bộ với LocationPickerModal)
 const TRACKASIA_KEY = "your-trackasia-api-key"
@@ -121,193 +162,295 @@ export interface JobLocationMapProps {
   hideTopBar?: boolean
 }
 
-export function JobLocationMap({
-  latitude,
-  longitude,
-  address,
-  companyName,
-  className = "",
-  heightClass = "h-52 sm:h-56",
-  hideTopBar = false,
-}: JobLocationMapProps) {
+export function JobLocationMap(props: JobLocationMapProps) {
+  const {
+    latitude,
+    longitude,
+    address,
+    companyName,
+    className = "",
+    heightClass = "h-52 sm:h-56",
+    hideTopBar = false,
+  } = props
+
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<maplibregl.Map | null>(null)
   const markerRef = useRef<maplibregl.Marker | null>(null)
   const [mapProvider, setMapProvider] = useState<"trackasia" | "google">("trackasia")
+  const [webGlSupported, setWebGlSupported] = useState<boolean>(() => isWebGL2Supported())
 
   useEffect(() => {
     if (!mapContainerRef.current) return
 
     // Hủy map cũ nếu có
     if (mapInstanceRef.current) {
-      mapInstanceRef.current.remove()
+      try {
+        mapInstanceRef.current.remove()
+      } catch {}
       mapInstanceRef.current = null
       markerRef.current = null
     }
 
-    const initialCenter: [number, number] = [longitude, latitude]
-    const initialStyle =
-      mapProvider === "trackasia" ? TRACKASIA_VECTOR_STYLE : GOOGLE_MAPS_STYLE
-
-    const map = new maplibregl.Map({
-      container: mapContainerRef.current,
-      style: initialStyle,
-      center: initialCenter,
-      zoom: 15.5,
-      attributionControl: false,
-    })
-
-    // Thêm điều khiển góc nhìn & Zoom
-    map.addControl(
-      new maplibregl.NavigationControl({
-        showCompass: true,
-        showZoom: true,
-        visualizePitch: true,
-      }),
-      "top-left",
-    )
-
-    // Tạo ghim 📍
-    const pinEl = createMarkerElement(address || companyName || "Vị trí làm việc")
-    const marker = new maplibregl.Marker({
-      element: pinEl,
-      draggable: false,
-      anchor: "bottom",
-    })
-      .setLngLat(initialCenter)
-      .addTo(map)
-
-    map.on("load", () => {
-      map.resize()
-    })
-
-    mapInstanceRef.current = map
-    markerRef.current = marker
-
-    const timer = setTimeout(() => {
-      map.resize()
-    }, 200)
-
-    return () => {
-      clearTimeout(timer)
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove()
-        mapInstanceRef.current = null
-        markerRef.current = null
-      }
+    if (!isWebGL2Supported()) {
+      setWebGlSupported(false)
+      return
     }
-  }, [latitude, longitude, address, companyName])
+
+    let map: maplibregl.Map | null = null
+    try {
+      const initialCenter: [number, number] = [longitude, latitude]
+      const initialStyle =
+        mapProvider === "trackasia" ? TRACKASIA_VECTOR_STYLE : GOOGLE_MAPS_STYLE
+
+      map = new maplibregl.Map({
+        container: mapContainerRef.current,
+        style: initialStyle,
+        center: initialCenter,
+        zoom: 15.5,
+        attributionControl: false,
+      })
+
+      // Thêm điều khiển góc nhìn & Zoom
+      map.addControl(
+        new maplibregl.NavigationControl({
+          showCompass: true,
+          showZoom: true,
+          visualizePitch: true,
+        }),
+        "top-left",
+      )
+
+      // Tạo ghim 📍
+      const pinEl = createMarkerElement(address || companyName || "Vị trí làm việc")
+      const marker = new maplibregl.Marker({
+        element: pinEl,
+        draggable: false,
+        anchor: "bottom",
+      })
+        .setLngLat(initialCenter)
+        .addTo(map)
+
+      map.on("load", () => {
+        try {
+          map?.resize()
+        } catch {}
+      })
+
+      map.on("error", (e) => {
+        console.warn("MapLibre runtime error:", e)
+      })
+
+      mapInstanceRef.current = map
+      markerRef.current = marker
+      setWebGlSupported(true)
+
+      const timer = setTimeout(() => {
+        try {
+          map?.resize()
+        } catch {}
+      }, 200)
+
+      return () => {
+        clearTimeout(timer)
+        if (mapInstanceRef.current) {
+          try {
+            mapInstanceRef.current.remove()
+          } catch {}
+          mapInstanceRef.current = null
+          markerRef.current = null
+        }
+      }
+    } catch (err) {
+      console.warn("Không thể khởi tạo bản đồ MapLibre (WebGL2):", err)
+      if (map) {
+        try {
+          map.remove()
+        } catch {}
+      }
+      mapInstanceRef.current = null
+      markerRef.current = null
+      setWebGlSupported(false)
+    }
+  }, [latitude, longitude, address, companyName, mapProvider])
 
   // Chuyển đổi nguồn bản đồ: TrackAsia Vector <-> Google Maps
   const handleToggleProvider = () => {
+    if (!webGlSupported) return
     const next = mapProvider === "trackasia" ? "google" : "trackasia"
     setMapProvider(next)
     if (mapInstanceRef.current) {
-      mapInstanceRef.current.setStyle(
-        next === "trackasia" ? TRACKASIA_VECTOR_STYLE : GOOGLE_MAPS_STYLE,
-      )
+      try {
+        mapInstanceRef.current.setStyle(
+          next === "trackasia" ? TRACKASIA_VECTOR_STYLE : GOOGLE_MAPS_STYLE,
+        )
+      } catch (err) {
+        console.warn("Lỗi khi chuyển đổi style bản đồ:", err)
+      }
     }
   }
 
   // Quay lại tâm ghim vị trí công việc
   const handleRecenter = () => {
     if (mapInstanceRef.current) {
-      mapInstanceRef.current.flyTo({
-        center: [longitude, latitude],
-        zoom: 16,
-        essential: true,
-        duration: 800,
-      })
+      try {
+        mapInstanceRef.current.flyTo({
+          center: [longitude, latitude],
+          zoom: 16,
+          essential: true,
+          duration: 800,
+        })
+      } catch {}
     }
   }
 
   const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`
 
   return (
-    <div
-      className={`overflow-hidden rounded-2xl border border-rule bg-snow shadow-xs ${className}`}
-    >
-      <style>{`
-        .maplibregl-ctrl-group {
-          border: none !important;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-          border-radius: 12px !important;
-          overflow: hidden !important;
-        }
-        .maplibregl-ctrl-group button {
-          width: 32px !important;
-          height: 32px !important;
-        }
-        .maplibregl-canvas {
-          outline: none !important;
-        }
-      `}</style>
-
-      {/* Map toolbar */}
-      {!hideTopBar && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-white px-3.5 py-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-navy">
-              Bản đồ vị trí
-            </span>
-            <span className="rounded-full bg-brand/10 text-brand px-2 py-0.5 text-[10px] font-bold">
-              {mapProvider === "trackasia" ? "TrackAsia" : "Google"}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleToggleProvider}
-              className="rounded-full border border-rule bg-snow px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer"
-            >
-              {mapProvider === "trackasia" ? "Google Maps" : "TrackAsia"}
-            </button>
-            <button
-              type="button"
-              onClick={handleRecenter}
-              className="rounded-full border border-rule bg-snow px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer inline-flex items-center gap-1"
-              title="Về vị trí ghim"
-            >
-              <svg className="size-3 text-ink-soft" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="7" strokeWidth="2" />
-                <path strokeWidth="2" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
-              </svg>
-              <span>Về ghim</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Map container */}
-      <div className={`relative ${heightClass} w-full bg-slate-100`}>
-        <div ref={mapContainerRef} className="size-full" />
-      </div>
-
-      {/* Map footer info */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 text-xs text-ink-soft border-t border-rule">
-        <span className="font-medium text-navy flex items-center gap-1.5">
-          <span>{address}</span>
-          <span className="text-gray-400">({latitude.toFixed(5)}, {longitude.toFixed(5)})</span>
-        </span>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleRecenter}
-            className="font-medium text-brand hover:underline cursor-pointer"
-          >
-            Xem lại vị trí trên bản đồ
-          </button>
-          <span>•</span>
+    <MapErrorBoundary
+      fallback={
+        <div className={`overflow-hidden rounded-2xl border border-rule bg-snow p-4 text-center ${className}`}>
+          <p className="text-xs font-semibold text-navy">📍 {address || companyName || "Vị trí làm việc"}</p>
+          <p className="text-[11px] text-gray-500 mt-1">({latitude.toFixed(5)}, {longitude.toFixed(5)})</p>
           <a
             href={googleMapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-semibold text-brand hover:underline"
+            className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand/90 transition shadow-xs"
           >
-            Mở trên Google Maps ↗
+            <span>Mở trên Google Maps</span>
+            <span>↗</span>
           </a>
         </div>
+      }
+    >
+      <div
+        className={`overflow-hidden rounded-2xl border border-rule bg-snow shadow-xs ${className}`}
+      >
+        <style>{`
+          .maplibregl-ctrl-group {
+            border: none !important;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+            border-radius: 12px !important;
+            overflow: hidden !important;
+          }
+          .maplibregl-ctrl-group button {
+            width: 32px !important;
+            height: 32px !important;
+          }
+          .maplibregl-canvas {
+            outline: none !important;
+          }
+        `}</style>
+
+        {/* Map toolbar */}
+        {!hideTopBar && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-white px-3.5 py-2 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-navy">
+                Bản đồ vị trí
+              </span>
+              {webGlSupported && (
+                <span className="rounded-full bg-brand/10 text-brand px-2 py-0.5 text-[10px] font-bold">
+                  {mapProvider === "trackasia" ? "TrackAsia" : "Google"}
+                </span>
+              )}
+            </div>
+            {webGlSupported ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleProvider}
+                  className="rounded-full border border-rule bg-snow px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer"
+                >
+                  {mapProvider === "trackasia" ? "Google Maps" : "TrackAsia"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRecenter}
+                  className="rounded-full border border-rule bg-snow px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer inline-flex items-center gap-1"
+                  title="Về vị trí ghim"
+                >
+                  <svg className="size-3 text-ink-soft" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="7" strokeWidth="2" />
+                    <path strokeWidth="2" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+                  </svg>
+                  <span>Về ghim</span>
+                </button>
+              </div>
+            ) : (
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-brand hover:underline text-xs"
+              >
+                Xem trên Google Maps ↗
+              </a>
+            )}
+          </div>
+        )}
+
+        {/* Map container */}
+        <div className={`relative ${heightClass} w-full bg-slate-100 flex items-center justify-center overflow-hidden`}>
+          {webGlSupported ? (
+            <div ref={mapContainerRef} className="size-full" />
+          ) : (
+            <div className="size-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-b from-slate-50 to-blue-50/40">
+              <div className="size-10 rounded-full bg-brand/10 text-brand grid place-items-center mb-2 shadow-xs">
+                <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </div>
+              <p className="font-bold text-xs sm:text-sm text-navy max-w-md truncate px-3">
+                📍 {address || companyName || "Vị trí làm việc"}
+              </p>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                Tọa độ: {latitude.toFixed(5)}, {longitude.toFixed(5)}
+              </p>
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand text-white text-xs font-semibold hover:bg-brand/90 transition shadow-xs"
+              >
+                <span>Xem vị trí trên Google Maps</span>
+                <span>↗</span>
+              </a>
+            </div>
+          )}
+        </div>
+
+        {/* Map footer info */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 text-xs text-ink-soft border-t border-rule">
+          <span className="font-medium text-navy flex items-center gap-1.5">
+            <span>{address}</span>
+            <span className="text-gray-400">({latitude.toFixed(5)}, {longitude.toFixed(5)})</span>
+          </span>
+          <div className="flex items-center gap-3">
+            {webGlSupported && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleRecenter}
+                  className="font-medium text-brand hover:underline cursor-pointer"
+                >
+                  Xem lại vị trí trên bản đồ
+                </button>
+                <span>•</span>
+              </>
+            )}
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-brand hover:underline"
+            >
+              Mở trên Google Maps ↗
+            </a>
+          </div>
+        </div>
       </div>
-    </div>
+    </MapErrorBoundary>
   )
 }

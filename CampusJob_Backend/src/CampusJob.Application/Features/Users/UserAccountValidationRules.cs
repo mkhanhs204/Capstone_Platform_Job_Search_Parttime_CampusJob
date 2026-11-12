@@ -18,8 +18,8 @@ public static class UserAccountValidationRules
 
         if (string.IsNullOrEmpty(username))
             errors["Username"] = ["Vui lòng nhập tên đăng nhập."];
-        else if (username.Length < 3 || username.Length > AuthValidationRules.MaxUsernameLength)
-            errors["Username"] = ["Tên đăng nhập phải từ 3 đến 50 ký tự."];
+        else if (username.Length < AuthValidationRules.MinUsernameLength || username.Length > AuthValidationRules.MaxUsernameLength)
+            errors["Username"] = [$"Tên đăng nhập phải từ {AuthValidationRules.MinUsernameLength} đến {AuthValidationRules.MaxUsernameLength} ký tự."];
         else if (!UsernamePattern.IsMatch(username))
             errors["Username"] = ["Chỉ dùng chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang."];
 

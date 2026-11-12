@@ -15,7 +15,9 @@ public record ApplicationDto(
     decimal? Salary = null,
     ApplicationStatus Status = ApplicationStatus.Pending,
     DateTime AppliedAtUtc = default,
-    DateTime? OfferExpiresAtUtc = null
+    DateTime? OfferExpiresAtUtc = null,
+    string? CompanyLogoUrl = null,
+    string? Address = null
 )
 {
     public string RecruiterName => CompanyName;

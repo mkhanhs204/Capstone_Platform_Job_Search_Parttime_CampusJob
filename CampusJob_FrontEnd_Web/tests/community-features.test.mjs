@@ -57,11 +57,11 @@ test('Điều hướng từ trang cộng đồng /community sang các trang khá
   assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community#/home')), '/#/home')
   assert.equal(parseAppLocation(new URL('http://localhost:8443/community#/home')).route, 'home')
 
-  // Khi click link Lịch rảnh/bận (#/schedule) từ /community: chuyển sang /#/schedule
+  // Khi click link Lịch cá nhân (#/schedule) từ /community: chuyển sang /#/schedule
   assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community#/schedule')), '/#/schedule')
   assert.equal(parseAppLocation(new URL('http://localhost:8443/community#/schedule')).route, 'schedule')
 
-  // Khi click link Ứng tuyển & Đã lưu (#/applications) từ /community: chuyển sang /#/applications
+  // Khi click link Việc của tôi (#/applications) từ /community: chuyển sang /#/applications
   assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community#/applications')), '/#/applications')
   assert.equal(parseAppLocation(new URL('http://localhost:8443/community#/applications')).route, 'applications')
 

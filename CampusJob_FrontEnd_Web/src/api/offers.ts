@@ -38,6 +38,8 @@ export interface OfferInboxItemDto {
   hasConfirmedShiftConflict: boolean
   canConfirm: boolean
   canDecline: boolean
+  companyLogoUrl?: string | null
+  address?: string | null
 }
 
 export interface PaginatedOffersDto {
@@ -153,6 +155,8 @@ function normalizeOfferInboxItemDto(raw: any): OfferInboxItemDto {
     hasConfirmedShiftConflict: Boolean(raw.hasConfirmedShiftConflict),
     canConfirm: Boolean(raw.canConfirm),
     canDecline: Boolean(raw.canDecline),
+    companyLogoUrl: raw.companyLogoUrl ?? raw.companyAvatarUrl ?? null,
+    address: raw.address ?? null,
   }
 }
 

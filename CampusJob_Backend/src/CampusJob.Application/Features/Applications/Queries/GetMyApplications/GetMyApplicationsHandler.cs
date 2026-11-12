@@ -35,21 +35,28 @@ public class GetMyApplicationsHandler
         var (applications, totalCount) = await _applicationRepository.GetMyApplicationsPagedAsync(
             userId, query.Status, query.PageNumber, query.PageSize, cancellationToken);
 
-        var dtos = applications.Select(a => new ApplicationDto(
-            a.Id,
-            a.JobSeekerId,
-            a.JobId != 0 ? a.JobId : (a.JobTimeSlot?.JobId ?? 0),
-            a.JobTimeSlotId,
-            a.JobTimeSlot?.Job?.Title ?? string.Empty,
-            a.JobTimeSlot?.Job?.Recruiter?.CompanyName ?? string.Empty,
-            a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-            a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
-            a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
-            a.JobTimeSlot?.Job?.Salary,
-            a.Status,
-            a.AppliedAtUtc,
-            a.OfferExpiresAtUtc
-        )).ToList();
+        var dtos = applications.Select(a =>
+        {
+            var job = a.JobTimeSlot?.Job ?? a.Job;
+            var recruiter = job?.Recruiter;
+            return new ApplicationDto(
+                a.Id,
+                a.JobSeekerId,
+                a.JobId != 0 ? a.JobId : (a.JobTimeSlot?.JobId ?? 0),
+                a.JobTimeSlotId,
+                job?.Title ?? string.Empty,
+                recruiter?.CompanyName ?? string.Empty,
+                a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
+                a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
+                a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+                job?.Salary,
+                a.Status,
+                a.AppliedAtUtc,
+                a.OfferExpiresAtUtc,
+                recruiter?.LogoUrl ?? recruiter?.User?.AvatarUrl,
+                job?.Address ?? recruiter?.CompanyAddress
+            );
+        }).ToList();
 
         return Result<PaginatedResult<ApplicationDto>>.Success(
             new PaginatedResult<ApplicationDto>(dtos, totalCount, query.PageNumber, query.PageSize));

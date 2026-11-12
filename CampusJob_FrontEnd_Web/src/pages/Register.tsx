@@ -32,7 +32,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
       const emailPrefix = emailVal.split("@")[0] || ""
       const cleanPrefix = emailPrefix.toLowerCase().replace(/[^a-z0-9_]/g, "")
       if (cleanPrefix) {
-        nextF.username = cleanPrefix.slice(0, 50)
+        nextF.username = cleanPrefix.slice(0, 30)
         if (errors.username) {
           setErrors((prev) => ({ ...prev, username: "" }))
         }
@@ -72,14 +72,14 @@ export default function Register({ initial }: { initial: Kind | null }) {
     setInfoMessage("")
 
     const usernameVal = v("username").trim()
-    const isValidUsername = /^[a-zA-Z0-9_]{3,50}$/.test(usernameVal)
+    const isValidUsername = /^[a-zA-Z0-9_]{4,30}$/.test(usernameVal)
 
     const isValid = check({
       name: !v("name").trim() && (kind === "seeker" ? "Vui lòng nhập họ và tên." : "Vui lòng nhập họ và tên người đại diện / liên hệ."),
       username: !usernameVal
         ? "Vui lòng nhập tên đăng nhập."
         : !isValidUsername
-        ? "Tên đăng nhập từ 3–50 ký tự, chỉ gồm chữ cái, chữ số và dấu gạch dưới (_)."
+        ? "Tên đăng nhập từ 4–30 ký tự, chỉ gồm chữ cái, chữ số và dấu gạch dưới (_)."
         : false,
       company: kind === "recruiter" && !v("company").trim() && "Vui lòng nhập tên người hoặc đơn vị tuyển dụng.",
       email: !/^\S+@\S+\.\S+$/.test(v("email")) && "Email chưa đúng định dạng.",
@@ -300,7 +300,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
               value={v("username")}
               onChange={handleUsernameChange}
               error={errors.username}
-              hint="3–50 ký tự, gồm chữ cái, chữ số và gạch dưới (_). Không được trùng lặp."
+              hint="4–30 ký tự, gồm chữ cái, chữ số và gạch dưới (_). Không được trùng lặp."
             />
 
             {kind === "recruiter" && (
@@ -394,9 +394,27 @@ export default function Register({ initial }: { initial: Kind | null }) {
       {step === 1 && (
         <form onSubmit={two} noValidate className="space-y-5">
           <h2 className="font-display text-3xl font-bold tracking-tight">Xác nhận email</h2>
-          <p className="text-sm text-ink-soft">
-            Mã gồm 6 chữ số đã được gửi đến <strong className="text-ink">{v("email")}</strong>.
-          </p>
+
+          <div className="flex items-center justify-between rounded-2xl border border-brand/20 bg-sky/40 p-3.5 text-xs sm:text-sm">
+            <div className="min-w-0 flex-1">
+              <span className="text-xs text-ink-soft">Mã 6 chữ số đã được gửi đến:</span>
+              <p className="font-bold text-navy truncate">{v("email")}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setErrors({})
+                setServerError("")
+                setStep(0)
+              }}
+              className="ml-3 inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-white px-3 py-1.5 text-xs font-bold text-brand shadow-2xs hover:bg-sky/60 transition-colors cursor-pointer shrink-0"
+              title="Nhấn để sửa lại email nếu bạn gõ nhầm"
+            >
+              <span>✏️</span>
+              <span>Đổi email</span>
+            </button>
+          </div>
+
           <Field
             label="Mã xác nhận (OTP)"
             inputMode="numeric"
@@ -410,17 +428,25 @@ export default function Register({ initial }: { initial: Kind | null }) {
           <Button type="submit" disabled={pending} className="w-full">
             {pending ? "Đang xác nhận…" : "Xác nhận & Hoàn tất →"}
           </Button>
-          <div className="flex justify-between text-sm">
-            <button type="button" onClick={() => setStep(0)} className="text-ink-soft underline-offset-4 hover:underline">
-              ← Sửa thông tin
+          <div className="flex items-center justify-between text-xs sm:text-sm pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setErrors({})
+                setServerError("")
+                setStep(0)
+              }}
+              className="text-ink-soft underline-offset-4 hover:underline hover:text-navy cursor-pointer"
+            >
+              ← Sửa lại thông tin đăng ký
             </button>
             <button
               type="button"
               onClick={handleResendOtp}
               disabled={resending}
-              className="font-semibold text-brand underline underline-offset-4 disabled:opacity-50"
+              className="font-bold text-brand underline underline-offset-4 disabled:opacity-50 hover:text-brand-deep cursor-pointer"
             >
-              {resending ? "Đang gửi…" : "Gửi lại mã"}
+              {resending ? "Đang gửi lại…" : "Gửi lại mã OTP"}
             </button>
           </div>
         </form>
