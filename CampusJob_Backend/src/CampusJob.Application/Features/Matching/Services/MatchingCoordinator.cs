@@ -3,6 +3,7 @@ using CampusJob.Application.Features.Matching.DTOs;
 using CampusJob.Application.Features.Matching.Queries.GetMatchingJobs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using CampusJob.Domain.Services;
 using CampusJob.Domain.ValueObjects;
 
@@ -187,21 +188,17 @@ public class MatchingCoordinator : IMatchingCoordinator
         {
             bool isBusy = false;
 
-            // 1. Kiểm tra trùng giờ với ca làm việc ứng viên đã chốt (CONFIRMED)
+            // 1. Kiểm tra trùng giờ với ca làm việc ứng viên đã chốt (CONFIRMED) - hỗ trợ ca qua đêm
             if (confirmedShifts.Any(cs =>
-                cs.WorkDate == slot.WorkDate &&
-                slot.StartTime < cs.EndTime &&
-                slot.EndTime > cs.StartTime))
+                ShiftTimeRules.DoShiftsOverlap(cs.WorkDate, cs.StartTime, cs.EndTime, slot.WorkDate, slot.StartTime, slot.EndTime)))
             {
                 isBusy = true;
             }
 
             // 2. Kiểm tra lịch nghỉ đột xuất (Specific Busy Date)
             if (!isBusy && specificBusyDates.Any(b =>
-                b.BusyDate == slot.WorkDate &&
                 b.TimeSlot != null &&
-                slot.StartTime < b.TimeSlot.EndTime &&
-                slot.EndTime > b.TimeSlot.StartTime))
+                ShiftTimeRules.DoShiftsOverlap(b.BusyDate, b.TimeSlot.StartTime, b.TimeSlot.EndTime, slot.WorkDate, slot.StartTime, slot.EndTime)))
             {
                 isBusy = true;
             }
@@ -215,10 +212,26 @@ public class MatchingCoordinator : IMatchingCoordinator
                 {
                     if (weeklyDaySchedule.JobSeekerBusySlots.Any(bs =>
                         bs.TimeSlot != null &&
-                        slot.StartTime < bs.TimeSlot.EndTime &&
-                        slot.EndTime > bs.TimeSlot.StartTime))
+                        ShiftTimeRules.DoShiftsOverlap(slot.WorkDate, bs.TimeSlot.StartTime, bs.TimeSlot.EndTime, slot.WorkDate, slot.StartTime, slot.EndTime)))
                     {
                         isBusy = true;
+                    }
+                }
+
+                // Nếu ca làm việc là ca qua đêm (overnight shift), kiểm tra tiếp phần tràn sang rạng sáng ngày tiếp theo
+                if (!isBusy && ShiftTimeRules.IsOvernightShift(slot.StartTime, slot.EndTime))
+                {
+                    var nextDate = slot.WorkDate.AddDays(1);
+                    var nextDayOfWeek = (ScheduleDay)(int)nextDate.DayOfWeek;
+                    var nextDaySchedule = weeklySchedules.FirstOrDefault(ws => ws.DayOfWeek == nextDayOfWeek);
+                    if (nextDaySchedule != null)
+                    {
+                        if (nextDaySchedule.JobSeekerBusySlots.Any(bs =>
+                            bs.TimeSlot != null &&
+                            ShiftTimeRules.DoShiftsOverlap(nextDate, bs.TimeSlot.StartTime, bs.TimeSlot.EndTime, slot.WorkDate, slot.StartTime, slot.EndTime)))
+                        {
+                            isBusy = true;
+                        }
                     }
                 }
             }

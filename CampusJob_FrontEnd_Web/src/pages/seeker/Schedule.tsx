@@ -16,6 +16,7 @@ import {
   FRONTEND_DAYS,
   DAY_FULL_NAMES,
   HOURLY_SLOTS,
+  CYCLE_HOURS,
   formatHour,
   getDayFreeIntervals,
   expandIntervalToKeys,
@@ -23,18 +24,27 @@ import {
   type FrontendDay,
   type TimeInterval,
 } from "../../api/scheduleMapper"
+import {
+  isNightShift,
+  isOvernightShift,
+  getOvernightEndPeriodVi,
+  getShiftDurationMinutes,
+  formatShiftDurationVi,
+  formatShiftTimeRange,
+} from "../../utils/shiftTimeHelper"
 
-const START_HOURS = Array.from({ length: 16 }, (_, i) => i + 6) // 6 -> 21
-const END_HOURS = Array.from({ length: 16 }, (_, i) => i + 7) // 7 -> 22
+// 24 tiếng trong ngày phục vụ tùy chỉnh linh hoạt
+const START_HOURS = Array.from({ length: 24 }, (_, i) => i) // 0 -> 23
 
-// 3 ca làm việc tiêu chuẩn phủ kín ngày (06:00 -> 22:00)
+// 4 ca làm việc tiêu chuẩn phủ kín 24h trong ngày (Sáng, Chiều, Tối, Đêm)
 const WORK_SHIFTS = [
   { key: "morning", label: "Sáng", rangeLabel: "06:00–12:00", hours: [6, 7, 8, 9, 10, 11] },
   { key: "afternoon", label: "Chiều", rangeLabel: "12:00–17:00", hours: [12, 13, 14, 15, 16] },
   { key: "evening", label: "Tối", rangeLabel: "17:00–22:00", hours: [17, 18, 19, 20, 21] },
+  { key: "night", label: "Đêm", rangeLabel: "22:00–06:00", hours: [22, 23, 0, 1, 2, 3, 4, 5] },
 ] as const
 
-// 4 ca nhận việc phổ biến trong popup chọn giờ
+// 5 ca nhận việc phổ biến trong popup chọn giờ (bao gồm Ca Đêm qua 00:00 hôm sau)
 const POPUP_SHIFT_PRESETS = [
   {
     id: "morning",
@@ -63,13 +73,25 @@ const POPUP_SHIFT_PRESETS = [
   {
     id: "evening",
     label: "Ca Tối",
-    icon: "🌙",
+    icon: "🌆",
     start: 18,
     end: 22,
     timeStr: "18:00 – 22:00",
     desc: "4 tiếng / ngày",
     activeClass:
       "border-indigo-400 bg-indigo-50/80 text-indigo-950 ring-2 ring-indigo-300 shadow-md shadow-indigo-200/50",
+    badgeClass: "bg-indigo-100 text-indigo-800",
+  },
+  {
+    id: "night",
+    label: "Ca Đêm",
+    icon: "🌌",
+    start: 22,
+    end: 6,
+    timeStr: "22:00 – 06:00",
+    desc: "8 tiếng qua đêm",
+    activeClass:
+      "border-indigo-500 bg-indigo-50/90 text-indigo-950 ring-2 ring-indigo-400 shadow-md shadow-indigo-300/50",
     badgeClass: "bg-indigo-100 text-indigo-800",
   },
   {
@@ -263,20 +285,47 @@ export default function Schedule() {
 
   const handleStartHourChange = (newStart: number) => {
     setStartHour(newStart)
-    if (endHour <= newStart) {
-      setEndHour(newStart + 1)
+    const currentDuration =
+      newStart === endHour ? 0 : endHour > newStart ? endHour - newStart : 24 - newStart + endHour
+    if (currentDuration <= 0 || currentDuration > 16) {
+      setEndHour((newStart + 4) % 24)
     }
   }
 
-  // Thêm khung giờ NHẬN VIỆC cho các ngày đã chọn (xóa khỏi busySet)
+  // Thêm khung giờ NHẬN VIỆC cho các ngày đã chọn (hỗ trợ cả ca ngày và ca đêm qua 00:00)
   const handleAddAvailableRange = () => {
-    if (selectedDays.length === 0 || endHour <= startHour) return
+    if (selectedDays.length === 0 || startHour === endHour) return
     const keys = expandIntervalToKeys(selectedDays, startHour, endHour)
     const next = new Set(busySet)
     keys.forEach((k) => next.delete(k))
     syncBusySet(next)
     setIsAddModalOpen(false)
   }
+
+  const durationHours = useMemo(() => {
+    if (startHour === endHour) return 0
+    return endHour > startHour ? endHour - startHour : 24 - startHour + endHour
+  }, [startHour, endHour])
+
+  const isSelectedOvernight = useMemo(() => {
+    return endHour <= startHour && startHour !== endHour
+  }, [startHour, endHour])
+
+  const availableEndHourOptions = useMemo(() => {
+    const options: { value: number; label: string }[] = []
+    for (let step = 1; step <= 16; step++) {
+      const h = (startHour + step) % 24
+      const isNextDay = startHour + step >= 24
+      const timeStr = formatHour(h)
+      let label = `${timeStr} (${step} tiếng)`
+      if (isNextDay) {
+        const periodStr = getOvernightEndPeriodVi(timeStr)
+        label = `${timeStr} (${periodStr} · ${step} tiếng)`
+      }
+      options.push({ value: h, label })
+    }
+    return options
+  }, [startHour])
 
   // Bật/tắt nhanh 1 ca (Sáng / Chiều / Tối) của 1 ngày
   const handleToggleDayShift = (day: FrontendDay, hours: readonly number[]) => {
@@ -333,6 +382,15 @@ export default function Schedule() {
     const weekdays: FrontendDay[] = ["T2", "T3", "T4", "T5", "T6"]
     expandIntervalToKeys(weekdays, 17, 22).forEach((k) => next.delete(k))
     expandIntervalToKeys(["T7", "CN"], 6, 22).forEach((k) => next.delete(k))
+    syncBusySet(next)
+  }
+
+  // Mẫu nhanh Ca đêm: 22:00 -> 06:00 sáng hôm sau cho các ngày T2–T6 và cả tuần
+  const handlePresetNight = () => {
+    const next = buildAllBusySet()
+    const weekdays: FrontendDay[] = ["T2", "T3", "T4", "T5", "T6"]
+    expandIntervalToKeys(weekdays, 22, 6).forEach((k) => next.delete(k))
+    expandIntervalToKeys(["T7", "CN"], 22, 6).forEach((k) => next.delete(k))
     syncBusySet(next)
   }
 
@@ -413,19 +471,19 @@ export default function Schedule() {
             <span className="grid size-5 place-items-center rounded-full bg-brand text-[10px] font-bold text-white">
               1
             </span>
-            Chọn nhanh <strong>Sáng · Chiều · Tối</strong> hoặc khoảng giờ
+            Chọn nhanh <strong>Sáng · Chiều · Tối · Ca đêm</strong> hoặc khoảng giờ
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-navy">
+            <span className="grid size-5 place-items-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">
+              2
+            </span>
+            Hỗ trợ tìm việc & nhận việc <strong>ca đêm qua 00:00</strong>
           </span>
           <span className="inline-flex items-center gap-1.5 font-semibold text-navy">
             <span className="grid size-5 place-items-center rounded-full bg-emerald-600 text-[10px] font-bold text-white">
-              2
-            </span>
-            Tự động khóa ca đã chốt chống trùng giờ
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold text-navy">
-            <span className="grid size-5 place-items-center rounded-full bg-amber-500 text-[10px] font-bold text-white">
               3
             </span>
-            Nổi bật nhãn <strong className="text-emerald-700">Khớp lịch</strong> khi ứng tuyển
+            Tự động khóa ca đã chốt & Nổi bật nhãn <strong className="text-emerald-700">Khớp lịch</strong>
           </span>
         </div>
       </div>
@@ -482,6 +540,14 @@ export default function Schedule() {
             >
               🌙 Ca tối T2–T6
             </button>
+            <button
+              type="button"
+              onClick={handlePresetNight}
+              title="Nhận Ca đêm (22:00–06:00 sáng hôm sau) từ T2–T6 và cả ngày Cuối tuần"
+              className="rounded-xl border border-indigo-200/90 bg-indigo-50/70 px-3 py-1.5 font-semibold text-indigo-900 hover:border-indigo-400 hover:bg-indigo-100 hover:text-indigo-950 transition-all cursor-pointer shadow-2xs"
+            >
+              🌌 Ca đêm T2–T6
+            </button>
 
             <div className="mx-0.5 h-4 w-px bg-rule/70" />
 
@@ -515,12 +581,17 @@ export default function Schedule() {
           </button>
         </div>
 
-        {/* DANH SÁCH 7 NGÀY — CHỈ HIỂN THỊ KHUNG GIỜ NHẬN VIỆC (MÀU XANH) + CA ĐÃ CHỐT */}
+        {/* DANH SÁCH 7 NGÀY — CHỈ HIỂN THỊ KHUNG GIỜ NHẬN VIỆC (MÀU XANH / MÀU CHÀM CA ĐÊM) + CA ĐÃ CHỐT */}
         <div className="divide-y divide-rule/70 rounded-2xl border border-rule/80 bg-white">
           {FRONTEND_DAYS.map((day) => {
             const freeIntervals = getDayFreeIntervals(day, busySet)
             const freeHours = freeIntervals.reduce((acc, item) => acc + item.duration, 0)
-            const isAllDayAvailable = freeHours === 16
+            const isAllDayAvailable = freeHours === 24
+            const isDaytimeAllAvailable =
+              freeHours === 16 &&
+              freeIntervals.length === 1 &&
+              freeIntervals[0].startTime === "06:00" &&
+              freeIntervals[0].endTime === "22:00"
             const isDayOff = freeHours === 0
             const dayConfirmedShifts = confirmedByDay[day] || []
 
@@ -560,16 +631,29 @@ export default function Schedule() {
                       </div>
                     </div>
 
-                    {/* Cột 2: Các Chip khung giờ nhận việc màu xanh + Nhãn Ca đã chốt (nếu có) */}
+                    {/* Cột 2: Các Chip khung giờ nhận việc + Nhãn Ca đã chốt (nếu có) */}
                     <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
                       {isDayOff ? (
                         <span className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-rule px-3 py-1 text-xs text-ink-soft">
-                          Chưa đăng ký ca (Bấm Sáng / Chiều / Tối bên phải để bật)
+                          Chưa đăng ký ca (Bấm Sáng / Chiều / Tối / Đêm bên phải để bật)
                         </span>
                       ) : isAllDayAvailable ? (
                         <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1 text-xs font-semibold text-emerald-900">
                           <span className="size-1.5 rounded-full bg-emerald-500" />
-                          <span>Nhận việc cả ngày (06:00–22:00)</span>
+                          <span>Nhận việc trọn ngày 24/24 (gồm cả ca đêm)</span>
+                          <button
+                            type="button"
+                            onClick={() => handleSetDayOff(day)}
+                            title="Tắt nhận việc ngày này"
+                            className="ml-1.5 grid size-4.5 place-items-center rounded-full text-emerald-700 hover:bg-emerald-200 hover:text-emerald-950 transition-colors text-xs font-bold cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ) : isDaytimeAllAvailable ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1 text-xs font-semibold text-emerald-900">
+                          <span className="size-1.5 rounded-full bg-emerald-500" />
+                          <span>Nhận việc ca ngày (06:00–22:00)</span>
                           <button
                             type="button"
                             onClick={() => handleSetDayOff(day)}
@@ -580,47 +664,85 @@ export default function Schedule() {
                           </button>
                         </span>
                       ) : (
-                        freeIntervals.map((interval) => (
-                          <span
-                            key={`${day}-${interval.startTime}`}
-                            className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 tabular-nums text-xs font-semibold text-emerald-900 transition-all hover:border-emerald-300 hover:bg-emerald-50"
-                          >
-                            <span className="size-1.5 rounded-full bg-emerald-500" />
-                            <span>
-                              {interval.startTime}–{interval.endTime}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveAvailableInterval(day, interval)}
-                              title={`Bỏ khung giờ nhận việc ${interval.startTime}–${interval.endTime}`}
-                              className="ml-1 grid size-4.5 place-items-center rounded-full text-emerald-700 hover:bg-emerald-200 hover:text-emerald-950 transition-colors text-xs font-bold cursor-pointer"
+                        freeIntervals.map((interval) => {
+                          const isNight =
+                            interval.isNight ||
+                            interval.isOvernight ||
+                            isNightShift(interval.startTime, interval.endTime)
+                          const isOvernight =
+                            interval.isOvernight ||
+                            isOvernightShift(interval.startTime, interval.endTime)
+
+                          return (
+                            <span
+                              key={`${day}-${interval.startTime}-${interval.endTime}`}
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 tabular-nums text-xs font-semibold transition-all ${
+                                isNight
+                                  ? "border border-indigo-200 bg-indigo-50/90 text-indigo-950 hover:bg-indigo-100/90 shadow-2xs"
+                                  : "border border-emerald-200 bg-emerald-50/80 text-emerald-900 hover:border-emerald-300 hover:bg-emerald-50"
+                              }`}
                             >
-                              ×
-                            </button>
-                          </span>
-                        ))
+                              <span
+                                className={`size-1.5 rounded-full ${
+                                  isNight
+                                    ? "bg-indigo-600 shadow-[0_0_6px_rgba(99,102,241,0.6)]"
+                                    : "bg-emerald-500"
+                                }`}
+                              />
+                              <span>
+                                {interval.startTime}–{interval.endTime}
+                              </span>
+                              {isNight && (
+                                <span className="rounded-md bg-indigo-100/90 border border-indigo-200/80 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 whitespace-nowrap">
+                                  {isOvernight ? "🌙 Ca qua đêm" : "🌙 Ca đêm"}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAvailableInterval(day, interval)}
+                                title={`Bỏ khung giờ nhận việc ${interval.startTime}–${interval.endTime}`}
+                                className={`ml-1 grid size-4.5 place-items-center rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                                  isNight
+                                    ? "text-indigo-700 hover:bg-indigo-200 hover:text-indigo-950"
+                                    : "text-emerald-700 hover:bg-emerald-200 hover:text-emerald-950"
+                                }`}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          )
+                        })
                       )}
 
                       {/* Hiển thị trực tiếp các ca đã chốt (CONFIRMED) rơi vào thứ này — Tông Cam Hổ Phách ấm áp */}
-                      {dayConfirmedShifts.map((cs) => (
-                        <a
-                          key={cs.id}
-                          href="#/applications"
-                          title={`Đã chốt ca: ${cs.jobTitle} (${cs.companyName}) ngày ${cs.workDate}`}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1 tabular-nums text-xs font-bold text-amber-900 shadow-2xs hover:bg-amber-100 transition-colors"
-                        >
-                          <span className="text-amber-600">🔒 Đã chốt {formatShortDateVi(cs.workDate)}:</span>
-                          <span>
-                            {cs.startTime.slice(0, 5)}–{cs.endTime.slice(0, 5)}
-                          </span>
-                        </a>
-                      ))}
+                      {dayConfirmedShifts.map((cs) => {
+                        const isNight = isNightShift(cs.startTime, cs.endTime)
+                        const isOvernight = isOvernightShift(cs.startTime, cs.endTime)
+                        return (
+                          <a
+                            key={cs.id}
+                            href="#/applications"
+                            title={`Đã chốt ca: ${cs.jobTitle} (${cs.companyName}) ngày ${cs.workDate}`}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1 tabular-nums text-xs font-bold text-amber-900 shadow-2xs hover:bg-amber-100 transition-colors"
+                          >
+                            <span className="text-amber-600">🔒 Đã chốt {formatShortDateVi(cs.workDate)}:</span>
+                            <span>
+                              {cs.startTime.slice(0, 5)}–{cs.endTime.slice(0, 5)}
+                            </span>
+                            {isNight && (
+                              <span className="rounded-md bg-indigo-100 border border-indigo-200/70 px-1.5 py-0.2 text-[10px] font-bold text-indigo-700">
+                                {isOvernight ? "🌙 Qua đêm" : "🌙 Ca đêm"}
+                              </span>
+                            )}
+                          </a>
+                        )
+                      })}
                     </div>
                   </div>
 
-                  {/* Cột 3: Bật/tắt nhanh 3 ca (Sáng/Chiều/Tối) + Sao chép/Nghỉ */}
+                  {/* Cột 3: Bật/tắt nhanh 4 ca (Sáng/Chiều/Tối/Đêm) + Xóa/Nghỉ */}
                   <div className="flex items-center justify-end gap-2 sm:shrink-0">
-                    {/* 3 nút chọn nhanh ca nhận việc có gap tách biệt rõ ràng */}
+                    {/* 4 nút chọn nhanh ca nhận việc có gap tách biệt rõ ràng */}
                     <div className="inline-flex items-center gap-1 rounded-xl border border-rule/80 bg-snow/80 p-1 text-xs font-semibold">
                       {WORK_SHIFTS.map((shift) => {
                         const availableCountInShift = shift.hours.filter(
@@ -629,6 +751,7 @@ export default function Schedule() {
                         const isFullShift = availableCountInShift === shift.hours.length
                         const isPartialShift =
                           availableCountInShift > 0 && !isFullShift
+                        const isNight = shift.key === "night"
 
                         return (
                           <button
@@ -638,12 +761,17 @@ export default function Schedule() {
                             title={`Ca ${shift.label} (${shift.rangeLabel}) — Bấm để bật/tắt nhận việc`}
                             className={`rounded-lg px-2.5 py-1 transition-all cursor-pointer ${
                               isFullShift
-                                ? "bg-emerald-600 text-white font-bold shadow-2xs"
+                                ? isNight
+                                  ? "bg-indigo-600 text-white font-bold shadow-2xs"
+                                  : "bg-emerald-600 text-white font-bold shadow-2xs"
                                 : isPartialShift
-                                ? "bg-emerald-100 text-emerald-800 font-bold border border-emerald-300/70"
+                                ? isNight
+                                  ? "bg-indigo-100 text-indigo-900 font-bold border border-indigo-300/70"
+                                  : "bg-emerald-100 text-emerald-800 font-bold border border-emerald-300/70"
                                 : "text-ink-soft hover:bg-white hover:text-navy"
                             }`}
                           >
+                            {isNight ? "🌙 " : ""}
                             {shift.label}
                           </button>
                         )
@@ -722,10 +850,22 @@ export default function Schedule() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 rounded-lg bg-brand/10 px-2 py-0.5 font-display text-[11px] font-bold text-brand">
                         🗓️ {dayKey ? DAY_FULL_NAMES[dayKey] : ""}, {formatShortDateVi(item.workDate)} · {item.startTime.slice(0, 5)}–{item.endTime.slice(0, 5)}
+                        {isOvernightShift(item.startTime, item.endTime) && (
+                          <span className="font-sans font-medium text-indigo-700">
+                            ({getOvernightEndPeriodVi(item.endTime)})
+                          </span>
+                        )}
                       </span>
-                      <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                        Đã chốt ca
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {isNightShift(item.startTime, item.endTime) && (
+                          <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 whitespace-nowrap">
+                            {isOvernightShift(item.startTime, item.endTime) ? "🌙 Ca qua đêm" : "🌙 Ca đêm"}
+                          </span>
+                        )}
+                        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                          Đã chốt ca
+                        </span>
+                      </div>
                     </div>
 
                     <a
@@ -882,7 +1022,7 @@ export default function Schedule() {
                       Chọn các ngày bạn sẵn sàng nhận ca làm việc cố định
                     </p>
                     <p className="mt-1 text-ink-soft">
-                      Hệ thống tự động sử dụng lịch này để đề xuất các ca làm khớp nhất với bạn. Bạn có thể chọn nhiều ngày cùng lúc để áp dụng cùng một khung giờ nhận việc tại bước tiếp theo.
+                      Hệ thống tự động sử dụng lịch này để đề xuất các ca làm khớp nhất với bạn (hỗ trợ đầy đủ ca ban ngày, ca tối và <strong>ca đêm qua 00:00 hôm sau</strong>). Bạn có thể chọn nhiều ngày cùng lúc để áp dụng cùng một khung giờ nhận việc tại bước tiếp theo.
                     </p>
                   </div>
                 </div>
@@ -1064,9 +1204,9 @@ export default function Schedule() {
               {/* Phần 1: Chọn nhanh theo các ca tiêu chuẩn */}
               <div className="mb-5">
                 <label className="text-xs font-bold text-navy">
-                  Cách 1: Chọn nhanh các ca làm việc tiêu chuẩn
+                  Cách 1: Chọn nhanh các ca làm việc tiêu chuẩn (Sáng, Chiều, Tối, Đêm)
                 </label>
-                <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                   {POPUP_SHIFT_PRESETS.map((preset) => {
                     const isCurrent = startHour === preset.start && endHour === preset.end
                     return (
@@ -1108,7 +1248,7 @@ export default function Schedule() {
               {/* Phần 2: Chọn khung giờ tùy chỉnh có Điểm Nhấn Ấn Tượng */}
               <div className="rounded-2xl border border-rule/90 bg-snow/50 p-4 sm:p-5">
                 <label className="text-xs font-bold text-navy">
-                  Cách 2: Tùy chỉnh giờ bắt đầu và kết thúc cụ thể
+                  Cách 2: Tùy chỉnh giờ bắt đầu và kết thúc cụ thể (Hỗ trợ ca qua đêm)
                 </label>
 
                 {/* Khối hiển thị đồng hồ điện tử */}
@@ -1127,18 +1267,18 @@ export default function Schedule() {
                       >
                         {START_HOURS.map((h) => (
                           <option key={h} value={h}>
-                            {formatHour(h)}
+                            {formatHour(h)} {h >= 22 || h < 6 ? "🌙 (Đêm)" : h < 12 ? "☀️ (Sáng)" : h < 18 ? "🌤️ (Chiều)" : "🌆 (Tối)"}
                           </option>
                         ))}
                       </select>
-                      <span className="text-2xl">☀️</span>
+                      <span className="text-2xl">{startHour >= 22 || startHour < 6 ? "🌙" : "☀️"}</span>
                     </div>
                   </div>
 
                   {/* Nhãn thời lượng ở giữa */}
                   <div className="flex flex-col items-center justify-center px-2 py-1">
                     <span className="rounded-full bg-brand/10 px-3 py-1 font-display text-xs font-extrabold text-brand tabular-nums shadow-2xs">
-                      {endHour - startHour} tiếng
+                      {durationHours} tiếng
                     </span>
                     <span className="mt-0.5 text-base font-bold text-brand">→</span>
                   </div>
@@ -1155,43 +1295,73 @@ export default function Schedule() {
                         onChange={(e) => setEndHour(Number(e.target.value))}
                         className="w-full bg-transparent font-display text-2xl font-extrabold text-navy tabular-nums focus:outline-none cursor-pointer"
                       >
-                        {END_HOURS.filter((h) => h > startHour).map((h) => (
-                          <option key={h} value={h}>
-                            {formatHour(h)}
+                        {availableEndHourOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
                           </option>
                         ))}
                       </select>
-                      <span className="text-2xl">🌙</span>
+                      <span className="text-2xl">{endHour <= 6 || endHour >= 22 ? "🌙" : "🌤️"}</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Thước đo thời gian phát sáng (Illuminated Timeline Ruler) */}
+                {/* Banner Thông báo Ca làm qua đêm (nếu có) */}
+                {isSelectedOvernight && (
+                  <div className="mt-3 rounded-2xl border border-indigo-200 bg-indigo-50/90 p-3 text-xs font-medium text-indigo-900 shadow-2xs">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">🌙</span>
+                      <p>
+                        <strong>Ca làm qua đêm ({durationHours} tiếng):</strong> Bắt đầu lúc{" "}
+                        <strong>{formatHour(startHour)}</strong> và kết thúc lúc{" "}
+                        <strong>{formatHour(endHour)} {getOvernightEndPeriodVi(formatHour(endHour))}</strong>.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Thước đo thời gian phát sáng 24h (Illuminated 24h Timeline Ruler) */}
                 <div className="mt-5 rounded-2xl border border-rule/70 bg-white p-4 shadow-2xs">
                   <div className="mb-2 flex items-center justify-between text-xs">
                     <span className="font-bold text-navy">
-                      Mô phỏng trục thời gian nhận việc trong ngày:
+                      Mô phỏng trục thời gian nhận việc 24h (Gồm ca ngày & ca đêm):
                     </span>
                     <span className="font-bold text-emerald-700 tabular-nums">
-                      {formatHour(startHour)} → {formatHour(endHour)} ({endHour - startHour}h nhận ca)
+                      {formatHour(startHour)} → {formatHour(endHour)} ({durationHours}h nhận ca)
+                      {isSelectedOvernight ? (
+                        <span className="ml-1 font-sans text-indigo-700 font-extrabold">· 🌙 Ca qua đêm</span>
+                      ) : startHour >= 22 || endHour <= 6 ? (
+                        <span className="ml-1 font-sans text-indigo-700 font-extrabold">· 🌙 Ca đêm</span>
+                      ) : null}
                     </span>
                   </div>
 
-                  {/* Thanh thời gian 16 slot */}
+                  {/* Thanh thời gian 24 slot */}
                   <div className="relative h-6 w-full overflow-hidden rounded-xl bg-slate-100 p-0.5 shadow-inner">
                     <div
                       className="grid h-full w-full gap-0.5"
-                      style={{ gridTemplateColumns: "repeat(16, minmax(0, 1fr))" }}
+                      style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }}
                     >
-                      {Array.from({ length: 16 }, (_, i) => i + 6).map((hour) => {
-                        const inRange = hour >= startHour && hour < endHour
+                      {CYCLE_HOURS.map((hour) => {
+                        const inRange =
+                          endHour > startHour
+                            ? hour >= startHour && hour < endHour
+                            : hour >= startHour || hour < endHour
+                        const isNightSlot = hour >= 22 || hour < 6
+
                         return (
                           <div
                             key={hour}
-                            title={`${formatHour(hour)} – ${formatHour(hour + 1)}`}
+                            title={`${formatHour(hour)} – ${formatHour((hour + 1) % 24)}${
+                              isNightSlot ? " (🌙 Ca đêm)" : ""
+                            }`}
                             className={`h-full rounded-md transition-all duration-200 ${
                               inRange
-                                ? "bg-gradient-to-r from-emerald-500 to-teal-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"
+                                ? isNightSlot
+                                  ? "bg-gradient-to-r from-indigo-500 to-purple-600 shadow-[0_0_8px_rgba(99,102,241,0.6)]"
+                                  : "bg-gradient-to-r from-emerald-500 to-teal-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"
+                                : isNightSlot
+                                ? "bg-indigo-100/70 border-b-2 border-indigo-200"
                                 : "bg-slate-200/60"
                             }`}
                           />
@@ -1202,12 +1372,12 @@ export default function Schedule() {
 
                   {/* Các mốc thời gian */}
                   <div className="mt-1.5 flex justify-between text-[10px] font-bold text-ink-soft tabular-nums">
-                    <span>06:00</span>
-                    <span>09:00</span>
-                    <span>12:00</span>
-                    <span>15:00</span>
-                    <span>18:00</span>
-                    <span>22:00</span>
+                    <span>06:00 (Sáng)</span>
+                    <span>12:00 (Trưa)</span>
+                    <span>18:00 (Tối)</span>
+                    <span className="text-indigo-700 font-extrabold">22:00 (🌙 Đêm)</span>
+                    <span className="text-indigo-700 font-extrabold">00:00</span>
+                    <span>06:00 (+1 ngày)</span>
                   </div>
                 </div>
               </div>

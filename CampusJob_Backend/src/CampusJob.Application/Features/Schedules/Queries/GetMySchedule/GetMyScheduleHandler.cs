@@ -83,5 +83,6 @@ public class GetMyScheduleHandler
         return Result<JobSeekerScheduleOverviewDto>.Success(overview);
     }
 
-    private static string FormatTime(TimeSpan time) => time.ToString(@"hh\:mm");
+    private static string FormatTime(TimeSpan time) =>
+        time >= TimeSpan.FromHours(24) ? "24:00" : time.ToString(@"hh\:mm");
 }
