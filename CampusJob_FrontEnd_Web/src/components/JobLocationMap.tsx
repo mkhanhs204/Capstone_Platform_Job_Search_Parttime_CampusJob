@@ -117,6 +117,8 @@ export interface JobLocationMapProps {
   address: string
   companyName?: string
   className?: string
+  heightClass?: string
+  hideTopBar?: boolean
 }
 
 export function JobLocationMap({
@@ -125,6 +127,8 @@ export function JobLocationMap({
   address,
   companyName,
   className = "",
+  heightClass = "h-52 sm:h-56",
+  hideTopBar = false,
 }: JobLocationMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<maplibregl.Map | null>(null)
@@ -240,46 +244,39 @@ export function JobLocationMap({
       `}</style>
 
       {/* Map toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-white px-4 py-2.5 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-navy flex items-center gap-1.5">
-            <span>{mapProvider === "trackasia" ? "🌏" : "🌐"}</span>
-            <span>Bản đồ vị trí làm việc</span>
-          </span>
-          <span className="rounded-full bg-brand/10 text-brand px-2.5 py-0.5 text-[11px] font-bold">
-            {mapProvider === "trackasia" ? "TrackAsia Vector" : "Google Maps"}
-          </span>
+      {!hideTopBar && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-white px-3.5 py-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-navy flex items-center gap-1.5">
+              <span>{mapProvider === "trackasia" ? "🌏" : "🌐"}</span>
+              <span className="hidden sm:inline">Vị trí</span>
+            </span>
+            <span className="rounded-full bg-brand/10 text-brand px-2 py-0.5 text-[10px] font-bold">
+              {mapProvider === "trackasia" ? "TrackAsia" : "Google"}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleToggleProvider}
+              className="rounded-full border border-rule bg-snow px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer"
+            >
+              {mapProvider === "trackasia" ? "Google Maps" : "TrackAsia"}
+            </button>
+            <button
+              type="button"
+              onClick={handleRecenter}
+              className="rounded-full border border-rule bg-snow px-2 py-1 text-[11px] font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer"
+              title="Về vị trí ghim"
+            >
+              🎯
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleToggleProvider}
-            className="rounded-full border border-rule bg-snow px-3 py-1 font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer"
-          >
-            Đổi sang {mapProvider === "trackasia" ? "Google Maps" : "TrackAsia"}
-          </button>
-          <button
-            type="button"
-            onClick={handleRecenter}
-            className="rounded-full border border-rule bg-snow px-3 py-1 font-semibold text-ink hover:border-brand hover:bg-sky/50 transition cursor-pointer"
-            title="Đưa bản đồ về tâm ghim"
-          >
-            🎯 Về vị trí ghim
-          </button>
-          <a
-            href={googleMapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-full bg-brand px-3 py-1 font-semibold text-white shadow-xs hover:bg-brand/90 transition"
-          >
-            <span>Chỉ đường</span>
-            <span>↗</span>
-          </a>
-        </div>
-      </div>
+      )}
 
       {/* Map container */}
-      <div className="relative h-72 sm:h-80 w-full bg-slate-100">
+      <div className={`relative ${heightClass} w-full bg-slate-100`}>
         <div ref={mapContainerRef} className="size-full" />
       </div>
 
