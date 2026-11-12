@@ -52,7 +52,14 @@ public class GetMyPublicProfilePreviewHandler
             jobSeeker.User.AvatarUrl,
             jobSeeker.SelfIntroduction,
             skills,
-            portfolioMedia);
+            portfolioMedia)
+        {
+            WorkExperiences = jobSeeker.WorkExperiences
+                .OrderByDescending(experience => experience.IsCurrent)
+                .ThenByDescending(experience => experience.StartDate)
+                .ThenByDescending(experience => experience.Id)
+                .Select(ProfileWorkExperienceDto.From).ToList()
+        };
 
         return Result<PublicProfilePreviewDto>.Success(preview);
     }

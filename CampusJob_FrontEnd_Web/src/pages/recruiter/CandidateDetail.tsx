@@ -3,6 +3,8 @@ import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
 import { Card, Modal, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import ReportIncidentModal from "../../components/ReportIncidentModal"
+import { useCandidateCvAccess } from "./useCandidateCvAccess"
+import WorkExperienceDetails from "../../components/WorkExperienceDetails"
 import {
   formatDaysOfWeekVi,
   getApplicationStatusBadge,
@@ -187,7 +189,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const [actionError, setActionError] = useState("")
   const [actionSuccess, setActionSuccess] = useState("")
   const [submitting, setSubmitting] = useState(false)
-  const [previewCvInline, setPreviewCvInline] = useState(false)
+  const cvAccess = useCandidateCvAccess(jobId, applicationId)
   const [isReportModalOpen, setIsReportModalOpen] = useState(false)
 
   // Actions state
@@ -569,9 +571,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
         </div>
       )}
 
-      {actionError && (
+      {(actionError || cvAccess.error) && (
         <div className="mb-6 rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm font-semibold text-danger">
-          ⚠️ {actionError}
+          ⚠️ {actionError || cvAccess.error}
         </div>
       )}
 
@@ -863,13 +865,16 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() => setPreviewCvInline((v) => !v)}
+                        onClick={cvAccess.toggle}
+                        disabled={cvAccess.loading}
                         className="rounded-full border border-rule bg-white px-4 py-2 text-xs font-bold text-navy hover:border-brand hover:text-brand transition-colors"
                       >
-                        {previewCvInline ? "Đóng khung xem CV" : "Xem trực tiếp"}
+                        {cvAccess.isOpen ? "Đóng khung xem CV" : "Xem trực tiếp"}
                       </button>
                       <a
-                        href={detail.cvSnapshotUrl}
+                        href="#"
+                        onClick={(event) => { event.preventDefault(); cvAccess.openInNewTab() }}
+                        aria-disabled={cvAccess.loading}
                         target="_blank"
                         rel="noreferrer"
                         className="rounded-full bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-brand transition-colors"
@@ -882,10 +887,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   )}
                 </div>
 
-                {previewCvInline && detail.cvSnapshotUrl && (
+                {cvAccess.isOpen && detail.cvSnapshotUrl && (
                   <div className="mt-4 overflow-hidden rounded-2xl border border-rule bg-white">
                     <iframe
-                      src={detail.cvSnapshotUrl}
+                      src={cvAccess.src}
                       title="Xem CV ứng viên"
                       className="h-[560px] w-full"
                     />
@@ -903,6 +908,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               </div>
             </div>
           </Card>
+
+          {detail.workExperiences?.length > 0 && <Card title={`Kinh nghiệm làm việc (${detail.workExperiences.length})`}><ul className="space-y-3">{detail.workExperiences.map(item => <li key={item.id} className="min-w-0 rounded-2xl bg-snow p-4"><WorkExperienceDetails item={item} context={{ kind: "candidate", jobId, applicationId }} /></li>)}</ul></Card>}
 
           {/* 4. Portfolio Media (nếu có) */}
           {detail.portfolioMedia && detail.portfolioMedia.length > 0 && (

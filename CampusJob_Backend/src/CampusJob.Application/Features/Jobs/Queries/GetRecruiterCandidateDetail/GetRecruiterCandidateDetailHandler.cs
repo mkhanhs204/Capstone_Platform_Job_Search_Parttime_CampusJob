@@ -148,6 +148,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 NoShowCount = rep.NoShowCount,
                 Skills = skills,
                 PortfolioMedia = portfolio,
+                WorkExperiences = app.JobSeeker?.WorkExperiences.OrderByDescending(e => e.IsCurrent)
+                    .ThenByDescending(e => e.StartDate).ThenByDescending(e => e.Id)
+                    .Select(CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto.From).ToList()
+                    ?? new List<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto>(),
                 AiScreeningStatus = aiScreeningStatus,
                 CriteriaEvaluations = evaluations,
                 StatusHistory = history,

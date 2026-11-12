@@ -13,6 +13,7 @@ namespace CampusJob.Application.Features.Community.DTOs
         public long PostId { get; set; }
         public string UserId { get; set; } = string.Empty;
         public string UserName { get; set; } = string.Empty;
+        public string? UserRole { get; set; }
         public string Content { get; set; } = string.Empty;
         private DateTime _createdAtUtc = DateTime.UtcNow;
         public DateTime CreatedAtUtc

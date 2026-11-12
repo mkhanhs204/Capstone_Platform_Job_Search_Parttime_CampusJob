@@ -7,6 +7,10 @@ namespace CampusJob.Domain.Entities;
 public class Notification : BaseEntity<long>
 {
     public string UserId { get; set; } = string.Empty;
+    // Survives SENT outbox retention so replay does not recreate an inbox item.
+    public string? SourceEventKey { get; set; }
+    public string? SourceEventType { get; set; }
+    public long? SourceApplicationId { get; set; }
     public string NotificationType { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;

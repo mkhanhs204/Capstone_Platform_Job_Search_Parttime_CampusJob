@@ -130,13 +130,7 @@ function AdminHeaderIcon({ href }: { href: string }) {
 }
 
 const adminAccountLinks = [
-  { label: "Tổng quan quản trị", href: "/admin" },
-  { label: "Quản lý người dùng", href: "/admin/users" },
-  { label: "Kiểm duyệt nội dung", href: "/admin/moderation" },
-  { label: "Báo cáo vi phạm", href: "/admin/reports" },
-  { label: "Nhật ký hệ thống", href: "/admin/logs" },
-  { label: "Sao lưu & khôi phục", href: "/admin/backups" },
-  { label: "Đổi mật khẩu", href: "/admin/account" },
+  { label: "Truy cập trang quản trị", href: "/admin" },
 ]
 
 const publicPortalNav = [
@@ -164,9 +158,9 @@ export function Header({ route }: { route: string }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState(() => (route === "jobs" ? readQueryKeywordFromHash() : ""))
   const [menu, setMenu] = useState(false)
-  const { user, notifs } = useStore()
+  const { user, unreadNotificationCount } = useStore()
   const isAdmin = user?.role === "admin"
-  const unread = notifs.filter((n) => !n.read).length
+  const unread = unreadNotificationCount
   const activeNav = user?.role === "recruiter" ? publicPortalNav : user?.role === "manager" ? managerHeaderNav : seekerNav
   const headerNav = isAdmin ? adminHeaderNav : activeNav
 

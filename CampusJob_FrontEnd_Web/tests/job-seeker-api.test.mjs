@@ -46,6 +46,7 @@ globalThis.window = Object.assign(new EventTarget(), { location: { hash: "" } })
 const { actions, update } = await import("../src/store.ts")
 const { apiClient } = await import("../src/api/client.ts")
 const { jobSeekersApi } = await import("../src/api/jobSeekers.ts")
+const { workExperiencesApi, normalizeEmploymentType } = await import("../src/api/workExperiences.ts")
 const {
   applicationsApi,
   canWithdrawApplication,
@@ -82,6 +83,136 @@ function adapter(handle = (config) => response(config, { items: [], availableGri
   apiClient.defaults.adapter = run
   axios.defaults.adapter = run
 }
+
+const experience = (id = 1) => ({ id, role: "Barista", organization: "Cafe", employmentType: 1,
+  startDate: "2025-01-01", endDate: null, isCurrent: true, recurringShift: null, description: null,
+  version: "11111111-1111-1111-1111-111111111111", evidence: [{ id: 7, originalFileName: "proof.png", contentType: "image/png", uploadedAtUtc: "2026-11-10T00:00:00Z", storageReference: "private" }] })
+test("04.05 — fetches all pages and normalizes every employment type", async () => {
+  adapter(config => response(config, { items: [experience(config.params.pageNumber)], hasNextPage: config.params.pageNumber === 1 }))
+  const items = await workExperiencesApi.list()
+  assert.equal(items.length, 2); assert.equal(items[0].employmentType, "PART_TIME")
+  assert.deepEqual(calls.map(c => c.params), [{ pageNumber: 1, pageSize: 100 }, { pageNumber: 2, pageSize: 100 }])
+  assert.equal(items[0].evidence[0].storageReference, undefined)
+  for (const [raw, expected] of [[0,"FULL_TIME"],["PartTime","PART_TIME"],["INTERNSHIP","INTERNSHIP"],[3,"VOLUNTEER"],["Other","OTHER"]]) assert.equal(normalizeEmploymentType(raw), expected)
+  assert.throws(() => normalizeEmploymentType("unknown"))
+})
+test("04.05 — writes whitelist fields, normalizes current end date and sends update version", async () => {
+  adapter(config => response(config, experience()))
+  const payload = { ...experience(), role: " Barista ", organization: " Cafe ", endDate: "2025-02-01", recurringShift: " Weekends ", userId: "forged" }
+  await workExperiencesApi.create(payload)
+  assert.deepEqual(JSON.parse(calls[0].data), { role: "Barista", organization: "Cafe", employmentType: 1, startDate: "2025-01-01", endDate: null, isCurrent: true, recurringShift: "Weekends", description: null })
+  await workExperiencesApi.update(1, payload, "latest-version")
+  assert.equal(JSON.parse(calls[1].data).version, "latest-version")
+})
+test("04.05 — evidence uploads are multipart with version; deletes use version query", async () => {
+  adapter(config => response(config, experience()))
+  const file = new File(["png"], "proof.png", { type: "image/png" })
+  await workExperiencesApi.upload(1, file, "v2")
+  assert(calls[0].data instanceof FormData); assert.equal(calls[0].data.get("version"), "v2"); assert.equal(calls[0].data.get("file").name, "proof.png")
+  await workExperiencesApi.removeEvidence(1, 7, "v3"); await workExperiencesApi.remove(1, "v4")
+  assert.equal(calls[1].url, "/job-seekers/me/profile/work-experiences/1/evidence/7"); assert.deepEqual(calls[1].params, { version: "v3" }); assert.deepEqual(calls[2].params, { version: "v4" })
+})
+test("04.05 — signed image access is fetched afresh and scoped to application", async () => {
+  adapter(config => response(config, { accessUrl: "https://example.test/signed", expiresAtUtc: "2099-01-01T00:00:00Z" }))
+  await workExperiencesApi.access(1, 7); await workExperiencesApi.access(1, 7); await workExperiencesApi.candidateAccess(10, 20, 1, 7)
+  assert.equal(calls.length, 3); assert.equal(calls[2].url, "/jobs/10/applications/20/work-experiences/1/evidence/7/access")
+})
+test("04.05 — workspace and preview expose evidence metadata without storage references", async () => {
+  adapter(config => response(config, { jobSeekerId: "a", workExperiences: [experience()] }))
+  const workspace = await jobSeekersApi.getMyProfile(); const preview = await jobSeekersApi.getMyPublicProfilePreview()
+  assert.equal(workspace.workExperiences[0].version, experience().version); assert.equal(preview.workExperiences[0].version, undefined)
+  assert.equal(preview.workExperiences[0].evidence[0].storageReference, undefined)
+})
+test("04.05 — malformed pages and server failures reject rather than becoming empty experience", async () => {
+  adapter(config => response(config, { items: [], hasNextPage: true })); await assert.rejects(workExperiencesApi.list())
+  adapter(config => response(config, {}, 500)); await assert.rejects(workExperiencesApi.list())
+})
+test("04.05 — retiring a session before dispatch cancels the write instead of attaching B's token", async () => {
+  adapter(config => response(config, experience()))
+  const pending = workExperiencesApi.create(experience())
+  values.set("cjs_access_token", "token-b")
+  await assert.rejects(pending, error => axios.isCancel(error)); assert.equal(calls.length, 0)
+})
+test("04.05 — an old 401 cannot refresh or retry the write as a new account", async () => {
+  let release, reached
+  const started = new Promise(resolve => { reached = resolve })
+  adapter(async config => { reached(); await new Promise(resolve => { release = resolve }); return response(config, {}, 401) })
+  const pending = workExperiencesApi.create(experience()); await started
+  values.set("cjs_access_token", "token-b"); release()
+  await assert.rejects(pending, error => axios.isCancel(error)); assert.equal(calls.length, 1); assert.equal(values.get("cjs_access_token"), "token-b")
+})
+test("04.05 — an in-flight refresh cannot replace the new account's token", async () => {
+  let release, reached; const started = new Promise(resolve => { reached = resolve })
+  apiClient.defaults.adapter = async config => { calls.push(config); return response(config, {}, 401) }
+  axios.defaults.adapter = async config => { reached(); await new Promise(resolve => { release = resolve }); return response(config, { accessToken: "refreshed-a" }) }
+  const pending = workExperiencesApi.create(experience()); await started
+  values.set("cjs_access_token", "token-b"); release()
+  await assert.rejects(pending, error => axios.isCancel(error)); assert.equal(values.get("cjs_access_token"), "token-b"); assert.equal(calls.length, 1)
+})
+test("04.05 — normal refresh retries within the same session and continues pagination", async () => {
+  let first = true
+  apiClient.defaults.adapter = async config => {
+    calls.push(config)
+    if (first) { first = false; return response(config, {}, 401) }
+    return response(config, { items: [experience(config.params.pageNumber)], hasNextPage: config.params.pageNumber === 1 })
+  }
+  axios.defaults.adapter = async config => response(config, { accessToken: "refreshed-a" })
+  assert.equal((await workExperiencesApi.list()).length, 2)
+  assert.equal(calls.at(-1).headers.Authorization, "Bearer refreshed-a")
+})
+test("04.05 — B's write cannot join A's refresh queue or receive A's refreshed token", async () => {
+  let release, reached; const started = new Promise(resolve => { reached = resolve })
+  apiClient.defaults.adapter = async config => { calls.push(config); return response(config, {}, 401) }
+  axios.defaults.adapter = async config => { reached(); await new Promise(resolve => { release = resolve }); return response(config, { accessToken: "refreshed-a" }) }
+  const oldRead = apiClient.get("/job-seekers/me/profile"); await started
+  values.set("cjs_access_token", "token-b")
+  await assert.rejects(workExperiencesApi.create(experience()), error => axios.isCancel(error))
+  release(); await assert.rejects(oldRead, error => axios.isCancel(error))
+  assert.equal(values.get("cjs_access_token"), "token-b"); assert.equal(calls.filter(c => c.method === "post").length, 1)
+})
+test("04.05 — a late old 401 can reuse a completed refresh for the same session", async () => {
+  let release, reached; const started = new Promise(resolve => { reached = resolve })
+  apiClient.defaults.adapter = async config => {
+    calls.push(config)
+    if (config.url.endsWith('/7/access') && !config._retry) { reached(); await new Promise(resolve => { release = resolve }); return response(config, {}, 401) }
+    if (config.url.endsWith('/8/access') && !config._retry) return response(config, {}, 401)
+    return response(config, { accessUrl: 'https://example.test/signed', expiresAtUtc: '2099-01-01T00:00:00Z' })
+  }
+  axios.defaults.adapter = async config => response(config, { accessToken: 'fresh-late-a' })
+  const late = workExperiencesApi.access(1, 7); await started
+  await workExperiencesApi.access(1, 8); release()
+  assert.equal((await late).accessUrl, 'https://example.test/signed')
+  assert.equal(calls.at(-1).headers.Authorization, 'Bearer fresh-late-a')
+})
+
+test("notifications are cleared on account switch and a late response cannot restore the previous inbox", async () => {
+  update((s) => ({ ...s, notifs: [{ id: 1, title: "Private A", body: "A only", read: false }] }))
+  const releases = []
+  let requested
+  const started = new Promise(resolve => { requested = resolve })
+  adapter(async config => {
+    if (config.url.endsWith("/unread-count")) return response(config, { unreadCount: 1 })
+    requested()
+    return new Promise(resolve => { releases.push(() => resolve(response(config, { items: [
+      { id: 1, title: "Private A", content: "A only", isRead: false, notificationType: "SYSTEM", createdAtUtc: "2026-11-10T08:00:00Z" },
+    ], totalCount: 1 }))) })
+  })
+  const fetch = actions.fetchNotifications()
+  await started
+  values.set("cjs_access_token", "token-b")
+  update(s => ({ ...s, user: user("b") }))
+  assert.deepEqual(snapshot().notifs, [])
+  releases.forEach(release => release())
+  await fetch
+  assert.deepEqual(snapshot().notifs, [])
+})
+
+test("notification cache is cleared when the session expires", () => {
+  update((s) => ({ ...s, notifs: [{ id: 2, title: "Private", body: "Private", read: false }] }))
+  values.delete("cjs_access_token")
+  update(s => ({ ...s, user: null }))
+  assert.deepEqual(snapshot().notifs, [])
+})
 beforeEach(() => {
   values.clear()
   update((s) => ({ ...s, user: null }))

@@ -21,6 +21,8 @@ using CampusJob.Application.Features.Jobs.Queries.GetJobCriteria;
 using CampusJob.Application.Features.Jobs.Queries.GetJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetJobsList;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateCvAccess;
+using CampusJob.Application.Features.Applications.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
 using Microsoft.AspNetCore.Authorization;
@@ -42,6 +44,7 @@ public class JobsController : ControllerBase
     private readonly GetFeaturedJobsHandler _getFeaturedJobsHandler;
     private readonly GetJobCandidatesHandler _getJobCandidatesHandler;
     private readonly GetRecruiterCandidateDetailHandler _getRecruiterCandidateDetailHandler;
+    private readonly GetRecruiterCandidateCvAccessHandler _getCandidateCvAccessHandler;
     private readonly GetCandidateHistoricalReviewsHandler _getCandidateHistoricalReviewsHandler;
     private readonly SendJobOfferHandler _sendJobOfferHandler;
     private readonly RejectCandidateHandler _rejectCandidateHandler;
@@ -57,7 +60,8 @@ public class JobsController : ControllerBase
         GetFeaturedJobsHandler getFeaturedJobsHandler, GetJobCandidatesHandler getJobCandidatesHandler, GetRecruiterCandidateDetailHandler getRecruiterCandidateDetailHandler,
         GetCandidateHistoricalReviewsHandler getCandidateHistoricalReviewsHandler, SendJobOfferHandler sendJobOfferHandler,
          RejectCandidateHandler rejectCandidateHandler, ConfirmJobCompletionHandler confirmJobCompletionHandler, ReportCandidateNoShowHandler reportCandidateNoShowHandler, SubmitCandidateReviewHandler submitCandidateReviewHandler,
-        GetJobsListHandler getJobsListHandler, GetJobCriteriaHandler getJobCriteriaHandler, UpdateJobCriteriaHandler updateJobCriteriaHandler)
+        GetJobsListHandler getJobsListHandler, GetJobCriteriaHandler getJobCriteriaHandler, UpdateJobCriteriaHandler updateJobCriteriaHandler,
+        GetRecruiterCandidateCvAccessHandler getCandidateCvAccessHandler)
     {
         _createJobPostingHandler = createJobPostingHandler;
         _getRecruiterJobsHandler = getRecruiterJobsHandler;
@@ -78,7 +82,22 @@ public class JobsController : ControllerBase
         _getJobsListHandler = getJobsListHandler;
         _getJobCriteriaHandler = getJobCriteriaHandler;
         _updateJobCriteriaHandler = updateJobCriteriaHandler;
+        _getCandidateCvAccessHandler = getCandidateCvAccessHandler;
     }
+    [HttpGet("{jobId:long}/applications/{applicationId:long}/cv/access")]
+    [Authorize(Policy = "RecruiterOnly")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(ApplicationCvAccessDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ApplicationCvAccessDto>> GetCandidateCvAccess(long jobId, long applicationId,
+        [FromQuery] bool download = false, CancellationToken cancellationToken = default)
+    {
+        var result = await _getCandidateCvAccessHandler.HandleAsync(new(jobId, applicationId, download), cancellationToken);
+        return Ok(result.Value);
+    }
+
     //[HttpGet]
     //public IActionResult GetJobs([FromQuery] string? category, [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
     //{

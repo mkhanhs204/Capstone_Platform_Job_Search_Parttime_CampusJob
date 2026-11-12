@@ -14,6 +14,8 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
     public class ReportRepository : IReportRepository
     {
         private readonly CampusJobDbContext _context;
+        private readonly List<Notification> _realtimeNotifications = new();
+        public IReadOnlyList<Notification> GetNotificationsForRealtime() => _realtimeNotifications;
         public ReportRepository(CampusJobDbContext context)
         {
             _context = context;
@@ -59,6 +61,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             }).ToList();
 
             await _context.Notifications.AddRangeAsync(notifications, cancellationToken);
+            _realtimeNotifications.AddRange(notifications);
             return managerIds;
         }
 
@@ -218,6 +221,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             if (notifications.Count > 0)
             {
                 await _context.Notifications.AddRangeAsync(notifications, cancellationToken);
+                _realtimeNotifications.AddRange(notifications);
             }
 
             return notifiedUserIds.ToList();

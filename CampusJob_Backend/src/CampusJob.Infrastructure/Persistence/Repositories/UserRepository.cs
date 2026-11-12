@@ -12,6 +12,18 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             _dbContext = dbContext;
         }
 
+        public async Task<User?> GetForAvatarUpdateAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            if (_dbContext.Database.CurrentTransaction is null)
+                throw new InvalidOperationException("Avatar updates require an active transaction.");
+            var rows = await _dbContext.Users.FromSqlInterpolated($"SELECT * FROM users WHERE id = {userId} FOR UPDATE")
+                .AsTracking().ToListAsync(cancellationToken);
+            var user = rows.SingleOrDefault();
+            // The preflight lookup may already have tracked a version read before the lock.
+            if (user is not null) await _dbContext.Entry(user).ReloadAsync(cancellationToken);
+            return user;
+        }
+
         public async Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default)
             => await _dbContext.Users.AnyAsync(u => u.Email == email, cancellationToken);
 

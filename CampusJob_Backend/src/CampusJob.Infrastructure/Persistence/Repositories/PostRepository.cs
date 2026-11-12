@@ -63,6 +63,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              CreatedAtUtc = p.CreatedAtUtc,
                              AuthorId = p.UserId,
                              AuthorName = p.User.FullName ?? p.User.Username,
+                             AuthorRole = p.User.Role != null ? p.User.Role.Name : null,
                              LikeCount =  p.PostLikes.Count(),
                              CommentCount = p.PostComments.Count(comment => !comment.IsDeleted),
         })
@@ -126,6 +127,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     CreatedAtUtc = post.CreatedAtUtc,
                     AuthorId = post.UserId,
                     AuthorName = post.User.FullName ?? post.User.Username,
+                    AuthorRole = post.User.Role != null ? post.User.Role.Name : null,
                     LikeCount = post.PostLikes.Count(),
                     CommentCount = post.PostComments.Count(comment => !comment.IsDeleted)
                 })
@@ -216,6 +218,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                                             Id = p.Id,
                                             PostId = p.PostId,
                                             UserId = p.UserId,
+                                            UserRole = p.User.Role != null ? p.User.Role.Name : null,
                                             Content = p.Content,
                                             CreatedAtUtc = p.CreatedAtUtc
                                         })
@@ -237,6 +240,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                                   PostId = c.PostId,
                                   UserId = c.UserId,
                                   UserName = c.User.FullName ?? c.User.Username ?? "Thành viên",
+                                  UserRole = c.User.Role != null ? c.User.Role.Name : null,
                                   Content = c.Content,
                                   CreatedAtUtc = c.CreatedAtUtc
                               })

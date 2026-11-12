@@ -4,6 +4,8 @@ namespace CampusJob.Application.Abstractions.Persistence
     public interface IUserRepository
     {
         Task<User?> GetByIdWithRoleAsync(string userId, CancellationToken cancellationToken = default);
+        // Requires an active transaction. Serializes avatar replacements on the user's row.
+        Task<User?> GetForAvatarUpdateAsync(string userId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default);
         Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default);
         Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default);

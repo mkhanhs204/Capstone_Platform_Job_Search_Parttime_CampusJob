@@ -168,13 +168,19 @@ public class ApplicationRepository : IApplicationRepository
             .Include(application => application.JobTimeSlot)
             .OrderByDescending(application => application.OfferedAtUtc).ThenByDescending(application => application.Id)
             .Skip((pageNumber - 1) * pageSize).Take(pageSize)
-            .Select(application => new OfferInboxEntry(application, _dbContext.Applications.Any(other =>
-                other.JobSeekerId == jobSeekerId && other.Id != application.Id && other.Status == ApplicationStatus.Confirmed &&
-                other.JobTimeSlot.WorkDate == application.JobTimeSlot.WorkDate &&
-                other.JobTimeSlot.StartTime < application.JobTimeSlot.EndTime &&
-                application.JobTimeSlot.StartTime < other.JobTimeSlot.EndTime)))
             .ToListAsync(cancellationToken);
-        return (items, count);
+        if (items.Count == 0) return (Array.Empty<OfferInboxEntry>(), count);
+        var firstDate = items.Min(a => a.JobTimeSlot.WorkDate);
+        var lastDate = items.Max(a => a.JobTimeSlot.WorkDate);
+        var minDate = firstDate == DateOnly.MinValue ? firstDate : firstDate.AddDays(-1);
+        var maxDate = lastDate == DateOnly.MaxValue ? lastDate : lastDate.AddDays(1);
+        var confirmed = await _dbContext.Applications.AsNoTracking().Include(a => a.JobTimeSlot)
+            .Where(a => a.JobSeekerId == jobSeekerId && a.Status == ApplicationStatus.Confirmed &&
+                a.JobTimeSlot.WorkDate >= minDate && a.JobTimeSlot.WorkDate <= maxDate).ToListAsync(cancellationToken);
+        var entries = items.Select(a => new OfferInboxEntry(a, confirmed.Any(other => other.Id != a.Id &&
+            CampusJob.Domain.Rules.ShiftTimeRules.DoShiftsOverlap(a.JobTimeSlot.WorkDate, a.JobTimeSlot.StartTime, a.JobTimeSlot.EndTime,
+                other.JobTimeSlot.WorkDate, other.JobTimeSlot.StartTime, other.JobTimeSlot.EndTime)))).ToArray();
+        return (entries, count);
     }
 
     public Task<Domain.Entities.Application?> GetMyApplicationDetailAsync(long applicationId, string jobSeekerId,
@@ -194,14 +200,18 @@ public class ApplicationRepository : IApplicationRepository
     }
 
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetMyOverlappingApplicationsAsync(string owner,
-        DateOnly date, TimeSpan start, TimeSpan end, CancellationToken cancellationToken = default) =>
-        await _dbContext.Applications.AsNoTracking().Include(item => item.Job).ThenInclude(job => job.Recruiter)
-            .Include(item => item.JobTimeSlot)
-            .Where(item => item.JobSeekerId == owner &&
+        DateOnly date, TimeSpan start, TimeSpan end, CancellationToken cancellationToken = default)
+    {
+        var minDate = date == DateOnly.MinValue ? date : date.AddDays(-1);
+        var maxDate = date == DateOnly.MaxValue ? date : date.AddDays(1);
+        var candidates = await _dbContext.Applications.AsNoTracking().Include(item => item.Job).ThenInclude(job => job.Recruiter)
+            .Include(item => item.JobTimeSlot).Where(item => item.JobSeekerId == owner &&
                 (item.Status == ApplicationStatus.Pending || item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed) &&
-                item.JobTimeSlot.WorkDate == date && item.JobTimeSlot.StartTime < end && start < item.JobTimeSlot.EndTime)
+                item.JobTimeSlot.WorkDate >= minDate && item.JobTimeSlot.WorkDate <= maxDate)
             .OrderBy(item => item.Id).ToListAsync(cancellationToken);
-
+        return candidates.Where(item => CampusJob.Domain.Rules.ShiftTimeRules.DoShiftsOverlap(date, start, end,
+            item.JobTimeSlot.WorkDate, item.JobTimeSlot.StartTime, item.JobTimeSlot.EndTime)).ToArray();
+    }
     public async Task<Domain.Entities.Application?> GetMyApplicationForUpdateAsync(long applicationId, string jobSeekerId,
         CancellationToken cancellationToken = default)
     {
@@ -261,14 +271,12 @@ public class ApplicationRepository : IApplicationRepository
             .AnyAsync(a => a.JobSeekerId == seekerId && a.JobTimeSlotId == timeSlotId, cancellationToken);
     }
 
-    public Task<bool> HasConfirmedShiftConflictAsync(string jobSeekerId, DateOnly workDate, TimeSpan startTime, TimeSpan endTime,
-        CancellationToken cancellationToken = default) =>
-        _dbContext.Applications.AsNoTracking().AnyAsync(application =>
-            application.JobSeekerId == jobSeekerId && application.Status == ApplicationStatus.Confirmed &&
-            application.JobTimeSlot.WorkDate == workDate &&
-            application.JobTimeSlot.StartTime < endTime && application.JobTimeSlot.EndTime > startTime,
-            cancellationToken);
-
+    public async Task<bool> HasConfirmedShiftConflictAsync(string jobSeekerId, DateOnly workDate, TimeSpan startTime, TimeSpan endTime,
+        CancellationToken cancellationToken = default)
+    {
+        var candidates = await GetMyOverlappingApplicationsAsync(jobSeekerId, workDate, startTime, endTime, cancellationToken);
+        return candidates.Any(a => a.Status == ApplicationStatus.Confirmed);
+    }
     public Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
         long jobId,
         long? jobTimeSlotId,
@@ -427,6 +435,7 @@ public class ApplicationRepository : IApplicationRepository
             .Include(a => a.JobSeeker).ThenInclude(js => js.User)
             .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerSkills).ThenInclude(jss => jss.Skill)
             .Include(a => a.JobSeeker).ThenInclude(js => js.JobSeekerPortfolioMedia)
+            .Include(a => a.JobSeeker).ThenInclude(js => js.WorkExperiences).ThenInclude(e => e.Evidence)
             .Include(a => a.AiScreeningTask)
             .Include(a => a.ApplicationCriteriaResults)
             .Include(a => a.ApplicationStatusHistories)
@@ -454,14 +463,8 @@ public class ApplicationRepository : IApplicationRepository
 
     public async Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
     {
-        // Chong lap EventKey trong notification_outbox
-        var exists = await _dbContext.NotificationOutboxes
-            .AnyAsync(o => o.EventKey == outbox.EventKey, cancellationToken);
-        if (!exists)
-        {
-            await _dbContext.Notifications.AddAsync(notification, cancellationToken);
-            await _dbContext.NotificationOutboxes.AddAsync(outbox, cancellationToken);
-        }
+        // Compatibility entry point for existing recruiter/application/offer handlers.
+        await new NotificationOutboxRepository(_dbContext).AddAsync(notification, outbox, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetCompletedApplicationsPendingReviewReminderAsync(
@@ -480,9 +483,8 @@ public class ApplicationRepository : IApplicationRepository
                 a.Status == ApplicationStatus.Completed &&
                 a.Review == null &&
                 (!a.CompletedAtUtc.HasValue || a.CompletedAtUtc.Value <= completedBeforeUtc) &&
-                !_dbContext.NotificationOutboxes.Any(o =>
-                    o.ApplicationId == a.Id &&
-                    o.EventType == "POST_JOB_REVIEW_REMINDER"))
+                !_dbContext.NotificationOutboxes.Any(o => o.ApplicationId == a.Id && o.EventType == "POST_JOB_REVIEW_REMINDER")
+                && !_dbContext.Notifications.Any(n => n.SourceEventKey == "REVIEW_REMINDER:" + a.Id))
             .OrderBy(a => a.CompletedAtUtc)
             .Take(batchSize)
             .ToListAsync(cancellationToken);
@@ -506,10 +508,10 @@ public class ApplicationRepository : IApplicationRepository
                 application.Id > afterApplicationId && application.JobTimeSlot != null &&
                 application.JobTimeSlot.WorkDate != DateOnly.MinValue &&
                 application.JobTimeSlot.StartTime >= TimeSpan.Zero &&
-                application.JobTimeSlot.EndTime < endOfDay &&
-                application.JobTimeSlot.StartTime < application.JobTimeSlot.EndTime &&
-                (application.JobTimeSlot.WorkDate < cutoffDate ||
-                 (application.JobTimeSlot.WorkDate == cutoffDate && application.JobTimeSlot.EndTime <= cutoffTime)))
+                application.JobTimeSlot.StartTime < endOfDay && application.JobTimeSlot.EndTime >= TimeSpan.Zero &&
+                application.JobTimeSlot.EndTime <= endOfDay && application.JobTimeSlot.StartTime != application.JobTimeSlot.EndTime &&
+                (application.JobTimeSlot.WorkDate.AddDays(application.JobTimeSlot.EndTime < application.JobTimeSlot.StartTime ? 1 : 0) < cutoffDate ||
+                 (application.JobTimeSlot.WorkDate.AddDays(application.JobTimeSlot.EndTime < application.JobTimeSlot.StartTime ? 1 : 0) == cutoffDate && application.JobTimeSlot.EndTime <= cutoffTime)))
             // Keyset continuation lets a scheduler advance past failed candidates within a scan.
             .OrderBy(application => application.Id)
             .Take(batchSize)

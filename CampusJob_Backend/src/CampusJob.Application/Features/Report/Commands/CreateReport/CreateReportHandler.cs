@@ -36,37 +36,21 @@ public sealed class CreateReportHandler(
         var managerIds = await reports.NotifyManagersNewReportAsync(report, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        if (notifier != null && managerIds.Count > 0)
+        if (notifier is not null)
         {
-            var targetName = input.Type switch
-            {
-                ReportTargetType.Post => "bài viết",
-                ReportTargetType.Comment => "bình luận",
-                ReportTargetType.Job => "tin tuyển dụng",
-                ReportTargetType.User => "người dùng",
-                ReportTargetType.Review => "đánh giá",
-                _ => "nội dung"
-            };
-            var title = "Báo cáo vi phạm mới";
-            var message = $"Có báo cáo vi phạm mới về {targetName}: \"{input.Reason}\".";
-            foreach (var mgrId in managerIds)
+            foreach (var notice in reports.GetNotificationsForRealtime().Where(n => n.Id > 0))
             {
                 try
                 {
-                    await notifier.SendNotificationToUserAsync(
-                        mgrId,
-                        title,
-                        message,
-                        new { reportId = report.Id, type = input.Type.ToString() },
-                        cancellationToken);
+                    await notifier.SendNotificationToUserAsync(notice.UserId,
+                        new CampusJob.Application.Features.Notifications.DTOs.RealtimeNotificationEvent(
+                            $"notification:{notice.Id}", notice.Id, notice.NotificationType, notice.Title, notice.Content,
+                            DateTime.SpecifyKind(notice.CreatedAtUtc, DateTimeKind.Utc), new { reportId = report.Id, type = report.TargetType.ToString() }), cancellationToken);
                 }
-                catch
-                {
-                    // Ignore transient realtime delivery failure
-                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch { /* The persisted inbox remains authoritative when realtime is unavailable. */ }
             }
         }
-
         return Result<long>.Success(report.Id);
     }
 }

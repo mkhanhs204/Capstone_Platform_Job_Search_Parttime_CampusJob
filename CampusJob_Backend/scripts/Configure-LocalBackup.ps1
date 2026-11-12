@@ -129,16 +129,23 @@ $lineFeed = [string][char]10
 
 $backup = [ordered]@{
     Enabled = $true
-    MySqlDumpPath = [IO.Path]::GetFullPath($MySqlDumpPath)
-    CredentialsFile = $credentialsPath
+    MySqlDumpPath = 'mysqldump'
+    CredentialsFile = '.local/backup-runtime/mysql.cnf'
     DatabaseName = $connection.Database
-    StorageDirectory = $storageDirectory
+    StorageDirectory = '.local/backups'
     TimeoutMinutes = 20
     LeaseMinutes = 30
     AutomaticEnabled = $false
     DailyHourVietnam = 2
 }
-[IO.File]::WriteAllText($localSettingsPath, (@{ Backup = $backup } | ConvertTo-Json -Depth 8) + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+$restore = [ordered]@{
+    Enabled = $true
+    MySqlClientPath = 'mysql'
+    CredentialsFile = '.local/backup-runtime/mysql.cnf'
+    BackupDirectory = '.local/backups'
+    TimeoutMinutes = 60
+}
+[IO.File]::WriteAllText($localSettingsPath, (@{ Backup = $backup; Restore = $restore } | ConvertTo-Json -Depth 8) + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
 Write-Output ('Configured manual backup for local database: ' + $connection.Database)
 Write-Output ('Backup files: ' + $storageDirectory)
 Write-Output 'Credentials are private to the current Windows user and SYSTEM, and ignored by git.'

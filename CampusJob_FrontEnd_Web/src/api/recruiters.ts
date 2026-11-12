@@ -1,4 +1,5 @@
 import { apiClient } from "./client"
+import { normalizeProfileWorkExperience, type ProfileWorkExperienceDto } from "./workExperiences"
 import type { PaginatedResult } from "./savedJobs"
 
 export interface RecruiterProfileDto {
@@ -510,6 +511,7 @@ export interface CandidateHistoricalReviewsResponseDto {
 }
 
 export interface RecruiterCandidateDetailDto {
+  workExperiences: ProfileWorkExperienceDto[]
   applicationId: number
   jobId: number
   jobTitle: string
@@ -1005,6 +1007,13 @@ export const recruitersApi = {
 
   async getCandidateApplicationDetail(jobId: number, applicationId: number): Promise<RecruiterCandidateDetailDto> {
     const { data } = await apiClient.get<RecruiterCandidateDetailDto>(`/jobs/${jobId}/applications/${applicationId}`)
+    return { ...data, workExperiences: Array.isArray(data.workExperiences) ? data.workExperiences.map(normalizeProfileWorkExperience) : [] }
+  },
+
+  async getCandidateCvAccess(jobId: number, applicationId: number, download = false, signal?: AbortSignal): Promise<{ accessUrl: string; expiresAtUtc: string }> {
+    const { data } = await apiClient.get<{ accessUrl: string; expiresAtUtc: string }>(
+      `/jobs/${jobId}/applications/${applicationId}/cv/access`, { params: { download }, signal },
+    )
     return data
   },
 

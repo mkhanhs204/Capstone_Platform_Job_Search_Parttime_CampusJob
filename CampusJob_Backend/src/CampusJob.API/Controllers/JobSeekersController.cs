@@ -235,6 +235,8 @@ public class JobSeekersController : ControllerBase
     [Authorize(Policy = "JobSeekerOnly")]
     [HttpPost("me/profile/portfolio-media/files")]
     [Consumes("multipart/form-data")]
+    [RequestSizeLimit(UploadPortfolioMediaValidator.MaxFileBytes + 64 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = UploadPortfolioMediaValidator.MaxFileBytes + 64 * 1024)]
     [ProducesResponseType(typeof(PortfolioMediaDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

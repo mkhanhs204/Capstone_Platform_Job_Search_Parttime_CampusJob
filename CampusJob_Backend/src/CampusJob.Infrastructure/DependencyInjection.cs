@@ -53,6 +53,8 @@ public static class DependencyInjection
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerWorkExperienceRepository, JobSeekerWorkExperienceRepository>();
+        services.AddScoped<IWorkExperienceEvidenceRepository, WorkExperienceEvidenceRepository>();
         services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
         services.AddScoped<IJobSeekerSkillRepository, JobSeekerSkillRepository>();
@@ -63,6 +65,9 @@ public static class DependencyInjection
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationBroadcastRepository, NotificationRepository>();
+        services.AddScoped<INotificationOutboxRepository, NotificationOutboxRepository>();
+        services.AddScoped<IModerationNotificationService, ModerationNotificationService>();
         services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
@@ -180,6 +185,9 @@ public static class DependencyInjection
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
+        services.AddHttpClient<CloudinaryWorkExperienceEvidenceStorage>();
+        services.AddScoped<IWorkExperienceEvidenceStorage>(provider => provider.GetRequiredService<CloudinaryWorkExperienceEvidenceStorage>());
+        services.AddHostedService<WorkExperienceEvidenceCleanupWorker>();
         services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
         services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
             provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
@@ -245,6 +253,17 @@ public static class DependencyInjection
 
         services.AddOptions<BackupOption>()
             .Bind(configuration.GetSection("Backup"))
+            .PostConfigure(x =>
+            {
+                if (!string.IsNullOrWhiteSpace(x.MySqlDumpPath) && TryFindExecutable(x.MySqlDumpPath, out var resolvedDump))
+                    x.MySqlDumpPath = resolvedDump;
+
+                if (!string.IsNullOrWhiteSpace(x.CredentialsFile))
+                    x.CredentialsFile = ResolvePath(x.CredentialsFile);
+
+                if (!string.IsNullOrWhiteSpace(x.StorageDirectory))
+                    x.StorageDirectory = ResolvePath(x.StorageDirectory);
+            })
             .Validate(x => !x.Enabled ||
                 (Path.IsPathFullyQualified(x.MySqlDumpPath) && File.Exists(x.MySqlDumpPath)),
                 "Backup:MySqlDumpPath must point to mysqldump.")
@@ -266,6 +285,17 @@ public static class DependencyInjection
 
         services.AddOptions<RestoreOption>()
             .Bind(configuration.GetSection("Restore"))
+            .PostConfigure(x =>
+            {
+                if (!string.IsNullOrWhiteSpace(x.MySqlClientPath) && TryFindExecutable(x.MySqlClientPath, out var resolvedClient))
+                    x.MySqlClientPath = resolvedClient;
+
+                if (!string.IsNullOrWhiteSpace(x.CredentialsFile))
+                    x.CredentialsFile = ResolvePath(x.CredentialsFile);
+
+                if (!string.IsNullOrWhiteSpace(x.BackupDirectory))
+                    x.BackupDirectory = ResolvePath(x.BackupDirectory);
+            })
             .Validate(x => !x.Enabled ||
                 (Path.IsPathFullyQualified(x.MySqlClientPath) && File.Exists(x.MySqlClientPath)),
                 "Restore:MySqlClientPath must point to mysql.")
@@ -304,6 +334,10 @@ public static class DependencyInjection
         services.AddHostedService<FeaturedJobScoringWorker>();
         services.AddHostedService<PaymentExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
+        services.AddOptions<NotificationOutboxOptions>()
+            .Bind(configuration.GetSection(NotificationOutboxOptions.SectionName))
+            .Validate(options => options.IsValid(), "NotificationOutbox timing/batch configuration is invalid.")
+            .ValidateOnStart();
         services.AddHostedService<DatabaseBackupWorker>();
         services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();
@@ -320,5 +354,109 @@ public static class DependencyInjection
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();
         services.AddScoped<IGoogleLoginChallengeService,RedisGoogleLoginChallengeService>();
         return services;
+    }
+
+    private static string ResolvePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return path;
+        if (Path.IsPathFullyQualified(path)) return path;
+
+        // 1. Check relative to current working directory
+        var fromCurrent = Path.GetFullPath(path);
+        if (File.Exists(fromCurrent) || Directory.Exists(fromCurrent))
+            return fromCurrent;
+
+        // 2. Check relative to AppContext.BaseDirectory
+        var fromBase = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, path));
+        if (File.Exists(fromBase) || Directory.Exists(fromBase))
+            return fromBase;
+
+        // 3. Search up parent directories to solution/backend root
+        try
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null)
+            {
+                var candidate = Path.Combine(dir.FullName, path);
+                if (File.Exists(candidate) || Directory.Exists(candidate))
+                    return Path.GetFullPath(candidate);
+                dir = dir.Parent;
+            }
+        }
+        catch { }
+
+        return fromCurrent;
+    }
+
+    private static bool TryFindExecutable(string nameOrPath, out string resolvedPath)
+    {
+        resolvedPath = nameOrPath;
+        if (string.IsNullOrWhiteSpace(nameOrPath)) return false;
+
+        if (File.Exists(nameOrPath))
+        {
+            resolvedPath = Path.GetFullPath(nameOrPath);
+            return true;
+        }
+
+        var resolvedFromRelative = ResolvePath(nameOrPath);
+        if (File.Exists(resolvedFromRelative))
+        {
+            resolvedPath = resolvedFromRelative;
+            return true;
+        }
+
+        var ext = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+        var nameWithExt = nameOrPath.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? nameOrPath : nameOrPath + ext;
+
+        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(pathEnv))
+        {
+            foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                try
+                {
+                    var candidate = Path.Combine(dir, nameWithExt);
+                    if (File.Exists(candidate))
+                    {
+                        resolvedPath = candidate;
+                        return true;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            var mysqlDir = Path.Combine(programFiles, "MySQL");
+            if (Directory.Exists(mysqlDir))
+            {
+                try
+                {
+                    var match = Directory.GetFiles(mysqlDir, nameWithExt, SearchOption.AllDirectories).FirstOrDefault();
+                    if (match != null)
+                    {
+                        resolvedPath = match;
+                        return true;
+                    }
+                }
+                catch { }
+            }
+        }
+        else
+        {
+            foreach (var candidate in new[] { $"/usr/bin/{nameOrPath}", $"/usr/local/bin/{nameOrPath}", $"/bin/{nameOrPath}" })
+            {
+                if (File.Exists(candidate))
+                {
+                    resolvedPath = candidate;
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

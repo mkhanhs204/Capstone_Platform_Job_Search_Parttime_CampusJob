@@ -17,8 +17,7 @@ public static class ApplicationAutoCompletionPolicy
             VietnamTimeHelper.GetShiftEndUtc(shift) <= nowUtc.Subtract(GracePeriod);
     }
 
-    // The current shift contract is same-day work in Vietnam (UTC+7).
+    // Shared with job posting and offer validation, including next-day end times.
     public static bool IsValidShift(JobTimeSlot? shift) => shift is not null &&
-        shift.WorkDate != DateOnly.MinValue && shift.StartTime >= TimeSpan.Zero &&
-        shift.EndTime < TimeSpan.FromDays(1) && shift.StartTime < shift.EndTime;
+        CampusJob.Domain.Rules.ShiftTimeRules.IsValidShift(shift.WorkDate, shift.StartTime, shift.EndTime);
 }
