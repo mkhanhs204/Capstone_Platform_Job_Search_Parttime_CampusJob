@@ -1,3 +1,5 @@
+using CampusJob.Application.Features.Applications;
+using CampusJob.Application.Features.Offers;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.DTOs;
@@ -27,6 +29,8 @@ public class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications
             .Include(a => a.JobSeeker)
                 .ThenInclude(js => js.User)
+            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
+            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Job)
                     .ThenInclude(j => j.Recruiter)
@@ -133,8 +137,7 @@ public class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications.AsNoTracking()
             .Where(item => item.Id > afterApplicationId && item.Status == ApplicationStatus.Offered &&
                 (!item.OfferedAtUtc.HasValue || !item.OfferExpiresAtUtc.HasValue || item.OfferExpiresAtUtc <= nowUtc ||
-                 item.OfferedAtUtc <= twelveHoursAgo || item.JobTimeSlot.WorkDate < date ||
-                 item.JobTimeSlot.WorkDate == date && item.JobTimeSlot.StartTime <= time))
+                 item.OfferedAtUtc <= twelveHoursAgo))
             .OrderBy(item => item.Id).Take(batchSize)
             .Select(item => new OfferExpirationCandidateDto(item.Id, item.JobSeekerId)).ToArrayAsync(cancellationToken);
     }
@@ -142,6 +145,8 @@ public class ApplicationRepository : IApplicationRepository
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
+            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
+            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Job)
                     .ThenInclude(j => j.Recruiter)
@@ -163,6 +168,8 @@ public class ApplicationRepository : IApplicationRepository
 
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
+            .Include(application => application.Job).ThenInclude(j => j.Recruiter)
+            .Include(application => application.JobRecurringShift)
             .Include(application => application.JobTimeSlot)
                 .ThenInclude(shift => shift.Job)
                     .ThenInclude(job => job.Recruiter)
@@ -192,21 +199,15 @@ public class ApplicationRepository : IApplicationRepository
             .Include(application => application.Job)
                 .ThenInclude(job => job.Recruiter)
                     .ThenInclude(recruiter => recruiter.User)
+            .Include(application => application.Job).ThenInclude(j => j.Recruiter)
+            .Include(application => application.JobRecurringShift)
             .Include(application => application.JobTimeSlot)
             .OrderByDescending(application => application.OfferedAtUtc).ThenByDescending(application => application.Id)
             .Skip((pageNumber - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
         if (items.Count == 0) return (Array.Empty<OfferInboxEntry>(), count);
-        var firstDate = items.Min(a => a.JobTimeSlot.WorkDate);
-        var lastDate = items.Max(a => a.JobTimeSlot.WorkDate);
-        var minDate = firstDate == DateOnly.MinValue ? firstDate : firstDate.AddDays(-1);
-        var maxDate = lastDate == DateOnly.MaxValue ? lastDate : lastDate.AddDays(1);
-        var confirmed = await _dbContext.Applications.AsNoTracking().Include(a => a.JobTimeSlot)
-            .Where(a => a.JobSeekerId == jobSeekerId && a.Status == ApplicationStatus.Confirmed &&
-                a.JobTimeSlot.WorkDate >= minDate && a.JobTimeSlot.WorkDate <= maxDate).ToListAsync(cancellationToken);
-        var entries = items.Select(a => new OfferInboxEntry(a, confirmed.Any(other => other.Id != a.Id &&
-            CampusJob.Domain.Rules.ShiftTimeRules.DoShiftsOverlap(a.JobTimeSlot.WorkDate, a.JobTimeSlot.StartTime, a.JobTimeSlot.EndTime,
-                other.JobTimeSlot.WorkDate, other.JobTimeSlot.StartTime, other.JobTimeSlot.EndTime)))).ToArray();
+        var confirmed = (await GetBySeekerIdAsync(jobSeekerId, cancellationToken)).Where(a => a.Status == ApplicationStatus.Confirmed).ToArray();
+        var entries = items.Select(a => new OfferInboxEntry(a, confirmed.Any(other => OfferImpactCalculator.Overlaps(a, other)))).ToArray();
         return (entries, count);
     }
 
@@ -216,6 +217,8 @@ public class ApplicationRepository : IApplicationRepository
         return _dbContext.Applications.AsNoTracking()
             .Include(application => application.Job)
                 .ThenInclude(job => job.Recruiter)
+            .Include(application => application.Job).ThenInclude(j => j.Recruiter)
+            .Include(application => application.JobRecurringShift)
             .Include(application => application.JobTimeSlot)
             .Include(application => application.ApplicationStatusHistories)
             .Include(application => application.ApplicationCriteriaResults)
@@ -391,6 +394,8 @@ public class ApplicationRepository : IApplicationRepository
             .Include(a => a.JobSeeker)
                 .ThenInclude(js => js.JobSeekerSkills)
                     .ThenInclude(jss => jss.Skill)
+            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
+            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Applications)
             .Include(a => a.JobRecurringShift)
@@ -457,6 +462,8 @@ public class ApplicationRepository : IApplicationRepository
             .AsSplitQuery()
             .Include(a => a.Job).ThenInclude(j => j.JobCandidateCriteria)
             .Include(a => a.Job).ThenInclude(j => j.Applications)
+            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
+            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot).ThenInclude(ts => ts.Applications)
             .Include(a => a.JobRecurringShift).ThenInclude(rs => rs.Applications)
             .Include(a => a.JobSeeker).ThenInclude(js => js.User)
@@ -473,6 +480,8 @@ public class ApplicationRepository : IApplicationRepository
     public async Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(long jobId, long applicationId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
+            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
+            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Applications)
             .Include(a => a.JobRecurringShift)
@@ -502,6 +511,8 @@ public class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications
             .AsNoTracking()
             .Include(a => a.Job)
+            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
+            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)
             .Include(a => a.JobRecurringShift)
             .Include(a => a.JobSeeker)

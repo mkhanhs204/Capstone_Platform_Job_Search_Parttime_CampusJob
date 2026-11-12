@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -48,7 +49,7 @@ public class GetMyJobOffersHandler(
                 window.HasValidOfferTerms, window.IsExpired, entry.HasConfirmedShiftConflict,
                 window.CanRespond && !entry.HasConfirmedShiftConflict, window.CanRespond,
                 recruiter?.LogoUrl ?? recruiter?.User?.AvatarUrl,
-                job?.Address ?? recruiter?.CompanyAddress);
+                job?.Address ?? recruiter?.CompanyAddress).WithWorkDetails(application);
         }).ToArray();
         return Result<PaginatedResult<OfferInboxItemDto>>.Success(new(items, count, query.PageNumber, query.PageSize));
     }

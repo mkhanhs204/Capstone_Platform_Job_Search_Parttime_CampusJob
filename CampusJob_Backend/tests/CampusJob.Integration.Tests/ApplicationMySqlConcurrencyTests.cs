@@ -310,7 +310,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
 
     private ApplyForShiftHandler Apply(CampusJobDbContext context, ApplicationScenario scenario, IUnitOfWork? uow = null, IJobSeekerCvRepository? cv = null) =>
         new(new ApplicationRepository(context), new ShiftRepository(context), uow ?? new EfUnitOfWork(context), new(),
-            new Actor(scenario.Owner), new UserRepository(context), cv ?? new JobSeekerCvRepository(context), _storage, new Clock());
+            new Actor(scenario.Owner), new UserRepository(context), cv ?? new JobSeekerCvRepository(context), _storage, new Clock(), jobs: new JobRepository(context));
     private UploadCvHandler Upload(CampusJobDbContext context, ApplicationScenario scenario, IUnitOfWork? uow = null, IJobSeekerCvRepository? cv = null) =>
         new(new Actor(scenario.Owner), cv ?? new JobSeekerCvRepository(context), _storage, uow ?? new EfUnitOfWork(context),
             new Clock(), new(), NullLogger<UploadCvHandler>.Instance);

@@ -56,8 +56,8 @@ public class ExpireJobOfferHandler(IApplicationRepository applications, IUnitOfW
             {
                 await applications.AddNotificationWithOutboxAsync(new Notification
                 {
-                    UserId = recipient, NotificationType = "JOB_OFFER_EXPIRED", Title = "Job offer expired",
-                    Content = $"The response deadline for '{item.Job.Title}' has been reached.", CreatedAtUtc = now
+                    UserId = recipient, NotificationType = "JOB_OFFER_EXPIRED", Title = "Lời mời nhận việc đã hết hạn",
+                    Content = $"Lời mời nhận việc cho công việc '{item.Job.Title}' đã hết hạn phản hồi.", CreatedAtUtc = now
                 }, new NotificationOutbox
                 {
                     EventKey = $"OFFER_EXPIRATION:{item.Id}:{recipient}", EventType = "APPLICATION_OFFER_EXPIRED",

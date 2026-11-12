@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -23,13 +24,13 @@ public class GetMyJobOfferDetailHandler(IApplicationRepository applications, ICu
         var window = OfferDeadlinePolicy.Evaluate(selected, now);
         var shift = selected.JobTimeSlot;
         var candidates = window.CanRespond
-            ? await applications.GetMyOverlappingApplicationsAsync(owner, shift.WorkDate, shift.StartTime, shift.EndTime, cancellationToken)
+            ? await applications.GetBySeekerIdAsync(owner, cancellationToken)
             : [];
         var impact = OfferImpactCalculator.Calculate(selected, candidates);
-        return Result<OfferDetailDto>.Success(new(selected.Id, selected.JobId, selected.JobTimeSlotId, selected.Job?.Title ?? string.Empty,
+        return Result<OfferDetailDto>.Success(new OfferDetailDto(selected.Id, selected.JobId, selected.JobTimeSlotId, selected.Job?.Title ?? string.Empty,
             selected.Job?.Recruiter?.CompanyName ?? string.Empty, selected.Job?.Address ?? string.Empty,
-            shift.WorkDate, shift.StartTime, shift.EndTime, selected.Status, window.EffectiveDeadlineUtc, now,
+            shift?.WorkDate ?? default, shift?.StartTime ?? default, shift?.EndTime ?? default, selected.Status, window.EffectiveDeadlineUtc, now,
             window.HasValidOfferTerms, window.IsExpired, window.CanRespond && impact.BlockingConfirmedApplications.Count == 0,
-            window.CanRespond, impact));
+            window.CanRespond, impact).WithWorkDetails(selected));
     }
 }

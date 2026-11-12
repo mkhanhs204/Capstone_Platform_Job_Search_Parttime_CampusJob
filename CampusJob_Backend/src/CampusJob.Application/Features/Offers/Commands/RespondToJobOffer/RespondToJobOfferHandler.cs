@@ -54,9 +54,9 @@ public class RespondToJobOfferHandler(IApplicationRepository applications, ICurr
                     throw new AppException(ErrorCode.OfferImpactVersionRequired);
                 if (!string.Equals(version, impact.ImpactVersion, StringComparison.Ordinal)) throw new AppException(ErrorCode.OfferImpactChanged);
                 if (impact.BlockingConfirmedApplications.Count > 0) throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
-                var capacity = snapshot.Capacity(selected.JobTimeSlot, now);
+                var capacity = snapshot.Capacity(selected, now);
                 // The existing OFFERED reservation becomes CONFIRMED; it does not consume a second seat.
-                if (capacity.Confirmed + capacity.Offered > selected.JobTimeSlot.Vacancies) throw new AppException(ErrorCode.ShiftVacanciesFull);
+                if (capacity.Confirmed + capacity.Offered > (selected.JobRecurringShift?.Vacancies ?? selected.JobTimeSlot?.Vacancies ?? selected.Job.Vacancies)) throw new AppException(ErrorCode.ShiftVacanciesFull);
             }
             await TransitionAsync(selected, target, reason, owner, now, cancellationToken);
             selected.RespondedAtUtc = now;
@@ -101,8 +101,8 @@ public class RespondToJobOfferHandler(IApplicationRepository applications, ICurr
         {
             await applications.AddNotificationWithOutboxAsync(new Notification
             {
-                UserId = recipient, NotificationType = reason, Title = "Job offer updated",
-                Content = $"Application for '{item.Job.Title}' is now {next}.", CreatedAtUtc = now
+                UserId = recipient, NotificationType = reason, Title = "Cập nhật lời mời nhận việc",
+                Content = $"Đơn ứng tuyển công việc '{item.Job.Title}' đã được cập nhật.", CreatedAtUtc = now
             }, new NotificationOutbox
             {
                 EventKey = $"OFFER_RESPONSE:{item.Id}:{next}:{recipient}", EventType = reason, RecipientUserId = recipient,

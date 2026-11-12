@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -68,7 +69,7 @@ public class GetApplicationDetailHandler
             application.AiScreeningTask?.Status,
             history,
             criteria
-        );
+        ).WithWorkDetails(application);
 
         return Result<ApplicationDetailDto>.Success(dto);
     }

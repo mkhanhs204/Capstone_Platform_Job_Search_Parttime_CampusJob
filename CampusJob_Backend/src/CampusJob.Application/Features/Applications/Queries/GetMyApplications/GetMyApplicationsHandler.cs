@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -55,7 +56,7 @@ public class GetMyApplicationsHandler
                 a.OfferExpiresAtUtc,
                 recruiter?.LogoUrl ?? recruiter?.User?.AvatarUrl,
                 job?.Address ?? recruiter?.CompanyAddress
-            );
+            ).WithWorkDetails(a);
         }).ToList();
 
         return Result<PaginatedResult<ApplicationDto>>.Success(

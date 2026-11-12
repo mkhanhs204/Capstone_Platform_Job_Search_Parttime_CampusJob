@@ -52,8 +52,8 @@ public class WithdrawApplicationHandler(
             await applicationRepository.AddNotificationWithOutboxAsync(new Notification
             {
                 UserId = recruiterId, NotificationType = "APPLICATION_WITHDRAWN",
-                Title = "Application withdrawn",
-                Content = $"An applicant withdrew from '{application.Job.Title}'.",
+                Title = "Ứng viên đã rút đơn",
+                Content = $"Một ứng viên đã rút đơn ứng tuyển công việc '{application.Job.Title}'.",
                 CreatedAtUtc = now
             }, new NotificationOutbox
             {

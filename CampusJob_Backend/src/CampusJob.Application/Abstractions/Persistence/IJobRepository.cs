@@ -6,6 +6,7 @@ namespace CampusJob.Application.Abstractions.Persistence;
 
 public interface IJobRepository
 {
+    Task<Job?> GetForApplicationUpdateAsync(long id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
     Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
     Task<Job?> GetJobDetailAsync(long id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
     Task<IReadOnlyList<Job>> GetFeaturedJobsAsync(int limit = 6, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(Array.Empty<Job>());
