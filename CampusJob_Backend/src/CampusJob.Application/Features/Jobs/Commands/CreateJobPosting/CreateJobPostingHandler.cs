@@ -38,13 +38,6 @@ public class CreateJobPostingHandler(
         if (!await jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken))
             throw new AppException(ErrorCode.CategoryNotFound);
 
-        if (command.RequiredSkills is { Count: > 0 })
-        {
-            var skillIds = command.RequiredSkills.Select(skill => skill.SkillId).ToList();
-            if (!await jobRepository.AllSkillsExistAsync(skillIds, cancellationToken))
-                throw new AppException(ErrorCode.SkillNotFound);
-        }
-
         string finalAddress = command.IsRemote && string.IsNullOrWhiteSpace(command.Address)
             ? "Làm việc trực tuyến (Online)"
             : command.Address.Trim();
@@ -121,11 +114,6 @@ public class CreateJobPostingHandler(
                     Vacancies = rs.Vacancies
                 }).ToList()
                 : new List<JobRecurringShift>(),
-            JobRequiredSkills = command.RequiredSkills?.Select(skill => new JobRequiredSkill
-            {
-                SkillId = skill.SkillId,
-                MinimumLevel = skill.MinimumLevel
-            }).ToList() ?? [],
             JobCandidateCriteria = command.CandidateCriteria?.Select(criterion => new JobCandidateCriterion
             {
                 CriterionName = criterion.CriterionName.Trim(),

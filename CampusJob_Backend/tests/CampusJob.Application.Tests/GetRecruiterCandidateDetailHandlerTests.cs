@@ -73,7 +73,6 @@ public class GetRecruiterCandidateDetailHandlerTests
             RecruiterId = recruiterId,
             Title = "Nhân viên Barista",
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
     }
@@ -715,7 +714,6 @@ public class GetRecruiterCandidateDetailHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(

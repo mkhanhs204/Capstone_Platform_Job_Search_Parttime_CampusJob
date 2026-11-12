@@ -91,6 +91,15 @@ flowchart LR
   - 1,691 / 1,691 unit tests pass (100%).
 
 ### 1.5 Thay đổi Recruiter Frontend Web
+
+**Yêu cầu kỹ năng của tin tuyển dụng:** Recruiter nhập văn bản vào `jobs.requirements`. Trang công khai dùng trường này cho mục “Yêu cầu công việc” và ẩn mục khi trống. Bỏ thẻ kỹ năng, mức kỹ năng và nội dung dự phòng từ tiêu chí AI. Cường, Duy Khánh và Hồ Minh Khánh đã đồng ý phạm vi thay đổi Public API và Web. API chi tiết giữ `requiredSkills: []` để tương thích với client cũ trong đợt chuyển đổi. Hồ sơ sinh viên vẫn dùng `skills` và `jobseeker_skills`.
+
+Xuất dữ liệu tin cũ, đối chiếu yêu cầu cần giữ và kiểm tra luồng chỉnh sửa tin trước khi áp dụng migration xóa `job_required_skills`. Backend đang chạy cần gỡ cả hai truy vấn đọc bảng trước thời điểm xóa. Nếu rollback về backend cũ, tạo lại bảng và phục hồi các liên kết đã xuất.
+
+**Ảnh bìa tin tuyển dụng:** Recruiter có thể chọn một ảnh JPEG, PNG hoặc WebP tối đa 5 MB, xem trước, thay hoặc gỡ. Tin mới có ảnh được lưu nháp để lấy ID, tải ảnh lên rồi mới xuất bản nếu được yêu cầu. Nếu upload lỗi, bản nháp được giữ để thử lại. Danh sách và chi tiết tin phía Recruiter đọc `coverImageUrl` nullable; tin cũ vẫn hiển thị khi không có ảnh.
+
+- **Hợp đồng tích hợp:** `jobs.cover_image_url` có thể `NULL`. Chủ tin dùng `PUT /api/jobs/{jobId}/cover-image` với multipart field `file` để tải hoặc thay ảnh và `DELETE` cùng route để gỡ. Dùng storage hiện có và lưu URL ảnh vào tin.
+- **Trương Trần Cường** quyết định cách bổ sung ảnh vào dữ liệu và màn hình công khai phía sinh viên. **Nguyễn Minh Hiếu** quyết định cách kiểm duyệt ảnh và thời điểm hiển thị công khai, kể cả trường hợp ảnh của tin đã duyệt bị thay.
 - **[JobForm.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/JobForm.tsx):**
   - 3 Tab đăng tin riêng biệt kèm hướng dẫn (Hint Box) giải thích cơ chế rõ ràng.
   - Tùy chọn `Online / Từ xa` (`isRemote`): Khi BẬT, ô nhập địa chỉ và công cụ bản đồ được **ẩn hoàn toàn**, thay bằng khung trực quan: `🌐 Công việc trực tuyến (Online): Người tìm việc làm việc từ xa, không yêu cầu địa điểm vật lý.`
@@ -265,7 +274,7 @@ Tính toán điểm tương thích (Match Score) giữa hồ sơ sinh viên và 
      + **Trường hợp 3 (`JobType.ProjectDeadline`):**
        * **BỎ QUA hoàn toàn tiêu chí so khớp lịch rảnh theo khung giờ cố định**, vì công việc làm tự do thời gian. Điểm thành phần lịch làm việc mặc định đạt điểm tuyệt đối.
        * Nếu `job.IsRemote == true`, **BỎ QUA tiêu chí tính khoảng cách địa lý (GPS Distance)**.
-       * Trọng số matching dồn 100% vào: Kỹ năng chuyên môn (`JobRequiredSkills`) và Tiêu chí sàng lọc AI (`JobCandidateCriteria`).
+       * Công thức matching hiện tại không dùng kỹ năng của tin. Duy Khánh quyết định riêng nếu cần bổ sung tiêu chí cho dự án.
 
 ---
 

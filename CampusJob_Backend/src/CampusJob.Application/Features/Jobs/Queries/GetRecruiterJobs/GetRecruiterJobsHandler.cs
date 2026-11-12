@@ -57,6 +57,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs
                 ExpiredAtUtc = j.ExpiredAtUtc,
                 JobType = j.JobType,
                 Deadline = j.Deadline,
+                CoverImageUrl = j.CoverImageUrl,
                 IsRemote = j.IsRemote,
                 TotalShifts = j.JobTimeSlots.Count,
                 TotalRecurringShifts = j.RecurringShifts.Count,

@@ -31,6 +31,5 @@ public record UpdateJobPostingCommand
     public bool PublishNow { get; init; }
     public List<UpdateJobShiftInput> Shifts { get; init; } = new();
     public List<UpdateRecurringShiftInput> RecurringShifts { get; init; } = new();
-    public List<UpdateJobSkillInput> RequiredSkills { get; init; } = new();
     public List<UpdateJobCriterionInput> CandidateCriteria { get; init; } = new();
 }

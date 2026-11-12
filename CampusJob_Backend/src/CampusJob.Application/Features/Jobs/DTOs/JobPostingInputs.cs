@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using CampusJob.Domain.Enums;
-
 namespace CampusJob.Application.Features.Jobs.DTOs;
 
 public interface IJobCriterionInput
@@ -22,12 +20,6 @@ public interface IJobShiftInput
     int Vacancies { get; }
 }
 
-public interface IJobSkillInput
-{
-    long SkillId { get; }
-    ProficiencyLevel? MinimumLevel { get; }
-}
-
 public record CreateJobShiftInput(
     DateOnly WorkDate = default,
     TimeSpan StartTime = default,
@@ -37,11 +29,6 @@ public record CreateJobShiftInput(
 {
     public long? Id => null;
 }
-
-public record CreateJobSkillInput(
-    long SkillId = 0,
-    ProficiencyLevel? MinimumLevel = null
-) : IJobSkillInput;
 
 public record CreateJobCriterionInput(
     string CriterionName = "",
@@ -57,11 +44,6 @@ public record UpdateJobShiftInput : IJobShiftInput
     public TimeSpan EndTime { get; init; }
     public int Vacancies { get; init; }
 }
-
-public record UpdateJobSkillInput(
-    long SkillId = 0,
-    ProficiencyLevel? MinimumLevel = null
-) : IJobSkillInput;
 
 public record UpdateJobCriterionInput(
     long? Id = null,

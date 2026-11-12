@@ -13,7 +13,6 @@ import {
   normalizeJobStatus,
   normalizeJobType,
   recruitersApi,
-  type CreateJobSkillPayload,
   type RecruiterJobDetailDto,
   type SalaryType,
 } from "../../api"
@@ -33,12 +32,6 @@ import {
   toShortTime,
   toTimeSpanString,
 } from "../../utils/shiftTimeHelper"
-
-interface SelectedSkill {
-  skillId: number
-  skillName: string
-  minimumLevel: "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
-}
 
 interface ShiftFormItem {
   id?: number
@@ -74,13 +67,6 @@ interface CriterionFormItem {
   isRequired: boolean
 }
 
-const AVAILABLE_SKILLS = [
-  { id: 1, name: "Giao tiếp tiếng Anh" },
-  { id: 2, name: "Pha chế cơ bản" },
-  { id: 3, name: "Tin học văn phòng" },
-  { id: 4, name: "Làm việc nhóm" },
-]
-
 function generateAutoShiftName(startTime: string, endTime: string): string {
   const startHour = Number(startTime.slice(0, 2))
   const endHour = Number(endTime.slice(0, 2))
@@ -108,6 +94,22 @@ export default function JobForm({ id }: { id?: number }) {
   const [loading, setLoading] = useState(Boolean(id))
   const [submitting, setSubmitting] = useState(false)
   const [existingJob, setExistingJob] = useState<RecruiterJobDetailDto | null>(null)
+  const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null)
+  const [coverFile, setCoverFile] = useState<File | null>(null)
+  const [coverPreview, setCoverPreview] = useState<string | null>(null)
+  const [removeCover, setRemoveCover] = useState(false)
+  const [coverError, setCoverError] = useState("")
+  const savedDraftId = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!coverFile) {
+      setCoverPreview(null)
+      return
+    }
+    const previewUrl = URL.createObjectURL(coverFile)
+    setCoverPreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [coverFile])
 
   // Form Fields
   const [title, setTitle] = useState("")
@@ -193,9 +195,6 @@ export default function JobForm({ id }: { id?: number }) {
   const [deadlineDate, setDeadlineDate] = useState("")
   const [deadlineTime, setDeadlineTime] = useState("")
 
-  // Skills (JobRequiredSkills)
-  const [selectedSkills, setSelectedSkills] = useState<SelectedSkill[]>([])
-
   // Shifts (JobTimeSlots)
   const [shifts, setShifts] = useState<ShiftFormItem[]>([])
 
@@ -263,6 +262,7 @@ export default function JobForm({ id }: { id?: number }) {
         .then((job) => {
           if (!active) return
           setExistingJob(job)
+          setCoverImageUrl(job.coverImageUrl ?? null)
           setTitle(job.title)
           setCategoryId(job.categoryId)
           setAddress(job.address)
@@ -343,25 +343,6 @@ export default function JobForm({ id }: { id?: number }) {
             setProjectDeadlineTime("")
           }
 
-          // Load existing required skills
-          if (job.requiredSkills && job.requiredSkills.length > 0) {
-            setSelectedSkills(
-              job.requiredSkills.map((s) => ({
-                skillId: s.skillId,
-                skillName:
-                  s.skillName ||
-                  AVAILABLE_SKILLS.find((sk) => sk.id === s.skillId)?.name ||
-                  `Kỹ năng #${s.skillId}`,
-                minimumLevel: (s.minimumLevel === 2 || String(s.minimumLevel).toUpperCase() === "ADVANCED"
-                  ? "ADVANCED"
-                  : s.minimumLevel === 1 || String(s.minimumLevel).toUpperCase() === "INTERMEDIATE"
-                  ? "INTERMEDIATE"
-                  : "BEGINNER") as "BEGINNER" | "INTERMEDIATE" | "ADVANCED",
-              }))
-            )
-          } else {
-            setSelectedSkills([])
-          }
 
           // Load existing shifts WITH id and application stats preserved!
           if (job.shifts && job.shifts.length > 0) {
@@ -458,27 +439,6 @@ export default function JobForm({ id }: { id?: number }) {
       : typeof projectVacancies === "number"
       ? projectVacancies
       : Number(projectVacancies) || 0
-
-  // Skills handlers
-  const toggleSkill = (skill: { id: number; name: string }) => {
-    setSelectedSkills((prev) => {
-      const exists = prev.find((s) => s.skillId === skill.id)
-      if (exists) {
-        return prev.filter((s) => s.skillId !== skill.id)
-      }
-      return [...prev, { skillId: skill.id, skillName: skill.name, minimumLevel: "BEGINNER" }]
-    })
-  }
-
-  const updateSkillLevel = (skillId: number, level: "BEGINNER" | "INTERMEDIATE" | "ADVANCED") => {
-    setSelectedSkills((prev) =>
-      prev.map((s) => (s.skillId === skillId ? { ...s, minimumLevel: level } : s))
-    )
-  }
-
-  const removeSkill = (skillId: number) => {
-    setSelectedSkills((prev) => prev.filter((s) => s.skillId !== skillId))
-  }
 
   const formatShiftTimeLabel = (startTime: string, endTime: string) =>
     formatShiftTimeRange(startTime, endTime, " - ")
@@ -774,6 +734,7 @@ export default function JobForm({ id }: { id?: number }) {
   }
 
   const submit = async (publish: boolean) => {
+    if (submitting) return
     const n: Record<string, string> = {}
     if (!title.trim()) n.title = "Vui lòng nhập tiêu đề công việc."
     else if (title.trim().length < 5) n.title = "Tiêu đề công việc cần ít nhất 5 ký tự."
@@ -947,11 +908,6 @@ export default function JobForm({ id }: { id?: number }) {
     setSubmitting(true)
     setMsg("")
 
-    const skillsPayload: CreateJobSkillPayload[] = selectedSkills.map((s) => ({
-      skillId: s.skillId,
-      minimumLevel: s.minimumLevel === "ADVANCED" ? 2 : s.minimumLevel === "INTERMEDIATE" ? 1 : 0,
-    }))
-
     // Chuyển đổi hạn chót (Ngày + Giờ:Phút) sang UTC ISO string
     let expiredIso: string | null = null
     if (deadlineDate) {
@@ -992,8 +948,7 @@ export default function JobForm({ id }: { id?: number }) {
       salaryType: salaryType,
       expiredAtUtc: expiredIso,
       publishNow: publish,
-      requiredSkills: skillsPayload,
-      vacancies: jobTypeNumeric === 3 ? (projectVacancies ? Number(projectVacancies) : 1) : null,
+      vacancies: jobTypeNumeric === 3 ? (projectVacancies ? Number(projectVacancies) : 1) : undefined,
       deadline: projectDeadlineIso,
       isRemote: Boolean(isRemote),
       shifts:
@@ -1021,33 +976,65 @@ export default function JobForm({ id }: { id?: number }) {
           : [],
     }
 
+    const coverChanged = Boolean(coverFile) || removeCover
+    const deferPublication = publish && coverChanged && !isExistingOpenJob
+    const updateCriteria = criteria.map(({ id, criterionName, criterionValue, isRequired }) => ({
+      id, criterionName, criterionValue, isRequired,
+    }))
+    let jobId = id ?? savedDraftId.current
+    let saved = false
+
     try {
-      if (id) {
-        // Update Job (preserve shift.id, recurringShift.id and criterion.id!)
-        await recruitersApi.updateJob(id, {
-          ...payloadCommon,
-          candidateCriteria: criteria.map((c) => ({
-            id: c.id,
-            criterionName: c.criterionName,
-            criterionValue: c.criterionValue,
-            isRequired: c.isRequired,
-          })),
+      let updatedJob: RecruiterJobDetailDto | undefined
+      if (jobId) {
+        updatedJob = await recruitersApi.updateJob(jobId, {
+          ...payloadCommon, publishNow: publish && !deferPublication, candidateCriteria: updateCriteria,
         })
       } else {
-        // Create Job
-        await recruitersApi.createJob({
+        const created = await recruitersApi.createJob({
           ...payloadCommon,
-          candidateCriteria: criteria.map((c) => ({
-            criterionName: c.criterionName,
-            criterionValue: c.criterionValue,
-            isRequired: c.isRequired,
+          publishNow: publish && !deferPublication,
+          candidateCriteria: updateCriteria.map(({ criterionName, criterionValue, isRequired }) => ({
+            criterionName, criterionValue, isRequired,
+          })),
+        })
+        jobId = created.jobId
+        if (coverChanged) savedDraftId.current = jobId
+      }
+      saved = true
+
+      if (coverFile) {
+        setCoverImageUrl(await recruitersApi.uploadJobCover(jobId, coverFile))
+        setCoverFile(null)
+      } else if (removeCover) {
+        await recruitersApi.removeJobCover(jobId)
+        setCoverImageUrl(null)
+        setRemoveCover(false)
+      }
+
+      if (deferPublication) {
+        const draft = updatedJob ?? await recruitersApi.getJobManageDetail(jobId)
+        await recruitersApi.updateJob(jobId, {
+          ...payloadCommon,
+          publishNow: true,
+          shifts: draft.shifts.map(({ id, workDate, startTime, endTime, vacancies }) => ({
+            id, workDate, startTime, endTime, vacancies,
+          })),
+          recurringShifts: draft.recurringShifts?.map(({ id, shiftName, daysOfWeek, startDate, endDate, startTime, endTime, vacancies }) => ({
+            id, shiftName, daysOfWeek, startDate, endDate, startTime, endTime, vacancies,
+          })),
+          candidateCriteria: draft.candidateCriteria.map(({ id, criterionName, criterionValue, isRequired }) => ({
+            id, criterionName, criterionValue, isRequired,
           })),
         })
       }
 
-      window.location.hash = id ? `#/r/job/${id}` : "#/r/jobs"
+      window.location.hash = id || coverChanged || savedDraftId.current ? `#/r/job/${jobId}` : "#/r/jobs"
     } catch (e) {
-      setMsg(getErrorMessage(e))
+      const error = getErrorMessage(e)
+      setMsg(saved && savedDraftId.current
+        ? `Đã lưu bản nháp. ${error} Bạn có thể thử lại trên form này.`
+        : saved && coverChanged ? `Đã lưu nội dung tin. ${error}` : error)
     } finally {
       setSubmitting(false)
     }
@@ -1065,7 +1052,7 @@ export default function JobForm({ id }: { id?: number }) {
     <RecruiterShell
       active="new"
       title={id ? `Chỉnh sửa: ${existingJob?.title || title}` : "Đăng tin tuyển dụng theo ca"}
-      intro="Nhập thông tin chi tiết về vị trí, các ca làm việc cụ thể, kỹ năng cần thiết và tiêu chí sàng lọc tự động bằng AI."
+      intro="Nhập thông tin chi tiết về vị trí, các ca làm việc cụ thể, yêu cầu đối với sinh viên và tiêu chí sàng lọc tự động bằng AI."
       action={
         <a
           href={id ? `#/r/job/${id}` : "#/r/jobs"}
@@ -1154,13 +1141,66 @@ export default function JobForm({ id }: { id?: number }) {
                     </label>
                   </div>
 
+                  <div className="space-y-2">
+                    <label htmlFor="job-cover-image" className="block text-sm font-semibold text-navy">
+                      Ảnh bìa tin tuyển dụng <span className="font-normal text-ink-soft">(tùy chọn)</span>
+                    </label>
+                    {((coverFile && coverPreview) || (!removeCover && coverImageUrl)) && (
+                      <img
+                        key={(coverFile && coverPreview) || coverImageUrl}
+                        src={(coverFile && coverPreview) || coverImageUrl || undefined}
+                        alt="Ảnh bìa tin tuyển dụng"
+                        className="aspect-video w-full max-w-sm rounded-xl border border-rule object-cover"
+                        onError={(event) => { event.currentTarget.style.display = "none" }}
+                      />
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        id="job-cover-image"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={submitting || isExistingClosedOrExpired}
+                        className="block max-w-full text-sm text-ink-soft file:mr-3 file:rounded-lg file:border-0 file:bg-brand/10 file:px-3 file:py-2 file:font-semibold file:text-brand"
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0]
+                          event.currentTarget.value = ""
+                          if (!file) return
+                          if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size === 0 || file.size > 5 * 1024 * 1024) {
+                            setCoverError("Chọn ảnh JPEG, PNG hoặc WebP có dung lượng tối đa 5 MB.")
+                            return
+                          }
+                          setCoverFile(file)
+                          setRemoveCover(false)
+                          setCoverError("")
+                        }}
+                      />
+                      {(coverFile || (!removeCover && coverImageUrl)) && (
+                        <Button type="button" variant="ghost" disabled={submitting || isExistingClosedOrExpired}
+                          onClick={() => {
+                            setCoverFile(null)
+                            setRemoveCover(Boolean(coverImageUrl) && !coverFile)
+                            setCoverError("")
+                          }}>
+                          {coverFile ? "Bỏ ảnh đã chọn" : "Gỡ ảnh"}
+                        </Button>
+                      )}
+                      {removeCover && (
+                        <Button type="button" variant="ghost" disabled={submitting} onClick={() => setRemoveCover(false)}>
+                          Hoàn tác gỡ ảnh
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-xs text-ink-soft">JPEG, PNG hoặc WebP, tối đa 5 MB. Ảnh tỷ lệ 16:9 hiển thị đầy đủ trong danh sách.</p>
+                    {coverError && <p role="alert" className="text-sm text-danger">{coverError}</p>}
+                  </div>
+
                   {/* KHỐI CHỌN LOẠI HÌNH TUYỂN DỤNG CỐT LÕI */}
                   <div>
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-sm font-semibold text-navy">
                         Hình thức & Loại hình tuyển dụng *
                       </span>
-                      {Boolean(id) && (
+                      {Boolean(id || savedDraftId.current) && (
                         <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-0.5 font-medium">
                           🔒 Cố định theo bài đăng gốc
                         </span>
@@ -1173,7 +1213,7 @@ export default function JobForm({ id }: { id?: number }) {
                         { id: "DEADLINE" as const, icon: "⏳", label: "Dự án / Freelance (Theo deadline)" },
                       ].map((tab) => {
                         const active = scheduleMode === tab.id
-                        const isLocked = Boolean(id) && !active
+                        const isLocked = Boolean(id || savedDraftId.current) && !active
                         return (
                           <button
                             key={tab.id}
@@ -1566,12 +1606,12 @@ export default function JobForm({ id }: { id?: number }) {
 
                   <label className="block">
                     <div className="mb-1.5">
-                      <span className="text-sm font-semibold text-navy">Yêu cầu khác đối với sinh viên</span>
+                      <span className="text-sm font-semibold text-navy">Yêu cầu đối với sinh viên</span>
                     </div>
                     <textarea
                       rows={3}
                       maxLength={2000}
-                      placeholder="Trang phục, tác phong, lịch làm việc..."
+                      placeholder="Ví dụ: Biết sử dụng máy POS, có thể làm tối thứ Sáu."
                       value={req}
                       onChange={(e) => setReq(e.target.value)}
                       className={areaCls}
@@ -1582,84 +1622,15 @@ export default function JobForm({ id }: { id?: number }) {
               </Card>
             </div>
 
-            {/* 2. Kỹ năng yêu cầu từ danh mục */}
-            <div id="sec-skills">
-              <Card
-                title="2. Kỹ năng yêu cầu"
-                aside={
-                  <span className="rounded-full bg-snow px-3 py-1 text-xs font-semibold text-ink-soft">
-                    Đã chọn {selectedSkills.length}
-                  </span>
-                }
-              >
-                <div className="flex flex-wrap gap-2">
-                  {AVAILABLE_SKILLS.map((sk) => {
-                    const isSelected = selectedSkills.some((s) => s.skillId === sk.id)
-                    return (
-                      <button
-                        key={sk.id}
-                        type="button"
-                        onClick={() => toggleSkill(sk)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                          isSelected
-                            ? "bg-brand text-white shadow-sm ring-2 ring-brand/20"
-                            : "border border-rule bg-white text-navy hover:bg-mist"
-                        }`}
-                      >
-                        <span>{isSelected ? "✓" : "+"}</span>
-                        <span>{sk.name}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-
-                {selectedSkills.length > 0 && (
-                  <div className="mt-3 divide-y divide-rule rounded-2xl border border-rule bg-snow px-4 py-1">
-                    {selectedSkills.map((sk) => (
-                      <div
-                        key={sk.skillId}
-                        className="flex flex-wrap items-center justify-between gap-3 py-2"
-                      >
-                        <span className="font-semibold text-sm text-navy">{sk.skillName}</span>
-                        <div className="flex items-center gap-2.5">
-                          <select
-                            value={sk.minimumLevel}
-                            onChange={(e) =>
-                              updateSkillLevel(
-                                sk.skillId,
-                                e.target.value as "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
-                              )
-                            }
-                            className="rounded-xl border border-rule bg-white px-2.5 py-1 text-xs font-semibold text-navy focus:border-brand focus:outline-none"
-                          >
-                            <option value="BEGINNER">Cơ bản</option>
-                            <option value="INTERMEDIATE">Trung cấp</option>
-                            <option value="ADVANCED">Nâng cao</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => removeSkill(sk.skillId)}
-                            className="rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-red-50 cursor-pointer"
-                          >
-                            Xóa
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </div>
-
-            {/* 3. Lịch làm việc */}
+            {/* 2. Lịch làm việc */}
             <div id="sec-shifts">
               <Card
                 title={
                   scheduleMode === "SPECIFIC"
-                    ? "3. Lịch làm việc & Ca làm"
+                    ? "2. Lịch làm việc & Ca làm"
                     : scheduleMode === "RECURRING"
-                    ? "3. Lịch làm việc & Chu kỳ tuần"
-                    : "3. Hạn hoàn thành & Bàn giao sản phẩm"
+                    ? "2. Lịch làm việc & Chu kỳ tuần"
+                    : "2. Hạn hoàn thành & Bàn giao sản phẩm"
                 }
                 aside={
                   <span className="rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand">
@@ -2220,10 +2191,10 @@ export default function JobForm({ id }: { id?: number }) {
               </Card>
             </div>
 
-            {/* 4. Tiêu chí sàng lọc CV tự động bằng AI */}
+            {/* 3. Tiêu chí sàng lọc CV tự động bằng AI */}
             <div id="sec-criteria">
               <Card
-                title="4. Tiêu chí sàng lọc AI"
+                title="3. Tiêu chí sàng lọc AI"
                 aside={
                   <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">
                     ✨ {criteria.length}/5 tiêu chí

@@ -136,10 +136,6 @@ public class UpdateJobPostingValidatorTests
                     Vacancies = 3
                 }
             },
-            RequiredSkills = new List<UpdateJobSkillInput>
-            {
-                new() { SkillId = 1, MinimumLevel = ProficiencyLevel.Beginner }
-            },
             CandidateCriteria = new List<UpdateJobCriterionInput>
             {
                 new() { Id = 100, CriterionName = "Độ tuổi", CriterionValue = "18 - 25", IsRequired = true }
@@ -622,25 +618,6 @@ public class UpdateJobPostingValidatorTests
     // =========================================================================
     // 9. KIỂM THỬ KỸ NĂNG YÊU CẦU (REQUIRED SKILLS)
     // =========================================================================
-
-    [Fact]
-    public void Validate_ShouldThrowValidationException_WhenDuplicateSkillsFound()
-    {
-        // Arrange
-        var command = CreateValidCommand() with
-        {
-            RequiredSkills = new List<UpdateJobSkillInput>
-            {
-                new() { SkillId = 5, MinimumLevel = ProficiencyLevel.Beginner },
-                new() { SkillId = 5, MinimumLevel = ProficiencyLevel.Advanced }
-            }
-        };
-
-        // Act & Assert
-        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
-        Assert.True(ex.Errors.ContainsKey("RequiredSkills"));
-        Assert.Contains("Duplicate SkillId", ex.Errors["RequiredSkills"][0]);
-    }
 
     // =========================================================================
     // 10. KIỂM THỬ TIÊU CHÍ AI (CANDIDATE CRITERIA)

@@ -553,6 +553,15 @@ export default function RJobDetail({ id }: { id: number }) {
       <div className="grid gap-6 xl:grid-cols-[1fr_360px] items-start">
         {/* CỘT TRÁI (2/3): Bảng Ca làm việc / Nhóm ca / Dự án, Tiêu chí AI, Nội dung chi tiết */}
         <div className="space-y-6">
+          {job.coverImageUrl && (
+            <img
+              key={job.coverImageUrl}
+              src={job.coverImageUrl}
+              alt={`Ảnh bìa tin ${job.title}`}
+              className="aspect-video w-full rounded-2xl border border-rule object-cover"
+              onError={(event) => { event.currentTarget.style.display = "none" }}
+            />
+          )}
           {/* 1. Bảng tiến độ ca làm việc / nhóm ca / thông tin dự án */}
           {isRecurring ? (
             <Card title="Lịch các nhóm ca làm việc cố định">
@@ -980,7 +989,7 @@ export default function RJobDetail({ id }: { id: number }) {
           </Card>
         </div>
 
-        {/* CỘT PHẢI (1/3): Thông tin tổng quan & Kỹ năng yêu cầu */}
+        {/* CỘT PHẢI (1/3): Thông tin tổng quan */}
         <div className="space-y-6">
           {/* Cảnh báo nổi bật duy nhất theo thứ tự ưu tiên (Single Notification Banner) */}
           {normStatus !== "Draft" && (() => {
@@ -1234,30 +1243,6 @@ export default function RJobDetail({ id }: { id: number }) {
             </div>
           </Card>
 
-          {/* 5. Kỹ năng yêu cầu */}
-          <Card title={`Kỹ năng yêu cầu (${job.requiredSkills?.length || 0})`}>
-            {job.requiredSkills && job.requiredSkills.length > 0 ? (
-              <div className="space-y-2.5">
-                {job.requiredSkills.map((sk) => (
-                  <div
-                    key={sk.skillId}
-                    className="flex items-center justify-between rounded-xl border border-rule bg-snow px-3.5 py-2.5 text-xs"
-                  >
-                    <span className="font-bold text-navy">
-                      {sk.skillName || `Kỹ năng #${sk.skillId}`}
-                    </span>
-                    <span className="rounded-md bg-sky px-2.5 py-1 font-bold text-brand">
-                      {getProficiencyLabel(sk.minimumLevel)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-ink-soft">
-                Không bắt buộc kỹ năng chuyên môn cụ thể.
-              </p>
-            )}
-          </Card>
         </div>
       </div>
 

@@ -27,7 +27,6 @@ public class CreateJobPostingHandlerTests
     private class FakeJobRepository : IJobRepository
     {
         public readonly HashSet<int> ExistingCategoryIds = new();
-        public readonly HashSet<long> ExistingSkillIds = new();
         public readonly List<Job> AddedJobs = new();
         public bool ThrowOnAdd { get; set; } = false;
 
@@ -67,12 +66,6 @@ public class CreateJobPostingHandlerTests
             return Task.FromResult(ExistingCategoryIds.Contains(categoryId));
         }
 
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default)
-        {
-            if (skillIds.Count == 0) return Task.FromResult(true);
-            var allExist = skillIds.All(id => ExistingSkillIds.Contains(id));
-            return Task.FromResult(allExist);
-        }
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
             string recruiterId,
             string? keyword,
@@ -215,8 +208,6 @@ public class CreateJobPostingHandlerTests
             UrgentPostsRemaining = 2
         };
         _jobRepo.ExistingCategoryIds.Add(1);
-        _jobRepo.ExistingSkillIds.Add(10);
-        _jobRepo.ExistingSkillIds.Add(20);
     }
 
     private CreateJobPostingHandler CreateHandler()
@@ -256,10 +247,6 @@ public class CreateJobPostingHandlerTests
                     EndTime = new TimeSpan(12, 0, 0),
                     Vacancies = 2
                 }
-            },
-            RequiredSkills = new List<CreateJobSkillInput>
-            {
-                new() { SkillId = 10, MinimumLevel = ProficiencyLevel.Beginner }
             },
             CandidateCriteria = new List<CreateJobCriterionInput>
             {
@@ -349,7 +336,6 @@ public class CreateJobPostingHandlerTests
         {
             Requirements = "   ",
             Vacancies = 0,
-            RequiredSkills = null!,
             CandidateCriteria = null!
         };
 
@@ -360,7 +346,6 @@ public class CreateJobPostingHandlerTests
         Assert.Equal(JobStatus.Draft, job.Status);
         Assert.Null(job.Requirements);
         Assert.Equal(1, job.Vacancies);
-        Assert.Empty(job.JobRequiredSkills);
         Assert.Empty(job.JobCandidateCriteria);
     }
 
@@ -418,44 +403,6 @@ public class CreateJobPostingHandlerTests
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.CategoryNotFound.Code, ex.ErrorCode.Code);
-    }
-
-    [Fact]
-    public async Task HandleAsync_ShouldThrowAppException_WhenRequiredSkillDoesNotExist()
-    {
-        var handler = CreateHandler();
-        var command = CreateValidCommand() with
-        {
-            RequiredSkills = new List<CreateJobSkillInput>
-            {
-                new() { SkillId = 99999, MinimumLevel = ProficiencyLevel.Beginner }
-            }
-        };
-
-        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
-        Assert.Equal(ErrorCode.SkillNotFound.Code, ex.ErrorCode.Code);
-    }
-
-    [Fact]
-    public async Task HandleAsync_ShouldNotValidateSkills_WhenRequiredSkillsIsNull()
-    {
-        var handler = CreateHandler();
-        var command = CreateValidCommand() with { RequiredSkills = null! };
-
-        var result = await handler.HandleAsync(command);
-
-        Assert.True(result.IsSuccess);
-    }
-
-    [Fact]
-    public async Task HandleAsync_ShouldNotValidateSkills_WhenRequiredSkillsIsEmpty()
-    {
-        var handler = CreateHandler();
-        var command = CreateValidCommand() with { RequiredSkills = new List<CreateJobSkillInput>() };
-
-        var result = await handler.HandleAsync(command);
-
-        Assert.True(result.IsSuccess);
     }
 
     [Fact]
@@ -645,12 +592,6 @@ public class CreateJobPostingHandlerTests
         Assert.Equal(command.Shifts[0].StartTime, shift.StartTime);
         Assert.Equal(command.Shifts[0].EndTime, shift.EndTime);
         Assert.Equal(command.Shifts[0].Vacancies, shift.Vacancies);
-
-        // Skills mapping
-        Assert.Single(job.JobRequiredSkills);
-        var skill = job.JobRequiredSkills.First();
-        Assert.Equal(10, skill.SkillId);
-        Assert.Equal(ProficiencyLevel.Beginner, skill.MinimumLevel);
 
         // Criteria mapping
         Assert.Single(job.JobCandidateCriteria);

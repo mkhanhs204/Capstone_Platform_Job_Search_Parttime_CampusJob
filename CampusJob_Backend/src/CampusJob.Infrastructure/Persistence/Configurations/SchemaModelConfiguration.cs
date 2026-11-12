@@ -253,6 +253,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Title).HasColumnName("title").HasColumnType("varchar(150)").IsRequired().HasMaxLength(150);
             builder.Property(e => e.Description).HasColumnName("description").HasColumnType("text").IsRequired();
             builder.Property(e => e.Requirements).HasColumnName("requirements").HasColumnType("text");
+            builder.Property(e => e.CoverImageUrl).HasColumnName("cover_image_url").HasColumnType("varchar(2048)").HasMaxLength(2048);
             builder.Property(e => e.Urgent).HasColumnName("urgent").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
             builder.Property(e => e.Address).HasColumnName("address").HasColumnType("varchar(255)").IsRequired().HasMaxLength(255);
             builder.Property(e => e.Location).HasColumnName("location").HasColumnType("point").IsRequired().HasSpatialReferenceSystem(4326);
@@ -324,19 +325,6 @@ public static class SchemaModelConfiguration
             builder.HasIndex(e => e.JobId).HasDatabaseName("idx_recurring_shifts_job_id");
             builder.HasOne(e => e.Job).WithMany(e => e.RecurringShifts)
                 .HasForeignKey(e => e.JobId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_recurring_shifts_job");
-        });
-
-        modelBuilder.Entity<JobRequiredSkill>(builder =>
-        {
-            builder.ToTable("job_required_skills");
-            builder.HasKey(e => new { e.JobId, e.SkillId });
-            builder.Property(e => e.JobId).HasColumnName("job_id").HasColumnType("bigint").IsRequired().ValueGeneratedNever();
-            builder.Property(e => e.SkillId).HasColumnName("skill_id").HasColumnType("bigint").IsRequired().ValueGeneratedNever();
-            builder.Property(e => e.MinimumLevel).HasColumnName("minimum_level").HasColumnType("enum('BEGINNER','INTERMEDIATE','ADVANCED')").HasConversion(new DatabaseEnumConverter<ProficiencyLevel>());
-            builder.HasOne(e => e.Job).WithMany(e => e.JobRequiredSkills)
-                .HasForeignKey(e => e.JobId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_job_skill_job");
-            builder.HasOne(e => e.Skill).WithMany(e => e.JobRequiredSkills)
-                .HasForeignKey(e => e.SkillId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_job_skill_skill");
         });
 
         modelBuilder.Entity<JobCandidateCriterion>(builder =>

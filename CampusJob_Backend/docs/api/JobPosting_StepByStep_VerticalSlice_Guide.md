@@ -15,10 +15,10 @@
 
 ```mermaid
 flowchart TD
-    S0["Chặng 0: Chuẩn bị dữ liệu mẫu (Category, Skill, Quota cho Recruiter)"] --> S1
+    S0["Chặng 0: Chuẩn bị dữ liệu mẫu (Category, Quota cho Recruiter)"] --> S1
     S1["Chặng 1: API Tạo tin tuyển dụng kèm nhiều ca làm (POST /api/jobs)\nLưu nháp (DRAFT) hoặc Đăng ngay (OPEN + Trừ Quota + Ghi Ledger + Điểm tọa độ SRID 4326)"] --> S2
     S2["Chặng 2: API Xem danh sách tin tuyển dụng của Recruiter (GET /api/jobs/my-jobs)\nLọc theo Status, IsHidden, Keyword + Phân trang + Thống kê số ca & số đơn"] --> S3
-    S3["Chặng 3: API Xem chi tiết tin tuyển dụng của Recruiter (GET /api/jobs/{id}/manage)\nKiểm tra Resource Ownership + Xem chi tiết từng ca làm, kỹ năng, tiêu chí AI"] --> S4
+    S3["Chặng 3: API Xem chi tiết tin tuyển dụng của Recruiter (GET /api/jobs/{id}/manage)\nKiểm tra Resource Ownership + Xem chi tiết từng ca làm, yêu cầu, tiêu chí AI"] --> S4
     S4["Chặng 4: API Chỉnh sửa tin tuyển dụng & ca làm (PUT /api/jobs/{id})\nBảo vệ ca làm đã có ứng viên nộp đơn + Tự động kích hoạt AI Re-moderation khi đổi nội dung"] --> S5
     S5["Chặng 5: API Ẩn / Hiện tin tuyển dụng (PATCH /api/jobs/{id}/visibility)\nTách biệt cờ is_hidden với job_status + Chặn tự mở ẩn khi tin bị từ chối kiểm duyệt"] --> S6
     S6["Chặng 6: Xử lý tin tuyển dụng hết hạn tự động (JobExpirationWorker)\nHiểu cách dùng IServiceScopeFactory trong BackgroundService quét định kỳ 5 phút/lần"] --> S7
@@ -35,7 +35,7 @@ Trước khi bắt đầu gõ code, bạn cần nắm vững **4 bảng cốt l�
 Một tin tuyển dụng (`Job`) là **Aggregate Root** quản lý 3 tập thực thể con:
 - **`jobs` (`Job`)**: Lưu thông tin chung của tin đăng, tọa độ địa lý `Location` kiểu `POINT SRID 4326`, trạng thái vòng đời `Status` (`DRAFT`, `OPEN`, `CLOSED`, `EXPIRED`), cờ ẩn/hiện `IsHidden`, và trạng thái kiểm duyệt (`AiModerationStatus`, `ManagerModerationStatus`).
 - **`job_time_slots` (`JobTimeSlot`)**: Một tin tuyển dụng có **1 hoặc nhiều ca làm việc có ngày cụ thể** (`WorkDate`, `StartTime`, `EndTime`, `Vacancies`). Theo SDD 3.17, **chỉ tiêu tuyển dụng (`Vacancies`) nằm ở từng ca làm việc**, không nằm ở bảng `jobs`!
-- **`job_required_skills` (`JobRequiredSkill`)**: Các kỹ năng yêu cầu của công việc kèm mức độ tối thiểu (`BEGINNER`, `INTERMEDIATE`, `ADVANCED`).
+- **`jobs.requirements`**: Yêu cầu đối với sinh viên, gồm cả kỹ năng, nhập dưới dạng văn bản tùy chọn tối đa 2.000 ký tự. Tiêu chí sàng lọc AI dùng `job_candidate_criteria`.
 - **`job_candidate_criteria` (`JobCandidateCriterion`)**: Các tiêu chí sàng lọc ứng viên do Recruiter tự định nghĩa (ví dụ: `"TOEIC"` $\rightarrow$ `">= 650"`, `IsRequired = true`) để AI dựa vào đó chấm điểm CV khi ứng viên nộp đơn (UC-50).
 
 ### 2. Vòng đời `JobStatus` độc lập với cờ `IsHidden` và `AiModerationStatus`
@@ -70,13 +70,6 @@ INSERT IGNORE INTO categories (id, name, description) VALUES
 (3, 'Sự kiện / PG-PB', 'Hỗ trợ tổ chức sự kiện, hội thảo tại khuôn viên trường'),
 (4, 'IT / Thiết kế / Content', 'Thực tập lập trình, thiết kế đồ họa, viết bài fanpage');
 
--- 2. Thêm kỹ năng mẫu (bảng skills)
-INSERT IGNORE INTO skills (id, name, description) VALUES
-(1, 'Giao tiếp tiếng Anh', 'Khả năng giao tiếp cơ bản với khách nước ngoài'),
-(2, 'Pha chế cơ bản', 'Sử dụng máy pha Espresso và pha đồ uống cơ bản'),
-(3, 'Tin học văn phòng', 'Sử dụng thành thạo Word, Excel, Google Sheets'),
-(4, 'Làm việc nhóm', 'Phối hợp tốt trong môi trường nhịp độ nhanh');
-
 -- 3. Cấp sẵn 10 lượt đăng tin Thường và 5 lượt đăng tin Gấp cho mọi Recruiter đang có trong DB để test
 INSERT INTO recruiter_quotas (recruiter_id, normal_posts_remaining, urgent_posts_remaining)
 SELECT id, 10, 5
@@ -90,11 +83,13 @@ ON DUPLICATE KEY UPDATE
 
 ## 🚀 CHẶNG 1: API Tạo Tin Tuyển Dụng Kèm Nhiều Ca Làm (`POST /api/jobs`)
 
+**Ảnh bìa tùy chọn:** Khi có ảnh, lưu tin nháp để nhận `jobId`, rồi gửi `PUT /api/jobs/{jobId}/cover-image` với multipart field `file`. API trả về `coverImageUrl`. Sau khi tải ảnh thành công, dùng API sửa tin để xuất bản nếu người dùng chọn đăng ngay. Giữ ID ca, nhóm ca và tiêu chí của bản nháp khi xuất bản. Upload ảnh không tiêu thụ hạn ngạch.
+
 Với tin định kỳ (`RecurringParttime`), mỗi nhóm ca gửi `DaysOfWeek` dưới dạng chuỗi chứa mảng JSON không rỗng, ví dụ `"[1,3,5]"`. Mỗi phần tử phải là số nguyên từ `1` (Thứ Hai) đến `7` (Chủ Nhật). Quy tắc dùng chung cho tạo và sửa tin trả `400 Bad Request` tại `RecurringShifts` nếu một nhóm ca không hợp lệ. Có thể kiểm tra bằng các giá trị `"[]"`, `"invalid"` và `"[9]"`.
 
 ### 🧠 1. Hiểu luồng logic của API Tạo tin tuyển dụng (UC-53 & UC-50)
 
-Khi một Recruiter đã đăng nhập điền form Tạo tin tuyển dụng (gồm thông tin công việc + danh sách các ca làm việc + kỹ năng + tiêu chí AI) và bấm **Lưu nháp** hoặc **Đăng tin**, chuyện gì diễn ra?
+Khi một Recruiter đã đăng nhập điền form Tạo tin tuyển dụng (gồm thông tin công việc + danh sách các ca làm việc + yêu cầu + tiêu chí AI) và bấm **Lưu nháp** hoặc **Đăng tin**, chuyện gì diễn ra?
 
 ```mermaid
 sequenceDiagram
@@ -111,7 +106,7 @@ sequenceDiagram
     Controller->>Handler: HandleAsync(command)
     Handler->>Handler: 1. Kiểm tra ICurrentUser (đã đăng nhập & lấy RecruiterId)
     Handler->>Validator: 2. Validate Title, Address, Shifts (StartTime != EndTime, 1h <= Duration <= 12h, hỗ trợ ca đêm/ca qua đêm, Vacancies > 0, không trùng giờ), Criteria...
-    Handler->>JobRepo: 3. Kiểm tra CategoryId có tồn tại? Các SkillId có tồn tại?
+    Handler->>JobRepo: 3. Kiểm tra CategoryId có tồn tại?
     alt Không gửi Latitude/Longitude
         Handler->>Geo: 4. GeocodeAddressAsync(Address) -> lấy (Lat, Lng)
     end
@@ -120,7 +115,7 @@ sequenceDiagram
         Handler->>RecRepo: 6a. Kiểm tra Quota (Urgent hoặc Normal >= 1)
         Handler->>RecRepo: 6b. Trừ 1 Quota của Recruiter
     end
-    Handler->>JobRepo: 7. Tạo Entity Job (kèm JobTimeSlots, JobRequiredSkills, JobCandidateCriteria)
+    Handler->>JobRepo: 7. Tạo Entity Job (kèm JobTimeSlots và JobCandidateCriteria)
     Handler->>UoW: 8. SaveChangesAsync() (Để MySQL sinh ra job.Id tự tăng)
     alt PublishNow == true
         Handler->>RecRepo: 9. Ghi RecruiterQuotaLedger (JobId = job.Id, QuantityChange = -1, Reason = JOB_POSTED)
@@ -156,9 +151,6 @@ Mở file `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs` và cập n
 
     public static readonly ErrorCode CategoryNotFound =
         new(4004, "The selected category does not exist.", ErrorType.Validation);
-
-    public static readonly ErrorCode SkillNotFound =
-        new(4005, "One or more selected skills do not exist.", ErrorType.Validation);
 
     public static readonly ErrorCode JobStatusNotEditable =
         new(4006, "Closed or expired job postings cannot be edited.", ErrorType.Validation);
@@ -199,8 +191,8 @@ Mở file `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs` và cập n
 
 ---
 
-#### Bước 1.2: Mở rộng `IJobRepository` và `JobRepository` (Thêm hàm kiểm tra Category & Skill)
-Khi tạo tin tuyển dụng, ta cần kiểm tra `CategoryId` có tồn tại trong bảng `categories` không và danh sách `SkillId` có tồn tại trong bảng `skills` không.
+#### Bước 1.2: Mở rộng `IJobRepository` và `JobRepository` (Thêm hàm kiểm tra Category)
+Khi tạo tin tuyển dụng, ta cần kiểm tra `CategoryId` có tồn tại trong bảng `categories` không.
 
 1. Mở file `src/CampusJob.Application/Abstractions/Persistence/IJobRepository.cs` và cập nhật:
 ```csharp
@@ -219,26 +211,15 @@ public interface IJobRepository
 
     // --- Thêm cho Chặng 1 (Create Job Posting) ---
     Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default);
-    Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default);
 }
 ```
 
-2. Mở file `src/CampusJob.Infrastructure/Persistence/Repositories/JobRepository.cs` và thêm 2 hàm thực thi vào cuối class `JobRepository`:
+2. Mở file `src/CampusJob.Infrastructure/Persistence/Repositories/JobRepository.cs` và thêm hàm thực thi vào cuối class `JobRepository`:
 ```csharp
     // --- Thêm vào cuối class JobRepository ---
     public async Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Categories.AnyAsync(c => c.Id == categoryId, cancellationToken);
-    }
-
-    public async Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default)
-    {
-        if (skillIds.Count == 0)
-            return true;
-
-        var distinctIds = skillIds.Distinct().ToList();
-        var existingCount = await _dbContext.Skills.CountAsync(s => distinctIds.Contains(s.Id), cancellationToken);
-        return existingCount == distinctIds.Count;
     }
 ```
 
@@ -263,11 +244,6 @@ public record CreateJobShiftInput(
     TimeSpan StartTime = default,
     TimeSpan EndTime = default,
     int Vacancies = 0
-);
-
-public record CreateJobSkillInput(
-    long SkillId = 0,
-    ProficiencyLevel? MinimumLevel = null
 );
 
 public record CreateJobCriterionInput(
@@ -300,7 +276,6 @@ public record CreateJobPostingCommand
     public bool PublishNow { get; init; }
 
     public List<CreateJobShiftInput> Shifts { get; init; } = new();
-    public List<CreateJobSkillInput> RequiredSkills { get; init; } = new();
     public List<CreateJobCriterionInput> CandidateCriteria { get; init; } = new();
 }
 ```
@@ -560,23 +535,6 @@ public static class JobPostingValidationRules
             return;
         }
     }
-
-    public static void ValidateSkills<TSkill>(
-        IReadOnlyList<TSkill>? skills,
-        Dictionary<string, string[]> errors) where TSkill : IJobSkillInput
-    {
-        if (skills is not { Count: > 0 })
-            return;
-
-        var duplicateSkills = skills
-            .GroupBy(s => s.SkillId)
-            .Where(g => g.Count() > 1)
-            .Select(g => g.Key)
-            .ToList();
-
-        if (duplicateSkills.Count > 0)
-            errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
-    }
 }
 ```
 
@@ -610,7 +568,6 @@ public class CreateJobPostingValidator
 
         JobPostingValidationRules.ValidateShifts(command.Shifts, isCreate: true, errors);
         JobPostingValidationRules.ValidateDeadline(command.ExpiredAtUtc, command.Shifts, errors);
-        JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
         JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
 
         if (errors.Count > 0)
@@ -679,18 +636,10 @@ public class CreateJobPostingHandler
         if (!recruiterExists)
             throw new AppException(ErrorCode.RecruiterProfileNotFound);
 
-        // 4. Kiểm tra CategoryId và danh sách SkillId có tồn tại trong DB không
+        // 4. Kiểm tra CategoryId có tồn tại trong DB không
         var categoryExists = await _jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken);
         if (!categoryExists)
             throw new AppException(ErrorCode.CategoryNotFound);
-
-        if (command.RequiredSkills is { Count: > 0 })
-        {
-            var skillIds = command.RequiredSkills.Select(s => s.SkillId).ToList();
-            var allSkillsExist = await _jobRepository.AllSkillsExistAsync(skillIds, cancellationToken);
-            if (!allSkillsExist)
-                throw new AppException(ErrorCode.SkillNotFound);
-        }
 
         // 5. Xác định tọa độ địa lý (Point SRID 4326: X = Longitude, Y = Latitude)
         double latitude;
@@ -762,11 +711,6 @@ public class CreateJobPostingHandler
                     EndTime = s.EndTime,
                     Vacancies = s.Vacancies
                 }).ToList(),
-                JobRequiredSkills = command.RequiredSkills?.Select(s => new JobRequiredSkill
-                {
-                    SkillId = s.SkillId,
-                    MinimumLevel = s.MinimumLevel
-                }).ToList() ?? new List<JobRequiredSkill>(),
                 JobCandidateCriteria = command.CandidateCriteria?.Select(c => new JobCandidateCriterion
                 {
                     CriterionName = c.CriterionName.Trim(),
@@ -846,7 +790,7 @@ public class JobsController : ControllerBase
     }
 
     /// <summary>
-    /// UC-53 & UC-50: Recruiter tạo tin tuyển dụng mới kèm nhiều ca làm việc, kỹ năng và tiêu chí AI.
+    /// UC-53 & UC-50: Recruiter tạo tin tuyển dụng mới kèm nhiều ca làm việc, yêu cầu và tiêu chí AI.
     /// </summary>
     [Authorize(Policy = "RecruiterOnly")]
     [HttpPost]
@@ -908,16 +852,6 @@ dotnet run --project src/CampusJob.API/CampusJob.API.csproj
       "startTime": "13:30:00",
       "endTime": "17:30:00",
       "vacancies": 2
-    }
-  ],
-  "requiredSkills": [
-    {
-      "skillId": 1,
-      "minimumLevel": "BEGINNER"
-    },
-    {
-      "skillId": 2,
-      "minimumLevel": "INTERMEDIATE"
     }
   ],
   "candidateCriteria": [
@@ -1208,7 +1142,6 @@ Khi Recruiter bấm vào 1 tin tuyển dụng trong danh sách để xem chi ti�
 1. Hệ thống tải `Job` cùng với:
    - `Category`
    - `JobTimeSlots` + `Applications` của từng ca (để đếm xem mỗi ca đã có bao nhiêu ứng viên nộp đơn `TotalApplications`, bao nhiêu ứng viên đang giữ chỗ `ReservedCount` gồm `CONFIRMED` hoặc `OFFERED` còn hạn $\rightarrow$ giúp UI biết ca nào được phép xóa/sửa giờ!).
-   - `JobRequiredSkills` (kèm tên `Skill.Name`)
    - `JobCandidateCriteria`
 2. **Kiểm tra Quyền sở hữu tài nguyên (Resource Ownership - SDD III.1.4)**:
    - Nếu `job.RecruiterId != currentUser.UserId` $\rightarrow$ ném ngay `AppException(ErrorCode.JobForbidden)` (`403 Forbidden`). Recruiter A tuyệt đối không được xem thông tin quản lý nội bộ (như `AiConfidenceScore`, `ManagerModerationStatus`, số lượng đơn từng ca) của Recruiter B!
@@ -1239,12 +1172,6 @@ public record JobTimeSlotDetailDto
     public bool HasApplications { get; init; }
 }
 
-public record JobRequiredSkillDetailDto(
-    long SkillId = 0,
-    string SkillName = "",
-    ProficiencyLevel? MinimumLevel = null
-);
-
 public record JobCandidateCriterionDetailDto(
     long Id = 0,
     string CriterionName = "",
@@ -1274,7 +1201,6 @@ public record RecruiterJobDetailDto
     public DateTime CreatedAtUtc { get; init; }
     public DateTime? ExpiredAtUtc { get; init; }
     public IReadOnlyList<JobTimeSlotDetailDto> Shifts { get; init; } = Array.Empty<JobTimeSlotDetailDto>();
-    public IReadOnlyList<JobRequiredSkillDetailDto> RequiredSkills { get; init; } = Array.Empty<JobRequiredSkillDetailDto>();
     public IReadOnlyList<JobCandidateCriterionDetailDto> CandidateCriteria { get; init; } = Array.Empty<JobCandidateCriterionDetailDto>();
 }
 ```
@@ -1297,8 +1223,6 @@ public record RecruiterJobDetailDto
             .Include(j => j.Category)
             .Include(j => j.JobTimeSlots)
                 .ThenInclude(s => s.Applications)
-            .Include(j => j.JobRequiredSkills)
-                .ThenInclude(rs => rs.Skill)
             .Include(j => j.JobCandidateCriteria)
             .Include(j => j.Applications)
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
@@ -1391,16 +1315,6 @@ public class GetRecruiterJobDetailHandler
             })
             .ToList();
 
-        var skills = job.JobRequiredSkills
-            .OrderBy(rs => rs.SkillId)
-            .Select(rs => new JobRequiredSkillDetailDto
-            {
-                SkillId = rs.SkillId,
-                SkillName = rs.Skill?.Name ?? string.Empty,
-                MinimumLevel = rs.MinimumLevel
-            })
-            .ToList();
-
         var criteria = job.JobCandidateCriteria
             .OrderBy(c => c.Id)
             .Select(c => new JobCandidateCriterionDetailDto
@@ -1435,7 +1349,6 @@ public class GetRecruiterJobDetailHandler
             CreatedAtUtc = job.CreatedAtUtc,
             ExpiredAtUtc = job.ExpiredAtUtc,
             Shifts = shifts,
-            RequiredSkills = skills,
             CandidateCriteria = criteria
         };
     }
@@ -1458,7 +1371,7 @@ public class GetRecruiterJobDetailHandler
    - Thêm endpoint:
 ```csharp
     /// <summary>
-    /// UC-56: Recruiter xem chi tiết tin tuyển dụng của mình kèm danh sách ca làm, kỹ năng và tiêu chí AI.
+    /// UC-56: Recruiter xem chi tiết tin tuyển dụng của mình kèm danh sách ca làm, yêu cầu và tiêu chí AI.
     /// </summary>
     [Authorize(Policy = "RecruiterOnly")]
     [HttpGet("{id:long}/manage")]
@@ -1481,12 +1394,14 @@ public class GetRecruiterJobDetailHandler
 
 ### 🧪 3. Chạy thử ngay Chặng 3 trên Swagger!
 - Gọi `GET /api/jobs/1/manage` trên Swagger:
-  - Bạn sẽ thấy toàn bộ thông tin chi tiết của tin tuyển dụng số `1`: tọa độ `latitude: 21.0124`, `longitude: 105.5253`, mảng `shifts` có `id` của từng ca kèm cờ `"hasApplications": false`, mảng `requiredSkills` kèm `skillName`, và mảng `candidateCriteria`!
+  - Bạn sẽ thấy toàn bộ thông tin chi tiết của tin tuyển dụng số `1`: tọa độ `latitude: 21.0124`, `longitude: 105.5253`, mảng `shifts` có `id` của từng ca kèm cờ `"hasApplications": false`, `requirements` dạng văn bản, và mảng `candidateCriteria`!
 - Thử gọi `GET /api/jobs/9999/manage`: nhận về `404 Not Found` (`Code: 4001`).
 
 ---
 
 ## ✏️ CHẶNG 4: API Chỉnh Sửa Tin Tuyển Dụng & Ca Làm (`PUT /api/jobs/{id:long}`)
+
+Thay ảnh bằng `PUT /api/jobs/{jobId}/cover-image` và gỡ bằng `DELETE` cùng route. Chỉ chủ tin có trạng thái chỉnh sửa được mới được thao tác. Backend kiểm tra dung lượng tối đa 5 MB và chữ ký JPEG, PNG hoặc WebP. Khi thay ảnh, lưu URL mới trước rồi dọn ảnh cũ. Danh sách và chi tiết Recruiter lấy ảnh từ trường `coverImageUrl` nullable. Môi trường kiểm thử tải ảnh thực cần cấu hình Cloudinary đang hoạt động.
 
 Sau khi tải tin và kiểm tra quyền sở hữu, handler truyền `job.JobType` đã lưu vào validator. Validator dùng loại đó để kiểm tra lương, lịch và hạn. Client có thể bỏ qua `JobType` hoặc gửi đúng loại đã lưu. Khi gửi loại khác, API trả `400 Bad Request` với lỗi tại `JobType` trước khi thay đổi dữ liệu. Ví dụ, request khai `SpecificShift` cho một tin `ProjectDeadline` phải bị từ chối và giữ nguyên đơn vị lương cùng hạn bàn giao.
 
@@ -1542,11 +1457,6 @@ public record UpdateJobShiftInput
     public int Vacancies { get; init; }
 }
 
-public record UpdateJobSkillInput(
-    long SkillId = 0,
-    ProficiencyLevel? MinimumLevel = null
-);
-
 public record UpdateJobCriterionInput(
     long? Id = null,
     string CriterionName = "",
@@ -1588,7 +1498,6 @@ public record UpdateJobPostingCommand
     public bool PublishNow { get; init; }
     public List<UpdateJobShiftInput> Shifts { get; init; } = new();
     public List<UpdateRecurringShiftInput> RecurringShifts { get; init; } = new();
-    public List<UpdateJobSkillInput> RequiredSkills { get; init; } = new();
     public List<UpdateJobCriterionInput> CandidateCriteria { get; init; } = new();
 }
 ```
@@ -1653,7 +1562,6 @@ public class UpdateJobPostingValidator
             command.SalaryType,
             command.IsRemote);
 
-        JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
         JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
     }
 
@@ -1743,7 +1651,7 @@ public class UpdateJobPostingHandler
         // 2. Kiểm tra các trường chung trước khi truy vấn
         _validator.ValidateCommonFields(command);
 
-        // 3. Tải Job kèm Shifts, Applications, Skills, Criteria
+        // 3. Tải Job kèm Shifts, Applications, Criteria
         var job = await _jobRepository.GetWithDetailsByIdAsync(command.JobId, cancellationToken);
         if (job is null)
             throw new AppException(ErrorCode.JobNotFound);
@@ -1758,20 +1666,12 @@ public class UpdateJobPostingHandler
         if (job.Status is JobStatus.Closed or JobStatus.Expired)
             throw new AppException(ErrorCode.JobStatusNotEditable);
 
-        // 6. Kiểm tra CategoryId và SkillIds tồn tại
+        // 6. Kiểm tra CategoryId tồn tại
         if (job.CategoryId != command.CategoryId)
         {
             var categoryExists = await _jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken);
             if (!categoryExists)
                 throw new AppException(ErrorCode.CategoryNotFound);
-        }
-
-        if (command.RequiredSkills is { Count: > 0 })
-        {
-            var skillIds = command.RequiredSkills.Select(s => s.SkillId).ToList();
-            var allSkillsExist = await _jobRepository.AllSkillsExistAsync(skillIds, cancellationToken);
-            if (!allSkillsExist)
-                throw new AppException(ErrorCode.SkillNotFound);
         }
 
         // 7. Xử lý đồng bộ danh sách Ca làm việc (Shifts Diffing & Bảo vệ ca đã có ứng viên - UC-54 A1)
@@ -1875,21 +1775,6 @@ public class UpdateJobPostingHandler
             }
         }
 
-        // 9. Cập nhật danh sách Kỹ năng yêu cầu (JobRequiredSkills)
-        job.JobRequiredSkills.Clear();
-        if (command.RequiredSkills is { Count: > 0 })
-        {
-            foreach (var skillInput in command.RequiredSkills)
-            {
-                job.JobRequiredSkills.Add(new JobRequiredSkill
-                {
-                    JobId = job.Id,
-                    SkillId = skillInput.SkillId,
-                    MinimumLevel = skillInput.MinimumLevel
-                });
-            }
-        }
-
         // 10. Kiểm tra xem nội dung văn bản có thay đổi không (để kích hoạt AI Re-moderation theo UC-54 Step 5)
         var newTitle = command.Title.Trim();
         var newDescription = command.Description.Trim();
@@ -1984,7 +1869,7 @@ public class UpdateJobPostingHandler
 
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            // Tải lại bản ghi đầy đủ (kèm Category & Skill names) để trả về DTO
+            // Tải lại bản ghi đầy đủ (kèm Category) để trả về DTO
             var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
             return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob));
         }
@@ -2014,7 +1899,7 @@ public class UpdateJobPostingHandler
    - Thêm endpoint `PUT /api/jobs/{id:long}` (nhận trực tiếp `[FromBody] UpdateJobPostingCommand command` và gán `command.JobId = id;` giống hệt cách `UsersController` đang làm):
 ```csharp
     /// <summary>
-    /// UC-54 & UC-50: Recruiter chỉnh sửa thông tin tin tuyển dụng, ca làm việc, kỹ năng và tiêu chí AI.
+    /// UC-54 & UC-50: Recruiter chỉnh sửa thông tin tin tuyển dụng, ca làm việc, yêu cầu và tiêu chí AI.
     /// </summary>
     [Authorize(Policy = "RecruiterOnly")]
     [HttpPut("{id:long}")]
@@ -2696,7 +2581,7 @@ public class JobsController : ControllerBase
     }
 
     /// <summary>
-    /// UC-53 & UC-50: Recruiter tạo tin tuyển dụng mới kèm nhiều ca làm việc, kỹ năng và tiêu chí AI.
+    /// UC-53 & UC-50: Recruiter tạo tin tuyển dụng mới kèm nhiều ca làm việc, yêu cầu và tiêu chí AI.
     /// </summary>
     [Authorize(Policy = "RecruiterOnly")]
     [HttpPost]
@@ -2738,7 +2623,7 @@ public class JobsController : ControllerBase
     }
 
     /// <summary>
-    /// UC-56: Recruiter xem chi tiết tin tuyển dụng của mình kèm danh sách ca làm, kỹ năng và tiêu chí AI.
+    /// UC-56: Recruiter xem chi tiết tin tuyển dụng của mình kèm danh sách ca làm, yêu cầu và tiêu chí AI.
     /// </summary>
     [Authorize(Policy = "RecruiterOnly")]
     [HttpGet("{id:long}/manage")]
@@ -2757,7 +2642,7 @@ public class JobsController : ControllerBase
     }
 
     /// <summary>
-    /// UC-54 & UC-50: Recruiter chỉnh sửa thông tin tin tuyển dụng, ca làm việc, kỹ năng và tiêu chí AI.
+    /// UC-54 & UC-50: Recruiter chỉnh sửa thông tin tin tuyển dụng, ca làm việc, yêu cầu và tiêu chí AI.
     /// </summary>
     [Authorize(Policy = "RecruiterOnly")]
     [HttpPut("{id:long}")]
@@ -2807,7 +2692,7 @@ public class JobsController : ControllerBase
 
 | Chặng | API / Worker hoàn thành | Use Case & SDD | Kiến thức & Kỹ thuật cốt lõi bạn đã nắm vững |
 | :--- | :--- | :--- | :--- |
-| **Chặng 1** | `POST /api/jobs` | UC-53, UC-50<br>SDD 3.16→3.19, IV.5.3 | Lưu Aggregate `Job` + `JobTimeSlots` + `JobRequiredSkills` + `JobCandidateCriteria`; kiểm tra ca làm việc giao nhau (`[Start, End)`); tạo tọa độ không gian `Point(longitude, latitude) { SRID = 4326 }`; tách biệt `DRAFT` (không trừ quota) và `OPEN` (trừ quota + ghi `RecruiterQuotaLedger` trong cùng Transaction). |
+| **Chặng 1** | `POST /api/jobs` | UC-53, UC-50<br>SDD 3.16→3.19, IV.5.3 | Lưu Aggregate `Job` + `JobTimeSlots` + `JobCandidateCriteria`; kiểm tra ca làm việc giao nhau (`[Start, End)`); tạo tọa độ không gian `Point(longitude, latitude) { SRID = 4326 }`; tách biệt `DRAFT` (không trừ quota) và `OPEN` (trừ quota + ghi `RecruiterQuotaLedger` trong cùng Transaction). |
 | **Chặng 2** | `GET /api/jobs/my-jobs` | UC-52, UC-55<br>SRS 7.1 | Truy vấn danh sách tin tuyển dụng của riêng Recruiter đang đăng nhập với `.AsNoTracking()`, tìm kiếm, lọc đa tiêu chí, phân trang `PaginatedResult<T>` và tổng hợp số ca/chỉ tiêu/đơn ứng tuyển. |
 | **Chặng 3** | `GET /api/jobs/{id}/manage` | UC-56<br>SDD III.1.4 | Kiểm tra quyền sở hữu tài nguyên (`Resource Ownership` $\rightarrow$ `403 Forbidden`); Eager Loading nhiều nhánh (`Include` / `ThenInclude`) và thống kê trạng thái đơn ứng tuyển trên từng ca làm việc. |
 | **Chặng 4** | `PUT /api/jobs/{id}` | UC-54, UC-50<br>SDD IV.4.3 | Kỹ thuật **Collection Diffing** theo `Shift.Id`; bảo vệ các ca làm việc và tiêu chí AI đã có ứng viên nộp đơn (`409 Conflict`); tự động đặt lại `AiModerationStatus = PENDING` khi nội dung văn bản thay đổi; hỗ trợ xuất bản từ `DRAFT` sang `OPEN`. |
@@ -2837,7 +2722,6 @@ Bảng tổng hợp chi tiết toàn bộ các quy tắc kiểm thực (Validati
 | **10** | `StartTime` & `EndTime`<br>(Khung giờ ca làm việc) | TimeSpan (`hh:mm:ss`) | • Không được trùng nhau (`StartTime != EndTime`)<br>• Hỗ trợ cả **ca trong ngày** (`StartTime < EndTime`) và **ca qua đêm** (`StartTime > EndTime`, kết thúc vào `WorkDate + 1 ngày`)<br>• Thời lượng tối thiểu: **$\ge 1$ giờ (60 phút)**<br>• Thời lượng tối đa: **$\le 12$ giờ (720 phút)** | `JobPostingValidationRules.ValidateShifts` + `ShiftTimeRules.GetShiftDuration`<br>So sánh với `MinShiftDuration` và `MaxShiftDuration` | Select giờ bắt đầu & kết thúc + `shiftTimeHelper.ts`<br>Hiển thị gợi ý `🌙 Ca làm qua đêm` & badge `🌙 Qua đêm → sáng DD/MM` | `400 Bad Request`<br>• "StartTime and EndTime must be valid times within 00:00-24:00 and cannot be identical."<br>• "Shift duration must be at least 1 hour..."<br>• "Shift duration cannot exceed 12 hours..." | SDD 3.17 (`chk_shift_time`: `start_time <> end_time`)<br>Bộ luật Lao động 2019 (Đ.106 - Giờ làm đêm 22:00-06:00) |
 | **11** | `Overlap Shifts`<br>(Giao thoa khung giờ) | Range `[StartUtc, EndUtc)` | • Các ca làm việc **không được giao nhau** theo mốc thời gian thực (bao gồm cả trường hợp ca qua đêm ngày $D$ tràn sang sáng ngày $D+1$):<br>`StartUtc1 < EndUtc2 && StartUtc2 < EndUtc1` | `JobPostingValidationRules.ValidateShifts`<br>Quy đổi qua `VietnamTimeHelper.GetShiftIntervalUtc`, sort theo `StartUtc` và check giao thoa | Kiểm tra overlap bằng `getShiftIntervalMs` trong `shiftTimeHelper.ts` khi thêm ca và trong hàm `submit` | `400 Bad Request`<br>"Shift #A and Shift #B on yyyy-MM-dd overlap..." | UC-53 Alternative Flow A1 |
 | **12** | `Vacancies` (Chỉ tiêu ca) | Integer | • Bắt buộc số nguyên: **$1 \le Vacancies \le 100$**<br>• Khi sửa: Không được giảm thấp hơn số người đã chốt (`Confirmed + Offered`) | `JobPostingValidationRules.ValidateShifts`<br>`UpdateJobPostingHandler` kiểm tra `minVac` | Input số lượng tuyển 1 – 100<br>Khóa nút giảm khi đã chạm ngưỡng `Confirmed` | `400 Bad Request` / `409 Conflict`<br>• "Vacancies must be an integer between 1 and 100."<br>• "Cannot reduce vacancies below current confirmed candidates." | SDD 3.17<br>UC-54 Business Rule |
-| **13** | `RequiredSkills`<br>(Kỹ năng yêu cầu) | List of Skills | • Không bắt buộc<br>• **Không được chọn trùng `SkillId`** trong cùng 1 tin | `JobPostingValidationRules.ValidateSkills`<br>Group by `SkillId` check duplicate | Toggle nút kỹ năng thông minh: Bấm lần 1 là chọn, bấm lần 2 là bỏ chọn | `400 Bad Request`<br>"Duplicate SkillId(s) found: X, Y." | SDD 3.18 |
 | **14** | `CandidateCriteria`<br>(Tiêu chí sàng lọc AI) | List of Criteria | • Tối đa: **5 tiêu chí**<br>• Tên tiêu chí: **2 – 150 ký tự**<br>• Mô tả tiêu chí: **2 – 500 ký tự**<br>• **Không được trùng tên tiêu chí** (case-insensitive) | `JobCriteriaValidationRules.ValidateCriteria`<br>Dùng chung cho cả Create, Update Job và Update Job Criteria | Form thêm tiêu chí AI:<br>• Chặn thêm khi `criteria.length >= 5`<br>• Chặn trùng tên tiêu chí đã có | `400 Bad Request`<br>• "A job posting cannot have more than 5 custom screening criteria."<br>• "Criterion #X: Duplicate CriterionName 'Y' is not allowed." | SDD 3.19<br>UC-50 AI Screening |
 | **15** | `ExpiredAtUtc`<br>(Hạn chót nộp đơn) | DateTime (UTC) | • Tùy chọn (cho phép null)<br>• Bắt buộc **lớn hơn thời điểm hiện tại** (`> UtcNow`)<br>• Frontend cảnh báo nếu hạn nộp muộn hơn ngày ca làm việc sớm nhất | `JobPostingValidationRules.ValidateDeadline`<br>Check `ExpiredAtUtc > UtcNow` | Date & Time picker kết hợp<br>Cảnh báo trực quan nếu muộn hơn ngày ca đầu tiên | `400 Bad Request`<br>"Job expiration time must be in the future." | BR-11, BR-12 |
 | **16** | `ConfirmJobCompletion`<br>(Xác nhận hoàn thành ca) | Command | • Đơn ở trạng thái `CONFIRMED`<br>• **Ca làm việc phải kết thúc** (`NowUtc >= ShiftEndUtc`)<br>• **Trong khung giờ 72 giờ** (`NowUtc <= ShiftEndUtc + 72h`) | `ConfirmJobCompletionHandler.cs`<br>Kiểm tra `nowUtc < shiftEndUtc` và `nowUtc > shiftEndUtc.AddHours(72)` | `CandidateDetail.tsx`<br>Vô hiệu hóa nút bấm kèm thông báo nếu ca chưa kết thúc hoặc đã quá hạn 72h | `400 Bad Request`<br>• `ErrorCode 3012`: "Shift has not ended yet..."<br>• `ErrorCode 3017`: "Shift grace period (72 hours) has expired..." | BR-19 (72h Grace Period)<br>UC-Candidate Outcome |
@@ -2862,7 +2746,7 @@ flowchart TD
     subgraph AppLayer["Backend Application Layer"]
         CJV["CreateJobPostingValidator.cs\n(Slim Orchestrator)"]
         UJV["UpdateJobPostingValidator.cs\n(Slim Orchestrator)"]
-        JPVR["JobPostingValidationRules.cs (Static)\n- ValidateCoreFields\n- ValidateShifts\n- ValidateDeadline\n- ValidateSkills"]
+        JPVR["JobPostingValidationRules.cs (Static)\n- ValidateCoreFields\n- ValidateShifts\n- ValidateDeadline"]
         JCVR["JobCriteriaValidationRules.cs (Static)\n- ValidateCriteria (AI)"]
         CH["ConfirmJobCompletionHandler.cs\n(72h Shift Lifecycle Check)"]
         RH["ReportCandidateNoShowHandler.cs\n(5-500 char reason + 72h Check)"]

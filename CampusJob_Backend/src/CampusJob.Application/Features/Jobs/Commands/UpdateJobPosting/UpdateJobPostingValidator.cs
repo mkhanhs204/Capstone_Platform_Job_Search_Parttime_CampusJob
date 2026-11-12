@@ -51,7 +51,6 @@ public class UpdateJobPostingValidator
             command.SalaryType,
             command.IsRemote);
 
-        JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
         JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
     }
 

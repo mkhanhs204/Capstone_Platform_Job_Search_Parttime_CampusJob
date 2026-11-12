@@ -29,6 +29,5 @@ public record CreateJobPostingCommand
 
     public List<CreateJobShiftInput> Shifts { get; init; } = new();
     public List<CreateRecurringShiftInput> RecurringShifts { get; init; } = new();
-    public List<CreateJobSkillInput> RequiredSkills { get; init; } = new();
     public List<CreateJobCriterionInput> CandidateCriteria { get; init; } = new();
 }

@@ -55,8 +55,6 @@ public class JobRepository : IJobRepository
                 .ThenInclude(r => r.User)
             .Include(j => j.JobTimeSlots)
                 .ThenInclude(s => s.Applications)
-            .Include(j => j.JobRequiredSkills)
-                .ThenInclude(rs => rs.Skill)
             .Include(j => j.JobCandidateCriteria)
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
     }
@@ -192,18 +190,6 @@ public class JobRepository : IJobRepository
         return await _dbContext.Categories.AnyAsync(c => c.Id == categoryId, cancellationToken);
     }
 
-    public async Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default)
-    {
-        if (skillIds.Count == 0)
-        {
-            return true;
-        }
-        var distinctIds = skillIds.Distinct().ToList();
-        var existingCount = await _dbContext.Skills.CountAsync(s => distinctIds.Contains(s.Id), cancellationToken);
-
-        return existingCount == distinctIds.Count;
-    }
-
     public async Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string rectuiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
     {
         var query = _dbContext.Jobs
@@ -253,8 +239,6 @@ public class JobRepository : IJobRepository
             .ThenInclude(s => s.Applications)
             .Include(j => j.RecurringShifts)
             .ThenInclude(rs => rs.Applications)
-            .Include(j => j.JobRequiredSkills)
-            .ThenInclude(rs => rs.Skill)
             .Include(j => j.JobCandidateCriteria)
             .Include(j => j.Applications)
             .ThenInclude(a => a.ApplicationCriteriaResults)

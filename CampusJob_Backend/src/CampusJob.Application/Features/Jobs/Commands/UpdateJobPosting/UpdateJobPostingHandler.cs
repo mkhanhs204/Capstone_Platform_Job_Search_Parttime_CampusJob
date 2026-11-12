@@ -53,7 +53,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             _validator.ValidateCommonFields(command);
 
-            // Tai Job kem Shift, Application, Skill, Criteria
+            // Tai Job kem Shift, Application, Criteria
             var job = await _jobRepository.GetWithDetailsByIdAsync(command.JobId, cancellationToken);
             if (job is null)
                 throw new AppException(ErrorCode.JobNotFound);
@@ -72,14 +72,6 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 var categoryExists = await _jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken);
                 if (!categoryExists)
                     throw new AppException(ErrorCode.CategoryNotFound);
-            }
-
-            if (command.RequiredSkills is { Count: > 0 })
-            {
-                var skillIds = command.RequiredSkills.Select(s => s.SkillId).ToList();
-                var allSkillsExist = await _jobRepository.AllSkillsExistAsync(skillIds, cancellationToken);
-                if (!allSkillsExist)
-                    throw new AppException(ErrorCode.SkillNotFound);
             }
 
             var previousCriteria = job.JobCandidateCriteria.Select(criterion =>
@@ -254,20 +246,6 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
 
             // Cap nhat danh sach Ky nang yeu cau
-            job.JobRequiredSkills.Clear();
-            if (command.RequiredSkills is { Count: > 0 })
-            {
-                foreach (var skillInput in command.RequiredSkills)
-                {
-                    job.JobRequiredSkills.Add(new JobRequiredSkill
-                    {
-                        JobId = job.Id,
-                        SkillId = skillInput.SkillId,
-                        MinimumLevel = skillInput.MinimumLevel
-                    });
-                }
-            }
-
             // Kiem tra xem noi dung van ban co thay doi khong de kich hoat AI Re-moderation
             var newTitle = command.Title.Trim();
             var newDescription = command.Description.Trim();

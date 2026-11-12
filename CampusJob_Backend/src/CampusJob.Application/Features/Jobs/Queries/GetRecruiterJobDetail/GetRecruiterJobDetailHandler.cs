@@ -97,15 +97,6 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
             var totalApplications = job.Applications.Count;
             var totalConfirmed = job.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
 
-            var skills = job.JobRequiredSkills
-                .OrderBy(jr => jr.SkillId)
-                .Select(jr => new JobRequiredSkillDetailDto
-                {
-                    SkillId = jr.SkillId,
-                    SkillName = jr.Skill?.Name ?? String.Empty,
-                    MinimumLevel = jr.MinimumLevel,
-                }).ToList();
-
             var criteria = job.JobCandidateCriteria
                 .OrderBy(c => c.Id)
                 .Select(c=>new JobCandidateCriterionDetailDto
@@ -141,12 +132,12 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 JobType = job.JobType,
                 Vacancies = job.Vacancies,
                 Deadline = job.Deadline,
+                CoverImageUrl = job.CoverImageUrl,
                 IsRemote = job.IsRemote,
                 TotalApplications = totalApplications,
                 TotalConfirmed = totalConfirmed,
                 RecurringShifts = recurringShifts,
                 Shifts = shifts,
-                RequiredSkills = skills,
                 CandidateCriteria = criteria
             };
         }

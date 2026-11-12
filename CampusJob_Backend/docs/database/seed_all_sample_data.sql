@@ -253,17 +253,6 @@ INSERT INTO `job_time_slots` (`id`, `job_id`, `work_date`, `start_time`, `end_ti
 ON DUPLICATE KEY UPDATE `work_date` = VALUES(`work_date`), `vacancies` = VALUES(`vacancies`);
 
 -- ----------------------------------------------------------------------------
--- 23. job_required_skills (5 records)
--- ----------------------------------------------------------------------------
-INSERT INTO `job_required_skills` (`job_id`, `skill_id`, `minimum_level`) VALUES
-(1, 2, 'BEGINNER'),
-(2, 1, 'INTERMEDIATE'),
-(3, 2, 'BEGINNER'),
-(4, 4, 'BEGINNER'),
-(5, 4, 'INTERMEDIATE')
-ON DUPLICATE KEY UPDATE `minimum_level` = VALUES(`minimum_level`);
-
--- ----------------------------------------------------------------------------
 -- 24. job_candidate_criteria (5 records)
 -- ----------------------------------------------------------------------------
 INSERT INTO `job_candidate_criteria` (`id`, `job_id`, `criterion_name`, `criterion_value`, `is_required`) VALUES

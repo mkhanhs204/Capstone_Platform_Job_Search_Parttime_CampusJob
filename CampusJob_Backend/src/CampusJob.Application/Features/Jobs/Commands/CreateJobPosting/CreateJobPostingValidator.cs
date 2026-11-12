@@ -43,7 +43,6 @@ public class CreateJobPostingValidator
                 break;
         }
 
-        JobPostingValidationRules.ValidateSkills(command.RequiredSkills, errors);
         JobCriteriaValidationRules.ValidateCriteria(command.CandidateCriteria, errors);
 
         if (errors.Count > 0)

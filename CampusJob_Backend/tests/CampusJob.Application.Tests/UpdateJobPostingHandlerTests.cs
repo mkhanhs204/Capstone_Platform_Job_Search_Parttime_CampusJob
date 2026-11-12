@@ -151,10 +151,6 @@ public class UpdateJobPostingHandlerTests
                     Applications = new List<ApplicationEntity>()
                 }
             },
-            JobRequiredSkills = new List<JobRequiredSkill>
-            {
-                new() { JobId = 100, SkillId = 10, MinimumLevel = ProficiencyLevel.Intermediate }
-            },
             JobCandidateCriteria = new List<JobCandidateCriterion>
             {
                 new() { Id = 50, JobId = 100, CriterionName = "Năm sinh viên", CriterionValue = "Năm 2 trở lên", IsRequired = true }
@@ -190,10 +186,6 @@ public class UpdateJobPostingHandlerTests
                     EndTime = new TimeSpan(11, 30, 0),
                     Vacancies = 3
                 }
-            },
-            RequiredSkills = new List<UpdateJobSkillInput>
-            {
-                new() { SkillId = 10, MinimumLevel = ProficiencyLevel.Intermediate }
             },
             CandidateCriteria = new List<UpdateJobCriterionInput>
             {
@@ -454,26 +446,6 @@ public class UpdateJobPostingHandlerTests
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.CategoryNotFound, ex.ErrorCode);
-    }
-
-    [Fact]
-    public async Task HandleAsync_ShouldThrowAppException_WhenRequiredSkillDoesNotExist()
-    {
-        // Arrange
-        _jobRepo.JobToReturn = CreateSampleJob();
-        _jobRepo.ExistingSkillIds.Clear(); // Không có skill nào tồn tại
-        var handler = CreateHandler();
-        var command = CreateValidCommand() with
-        {
-            RequiredSkills = new List<UpdateJobSkillInput>
-            {
-                new() { SkillId = 999, MinimumLevel = ProficiencyLevel.Advanced }
-            }
-        };
-
-        // Act & Assert
-        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
-        Assert.Equal(ErrorCode.SkillNotFound, ex.ErrorCode);
     }
 
     // =========================================================================
@@ -806,6 +778,8 @@ public class UpdateJobPostingHandlerTests
 
         // Assert
         Assert.True(result.IsSuccess);
+        Assert.Equal(requirements, job.Requirements);
+        Assert.Equal(requirements, result.Value.Requirements);
         Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
         Assert.Null(job.AiConfidenceScore);
         Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
@@ -1169,7 +1143,6 @@ public class UpdateJobPostingHandlerTests
         public Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Job? JobToReturn { get; set; }
         public readonly HashSet<int> ExistingCategoryIds = new() { 1, 2, 3 };
-        public readonly HashSet<long> ExistingSkillIds = new() { 1, 10, 20 };
 
         public Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default)
         {
@@ -1182,7 +1155,6 @@ public class UpdateJobPostingHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(ExistingCategoryIds.Contains(categoryId));
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(skillIds.All(id => ExistingSkillIds.Contains(id)));
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(

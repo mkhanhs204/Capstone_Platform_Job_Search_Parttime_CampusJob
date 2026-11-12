@@ -27,6 +27,11 @@ Yêu cầu bắt buộc:
 
 ## 📋 Tóm Tắt Tất Cả Các Thay Đổi Đã Chuẩn Hóa Trong Code
 
+### WBS 08 — Ảnh bìa tùy chọn của tin tuyển dụng
+
+- **SRS (`Report3.md`, UC-53 và UC-54):** Chủ tin có thể chọn, xem trước, thay hoặc gỡ một ảnh bìa. Ảnh xuất hiện trong form, danh sách và chi tiết tin Recruiter. Với tin mới có ảnh, hệ thống lưu nháp, tải ảnh rồi xuất bản nếu được yêu cầu. Nếu upload lỗi, Recruiter có thể thử lại trên bản nháp.
+- **SDD (`Report4.md`, bảng `jobs` và API Recruiter):** `cover_image_url` là cột nullable. `PUT /api/jobs/{jobId}/cover-image` nhận multipart field `file` (JPEG, PNG hoặc WebP tối đa 5 MB); `DELETE` gỡ ảnh. API kiểm tra quyền sở hữu và dùng phiên bản tin để phát hiện ghi đồng thời. Dữ liệu ảnh trong các DTO Recruiter có thể `null`.
+
 ### WBS 08 — Kiểm tra loại công việc và lịch định kỳ
 
 - **SRS (`Report3.md`, UC-53 và UC-54):** Khi tạo hoặc sửa tin định kỳ, mỗi nhóm ca phải có ít nhất một ngày làm từ Thứ Hai đến Chủ Nhật. Luồng sửa tin giữ loại công việc đã chọn khi tạo.
@@ -459,3 +464,11 @@ An Offer deadline is the earlier of 12 hours after issuance and shift start, aft
 | shift\_start\_utc \= ToUtc(work\_date \+ start\_time, Asia/Ho\_Chi\_Minh)  shift\_end\_date \= (end\_time \> start\_time) ? work\_date : work\_date.AddDays(1)  shift\_end\_utc \= ToUtc(shift\_end\_date \+ end\_time, Asia/Ho\_Chi\_Minh)  offer\_expires\_at\_utc \= min(offered\_at\_utc \+ 12 hours, shift\_start\_utc)  active\_reserved \= count(CONFIRMED) \+ count(OFFERED with offer\_expires\_at \> now\_utc)  available\_capacity \= job\_time\_slots.vacancies \- active\_reserved |
 | :---- |
 ```
+
+
+## Yêu cầu kỹ năng của tin tuyển dụng
+
+- SRS §3.2.18 và quy tắc gán kỹ năng duy nhất theo tin (§3.3): bỏ quan hệ kỹ năng của tin; giữ quy tắc kỹ năng hồ sơ sinh viên.
+- SRS UC-53, UC-54 và mô tả màn hình đăng tin: dùng “Yêu cầu đối với sinh viên” (trường `requirements`) cho kỹ năng và các điều kiện công khai. Giữ UC-50 cho tiêu chí sàng lọc AI.
+- SDD §3.18: bỏ bảng `job_required_skills`, khóa liên kết và cột `minimum_level`. Giữ `skills`, `jobseeker_skills` và `job_candidate_criteria`.
+- Chi tiết công khai hiển thị `requirements` khi có nội dung. API trả `requiredSkills: []` trong đợt chuyển đổi để tương thích với client cũ.

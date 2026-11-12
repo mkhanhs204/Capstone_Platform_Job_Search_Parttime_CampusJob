@@ -317,6 +317,7 @@ CREATE TABLE jobs (
     title VARCHAR(150) NOT NULL,  
     description TEXT NOT NULL,  
     requirements TEXT NULL,  
+    cover_image_url VARCHAR(2048) NULL,
     -- REVISED: capacity is managed per job_time_slots.vacancies, not jobs.vacancies.  
     urgent BOOLEAN NOT NULL DEFAULT FALSE,  
     address VARCHAR(255) NOT NULL,  
@@ -374,22 +375,6 @@ CREATE TABLE job_recurring_shifts (
     created_at_utc DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_recurring_shifts_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
     INDEX idx_recurring_shifts_job_id (job_id)
-) ENGINE=InnoDB;
-
-CREATE TABLE job_required_skills (
-
-   job_id BIGINT NOT NULL,
-
-   skill_id BIGINT NOT NULL,
-
-   minimum_level ENUM('BEGINNER','INTERMEDIATE','ADVANCED') NULL,
-
-   PRIMARY KEY (job_id, skill_id),
-
-   CONSTRAINT fk_job_skill_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
-
-   CONSTRAINT fk_job_skill_skill FOREIGN KEY (skill_id) REFERENCES skills(id) ON DELETE RESTRICT
-
 ) ENGINE=InnoDB;
 
 CREATE TABLE job_candidate_criteria (

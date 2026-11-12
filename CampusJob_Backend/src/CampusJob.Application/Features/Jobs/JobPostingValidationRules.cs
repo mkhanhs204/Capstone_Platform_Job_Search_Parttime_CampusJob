@@ -318,23 +318,6 @@ public static class JobPostingValidationRules
         ValidateApplicationDeadline(expiredAtUtc, errors);
     }
 
-    public static void ValidateSkills<TSkill>(
-        IReadOnlyList<TSkill>? skills,
-        Dictionary<string, string[]> errors) where TSkill : IJobSkillInput
-    {
-        if (skills is not { Count: > 0 })
-            return;
-
-        var duplicateSkills = skills
-            .GroupBy(s => s.SkillId)
-            .Where(g => g.Count() > 1)
-            .Select(g => g.Key)
-            .ToList();
-
-        if (duplicateSkills.Count > 0)
-            errors["RequiredSkills"] = [$"Duplicate SkillId(s) found: {string.Join(", ", duplicateSkills)}."];
-    }
-
     public static void ValidateRecurringShifts(
         IReadOnlyList<CreateRecurringShiftInput>? recurringShifts,
         Dictionary<string, string[]> errors)

@@ -71,10 +71,6 @@ public class CreateJobPostingValidatorTests
                     Vacancies = 2
                 }
             },
-            RequiredSkills = new List<CreateJobSkillInput>
-            {
-                new() { SkillId = 1, MinimumLevel = ProficiencyLevel.Intermediate }
-            },
             CandidateCriteria = new List<CreateJobCriterionInput>
             {
                 new() { CriterionName = "Nam sinh vien", CriterionValue = "Nam 2 tro len", IsRequired = true }
@@ -435,23 +431,6 @@ public class CreateJobPostingValidatorTests
 
         var exception = Record.Exception(() => _validator.Validate(command));
         Assert.Null(exception);
-    }
-
-    [Fact]
-    public void Validate_ShouldThrowValidationException_WhenDuplicateSkillIdsExist()
-    {
-        var command = CreateValidCommand() with
-        {
-            RequiredSkills = new List<CreateJobSkillInput>
-            {
-                new() { SkillId = 1, MinimumLevel = ProficiencyLevel.Beginner },
-                new() { SkillId = 1, MinimumLevel = ProficiencyLevel.Advanced }
-            }
-        };
-
-        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
-        Assert.True(ex.Errors.ContainsKey("RequiredSkills"));
-        Assert.Contains("Duplicate", ex.Errors["RequiredSkills"][0]);
     }
 
     [Theory]

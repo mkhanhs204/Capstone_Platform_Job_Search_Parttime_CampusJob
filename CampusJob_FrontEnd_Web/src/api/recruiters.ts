@@ -80,11 +80,6 @@ export interface CreateJobCriterionPayload {
   isRequired: boolean
 }
 
-export interface CreateJobSkillPayload {
-  skillId: number
-  minimumLevel?: number | string | null
-}
-
 export interface CreateJobPayload {
   jobType?: number
   vacancies?: number | null
@@ -104,7 +99,6 @@ export interface CreateJobPayload {
   publishNow: boolean
   shifts?: CreateJobShiftPayload[]
   recurringShifts?: CreateRecurringShiftPayload[]
-  requiredSkills?: CreateJobSkillPayload[]
   candidateCriteria: CreateJobCriterionPayload[]
 }
 
@@ -153,7 +147,6 @@ export interface UpdateJobPayload {
   publishNow: boolean
   shifts?: UpdateJobShiftPayload[]
   recurringShifts?: UpdateRecurringShiftPayload[]
-  requiredSkills?: CreateJobSkillPayload[]
   candidateCriteria: UpdateJobCriterionPayload[]
 }
 
@@ -162,6 +155,7 @@ export interface RecruiterJobSummaryDto {
   categoryId: number
   categoryName: string
   title: string
+  coverImageUrl?: string | null
   urgent: boolean
   address: string
   salary?: number | null
@@ -211,12 +205,6 @@ export interface JobRecurringShiftDto {
   totalApplications?: number
 }
 
-export interface JobRequiredSkillDetailDto {
-  skillId: number
-  skillName: string
-  minimumLevel?: number | string | null
-}
-
 export interface JobCandidateCriterionDetailDto {
   id: number
   criterionName: string
@@ -230,6 +218,7 @@ export interface RecruiterJobDetailDto {
   categoryId: number
   categoryName: string
   title: string
+  coverImageUrl?: string | null
   description: string
   requirements?: string | null
   urgent: boolean
@@ -253,7 +242,6 @@ export interface RecruiterJobDetailDto {
   totalConfirmed?: number
   recurringShifts?: JobRecurringShiftDto[]
   shifts: RecruiterJobShiftDetailDto[]
-  requiredSkills: JobRequiredSkillDetailDto[]
   candidateCriteria: JobCandidateCriterionDetailDto[]
 }
 
@@ -931,6 +919,19 @@ export const recruitersApi = {
   async updateJob(id: number, payload: UpdateJobPayload): Promise<RecruiterJobDetailDto> {
     const { data } = await apiClient.put<RecruiterJobDetailDto>(`/jobs/${id}`, payload)
     return data
+  },
+
+  async uploadJobCover(id: number, file: File): Promise<string> {
+    const formData = new FormData()
+    formData.append("file", file)
+    const { data } = await apiClient.put<{ coverImageUrl: string }>(`/jobs/${id}/cover-image`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    })
+    return data.coverImageUrl
+  },
+
+  async removeJobCover(id: number): Promise<void> {
+    await apiClient.delete(`/jobs/${id}/cover-image`)
   },
 
   async toggleJobVisibility(id: number, isHidden: boolean): Promise<JobVisibilityResultDto> {
