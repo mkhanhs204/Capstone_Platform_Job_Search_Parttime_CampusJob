@@ -668,6 +668,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         companyAvatarUrl: m.companyAvatarUrl,
         address: m.address || "Hà Nội",
         salaryPerHour: m.salaryPerHour,
+        salaryType: (m as any).salaryType,
+        salary: (m as any).salary,
+        salaryDisplay: (m as any).salaryDisplay,
         urgent: Boolean(m.urgent),
         matchScore: m.matchScore,
         distanceKm: m.distanceKm,
@@ -1292,7 +1295,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
                             <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-col gap-1 text-xs">
                               <div className="font-bold text-sm text-[#059669]">
-                                {formatShiftSalaryVi(job.salaryPerHour, (job as any).salaryType, job.title)}
+                                {(job as any).salaryDisplay || formatShiftSalaryVi((job as any).salary ?? job.salaryPerHour, (job as any).salaryType, job.title)}
                               </div>
                               <div className="flex items-center gap-1.5 text-slate-500 truncate">
                                 <svg className="size-3.5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -1361,7 +1364,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                           <div className="flex items-center gap-3 shrink-0">
                             <div className="text-right">
                               <div className="font-bold text-sm text-[#059669]">
-                                {formatShiftSalaryVi(job.salaryPerHour, (job as any).salaryType, job.title)}
+                                {(job as any).salaryDisplay || formatShiftSalaryVi((job as any).salary ?? job.salaryPerHour, (job as any).salaryType, job.title)}
                               </div>
                               <div className="flex items-center justify-end gap-1 text-xs text-slate-500 truncate max-w-[130px]">
                                 <svg viewBox="0 0 24 24" className="size-3 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1414,7 +1417,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                         const title = item.title
                         const company = item.companyName
                         const avatar = "companyAvatarUrl" in item ? item.companyAvatarUrl : undefined
-                        const salary = formatShiftSalaryVi(item.salaryPerHour, (item as any).salaryType, item.title)
+                        const salary = (item as any).salaryDisplay || formatShiftSalaryVi((item as any).salary ?? item.salaryPerHour, (item as any).salaryType, item.title)
                         const address = item.address || "Hà Nội"
                         const matchScore = "matchScore" in item ? item.matchScore : undefined
 
@@ -1758,7 +1761,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
                           <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="font-bold text-sm text-[#059669]">
-                              {formatShiftSalaryVi(job.salaryPerHour, (job as any).salaryType, job.title)}
+                              {(job as any).salaryDisplay || formatShiftSalaryVi((job as any).salary ?? job.salaryPerHour, (job as any).salaryType, job.title)}
                             </div>
                             <div className="flex items-center gap-1 text-slate-500 truncate max-w-[200px]">
                               <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">

@@ -190,21 +190,24 @@ public class MatchingCoordinator : IMatchingCoordinator
                 }
             }
 
-            var salary = job.Salary ?? 0m;
+            var equivalentHourlyRate = SalaryNormalizer.CalculateEquivalentHourlyRate(job);
+            var salaryDisplay = SalaryNormalizer.FormatSalary(job.Salary, job.SalaryType);
             var effectiveJobLocation = isRemote ? seekerLocation : jobLocation;
 
             var scoreExp = _calculator.Calculate(
                 seekerLocation,
                 effectiveJobLocation,
-                salary,
-                expectedSalary,
-                isCatMatch,
-                availabilityRatio,
+                actualSalaryPerHour: equivalentHourlyRate,
+                expectedSalaryMin: expectedSalary,
+                isMatchingCategory: isCatMatch,
+                availabilityRatio: availabilityRatio,
                 weightDistance: isRemote ? 0.0 : weightDist,
                 weightSalary: weightSal,
                 weightCategory: weightCat,
                 weightSchedule: job.JobType == JobType.ProjectDeadline ? 0.0 : weightSched,
-                maxDistanceKm: maxDistanceKm);
+                maxDistanceKm: maxDistanceKm,
+                salaryType: job.SalaryType,
+                originalSalary: job.Salary);
 
             // Bổ sung highlight nếu là công việc Online / Từ xa
             if (isRemote)
@@ -222,7 +225,7 @@ public class MatchingCoordinator : IMatchingCoordinator
                 Title: job.Title,
                 CompanyName: job.Recruiter?.CompanyName ?? string.Empty,
                 Category: job.Category?.Name ?? string.Empty,
-                SalaryPerHour: salary,
+                SalaryPerHour: equivalentHourlyRate,
                 DistanceKm: Math.Round(distanceKm, 2),
                 MatchScore: Math.Round(scoreExp.TotalScore * 100, 1), // Thang điểm 0 - 100
                 Explanation: scoreExp,
@@ -234,7 +237,10 @@ public class MatchingCoordinator : IMatchingCoordinator
                 NextEndTime: nextEndTime,
                 JobType: job.JobType,
                 IsRemote: job.IsRemote,
-                Deadline: job.Deadline
+                Deadline: job.Deadline,
+                SalaryType: job.SalaryType,
+                Salary: job.Salary,
+                SalaryDisplay: salaryDisplay
             ));
         }
 

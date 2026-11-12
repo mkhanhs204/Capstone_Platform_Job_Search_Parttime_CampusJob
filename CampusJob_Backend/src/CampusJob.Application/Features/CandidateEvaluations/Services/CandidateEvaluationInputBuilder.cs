@@ -2,6 +2,7 @@
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Services;
 
 namespace CampusJob.Application.Features
     .CandidateEvaluations.Services;
@@ -245,6 +246,12 @@ public sealed class CandidateEvaluationInputBuilder(
             if (job.Category is not null && !string.IsNullOrWhiteSpace(job.Category.Name))
             {
                 scheduleSb.AppendLine($"- Ngành nghề tin tuyển dụng: {job.Category.Name}");
+            }
+            if (job.Salary.HasValue)
+            {
+                var salaryDisp = SalaryNormalizer.FormatSalary(job.Salary, job.SalaryType);
+                var equivRate = SalaryNormalizer.CalculateEquivalentHourlyRate(job);
+                scheduleSb.AppendLine($"- Mức lương tin tuyển dụng: {salaryDisp} (Quy đổi tương đương ~{equivRate:N0} VNĐ/giờ)");
             }
         }
         if (application?.JobRecurringShift is { } recShift)
