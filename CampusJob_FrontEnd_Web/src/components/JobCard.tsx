@@ -1,6 +1,7 @@
 import { payText, type Job } from "../data"
 import type { JobSummaryDto, MatchingJobDto } from "../api/jobs"
 import type { SavedJobDto } from "../api/savedJobs"
+import { formatShiftSalaryVi } from "../api/applications"
 import { actions, useStore } from "../store"
 
 const logoTint: Record<string, string> = {
@@ -95,10 +96,19 @@ export function JobCard({ j }: { j: JobCardInput }) {
 
   const payDisplay =
     isMatchingDto || dto || savedDto
-      ? j.salaryPerHour
-        ? `${Number(j.salaryPerHour).toLocaleString("vi-VN")}đ/giờ`
-        : "Lương thỏa thuận"
+      ? formatShiftSalaryVi(j.salaryPerHour, (j as any).salaryType, title)
       : payText(j)
+
+  const isProject =
+    (j as any).jobType === 3 ||
+    String((j as any).jobType).toUpperCase().includes("PROJECT") ||
+    title.toUpperCase().includes("DỰ ÁN") ||
+    title.toUpperCase().includes("FREELANCE")
+  const isRecurring =
+    (j as any).jobType === 2 ||
+    String((j as any).jobType).toUpperCase().includes("RECURRING") ||
+    title.toUpperCase().includes("CỐ ĐỊNH") ||
+    title.toUpperCase().includes("ĐỊNH KỲ")
 
   const shiftBadge = savedDto
     ? null
@@ -266,6 +276,15 @@ export function JobCard({ j }: { j: JobCardInput }) {
         <span className="rounded-full bg-lilac/70 px-3 py-1.5 text-[#4c27b8]">
           {payDisplay}
         </span>
+        {isProject ? (
+          <span className="rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-indigo-700">
+            Dự án / Freelance
+          </span>
+        ) : isRecurring ? (
+          <span className="rounded-full bg-purple-50 border border-purple-200 px-3 py-1.5 text-purple-700">
+            Part-time cố định
+          </span>
+        ) : null}
         {shiftBadge && (
           <span className="rounded-full bg-sky px-3 py-1.5 text-brand">
             {shiftBadge}

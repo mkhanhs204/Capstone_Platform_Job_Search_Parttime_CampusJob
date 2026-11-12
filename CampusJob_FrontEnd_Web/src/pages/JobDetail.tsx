@@ -332,7 +332,26 @@ export default function JobDetail({ id }: { id: number }) {
   const jobAddress =
     jobDetail.address || jobDetail.recruiter.companyAddress || "Chưa cập nhật địa chỉ cụ thể"
   const districtLabel = jobAddress.split(",")[0]?.trim() || "Khu vực làm việc"
-  const salaryLabel = formatShiftSalaryVi(jobDetail.salaryPerHour)
+  const salaryLabel = formatShiftSalaryVi(
+    jobDetail.salaryPerHour,
+    (jobDetail as any).salaryType,
+    jobTitle,
+  )
+  const isProjectJob =
+    (jobDetail as any).jobType === 3 ||
+    String((jobDetail as any).jobType).toUpperCase().includes("PROJECT") ||
+    jobTitle.toUpperCase().includes("DỰ ÁN") ||
+    jobTitle.toUpperCase().includes("FREELANCE")
+  const isRecurringJob =
+    (jobDetail as any).jobType === 2 ||
+    String((jobDetail as any).jobType).toUpperCase().includes("RECURRING") ||
+    jobTitle.toUpperCase().includes("CỐ ĐỊNH") ||
+    jobTitle.toUpperCase().includes("ĐỊNH KỲ")
+  const isRemoteJob = Boolean(
+    (jobDetail as any).isRemote ||
+      jobAddress.toLowerCase().includes("online") ||
+      jobAddress.toLowerCase().includes("trực tuyến"),
+  )
   const deadlineLabel = jobDetail.expiredAtUtc
     ? formatWorkDateVi(jobDetail.expiredAtUtc)
     : "Đang mở nhận hồ sơ"
@@ -573,6 +592,24 @@ export default function JobDetail({ id }: { id: number }) {
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff1f2] border border-[#ffe4e6] px-3 py-1 text-xs font-bold text-[#e11d48]">
                       <span className="size-1.5 rounded-full bg-rose-500 animate-pulse" />
                       Tuyển gấp
+                    </span>
+                  )}
+                  {isProjectJob ? (
+                    <span className="inline-flex items-center rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-xs font-bold text-indigo-700">
+                      Dự án / Freelance
+                    </span>
+                  ) : isRecurringJob ? (
+                    <span className="inline-flex items-center rounded-full bg-purple-50 border border-purple-200 px-3 py-1 text-xs font-bold text-purple-700">
+                      Part-time cố định tuần
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-xs font-bold text-sky-700">
+                      Theo ca cụ thể
+                    </span>
+                  )}
+                  {isRemoteJob && (
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-bold text-emerald-700">
+                      Online / Từ xa
                     </span>
                   )}
                   <a

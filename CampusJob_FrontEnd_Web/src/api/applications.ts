@@ -431,11 +431,30 @@ export function formatShiftWindowVi(
   return datePart
 }
 
-export function formatShiftSalaryVi(salary?: number | null): string {
+export function formatShiftSalaryVi(
+  salary?: number | null,
+  salaryType?: string | unknown,
+  jobTitle?: string,
+): string {
   if (salary === null || salary === undefined || Number.isNaN(Number(salary))) {
     return "Thỏa thuận"
   }
-  return `${Number(salary).toLocaleString("vi-VN")}đ/giờ`
+  const num = Number(salary)
+  const st = String(salaryType ?? "").toUpperCase()
+  const title = String(jobTitle ?? "").toUpperCase()
+
+  let unit = "đ/giờ"
+  if (st === "PROJECT" || st === "4" || title.includes("DỰ ÁN") || title.includes("FREELANCE") || title.includes("DEADLINE")) {
+    unit = "đ/dự án"
+  } else if (st === "MONTHLY" || st === "3" || title.includes("THÁNG") || (num >= 2000000 && !st)) {
+    unit = "đ/tháng"
+  } else if (st === "DAILY" || st === "2" || title.includes("NGÀY")) {
+    unit = "đ/ngày"
+  } else if (st === "SHIFT" || st === "1" || (num >= 80000 && num <= 500000 && !st) || title.includes("CA ")) {
+    unit = "đ/ca"
+  }
+
+  return `${num.toLocaleString("vi-VN")}${unit}`
 }
 
 export function formatOfferRemainingVi(
