@@ -218,6 +218,38 @@ namespace CampusJob.Infrastructure.Security
             }
         }
 
+        public async Task<long> RevokeOtherUserSessionsAsync(string userId, string currentSessionId, CancellationToken cancellationToken = default)
+        {
+            // Tăng auth_version lên 1 -> Vô hiệu hóa ngay lập tức mọi JWT Access Token cũ của user này
+            var nextVersion = await IncrementUserAuthVersionAsync(userId, cancellationToken);
+
+            var userSessionsKey = UserSessionsKey(userId);
+            var sessionIds = await _cache.GetAsync<List<string>>(userSessionsKey, cancellationToken);
+            if (sessionIds != null)
+            {
+                foreach (var sid in sessionIds)
+                {
+                    if (!string.Equals(sid, currentSessionId, StringComparison.Ordinal))
+                    {
+                        await _cache.RemoveAsync(SessionKey(sid), cancellationToken);
+                    }
+                }
+                await _cache.SetAsync(userSessionsKey, new List<string> { currentSessionId }, TimeSpan.FromDays(7), cancellationToken);
+            }
+
+            // Cập nhật session hiện tại với AuthVersion mới
+            var currentSession = await GetSessionAsync(currentSessionId, cancellationToken);
+            if (currentSession != null)
+            {
+                var updated = currentSession with { AuthVersion = nextVersion };
+                var ttl = currentSession.ExpiresAtUtc - DateTime.UtcNow;
+                if (ttl <= TimeSpan.Zero) ttl = TimeSpan.FromDays(7);
+                await _cache.SetAsync(SessionKey(currentSessionId), updated, ttl, cancellationToken);
+            }
+
+            return nextVersion;
+        }
+
         public async Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default)
         {
             var session = await GetSessionAsync(sessionId, cancellationToken);

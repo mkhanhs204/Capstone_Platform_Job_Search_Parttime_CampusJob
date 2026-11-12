@@ -31,6 +31,7 @@ namespace CampusJob.Application.Abstractions.Security
         Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default);
         Task RevokeSessionAsync(string sessionId, string userId, CancellationToken cancellationToken = default);
         Task RevokeAllUserSessionsAsync(string userId, CancellationToken cancellationToken = default);
+        Task<long> RevokeOtherUserSessionsAsync(string userId, string currentSessionId, CancellationToken cancellationToken = default) => Task.FromResult(0L);
         Task<int> PurgeExpiredUserSessionsAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(0);
 
 

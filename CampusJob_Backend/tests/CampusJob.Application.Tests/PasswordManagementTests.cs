@@ -284,6 +284,40 @@ public class PasswordManagementTests
         Assert.Equal(1, fakeUow.SaveChangesCount);
     }
 
+    [Fact]
+    public async Task ChangePassword_ShouldKeepCurrentSessionAndRevokeOthers_WhenStaySignedInIsTrue()
+    {
+        // Arrange
+        var user = CreateActiveUser();
+        var fakeRepo = new FakeUserRepository { ExistingUser = user };
+        var fakeUow = new FakeUnitOfWork();
+        var fakeHasher = new FakePasswordHasher();
+        var fakeSession = new FakeAuthSessionService();
+        var fakeToken = new FakeTokenService();
+
+        var handler = new ChangePasswordHandler(fakeRepo, fakeUow, fakeHasher, fakeSession, fakeToken);
+        var command = new ChangePasswordCommand
+        {
+            CurrentPassword = "OldPass@123",
+            NewPassword = "NewPass@2026",
+            ConfirmNewPassword = "NewPass@2026",
+            StaySignedIn = true
+        };
+
+        // Act
+        var result = await handler.HandleAsync(command, currentUserId: "user-100", currentSessionId: "session-current-123");
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value.StayedSignedIn);
+        Assert.Equal("fake-jwt-access-token", result.Value.AccessToken);
+        Assert.NotNull(result.Value.RefreshToken);
+        Assert.Equal("user-100", fakeSession.RevokedOtherSessionsUserId);
+        Assert.Equal("session-current-123", fakeSession.RevokedOtherSessionsCurrentSid);
+        Assert.Equal("HASHED_NewPass@2026", user.PasswordHash);
+        Assert.Equal(1, fakeUow.SaveChangesCount);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -490,6 +524,15 @@ public class PasswordManagementTests
         public OtpPurpose? LastVerifiedPurpose { get; private set; }
         public string? LastVerifiedOtpCode { get; private set; }
         public string? RevokedAllSessionsUserId { get; private set; }
+        public string? RevokedOtherSessionsUserId { get; private set; }
+        public string? RevokedOtherSessionsCurrentSid { get; private set; }
+
+        public Task<long> RevokeOtherUserSessionsAsync(string userId, string currentSessionId, CancellationToken cancellationToken = default)
+        {
+            RevokedOtherSessionsUserId = userId;
+            RevokedOtherSessionsCurrentSid = currentSessionId;
+            return Task.FromResult(3L);
+        }
 
         public Task<string> GenerateAndStoreOtpAsync(string email, OtpPurpose purpose, CancellationToken cancellationToken = default)
         {
@@ -541,6 +584,28 @@ public class PasswordManagementTests
 
         public Task ClearFailedLoginAsync(string email, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
+    }
+
+    private sealed class FakeTokenService : ITokenService
+    {
+        public int AccessTokenExpirySeconds => 900;
+
+        public string GenerateAccessToken(User user, string roleName, string sessionId, long authVersion) =>
+            "fake-jwt-access-token";
+
+        public GeneratedRefreshToken GenerateRefreshToken(string? existingSessionId = null, DateTime? existingAbsoluteExpiryUtc = null) =>
+            new(
+                SessionId: existingSessionId ?? "sid-001",
+                RawToken: "sid-001.secret-xyz",
+                HashedToken: "hashed-refresh-token",
+                ExpiresAtUtc: existingAbsoluteExpiryUtc ?? DateTime.UtcNow.AddDays(7));
+
+        public bool TryParseRefreshToken(string rawRefreshToken, out string sessionId, out string tokenHash)
+        {
+            sessionId = "sid-001";
+            tokenHash = "hashed-refresh-token";
+            return true;
+        }
     }
 
     private sealed class FakeEmailSender : IEmailSender

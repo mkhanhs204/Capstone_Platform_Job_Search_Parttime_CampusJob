@@ -29,5 +29,8 @@ public class CurrentUser : ICurrentUser
         User?.FindFirst(ClaimTypes.Role)?.Value
         ?? User?.FindFirst("role")?.Value;
 
+    public string? SessionId =>
+        User?.FindFirst("sid")?.Value;
+
     public bool IsAuthenticated => User?.Identity?.IsAuthenticated ?? false;
 }
