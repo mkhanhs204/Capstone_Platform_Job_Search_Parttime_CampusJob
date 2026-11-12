@@ -416,6 +416,7 @@ CREATE TABLE job_recurring_shifts (
     vacancies INT NOT NULL DEFAULT 1,
     created_at_utc DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_recurring_shifts_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_recurring_shift_id_job (id, job_id),
     INDEX idx_recurring_shifts_job_id (job_id)
 ) ENGINE=InnoDB;
 
@@ -443,6 +444,7 @@ CREATE TABLE applications (
     job_id BIGINT NOT NULL,  
     job_time_slot_id BIGINT NULL COMMENT 'Targets a shift, a recurring shift group, or whole job',  
     job_recurring_shift_id BIGINT NULL COMMENT 'Targets a specific recurring shift group',  
+    project_job_id BIGINT GENERATED ALWAYS AS (CASE WHEN job_time_slot_id IS NULL AND job_recurring_shift_id IS NULL THEN job_id ELSE NULL END) STORED,
     status ENUM(  
         'PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED',  
         'CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW'  
@@ -461,16 +463,19 @@ CREATE TABLE applications (
     CONSTRAINT fk_app_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_app_shift_job FOREIGN KEY (job_time_slot_id, job_id)  
         REFERENCES job_time_slots(id, job_id) ON DELETE RESTRICT,  
-    CONSTRAINT fk_app_recurring_shift FOREIGN KEY (job_recurring_shift_id) REFERENCES job_recurring_shifts(id) ON DELETE SET NULL,  
+    CONSTRAINT fk_app_recurring_shift FOREIGN KEY (job_recurring_shift_id, job_id) REFERENCES job_recurring_shifts(id, job_id) ON DELETE RESTRICT,
     INDEX idx_app_recurring_shift (job_recurring_shift_id),  
     UNIQUE KEY uq_app_jobseeker_shift (jobseeker_id, job_time_slot_id),  
+    UNIQUE KEY uq_app_jobseeker_recurring (jobseeker_id, job_recurring_shift_id),
+    UNIQUE KEY uq_app_jobseeker_project (jobseeker_id, project_job_id),
     INDEX idx_app_shift_status_expires (job_time_slot_id,status,offer_expires_at),  
     INDEX idx_app_job_status (job_id,status),  
     INDEX idx_app_seeker_status (jobseeker_id,status),  
     INDEX idx_app_offer_expiry (status,offer_expires_at),  
     CONSTRAINT chk_application_offer_timing CHECK (  
         offer_expires_at IS NULL OR offered_at IS NULL OR offer_expires_at > offered_at  
-    )  
+    ),
+    CONSTRAINT chk_application_single_target CHECK (job_time_slot_id IS NULL OR job_recurring_shift_id IS NULL)
 ) ENGINE=InnoDB;
 
 -- Append-only application status audit trail. Actor NULL denotes background/system action.  

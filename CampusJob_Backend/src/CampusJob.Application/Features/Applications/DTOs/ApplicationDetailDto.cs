@@ -29,4 +29,4 @@ public sealed record ApplicationDetailDto(
     AiScreeningTaskStatus? AiScreeningStatus,
     IReadOnlyList<ApplicationStatusHistoryDto> StatusHistory,
     IReadOnlyList<ApplicationCriterionResultDto> CriteriaResults
-);
+) : ApplicationWorkDetailsDto;

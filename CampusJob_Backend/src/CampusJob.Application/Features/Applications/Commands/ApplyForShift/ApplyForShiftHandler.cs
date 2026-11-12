@@ -31,6 +31,9 @@ public class ApplyForShiftHandler(
         if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
             throw new AppException(ErrorCode.AuthenticationRequired);
         validator.Validate(command);
+        // Phase 1 publishes the target contract; the multi-type submission flow is enabled in phase 2.
+        if (!command.JobTimeSlotId.HasValue || command.JobRecurringShiftId.HasValue)
+            throw new AppException(ErrorCode.ApplicationTargetNotSupported);
         var user = await userRepository.GetByIdWithRoleAsync(userId, cancellationToken);
         if (user is null || user.AccountStatus != AccountStatus.Active)
             throw new AppException(ErrorCode.AccountBlockedOrInactive);
@@ -41,8 +44,10 @@ public class ApplyForShiftHandler(
             // Same owner lock as CV mutations; confirmation writers must share this lock order.
             var profile = await cvRepository.GetForUpdateAsync(userId, cancellationToken);
             if (profile is null) throw new AppException(ErrorCode.JobSeekerNotFound);
-            var shift = await shiftRepository.GetByIdAsync(command.JobTimeSlotId, cancellationToken);
+            var shift = await shiftRepository.GetByIdAsync(command.JobTimeSlotId.Value, cancellationToken);
             if (shift is null) throw new AppException(ErrorCode.JobShiftNotFound);
+            if (command.JobId.HasValue && command.JobId.Value != shift.JobId)
+                throw new AppException(ErrorCode.ApplicationTargetInvalid);
             var now = clock.UtcNow;
             if (shift.Job is null || !JobPublicationRules.IsPublic(shift.Job, now))
                 throw new AppException(ErrorCode.JobNotFound);

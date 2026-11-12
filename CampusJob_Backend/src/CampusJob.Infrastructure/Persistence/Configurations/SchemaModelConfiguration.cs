@@ -322,6 +322,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.EndDate).HasColumnName("end_date").HasColumnType("date").IsRequired();
             builder.Property(e => e.Vacancies).HasColumnName("vacancies").HasColumnType("int").IsRequired().HasDefaultValue(1);
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at_utc").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.HasAlternateKey(e => new { e.Id, e.JobId }).HasName("uq_recurring_shift_id_job");
             builder.HasIndex(e => e.JobId).HasDatabaseName("idx_recurring_shifts_job_id");
             builder.HasOne(e => e.Job).WithMany(e => e.RecurringShifts)
                 .HasForeignKey(e => e.JobId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_recurring_shifts_job");
@@ -351,6 +352,9 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.JobId).HasColumnName("job_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.JobTimeSlotId).HasColumnName("job_time_slot_id").HasColumnType("bigint");
             builder.Property(e => e.JobRecurringShiftId).HasColumnName("job_recurring_shift_id").HasColumnType("bigint");
+            // NULL for timed work; MySQL unique indexes then enforce one project application per owner/job.
+            builder.Property<long?>("ProjectJobId").HasColumnName("project_job_id").HasColumnType("bigint")
+                .HasComputedColumnSql("CASE WHEN job_time_slot_id IS NULL AND job_recurring_shift_id IS NULL THEN job_id ELSE NULL END", stored: true);
             builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED','CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW')").IsRequired().HasConversion(new DatabaseEnumConverter<ApplicationStatus>()).HasDefaultValue(ApplicationStatus.Pending).IsConcurrencyToken();
             builder.Property(e => e.CoverLetter).HasColumnName("cover_letter").HasColumnType("text");
             builder.Property(e => e.CvSnapshotUrl).HasColumnName("cv_snapshot_url").HasColumnType("varchar(500)").HasMaxLength(500);
@@ -365,6 +369,8 @@ public static class SchemaModelConfiguration
             // Preserve the handler's event time on updates; retain the existing DB-generated fallback/schema.
             updatedAt.Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Save);
             builder.HasIndex(e => new { e.JobSeekerId, e.JobTimeSlotId }).IsUnique().HasDatabaseName("uq_app_jobseeker_shift");
+            builder.HasIndex(e => new { e.JobSeekerId, e.JobRecurringShiftId }).IsUnique().HasDatabaseName("uq_app_jobseeker_recurring");
+            builder.HasIndex("JobSeekerId", "ProjectJobId").IsUnique().HasDatabaseName("uq_app_jobseeker_project");
             builder.HasIndex(e => new { e.JobTimeSlotId, e.Status, e.OfferExpiresAtUtc }).HasDatabaseName("idx_app_shift_status_expires");
             builder.HasIndex(e => new { e.JobId, e.Status }).HasDatabaseName("idx_app_job_status");
             builder.HasIndex(e => new { e.JobSeekerId, e.Status }).HasDatabaseName("idx_app_seeker_status");
@@ -377,10 +383,12 @@ public static class SchemaModelConfiguration
                 .HasForeignKey(e => new { e.JobTimeSlotId, e.JobId }).HasPrincipalKey(e => new { e.Id, e.JobId }).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_app_shift_job");
             builder.HasIndex(e => e.JobRecurringShiftId).HasDatabaseName("idx_app_recurring_shift_id");
             builder.HasOne(e => e.JobRecurringShift).WithMany(e => e.Applications)
-                .HasForeignKey(e => e.JobRecurringShiftId).OnDelete(DeleteBehavior.SetNull).HasConstraintName("fk_app_recurring_shift");
+                .HasForeignKey(e => new { e.JobRecurringShiftId, e.JobId }).HasPrincipalKey(e => new { e.Id, e.JobId })
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_app_recurring_shift");
             builder.ToTable(table =>
             {
                 table.HasCheckConstraint("chk_application_offer_timing", "offer_expires_at IS NULL OR offered_at IS NULL OR offer_expires_at > offered_at");
+                table.HasCheckConstraint("chk_application_single_target", "job_time_slot_id IS NULL OR job_recurring_shift_id IS NULL");
             });
         });
 

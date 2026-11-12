@@ -162,6 +162,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("offered_at");
 
+                    b.Property<long?>("ProjectJobId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasColumnName("project_job_id")
+                        .HasComputedColumnSql("CASE WHEN job_time_slot_id IS NULL AND job_recurring_shift_id IS NULL THEN job_id ELSE NULL END", true);
+
                     b.Property<DateTime?>("RespondedAtUtc")
                         .HasColumnType("datetime")
                         .HasColumnName("responded_at");
@@ -195,9 +201,19 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.HasIndex("JobId", "Status")
                         .HasDatabaseName("idx_app_job_status");
 
+                    b.HasIndex("JobRecurringShiftId", "JobId");
+
+                    b.HasIndex("JobSeekerId", "JobRecurringShiftId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_app_jobseeker_recurring");
+
                     b.HasIndex("JobSeekerId", "JobTimeSlotId")
                         .IsUnique()
                         .HasDatabaseName("uq_app_jobseeker_shift");
+
+                    b.HasIndex("JobSeekerId", "ProjectJobId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_app_jobseeker_project");
 
                     b.HasIndex("JobSeekerId", "Status")
                         .HasDatabaseName("idx_app_seeker_status");
@@ -213,6 +229,8 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("applications", null, t =>
                         {
                             t.HasCheckConstraint("chk_application_offer_timing", "offer_expires_at IS NULL OR offered_at IS NULL OR offer_expires_at > offered_at");
+
+                            t.HasCheckConstraint("chk_application_single_target", "job_time_slot_id IS NULL OR job_recurring_shift_id IS NULL");
                         });
                 });
 
@@ -725,6 +743,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("vacancies");
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "JobId")
+                        .HasName("uq_recurring_shift_id_job");
 
                     b.HasIndex("JobId")
                         .HasDatabaseName("idx_recurring_shifts_job_id");
@@ -2524,18 +2545,19 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_app_job");
 
-                    b.HasOne("CampusJob.Domain.Entities.JobRecurringShift", "JobRecurringShift")
-                        .WithMany("Applications")
-                        .HasForeignKey("JobRecurringShiftId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_app_recurring_shift");
-
                     b.HasOne("CampusJob.Domain.Entities.JobSeeker", "JobSeeker")
                         .WithMany("Applications")
                         .HasForeignKey("JobSeekerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_app_js");
+
+                    b.HasOne("CampusJob.Domain.Entities.JobRecurringShift", "JobRecurringShift")
+                        .WithMany("Applications")
+                        .HasForeignKey("JobRecurringShiftId", "JobId")
+                        .HasPrincipalKey("Id", "JobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_app_recurring_shift");
 
                     b.HasOne("CampusJob.Domain.Entities.JobTimeSlot", "JobTimeSlot")
                         .WithMany("Applications")
