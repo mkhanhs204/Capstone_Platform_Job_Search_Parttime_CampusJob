@@ -101,6 +101,8 @@ export interface JobSearchQuery {
   provinceCode?: string
   districtCode?: string
   categoryId?: number
+  categoryIds?: number[]
+  categories?: string
   minSalary?: number
   maxSalary?: number
   urgent?: boolean
@@ -131,8 +133,12 @@ export const jobsApi = {
    * Lấy danh sách việc làm có lọc và phân trang (AllowAnonymous)
    */
   async getJobs(query?: JobSearchQuery): Promise<PaginatedResult<JobSummaryDto>> {
+    const params: any = { ...query }
+    if (Array.isArray(query?.categoryIds) && query.categoryIds.length > 0 && !params.categories) {
+      params.categories = query.categoryIds.join(",")
+    }
     const res = await apiClient.get<PaginatedResult<JobSummaryDto>>("/jobs", {
-      params: query,
+      params,
     })
     return res.data
   },

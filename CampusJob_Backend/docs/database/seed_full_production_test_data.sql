@@ -14,6 +14,7 @@ USE `campusjob`;
 SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 SET FOREIGN_KEY_CHECKS = 0;
+SET SQL_SAFE_UPDATES = 0;
 
 -- ----------------------------------------------------------------------------
 -- 1. ROLES (4 Quyền chuẩn hệ thống)
@@ -335,59 +336,210 @@ INSERT INTO `recruiter_quota_ledger` (`id`, `recruiter_id`, `purchase_id`, `job_
 (206, 'usr-rec-03', 203, NULL, 'NORMAL', 3, 'PACKAGE_PURCHASE', NOW() - INTERVAL 10 DAY)
 ON DUPLICATE KEY UPDATE `quantity_change` = VALUES(`quantity_change`);
 
--- ----------------------------------------------------------------------------
--- 19. JOBS (18 Công việc — ID 201..218 Đủ phân trang Page 2, Urgent, SalaryType)
--- ----------------------------------------------------------------------------
-INSERT INTO `jobs` (`id`, `recruiter_id`, `category_id`, `title`, `description`, `requirements`, `urgent`, `address`, `location`, `salary`, `salary_type`, `job_status`, `is_hidden`, `ai_moderation_status`, `ai_confidence_score`, `manager_moderation_status`, `version`, `view_count`, `featured_score`, `created_at`, `expired_at`) VALUES
--- Page 1: Tin khẩn cấp (Urgent = 1)
-(201, 'usr-rec-01', 1, '[GẤP] Nhân viên Pha chế Cà phê (Barista) Ca Sáng', 'The Coffee House Xuân Thủy cần tuyển gấp 2 bạn Barista ca sáng. Công việc: Đón tiếp khách, pha chế cà phê, sinh tố theo công thức, hỗ trợ dọn dẹp đầu ca.', 'Ưu tiên sinh viên có kinh nghiệm pha chế từ 3 tháng trở lên, nhiệt tình, đúng giờ.', 1, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 28000.00, 'HOURLY', 'OPEN', 0, 'APPROVED', 98.00, 'APPROVED', UUID(), 154, 85.5, NOW() - INTERVAL 2 DAY, NOW() + INTERVAL 28 DAY),
-(202, 'usr-rec-02', 1, '[GẤP] Phục vụ Quán Trà & Cà phê Buổi Tối', 'Phúc Long Chùa Bộc tuyển 3 bạn phục vụ bàn ca tối. Công việc: Order món, bưng bê đồ uống, lau dọn bàn ghế sau khi khách về.', 'Ngoại hình sáng, giao tiếp thân thiện, ưu tiên sinh viên các trường khu vực Đống Đa.', 1, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 27000.00, 'HOURLY', 'OPEN', 0, 'APPROVED', 99.00, 'APPROVED', UUID(), 210, 89.0, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 29 DAY),
-(203, 'usr-rec-03', 1, '[TUYỂN GẤP HÔM NAY] Phụ Bếp Bánh Mì Chảo', 'Cần 1 bạn phụ quán chuẩn bị nguyên liệu: thái thịt, sơ chế rau, nướng bánh mì từ 06:00 đến 11:00 sáng.', 'Nhanh nhẹn, sạch sẽ, chăm chỉ, không yêu cầu kinh nghiệm, được hướng dẫn cụ thể.', 1, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 130000.00, 'SHIFT', 'OPEN', 0, 'APPROVED', 95.00, 'APPROVED', UUID(), 89, 78.0, NOW() - INTERVAL 12 HOUR, NOW() + INTERVAL 10 DAY),
-(204, 'usr-rec-04', 2, '[GẤP] Gia Sư Toán Ôn Thi Vào Lớp 10', 'Cần 1 bạn sinh viên Sư phạm / Bách Khoa dạy kèm Toán lớp 9 tại nhà học sinh vào tối Thứ 3 và Thứ 5.', 'Điểm thi THPT Quốc gia môn Toán từ 8.5 trở lên, có phương pháp sư phạm dễ hiểu.', 1, 'Số 120 Nguyễn Trãi, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 200000.00, 'SHIFT', 'OPEN', 0, 'APPROVED', 97.50, 'APPROVED', UUID(), 145, 82.0, NOW() - INTERVAL 3 DAY, NOW() + INTERVAL 27 DAY),
+-- ============================================================================
+-- DỌN DẸP DỮ LIỆU KIỂM THỬ TRƯỚC ĐÓ (Chỉ xóa dải test ID >= 200 an toàn tuyệt đối)
+-- ============================================================================
+DELETE FROM `review` WHERE `id` >= 200;
+DELETE FROM `application_criteria_results` WHERE `id` >= 200;
+DELETE FROM `ai_screening_tasks` WHERE `id` >= 200;
+DELETE FROM `application_status_history` WHERE `id` >= 200;
+DELETE FROM `applications` WHERE `id` >= 200;
+DELETE FROM `saved_job` WHERE `job_id` >= 200;
+DELETE FROM `job_candidate_criteria` WHERE `id` >= 200;
+DELETE FROM `job_recurring_shifts` WHERE `id` >= 3000;
+DELETE FROM `job_time_slots` WHERE `id` >= 2000;
+DELETE FROM `jobs` WHERE `id` >= 200;
 
--- Page 1: Tin thường (Urgent = 0)
-(205, 'usr-rec-01', 1, 'Nhân viên Thu ngân kiêm Chăm sóc khách hàng', 'Thực hiện thanh toán thẻ/tiền mặt, in hóa đơn, giải đáp câu hỏi của khách hàng về chương trình tích điểm.', 'Trung thực, cẩn thận, biết sử dụng máy tính và phần mềm bán hàng là lợi thế.', 0, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 26000.00, 'HOURLY', 'OPEN', 0, 'APPROVED', 96.00, 'NOT_REQUIRED', UUID(), 76, 55.0, NOW() - INTERVAL 3 DAY, NOW() + INTERVAL 27 DAY),
-(206, 'usr-rec-02', 3, 'Nhân viên Bán hàng Quầy Trà Đóng Hộp', 'Tư vấn các dòng trà hộp, bánh trung thu, quà tặng cho khách vãng lai tại cửa hàng.', 'Giao tiếp tốt, nụ cười thân thiện, khả năng thuyết phục khách hàng tốt.', 0, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 25000.00, 'HOURLY', 'OPEN', 0, 'APPROVED', 97.00, 'NOT_REQUIRED', UUID(), 62, 50.0, NOW() - INTERVAL 4 DAY, NOW() + INTERVAL 26 DAY),
-(207, 'usr-rec-04', 2, 'Gia sư Tiếng Anh Giao Tiếp Cơ Bản', 'Dạy kèm phát âm và ngữ pháp tiếng Anh cơ bản cho học sinh lớp 6, tuần 2 buổi.', 'Phát âm chuẩn, có chứng chỉ IELTS 6.5+ hoặc tương đương.', 0, 'Số 120 Nguyễn Trãi, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 180000.00, 'SHIFT', 'OPEN', 0, 'APPROVED', 98.00, 'NOT_REQUIRED', UUID(), 110, 60.0, NOW() - INTERVAL 5 DAY, NOW() + INTERVAL 25 DAY),
-(208, 'usr-rec-03', 1, 'Nhân viên Rửa bát & Dọn bàn Giờ Cao Điểm', 'Hỗ trợ dọn dẹp khay bát đĩa, vận hành máy rửa bát trong khung giờ trưa từ 11:30 đến 14:00.', 'Chăm chỉ, khỏe khoắn, có trách nhiệm với công việc.', 0, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 25000.00, 'HOURLY', 'OPEN', 0, 'APPROVED', 94.00, 'NOT_REQUIRED', UUID(), 45, 40.0, NOW() - INTERVAL 6 DAY, NOW() + INTERVAL 24 DAY),
-(209, 'usr-rec-01', 5, 'Trợ lý Nhập liệu Chứng từ Part-time', 'Nhập liệu hóa đơn nguyên vật liệu vào file Excel, scan chứng từ lưu trữ kho nội bộ.', 'Gõ phím nhanh, thành thạo Excel cơ bản, có laptop cá nhân mang theo.', 0, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 30000.00, 'HOURLY', 'OPEN', 0, 'APPROVED', 99.00, 'NOT_REQUIRED', UUID(), 180, 70.0, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 29 DAY),
-(210, 'usr-rec-02', 4, 'PG Check-in Sự kiện Giới thiệu Vị Trà Mới', 'Hỗ trợ phát tờ rơi, mời khách dùng thử đồ uống và hướng dẫn khách quét mã QR nhận quà.', 'Ngoại hình sáng, cao từ 1m60 (nữ) hoặc 1m70 (nam), hoạt bát, vui vẻ.', 0, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 250000.00, 'SHIFT', 'OPEN', 0, 'APPROVED', 96.50, 'NOT_REQUIRED', UUID(), 135, 65.0, NOW() - INTERVAL 2 DAY, NOW() + INTERVAL 10 DAY),
-
--- Page 2: Các công việc kiểm tra Phân trang (Pagination)
-(211, 'usr-rec-01', 1, 'Nhân viên Pha chế Ca Đêm (Overnight Shift)', 'The Coffee House tuyển 2 bạn nam trực ca đêm (22:00 - 06:00), phục vụ khách hàng học bài đêm.', 'Có sức khỏe tốt, chịu khó, được phụ cấp ca đêm 30% lương.', 0, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 35000.00, 'HOURLY', 'OPEN', 0, 'APPROVED', 95.00, 'NOT_REQUIRED', UUID(), 95, 68.0, NOW() - INTERVAL 3 DAY, NOW() + INTERVAL 27 DAY),
-(212, 'usr-rec-04', 2, 'Gia sư Luyện Thi Tiếng Anh Vào Lớp 6 CLC', 'Dạy kèm ôn thi trường chuyên/chất lượng cao Cầu Giấy, Ams. Tuần 3 buổi chiều.', 'Có kinh nghiệm luyện thi, sinh viên chuyên ngành Sư phạm Anh hoặc Ngoại ngữ.', 0, 'Số 120 Nguyễn Trãi, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 250000.00, 'SHIFT', 'OPEN', 0, 'APPROVED', 98.50, 'NOT_REQUIRED', UUID(), 88, 62.0, NOW() - INTERVAL 4 DAY, NOW() + INTERVAL 26 DAY),
-(213, 'usr-rec-03', 3, 'Nhân viên Đóng gói Bánh Mì Mang Đi', 'Phết pate, kẹp thịt, cho rau và đóng gói hộp bánh mì giao cho shipper Grab/ShopeeFood.', 'Khéo tay, cẩn thận, đảm bảo tiêu chuẩn an toàn vệ sinh thực phẩm.', 0, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 24000.00, 'HOURLY', 'OPEN', 0, 'APPROVED', 94.00, 'NOT_REQUIRED', UUID(), 52, 45.0, NOW() - INTERVAL 5 DAY, NOW() + INTERVAL 25 DAY),
-(214, 'usr-rec-02', 1, 'Giám sát Ca Part-time Sinh viên', 'Hỗ trợ quản lý chấm công, kiểm ca, nhắc nhở đồng phục và hỗ trợ giải quyết tình huống khách.', 'Từng có ít nhất 6 tháng làm việc tại chuỗi F&B, kỹ năng lãnh đạo tốt.', 0, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 32000.00, 'HOURLY', 'OPEN', 0, 'APPROVED', 97.00, 'NOT_REQUIRED', UUID(), 115, 60.0, NOW() - INTERVAL 6 DAY, NOW() + INTERVAL 24 DAY),
-(215, 'usr-rec-04', 5, 'Trợ lý Soạn thảo Tài liệu & Đề thi', 'Gõ đề thi trắc nghiệm Toán trên Word và Mathtype, chỉnh sửa định dạng chuẩn.', 'Gõ phím nhanh, nắm vững công thức toán học, cẩn thận từng chi tiết.', 0, 'Số 120 Nguyễn Trãi, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 3500000.00, 'MONTHLY', 'OPEN', 0, 'APPROVED', 99.00, 'NOT_REQUIRED', UUID(), 70, 52.0, NOW() - INTERVAL 7 DAY, NOW() + INTERVAL 23 DAY),
-
--- Các tin trạng thái đặc biệt: DRAFT, CLOSED, EXPIRED
-(216, 'usr-rec-01', 1, '[Bản Nháp] Nhân viên Tiếp thực Cuối tuần', 'Tin tuyển dụng đang soạn thảo dở dang, chưa xuất bản lên cổng tìm việc.', 'Yêu cầu cơ bản.', 0, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 25000.00, 'HOURLY', 'DRAFT', 1, 'PENDING', NULL, 'NOT_REQUIRED', UUID(), 0, 0, NOW(), NULL),
-(217, 'usr-rec-02', 1, 'Nhân viên Phục vụ Sự kiện Khai trương (Đã đóng)', 'Đã tuyển đủ 10 bạn phục vụ tiệc khai trương chi nhánh Chùa Bộc.', 'Đủ người.', 1, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 300000.00, 'SHIFT', 'CLOSED', 0, 'APPROVED', 95.00, 'APPROVED', UUID(), 340, 20.0, NOW() - INTERVAL 20 DAY, NOW() - INTERVAL 5 DAY),
-(218, 'usr-rec-03', 1, 'Nhân viên Phụ bếp Tháng trước (Hết hạn)', 'Tin tuyển dụng đã quá hạn nộp hồ sơ.', 'Hết hạn.', 0, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 22000.00, 'HOURLY', 'EXPIRED', 0, 'APPROVED', 92.00, 'NOT_REQUIRED', UUID(), 120, 10.0, NOW() - INTERVAL 40 DAY, NOW() - INTERVAL 10 DAY)
-ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `urgent` = VALUES(`urgent`), `job_status` = VALUES(`job_status`), `salary` = VALUES(`salary`);
+-- ============================================================================
+-- DỌN DẸP DỮ LIỆU KIỂM THỬ TRƯỚC ĐÓ (Chỉ xóa dải test ID >= 200 an toàn tuyệt đối)
+-- ============================================================================
+DELETE FROM `review` WHERE `id` >= 200;
+DELETE FROM `application_criteria_results` WHERE `id` >= 200;
+DELETE FROM `ai_screening_tasks` WHERE `id` >= 200;
+DELETE FROM `application_status_history` WHERE `id` >= 200;
+DELETE FROM `applications` WHERE `id` >= 200;
+DELETE FROM `saved_job` WHERE `job_id` >= 200;
+DELETE FROM `job_candidate_criteria` WHERE `id` >= 200;
+DELETE FROM `job_recurring_shifts` WHERE `id` >= 3000;
+DELETE FROM `job_time_slots` WHERE `id` >= 2000;
+DELETE FROM `jobs` WHERE `id` >= 200;
 
 -- ----------------------------------------------------------------------------
--- 20. JOB_TIME_SLOTS (Ca làm việc — Hỗ trợ cả Ca đêm qua 00:00)
+-- 19. JOBS (28 Công việc đa dạng — Đầy đủ 3 Loại hình tuyển dụng, Phân trang, Trạng thái)
+--     1) SPECIFIC_SHIFT: Tin theo ca làm việc cụ thể (IDs 201..218)
+--     2) RECURRING_PARTTIME: Tin part-time định kỳ theo tuần (IDs 221..225)
+--     3) PROJECT_DEADLINE: Tin dự án / freelance giao theo deadline (IDs 231..235)
+-- ----------------------------------------------------------------------------
+INSERT INTO `jobs` (`id`, `recruiter_id`, `category_id`, `title`, `description`, `requirements`, `urgent`, `address`, `location`, `salary`, `salary_type`, `job_type`, `vacancies`, `deadline`, `is_remote`, `cover_image_url`, `job_status`, `is_hidden`, `ai_moderation_status`, `ai_confidence_score`, `manager_moderation_status`, `version`, `view_count`, `featured_score`, `created_at`, `expired_at`) VALUES
+-- 19.1 SPECIFIC_SHIFT: Tin khẩn cấp (Urgent = 1)
+(201, 'usr-rec-01', 1, '[GẤP] Nhân viên Pha chế Cà phê (Barista) Ca Sáng', 'The Coffee House Xuân Thủy cần tuyển gấp 2 bạn Barista ca sáng. Công việc: Đón tiếp khách, pha chế cà phê, sinh tố theo công thức, hỗ trợ dọn dẹp đầu ca.', 'Ưu tiên sinh viên có kinh nghiệm pha chế từ 3 tháng trở lên, nhiệt tình, đúng giờ.', 1, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 28000.00, 'HOURLY', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb', 'OPEN', 0, 'APPROVED', 98.00, 'APPROVED', UUID(), 154, 85.5, NOW() - INTERVAL 2 DAY, NOW() + INTERVAL 28 DAY),
+(202, 'usr-rec-02', 1, '[GẤP] Phục vụ Quán Trà & Cà phê Buổi Tối', 'Phúc Long Chùa Bộc tuyển 3 bạn phục vụ bàn ca tối. Công việc: Order món, bưng bê đồ uống, lau dọn bàn ghế sau khi khách về.', 'Ngoại hình sáng, giao tiếp thân thiện, ưu tiên sinh viên các trường khu vực Đống Đa.', 1, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 27000.00, 'HOURLY', 'SPECIFIC_SHIFT', 3, NULL, 0, 'https://images.unsplash.com/photo-1554118811-1e0d58224f24', 'OPEN', 0, 'APPROVED', 99.00, 'APPROVED', UUID(), 210, 89.0, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 29 DAY),
+(203, 'usr-rec-03', 1, '[TUYỂN GẤP HÔM NAY] Phụ Bếp Bánh Mì Chảo', 'Cần 1 bạn phụ quán chuẩn bị nguyên liệu: thái thịt, sơ chế rau, nướng bánh mì từ 06:00 đến 11:00 sáng.', 'Nhanh nhẹn, sạch sẽ, chăm chỉ, không yêu cầu kinh nghiệm, được hướng dẫn cụ thể.', 1, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 130000.00, 'SHIFT', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1509722747041-616f39b57569', 'OPEN', 0, 'APPROVED', 95.00, 'APPROVED', UUID(), 89, 78.0, NOW() - INTERVAL 12 HOUR, NOW() + INTERVAL 10 DAY),
+(204, 'usr-rec-04', 2, '[GẤP] Gia Sư Toán Ôn Thi Vào Lớp 10', 'Cần 1 bạn sinh viên Sư phạm / Bách Khoa dạy kèm Toán lớp 9 tại nhà học sinh vào tối Thứ 3 và Thứ 5.', 'Điểm thi THPT Quốc gia môn Toán từ 8.5 trở lên, có phương pháp sư phạm dễ hiểu.', 1, 'Số 120 Nguyễn Trãi, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 200000.00, 'SHIFT', 'SPECIFIC_SHIFT', 1, NULL, 0, 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173', 'OPEN', 0, 'APPROVED', 97.50, 'APPROVED', UUID(), 145, 82.0, NOW() - INTERVAL 3 DAY, NOW() + INTERVAL 27 DAY),
+
+-- 19.2 SPECIFIC_SHIFT: Tin thường Page 1
+(205, 'usr-rec-01', 1, 'Nhân viên Thu ngân kiêm Chăm sóc khách hàng', 'Thực hiện thanh toán thẻ/tiền mặt, in hóa đơn, giải đáp câu hỏi của khách hàng về chương trình tích điểm.', 'Trung thực, cẩn thận, biết sử dụng máy tính và phần mềm bán hàng là lợi thế.', 0, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 26000.00, 'HOURLY', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1556742049-0a67e5572293', 'OPEN', 0, 'APPROVED', 96.00, 'NOT_REQUIRED', UUID(), 76, 55.0, NOW() - INTERVAL 3 DAY, NOW() + INTERVAL 27 DAY),
+(206, 'usr-rec-02', 3, 'Nhân viên Bán hàng Quầy Trà Đóng Hộp', 'Tư vấn các dòng trà hộp, bánh trung thu, quà tặng cho khách vãng lai tại cửa hàng.', 'Giao tiếp tốt, nụ cười thân thiện, khả năng thuyết phục khách hàng tốt.', 0, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 25000.00, 'HOURLY', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1563245372-f21724e3856d', 'OPEN', 0, 'APPROVED', 97.00, 'NOT_REQUIRED', UUID(), 62, 50.0, NOW() - INTERVAL 4 DAY, NOW() + INTERVAL 26 DAY),
+(207, 'usr-rec-04', 2, 'Gia sư Tiếng Anh Giao Tiếp Cơ Bản', 'Dạy kèm phát âm và ngữ pháp tiếng Anh cơ bản cho học sinh lớp 6, tuần 2 buổi.', 'Phát âm chuẩn, có chứng chỉ IELTS 6.5+ hoặc tương đương.', 0, 'Số 120 Nguyễn Trãi, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 180000.00, 'SHIFT', 'SPECIFIC_SHIFT', 1, NULL, 0, 'https://images.unsplash.com/photo-1546410531-bb4caa6b424d', 'OPEN', 0, 'APPROVED', 98.00, 'NOT_REQUIRED', UUID(), 110, 60.0, NOW() - INTERVAL 5 DAY, NOW() + INTERVAL 25 DAY),
+(208, 'usr-rec-03', 1, 'Nhân viên Rửa bát & Dọn bàn Giờ Cao Điểm', 'Hỗ trợ dọn dẹp khay bát đĩa, vận hành máy rửa bát trong khung giờ trưa từ 11:30 đến 14:00.', 'Chăm chỉ, khỏe khoắn, có trách nhiệm với công việc.', 0, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 25000.00, 'HOURLY', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1581578731548-c64695cc6952', 'OPEN', 0, 'APPROVED', 94.00, 'NOT_REQUIRED', UUID(), 45, 40.0, NOW() - INTERVAL 6 DAY, NOW() + INTERVAL 24 DAY),
+(209, 'usr-rec-01', 5, 'Trợ lý Nhập liệu Chứng từ Part-time', 'Nhập liệu hóa đơn nguyên vật liệu vào file Excel, scan chứng từ lưu trữ kho nội bộ.', 'Gõ phím nhanh, thành thạo Excel cơ bản, có laptop cá nhân mang theo.', 0, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 30000.00, 'HOURLY', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1450133064473-71024230f91b', 'OPEN', 0, 'APPROVED', 99.00, 'NOT_REQUIRED', UUID(), 180, 70.0, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 29 DAY),
+(210, 'usr-rec-02', 4, 'PG Check-in Sự kiện Giới thiệu Vị Trà Mới', 'Hỗ trợ phát tờ rơi, mời khách dùng thử đồ uống và hướng dẫn khách quét mã QR nhận quà.', 'Ngoại hình sáng, cao từ 1m60 (nữ) hoặc 1m70 (nam), hoạt bát, vui vẻ.', 0, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 250000.00, 'SHIFT', 'SPECIFIC_SHIFT', 4, NULL, 0, 'https://images.unsplash.com/photo-1511578314322-379afb476865', 'OPEN', 0, 'APPROVED', 96.50, 'NOT_REQUIRED', UUID(), 135, 65.0, NOW() - INTERVAL 2 DAY, NOW() + INTERVAL 10 DAY),
+
+-- 19.3 SPECIFIC_SHIFT: Tin Page 2 (Phân trang kiểm thử)
+(211, 'usr-rec-01', 1, 'Nhân viên Pha chế Ca Đêm (Overnight Shift)', 'The Coffee House tuyển 2 bạn nam trực ca đêm (22:00 - 06:00), phục vụ khách hàng học bài đêm.', 'Có sức khỏe tốt, chịu khó, được phụ cấp ca đêm 30% lương.', 0, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 35000.00, 'HOURLY', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1447933601403-0c6688de566e', 'OPEN', 0, 'APPROVED', 95.00, 'NOT_REQUIRED', UUID(), 95, 68.0, NOW() - INTERVAL 3 DAY, NOW() + INTERVAL 27 DAY),
+(212, 'usr-rec-04', 2, 'Gia sư Luyện Thi Tiếng Anh Vào Lớp 6 CLC', 'Dạy kèm ôn thi trường chuyên/chất lượng cao Cầu Giấy, Ams. Tuần 3 buổi chiều.', 'Có kinh nghiệm luyện thi, sinh viên chuyên ngành Sư phạm Anh hoặc Ngoại ngữ.', 0, 'Số 120 Nguyễn Trãi, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 250000.00, 'SHIFT', 'SPECIFIC_SHIFT', 1, NULL, 0, 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b', 'OPEN', 0, 'APPROVED', 98.50, 'NOT_REQUIRED', UUID(), 88, 62.0, NOW() - INTERVAL 4 DAY, NOW() + INTERVAL 26 DAY),
+(213, 'usr-rec-03', 3, 'Nhân viên Đóng gói Bánh Mì Mang Đi', 'Phết pate, kẹp thịt, cho rau và đóng gói hộp bánh mì giao cho shipper Grab/ShopeeFood.', 'Khéo tay, cẩn thận, đảm bảo tiêu chuẩn an toàn vệ sinh thực phẩm.', 0, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 24000.00, 'HOURLY', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af', 'OPEN', 0, 'APPROVED', 94.00, 'NOT_REQUIRED', UUID(), 52, 45.0, NOW() - INTERVAL 5 DAY, NOW() + INTERVAL 25 DAY),
+(214, 'usr-rec-02', 1, 'Giám sát Ca Part-time Sinh viên', 'Hỗ trợ quản lý chấm công, kiểm ca, nhắc nhở đồng phục và hỗ trợ giải quyết tình huống khách.', 'Từng có ít nhất 6 tháng làm việc tại chuỗi F&B, kỹ năng lãnh đạo tốt.', 0, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 32000.00, 'HOURLY', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1498837167922-ddd27525d352', 'OPEN', 0, 'APPROVED', 97.00, 'NOT_REQUIRED', UUID(), 115, 60.0, NOW() - INTERVAL 6 DAY, NOW() + INTERVAL 24 DAY),
+(215, 'usr-rec-04', 5, 'Trợ lý Soạn thảo Tài liệu & Đề thi', 'Gõ đề thi trắc nghiệm Toán trên Word và Mathtype, chỉnh sửa định dạng chuẩn.', 'Gõ phím nhanh, nắm vững công thức toán học, cẩn thận từng chi tiết.', 0, 'Số 120 Nguyễn Trãi, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 150000.00, 'SHIFT', 'SPECIFIC_SHIFT', 2, NULL, 0, 'https://images.unsplash.com/photo-1455390582262-044cdead277a', 'OPEN', 0, 'APPROVED', 99.00, 'NOT_REQUIRED', UUID(), 70, 52.0, NOW() - INTERVAL 7 DAY, NOW() + INTERVAL 23 DAY),
+
+-- 19.4 Trạng thái đặc biệt: DRAFT, CLOSED, EXPIRED
+(216, 'usr-rec-01', 1, '[Bản Nháp] Nhân viên Tiếp thực Cuối tuần', 'Tin tuyển dụng đang soạn thảo dở dang, chưa xuất bản lên cổng tìm việc.', 'Yêu cầu cơ bản.', 0, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 25000.00, 'HOURLY', 'SPECIFIC_SHIFT', 1, NULL, 0, NULL, 'DRAFT', 1, 'PENDING', NULL, 'NOT_REQUIRED', UUID(), 0, 0, NOW(), NULL),
+(217, 'usr-rec-02', 1, 'Nhân viên Phục vụ Sự kiện Khai trương (Đã đóng)', 'Đã tuyển đủ 10 bạn phục vụ tiệc khai trương chi nhánh Chùa Bộc.', 'Đủ người.', 1, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 300000.00, 'SHIFT', 'SPECIFIC_SHIFT', 1, NULL, 0, NULL, 'CLOSED', 0, 'APPROVED', 95.00, 'APPROVED', UUID(), 340, 20.0, NOW() - INTERVAL 20 DAY, NOW() - INTERVAL 5 DAY),
+(218, 'usr-rec-03', 1, 'Nhân viên Phụ bếp Tháng trước (Hết hạn)', 'Tin tuyển dụng đã quá hạn nộp hồ sơ.', 'Hết hạn.', 0, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 22000.00, 'HOURLY', 'SPECIFIC_SHIFT', 1, NULL, 0, NULL, 'EXPIRED', 0, 'APPROVED', 92.00, 'NOT_REQUIRED', UUID(), 120, 10.0, NOW() - INTERVAL 40 DAY, NOW() - INTERVAL 10 DAY),
+
+-- 19.5 RECURRING_PARTTIME: Part-time định kỳ theo tuần (5 Công việc mẫu)
+(221, 'usr-rec-01', 1, '[Part-time Cố Định] Barista Ca Sáng T2-T4-T6 (Cam kết 3 tháng)', 'The Coffee House tuyển nhân viên pha chế làm cố định các buổi sáng Thứ 2, 4, 6 hàng tuần. Môi trường trẻ trung, đào tạo chuyên sâu.', 'Ưu tiên ứng viên có thể gắn bó tối thiểu 3 tháng, có phương tiện đi lại.', 1, 'Số 241 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 3500000.00, 'MONTHLY', 'RECURRING_PARTTIME', 5, NULL, 0, 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085', 'OPEN', 0, 'APPROVED', 99.00, 'APPROVED', UUID(), 245, 92.0, NOW() - INTERVAL 3 DAY, NOW() + INTERVAL 27 DAY),
+(222, 'usr-rec-02', 1, '[Part-time Cố Định] Phục Vụ Quán Trà T3-T5-T7 Phúc Long Chùa Bộc', 'Phúc Long tuyển nhân sự phục vụ bàn lịch cố định Thứ 3, 5, 7. Hỗ trợ xoay ca giữa ca trưa và ca tối theo tuần học.', 'Ngoại hình ưa nhìn, tác phong nhanh nhẹn, trung thực và tận tâm.', 0, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 28000.00, 'HOURLY', 'RECURRING_PARTTIME', 5, NULL, 0, 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4', 'OPEN', 0, 'APPROVED', 98.00, 'APPROVED', UUID(), 188, 86.0, NOW() - INTERVAL 2 DAY, NOW() + INTERVAL 28 DAY),
+(223, 'usr-rec-05', 3, '[Part-time Cố Định] Bán Hàng & Trực Fanpage Cuối Tuần T7-CN', 'Tiệm Thời Trang 20s tuyển 2 bạn nữ tư vấn bán đồ tại shop và trực chat fanpage chốt đơn vào Thứ 7 và Chủ Nhật.', 'Yêu thích thời trang, giao tiếp khéo léo, biết dùng Canva cơ bản là lợi thế.', 1, 'Số 45 Phố Huế, Hàng Bài, Hai Bà Trưng, Hà Nội', ST_GeomFromText('POINT(21.0112 105.8521)', 4326), 30000.00, 'HOURLY', 'RECURRING_PARTTIME', 2, NULL, 0, 'https://images.unsplash.com/photo-1441986300917-64674bd600d8', 'OPEN', 0, 'APPROVED', 97.00, 'APPROVED', UUID(), 130, 80.0, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 29 DAY),
+(224, 'usr-rec-04', 2, '[Part-time Định Kỳ] Gia Sư Toán & Tiếng Anh Cố Định Tuần', 'Trung tâm tuyển 2 gia sư dạy kèm cố định các buổi tối trong tuần cho học sinh THCS khu vực Thanh Xuân.', 'Sinh viên các trường ĐH TOP đầu, điểm thi ĐH môn chuyên từ 8.0 trở lên.', 0, 'Số 120 Nguyễn Trãi, Thượng Đình, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 200000.00, 'DAILY', 'RECURRING_PARTTIME', 2, NULL, 0, 'https://images.unsplash.com/photo-1427504494785-3a9ca7044f45', 'OPEN', 0, 'APPROVED', 98.50, 'APPROVED', UUID(), 165, 84.0, NOW() - INTERVAL 4 DAY, NOW() + INTERVAL 26 DAY),
+(225, 'usr-rec-01', 5, '[Part-time Cố Định] Trực Tổng Đài CSKH Online Thứ 2 đến Thứ 6', 'Trực kênh hotline tiếp nhận phản hồi của khách hàng qua phần mềm ảo trên máy tính cá nhân. Có đào tạo bài bản.', 'Giọng nói truyền cảm, không ngọng, có tai nghe mic và máy tính kết nối internet ổn định.', 0, 'Làm việc trực tuyến (Online)', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 4200000.00, 'MONTHLY', 'RECURRING_PARTTIME', 2, NULL, 1, 'https://images.unsplash.com/photo-1534536281715-e28d76689b4d', 'OPEN', 0, 'APPROVED', 99.00, 'APPROVED', UUID(), 290, 95.0, NOW() - INTERVAL 2 DAY, NOW() + INTERVAL 28 DAY),
+
+-- 19.6 PROJECT_DEADLINE: Dự án / Freelance giao việc theo deadline (5 Công việc mẫu)
+(231, 'usr-rec-01', 5, '[Dự án / Freelance] Thiết Kế Bộ Menu Mùa Hè & Banner Khuyến Mãi', 'Thiết kế trọn gói bộ nhận diện menu trà hoa quả mùa hè 2026: 1 Menu chính 6 trang, 3 banner ngang facebook và 5 story template.', 'Thành thạo Photoshop, Illustrator, có portfolio thiết kế F&B gửi kèm đơn.', 1, 'Làm việc trực tuyến (Online)', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 3500000.00, 'PROJECT', 'PROJECT_DEADLINE', 2, NOW() + INTERVAL 14 DAY, 1, 'https://images.unsplash.com/photo-1626785774573-4b799315345d', 'OPEN', 0, 'APPROVED', 99.00, 'APPROVED', UUID(), 312, 96.0, NOW() - INTERVAL 2 DAY, NOW() + INTERVAL 28 DAY),
+(232, 'usr-rec-02', 4, '[Dự án / Freelance] Quay & Dựng 10 Video Ngắn TikTok/Reels Trà Trái Cây', 'Đến chi nhánh Phúc Long quay hình thực tế và dựng hoàn chỉnh 10 video ngắn (dưới 60s) bắt trend giới thiệu thức uống mới.', 'Có điện thoại quay nét (iPhone 13 trở lên hoặc máy ảnh), thành thạo CapCut/Premiere.', 1, 'Số 82 Chùa Bộc, Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 5000000.00, 'PROJECT', 'PROJECT_DEADLINE', 2, NOW() + INTERVAL 20 DAY, 0, 'https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d', 'OPEN', 0, 'APPROVED', 98.00, 'APPROVED', UUID(), 280, 91.0, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 29 DAY),
+(233, 'usr-rec-04', 2, '[Dự án / Freelance] Dịch Thuật & Hiệu Đính Tài Liệu Du Học 50 Trang', 'Dịch tài liệu cẩm nang du học từ tiếng Anh sang tiếng Việt, định dạng file word chuẩn chỉnh trước hạn nộp.', 'Tiếng Anh xuất sắc (IELTS 7.5+), hành văn tiếng Việt mượt mà, đúng thuật ngữ.', 0, 'Làm việc trực tuyến (Online)', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 2500000.00, 'PROJECT', 'PROJECT_DEADLINE', 2, NOW() + INTERVAL 25 DAY, 1, 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8', 'OPEN', 0, 'APPROVED', 97.00, 'APPROVED', UUID(), 140, 75.0, NOW() - INTERVAL 3 DAY, NOW() + INTERVAL 27 DAY),
+(234, 'usr-rec-03', 3, '[Dự án / Freelance] Chụp Ảnh Bộ Sưu Tập Bánh Mì & Món Ăn Sáng', 'Thực hiện 1 buổi chụp ảnh món ăn (Food Photography) tại quán để làm tư liệu đăng Fanpage và app giao hàng ShopeeFood.', 'Có máy ảnh DSLR/Mirrorless và lens khẩu độ lớn chụp món ăn, biết setup ánh sáng.', 0, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 2000000.00, 'PROJECT', 'PROJECT_DEADLINE', 1, NOW() + INTERVAL 10 DAY, 0, 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5', 'OPEN', 0, 'APPROVED', 96.00, 'APPROVED', UUID(), 115, 70.0, NOW() - INTERVAL 4 DAY, NOW() + INTERVAL 26 DAY),
+(235, 'usr-rec-05', 5, '[Dự án / Freelance] Thiết Kế Website Landing Page Giới Thiệu BST Mới', 'Xây dựng trang landing page tĩnh (HTML/Tailwind/React) giới thiệu bộ sưu tập thời trang mùa đông, tối ưu hiển thị Mobile.', 'Có kinh nghiệm cắt giao diện web responsive, code sạch, bàn giao đúng deadline.', 0, 'Làm việc trực tuyến (Online)', ST_GeomFromText('POINT(21.0112 105.8521)', 4326), 4500000.00, 'PROJECT', 'PROJECT_DEADLINE', 2, NOW() + INTERVAL 30 DAY, 1, 'https://images.unsplash.com/photo-1460925895917-afdab827c52f', 'OPEN', 0, 'APPROVED', 99.00, 'APPROVED', UUID(), 360, 97.0, NOW() - INTERVAL 2 DAY, NOW() + INTERVAL 28 DAY)
+ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `job_type` = VALUES(`job_type`), `salary` = VALUES(`salary`), `salary_type` = VALUES(`salary_type`), `vacancies` = VALUES(`vacancies`), `deadline` = VALUES(`deadline`), `is_remote` = VALUES(`is_remote`), `cover_image_url` = VALUES(`cover_image_url`), `job_status` = VALUES(`job_status`);
+
+-- ----------------------------------------------------------------------------
+-- 20. JOB_TIME_SLOTS (Ca làm việc — Đầy đủ cho cả 3 Loại hình công việc)
+--     Đảm bảo MỌI công việc đều có ca làm việc thực tế, gồm:
+--     - Ca đang mở/thiếu người (remaining > 0): Cho phép sinh viên nộp đơn ứng tuyển
+--     - Ca đã đầy (remaining = 0): Hiển thị huy hiệu "Đã đủ suất"
 -- ----------------------------------------------------------------------------
 INSERT INTO `job_time_slots` (`id`, `job_id`, `work_date`, `start_time`, `end_time`, `vacancies`) VALUES
-(2001, 201, CURDATE() + INTERVAL 1 DAY, '07:00:00', '12:00:00', 2),
-(2002, 201, CURDATE() + INTERVAL 2 DAY, '07:00:00', '12:00:00', 2),
-(2003, 201, CURDATE() + INTERVAL 3 DAY, '07:00:00', '12:00:00', 2),
-(2004, 202, CURDATE() + INTERVAL 1 DAY, '18:00:00', '22:30:00', 3),
-(2005, 202, CURDATE() + INTERVAL 2 DAY, '18:00:00', '22:30:00', 3),
-(2006, 203, CURDATE() + INTERVAL 1 DAY, '06:00:00', '11:00:00', 1),
-(2007, 204, CURDATE() + INTERVAL 1 DAY, '18:30:00', '20:30:00', 1),
-(2008, 204, CURDATE() + INTERVAL 3 DAY, '18:30:00', '20:30:00', 1),
-(2009, 205, CURDATE() + INTERVAL 2 DAY, '12:00:00', '17:00:00', 1),
-(2010, 205, CURDATE() + INTERVAL 4 DAY, '12:00:00', '17:00:00', 1),
-(2011, 209, CURDATE() + INTERVAL 1 DAY, '13:30:00', '17:30:00', 2),
-(2012, 211, CURDATE() + INTERVAL 1 DAY, '22:00:00', '06:00:00', 2),
-(2013, 211, CURDATE() + INTERVAL 2 DAY, '22:00:00', '06:00:00', 2),
-(2014, 210, CURDATE() + INTERVAL 5 DAY, '08:00:00', '16:00:00', 4)
+-- 20.1 SPECIFIC_SHIFT: Ca việc làm cụ thể (Jobs 201..215)
+-- Job 201: Barista Ca Sáng (2 ca đầy, 1 ca đang thiếu)
+(2001, 201, CURDATE() + INTERVAL 1 DAY, '07:00:00', '12:00:00', 2), -- 2 Confirmed -> ĐÃ ĐẦY (0/2)
+(2002, 201, CURDATE() + INTERVAL 2 DAY, '07:00:00', '12:00:00', 2), -- 1 Confirmed + 1 Offered -> ĐÃ ĐẦY (0/2)
+(2003, 201, CURDATE() + INTERVAL 3 DAY, '07:00:00', '12:00:00', 3), -- 1 Confirmed -> ĐANG THIẾU (CÒN 2/3)
+
+-- Job 202: Phúc Long Phục vụ (1 ca đầy, 1 ca đang thiếu)
+(2004, 202, CURDATE() + INTERVAL 1 DAY, '18:00:00', '22:30:00', 3), -- 3 Confirmed -> ĐÃ ĐẦY (0/3)
+(2005, 202, CURDATE() + INTERVAL 2 DAY, '18:00:00', '22:30:00', 3), -- 1 Confirmed -> ĐANG THIẾU (CÒN 2/3)
+
+-- Job 203: Phụ Bếp Bánh Mì Chảo (Ca 2006 & 2025 CÒN TRỐNG 1 CHỖ - APPLY ĐƯỢC; Ca 2027 ĐÃ ĐỦ SUẤT 1/1)
+(2006, 203, CURDATE() + INTERVAL 1 DAY, '06:00:00', '11:00:00', 2), -- 1 Confirmed -> CÒN TRỐNG 1/2 (APPLY ĐƯỢC!)
+(2025, 203, CURDATE() + INTERVAL 2 DAY, '06:00:00', '11:00:00', 2), -- 1 Confirmed -> CÒN TRỐNG 1/2 (APPLY ĐƯỢC!)
+(2027, 203, CURDATE() + INTERVAL 3 DAY, '06:00:00', '11:00:00', 1), -- 1 Confirmed -> ĐÃ NHẬN ĐỦ 1/1 (HẾT CHỖ)
+
+-- Job 204: Gia Sư Toán Ôn Thi (1 ca đầy, 1 ca đang thiếu)
+(2007, 204, CURDATE() + INTERVAL 1 DAY, '18:30:00', '20:30:00', 1), -- 1 Confirmed -> ĐÃ ĐẦY (0/1)
+(2008, 204, CURDATE() + INTERVAL 3 DAY, '18:30:00', '20:30:00', 1), -- 0 Confirmed -> ĐANG THIẾU (CÒN 1/1)
+
+-- Job 205: Thu Ngân (1 ca đang thiếu, 1 ca đầy)
+(2009, 205, CURDATE() + INTERVAL 2 DAY, '12:00:00', '17:00:00', 2), -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2)
+(2010, 205, CURDATE() + INTERVAL 4 DAY, '12:00:00', '17:00:00', 1), -- 1 Confirmed -> ĐÃ ĐẦY (0/1)
+
+-- Job 206: Bán Hàng Trà Hộp (2 ca đang thiếu)
+(2015, 206, CURDATE() + INTERVAL 2 DAY, '08:30:00', '13:30:00', 2), -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2)
+(2016, 206, CURDATE() + INTERVAL 3 DAY, '13:30:00', '18:30:00', 2), -- 0 Confirmed -> ĐANG THIẾU (CÒN 2/2)
+
+-- Job 207: Gia sư Tiếng Anh (1 ca đang thiếu)
+(2017, 207, CURDATE() + INTERVAL 2 DAY, '19:00:00', '21:00:00', 1), -- 0 Confirmed -> ĐANG THIẾU (CÒN 1/1)
+
+-- Job 208: Rửa Bát Giờ Cao Điểm (1 ca đầy, 1 ca đang thiếu)
+(2018, 208, CURDATE() + INTERVAL 1 DAY, '11:30:00', '14:00:00', 2), -- 2 Confirmed -> ĐÃ ĐẦY (0/2)
+(2019, 208, CURDATE() + INTERVAL 2 DAY, '11:30:00', '14:00:00', 2), -- 0 Confirmed -> ĐANG THIẾU (CÒN 2/2)
+
+-- Job 209: Nhập Liệu Chứng Từ (1 ca đang thiếu)
+(2011, 209, CURDATE() + INTERVAL 1 DAY, '13:30:00', '17:30:00', 2), -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2)
+
+-- Job 210: PG Check-in Sự Kiện (1 ca đang thiếu)
+(2014, 210, CURDATE() + INTERVAL 5 DAY, '08:00:00', '16:00:00', 4), -- 2 Confirmed -> ĐANG THIẾU (CÒN 2/4)
+
+-- Job 211: Pha Chế Ca Đêm (1 ca đang thiếu, 1 ca đầy)
+(2012, 211, CURDATE() + INTERVAL 1 DAY, '22:00:00', '06:00:00', 2), -- 0 Confirmed -> ĐANG THIẾU (CÒN 2/2)
+(2013, 211, CURDATE() + INTERVAL 2 DAY, '22:00:00', '06:00:00', 2), -- 2 Confirmed -> ĐÃ ĐẦY (0/2)
+
+-- Job 212: Gia sư Luyện Thi Lớp 6 (1 ca đang thiếu)
+(2020, 212, CURDATE() + INTERVAL 3 DAY, '15:00:00', '17:00:00', 1), -- 0 Confirmed -> ĐANG THIẾU (CÒN 1/1)
+
+-- Job 213: Đóng Gói Bánh Mì (1 ca đầy, 1 ca đang thiếu)
+(2021, 213, CURDATE() + INTERVAL 1 DAY, '06:30:00', '10:30:00', 2), -- 2 Confirmed -> ĐÃ ĐẦY (0/2)
+(2022, 213, CURDATE() + INTERVAL 2 DAY, '06:30:00', '10:30:00', 2), -- 0 Confirmed -> ĐANG THIẾU (CÒN 2/2)
+
+-- Job 214: Giám Sát Ca Sinh Viên (1 ca đang thiếu CÒN 1/2, 1 ca ĐÃ ĐỦ 0/1)
+(2023, 214, CURDATE() + INTERVAL 2 DAY, '17:00:00', '22:00:00', 2), -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2 SUẤT - APPLY ĐƯỢC!)
+(2026, 214, CURDATE() + INTERVAL 4 DAY, '17:00:00', '22:00:00', 1), -- 1 Confirmed -> ĐÃ ĐỦ SUẤT (0/1)
+
+-- Job 215: Trợ Lý Soạn Thảo (1 ca đang thiếu)
+(2024, 215, CURDATE() + INTERVAL 3 DAY, '08:30:00', '11:30:00', 2),  -- 0 Confirmed -> ĐANG THIẾU (CÒN 2/2)
+
+-- 20.2 RECURRING_PARTTIME: Ca làm việc hiển thị công khai cho sinh viên (Jobs 221..225)
+-- Job 221: Barista Ca Sáng T2-T4-T6 (1 ca đầy 0/2, 1 ca thiếu 2/3)
+(2031, 221, CURDATE() + INTERVAL 2 DAY, '07:30:00', '11:30:00', 2), -- 2 Confirmed -> ĐÃ ĐỦ (0/2)
+(2032, 221, CURDATE() + INTERVAL 4 DAY, '13:00:00', '17:00:00', 3), -- 1 Confirmed -> ĐANG THIẾU (CÒN 2/3)
+
+-- Job 222: Phúc Long T3-T5-T7 (1 ca thiếu 1/3, 1 ca đầy 0/2)
+(2033, 222, CURDATE() + INTERVAL 3 DAY, '18:00:00', '22:30:00', 3), -- 1 Confirmed + 1 Offered -> ĐANG THIẾU (CÒN 1/3)
+(2034, 222, CURDATE() + INTERVAL 5 DAY, '11:00:00', '15:00:00', 2), -- 2 Confirmed -> ĐÃ ĐỦ (0/2)
+
+-- Job 223: Bán hàng T7-CN (1 ca thiếu 1/2)
+(2035, 223, CURDATE() + INTERVAL 2 DAY, '09:00:00', '17:00:00', 2), -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2)
+
+-- Job 224: Gia sư cố định tuần (1 ca đầy 0/1, 1 ca thiếu 1/1)
+(2036, 224, CURDATE() + INTERVAL 2 DAY, '19:00:00', '21:00:00', 1), -- 1 Confirmed -> ĐÃ ĐỦ (0/1)
+(2037, 224, CURDATE() + INTERVAL 4 DAY, '19:00:00', '21:00:00', 1), -- 0 Confirmed -> ĐANG THIẾU (CÒN 1/1)
+
+-- Job 225: CSKH Online T2-T6 (1 ca thiếu 1/2)
+(2038, 225, CURDATE() + INTERVAL 5 DAY, '08:30:00', '12:30:00', 2), -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2)
+
+-- 20.3 PROJECT_DEADLINE: Ca bàn giao / Đợt thực hiện dự án (Jobs 231..235)
+-- Job 231: Thiết Kế Menu & Banner (1 ca thiếu 1/2 - APPLY ĐƯỢC!)
+(2051, 231, CURDATE() + INTERVAL 14 DAY, '09:00:00', '18:00:00', 2), -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2 SUẤT)
+
+-- Job 232: Quay Video TikTok (1 ca thiếu 1/2 - APPLY ĐƯỢC!)
+(2052, 232, CURDATE() + INTERVAL 20 DAY, '09:00:00', '18:00:00', 2), -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2 SUẤT)
+
+-- Job 233: Dịch Thuật 50 Trang (1 ca thiếu 2/2 - APPLY ĐƯỢC!)
+(2053, 233, CURDATE() + INTERVAL 25 DAY, '09:00:00', '18:00:00', 2), -- 0 Confirmed -> ĐANG THIẾU (CÒN 2/2 SUẤT)
+
+-- Job 234: Chụp Ảnh Món Ăn (1 ca đầy 0/1)
+(2054, 234, CURDATE() + INTERVAL 10 DAY, '08:30:00', '12:00:00', 1), -- 1 Confirmed -> ĐÃ ĐỦ SUẤT (0/1)
+
+-- Job 235: Thiết Kế Website Landing Page (1 ca thiếu 1/2 - APPLY ĐƯỢC!)
+(2055, 235, CURDATE() + INTERVAL 30 DAY, '09:00:00', '18:00:00', 2)  -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2 SUẤT)
 ON DUPLICATE KEY UPDATE `work_date` = VALUES(`work_date`), `start_time` = VALUES(`start_time`), `end_time` = VALUES(`end_time`), `vacancies` = VALUES(`vacancies`);
 
 -- ----------------------------------------------------------------------------
--- 21. JOB_CANDIDATE_CRITERIA
+-- 20b. JOB_RECURRING_SHIFTS (Nhóm ca định kỳ tuần — Dành riêng cho RECURRING_PARTTIME)
+--      Gồm cả nhóm ca đã đầy (0 chỗ trống) và nhóm ca đang thiếu người (> 0 chỗ trống)
+--      days_of_week: JSON mảng các ngày trong tuần (1=T2, 2=T3, 3=T4, 4=T5, 5=T6, 6=T7, 7=CN)
+-- ----------------------------------------------------------------------------
+INSERT INTO `job_recurring_shifts` (`id`, `job_id`, `shift_name`, `days_of_week`, `start_time`, `end_time`, `start_date`, `end_date`, `vacancies`, `created_at_utc`) VALUES
+-- Job 221: Barista Ca Sáng T2-T4-T6 (Nhóm 3001 ĐÃ ĐỦ, Nhóm 3002 ĐANG THIẾU)
+(3001, 221, 'Ca sáng T2-T4-T6 (07:30 - 11:30)', '[1,3,5]', '07:30:00', '11:30:00', CURDATE() + INTERVAL 2 DAY, CURDATE() + INTERVAL 90 DAY, 2, NOW()), -- 2 Confirmed -> ĐÃ ĐỦ (0/2 trống, 100%)
+(3002, 221, 'Ca chiều T2-T4-T6 (13:00 - 17:00)', '[1,3,5]', '13:00:00', '17:00:00', CURDATE() + INTERVAL 2 DAY, CURDATE() + INTERVAL 90 DAY, 3, NOW()), -- 1 Confirmed -> ĐANG THIẾU (2/3 trống, 33%)
+
+-- Job 222: Phục Vụ Quán Trà T3-T5-T7 (Nhóm 3003 ĐANG THIẾU, Nhóm 3004 ĐÃ ĐỦ)
+(3003, 222, 'Ca tối T3-T5-T7 (18:00 - 22:30)', '[2,4,6]', '18:00:00', '22:30:00', CURDATE() + INTERVAL 3 DAY, CURDATE() + INTERVAL 60 DAY, 3, NOW()), -- 1 Confirmed + 1 Offered -> ĐANG THIẾU (1/3 trống, 67%)
+(3004, 222, 'Ca trưa T3-T5-T7 (11:00 - 15:00)', '[2,4,6]', '11:00:00', '15:00:00', CURDATE() + INTERVAL 3 DAY, CURDATE() + INTERVAL 60 DAY, 2, NOW()), -- 2 Confirmed -> ĐÃ ĐỦ (0/2 trống, 100%)
+
+-- Job 223: Bán Hàng & Trực Page Cuối Tuần (Nhóm 3005 ĐANG THIẾU)
+(3005, 223, 'Ca Cuối Tuần T7-CN (09:00 - 17:00)', '[6,7]', '09:00:00', '17:00:00', CURDATE() + INTERVAL 1 DAY, CURDATE() + INTERVAL 45 DAY, 2, NOW()), -- 1 Confirmed -> ĐANG THIẾU (1/2 trống, 50%)
+
+-- Job 224: Gia Sư Định Kỳ Cố Định (Nhóm 3006 ĐÃ ĐỦ, Nhóm 3007 ĐANG THIẾU)
+(3006, 224, 'Lớp Toán T2-T5 (19:00 - 21:00)', '[1,4]', '19:00:00', '21:00:00', CURDATE() + INTERVAL 2 DAY, CURDATE() + INTERVAL 90 DAY, 1, NOW()), -- 1 Confirmed -> ĐÃ ĐỦ (0/1 trống, 100%)
+(3007, 224, 'Lớp Tiếng Anh T3-T6 (19:00 - 21:00)', '[2,5]', '19:00:00', '21:00:00', CURDATE() + INTERVAL 2 DAY, CURDATE() + INTERVAL 90 DAY, 1, NOW()), -- 0 Confirmed -> ĐANG THIẾU (1/1 trống, 0%)
+
+-- Job 225: CSKH Online T2-T6 (Nhóm 3008 ĐANG THIẾU)
+(3008, 225, 'Ca hành chính Online T2-T6 (08:30 - 12:30)', '[1,2,3,4,5]', '08:30:00', '12:30:00', CURDATE() + INTERVAL 5 DAY, CURDATE() + INTERVAL 90 DAY, 2, NOW()) -- 1 Confirmed -> ĐANG THIẾU (1/2 trống, 50%)
+ON DUPLICATE KEY UPDATE `shift_name` = VALUES(`shift_name`), `days_of_week` = VALUES(`days_of_week`), `start_time` = VALUES(`start_time`), `end_time` = VALUES(`end_time`), `vacancies` = VALUES(`vacancies`);
+
+-- ----------------------------------------------------------------------------
+-- 21. JOB_CANDIDATE_CRITERIA (Tiêu chí tuyển dụng cho đầy đủ 3 loại hình)
 -- ----------------------------------------------------------------------------
 INSERT INTO `job_candidate_criteria` (`id`, `job_id`, `criterion_name`, `criterion_value`, `is_required`) VALUES
 (201, 201, 'Kinh nghiệm Pha chế', 'Từng làm việc tại quán cà phê ít nhất 3 tháng', 1),
@@ -395,44 +547,142 @@ INSERT INTO `job_candidate_criteria` (`id`, `job_id`, `criterion_name`, `criteri
 (203, 201, 'Kỹ năng giao tiếp', 'Chào hỏi khách hàng niềm nở, tươi cười', 0),
 (204, 204, 'Thành tích học tập Toán', 'Điểm thi Đại học môn Toán từ 8.5 trở lên', 1),
 (205, 204, 'Phương pháp sư phạm', 'Kiên nhẫn, giải thích bài tập rõ ràng', 0),
-(206, 210, 'Ngoại hình & Tiếng Anh', 'Ngoại hình thanh lịch, giao tiếp tiếng Anh cơ bản', 1)
+(206, 210, 'Ngoại hình & Tiếng Anh', 'Ngoại hình thanh lịch, giao tiếp tiếng Anh cơ bản', 1),
+(207, 221, 'Cam kết thời gian', 'Cam kết làm việc cố định tối thiểu 3 tháng', 1),
+(208, 221, 'Kỹ năng pha chế Espresso', 'Biết cân chỉnh shot cà phê và đánh sữa bọt mịn', 0),
+(209, 222, 'Tác phong dịch vụ', 'Luôn tuân thủ quy chuẩn phục vụ chuỗi Phúc Long', 1),
+(210, 225, 'Kỹ năng giao tiếp Online', 'Giọng nói chuẩn, đánh máy tối thiểu 45 WPM', 1),
+(211, 231, 'Portfolio Thiết kế', 'Có sẵn portfolio mẫu menu hoặc ấn phẩm F&B', 1),
+(212, 232, 'Kỹ năng Dựng Video Short', 'Thành thạo CapCut/Premiere, có link video triệu view', 1),
+(213, 235, 'Kỹ năng Lập trình Web', 'Thành thạo React / Tailwind CSS, Responsive chuẩn', 1)
 ON DUPLICATE KEY UPDATE `criterion_name` = VALUES(`criterion_name`), `criterion_value` = VALUES(`criterion_value`);
 
 -- ----------------------------------------------------------------------------
--- 22. SAVED_JOB
+-- 22. SAVED_JOB (Lưu công việc cho sinh viên test trải nghiệm)
 -- ----------------------------------------------------------------------------
 INSERT INTO `saved_job` (`jobseeker_id`, `job_id`, `saved_at`) VALUES
 ('usr-sv-01', 201, NOW() - INTERVAL 1 DAY),
-('usr-sv-01', 205, NOW() - INTERVAL 2 DAY),
+('usr-sv-01', 221, NOW() - INTERVAL 2 DAY),
+('usr-sv-01', 231, NOW() - INTERVAL 2 DAY),
 ('usr-sv-02', 204, NOW() - INTERVAL 1 DAY),
-('usr-sv-02', 209, NOW() - INTERVAL 3 DAY),
+('usr-sv-02', 224, NOW() - INTERVAL 2 DAY),
+('usr-sv-02', 232, NOW() - INTERVAL 3 DAY),
 ('usr-sv-03', 202, NOW() - INTERVAL 4 DAY),
+('usr-sv-03', 222, NOW() - INTERVAL 1 DAY),
 ('usr-sv-04', 210, NOW() - INTERVAL 2 DAY),
-('usr-sv-05', 206, NOW() - INTERVAL 1 DAY)
+('usr-sv-05', 223, NOW() - INTERVAL 1 DAY),
+('usr-sv-05', 235, NOW() - INTERVAL 1 DAY)
 ON DUPLICATE KEY UPDATE `saved_at` = VALUES(`saved_at`);
 
 -- ----------------------------------------------------------------------------
 -- 23. APPLICATIONS & STATUS HISTORY
+--     Phân bổ chính xác cho 3 loại hình, đảm bảo tính toàn vẹn khóa ngoại (job_time_slot_id, job_id)
 -- ----------------------------------------------------------------------------
-INSERT INTO `applications` (`id`, `jobseeker_id`, `job_id`, `job_time_slot_id`, `status`, `cover_letter`, `cv_snapshot_url`, `applied_at`, `offered_at`, `offer_expires_at`, `responded_at`, `confirmed_at`, `completed_at`, `status_reason`, `updated_at`) VALUES
-(201, 'usr-sv-01', 201, 2001, 'CONFIRMED', 'Em có 1 năm kinh nghiệm Barista, rất mong được làm việc tại The Coffee House.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
-(202, 'usr-sv-01', 202, 2004, 'OFFERED', 'Em muốn đăng ký thêm ca tối phục vụ tại Phúc Long.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 2 HOUR, NOW() + INTERVAL 22 HOUR, NULL, NULL, NULL, 'RECRUITER_INVITED', NOW()),
-(203, 'usr-sv-02', 204, 2007, 'PENDING', 'Em từng đạt giải Nhì Toán tỉnh, rất mong nhận lớp gia sư này.', '/sample_cv.pdf', NOW() - INTERVAL 5 HOUR, NULL, NULL, NULL, NULL, NULL, NULL, NOW()),
-(204, 'usr-sv-02', 209, 2011, 'WITHDRAWN', 'Em xin phép rút đơn do trùng lịch thi giữa kỳ ở trường ạ.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NULL, NULL, NOW() - INTERVAL 1 DAY, NULL, NULL, 'STUDENT_CANCELLED', NOW()),
-(205, 'usr-sv-03', 201, 2002, 'DECLINED', 'Em đã tìm được việc làm gần nhà hơn nên xin phép từ chối offer ạ.', '/sample_cv.pdf', NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY, NULL, NULL, 'CANDIDATE_DECLINED', NOW()),
-(206, 'usr-sv-04', 201, 2001, 'REJECTED', 'Mong có cơ hội làm việc cùng quán.', '/sample_cv.pdf', NOW() - INTERVAL 4 DAY, NULL, NULL, NOW() - INTERVAL 3 DAY, NULL, NULL, 'INSUFFICIENT_EXPERIENCE', NOW()),
-(207, 'usr-sv-01', 203, 2006, 'COMPLETED', 'Em xin phụ bếp ca sáng.', '/sample_cv.pdf', NOW() - INTERVAL 7 DAY, NOW() - INTERVAL 6 DAY, NOW() - INTERVAL 5 DAY, NOW() - INTERVAL 6 DAY, NOW() - INTERVAL 6 DAY, NOW() - INTERVAL 5 DAY, 'AUTO_COMPLETED_72H', NOW() - INTERVAL 5 DAY),
-(208, 'usr-sv-03', 203, 2006, 'PENDING', 'Em phụ việc rất nhanh tay.', '/sample_cv.pdf', NOW() - INTERVAL 3 HOUR, NULL, NULL, NULL, NULL, NULL, NULL, NOW())
-ON DUPLICATE KEY UPDATE `status` = VALUES(`status`), `status_reason` = VALUES(`status_reason`);
+INSERT INTO `applications` (`id`, `jobseeker_id`, `job_id`, `job_time_slot_id`, `job_recurring_shift_id`, `status`, `cover_letter`, `cv_snapshot_url`, `applied_at`, `offered_at`, `offer_expires_at`, `responded_at`, `confirmed_at`, `completed_at`, `status_reason`, `updated_at`) VALUES
+-- 23.1 Đơn ứng tuyển SPECIFIC_SHIFT
+(201, 'usr-sv-01', 201, 2001, NULL, 'CONFIRMED', 'Em có 1 năm kinh nghiệm Barista, rất mong được làm việc tại The Coffee House.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(202, 'usr-sv-02', 201, 2001, NULL, 'CONFIRMED', 'Em đã từng học khóa pha chế cơ bản, sẵn sàng nhận ca sáng.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() - INTERVAL 10 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(203, 'usr-sv-03', 201, 2002, NULL, 'CONFIRMED', 'Em có thể làm ca sáng ngày kia suôn sẻ ạ.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() - INTERVAL 8 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(204, 'usr-sv-04', 201, 2002, NULL, 'OFFERED', 'Em đăng ký ca sáng ngày kia.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 2 HOUR, NOW() + INTERVAL 22 HOUR, NULL, NULL, NULL, 'RECRUITER_INVITED', NOW()),
+(205, 'usr-sv-01', 201, 2003, NULL, 'CONFIRMED', 'Em đăng ký tiếp ca ngày thứ 3 trong tuần.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 4 HOUR, NOW() - INTERVAL 4 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(206, 'usr-sv-01', 202, 2004, NULL, 'CONFIRMED', 'Em muốn đăng ký thêm ca tối phục vụ tại Phúc Long.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() + INTERVAL 12 HOUR, NOW() - INTERVAL 6 HOUR, NOW() - INTERVAL 6 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(207, 'usr-sv-02', 202, 2004, NULL, 'CONFIRMED', 'Em chào anh chị, em đăng ký phục vụ bàn ca tối.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() + INTERVAL 12 HOUR, NOW() - INTERVAL 5 HOUR, NOW() - INTERVAL 5 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(208, 'usr-sv-03', 202, 2004, NULL, 'CONFIRMED', 'Em có kinh nghiệm bưng bê order món nhanh nhẹn.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 3 HOUR, NOW() - INTERVAL 3 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(209, 'usr-sv-04', 202, 2005, NULL, 'CONFIRMED', 'Em xin nhận ca tối ngày thứ 2.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(210, 'usr-sv-05', 202, 2005, NULL, 'PENDING', 'Em là sinh viên năm nhất ĐH Thủy Lợi muốn tìm việc làm thêm.', '/sample_cv.pdf', NOW() - INTERVAL 3 HOUR, NULL, NULL, NULL, NULL, NULL, NULL, NOW()),
+-- Job 203: Bánh Mì Chảo (Slot 2006 có 1 confirmed -> CÒN 1/2; Slot 2025 có 1 confirmed -> CÒN 1/2; Slot 2027 có 1 confirmed -> ĐÃ ĐỦ 1/1)
+(211, 'usr-sv-01', 203, 2006, NULL, 'CONFIRMED', 'Em xin phụ bếp ca sáng bánh mì chảo.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() + INTERVAL 12 HOUR, NOW() - INTERVAL 6 HOUR, NOW() - INTERVAL 6 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(226, 'usr-sv-02', 203, 2025, NULL, 'CONFIRMED', 'Em đăng ký phụ bếp ca sáng ngày kia.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 4 HOUR, NOW() - INTERVAL 4 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(245, 'usr-sv-03', 203, 2027, NULL, 'CONFIRMED', 'Em xin nhận ca sáng ngày thứ 3 đã kín chỗ.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 204: Gia Sư Toán
+(212, 'usr-sv-02', 204, 2007, NULL, 'CONFIRMED', 'Em từng đạt giải Nhì Toán tỉnh, rất mong nhận lớp gia sư này.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 205: Thu Ngân
+(213, 'usr-sv-03', 205, 2009, NULL, 'CONFIRMED', 'Em đăng ký làm thu ngân ca chiều.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 4 HOUR, NOW() - INTERVAL 4 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(214, 'usr-sv-05', 205, 2010, NULL, 'CONFIRMED', 'Em có kinh nghiệm dùng máy POS thu ngân.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() - INTERVAL 8 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 206: Bán Hàng Trà
+(215, 'usr-sv-04', 206, 2015, NULL, 'CONFIRMED', 'Em muốn thử sức bán hàng quầy trà Phúc Long.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 6 HOUR, NOW() + INTERVAL 18 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 208: Rửa Bát
+(216, 'usr-sv-02', 208, 2018, NULL, 'CONFIRMED', 'Em nhận ca phụ quán trưa.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 3 HOUR, NOW() - INTERVAL 3 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(217, 'usr-sv-03', 208, 2018, NULL, 'CONFIRMED', 'Em nhận ca dọn bàn trưa cùng bạn.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 3 HOUR, NOW() - INTERVAL 3 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 209: Nhập Liệu
+(218, 'usr-sv-01', 209, 2011, NULL, 'CONFIRMED', 'Em đánh máy nhanh 60 WPM, thành thạo Excel văn phòng.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 4 HOUR, NOW() - INTERVAL 4 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 210: PG Sự Kiện
+(219, 'usr-sv-04', 210, 2014, NULL, 'CONFIRMED', 'Em cao 1m78, từng làm PB cho sự kiện Honda.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() - INTERVAL 8 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(220, 'usr-sv-05', 210, 2014, NULL, 'CONFIRMED', 'Em cao 1m65, giao tiếp tiếng Anh tốt, nụ cười sáng.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 6 HOUR, NOW() - INTERVAL 6 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 211: Trực Đêm
+(221, 'usr-sv-02', 211, 2013, NULL, 'CONFIRMED', 'Em sức khỏe tốt, cam kết trực đêm nghiêm túc.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() + INTERVAL 12 HOUR, NOW() - INTERVAL 6 HOUR, NOW() - INTERVAL 6 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(222, 'usr-sv-04', 211, 2013, NULL, 'CONFIRMED', 'Em quen thức khuya học bài nên xin làm ca đêm.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() + INTERVAL 12 HOUR, NOW() - INTERVAL 4 HOUR, NOW() - INTERVAL 4 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 213: Bánh Mì Mang Đi
+(223, 'usr-sv-01', 213, 2021, NULL, 'CONFIRMED', 'Em nhận đóng gói bánh mì buổi sáng.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(224, 'usr-sv-03', 213, 2021, NULL, 'CONFIRMED', 'Em làm ca sáng cùng bạn Khánh.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 214: Giám Sát Ca (Slot 2023 có 1 confirmed -> CÒN 1/2 SUẤT; Slot 2026 có 1 confirmed -> ĐÃ ĐỦ 0/1)
+(225, 'usr-sv-01', 214, 2023, NULL, 'CONFIRMED', 'Em có 1 năm kinh nghiệm giám sát ca tại chuỗi quán cà phê.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 6 HOUR, NOW() - INTERVAL 6 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(227, 'usr-sv-03', 214, 2026, NULL, 'CONFIRMED', 'Em nhận làm giám sát ca tối.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- 23.2 Đơn ứng tuyển RECURRING_PARTTIME (Đồng bộ cả job_recurring_shift_id và job_time_slot_id)
+-- Job 221 (Nhóm 3001 ĐÃ ĐỦ 2/2, Slot 2031 ĐÃ ĐỦ 2/2)
+(228, 'usr-sv-01', 221, 2031, 3001, 'CONFIRMED', 'Em cam kết làm ca sáng T2-T4-T6 cố định suốt học kỳ này.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() - INTERVAL 8 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(229, 'usr-sv-02', 221, 2031, 3001, 'CONFIRMED', 'Em sắp xếp được lịch học cả tuần, sẵn sàng nhận ca T2-T4-T6.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 6 HOUR, NOW() - INTERVAL 6 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 221 (Nhóm 3002 CÒN 2/3, Slot 2032 CÒN 2/3)
+(230, 'usr-sv-03', 221, 2032, 3002, 'CONFIRMED', 'Em đăng ký ca chiều T2-T4-T6.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() + INTERVAL 12 HOUR, NOW() - INTERVAL 4 HOUR, NOW() - INTERVAL 4 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 222 (Nhóm 3003 CÒN 1/3, Slot 2033 CÒN 1/3)
+(231, 'usr-sv-04', 222, 2033, 3003, 'CONFIRMED', 'Em nhận ca tối T3-T5-T7 cố định ạ.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() - INTERVAL 10 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(232, 'usr-sv-05', 222, 2033, 3003, 'OFFERED', 'Em muốn làm ca tối Phúc Long.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 2 HOUR, NOW() + INTERVAL 22 HOUR, NULL, NULL, NULL, 'RECRUITER_INVITED', NOW()),
+
+-- Job 222 (Nhóm 3004 ĐÃ ĐỦ 2/2, Slot 2034 ĐÃ ĐỦ 2/2)
+(233, 'usr-sv-01', 222, 2034, 3004, 'CONFIRMED', 'Em có kinh nghiệm chuỗi đồ uống, nhận ca trưa T3-T5-T7.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+(234, 'usr-sv-03', 222, 2034, 3004, 'CONFIRMED', 'Em đăng ký ca trưa Phúc Long cùng các bạn.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() - INTERVAL 8 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 223 (Nhóm 3005 CÒN 1/2, Slot 2035 CÒN 1/2)
+(235, 'usr-sv-05', 223, 2035, 3005, 'CONFIRMED', 'Em rảnh cả ngày T7 và CN, rất mong được làm việc tại shop.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 224 (Nhóm 3006 ĐÃ ĐỦ 1/1, Slot 2036 ĐÃ ĐỦ 1/1)
+(236, 'usr-sv-02', 224, 2036, 3006, 'CONFIRMED', 'Em nhận lớp dạy kèm Toán T2 và T5.', '/sample_cv.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 6 HOUR, NOW() - INTERVAL 6 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 225 (Nhóm 3008 CÒN 1/2, Slot 2038 CÒN 1/2)
+(237, 'usr-sv-03', 225, 2038, 3008, 'CONFIRMED', 'Em có máy tính và headset, cam kết trực tổng đài đúng giờ.', '/sample_cv.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 3 HOUR, NOW() - INTERVAL 3 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- 23.3 Đơn ứng tuyển PROJECT_DEADLINE (Có slot đại diện để sinh viên xem & apply)
+-- Job 231 (Slot 2051 chỉ tiêu 2, có 1 Confirmed -> CÒN 1/2 SUẤT - APPLY ĐƯỢC!)
+(241, 'usr-sv-01', 231, 2051, NULL, 'CONFIRMED', 'Em gửi portfolio thiết kế menu F&B, rất mong nhận dự án thiết kế này.', '/sample_portfolio.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() - INTERVAL 10 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 232 (Slot 2052 chỉ tiêu 2, có 1 Confirmed -> CÒN 1/2 SUẤT - APPLY ĐƯỢC!)
+(242, 'usr-sv-02', 232, 2052, NULL, 'CONFIRMED', 'Em có kênh TikTok 50k follower, chuyên quay review đồ uống.', '/sample_portfolio.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 8 HOUR, NOW() + INTERVAL 16 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 234 (Slot 2054 chỉ tiêu 1, có 1 Confirmed -> ĐÃ ĐỦ 0/1 SUẤT)
+(243, 'usr-sv-03', 234, 2054, NULL, 'CONFIRMED', 'Em có máy ảnh Sony A7III và lens chụp đồ ăn chuyên nghiệp.', '/sample_portfolio.pdf', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW()),
+
+-- Job 235 (Slot 2055 chỉ tiêu 2, có 1 Confirmed -> CÒN 1/2 SUẤT - APPLY ĐƯỢC!)
+(244, 'usr-sv-02', 235, 2055, NULL, 'CONFIRMED', 'Em là sinh viên IT Bách Khoa, thành thạo React và Tailwind CSS.', '/sample_portfolio.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 4 HOUR, NOW() - INTERVAL 4 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW())
+ON DUPLICATE KEY UPDATE `status` = VALUES(`status`), `status_reason` = VALUES(`status_reason`), `job_time_slot_id` = VALUES(`job_time_slot_id`), `job_recurring_shift_id` = VALUES(`job_recurring_shift_id`);
 
 INSERT INTO `application_status_history` (`id`, `application_id`, `actor_user_id`, `old_status`, `new_status`, `reason_code`, `details`, `created_at`) VALUES
 (201, 201, 'usr-rec-01', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Mời ứng viên nhận ca làm', NOW() - INTERVAL 1 DAY),
 (202, 201, 'usr-sv-01', 'OFFERED', 'CONFIRMED', 'CANDIDATE_CONFIRMED', 'Ứng viên xác nhận đi làm', NOW() - INTERVAL 12 HOUR),
-(203, 202, 'usr-rec-02', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Gửi lời mời nhận việc', NOW() - INTERVAL 2 HOUR),
-(204, 204, 'usr-sv-02', 'PENDING', 'WITHDRAWN', 'STUDENT_CANCELLED', 'Trùng lịch thi học kỳ', NOW() - INTERVAL 1 DAY),
-(205, 205, 'usr-sv-03', 'OFFERED', 'DECLINED', 'CANDIDATE_DECLINED', 'Ứng viên từ chối offer', NOW() - INTERVAL 1 DAY),
-(206, 206, 'usr-rec-01', 'PENDING', 'REJECTED', 'INSUFFICIENT_EXPERIENCE', 'Chưa có kinh nghiệm máy pha Espresso', NOW() - INTERVAL 3 DAY),
-(207, 207, 'usr-rec-03', 'CONFIRMED', 'COMPLETED', 'AUTO_COMPLETED_72H', 'Hoàn tất ca làm việc suôn sẻ', NOW() - INTERVAL 5 DAY)
+(203, 202, 'usr-rec-01', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Gửi lời mời nhận ca pha chế', NOW() - INTERVAL 1 DAY),
+(204, 202, 'usr-sv-02', 'OFFERED', 'CONFIRMED', 'CANDIDATE_CONFIRMED', 'Ứng viên nhận ca', NOW() - INTERVAL 10 HOUR),
+(205, 204, 'usr-rec-01', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Mời phỏng vấn ca sáng', NOW() - INTERVAL 2 HOUR),
+(206, 206, 'usr-rec-02', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Mời nhận ca tối Phúc Long', NOW() - INTERVAL 12 HOUR),
+(207, 206, 'usr-sv-01', 'OFFERED', 'CONFIRMED', 'CANDIDATE_CONFIRMED', 'Ứng viên đồng ý nhận việc', NOW() - INTERVAL 6 HOUR),
+(208, 228, 'usr-rec-01', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Mời nhận lịch cố định T2-T4-T6', NOW() - INTERVAL 1 DAY),
+(209, 228, 'usr-sv-01', 'OFFERED', 'CONFIRMED', 'CANDIDATE_CONFIRMED', 'Ứng viên cam kết lịch 3 tháng', NOW() - INTERVAL 8 HOUR),
+(210, 229, 'usr-rec-01', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Mời nhận nhóm ca sáng 3001', NOW() - INTERVAL 1 DAY),
+(211, 229, 'usr-sv-02', 'OFFERED', 'CONFIRMED', 'CANDIDATE_CONFIRMED', 'Ứng viên xác nhận ca định kỳ', NOW() - INTERVAL 6 HOUR),
+(212, 241, 'usr-rec-01', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Đồng ý giao dự án thiết kế Menu', NOW() - INTERVAL 1 DAY),
+(213, 241, 'usr-sv-01', 'OFFERED', 'CONFIRMED', 'CANDIDATE_CONFIRMED', 'Ứng viên nhận dự án và cam kết deadline', NOW() - INTERVAL 10 HOUR),
+(214, 242, 'usr-rec-02', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Giao dự án quay video TikTok', NOW() - INTERVAL 8 HOUR),
+(215, 242, 'usr-sv-02', 'OFFERED', 'CONFIRMED', 'CANDIDATE_CONFIRMED', 'Ứng viên xác nhận bắt đầu quay', NOW() - INTERVAL 2 HOUR)
 ON DUPLICATE KEY UPDATE `new_status` = VALUES(`new_status`), `reason_code` = VALUES(`reason_code`);
 
 -- ----------------------------------------------------------------------------
@@ -440,26 +690,30 @@ ON DUPLICATE KEY UPDATE `new_status` = VALUES(`new_status`), `reason_code` = VAL
 -- ----------------------------------------------------------------------------
 INSERT INTO `ai_screening_tasks` (`id`, `application_id`, `status`, `retry_count`, `worker_id`, `created_at`, `completed_at`) VALUES
 (201, 201, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
-(202, 202, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY),
-(203, 203, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 5 HOUR, NOW() - INTERVAL 5 HOUR),
-(204, 206, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 4 DAY, NOW() - INTERVAL 4 DAY)
+(202, 202, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
+(203, 206, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY),
+(204, 212, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
+(205, 228, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
+(206, 241, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
+(207, 242, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY)
 ON DUPLICATE KEY UPDATE `status` = VALUES(`status`);
 
 INSERT INTO `application_criteria_results` (`id`, `application_id`, `criterion_id`, `match_status`, `ai_reason`, `evaluated_at`) VALUES
 (201, 201, 201, 'MATCH', 'Kinh nghiệm 1 năm pha chế tại chuỗi cà phê', NOW() - INTERVAL 2 DAY),
 (202, 201, 202, 'MATCH', 'Cam kết đúng giờ làm việc', NOW() - INTERVAL 2 DAY),
 (203, 201, 203, 'MATCH', 'Khả năng giao tiếp hòa đồng', NOW() - INTERVAL 2 DAY),
-(204, 203, 204, 'MATCH', 'Điểm thi môn Toán THPT đạt 9.2', NOW() - INTERVAL 5 HOUR),
-(205, 203, 205, 'MATCH', 'Đã từng dạy kèm 2 em học sinh lớp 8', NOW() - INTERVAL 5 HOUR),
-(206, 206, 201, 'NO_MATCH', 'Chưa từng làm việc tại quán cà phê', NOW() - INTERVAL 4 DAY)
+(204, 212, 204, 'MATCH', 'Điểm thi môn Toán THPT đạt 9.2', NOW() - INTERVAL 2 DAY),
+(205, 228, 207, 'MATCH', 'Xác nhận cam kết làm việc cố định 3 tháng theo kỳ', NOW() - INTERVAL 2 DAY),
+(206, 241, 211, 'MATCH', 'Portfolio thể hiện kỹ năng Photoshop và Illustrator rất tốt', NOW() - INTERVAL 2 DAY),
+(207, 242, 212, 'MATCH', 'Có tài khoản TikTok 50k followers và phong cách năng động', NOW() - INTERVAL 1 DAY)
 ON DUPLICATE KEY UPDATE `match_status` = VALUES(`match_status`), `ai_reason` = VALUES(`ai_reason`);
 
 -- ----------------------------------------------------------------------------
--- 25. REVIEW (Đánh giá sau hoàn thành ca làm)
+-- 25. REVIEW (Đánh giá sau hoàn thành ca làm / dự án)
 -- ----------------------------------------------------------------------------
 INSERT INTO `review` (`id`, `application_id`, `recruiter_id`, `jobseeker_id`, `rating`, `comment`, `is_hidden`, `created_at`) VALUES
-(201, 207, 'usr-rec-03', 'usr-sv-01', 5, 'Bạn Khánh làm việc rất nhanh nhẹn, phụ bếp chu đáo, đúng giờ và lễ phép!', 0, NOW() - INTERVAL 4 DAY),
-(202, 201, 'usr-rec-01', 'usr-sv-01', 5, 'Tác phong chuyên nghiệp, pha chế chuẩn vị!', 0, NOW() - INTERVAL 1 DAY)
+(201, 201, 'usr-rec-01', 'usr-sv-01', 5, 'Bạn Khánh làm việc rất nhanh nhẹn, pha chế chuẩn vị và thái độ tuyệt vời!', 0, NOW() - INTERVAL 1 DAY),
+(202, 206, 'usr-rec-02', 'usr-sv-01', 5, 'Phục vụ bàn chu đáo, order nhanh, khách hàng khen ngợi.', 0, NOW() - INTERVAL 1 DAY)
 ON DUPLICATE KEY UPDATE `rating` = VALUES(`rating`), `comment` = VALUES(`comment`);
 
 -- ----------------------------------------------------------------------------
@@ -612,6 +866,7 @@ INSERT INTO `restore_history` (`id`, `backup_id`, `status`, `requested_by_user_i
 (202, 202, 'COMPLETED', 'usr-admin-01', 'Thử nghiệm khôi phục môi trường Staging', NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR + INTERVAL 5 MINUTE, NULL, 'campusjob_test')
 ON DUPLICATE KEY UPDATE `status` = VALUES(`status`);
 
+SET SQL_SAFE_UPDATES = 1;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ============================================================================

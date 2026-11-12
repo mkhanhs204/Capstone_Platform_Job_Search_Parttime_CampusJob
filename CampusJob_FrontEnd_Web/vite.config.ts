@@ -38,12 +38,12 @@ react(),
       strictPort: false,
       proxy: {
         '/api': {
-          target: process.env.VITE_API_URL || env.VITE_API_URL || 'http://localhost:5042',
+          target: process.env.VITE_API_URL || env.VITE_API_URL || 'http://127.0.0.1:5042',
           changeOrigin: true,
           secure: false,
         },
         '/hubs': {
-          target: process.env.VITE_API_URL || env.VITE_API_URL || 'http://localhost:5042',
+          target: process.env.VITE_API_URL || env.VITE_API_URL || 'http://127.0.0.1:5042',
           changeOrigin: true,
           secure: false,
           ws: true,

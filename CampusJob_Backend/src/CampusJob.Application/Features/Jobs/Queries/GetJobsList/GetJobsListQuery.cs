@@ -3,6 +3,8 @@
     public record GetJobsListQuery(
     string? Keyword = null,
     int? CategoryId = null,
+    List<int>? CategoryIds = null,
+    string? Categories = null,
     decimal? MinSalary = null,
     decimal? MaxSalary = null,
     bool? Urgent = null,

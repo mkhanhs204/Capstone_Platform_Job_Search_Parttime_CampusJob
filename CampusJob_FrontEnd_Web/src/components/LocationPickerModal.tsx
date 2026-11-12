@@ -2,9 +2,12 @@ import { useEffect, useState, useRef } from "react"
 import * as maplibregl from "maplibre-gl"
 import maplibreglWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
+import { isWebGL2Supported } from "./JobLocationMap"
 
 // Cấu hình URL Web Worker cho MapLibre tương thích hoàn toàn với Vite
-maplibregl.setWorkerUrl(maplibreglWorker)
+try {
+  maplibregl.setWorkerUrl(maplibreglWorker)
+} catch {}
 import { recruitersApi, type GeocodeResultDto } from "../api"
 import { Button } from "./ui"
 
@@ -370,85 +373,107 @@ export default function LocationPickerModal({
       if (!mapContainerRef.current) return
 
       if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove()
+        try {
+          mapInstanceRef.current.remove()
+        } catch {}
         mapInstanceRef.current = null
       }
 
-      // MapLibre dùng định dạng [Longitude, Latitude]
-      const initialCenter: [number, number] = [lngRef.current, latRef.current]
-      const initialStyle = mapProvider === "trackasia" ? TRACKASIA_VECTOR_STYLE : GOOGLE_MAPS_STYLE
+      if (!isWebGL2Supported()) {
+        setErrorMsg(
+          "Trình duyệt không hỗ trợ WebGL2 để hiển thị bản đồ tương tác. Bạn có thể tìm kiếm và chọn địa điểm bằng thanh tìm kiếm ở trên."
+        )
+        return
+      }
 
-      const map = new maplibregl.Map({
-        container: mapContainerRef.current,
-        style: initialStyle,
-        center: initialCenter,
-        zoom: 15.5,
-        attributionControl: false,
-      })
+      try {
+        // MapLibre dùng định dạng [Longitude, Latitude]
+        const initialCenter: [number, number] = [lngRef.current, latRef.current]
+        const initialStyle = mapProvider === "trackasia" ? TRACKASIA_VECTOR_STYLE : GOOGLE_MAPS_STYLE
 
-      // Điều khiển góc nhìn & Zoom MapLibre
-      map.addControl(
-        new maplibregl.NavigationControl({
-          showCompass: true,
-          showZoom: true,
-          visualizePitch: true,
-        }),
-        "top-left"
-      )
+        const map = new maplibregl.Map({
+          container: mapContainerRef.current,
+          style: initialStyle,
+          center: initialCenter,
+          zoom: 15.5,
+          attributionControl: false,
+        })
 
-      // Tạo phần tử ghim đỏ tương tác
-      const pinEl = createMarkerElement(displayAddressRef.current || "Vị trí làm việc đã chọn")
-      markerElementRef.current = pinEl
+        // Điều khiển góc nhìn & Zoom MapLibre
+        map.addControl(
+          new maplibregl.NavigationControl({
+            showCompass: true,
+            showZoom: true,
+            visualizePitch: true,
+          }),
+          "top-left"
+        )
 
-      const marker = new maplibregl.Marker({
-        element: pinEl,
-        draggable: true,
-        anchor: "bottom",
-      })
-        .setLngLat(initialCenter)
-        .addTo(map)
+        // Tạo phần tử ghim đỏ tương tác
+        const pinEl = createMarkerElement(displayAddressRef.current || "Vị trí làm việc đã chọn")
+        markerElementRef.current = pinEl
 
-      // Sự kiện kéo thả ghim hoàn tất
-      marker.on("dragend", () => {
-        const lngLat = marker.getLngLat()
-        const newLat = Number(lngLat.lat.toFixed(6))
-        const newLng = Number(lngLat.lng.toFixed(6))
-        setLat(newLat)
-        setLng(newLng)
-        latRef.current = newLat
-        lngRef.current = newLng
-        setSuccessMsg("Đã cập nhật vị trí ghim")
-        setErrorMsg("")
-        void reverseGeocode(newLat, newLng)
-      })
+        const marker = new maplibregl.Marker({
+          element: pinEl,
+          draggable: true,
+          anchor: "bottom",
+        })
+          .setLngLat(initialCenter)
+          .addTo(map)
 
-      // Sự kiện click trực tiếp lên bất kỳ điểm nào trên bản đồ để dời ghim
-      map.on("click", (e) => {
-        const newLat = Number(e.lngLat.lat.toFixed(6))
-        const newLng = Number(e.lngLat.lng.toFixed(6))
-        setLat(newLat)
-        setLng(newLng)
-        latRef.current = newLat
-        lngRef.current = newLng
-        marker.setLngLat([newLng, newLat])
-        setSuccessMsg("Đã cập nhật vị trí ghim")
-        setErrorMsg("")
-        void reverseGeocode(newLat, newLng)
-      })
+        // Sự kiện kéo thả ghim hoàn tất
+        marker.on("dragend", () => {
+          const lngLat = marker.getLngLat()
+          const newLat = Number(lngLat.lat.toFixed(6))
+          const newLng = Number(lngLat.lng.toFixed(6))
+          setLat(newLat)
+          setLng(newLng)
+          latRef.current = newLat
+          lngRef.current = newLng
+          setSuccessMsg("Đã cập nhật vị trí ghim")
+          setErrorMsg("")
+          void reverseGeocode(newLat, newLng)
+        })
 
-      map.on("load", () => {
-        map.resize()
-      })
+        // Sự kiện click trực tiếp lên bất kỳ điểm nào trên bản đồ để dời ghim
+        map.on("click", (e) => {
+          const newLat = Number(e.lngLat.lat.toFixed(6))
+          const newLng = Number(e.lngLat.lng.toFixed(6))
+          setLat(newLat)
+          setLng(newLng)
+          latRef.current = newLat
+          lngRef.current = newLng
+          marker.setLngLat([newLng, newLat])
+          setSuccessMsg("Đã cập nhật vị trí ghim")
+          setErrorMsg("")
+          void reverseGeocode(newLat, newLng)
+        })
 
-      mapInstanceRef.current = map
-      markerRef.current = marker
+        map.on("load", () => {
+          try {
+            map.resize()
+          } catch {}
+        })
 
-      map.resize()
+        mapInstanceRef.current = map
+        markerRef.current = marker
+
+        try {
+          map.resize()
+        } catch {}
+      } catch (err) {
+        console.warn("Không thể khởi tạo bản đồ MapLibre (WebGL2):", err)
+        setErrorMsg(
+          "Trình duyệt không hỗ trợ WebGL2 để hiển thị bản đồ tương tác. Bạn có thể tìm kiếm và chọn địa điểm bằng thanh tìm kiếm ở trên."
+        )
+      }
     }, 100)
 
     const resizeTimer = setTimeout(() => {
       if (mapInstanceRef.current) {
-        mapInstanceRef.current.resize()
+        try {
+          mapInstanceRef.current.resize()
+        } catch {}
       }
     }, 350)
 
@@ -456,7 +481,9 @@ export default function LocationPickerModal({
       clearTimeout(timer)
       clearTimeout(resizeTimer)
       if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove()
+        try {
+          mapInstanceRef.current.remove()
+        } catch {}
         mapInstanceRef.current = null
         markerRef.current = null
         markerElementRef.current = null

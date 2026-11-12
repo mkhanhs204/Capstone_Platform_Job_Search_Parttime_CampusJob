@@ -4,7 +4,8 @@ public record RecruiterSummaryDto(
     string Id,
     string CompanyName,
     string? CompanyAddress,
-    string? AvatarUrl
+    string? AvatarUrl,
+    bool IsVerified = false
 );
 
 public record JobShiftDetailDto(

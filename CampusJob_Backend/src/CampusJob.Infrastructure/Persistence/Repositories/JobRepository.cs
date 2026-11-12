@@ -115,6 +115,8 @@ public class JobRepository : IJobRepository
         return await _dbContext.Categories
             .AsNoTracking()
             .Include(c => c.Jobs)
+                .ThenInclude(j => j.JobTimeSlots)
+                    .ThenInclude(s => s.Applications)
             .OrderBy(c => c.Id)
             .ToListAsync(cancellationToken);
     }
@@ -350,7 +352,11 @@ public class JobRepository : IJobRepository
                                              j.Address.ToLower().Contains(kw) ||
                                              j.Recruiter.CompanyName.ToLower().Contains(kw));
         }
-        if (criteria.CategoryId.HasValue && criteria.CategoryId.Value > 0)
+        if (criteria.CategoryIds != null && criteria.CategoryIds.Count > 0)
+        {
+            jobsQuery = jobsQuery.Where(j => criteria.CategoryIds.Contains(j.CategoryId));
+        }
+        else if (criteria.CategoryId.HasValue && criteria.CategoryId.Value > 0)
         {
             jobsQuery = jobsQuery.Where(j => j.CategoryId == criteria.CategoryId.Value);
         }

@@ -1,6 +1,7 @@
 import { payText, type Job } from "../data"
 import type { JobSummaryDto, MatchingJobDto } from "../api/jobs"
 import type { SavedJobDto } from "../api/savedJobs"
+import { formatShiftSalaryVi } from "../api/applications"
 import { actions, useStore } from "../store"
 
 const logoTint: Record<string, string> = {
@@ -97,10 +98,19 @@ export function JobCard({ j }: { j: JobCardInput }) {
 
   const payDisplay =
     isMatchingDto || dto || savedDto
-      ? j.salaryPerHour
-        ? `${Number(j.salaryPerHour).toLocaleString("vi-VN")}đ/giờ`
-        : "Lương thỏa thuận"
+      ? formatShiftSalaryVi(j.salaryPerHour, (j as any).salaryType, title)
       : payText(j)
+
+  const isProject =
+    (j as any).jobType === 3 ||
+    String((j as any).jobType).toUpperCase().includes("PROJECT") ||
+    title.toUpperCase().includes("DỰ ÁN") ||
+    title.toUpperCase().includes("FREELANCE")
+  const isRecurring =
+    (j as any).jobType === 2 ||
+    String((j as any).jobType).toUpperCase().includes("RECURRING") ||
+    title.toUpperCase().includes("CỐ ĐỊNH") ||
+    title.toUpperCase().includes("ĐỊNH KỲ")
 
   const shiftBadge = savedDto
     ? null
@@ -114,7 +124,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
         ? j.availableShiftsCount > 0
           ? `${j.availableShiftsCount} ca còn chỗ`
           : "Hết ca"
-        : j.shiftType
+        : "shiftType" in j
+          ? j.shiftType
+          : null
 
   const timeBadge = savedDto
     ? null
@@ -126,7 +138,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
         ? j.nextStartTime && j.nextEndTime
           ? `${j.nextStartTime.slice(0, 5)} - ${j.nextEndTime.slice(0, 5)}`
           : "Giờ linh hoạt"
-        : j.shift
+        : "shift" in j
+          ? j.shift
+          : "Giờ linh hoạt"
 
   const postedText = savedDto
     ? `Đã lưu ${new Date(j.savedAtUtc).toLocaleDateString("vi-VN")}`
@@ -134,7 +148,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
       ? formatPosted(j.createdAtUtc)
       : isMatchingDto
         ? category
-        : j.posted
+        : "posted" in j
+          ? j.posted
+          : ""
 
   const closed =
     savedDto && (j.isExpired || j.jobStatus.toUpperCase() !== "OPEN")
@@ -165,9 +181,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {isUrgent && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
-                <span className="size-1.5 rounded-full bg-white animate-ping" />
-                🚨 Tuyển gấp
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                <span className="size-1.5 rounded-full bg-white animate-pulse" />
+                Tuyển gấp
               </span>
             )}
             {matchPercent != null && (
@@ -180,12 +196,12 @@ export function JobCard({ j }: { j: JobCardInput }) {
                       : "border-purple-200 bg-purple-50 text-purple-700"
                 }`}
               >
-                {matchPercent >= 80 ? "🔥" : "✨"} {matchPercent}% phù hợp
+                {matchPercent}% phù hợp
               </span>
             )}
             {distanceKm != null && (
               <span className="inline-flex items-center gap-1 rounded-full bg-mist/70 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft">
-                📍 Cách {distanceKm.toFixed(1)} km
+                Cách {distanceKm.toFixed(1)} km
               </span>
             )}
           </div>
@@ -262,6 +278,15 @@ export function JobCard({ j }: { j: JobCardInput }) {
         <span className="rounded-full bg-lilac/70 px-3 py-1.5 text-[#4c27b8]">
           {payDisplay}
         </span>
+        {isProject ? (
+          <span className="rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-indigo-700">
+            Dự án / Freelance
+          </span>
+        ) : isRecurring ? (
+          <span className="rounded-full bg-purple-50 border border-purple-200 px-3 py-1.5 text-purple-700">
+            Part-time cố định
+          </span>
+        ) : null}
         {shiftBadge && (
           <span className="rounded-full bg-sky px-3 py-1.5 text-brand">
             {shiftBadge}

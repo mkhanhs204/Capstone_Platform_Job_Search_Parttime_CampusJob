@@ -19,7 +19,7 @@ import SearchClearButton from "./SearchClearButton"
 import { AdministrativeSelect } from "./AdministrativeSelect"
 
 interface JobSearchBoxProps {
-  variant?: "hero" | "page" | "header"
+  variant?: "hero" | "page" | "header" | "figma"
   value: string
   onChange: (nextValue: string) => void
   area?: string
@@ -56,6 +56,7 @@ export function JobSearchBox({
   const isSeeker = state.user?.role === "seeker"
   const isHero = variant === "hero"
   const isHeader = variant === "header"
+  const isFigma = variant === "figma"
 
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -354,7 +355,13 @@ export function JobSearchBox({
     <div
       ref={containerRef}
       className={`relative ${
-        isHeader ? "z-40" : isHero ? "z-30 mt-8 max-w-2xl" : "z-30 mt-6"
+        isHeader
+          ? "z-40"
+          : isHero
+            ? "w-full z-30 mt-8 max-w-2xl"
+            : isFigma
+              ? "w-full z-40 mt-6"
+              : "w-full z-30 mt-6"
       }`}
     >
       <form
@@ -365,11 +372,13 @@ export function JobSearchBox({
         className={
           isHeader
             ? "flex w-52 items-center rounded-full border-2 border-rule bg-snow transition-all focus-within:w-64 focus-within:border-brand focus-within:bg-white lg:w-60 lg:focus-within:w-72"
-            : isHero
-              ? "flex flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] transition-shadow focus-within:ring-2 focus-within:ring-brand/30 sm:flex-row sm:items-center sm:rounded-full"
-              : onProvinceChange && onDistrictChange
-                ? "flex flex-col gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:flex-row sm:items-center"
-                : "grid gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:grid-cols-[1fr_auto_auto]"
+            : isFigma
+              ? "flex flex-col md:flex-row items-stretch md:items-center rounded-2xl md:rounded-full bg-white p-2 shadow-md shadow-blue-500/5 border border-slate-200/80 gap-2 transition-all focus-within:ring-2 focus-within:ring-[#1877F2]/20"
+              : isHero
+                ? "flex flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] transition-shadow focus-within:ring-2 focus-within:ring-brand/30 sm:flex-row sm:items-center sm:rounded-full"
+                : onProvinceChange && onDistrictChange
+                  ? "flex flex-col gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:flex-row sm:items-center"
+                  : "grid gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:grid-cols-[1fr_auto_auto]"
         }
       >
         <div className="relative flex min-w-0 flex-1 items-center">
@@ -401,9 +410,11 @@ export function JobSearchBox({
             className={
               isHeader
                 ? "min-w-0 flex-1 rounded-full bg-transparent py-2 pl-2 pr-8 text-sm text-navy outline-none placeholder:text-ink-soft/60 focus:outline-none focus-visible:outline-none"
-                : `min-w-0 flex-1 bg-transparent py-3 pl-2.5 pr-9 text-[15px] text-navy outline-none placeholder:text-ink-soft/60 focus:outline-none focus-visible:outline-none ${
-                    isHero ? "rounded-full" : "rounded-2xl"
-                  }`
+                : isFigma
+                  ? "min-w-0 flex-1 bg-transparent py-2 pl-2.5 pr-9 text-sm text-slate-800 placeholder:text-slate-400 outline-none"
+                  : `min-w-0 flex-1 bg-transparent py-3 pl-2.5 pr-9 text-[15px] text-navy outline-none placeholder:text-ink-soft/60 focus:outline-none focus-visible:outline-none ${
+                      isHero ? "rounded-full" : "rounded-2xl"
+                    }`
             }
           />
           {value && (
@@ -421,7 +432,55 @@ export function JobSearchBox({
 
         {!isHeader && (
           <>
-            {onProvinceChange && onDistrictChange ? (
+            {isFigma ? (
+              <>
+                <div className="hidden md:block h-7 w-px bg-slate-200" />
+                <div className="relative flex items-center gap-2 px-3 py-1.5 min-w-[165px]">
+                  <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  <select
+                    aria-label="Khu vực"
+                    value={districtCode ? districtCode : provinceCode ?? "01"}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      if (val === "01" || val === "79" || val === "48" || val === "all") {
+                        onProvinceChange?.(val)
+                        onDistrictChange?.("")
+                      } else {
+                        onProvinceChange?.("01")
+                        onDistrictChange?.(val)
+                      }
+                    }}
+                    className="w-full cursor-pointer appearance-none bg-transparent pr-6 text-sm font-semibold text-slate-700 outline-none"
+                  >
+                    <option value="01">Hà Nội</option>
+                    <option value="Cầu Giấy">Cầu Giấy, Hà Nội</option>
+                    <option value="Đống Đa">Đống Đa, Hà Nội</option>
+                    <option value="Ba Đình">Ba Đình, Hà Nội</option>
+                    <option value="Thanh Xuân">Thanh Xuân, Hà Nội</option>
+                    <option value="79">TP. Hồ Chí Minh</option>
+                    <option value="48">Đà Nẵng</option>
+                    <option value="all">Toàn quốc</option>
+                  </select>
+                  <svg viewBox="0 0 24 24" className="pointer-events-none absolute right-3 size-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </div>
+
+                <button
+                  type="submit"
+                  className="flex shrink-0 items-center justify-center gap-2 rounded-xl md:rounded-full bg-[#1877F2] px-6 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-[#166fe5] active:scale-95 cursor-pointer"
+                >
+                  <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  <span>{submitLabel ?? "Tìm việc"}</span>
+                </button>
+              </>
+            ) : onProvinceChange && onDistrictChange ? (
               <AdministrativeSelect
                 provinceCode={provinceCode ?? ""}
                 districtCode={districtCode ?? ""}
@@ -451,14 +510,16 @@ export function JobSearchBox({
               </select>
             )}
 
-            <button
-              type="submit"
-              className={`rounded-full bg-brand px-7 text-sm font-semibold text-white transition-colors hover:bg-[#1741b8] ${
-                isHero ? "py-3.5" : "py-3"
-              }`}
-            >
-              {submitLabel ?? (isHero ? "Tìm việc" : "Tìm kiếm →")}
-            </button>
+            {!isFigma && (
+              <button
+                type="submit"
+                className={`rounded-full bg-brand px-7 text-sm font-semibold text-white transition-colors hover:bg-[#1741b8] ${
+                  isHero ? "py-3.5" : "py-3"
+                }`}
+              >
+                {submitLabel ?? (isHero ? "Tìm việc" : "Tìm kiếm →")}
+              </button>
+            )}
           </>
         )}
       </form>
@@ -468,7 +529,7 @@ export function JobSearchBox({
         <div
           role="listbox"
           aria-label="Gợi ý và lịch sử tìm kiếm"
-          className={`absolute top-full mt-2.5 max-h-[78vh] overflow-y-auto rounded-3xl border border-rule bg-white p-4 shadow-[0_24px_64px_-16px_rgba(15,23,42,0.22)] ${
+          className={`absolute top-full mt-2.5 max-h-[78vh] overflow-y-auto rounded-3xl border border-rule bg-white p-4 shadow-[0_24px_64px_-16px_rgba(15,23,42,0.22)] z-50 ${
             isHeader ? "right-0 w-[min(92vw,540px)]" : "left-0 right-0"
           }`}
         >

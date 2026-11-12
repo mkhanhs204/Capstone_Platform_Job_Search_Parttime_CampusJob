@@ -192,14 +192,55 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
 }
 
 const seekerNav = [
-  { label: "Khám phá", href: "#/home", match: ["home", "jobs", "job"] },
-  { label: "Lịch cá nhân", href: "#/schedule", match: ["schedule"] },
-  { label: "Việc của tôi", href: "#/applications", match: ["applications"] },
-  { label: "Cộng đồng", href: "/community", match: ["community"] },
+  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"], icon: "calendar" },
+  { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"], icon: "bookmark" },
+  { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
 ]
 
+function NavIcon({ icon }: { icon?: string }) {
+  if (icon === "home") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />
+      </svg>
+    )
+  }
+  if (icon === "briefcase") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect width="18" height="14" x="3" y="7" rx="2" />
+        <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+        <circle cx="12" cy="14" r="1" />
+      </svg>
+    )
+  }
+  if (icon === "calendar") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect width="18" height="18" x="3" y="4" rx="2" />
+        <path d="M16 2v4M8 2v4M3 10h18" />
+      </svg>
+    )
+  }
+  if (icon === "bookmark") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+      </svg>
+    )
+  }
+  if (icon === "community") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+    )
+  }
+  return null
+}
+
 const adminHeaderNav = [
-  { label: "Trang chủ", href: "/#/home", match: ["home"] },
   { label: "Việc làm", href: "/#/jobs", match: ["jobs", "job"] },
   { label: "Cộng đồng", href: "/community", match: ["community"] },
 ]
@@ -218,7 +259,6 @@ const adminAccountLinks = [
 ]
 
 const publicPortalNav = [
-  { label: "Trang chủ", href: "#/home", match: ["home"] },
   { label: "Chợ việc làm", href: "#/jobs", match: ["jobs", "job"] },
   { label: "Cộng đồng", href: "/community", match: ["community"] },
 ]
@@ -272,24 +312,29 @@ export function Header({ route }: { route: string }) {
     <header className="sticky top-0 z-40 border-b border-rule/70 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-6 px-5">
         <Logo />
-        <nav aria-label="Điều hướng chính" className="ml-2 hidden items-center gap-1 text-sm lg:flex">
+        <nav aria-label="Điều hướng chính" className="ml-2 hidden items-center gap-1.5 text-sm lg:flex">
           {headerNav.map((n) => {
             const active = n.match.includes(route)
+            const iconName = (n as { icon?: string }).icon
             return (
               <a
                 key={n.label}
                 href={n.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 font-medium transition-colors ${active ? "bg-sky text-brand font-semibold shadow-2xs" : "text-ink-soft hover:bg-mist hover:text-navy"}`}
+                className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 font-medium transition-all ${
+                  active
+                    ? "bg-[#1877F2] text-white font-semibold shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
               >
-                {isAdmin && <AdminHeaderIcon href={n.href} />}
+                {isAdmin ? <AdminHeaderIcon href={n.href} /> : <NavIcon icon={iconName} />}
                 <span>{n.label}</span>
               </a>
             )
           })}
         </nav>
         {!isAdmin && (
-          <div className="ml-auto hidden md:block lg:ml-auto">
+          <div className="ml-auto hidden md:flex items-center">
             <JobSearchBox
               variant="header"
               value={q}
@@ -357,20 +402,23 @@ export function Header({ route }: { route: string }) {
                 onClick={() => setMenu(!menu)}
                 aria-expanded={menu}
                 aria-label="Menu tài khoản"
-                className="flex items-center gap-2 rounded-full border-2 border-rule py-1 pl-1 pr-4 text-sm font-semibold transition hover:border-brand cursor-pointer"
+                className="flex items-center gap-1.5 rounded-full border border-slate-200 py-1 pl-1 pr-2.5 text-sm font-semibold transition hover:border-[#1877F2] cursor-pointer bg-white shadow-2xs"
               >
                 {user.avatarUrl ? (
                   <span className="relative size-8 shrink-0">
                     <img src={user.avatarUrl} alt={user.name} className="size-8 rounded-full object-cover" />
-                    {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
+                    {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-red-500" />}
                   </span>
                 ) : (
                   <span className={`relative grid size-8 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(user.name)}`}>
                     {initials(user.name)}
-                    {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-brand" />}
+                    {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-red-500" />}
                   </span>
                 )}
                 <span>{isAdmin ? "Quản trị viên" : user.name.split(" ").pop()}</span>
+                <svg viewBox="0 0 24 24" className="size-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
               </button>
               {menu && (
                 <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl z-50 animate-in fade-in zoom-in-95 duration-100" onClick={() => setMenu(false)}>

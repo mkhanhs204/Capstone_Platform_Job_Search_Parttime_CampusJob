@@ -55,6 +55,11 @@ public class ApplyForShiftHandler(
                 userId, shift.WorkDate, shift.StartTime, shift.EndTime, cancellationToken))
                 throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
 
+            var occupied = shift.Applications?.Count(a => a.Status == ApplicationStatus.Confirmed 
+                || (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now)) ?? 0;
+            if (shift.Vacancies > 0 && occupied >= shift.Vacancies)
+                throw new AppException(ErrorCode.ShiftVacanciesFull);
+
 
             string? snapshot = null;
             if (command.AttachCurrentCv)

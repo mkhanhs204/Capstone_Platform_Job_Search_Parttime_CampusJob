@@ -59,6 +59,12 @@ public class GetFeaturedJobsHandler
                 return s.Vacancies > occupied;
             });
 
+            // Phương án 1: Tự động ẩn các tin nổi bật nếu đã kín toàn bộ ca
+            if (availableShiftsCount <= 0)
+            {
+                continue;
+            }
+
             dtos.Add(new JobSummaryDto(
                 job.Id,
                 job.Title,

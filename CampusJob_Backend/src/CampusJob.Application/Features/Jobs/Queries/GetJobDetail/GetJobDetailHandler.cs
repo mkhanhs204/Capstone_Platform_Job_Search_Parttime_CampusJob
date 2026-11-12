@@ -77,7 +77,8 @@ public class GetJobDetailHandler
             job.RecruiterId,
             job.Recruiter.CompanyName,
             job.Recruiter.CompanyAddress,
-            job.Recruiter.LogoUrl ?? job.Recruiter.User?.AvatarUrl
+            job.Recruiter.LogoUrl ?? job.Recruiter.User?.AvatarUrl,
+            job.Recruiter.IsVerified
         );
 
         var dto = new JobDetailDto(

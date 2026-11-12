@@ -23,7 +23,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 # Copy mã nguồn ứng dụng
 COPY app ./app
-COPY weights ./weights
+RUN mkdir -p weights
 COPY .env .env
 
 # Expose cổng 8001

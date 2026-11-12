@@ -1539,7 +1539,7 @@ export default function Me() {
             <ul className="mt-5 space-y-2.5 text-sm">
               {checks.map(([l, ok]) => {
                 const handleJump = () => {
-                  if (l === "Ít nhất 3 kỹ năng" || l === "Sản phẩm Portfolio hoặc kinh nghiệm") {
+                  if (l === "Ít nhất 3 kỹ năng" || (l as string) === "Hình ảnh, Video hoặc kinh nghiệm") {
                     setTab(l === "Ít nhất 3 kỹ năng" ? "Kỹ năng & kinh nghiệm" : "Tổng quan")
                   } else if (l === "Tải lên CV PDF") {
                     setTab("CV")
