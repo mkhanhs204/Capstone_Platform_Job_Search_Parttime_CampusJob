@@ -151,57 +151,6 @@ const visualPresets = [
   },
 ]
 
-type QuickFilterId = "schedule" | "nearby" | "evening" | "urgent"
-
-const quickFilters: { id: QuickFilterId; label: string }[] = [
-  { id: "schedule", label: "Khớp lịch rảnh" },
-  { id: "nearby", label: "Gần trường" },
-  { id: "evening", label: "Ca tối" },
-  { id: "urgent", label: "Tuyển gấp" },
-]
-
-function QuickFilterIcon({ id, active }: { id: QuickFilterId; active: boolean }) {
-  if (id === "schedule" && active) {
-    return (
-      <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-        <path d="m4 10 4 4 8-8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    )
-  }
-
-  if (id === "schedule") {
-    return (
-      <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-        <rect x="3" y="4.5" width="14" height="12" rx="2" />
-        <path d="M6.5 2.5v4M13.5 2.5v4M3.5 8h13" strokeLinecap="round" />
-      </svg>
-    )
-  }
-
-  if (id === "nearby") {
-    return (
-      <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-        <path d="M16 8.2c0 4.1-6 9-6 9s-6-4.9-6-9a6 6 0 1 1 12 0Z" />
-        <circle cx="10" cy="8" r="2" />
-      </svg>
-    )
-  }
-
-  if (id === "evening") {
-    return (
-      <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-        <path d="M14.5 12.8A6 6 0 0 1 7.2 5.5a6 6 0 1 0 7.3 7.3Z" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    )
-  }
-
-  return (
-    <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden="true">
-      <path d="M11.3 2.3a.75.75 0 0 1 .7.95L10.6 8h3.65a.75.75 0 0 1 .58 1.22l-6.3 7.7a.75.75 0 0 1-1.3-.68L8.65 11.5H5a.75.75 0 0 1-.58-1.22l6.3-7.7a.75.75 0 0 1 .58-.28Z" />
-    </svg>
-  )
-}
-
 const fallbackUrgentJobs: JobSummaryDto[] = [
   {
     id: 9021,
@@ -603,12 +552,6 @@ export default function Home() {
   const [q, setQ] = useState("")
   const [provinceCode, setProvinceCode] = useState("")
   const [districtCode, setDistrictCode] = useState("")
-  const [activeQuickFilters, setActiveQuickFilters] = useState<Record<QuickFilterId, boolean>>({
-    schedule: false,
-    nearby: false,
-    evening: false,
-    urgent: false,
-  })
 
   const [totalJobsCount, setTotalJobsCount] = useState<number>(0)
   const [urgentJobs, setUrgentJobs] = useState<JobSummaryDto[]>([])
@@ -880,9 +823,6 @@ export default function Home() {
     if (finalKeyword) p.set("q", finalKeyword)
     if (provinceCode) p.set("province", provinceCode)
     if (districtCode) p.set("district", districtCode)
-    if (activeQuickFilters.urgent) p.set("urgent", "1")
-    else if (activeQuickFilters.schedule || activeQuickFilters.nearby) p.set("tab", "matching")
-    if (activeQuickFilters.evening) p.set("time", "evening")
     window.location.hash = `#/jobs${p.toString() ? `?${p}` : ""}`
   }
 
@@ -915,32 +855,6 @@ export default function Home() {
               categories={apiCategories}
               inputId="home-job-search"
             />
-
-            <div className="mt-4 flex w-full flex-wrap gap-2.5">
-              {quickFilters.map(({ id, label }) => {
-                const active = activeQuickFilters[id]
-                const urgent = id === "urgent"
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setActiveQuickFilters((filters) => ({ ...filters, [id]: !filters[id] }))}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold shadow-[0_2px_8px_-4px_rgba(15,23,42,0.12)] transition-colors sm:text-sm ${urgent
-                      ? active
-                        ? "border-[#f5b5b5] bg-[#ffe7e7] text-[#d92d20]"
-                        : "border-[#ffd4d4] bg-[#fff2f2] text-[#e5322d] hover:bg-[#ffe7e7]"
-                      : active
-                        ? "border-brand/30 bg-[#e6efff] text-brand"
-                        : "border-[#e3e9f4] bg-white text-[#3c4a6e] hover:border-brand/30 hover:text-brand"
-                      }`}
-                  >
-                    <QuickFilterIcon id={id} active={active} />
-                    {label}
-                  </button>
-                )
-              })}
-            </div>
           </div>
 
           <HomeIllustration />

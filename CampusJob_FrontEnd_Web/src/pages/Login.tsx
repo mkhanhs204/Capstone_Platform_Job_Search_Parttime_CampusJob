@@ -33,6 +33,7 @@ export default function Login({ next }: { next: string | null }) {
 
     const userRole = mapBackendRoleToFrontend(authResult.user.role)
     const destinations: Record<string, string> = {
+      home: "#/home",
       schedule: "#/schedule",
       applications: "#/applications",
       saved: "#/applications?tab=saved",
@@ -51,7 +52,7 @@ export default function Login({ next }: { next: string | null }) {
             ? (next && destinations[next]) || "#/home"
             : next?.startsWith("job/")
               ? `#/${next}`
-              : (next && destinations[next]) || "#/me"
+              : (next && destinations[next]) || "#/home"
 
     navigate(target)
   }
@@ -89,6 +90,7 @@ export default function Login({ next }: { next: string | null }) {
 
       const userRole = mapBackendRoleToFrontend(authResult.user?.role)
       const map: Record<string, string> = {
+        home: "#/home",
         schedule: "#/schedule",
         applications: "#/applications",
         saved: "#/applications?tab=saved",
@@ -107,7 +109,7 @@ export default function Login({ next }: { next: string | null }) {
               ? (next && map[next]) || "#/home"
               : next?.startsWith("job/")
                 ? `#/${next}`
-                : (next && map[next]) || "#/me"
+                : (next && map[next]) || "#/home"
 
       setTimeout(() => navigate(target), 800)
     } catch (err: any) {
