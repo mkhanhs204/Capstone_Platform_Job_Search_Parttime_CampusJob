@@ -93,26 +93,26 @@ public class ThreeJobTypeOfferPolicyTests
         mondayNight.JobRecurringShift!.StartTime = TimeSpan.FromHours(22);
         mondayNight.JobRecurringShift.EndTime = TimeSpan.FromHours(2);
         var tuesday = Specific(2, new(2026, 11, 10), 1, 3);
-        Assert.True(OfferImpactCalculator.Overlaps(mondayNight, tuesday));
-        Assert.True(OfferImpactCalculator.Overlaps(tuesday, mondayNight));
+        Assert.True(OfferImpactCalculator.SeekerOverlaps(mondayNight, tuesday));
+        Assert.True(OfferImpactCalculator.SeekerOverlaps(tuesday, mondayNight));
         tuesday.JobTimeSlot!.StartTime = TimeSpan.FromHours(2);
-        Assert.False(OfferImpactCalculator.Overlaps(mondayNight, tuesday));
+        Assert.False(OfferImpactCalculator.SeekerOverlaps(mondayNight, tuesday));
         var tuesdayRecurring = Recurring(3);
         tuesdayRecurring.JobRecurringShift!.DaysOfWeek = "[2]";
         tuesdayRecurring.JobRecurringShift.StartTime = TimeSpan.FromHours(1);
         tuesdayRecurring.JobRecurringShift.EndTime = TimeSpan.FromHours(3);
-        Assert.True(OfferImpactCalculator.Overlaps(mondayNight, tuesdayRecurring));
+        Assert.True(OfferImpactCalculator.SeekerOverlaps(mondayNight, tuesdayRecurring));
     }
 
     [Fact]
     public void RecurringScheduleDoesNotOccupyGapsAndRespectsDateRangeEdges()
     {
         var monday = Recurring(1);
-        Assert.False(OfferImpactCalculator.Overlaps(monday, Specific(2, new(2026, 11, 10), 9, 10)));
-        Assert.True(OfferImpactCalculator.Overlaps(monday, Specific(3, new(2026, 11, 9), 9, 10)));
+        Assert.False(OfferImpactCalculator.SeekerOverlaps(monday, Specific(2, new(2026, 11, 10), 9, 10)));
+        Assert.True(OfferImpactCalculator.SeekerOverlaps(monday, Specific(3, new(2026, 11, 9), 9, 10)));
         monday.JobRecurringShift!.EndDate = new(2026, 11, 9);
-        Assert.False(OfferImpactCalculator.Overlaps(monday, Specific(4, new(2026, 11, 16), 9, 10)));
-        Assert.False(OfferImpactCalculator.Overlaps(monday, Specific(5, new(2026, 11, 2), 9, 10)));
+        Assert.False(OfferImpactCalculator.SeekerOverlaps(monday, Specific(4, new(2026, 11, 16), 9, 10)));
+        Assert.False(OfferImpactCalculator.SeekerOverlaps(monday, Specific(5, new(2026, 11, 2), 9, 10)));
     }
 
     [Fact]
@@ -125,9 +125,9 @@ public class ThreeJobTypeOfferPolicyTests
         tuesday.JobRecurringShift!.StartDate = monday.JobRecurringShift.StartDate;
         tuesday.JobRecurringShift.EndDate = monday.JobRecurringShift.EndDate;
         tuesday.JobRecurringShift.DaysOfWeek = "[2]";
-        Assert.False(OfferImpactCalculator.Overlaps(monday, tuesday));
+        Assert.False(OfferImpactCalculator.SeekerOverlaps(monday, tuesday));
         tuesday.JobRecurringShift.DaysOfWeek = "[1]";
-        Assert.True(OfferImpactCalculator.Overlaps(monday, tuesday));
+        Assert.True(OfferImpactCalculator.SeekerOverlaps(monday, tuesday));
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class ThreeJobTypeOfferPolicyTests
         Assert.Equal(impact.ImpactVersion, OfferImpactCalculator.Calculate(project, []).ImpactVersion);
         project.Job.Deadline = project.Job.Deadline!.Value.AddHours(1);
         Assert.NotEqual(impact.ImpactVersion, OfferImpactCalculator.Calculate(project, []).ImpactVersion);
-        Assert.False(OfferImpactCalculator.Overlaps(other, project));
+        Assert.False(OfferImpactCalculator.SeekerOverlaps(other, project));
     }
 
     [Fact]

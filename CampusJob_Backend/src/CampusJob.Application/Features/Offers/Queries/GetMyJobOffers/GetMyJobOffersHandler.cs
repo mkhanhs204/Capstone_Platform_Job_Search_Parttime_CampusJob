@@ -43,7 +43,7 @@ public class GetMyJobOffersHandler(
             var window = OfferDeadlinePolicy.Evaluate(application, nowUtc);
             return new OfferInboxItemDto(application.Id, application.JobId, application.JobTimeSlotId,
                 job?.Title ?? string.Empty, job?.RecruiterId ?? string.Empty, recruiter?.CompanyName ?? string.Empty,
-                shift?.WorkDate ?? DateOnly.MinValue, shift?.StartTime ?? TimeSpan.Zero, shift?.EndTime ?? TimeSpan.Zero,
+                shift?.WorkDate ?? application.JobRecurringShift?.StartDate ?? DateOnly.MinValue, shift?.StartTime ?? application.JobRecurringShift?.StartTime ?? TimeSpan.Zero, shift?.EndTime ?? application.JobRecurringShift?.EndTime ?? TimeSpan.Zero,
                 job?.Salary, application.Status, AsUtc(application.OfferedAtUtc), AsUtc(application.OfferExpiresAtUtc),
                 window.EffectiveDeadlineUtc, AsUtc(application.RespondedAtUtc), AsUtc(application.ConfirmedAtUtc),
                 window.HasValidOfferTerms, window.IsExpired, entry.HasConfirmedShiftConflict,
