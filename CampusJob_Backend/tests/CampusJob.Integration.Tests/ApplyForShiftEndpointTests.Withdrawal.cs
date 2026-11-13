@@ -1,3 +1,4 @@
+using CampusJob.Domain.Entities;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -141,6 +142,15 @@ public partial class ApplyForShiftEndpointTests
         private readonly TestUnitOfWork _testUnitOfWork;
         public TestApplicationRepository(CampusJobDbContext context, TestUnitOfWork unitOfWork) : base(context)
         { _testContext = context; _testUnitOfWork = unitOfWork; }
+
+        public new Task<Job?> GetForApplicationUpdateAsync(long id, CancellationToken cancellationToken = default)
+        {
+            Assert.True(_testUnitOfWork.Begun);
+            return _testContext.Jobs.Include(j => j.JobTimeSlots).ThenInclude(s => s.Applications)
+                .Include(j => j.RecurringShifts).ThenInclude(s => s.Applications)
+                .Include(j => j.Applications).Include(j => j.JobCandidateCriteria)
+                .SingleOrDefaultAsync(j => j.Id == id, cancellationToken);
+        }
 
         public new Task<JobApplication?> GetMyApplicationForUpdateAsync(long id, string owner, CancellationToken cancellationToken)
         {

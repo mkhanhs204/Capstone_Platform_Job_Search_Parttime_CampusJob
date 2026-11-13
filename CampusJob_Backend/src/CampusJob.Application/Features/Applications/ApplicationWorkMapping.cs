@@ -6,6 +6,8 @@ namespace CampusJob.Application.Features.Applications;
 
 public static class ApplicationWorkMapping
 {
+    public static DateTime? AsUtc(DateTime? value) => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
+
     public static T WithWorkDetails<T>(this T dto, JobApplication application) where T : ApplicationWorkDetailsDto
     {
         var window = ApplicationWorkSchedule.GetWindowUtc(application);
@@ -18,7 +20,7 @@ public static class ApplicationWorkMapping
             RecurringStartDate = application.JobRecurringShift?.StartDate,
             RecurringEndDate = application.JobRecurringShift?.EndDate,
             WorkStartsAtUtc = window?.StartUtc, WorkEndsAtUtc = window?.EndUtc,
-            Deadline = application.Job?.Deadline, IsRemote = application.Job?.IsRemote ?? false,
+            Deadline = AsUtc(application.Job?.Deadline), IsRemote = application.Job?.IsRemote ?? false,
             SalaryType = application.Job?.SalaryType ?? SalaryType.Hourly
         };
     }

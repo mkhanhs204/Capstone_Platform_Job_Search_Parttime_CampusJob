@@ -1,6 +1,11 @@
 import { normalizeJobType } from "./recruiters"
 import type { ApplicationWork } from "./applicationWork"
 export const vietnamDate = (date = new Date()) => new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Ho_Chi_Minh"}).format(date)
+export function isCalendarRangeValid(from: string, to: string): boolean {
+  const first = Date.parse(from + "T00:00:00Z"), last = Date.parse(to + "T00:00:00Z")
+  return /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) &&
+    Number.isFinite(first) && Number.isFinite(last) && last >= first && last - first <= 366 * 86400000
+}
 export function workOccurrences<T extends ApplicationWork>(work: T, from: string, to: string): T[] {
   if (from > to) return []
   const type = normalizeJobType(work.jobType)

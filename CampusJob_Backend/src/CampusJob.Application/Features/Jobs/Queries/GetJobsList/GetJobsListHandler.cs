@@ -131,7 +131,7 @@ public class GetJobsListHandler
                 AvailableShiftsCount: availableShiftsCount,
                 MatchScore: null,
                 IsSaved: savedJobIds.Contains(job.Id),
-                CreatedAtUtc: job.CreatedAtUtc) { JobType=job.JobType, IsRemote=job.IsRemote, Deadline=job.Deadline, SalaryType=job.SalaryType, CoverImageUrl=job.CoverImageUrl });
+                CreatedAtUtc: job.CreatedAtUtc) { JobType=job.JobType, IsRemote=job.IsRemote, Deadline=CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline), SalaryType=job.SalaryType, CoverImageUrl=job.CoverImageUrl });
         }
 
         var isAsc = string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);

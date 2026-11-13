@@ -142,15 +142,7 @@ public class MatchingCoordinator : IMatchingCoordinator
                             .ThenBy(s => s.StartTime)
                             .FirstOrDefault();
 
-                    availableShiftsCount = job.JobTimeSlots.Count(s =>
-                    {
-                        var occupied = s.Applications != null
-                            ? s.Applications.Count(a =>
-                                a.Status == ApplicationStatus.Confirmed ||
-                                (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now))
-                            : 0;
-                        return s.Vacancies > occupied;
-                    });
+                    availableShiftsCount = job.JobTimeSlots.Count;
                     nextStartTime = nextShift?.StartTime;
                     nextEndTime = nextShift?.EndTime;
                     break;
@@ -169,14 +161,8 @@ public class MatchingCoordinator : IMatchingCoordinator
                     // Hard filter 2: Nếu xung đột toàn bộ các nhóm ca còn chỗ thì không gợi ý
                     if (availabilityRatio <= 0.0 && job.RecurringShifts.Count > 0) continue;
 
-                    var availableRecurring = job.RecurringShifts
-                        .Where(r => r.EndDate >= today)
-                        .Select(r => new { Shift = r, Stats = r.GetCapacityStats(now) })
-                        .Where(x => x.Stats.AvailableVacancies > 0)
-                        .ToList();
-
-                    availableShiftsCount = availableRecurring.Count;
-                    var firstRecurring = availableRecurring.FirstOrDefault()?.Shift ?? job.RecurringShifts.FirstOrDefault();
+                    availableShiftsCount = job.RecurringShifts.Count;
+                    var firstRecurring = job.RecurringShifts.FirstOrDefault();
                     nextStartTime = firstRecurring?.StartTime;
                     nextEndTime = firstRecurring?.EndTime;
                     break;
@@ -188,12 +174,7 @@ public class MatchingCoordinator : IMatchingCoordinator
                     // Trường hợp 3: Dự án / Freelance -> BỎ QUA kiểm tra lịch cố định, tính điểm lịch tối đa (100%)
                     availabilityRatio = 1.0;
 
-                    var occupied = job.Applications != null
-                        ? job.Applications.Count(a =>
-                            a.Status == ApplicationStatus.Confirmed ||
-                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now))
-                        : 0;
-                    availableShiftsCount = Math.Max(0, job.Vacancies - occupied);
+                    availableShiftsCount = JobAvailability.Count(job, now);
                     nextStartTime = null;
                     nextEndTime = null;
                     break;

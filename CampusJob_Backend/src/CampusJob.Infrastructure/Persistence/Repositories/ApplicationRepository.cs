@@ -67,7 +67,9 @@ public partial class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications.AsNoTracking()
             .Where(item => item.Id > afterApplicationId && item.Status == ApplicationStatus.Offered &&
                 (!item.OfferedAtUtc.HasValue || !item.OfferExpiresAtUtc.HasValue || item.OfferExpiresAtUtc <= nowUtc ||
-                 item.OfferedAtUtc <= twelveHoursAgo))
+                 item.OfferedAtUtc <= twelveHoursAgo ||
+                 item.JobTimeSlotId.HasValue && (item.JobTimeSlot.WorkDate < date ||
+                     item.JobTimeSlot.WorkDate == date && item.JobTimeSlot.StartTime <= time)))
             .OrderBy(item => item.Id).Take(batchSize)
             .Select(item => new OfferExpirationCandidateDto(item.Id, item.JobSeekerId)).ToArrayAsync(cancellationToken);
     }

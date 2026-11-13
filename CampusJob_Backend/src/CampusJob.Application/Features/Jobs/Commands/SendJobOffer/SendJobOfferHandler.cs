@@ -38,7 +38,10 @@ public class SendJobOfferHandler(ICurrentUser currentUser, IJobRepository jobs, 
             job = application.Job;
             if (!string.Equals(job.RecruiterId, recruiter, StringComparison.OrdinalIgnoreCase)) throw new AppException(ErrorCode.JobForbidden);
             if (application.Status != ApplicationStatus.Pending) throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
-            var now = clock?.UtcNow ?? DateTime.UtcNow;
+            // MySQL DATETIME(0) may round fractional seconds into the future.
+            // Persist both offer timestamps at the supported precision so immediate GET/confirm is valid.
+            var eventTime = clock?.UtcNow ?? DateTime.UtcNow;
+            var now = DateTime.SpecifyKind(eventTime.AddTicks(-(eventTime.Ticks % TimeSpan.TicksPerSecond)), DateTimeKind.Utc);
             var shift = application.JobTimeSlot;
             var deadline = OfferDeadlinePolicy.GetMaximumDeadlineUtc(application, now)
                 ?? throw new AppException(ErrorCode.ShiftAlreadyStartedCannotOffer);

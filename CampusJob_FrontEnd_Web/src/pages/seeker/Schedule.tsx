@@ -1,4 +1,4 @@
-import { workOccurrences, vietnamDate } from "../../api/workCalendar"
+import { workOccurrences, vietnamDate, isCalendarRangeValid } from "../../api/workCalendar"
 import { formatWorkSummary } from "../../api/applicationWork"
 import { useEffect, useMemo, useState, useRef } from "react"
 import { JobCard } from "../../components/JobCard"
@@ -208,6 +208,9 @@ export default function Schedule() {
     const request = ++calendarRequest.current
     const token = localStorage.getItem("cjs_access_token")
     setLoadingConfirmed(true);setConfirmedShifts([]);setConfirmedError("")
+    if (!isCalendarRangeValid(calendarFrom, calendarTo)) {
+      setConfirmedError("Vui lòng chọn khoảng ngày hợp lệ, tối đa 367 ngày.");setLoadingConfirmed(false);return
+    }
     const current = () => calendarRequest.current === request && localStorage.getItem("cjs_access_token") === token
     try {
       const items: ApplicationSummaryDto[]=[]

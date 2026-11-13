@@ -57,7 +57,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 .Take(take)
                 .Select(job => new ModerationDto
                 {
-                    JobType = job.JobType, IsRemote = job.IsRemote, Deadline = job.Deadline,
+                    JobType = job.JobType, IsRemote = job.IsRemote, Deadline = job.Deadline.HasValue ? DateTime.SpecifyKind(job.Deadline.Value, DateTimeKind.Utc) : (DateTime?)null,
                     Vacancies = job.JobType == JobType.RecurringParttime ? job.RecurringShifts.Sum(r => r.Vacancies) : job.Vacancies,
                     SalaryType = job.SalaryType, CoverImageUrl = job.CoverImageUrl,
                     RecurringShifts = job.RecurringShifts.Select(r => new ModerationRecurringShiftDto(r.Id,r.ShiftName,r.DaysOfWeek,r.StartDate,r.EndDate,r.StartTime,r.EndTime,r.Vacancies)).ToArray(),
@@ -119,7 +119,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 .Take(take)
                 .Select(job => new ModerationDto
                 {
-                    JobType = job.JobType, IsRemote = job.IsRemote, Deadline = job.Deadline,
+                    JobType = job.JobType, IsRemote = job.IsRemote, Deadline = job.Deadline.HasValue ? DateTime.SpecifyKind(job.Deadline.Value, DateTimeKind.Utc) : (DateTime?)null,
                     Vacancies = job.JobType == JobType.RecurringParttime ? job.RecurringShifts.Sum(r => r.Vacancies) : job.Vacancies,
                     SalaryType = job.SalaryType, CoverImageUrl = job.CoverImageUrl,
                     RecurringShifts = job.RecurringShifts.Select(r => new ModerationRecurringShiftDto(r.Id,r.ShiftName,r.DaysOfWeek,r.StartDate,r.EndDate,r.StartTime,r.EndTime,r.Vacancies)).ToArray(),
