@@ -20,6 +20,7 @@ public class JobDiscoveryTests
     {
         // Arrange
         var fakeRepo = new FakeJobRepository();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var category1 = new Category
         {
             Id = 1,
@@ -27,9 +28,20 @@ public class JobDiscoveryTests
             Description = "Food and Beverage",
             Jobs = new List<Job>
             {
-                new() { Id = 10, Status = JobStatus.Open, IsHidden = false },
-                new() { Id = 11, Status = JobStatus.Open, IsHidden = true }, // hidden -> not active
-                new() { Id = 12, Status = JobStatus.Closed, IsHidden = false } // closed -> not active
+                new()
+                {
+                    Id = 10,
+                    Status = JobStatus.Open,
+                    IsHidden = false,
+                    AiModerationStatus = JobAiModerationStatus.Approved,
+                    ManagerModerationStatus = JobManagerModerationStatus.Approved,
+                    JobTimeSlots = new List<JobTimeSlot>
+                    {
+                        new() { WorkDate = today.AddDays(1), Vacancies = 2, StartTime = new TimeSpan(8, 0, 0), EndTime = new TimeSpan(12, 0, 0) }
+                    }
+                },
+                new() { Id = 11, Status = JobStatus.Open, IsHidden = true, AiModerationStatus = JobAiModerationStatus.Approved, ManagerModerationStatus = JobManagerModerationStatus.Approved }, // hidden -> not active
+                new() { Id = 12, Status = JobStatus.Closed, IsHidden = false, AiModerationStatus = JobAiModerationStatus.Approved, ManagerModerationStatus = JobManagerModerationStatus.Approved } // closed -> not active
             }
         };
         var category2 = new Category
@@ -39,8 +51,30 @@ public class JobDiscoveryTests
             Description = "Retail and supermarket",
             Jobs = new List<Job>
             {
-                new() { Id = 20, Status = JobStatus.Open, IsHidden = false },
-                new() { Id = 21, Status = JobStatus.Open, IsHidden = false }
+                new()
+                {
+                    Id = 20,
+                    Status = JobStatus.Open,
+                    IsHidden = false,
+                    AiModerationStatus = JobAiModerationStatus.Approved,
+                    ManagerModerationStatus = JobManagerModerationStatus.Approved,
+                    JobTimeSlots = new List<JobTimeSlot>
+                    {
+                        new() { WorkDate = today.AddDays(1), Vacancies = 2, StartTime = new TimeSpan(8, 0, 0), EndTime = new TimeSpan(12, 0, 0) }
+                    }
+                },
+                new()
+                {
+                    Id = 21,
+                    Status = JobStatus.Open,
+                    IsHidden = false,
+                    AiModerationStatus = JobAiModerationStatus.Approved,
+                    ManagerModerationStatus = JobManagerModerationStatus.Approved,
+                    JobTimeSlots = new List<JobTimeSlot>
+                    {
+                        new() { WorkDate = today.AddDays(2), Vacancies = 1, StartTime = new TimeSpan(13, 0, 0), EndTime = new TimeSpan(17, 0, 0) }
+                    }
+                }
             }
         };
         fakeRepo.Categories.AddRange(new[] { category1, category2 });

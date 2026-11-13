@@ -43,7 +43,9 @@ public class MatchingCoordinator : IMatchingCoordinator
         var specificBusyDates = (IReadOnlyList<JobSeekerSpecificBusyDate>)Array.Empty<JobSeekerSpecificBusyDate>();
         var confirmedShifts = (IReadOnlyList<JobTimeSlot>)Array.Empty<JobTimeSlot>();
 
-        var seekerLocation = new GeoLocation(query.Latitude, query.Longitude);
+        GeoLocation? seekerLocation = (query.Latitude.HasValue && query.Longitude.HasValue && (query.Latitude.Value != 0 || query.Longitude.Value != 0))
+            ? new GeoLocation(query.Latitude.Value, query.Longitude.Value)
+            : null;
         var now = DateTime.UtcNow;
         var today = DateOnly.FromDateTime(now.AddHours(7)); // Giờ Việt Nam (UTC+7)
 
@@ -65,15 +67,17 @@ public class MatchingCoordinator : IMatchingCoordinator
                     .ToList();
             }
 
-            if (seekerLocation.Latitude == 0 && seekerLocation.Longitude == 0)
+            if (seekerLocation == null)
             {
                 var profile = await _jobSeekerRepository.GetProfileWorkspaceAsync(query.JobSeekerId, cancellationToken);
-                if (profile?.Location != null)
+                if (profile?.Location != null && (profile.Location.X != 0 || profile.Location.Y != 0))
                 {
                     seekerLocation = new GeoLocation(profile.Location.Y, profile.Location.X);
                 }
             }
         }
+
+        seekerLocation ??= new GeoLocation(21.0285, 105.8542);
 
         // Chuẩn bị thông số trọng số
         var maxDistanceKm = (double)(prefs?.MaxDistanceKm ?? 10.0m);
