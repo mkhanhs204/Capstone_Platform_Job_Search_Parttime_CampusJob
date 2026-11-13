@@ -43,3 +43,12 @@ test('owned application summaries distinguish recurring hours and project deadli
  assert.match(formatWorkSummary({jobType:3,deadline:'2026-11-12T23:00:00Z'}),/Dự án/)
  assert.doesNotMatch(formatWorkSummary({jobType:3,deadline:'2026-11-12T23:00:00Z'}),/0001|00:00–00:00/)
 })
+
+const {workOccurrences}=await import('../src/api/workCalendar.ts')
+test('calendar expands exact dates and bounds project milestones in Vietnam',()=>{
+ const recurring={jobType:2,recurringDaysOfWeek:'[1,3,5]',recurringStartDate:'2026-11-01',recurringEndDate:'2026-11-30',startTime:'22:00',endTime:'02:00'}
+ assert.deepEqual(workOccurrences(recurring,'2026-11-16','2026-11-22').map(i=>i.workDate),['2026-11-16','2026-11-18','2026-11-20'])
+ assert.deepEqual(workOccurrences({...recurring,recurringDaysOfWeek:'null'},'2026-11-16','2026-11-22'),[])
+ assert.equal(workOccurrences({jobType:3,deadline:'2026-11-12T23:00:00'},'2026-11-13','2026-11-13')[0].workDate,'2026-11-13')
+ assert.deepEqual(workOccurrences({jobType:3,deadline:'2026-11-12T23:00:00Z'},'2026-11-14','2026-11-20'),[])
+})

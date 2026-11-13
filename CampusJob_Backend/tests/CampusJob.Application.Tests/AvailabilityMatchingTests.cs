@@ -15,6 +15,18 @@ public class AvailabilityMatchingTests
     private static readonly GeometryFactory GeoFactory = new(new PrecisionModel(), 4326);
 
     [Fact]
+    public async Task PreviousSundayOvernightBusySlotBlocksMondayMorning()
+    {
+        var jobs = new FakeJobRepository(); var seeker = new FakeJobSeekerRepository();
+        var date = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        while(date.DayOfWeek!=DayOfWeek.Monday)date=date.AddDays(1);
+        jobs.Jobs.Add(new Job { Id=1, IsRemote=true, Salary=30000, JobTimeSlots=[new(){Id=11,JobId=1,WorkDate=date,StartTime=TimeSpan.FromHours(1),EndTime=TimeSpan.FromHours(3),Vacancies=1}] });
+        seeker.WeeklySchedules.Add(new(){DayOfWeek=ScheduleDay.Sunday,JobSeekerBusySlots=[new(){TimeSlot=new(){StartTime=TimeSpan.FromHours(22),EndTime=TimeSpan.FromHours(2)}}]});
+        var rows = await new MatchingCoordinator(jobs,seeker).GetRecommendationsAsync(new(JobSeekerId:"owner",Latitude:0,Longitude:0));
+        Assert.Empty(rows);
+    }
+
+    [Fact]
     public async Task GetRecommendationsAsync_ShouldReturnRankedJobs_WithExplanation()
     {
         // Arrange

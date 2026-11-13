@@ -1,3 +1,5 @@
+using CampusJob.Application.Features.Applications;
+using CampusJob.Application.Features.Jobs;
 using System.Text.Json;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Matching.DTOs;
@@ -41,6 +43,7 @@ public class MatchingCoordinator : IMatchingCoordinator
         var preferredCatIds = new HashSet<int>();
         var weeklySchedules = (IReadOnlyList<JobSeekerSchedule>)Array.Empty<JobSeekerSchedule>();
         var specificBusyDates = (IReadOnlyList<JobSeekerSpecificBusyDate>)Array.Empty<JobSeekerSpecificBusyDate>();
+        var confirmedApps = new List<CampusJob.Domain.Entities.Application>();
         var confirmedShifts = (IReadOnlyList<JobTimeSlot>)Array.Empty<JobTimeSlot>();
 
         var seekerLocation = new GeoLocation(query.Latitude, query.Longitude);
@@ -59,6 +62,7 @@ public class MatchingCoordinator : IMatchingCoordinator
             if (_applicationRepository != null)
             {
                 var seekerApps = await _applicationRepository.GetBySeekerIdAsync(query.JobSeekerId, cancellationToken);
+                confirmedApps = seekerApps.Where(a => a.Status == ApplicationStatus.Confirmed).ToList();
                 confirmedShifts = seekerApps
                     .Where(a => a.Status == ApplicationStatus.Confirmed && a.JobTimeSlot != null && a.JobTimeSlot.WorkDate >= today)
                     .Select(a => a.JobTimeSlot!)
@@ -87,6 +91,12 @@ public class MatchingCoordinator : IMatchingCoordinator
 
         foreach (var job in activeJobs)
         {
+            // Filter acceptance targets without changing salary normalization or scoring weights.
+            job.JobTimeSlots = job.JobTimeSlots.Where(slot => JobAvailability.Remaining(new(){Job=job,JobId=job.Id,JobTimeSlot=slot,JobTimeSlotId=slot.Id},now)>0 &&
+                !confirmedApps.Any(a => ApplicationWorkSchedule.Overlaps(new(){Job=job,JobId=job.Id,JobTimeSlot=slot,JobTimeSlotId=slot.Id},a))).ToList();
+            job.RecurringShifts = job.RecurringShifts.Where(group => JobAvailability.Remaining(new(){Job=job,JobId=job.Id,JobRecurringShift=group,JobRecurringShiftId=group.Id},now)>0 &&
+                !confirmedApps.Any(a => ApplicationWorkSchedule.Overlaps(new(){Job=job,JobId=job.Id,JobRecurringShift=group,JobRecurringShiftId=group.Id},a))).ToList();
+            if (JobAvailability.Count(job,now)<=0) continue;
             var isRemote = job.IsRemote;
             var jobLocation = job.Location != null ? new GeoLocation(job.Location.Y, job.Location.X) : new GeoLocation(0, 0);
             var hasLocationInfo = (seekerLocation.Latitude != 0 || seekerLocation.Longitude != 0) &&
@@ -258,75 +268,25 @@ public class MatchingCoordinator : IMatchingCoordinator
     /// - Lịch nghỉ đột xuất theo ngày (Specific Busy Date)
     /// - Lịch nhận việc cố định trong tuần (Weekly Schedule)
     /// </summary>
-    private static double CalculateAvailabilityRatio(
-        ICollection<JobTimeSlot> jobSlots,
-        IReadOnlyList<JobSeekerSchedule> weeklySchedules,
-        IReadOnlyList<JobSeekerSpecificBusyDate> specificBusyDates,
+    private static double CalculateAvailabilityRatio(ICollection<JobTimeSlot> jobSlots,
+        IReadOnlyList<JobSeekerSchedule> weeklySchedules, IReadOnlyList<JobSeekerSpecificBusyDate> specificBusyDates,
         IReadOnlyList<JobTimeSlot> confirmedShifts)
     {
-        if (jobSlots == null || jobSlots.Count == 0) return 1.0;
-
-        int freeSlotsCount = 0;
-        foreach (var slot in jobSlots)
-        {
-            bool isBusy = false;
-
-            // 1. Kiểm tra trùng giờ với ca làm việc ứng viên đã chốt (CONFIRMED) - hỗ trợ ca qua đêm
-            if (confirmedShifts.Any(cs =>
-                ShiftTimeRules.DoShiftsOverlap(cs.WorkDate, cs.StartTime, cs.EndTime, slot.WorkDate, slot.StartTime, slot.EndTime)))
-            {
-                isBusy = true;
-            }
-
-            // 2. Kiểm tra lịch nghỉ đột xuất (Specific Busy Date)
-            if (!isBusy && specificBusyDates.Any(b =>
-                b.TimeSlot != null &&
-                ShiftTimeRules.DoShiftsOverlap(b.BusyDate, b.TimeSlot.StartTime, b.TimeSlot.EndTime, slot.WorkDate, slot.StartTime, slot.EndTime)))
-            {
-                isBusy = true;
-            }
-
-            // 3. Kiểm tra lịch cố định trong tuần (Weekly Schedule)
-            if (!isBusy)
-            {
-                var dayOfWeek = ToScheduleDay(slot.WorkDate.DayOfWeek);
-                var weeklyDaySchedule = weeklySchedules.FirstOrDefault(ws => ws.DayOfWeek == dayOfWeek);
-                if (weeklyDaySchedule != null)
-                {
-                    if (weeklyDaySchedule.JobSeekerBusySlots.Any(bs =>
-                        bs.TimeSlot != null &&
-                        ShiftTimeRules.DoShiftsOverlap(slot.WorkDate, bs.TimeSlot.StartTime, bs.TimeSlot.EndTime, slot.WorkDate, slot.StartTime, slot.EndTime)))
-                    {
-                        isBusy = true;
-                    }
-                }
-
-                // Nếu ca làm việc là ca qua đêm (overnight shift), kiểm tra tiếp phần tràn sang rạng sáng ngày tiếp theo
-                if (!isBusy && ShiftTimeRules.IsOvernightShift(slot.StartTime, slot.EndTime))
-                {
-                    var nextDate = slot.WorkDate.AddDays(1);
-                    var nextDayOfWeek = ToScheduleDay(nextDate.DayOfWeek);
-                    var nextDaySchedule = weeklySchedules.FirstOrDefault(ws => ws.DayOfWeek == nextDayOfWeek);
-                    if (nextDaySchedule != null)
-                    {
-                        if (nextDaySchedule.JobSeekerBusySlots.Any(bs =>
-                            bs.TimeSlot != null &&
-                            ShiftTimeRules.DoShiftsOverlap(nextDate, bs.TimeSlot.StartTime, bs.TimeSlot.EndTime, slot.WorkDate, slot.StartTime, slot.EndTime)))
-                        {
-                            isBusy = true;
-                        }
-                    }
-                }
-            }
-
-            if (!isBusy)
-            {
-                freeSlotsCount++;
-            }
-        }
-
-        return (double)freeSlotsCount / jobSlots.Count;
+        if (jobSlots.Count == 0) return 1.0;
+        var free = jobSlots.Count(slot => {
+            var target = new CampusJob.Domain.Entities.Application { JobTimeSlot = slot };
+            return !confirmedShifts.Any(cs => ApplicationWorkSchedule.Overlaps(target,new(){JobTimeSlot=cs})) &&
+                !specificBusyDates.Any(b => b.TimeSlot != null && ApplicationWorkSchedule.Overlaps(target,new(){JobTimeSlot=new(){WorkDate=b.BusyDate,StartTime=b.TimeSlot.StartTime,EndTime=b.TimeSlot.EndTime}})) &&
+                !WeeklyConflict(target,slot.WorkDate,slot.WorkDate,weeklySchedules);
+        });
+        return (double)free/jobSlots.Count;
     }
+
+    private static bool WeeklyConflict(CampusJob.Domain.Entities.Application target, DateOnly from, DateOnly to, IReadOnlyList<JobSeekerSchedule> weekly)
+        => weekly.Any(ws => ws.JobSeekerBusySlots.Any(bs => bs.TimeSlot != null && ApplicationWorkSchedule.Overlaps(target,
+            new(){Job=new Job{JobType=JobType.RecurringParttime},JobRecurringShift=new(){StartDate=from.AddDays(-1),EndDate=to.AddDays(1),
+                DaysOfWeek=JsonSerializer.Serialize(new[]{(int)ws.DayOfWeek+1}),StartTime=bs.TimeSlot.StartTime,EndTime=bs.TimeSlot.EndTime}})));
+
 
     /// <summary>
     /// Đối chiếu các nhóm ca định kỳ của Job (JobType.RecurringParttime) với:
@@ -335,110 +295,27 @@ public class MatchingCoordinator : IMatchingCoordinator
     /// - Lịch nghỉ đột xuất (Specific Busy Date)
     /// - Các ca làm việc đã chốt (CONFIRMED)
     /// </summary>
-    private static double CalculateRecurringAvailabilityRatio(
-        ICollection<JobRecurringShift> recurringShifts,
-        IReadOnlyList<JobSeekerSchedule> weeklySchedules,
-        IReadOnlyList<JobSeekerSpecificBusyDate> specificBusyDates,
-        IReadOnlyList<JobTimeSlot> confirmedShifts,
-        DateTime nowUtc)
+    private static double CalculateRecurringAvailabilityRatio(ICollection<JobRecurringShift> recurringShifts,
+        IReadOnlyList<JobSeekerSchedule> weeklySchedules, IReadOnlyList<JobSeekerSpecificBusyDate> specificBusyDates,
+        IReadOnlyList<JobTimeSlot> confirmedShifts, DateTime nowUtc)
     {
-        if (recurringShifts == null || recurringShifts.Count == 0) return 1.0;
-
-        double bestRatio = 0.0;
-        bool anyShiftChecked = false;
-
-        foreach (var rShift in recurringShifts)
+        if (recurringShifts.Count == 0) return 1.0;
+        var best = 0.0;
+        foreach(var group in recurringShifts)
         {
-            var (_, _, available) = rShift.GetCapacityStats(nowUtc);
-            if (available <= 0) continue;
-
-            anyShiftChecked = true;
-            var days = ParseDaysOfWeekJson(rShift.DaysOfWeek);
-            if (days.Count == 0) continue;
-
-            int freeDaysCount = 0;
-            foreach (var dayNum in days)
-            {
-                var scheduleDay = IntegerToScheduleDay(dayNum);
-                bool isDayBusy = false;
-
-                // 1. Kiểm tra lịch bận cố định trong tuần của sinh viên vào thứ này
-                var daySched = weeklySchedules.FirstOrDefault(ws => ws.DayOfWeek == scheduleDay);
-                if (daySched != null)
-                {
-                    if (daySched.JobSeekerBusySlots.Any(bs =>
-                        bs.TimeSlot != null &&
-                        ShiftTimeRules.DoTimesOverlap(bs.TimeSlot.StartTime, bs.TimeSlot.EndTime, rShift.StartTime, rShift.EndTime)))
-                    {
-                        isDayBusy = true;
-                    }
-                }
-
-                // Nếu ca là ca qua đêm (overnight shift), kiểm tra tiếp ngày hôm sau
-                if (!isDayBusy && ShiftTimeRules.IsOvernightShift(rShift.StartTime, rShift.EndTime))
-                {
-                    var nextDayNum = (dayNum % 7) + 1;
-                    var nextScheduleDay = IntegerToScheduleDay(nextDayNum);
-                    var nextDaySched = weeklySchedules.FirstOrDefault(ws => ws.DayOfWeek == nextScheduleDay);
-                    if (nextDaySched != null)
-                    {
-                        if (nextDaySched.JobSeekerBusySlots.Any(bs =>
-                            bs.TimeSlot != null &&
-                            ShiftTimeRules.DoTimesOverlap(bs.TimeSlot.StartTime, bs.TimeSlot.EndTime, TimeSpan.Zero, rShift.EndTime)))
-                        {
-                            isDayBusy = true;
-                        }
-                    }
-                }
-
-                // 2. Kiểm tra xung đột với các ca đã chốt (CONFIRMED) trong khoảng thời gian [rShift.StartDate, rShift.EndDate]
-                if (!isDayBusy && confirmedShifts.Count > 0)
-                {
-                    var targetDotNetDow = dayNum == 7 ? DayOfWeek.Sunday : (DayOfWeek)dayNum;
-                    if (confirmedShifts.Any(cs =>
-                        cs.WorkDate >= rShift.StartDate &&
-                        cs.WorkDate <= rShift.EndDate &&
-                        cs.WorkDate.DayOfWeek == targetDotNetDow &&
-                        ShiftTimeRules.DoTimesOverlap(cs.StartTime, cs.EndTime, rShift.StartTime, rShift.EndTime)))
-                    {
-                        isDayBusy = true;
-                    }
-                }
-
-                // 3. Kiểm tra với lịch nghỉ đột xuất (Specific Busy Date)
-                if (!isDayBusy && specificBusyDates.Count > 0)
-                {
-                    var targetDotNetDow = dayNum == 7 ? DayOfWeek.Sunday : (DayOfWeek)dayNum;
-                    if (specificBusyDates.Any(b =>
-                        b.BusyDate >= rShift.StartDate &&
-                        b.BusyDate <= rShift.EndDate &&
-                        b.BusyDate.DayOfWeek == targetDotNetDow &&
-                        b.TimeSlot != null &&
-                        ShiftTimeRules.DoTimesOverlap(b.TimeSlot.StartTime, b.TimeSlot.EndTime, rShift.StartTime, rShift.EndTime)))
-                    {
-                        isDayBusy = true;
-                    }
-                }
-
-                if (!isDayBusy)
-                {
-                    freeDaysCount++;
-                }
-            }
-
-            var ratio = (double)freeDaysCount / days.Count;
-            // Theo tài liệu bàn giao: Nếu ứng viên rảnh tất cả các ngày trong ca định kỳ còn chỗ -> Đạt điểm lịch tối đa (1.0)
-            if (ratio >= 1.0)
-            {
-                return 1.0;
-            }
-            if (ratio > bestRatio)
-            {
-                bestRatio = ratio;
-            }
+            if(group.GetCapacityStats(nowUtc).AvailableVacancies <= 0)continue;
+            var days = ParseDaysOfWeekJson(group.DaysOfWeek);
+            if(days.Count == 0)continue;
+            var free = days.Count(day => {
+                var target = new CampusJob.Domain.Entities.Application { Job=new Job{JobType=JobType.RecurringParttime}, JobRecurringShift=new(){
+                    StartDate=group.StartDate,EndDate=group.EndDate,StartTime=group.StartTime,EndTime=group.EndTime,DaysOfWeek=JsonSerializer.Serialize(new[]{day})} };
+                return !WeeklyConflict(target,group.StartDate,group.EndDate,weeklySchedules) &&
+                    !confirmedShifts.Any(cs=>ApplicationWorkSchedule.Overlaps(target,new(){JobTimeSlot=cs})) &&
+                    !specificBusyDates.Any(b=>b.TimeSlot!=null && ApplicationWorkSchedule.Overlaps(target,new(){JobTimeSlot=new(){WorkDate=b.BusyDate,StartTime=b.TimeSlot.StartTime,EndTime=b.TimeSlot.EndTime}}));
+            });
+            best=Math.Max(best,(double)free/days.Count);
         }
-
-        return anyShiftChecked ? bestRatio : 0.0;
+        return best;
     }
 
     private static List<int> ParseDaysOfWeekJson(string? json)
