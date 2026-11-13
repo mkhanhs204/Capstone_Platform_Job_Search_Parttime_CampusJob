@@ -14,6 +14,7 @@ export interface ModerationJobDto {
   vacancies?: number
   coverImageUrl?: string | null
   recurringShifts?: Array<{id:number;shiftName:string;daysOfWeek:string;startDate:string;endDate:string;startTime:string;endTime:string;vacancies:number}>
+  timeSlots?: Array<{id:number;workDate:string;startTime:string;endTime:string;vacancies:number}>
   id: number
   key: string
   title: string
@@ -1108,6 +1109,7 @@ export default function Jobs() {
                     {viewingJob.coverImageUrl && <img src={viewingJob.coverImageUrl} alt="Ảnh bìa tin cần kiểm duyệt" className="mt-3 max-h-64 rounded-xl object-contain" />}
                     {normalizeJobType(viewingJob.jobType)===3 && <p className="mt-2 text-sm">Hạn bàn giao: {viewingJob.deadline ? new Date(viewingJob.deadline).toLocaleString("vi-VN") : "—"} · Chỉ tiêu: {viewingJob.vacancies}</p>}
                     {normalizeJobType(viewingJob.jobType)===2 && <ul className="mt-2 space-y-2 text-sm">{viewingJob.recurringShifts?.map(r=><li key={r.id}>{r.shiftName} · {formatDaysOfWeekVi(r.daysOfWeek)} · {r.startTime.slice(0,5)}–{r.endTime.slice(0,5)} · {r.startDate} → {r.endDate} · {r.vacancies} người</li>)}</ul>}
+                    {normalizeJobType(viewingJob.jobType)===1 && viewingJob.timeSlots && viewingJob.timeSlots.length > 0 && <ul className="mt-2 space-y-1.5 text-sm">{viewingJob.timeSlots.map(s=><li key={s.id}>{s.workDate} · {s.startTime.slice(0,5)}–{s.endTime.slice(0,5)} · {s.vacancies} người</li>)}</ul>}
                     <p className="mt-1 text-xs text-slate-500 font-medium">
                       {viewingJob.companyName} · {viewingJob.categoryName} · {viewingJob.salaryDisplay || "Thỏa thuận"}
                     </p>

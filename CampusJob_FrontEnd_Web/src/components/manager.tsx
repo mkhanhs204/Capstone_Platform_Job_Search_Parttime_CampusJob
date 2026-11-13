@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { initials, Modal, areaCls } from "./seeker"
 import { Button } from "./ui"
+import { NotificationDropdown } from "./NotificationDropdown"
 import { actions, useStore } from "../store"
 
 export const managerNav = [
@@ -188,7 +189,32 @@ export function ManagerShell({
               </b>
             </p>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
+              {/* Cụm chuyển nhanh sang Cổng thông tin chung của dự án */}
+              <div className="hidden items-center gap-1 rounded-full border border-rule bg-snow p-1 text-xs font-semibold text-ink-soft md:flex">
+                <a
+                  href="#/home"
+                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
+                  title="Xem Trang chủ"
+                >
+                  🌐 Trang chủ
+                </a>
+                <a
+                  href="#/jobs"
+                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
+                  title="Xem danh sách việc làm"
+                >
+                  🔍 Tìm việc
+                </a>
+                <a
+                  href="/community"
+                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
+                  title="Truy cập trang Cộng đồng"
+                >
+                  💬 Cộng đồng
+                </a>
+              </div>
+
               <form onSubmit={search} className="relative hidden sm:block">
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft">
                   <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
@@ -214,23 +240,7 @@ export function ManagerShell({
                 </datalist>
               </form>
 
-              <a
-                href="#/notifications"
-                title="Thông báo"
-                aria-label="Thông báo"
-                className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-navy hover:border-brand hover:text-brand"
-              >
-                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                </svg>
-                {unread > 0 && (
-                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white shadow-xs">
-                    <span className="absolute -inset-0.5 rounded-full bg-brand/50 animate-ping" />
-                    <span className="relative z-10">{unread > 99 ? "99+" : unread}</span>
-                  </span>
-                )}
-              </a>
+              <NotificationDropdown notificationsUrl="#/notifications" />
 
               <button
                 onClick={logout}

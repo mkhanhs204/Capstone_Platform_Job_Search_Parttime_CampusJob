@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { Button } from "./ui"
 import { Modal, areaCls, initials } from "./seeker"
+import { NotificationDropdown } from "./NotificationDropdown"
 import {
   OFFER_MS,
   ractions,
@@ -284,7 +285,7 @@ export function RecruiterShell({
                   className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
                   title="Xem danh sách việc làm công khai"
                 >
-                  🔍 Chợ việc làm
+                  🔍 Tìm việc
                 </a>
                 <a
                   href="#/community"
@@ -321,23 +322,7 @@ export function RecruiterShell({
               </form>
 
               {/* Chỉ hiện Số dư trên màn hình nhỏ (< lg) khi Sidebar trái đang ẩn */}
-              <a
-                href="#/notifications"
-                title="Thông báo"
-                aria-label="Thông báo"
-                className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-brand hover:text-brand"
-              >
-                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                </svg>
-                {unread > 0 && (
-                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white shadow-xs">
-                    <span className="absolute -inset-0.5 rounded-full bg-brand/50 animate-ping" />
-                    <span className="relative z-10">{unread > 99 ? "99+" : unread}</span>
-                  </span>
-                )}
-              </a>
+              <NotificationDropdown notificationsUrl="#/notifications" />
 
               <a
                 href="#/r/packages"

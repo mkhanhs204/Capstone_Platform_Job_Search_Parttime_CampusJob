@@ -261,20 +261,24 @@ export default function JobDetail({ id }: { id: number }) {
   }, [jobDetail?.expiredAtUtc])
 
   const shiftDisplayText = useMemo(() => {
+    if (isProjectJob) return "Theo tiến độ dự án"
+    if (isRecurringJob) return "Lịch định kỳ tuần"
     if (shifts.length === 0) return "Chưa mở ca"
     if (shifts.length === 1) {
       return `${shifts[0].startTime.slice(0, 5)} - ${shifts[0].endTime.slice(0, 5)}`
     }
     return `${shifts.length} ca làm việc`
-  }, [shifts])
+  }, [shifts, isProjectJob, isRecurringJob])
 
   const shiftSubText = useMemo(() => {
+    if (isProjectJob) return jobDetail?.deadline ? `Hạn: ${formatWorkDateVi(jobDetail.deadline)}` : "Khoán việc dự án"
+    if (isRecurringJob) return "Cố định trong tuần"
     if (shifts.length === 0) return "Đang cập nhật"
     if (shifts.length === 1) {
       return `Ngày ${formatWorkDateVi(shifts[0].workDate)}`
     }
     return "Đăng ký theo ca"
-  }, [shifts])
+  }, [shifts, isProjectJob, isRecurringJob, jobDetail?.deadline])
 
   if (loadingJob && !jobDetail) {
     return (
@@ -349,11 +353,15 @@ export default function JobDetail({ id }: { id: number }) {
     ? formatWorkDateVi(jobDetail.expiredAtUtc)
     : "Đang mở nhận hồ sơ"
 
-  const totalSlots = shifts.reduce((sum, s) => sum + Math.max(0, s.vacancies), 0)
-  const totalRemainingSlots = shifts.reduce(
-    (sum, s) => sum + Math.max(0, s.remainingVacancies),
-    0,
-  )
+  const totalSlots = isProjectJob
+    ? Math.max(0, jobDetail.vacancies ?? 0)
+    : shifts.reduce((sum, s) => sum + Math.max(0, s.vacancies), 0)
+  const totalRemainingSlots = isProjectJob
+    ? Math.max(0, jobDetail.remainingVacancies ?? 0)
+    : shifts.reduce(
+        (sum, s) => sum + Math.max(0, s.remainingVacancies),
+        0,
+      )
 
   const descriptionItems = splitLines(jobDetail.description, [
     "Thực hiện công việc theo phân công ca làm việc của quản lý.",
@@ -791,7 +799,11 @@ export default function JobDetail({ id }: { id: number }) {
                       : "border-transparent text-gray-500 hover:text-gray-900"
                   }`}
                 >
-                  Danh sách ca làm ({shifts.length})
+                  {isProjectJob
+                    ? `Chỉ tiêu dự án (Còn ${totalRemainingSlots} chỗ)`
+                    : isRecurringJob
+                      ? `Lịch làm việc (${shifts.length})`
+                      : `Danh sách ca làm (${shifts.length})`}
                 </button>
               </div>
 
@@ -869,18 +881,103 @@ export default function JobDetail({ id }: { id: number }) {
                 </section>
               )}
 
-              {/* Section 5: Danh sách ca làm việc thực tế */}
+              {/* Section 5: Danh sách ca làm việc thực tế / Chỉ tiêu dự án */}
               <section id="section-shifts" className="mt-8 pt-6 border-t border-gray-100">
                 <div className="flex items-center justify-between gap-2 mb-4">
                   <h2 className="font-display text-lg font-bold text-gray-900">
-                    Danh sách ca làm việc thực tế
+                    {isProjectJob
+                      ? "Chỉ tiêu & Bàn giao dự án"
+                      : isRecurringJob
+                        ? "Lịch làm việc định kỳ"
+                        : "Danh sách ca làm việc thực tế"}
                   </h2>
                   <span className="rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-semibold text-brand">
-                    {shifts.length} ca mở
+                    {isProjectJob
+                      ? `Chỉ tiêu: ${totalSlots} · Còn trống ${totalRemainingSlots} chỗ`
+                      : `${shifts.length} ca mở`}
                   </span>
                 </div>
 
-                {isProjectJob ? (<p className="mt-2 text-sm">Ứng tuyển trực tiếp vào dự án. Hạn bàn giao: {jobDetail.deadline ? formatWorkDateVi(jobDetail.deadline) : "—"}</p>) : shifts.length === 0 ? (
+                {isProjectJob ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gray-100 bg-[#f8fafd] p-4 transition hover:bg-white hover:border-brand/40 hover:shadow-xs">
+                    <div className="flex items-center gap-3">
+                      <span className="grid size-10 place-items-center rounded-xl bg-indigo-50 font-bold text-indigo-600 text-xs shrink-0">
+                        Dự án
+                      </span>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="font-bold text-gray-900">
+                            Bàn giao sản phẩm theo dự án
+                          </p>
+                          <span className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full font-medium">
+                            Khoán việc
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-600">
+                          {totalRemainingSlots <= 0 ? (
+                            <span>
+                              Chỉ tiêu: <strong className="text-gray-900 font-semibold">{totalSlots} người</strong> · Đã nhận đủ ({totalSlots}/{totalSlots})
+                            </span>
+                          ) : (
+                            <span>
+                              Chỉ tiêu: <strong className="text-gray-900 font-semibold">{totalSlots} người</strong> ·{" "}
+                              <strong className="text-emerald-700 font-semibold">
+                                Còn trống {totalRemainingSlots} chỗ
+                              </strong>{" "}
+                              <span className="text-gray-500">
+                                (Đã tuyển {Math.max(0, totalSlots - totalRemainingSlots)}/{totalSlots})
+                              </span>
+                            </span>
+                          )}
+                          {" · "}
+                          <span>
+                            Hạn bàn giao:{" "}
+                            <strong className="text-gray-900 font-medium">
+                              {jobDetail.deadline ? formatWorkDateVi(jobDetail.deadline) : "—"}
+                            </strong>
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      {myApps.some((a) => a.jobId === id) ? (
+                        (() => {
+                          const app = myApps.find((a) => a.jobId === id)!
+                          return (
+                            <a
+                              href="#/applications"
+                              className={`inline-block rounded-full px-3.5 py-1.5 text-xs font-bold shadow-2xs ${APPLICATION_STATUS_META[app.status]?.badgeClass || "bg-blue-50 border border-blue-200 text-brand"}`}
+                            >
+                              Đã nộp · {APPLICATION_STATUS_META[app.status]?.shortLabel || "Đang xử lý"}
+                            </a>
+                          )
+                        })()
+                      ) : totalRemainingSlots <= 0 ? (
+                        <span className="rounded-full bg-gray-100 px-3.5 py-1.5 text-xs font-bold text-gray-500">
+                          Đã đủ suất
+                        </span>
+                      ) : user ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={loadingJob || Boolean(jobLoadError)}
+                          onClick={() => openApplyModal()}
+                          className="!px-4 !py-2 text-xs font-bold border border-brand/30 text-brand hover:bg-sky cursor-pointer"
+                        >
+                          Ứng tuyển dự án này →
+                        </Button>
+                      ) : (
+                        <a
+                          href={gate}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline"
+                        >
+                          Đăng nhập để ứng tuyển →
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ) : shifts.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-gray-200 bg-snow px-5 py-6 text-center text-sm text-gray-500">
                     Hiện chưa có ca làm việc nào đang mở cho tin tuyển dụng này.
                   </div>
@@ -1059,7 +1156,7 @@ export default function JobDetail({ id }: { id: number }) {
                   onClick={() => scrollToSection("section-shifts", "shifts")}
                   className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition cursor-pointer"
                 >
-                  Xem ca làm
+                  {isProjectJob ? "Xem dự án" : isRecurringJob ? "Xem lịch làm" : "Xem ca làm"}
                 </button>
                 {user ? (
                   <button
@@ -1170,16 +1267,23 @@ export default function JobDetail({ id }: { id: number }) {
 
         {/* Apply Modal */}
         {modal === "apply" && (
-          <Modal title="Ứng tuyển theo ca làm việc" onClose={close}>
+          <Modal title={isProjectJob ? "Ứng tuyển dự án" : isRecurringJob ? "Ứng tuyển lịch định kỳ" : "Ứng tuyển theo ca làm việc"} onClose={close}>
             <p className="text-sm text-ink-soft">
               <strong className="text-navy">{jobTitle}</strong> · {companyName}
             </p>
 
             <fieldset className="mt-5">
               <legend className="text-sm font-semibold text-navy">
-                {isProjectJob ? "1. Ứng tuyển dự án" : isRecurringJob ? "1. Chọn nhóm lịch làm việc" : "1. Chọn ca làm việc"}
+                {isProjectJob ? "1. Thông tin dự án ứng tuyển" : isRecurringJob ? "1. Chọn nhóm lịch làm việc" : "1. Chọn ca làm việc"}
               </legend>
-              {isProjectJob ? (<p className="mt-2 text-sm">Ứng tuyển trực tiếp vào dự án. Hạn bàn giao: {jobDetail.deadline ? formatWorkDateVi(jobDetail.deadline) : "—"}</p>) : shifts.length === 0 ? (
+              {isProjectJob ? (
+                <div className="mt-2 rounded-2xl bg-sky/30 border border-brand/20 p-3.5 text-xs text-navy">
+                  <p className="font-semibold">Ứng tuyển trực tiếp vào dự án (Khoán việc)</p>
+                  <p className="mt-1 text-ink-soft">
+                    Hạn bàn giao: <strong>{jobDetail.deadline ? formatWorkDateVi(jobDetail.deadline) : "—"}</strong> · Chỉ tiêu: <strong>{totalSlots} người</strong> · Còn trống: <strong className="text-emerald-700">{totalRemainingSlots} chỗ</strong> (Đã tuyển {Math.max(0, totalSlots - totalRemainingSlots)}/{totalSlots})
+                  </p>
+                </div>
+              ) : shifts.length === 0 ? (
                 <p className="mt-2 rounded-2xl bg-snow p-3.5 text-xs text-ink-soft">
                   Chưa có ca làm việc hợp lệ để ứng tuyển.
                 </p>

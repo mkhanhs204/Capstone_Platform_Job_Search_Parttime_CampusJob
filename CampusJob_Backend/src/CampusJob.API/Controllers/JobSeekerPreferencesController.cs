@@ -62,9 +62,11 @@ public class JobSeekerPreferencesController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<MatchingJobDto>>> GetMyMatchingJobs(
         [FromServices] GetMatchingJobsHandler handler,
         [FromQuery] int limit = 10,
+        [FromQuery] double? lat = null,
+        [FromQuery] double? lng = null,
         CancellationToken cancellationToken = default)
     {
-        var query = new GetMatchingJobsQuery(Limit: limit);
+        var query = new GetMatchingJobsQuery(Latitude: lat, Longitude: lng, Limit: limit);
         var result = await handler.HandleAsync(query, cancellationToken);
         if (!result.IsSuccess)
         {
