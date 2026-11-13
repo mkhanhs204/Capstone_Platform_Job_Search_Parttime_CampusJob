@@ -20,5 +20,8 @@ public record MatchingJobDto(
     TimeSpan? NextEndTime = null,
     JobType JobType = JobType.SpecificShift,
     bool IsRemote = false,
-    DateTime? Deadline = null
+    DateTime? Deadline = null,
+    SalaryType SalaryType = SalaryType.Hourly,
+    decimal? Salary = null,
+    string? SalaryDisplay = null
 );

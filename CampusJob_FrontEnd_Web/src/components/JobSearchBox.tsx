@@ -33,6 +33,7 @@ interface JobSearchBoxProps {
   categories?: CategoryDto[]
   placeholder?: string
   submitLabel?: string
+  inputId?: string
 }
 
 export function JobSearchBox({
@@ -50,6 +51,7 @@ export function JobSearchBox({
   categories: propCategories,
   placeholder,
   submitLabel,
+  inputId,
 }: JobSearchBoxProps) {
   const state = useStore()
   const userKey = state.user?.id || state.user?.email || "guest"
@@ -348,7 +350,7 @@ export function JobSearchBox({
   const defaultPlaceholder = isHeader
     ? "Tìm ca làm nhanh…"
     : isHero
-      ? "Vị trí, từ khóa, công ty…"
+      ? "Tên công việc"
       : "Tìm công việc, chức danh, công ty…"
 
   return (
@@ -358,7 +360,7 @@ export function JobSearchBox({
         isHeader
           ? "z-40"
           : isHero
-            ? "w-full z-30 mt-8 max-w-2xl"
+            ? "z-30 mt-5 w-full max-w-none"
             : isFigma
               ? "w-full z-40 mt-6"
               : "w-full z-30 mt-6"
@@ -375,7 +377,7 @@ export function JobSearchBox({
             : isFigma
               ? "flex flex-col md:flex-row items-stretch md:items-center rounded-2xl md:rounded-full bg-white p-2 shadow-md shadow-blue-500/5 border border-slate-200/80 gap-2 transition-all focus-within:ring-2 focus-within:ring-[#1877F2]/20"
               : isHero
-                ? "flex flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_24px_60px_-24px_rgba(29,78,216,.45)] transition-shadow focus-within:ring-2 focus-within:ring-brand/30 sm:flex-row sm:items-center sm:rounded-full"
+                ? "flex w-full flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_18px_45px_-24px_rgba(29,78,216,.35)] transition-shadow focus-within:ring-2 focus-within:ring-brand/30 sm:flex-row sm:items-center sm:rounded-full"
                 : onProvinceChange && onDistrictChange
                   ? "flex flex-col gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:flex-row sm:items-center"
                   : "grid gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:grid-cols-[1fr_auto_auto]"
@@ -392,6 +394,7 @@ export function JobSearchBox({
             </svg>
           </span>
           <input
+            id={inputId}
             ref={inputRef}
             value={value}
             onFocus={openDropdown}
@@ -487,6 +490,8 @@ export function JobSearchBox({
                 onProvinceChange={onProvinceChange}
                 onDistrictChange={onDistrictChange}
                 layout="search-bar"
+                provincePlaceholder={isHero ? "Tỉnh/thành" : undefined}
+                districtPlaceholder={isHero ? "Phường/xã" : undefined}
               />
             ) : (
               <select

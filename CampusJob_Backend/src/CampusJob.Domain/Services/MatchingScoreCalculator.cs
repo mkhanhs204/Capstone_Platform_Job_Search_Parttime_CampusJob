@@ -1,3 +1,4 @@
+using CampusJob.Domain.Enums;
 using CampusJob.Domain.ValueObjects;
 
 namespace CampusJob.Domain.Services;
@@ -13,6 +14,7 @@ public record ScoreExplanation(
 
 public class MatchingScoreCalculator
 {
+    private static readonly System.Globalization.CultureInfo ViCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
     private const double DefaultWeightDistance = 0.40;
     private const double DefaultWeightSalary = 0.35;
     private const double DefaultWeightCategory = 0.25;
@@ -51,7 +53,9 @@ public class MatchingScoreCalculator
         double weightSalary = 1.0,
         double weightCategory = 1.0,
         double weightSchedule = 1.0,
-        double maxDistanceKm = 10.0)
+        double maxDistanceKm = 10.0,
+        SalaryType salaryType = SalaryType.Hourly,
+        decimal? originalSalary = null)
     {
         var highlights = new List<string>();
 
@@ -63,15 +67,46 @@ public class MatchingScoreCalculator
         else if (distanceKm <= maxDistanceKm)
             highlights.Add($"Trong bán kính di chuyển ({distanceKm:F1} km)");
 
-        // 2. Tính điểm Mức lương
-        var salaryScore = NormalizeSalary(actualSalaryPerHour, expectedSalaryMin);
-        if (expectedSalaryMin.HasValue && actualSalaryPerHour >= expectedSalaryMin.Value)
+        // 2. Tính điểm Mức lương (hỗ trợ quy đổi và giải thích theo đơn vị thực tế)
+        double salaryScore;
+        if (salaryType == SalaryType.Project)
         {
-            var diff = actualSalaryPerHour - expectedSalaryMin.Value;
-            if (diff > 0)
-                highlights.Add($"Lương cao hơn mong muốn +{diff:N0}đ/h");
-            else
-                highlights.Add("Đạt mức lương kỳ vọng");
+            salaryScore = 1.0;
+            var projSalary = originalSalary ?? actualSalaryPerHour;
+            if (projSalary > 0)
+            {
+                highlights.Add($"Thù lao dự án trọn gói {projSalary.ToString("N0", ViCulture)}đ");
+            }
+        }
+        else
+        {
+            salaryScore = NormalizeSalary(actualSalaryPerHour, expectedSalaryMin);
+            if (expectedSalaryMin.HasValue && actualSalaryPerHour >= expectedSalaryMin.Value)
+            {
+                var diff = actualSalaryPerHour - expectedSalaryMin.Value;
+                if (salaryType == SalaryType.Hourly)
+                {
+                    if (diff > 0)
+                        highlights.Add($"Lương cao hơn mong muốn +{diff.ToString("N0", ViCulture)}đ/h");
+                    else
+                        highlights.Add("Đạt mức lương kỳ vọng");
+                }
+                else
+                {
+                    var origSalary = originalSalary ?? actualSalaryPerHour;
+                    var unitText = salaryType switch
+                    {
+                        SalaryType.Shift => "ca",
+                        SalaryType.Daily => "ngày",
+                        SalaryType.Monthly => "tháng",
+                        _ => "giờ"
+                    };
+                    if (diff > 0)
+                        highlights.Add($"Lương quy đổi ~{actualSalaryPerHour.ToString("N0", ViCulture)}đ/h (+{diff.ToString("N0", ViCulture)}đ/h so với kỳ vọng, {origSalary.ToString("N0", ViCulture)}đ/{unitText})");
+                    else
+                        highlights.Add($"Lương quy đổi ~{actualSalaryPerHour.ToString("N0", ViCulture)}đ/h đạt kỳ vọng ({origSalary.ToString("N0", ViCulture)}đ/{unitText})");
+                }
+            }
         }
 
         // 3. Tính điểm Ngành nghề

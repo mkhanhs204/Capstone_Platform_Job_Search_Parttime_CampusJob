@@ -212,7 +212,14 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordCommand command, CancellationToken cancellationToken)
     {
         var result = await _changePasswordHandler.HandleAsync(command, cancellationToken);
-        Response.Cookies.Delete(RefreshTokenCookieName);
-        return Ok(new { Message = result.Value });
+        if (result.Value.StayedSignedIn && !string.IsNullOrEmpty(result.Value.RefreshToken))
+        {
+            SetRefreshTokenCookie(result.Value.RefreshToken, result.Value.RefreshTokenExpiresAtUtc ?? DateTime.UtcNow.AddDays(7));
+        }
+        else
+        {
+            Response.Cookies.Delete(RefreshTokenCookieName);
+        }
+        return Ok(result.Value);
     }
 }

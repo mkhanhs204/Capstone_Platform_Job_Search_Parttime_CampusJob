@@ -114,9 +114,15 @@ public class JobRepository : IJobRepository
     {
         return await _dbContext.Categories
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(c => c.Jobs)
                 .ThenInclude(j => j.JobTimeSlots)
                     .ThenInclude(s => s.Applications)
+            .Include(c => c.Jobs)
+                .ThenInclude(j => j.RecurringShifts)
+                    .ThenInclude(rs => rs.Applications)
+            .Include(c => c.Jobs)
+                .ThenInclude(j => j.Applications)
             .OrderBy(c => c.Id)
             .ToListAsync(cancellationToken);
     }

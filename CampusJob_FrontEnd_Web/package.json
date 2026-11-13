@@ -17,6 +17,7 @@
     "test:matching-e2e": "node scripts/test-matching-jobs-e2e.mjs",
     "test:jobs-e2e": "node scripts/test-jobs-discovery-e2e.mjs",
     "test:account-profile-e2e": "node scripts/test-account-profile-e2e.mjs",
+    "test:frontend-browser": "node scripts/test-frontend-features-browser.mjs",
     "preview": "vite preview",
     "format": "oxfmt"
   },

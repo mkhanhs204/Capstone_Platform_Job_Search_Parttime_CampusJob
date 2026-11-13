@@ -372,6 +372,71 @@ public class ProcessAiScreeningTasksHandlerTests
         Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
     }
 
+    [Fact]
+    public async Task HandleAsync_IncludesFullCandidateProfileTextSources_EvenWhenNoCvIsAttached()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria(cvSnapshotUrl: null, coverLetter: null);
+        app.JobSeeker.User = new User
+        {
+            Id = "seeker-1",
+            FullName = "Nguyễn Văn Minh",
+            Gender = Gender.Male,
+            DateOfBirth = new DateOnly(2004, 5, 15)
+        };
+        app.JobSeeker.Address = "Quận Cầu Giấy, Hà Nội";
+        app.JobSeeker.SelfIntroduction = "Sinh viên năm 3 năng động, chịu khó.";
+        app.JobSeeker.JobSeekerSkills =
+        [
+            new JobSeekerSkill
+            {
+                JobSeekerId = "seeker-1",
+                SkillId = 1,
+                ProficiencyLevel = ProficiencyLevel.Advanced,
+                Skill = new Skill { Id = 1, Name = "Pha chế Espresso" }
+            }
+        ];
+        app.JobSeeker.WorkExperiences =
+        [
+            JobSeekerWorkExperience.Create(
+                "seeker-1",
+                "Barista Part-time",
+                "Highlands Coffee",
+                EmploymentType.PartTime,
+                new DateOnly(2025, 1, 1),
+                new DateOnly(2025, 8, 1),
+                false,
+                "Ca tối 18:00 - 22:00",
+                "Pha chế đồ uống và thu ngân.",
+                DateTime.UtcNow)
+        ];
+
+        harness.EvaluationClient.NextResult =
+        [
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.NoMatch, "Hồ sơ ứng viên Nguyễn Văn Minh (Nam, sinh năm 2004) chưa nêu chứng chỉ TOEIC."),
+            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.Match, "Ứng viên Nam, sinh năm 2004, đã có kinh nghiệm Barista Part-time tại Highlands Coffee và kỹ năng Pha chế Espresso.")
+        ];
+
+        var result = await harness.Handler.HandleAsync("worker-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        Assert.Equal(1, harness.EvaluationClient.Calls);
+
+        var evaluationInput = Assert.IsType<CandidateEvaluationInput>(harness.EvaluationClient.LastInput);
+        var personalInfo = Assert.Single(evaluationInput.TextSources, s => s.SourceId == "profile:personal-info");
+        Assert.Contains("Nguyễn Văn Minh", personalInfo.Text);
+        Assert.Contains("Giới tính: Nam", personalInfo.Text);
+        Assert.Contains("15/05/2004", personalInfo.Text);
+        Assert.Contains("Năm sinh: 2004", personalInfo.Text);
+        Assert.Contains("Quận Cầu Giấy, Hà Nội", personalInfo.Text);
+
+        Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:skills" && s.Text.Contains("Pha chế Espresso"));
+        Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:work-experiences" && s.Text.Contains("Highlands Coffee"));
+        Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:schedule-and-shift");
+        Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:preferences-and-reputation");
+    }
+
     private sealed class ScreeningTestHarness
     {
         public FakeScreeningApplicationRepository Repository { get; } = new();
@@ -585,7 +650,9 @@ public class ProcessAiScreeningTasksHandlerTests
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>>(
+                new Dictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>());
         public Task<ApplicationEntity?> GetCandidateApplicationDetailAsync(long jobId, long applicationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }
