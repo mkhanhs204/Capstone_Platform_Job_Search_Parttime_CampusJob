@@ -94,7 +94,7 @@ const experienceErrors = [
   [2053, "An evidence image must not exceed 10 MB.", "Ảnh bằng chứng không được vượt quá 10 MB."],
   [2054, "Evidence must be JPEG, PNG, or WEBP with matching extension, content type, and file content.", "Bằng chứng phải là ảnh JPEG, PNG hoặc WEBP đúng định dạng."],
   [2055, "Evidence file name must contain 1 to 255 characters without control characters.", "Tên ảnh phải từ 1 đến 255 ký tự và không chứa ký tự điều khiển."],
-  [2056, "The evidence storage reference is invalid.", "Tham chiếu ảnh không hợp lệ. Vui lòng liên hệ quản trị viên."],
+  [2056, "The evidence storage reference is invalid.", "Tệp bằng chứng không hợp lệ. Vui lòng xóa mục ảnh lỗi và tải lại ảnh bằng chứng."],
 ] as const
 const allErrors = [...accountErrors, ...recruiterErrors, ...mediaErrors, ...experienceErrors]
 
