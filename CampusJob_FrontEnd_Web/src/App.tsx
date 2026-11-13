@@ -123,7 +123,7 @@ export default function App() {
         ? "#/m"
         : user?.role === "recruiter"
           ? "#/r"
-          : "#/me"
+          : "#/home"
 
   const wrongRole =
     !!user &&

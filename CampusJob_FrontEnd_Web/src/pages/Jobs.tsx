@@ -18,8 +18,12 @@ import { actions, useStore } from "../store"
 import { saveSearchKeyword } from "../utils/jobSearchHelper"
 
 const PER = 6
-const times = ["Buổi sáng", "Buổi chiều", "Buổi tối"]
-const shifts = ["Ca cố định", "Ca linh hoạt"]
+const jobKinds = [
+  ["", "Tất cả loại hình"],
+  ["1", "Theo ca cụ thể"],
+  ["2", "Part-time định kỳ theo tuần"],
+  ["3", "Dự án / Freelance"],
+] as const
 
 const pays = [
   ["low", "Dưới 25.000đ/giờ"],
@@ -355,7 +359,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     const isUrgentTab = onlyUrgent || activeTab === "urgent"
 
     const query: JobSearchQuery = {
-      jobType: jobKind ? Number(jobKind) : undefined, isRemote: remoteFilter ? remoteFilter === "remote" : undefined,
+      jobType: jobKind ? Number(jobKind) : undefined,
+      isRemote: remoteFilter ? remoteFilter === "remote" : undefined,
       keyword: debouncedQ.trim() || undefined,
       provinceCode: provinceCode === "all" ? undefined : provinceCode || undefined,
       districtCode: districtCode || undefined,
@@ -365,8 +370,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       minSalary: pay === "mid" ? 25000 : pay === "high" ? 40000 : undefined,
       maxSalary: pay === "low" ? 25000 : pay === "mid" ? 40000 : undefined,
       urgent: isUrgentTab ? true : undefined,
-      startTime: ts.includes("Buổi tối") ? "17:00:00" : undefined,
-      endTime: ts.includes("Buổi tối") ? "23:59:59" : undefined,
       sortBy: isFeaturedTab || sort === "pay" ? "salary" : "createdAt",
       sortOrder: "desc",
       page,
@@ -411,8 +414,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     onlyUrgent,
     activeTab,
     pay,
-    ts,
-    sh,
+    jobKind,
+    remoteFilter,
     sort,
     page,
   ])
@@ -460,6 +463,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     setOnlyUrgent(false)
     if (activeTab === "urgent") setActiveTab("all")
     setPay("")
+    setJobKind("")
+    setRemoteFilter("")
     setTs([])
     setSh([])
     setPage(1)
@@ -552,10 +557,31 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         },
       ] as [string, () => void]
     }),
+    ...(jobKind
+      ? [
+          [
+            `Loại hình: ${jobKinds.find(([k]) => k === jobKind)?.[1] ?? jobKind}`,
+            () => {
+              setJobKind("")
+              setPage(1)
+            },
+          ] as [string, () => void],
+        ]
+      : []),
+    ...(remoteFilter === "remote"
+      ? [
+          [
+            "🌐 Làm việc online từ xa",
+            () => {
+              setRemoteFilter("")
+              setPage(1)
+            },
+          ] as [string, () => void],
+        ]
+      : []),
     ...(pay
       ? [[pays.find((p) => p[0] === pay)![1], () => setPay("")] as [string, () => void]]
       : []),
-    ...ts.map((c) => [c, () => toggle(ts, setTs, c)] as [string, () => void]),
   ]
 
   const visibleCats = more ? categoriesList : categoriesList.slice(0, 6)
@@ -585,6 +611,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         const jobCat = fold(m.category || "")
         if (selectedNames.length > 0 && !selectedNames.some((sn) => jobCat.includes(sn) || sn.includes(jobCat))) return false
       }
+      if (jobKind && normalizeJobType(m.jobType) !== Number(jobKind)) return false
+      if (remoteFilter === "remote" && !m.isRemote) return false
       if (onlyUrgent && !m.urgent) return false
       const s = Number(m.salaryPerHour || 0)
       if (pay === "low" && s >= 25000) return false
@@ -592,7 +620,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       if (pay === "high" && s <= 40000) return false
       return true
     })
-  }, [matchingJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay])
+  }, [matchingJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, jobKind, remoteFilter])
 
   // Lọc danh sách việc làm đã theo dõi (saved)
   const filteredSavedJobs = useMemo(() => {
@@ -972,6 +1000,43 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 </label>
               </Group>
 
+              <Group title="Hình thức & Loại hình tuyển dụng">
+                {jobKinds.map(([k, l]) => (
+                  <Check
+                    key={k}
+                    radio
+                    on={jobKind === k}
+                    onChange={() => {
+                      setJobKind(k)
+                      setPage(1)
+                    }}
+                    label={l}
+                  />
+                ))}
+              </Group>
+
+              <Group title="Làm việc online từ xa">
+                <label className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-xs font-bold transition ${
+                  remoteFilter === "remote"
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800 shadow-2xs"
+                    : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}>
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={remoteFilter === "remote"}
+                      onChange={() => {
+                        setRemoteFilter(remoteFilter === "remote" ? "" : "remote")
+                        setPage(1)
+                      }}
+                      className="size-4 accent-emerald-600 cursor-pointer"
+                    />
+                    <span className={`size-1.5 rounded-full ${remoteFilter === "remote" ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
+                    <span>Làm việc online từ xa</span>
+                  </span>
+                </label>
+              </Group>
+
               <Group title="Ngành nghề">
                 {visibleCats.map((c) => (
                   <Check
@@ -1007,23 +1072,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                   />
                 ))}
               </Group>
-
-              <Group title="Khung giờ làm việc">
-                {times.map((t) => (
-                  <Check
-                    key={t}
-                    on={ts.includes(t)}
-                    onChange={() => toggle(ts, setTs, t)}
-                    label={t}
-                  />
-                ))}
-              </Group>
             </div>
           </aside>
 
           {/* ==================== NỘI DUNG CHÍNH (RIGHT MAIN CONTENT) ==================== */}
           <main className="space-y-8 min-w-0">
-{activeTab !== "matching" && activeTab !== "saved" && <div className="flex flex-wrap gap-3"><select aria-label="Loại công việc" className="rounded-xl border border-rule p-2" value={jobKind} onChange={e=>{setJobKind(e.target.value);setPage(1)}}><option value="">Tất cả loại việc</option><option value="1">Ca cụ thể</option><option value="2">Part-time định kỳ</option><option value="3">Dự án / Freelance</option></select><select aria-label="Hình thức làm việc" className="rounded-xl border border-rule p-2" value={remoteFilter} onChange={e=>{setRemoteFilter(e.target.value);setPage(1)}}><option value="">Tất cả hình thức</option><option value="remote">Từ xa</option><option value="onsite">Tại chỗ</option></select></div>}
             {/* THANH TAB PHÂN LOẠI CÔNG VIỆC TRÊN CÙNG */}
             <div className="flex flex-wrap items-center gap-2">
               {/* Tab 1: Tất cả việc làm */}
