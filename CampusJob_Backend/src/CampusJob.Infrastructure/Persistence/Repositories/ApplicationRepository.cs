@@ -29,8 +29,6 @@ public partial class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications
             .Include(a => a.JobSeeker)
                 .ThenInclude(js => js.User)
-            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
-            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Job)
                     .ThenInclude(j => j.Recruiter)

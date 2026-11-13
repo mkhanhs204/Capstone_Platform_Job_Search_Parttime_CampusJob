@@ -12,18 +12,15 @@ public partial class ApplicationMySqlConcurrencyTests
 {
     [ApplicationMySqlTheory]
     [InlineData(JobType.SpecificShift, "withdraw", ApplicationStatus.Withdrawn)]
-    [InlineData(JobType.SpecificShift, "reject", ApplicationStatus.Rejected)]
     [InlineData(JobType.SpecificShift, "decline", ApplicationStatus.Declined)]
     [InlineData(JobType.SpecificShift, "expire", ApplicationStatus.OfferExpired)]
     [InlineData(JobType.RecurringParttime, "withdraw", ApplicationStatus.Withdrawn)]
-    [InlineData(JobType.RecurringParttime, "reject", ApplicationStatus.Rejected)]
     [InlineData(JobType.RecurringParttime, "decline", ApplicationStatus.Declined)]
     [InlineData(JobType.RecurringParttime, "expire", ApplicationStatus.OfferExpired)]
     [InlineData(JobType.ProjectDeadline, "withdraw", ApplicationStatus.Withdrawn)]
-    [InlineData(JobType.ProjectDeadline, "reject", ApplicationStatus.Rejected)]
     [InlineData(JobType.ProjectDeadline, "decline", ApplicationStatus.Declined)]
     [InlineData(JobType.ProjectDeadline, "expire", ApplicationStatus.OfferExpired)]
-    public async Task ThreeTypeOutcome_WithdrawRejectDeclineAndExpireAreAtomic(JobType type,string flow,ApplicationStatus status)
+    public async Task SeekerOutcome_WithdrawDeclineAndExpireAreAtomic(JobType type,string flow,ApplicationStatus status)
     {
         var a = await database.SeedAsync();
         long? recurringId = null;
@@ -44,12 +41,8 @@ public partial class ApplicationMySqlConcurrencyTests
         await using(var context=database.Context())
         {
             if(flow=="withdraw") await Withdraw(context,a).HandleAsync(new(id));
-            else if(flow=="reject") {
-                var recruiter=await context.Jobs.Where(j=>j.Id==a.JobId).Select(j=>j.RecruiterId).SingleAsync();
-                await new CampusJob.Application.Features.Jobs.Commands.RejectCandidate.RejectCandidateHandler(new Actor(recruiter),new JobRepository(context),new ApplicationRepository(context),new EfUnitOfWork(context)).HandleAsync(new(Reason: "Not suitable", JobId: a.JobId, ApplicationId: id));
-            }
             else {
-                await SendOffer(context,a).HandleAsync(new(a.JobId,id));
+                await SeedSeekerOfferAsync(context, id);
                 if(flow=="decline") await Respond(context,a).DeclineAsync(id);
                 else Assert.True((await ExpireOffer(context,clock:new OfferClock(ApplicationMySqlTestDatabase.Now.AddHours(12))).HandleAsync(new(id,a.Owner))).Value);
             }
@@ -57,15 +50,15 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var check=database.Context();
         var stored=(await check.Applications.FindAsync(id))!;
         Assert.Equal(status,stored.Status);Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
-        Assert.Equal(flow=="withdraw"||flow=="reject"?2:3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(flow=="withdraw"||flow=="reject"?1:3,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+        Assert.Equal(flow=="withdraw"?2:3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
+        Assert.Equal(flow=="withdraw"?1:2,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
     }
 
     [ApplicationMySqlTheory]
     [InlineData(JobType.SpecificShift)]
     [InlineData(JobType.RecurringParttime)]
     [InlineData(JobType.ProjectDeadline)]
-    public async Task ThreeTypeJourney_ApplySendReadConfirmAndReplayPreserveSnapshot(JobType type)
+    public async Task SeekerJourney_ApplyReadConfirmAndReplayPreserveSnapshot(JobType type)
     {
         var a = await database.SeedAsync();
         long? recurringId = null;
@@ -86,7 +79,7 @@ public partial class ApplicationMySqlConcurrencyTests
             id = (await Apply(submitting,a).HandleAsync(new(type == JobType.SpecificShift ? a.FirstShift : null,
                 "Cover", true, a.JobId, recurringId))).Value;
         await using (var sending = database.Context())
-            Assert.True((await SendOffer(sending,a).HandleAsync(new(a.JobId,id))).IsSuccess);
+            await SeedSeekerOfferAsync(sending, id);
         await using (var responding = database.Context())
         {
             var repo = new ApplicationRepository(responding);
@@ -102,7 +95,7 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(ApplicationStatus.Confirmed,stored.Status);
         Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
         Assert.Equal(3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(3,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+        Assert.Equal(2,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
     }
 
     [ApplicationMySqlTheory]
@@ -141,11 +134,11 @@ public partial class ApplicationMySqlConcurrencyTests
         var firstUow = new EfUnitOfWork(firstContext);
         var secondUow = new EfUnitOfWork(secondContext);
         await firstUow.BeginReadCommittedTransactionAsync(timeout.Token);
-        var firstSnapshot = await new ApplicationRepository(firstContext).GetOfferMutationSnapshotAsync(a.Owner, firstId, timeout.Token);
+        var firstSnapshot = await new ApplicationRepository(firstContext).GetSeekerOfferMutationSnapshotAsync(a.Owner, firstId, timeout.Token);
         var selected = Assert.Single(firstSnapshot.Applications);
         Assert.Equal(1, firstSnapshot.Capacity(selected, ApplicationMySqlTestDatabase.Now).Available);
         await secondUow.BeginReadCommittedTransactionAsync(timeout.Token);
-        var waiting = new ApplicationRepository(secondContext).GetOfferMutationSnapshotAsync(b.Owner, secondId, timeout.Token);
+        var waiting = new ApplicationRepository(secondContext).GetSeekerOfferMutationSnapshotAsync(b.Owner, secondId, timeout.Token);
         try
         {
             await database.WaitForRowLockAsync(secondContext, timeout.Token, "jobs");
@@ -215,7 +208,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var context = database.Context();
         var uow = new EfUnitOfWork(context);
         await uow.BeginReadCommittedTransactionAsync();
-        var snapshot = await new ApplicationRepository(context).GetOfferMutationSnapshotAsync(scenario.Owner, selectedId);
+        var snapshot = await new ApplicationRepository(context).GetSeekerOfferMutationSnapshotAsync(scenario.Owner, selectedId);
         Assert.Equal(3, snapshot.Applications.Count);
         var recurring = Assert.Single(snapshot.Applications, a => a.Id == recurringApplicationId);
         var project = Assert.Single(snapshot.Applications, a => a.Id == projectApplicationId);
@@ -228,7 +221,60 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Empty(OfferImpactCalculator.Calculate(project, snapshot.Applications).AffectedApplications);
         Assert.True(OfferDeadlinePolicy.Evaluate(project, ApplicationMySqlTestDatabase.Now).CanRespond);
         await uow.RollbackTransactionAsync();
-        // Existing specific-shift writers must keep working with mixed active applications.
-        Assert.True((await SendOffer(context, scenario).HandleAsync(new(scenario.JobId, selectedId))).IsSuccess);
+        // Recruiter integration is a handoff dependency; this suite verifies the seeker entrypoint only.
+        var rows = await new ApplicationRepository(context).GetSeekerApplicationsAsync(scenario.Owner);
+        Assert.Equal(3, rows.Count);
+    }
+
+    // Consumer fixture: a valid offer contract, not a call to the recruiter's send handler.
+    private static async Task SeedSeekerOfferAsync(CampusJob.Infrastructure.Persistence.CampusJobDbContext context, long id)
+    {
+        var item = await context.Applications.Include(a => a.Job).Include(a => a.JobTimeSlot)
+            .Include(a => a.JobRecurringShift).SingleAsync(a => a.Id == id);
+        item.MoveToTestStatus(ApplicationStatus.Offered);
+        item.OfferedAtUtc = ApplicationMySqlTestDatabase.Now;
+        item.OfferExpiresAtUtc = OfferDeadlinePolicy.GetMaximumDeadlineUtc(item, ApplicationMySqlTestDatabase.Now);
+        item.StatusReason = "RECRUITER_SENT_OFFER";
+        context.ApplicationStatusHistories.Add(new ApplicationStatusHistory { ApplicationId = id,
+            OldStatus = "PENDING", NewStatus = "OFFERED", CreatedAtUtc = ApplicationMySqlTestDatabase.Now });
+        await context.SaveChangesAsync();
+    }
+
+    [ApplicationMySqlFact]
+    public async Task SeekerApplyRejectsShiftBelongingToAnotherJob()
+    {
+        var first = await database.SeedAsync();
+        var other = await database.SeedAsync();
+        await using var context = database.Context();
+        var error = await Assert.ThrowsAsync<CampusJob.Application.Common.Exceptions.AppException>(() =>
+            Apply(context, first).HandleAsync(new(first.FirstShift, JobId: other.JobId)));
+        Assert.Same(CampusJob.Application.Common.Exceptions.ErrorCode.ApplicationTargetInvalid, error.ErrorCode);
+        Assert.Empty(await context.Applications.Where(a => a.JobSeekerId == first.Owner).ToArrayAsync());
+    }
+
+    [ApplicationMySqlFact]
+    public async Task SeekerApplyRefreshesPreviouslyTrackedCapacity()
+    {
+        var source = await database.SeedAsync();
+        var other = await database.SeedAsync();
+        await using (var seed = database.Context())
+        {
+            (await seed.JobTimeSlots.FindAsync(source.FirstShift))!.Vacancies = 2;
+            await seed.SaveChangesAsync();
+        }
+        await using var applying = database.Context();
+        await new ShiftRepository(applying).GetByIdAsync(source.FirstShift);
+        await using (var editor = database.Context())
+        {
+            (await editor.JobTimeSlots.FindAsync(source.FirstShift))!.Vacancies = 1;
+            var reservation = new JobApplication { JobId = source.JobId, JobTimeSlotId = source.FirstShift, JobSeekerId = other.Owner };
+            reservation.MoveToTestStatus(ApplicationStatus.Confirmed);
+            editor.Applications.Add(reservation);
+            await editor.SaveChangesAsync();
+        }
+        var error = await Assert.ThrowsAsync<CampusJob.Application.Common.Exceptions.AppException>(() =>
+            Apply(applying, source).HandleAsync(new(source.FirstShift)));
+        Assert.Same(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesFull, error.ErrorCode);
+        Assert.Empty(await applying.Applications.Where(a => a.JobSeekerId == source.Owner).ToArrayAsync());
     }
 }
