@@ -14,6 +14,7 @@ import {
   type MatchingJobDto,
   type SavedJobDto,
 } from "../api"
+import { normalizeJobType } from "../api/recruiters"
 import { actions, useStore } from "../store"
 import { saveSearchKeyword } from "../utils/jobSearchHelper"
 
