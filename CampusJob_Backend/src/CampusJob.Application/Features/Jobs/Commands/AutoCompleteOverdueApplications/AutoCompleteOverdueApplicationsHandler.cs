@@ -55,12 +55,12 @@ public class AutoCompleteOverdueApplicationsHandler(
             }, cancellationToken);
 
             var jobTitle = string.IsNullOrWhiteSpace(application.Job?.Title)
-                ? $"Job #{application.JobId}" : application.Job.Title;
+                ? $"Công việc #{application.JobId}" : application.Job.Title;
             await applicationRepository.AddNotificationWithOutboxAsync(new Notification
             {
                 UserId = application.JobSeekerId, NotificationType = "SHIFT_COMPLETED",
-                Title = "Work shift automatically completed",
-                Content = $"Your shift for '{jobTitle}' on {application.JobTimeSlot.WorkDate:yyyy-MM-dd} was automatically completed after 72 hours.",
+                Title = "Ca làm đã được tự động hoàn thành",
+                Content = $"Ca làm của công việc '{jobTitle}' ngày {application.JobTimeSlot!.WorkDate:dd/MM/yyyy} đã được hệ thống tự động đánh dấu hoàn thành sau 72 giờ kể từ khi kết thúc ca.",
                 CreatedAtUtc = nowUtc
             }, new NotificationOutbox
             {
