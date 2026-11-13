@@ -66,12 +66,13 @@ public partial class ApplicationMySqlConcurrencyTests
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<ClaimNotificationOutboxHandler>();
         services.AddScoped<CompleteNotificationOutboxHandler>();
+        services.AddScoped<RecordNotificationChannelDeliveryHandler>();
         services.AddScoped<GetNotificationDispatchCandidatesHandler>();
         services.AddSingleton<IClock>(new OfferClock(ApplicationMySqlTestDatabase.Now.AddDays(30)));
         services.AddSingleton<IRealtimeNotifier>(sender);
         await using var provider = services.BuildServiceProvider();
         using var worker = new NotificationOutboxWorker(provider.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions()));
+            NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions { EnableEmailDelivery=false }));
         Assert.Equal(expectedNotifications, await worker.RunOnceAsync());
         Assert.Equal(0, await worker.RunOnceAsync());
         Assert.Equal(expectedNotifications, sender.Events.Count);

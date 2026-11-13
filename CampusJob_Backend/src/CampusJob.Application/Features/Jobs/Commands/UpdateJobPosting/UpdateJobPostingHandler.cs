@@ -20,6 +20,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 {
     public class UpdateJobPostingHandler
     {
+        private readonly IModerationNotificationService? _moderationNotifications;
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
         private readonly IRecruiterRepository _recruiterRepository;
@@ -34,8 +35,10 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         ILocationService locationService,
         IUnitOfWork unitOfWork,
         UpdateJobPostingValidator validator,
-        AnalyzeJobHandler analyzeJobHandler)
+        AnalyzeJobHandler analyzeJobHandler,
+        IModerationNotificationService? moderationNotifications = null)
         {
+            _moderationNotifications = moderationNotifications;
             _currentUser = currentUser;
             _jobRepository = jobRepository;
             _recruiterRepository = recruiterRepository;
@@ -61,6 +64,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                 throw new AppException(ErrorCode.JobForbidden);
 
+            var previousModerationStatus = job.ManagerModerationStatus;
             _validator.ValidateForStoredJobType(command, job.JobType);
 
             // Chi cho phep chinh sua Job kji dang trang thai DRAFT hoac OPEN
@@ -359,6 +363,11 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 }
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
                 
+                if (previousModerationStatus != JobManagerModerationStatus.Pending && job.ManagerModerationStatus == JobManagerModerationStatus.Pending && _moderationNotifications is not null)
+                {
+                    await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                    await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+                }
                 var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
                 return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob));
             }

@@ -27,31 +27,8 @@ public class GetCategoriesHandler
             c.Id,
             c.Name,
             c.Description,
-            c.Jobs.Count(j => 
-                JobPublicationRules.IsPublic(j, now) &&
-                (
-                    (j.JobType == JobType.SpecificShift && (j.JobTimeSlots == null || j.JobTimeSlots.Count == 0 || j.JobTimeSlots.Any(s =>
-                    {
-                        var occupied = s.Applications?.Count(a =>
-                            a.Status == ApplicationStatus.Confirmed ||
-                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now)) ?? 0;
-                        return s.Vacancies > occupied;
-                    }))) ||
-                    (j.JobType == JobType.RecurringParttime && (j.RecurringShifts == null || j.RecurringShifts.Count == 0 || j.RecurringShifts.Any(s =>
-                    {
-                        var occupied = s.Applications?.Count(a =>
-                            a.Status == ApplicationStatus.Confirmed ||
-                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now)) ?? 0;
-                        return s.Vacancies > occupied;
-                    }))) ||
-                    (j.JobType == JobType.ProjectDeadline && (
-                        (j.Deadline == null || j.Deadline >= now) &&
-                        (j.Vacancies > (j.Applications?.Count(a =>
-                            a.Status == ApplicationStatus.Confirmed ||
-                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now)) ?? 0))
-                    ))
-                )
-            )
+            c.Jobs.Count(j => JobPublicationRules.IsPublic(j, now) &&
+                CampusJob.Application.Features.Jobs.JobAvailability.Count(j, now) > 0)
         )).ToList();
 
         return Result<IReadOnlyList<CategoryDto>>.Success(dtos);

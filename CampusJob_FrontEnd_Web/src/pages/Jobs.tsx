@@ -102,6 +102,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   )
   const [sh, setSh] = useState<string[]>([])
   const [sort, setSort] = useState(initialTab === "matching" ? "match" : "new")
+  const [jobKind, setJobKind] = useState("")
+  const [remoteFilter, setRemoteFilter] = useState("")
   const [page, setPage] = useState(1)
   const [more, setMore] = useState(false)
 
@@ -353,6 +355,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     const isUrgentTab = onlyUrgent || activeTab === "urgent"
 
     const query: JobSearchQuery = {
+      jobType: jobKind ? Number(jobKind) : undefined, isRemote: remoteFilter ? remoteFilter === "remote" : undefined,
       keyword: debouncedQ.trim() || undefined,
       provinceCode: provinceCode === "all" ? undefined : provinceCode || undefined,
       districtCode: districtCode || undefined,
@@ -1020,6 +1023,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
           {/* ==================== NỘI DUNG CHÍNH (RIGHT MAIN CONTENT) ==================== */}
           <main className="space-y-8 min-w-0">
+{activeTab !== "matching" && activeTab !== "saved" && <div className="flex flex-wrap gap-3"><select aria-label="Loại công việc" className="rounded-xl border border-rule p-2" value={jobKind} onChange={e=>{setJobKind(e.target.value);setPage(1)}}><option value="">Tất cả loại việc</option><option value="1">Ca cụ thể</option><option value="2">Part-time định kỳ</option><option value="3">Dự án / Freelance</option></select><select aria-label="Hình thức làm việc" className="rounded-xl border border-rule p-2" value={remoteFilter} onChange={e=>{setRemoteFilter(e.target.value);setPage(1)}}><option value="">Tất cả hình thức</option><option value="remote">Từ xa</option><option value="onsite">Tại chỗ</option></select></div>}
             {/* THANH TAB PHÂN LOẠI CÔNG VIỆC TRÊN CÙNG */}
             <div className="flex flex-wrap items-center gap-2">
               {/* Tab 1: Tất cả việc làm */}

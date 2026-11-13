@@ -17,6 +17,7 @@
     string? SortBy = "createdAt",
     string? SortOrder = "desc",
     int Page = 1,
-    int PageSize = 10
+    int PageSize = 10,
+    CampusJob.Domain.Enums.JobType? JobType = null, bool? IsRemote = null
     );
 }

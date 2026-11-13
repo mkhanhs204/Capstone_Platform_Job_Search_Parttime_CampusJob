@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react"
+import { workOccurrences, vietnamDate, isCalendarRangeValid } from "../../api/workCalendar"
+import { formatWorkSummary } from "../../api/applicationWork"
+import { useEffect, useMemo, useState, useRef } from "react"
 import { JobCard } from "../../components/JobCard"
 import { Card, Modal, SeekerShell, initials } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
@@ -8,7 +10,7 @@ import {
   formatShiftSalaryVi,
   getErrorMessage,
   jobsApi,
-  type ApplicationSummaryDto,
+  type SeekerApplicationSummaryDto as ApplicationSummaryDto,
   type MatchingJobDto,
   type SpecificBusyDateItemDto,
 } from "../../api"
@@ -142,7 +144,7 @@ function formatShortDateVi(dateStr: string): string {
 }
 
 export default function Schedule() {
-  const { busy: rawBusy, scheduleOverview, savedItems } = useStore()
+  const { busy: rawBusy, scheduleOverview, savedItems, user } = useStore()
   const [saved, setSaved] = useState(false)
 
   const jobsById = useMemo(() => {
@@ -163,6 +165,10 @@ export default function Schedule() {
   // Danh sách các ca làm việc đã chốt (CONFIRMED) sắp tới để hiển thị chống trùng lịch
   const [confirmedShifts, setConfirmedShifts] = useState<ApplicationSummaryDto[]>([])
   const [loadingConfirmed, setLoadingConfirmed] = useState(false)
+  const [confirmedError,setConfirmedError] = useState("")
+  const [calendarFrom,setCalendarFrom] = useState(vietnamDate())
+  const [calendarTo,setCalendarTo] = useState(vietnamDate(new Date(Date.now()+30*86400000)))
+  const calendarRequest = useRef(0)
 
   // Specific busy date modal states
   const [openAddDate, setOpenAddDate] = useState(false)
@@ -199,34 +205,28 @@ export default function Schedule() {
   }
 
   const loadConfirmedShifts = async () => {
-    setLoadingConfirmed(true)
-    try {
-      const page = await applicationsApi.getMyApplications({
-        pageNumber: 1,
-        pageSize: 50,
-        status: "CONFIRMED",
-      })
-      const todayStr = new Date().toISOString().split("T")[0]
-      const upcoming = (page.items || [])
-        .filter((item) => item.workDate >= todayStr)
-        .sort((a, b) =>
-          a.workDate !== b.workDate
-            ? a.workDate.localeCompare(b.workDate)
-            : a.startTime.localeCompare(b.startTime)
-        )
-      setConfirmedShifts(upcoming)
-    } catch (err) {
-      console.warn("Failed to load confirmed shifts:", err)
-    } finally {
-      setLoadingConfirmed(false)
+    const request = ++calendarRequest.current
+    const token = localStorage.getItem("cjs_access_token")
+    setLoadingConfirmed(true);setConfirmedShifts([]);setConfirmedError("")
+    if (!isCalendarRangeValid(calendarFrom, calendarTo)) {
+      setConfirmedError("Vui lòng chọn khoảng ngày hợp lệ, tối đa 367 ngày.");setLoadingConfirmed(false);return
     }
+    const current = () => calendarRequest.current === request && localStorage.getItem("cjs_access_token") === token
+    try {
+      const items: ApplicationSummaryDto[]=[]
+      for(let pageNumber=1;;pageNumber++) {
+        const page = await applicationsApi.getSeekerApplications({pageNumber,pageSize:50,status:"CONFIRMED"})
+        if(!current())return
+        items.push(...page.items)
+        if(!page.hasNextPage || !page.items.length)break
+      }
+      if(current())setConfirmedShifts(items.flatMap(item=>workOccurrences(item,calendarFrom,calendarTo))
+        .sort((a,b)=>a.workDate.localeCompare(b.workDate)||a.startTime.localeCompare(b.startTime)))
+    } catch { if(current())setConfirmedError("Không thể tải lịch đã nhận. Vui lòng thử lại.") }
+    finally { if(current())setLoadingConfirmed(false) }
   }
-
-  useEffect(() => {
-    actions.fetchSchedule()
-    loadConfirmedShifts()
-    loadMatchingJobs()
-  }, [])
+  useEffect(()=>{actions.fetchSchedule();loadMatchingJobs()},[])
+  useEffect(()=>{loadConfirmedShifts();return ()=>{calendarRequest.current++}},[calendarFrom,calendarTo,user?.id])
 
   // Nhóm các ca đã chốt (CONFIRMED) theo thứ trong tuần để hiển thị trực tiếp trên dòng thứ đó
   const confirmedByDay = useMemo(() => {
@@ -720,14 +720,14 @@ export default function Schedule() {
                         const isOvernight = isOvernightShift(cs.startTime, cs.endTime)
                         return (
                           <a
-                            key={cs.id}
+                            key={`${cs.id}:${cs.workDate}`}
                             href="#/applications"
                             title={`Đã chốt ca: ${cs.jobTitle} (${cs.companyName}) ngày ${cs.workDate}`}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1 tabular-nums text-xs font-bold text-amber-900 shadow-2xs hover:bg-amber-100 transition-colors"
                           >
-                            <span className="text-amber-600">🔒 Đã chốt {formatShortDateVi(cs.workDate)}:</span>
+                            <span className="text-amber-600">🔒 {formatWorkSummary(cs)}</span>
                             <span>
-                              {cs.startTime.slice(0, 5)}–{cs.endTime.slice(0, 5)}
+                              {cs.startTime ? `${cs.startTime.slice(0,5)}–${cs.endTime.slice(0,5)}` : "Mốc bàn giao"}
                             </span>
                             {isNight && (
                               <span className="rounded-md bg-indigo-100 border border-indigo-200/70 px-1.5 py-0.2 text-[10px] font-bold text-indigo-700">
@@ -803,7 +803,7 @@ export default function Schedule() {
       {/* 2. CA LÀM SẮP TỚI ĐÃ CHỐT */}
       <Card
         className="mt-6"
-        title="Ca làm sắp tới đã chốt"
+        title="Ca làm và hạn bàn giao đã nhận"
         aside={
           <a
             href="#/applications"
@@ -813,6 +813,7 @@ export default function Schedule() {
           </a>
         }
       >
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-xs"><label>Từ <input aria-label="Lịch từ ngày" type="date" value={calendarFrom} onChange={e=>setCalendarFrom(e.target.value)} /></label><label>Đến <input aria-label="Lịch đến ngày" type="date" min={calendarFrom} value={calendarTo} onChange={e=>setCalendarTo(e.target.value)} /></label>{confirmedError && <button onClick={loadConfirmedShifts} className="text-red-600">{confirmedError}</button>}</div>
         {loadingConfirmed ? (
           <p className="py-2 text-xs text-ink-soft">Đang kiểm tra các ca làm đã chốt...</p>
         ) : confirmedShifts.length > 0 ? (
@@ -825,7 +826,7 @@ export default function Schedule() {
 
               return (
                 <li
-                  key={item.id}
+                  key={`${item.id}:${item.workDate}`}
                   className="flex items-start gap-3.5 rounded-2xl border border-rule bg-snow/60 p-4 transition hover:border-brand/35 hover:bg-white hover:shadow-xs"
                 >
                   {/* Company Logo / Image */}
@@ -849,7 +850,7 @@ export default function Schedule() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 rounded-lg bg-brand/10 px-2 py-0.5 font-display text-[11px] font-bold text-brand">
-                        🗓️ {dayKey ? DAY_FULL_NAMES[dayKey] : ""}, {formatShortDateVi(item.workDate)} · {item.startTime.slice(0, 5)}–{item.endTime.slice(0, 5)}
+                        🗓️ {formatShortDateVi(item.workDate)} · {formatWorkSummary(item)}
                         {isOvernightShift(item.startTime, item.endTime) && (
                           <span className="font-sans font-medium text-indigo-700">
                             ({getOvernightEndPeriodVi(item.endTime)})
@@ -879,7 +880,7 @@ export default function Schedule() {
                       {addressText ? ` · 📍 ${addressText}` : ""}
                     </p>
                     <p className="mt-1 text-xs font-bold text-[#12793a]">
-                      💰 {formatShiftSalaryVi(item.salary)}
+                      💰 {formatShiftSalaryVi(item.salary,item.salaryType)}
                     </p>
                   </div>
                 </li>

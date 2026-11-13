@@ -1,6 +1,7 @@
+import type { ApplicationWork } from "./applicationWork"
 import { apiClient } from "./client"
 
-export interface SavedJobDto {
+export interface SavedJobDto extends ApplicationWork {
   jobId: number
   title: string
   companyName: string

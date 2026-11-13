@@ -1,3 +1,4 @@
+import { normalizeWork, type ApplicationWork } from './applicationWork'
 import axios from "axios"
 import { apiClient } from "./client"
 import {
@@ -16,10 +17,10 @@ export type OfferInboxFilterStatus =
   | "OFFER_EXPIRED"
   | "CANCELLED_CONFLICT"
 
-export interface OfferInboxItemDto {
+export interface OfferInboxItemDto extends ApplicationWork {
   applicationId: number
   jobId: number
-  jobTimeSlotId: number
+  jobTimeSlotId: number | null
   jobTitle: string
   recruiterId: string
   companyName: string
@@ -52,10 +53,10 @@ export interface PaginatedOffersDto {
   hasNextPage: boolean
 }
 
-export interface OfferConflictItemDto {
+export interface OfferConflictItemDto extends ApplicationWork {
   applicationId: number
   jobId: number
-  jobTimeSlotId: number
+  jobTimeSlotId: number | null
   jobTitle: string
   companyName: string
   workDate: string
@@ -71,10 +72,10 @@ export interface OfferImpactDto {
   blockingConfirmedApplications: OfferConflictItemDto[]
 }
 
-export interface OfferDetailDto {
+export interface OfferDetailDto extends ApplicationWork {
   applicationId: number
   jobId: number
-  jobTimeSlotId: number
+  jobTimeSlotId: number | null
   jobTitle: string
   companyName: string
   address: string
@@ -136,7 +137,8 @@ function normalizeOfferInboxItemDto(raw: any): OfferInboxItemDto {
   return {
     applicationId: Number(raw.applicationId ?? raw.id),
     jobId: Number(raw.jobId),
-    jobTimeSlotId: Number(raw.jobTimeSlotId),
+    ...normalizeWork(raw),
+    jobTimeSlotId: raw.jobTimeSlotId == null ? null : Number(raw.jobTimeSlotId),
     jobTitle: raw.jobTitle ?? "",
     recruiterId: raw.recruiterId ?? "",
     companyName: raw.companyName ?? "",
@@ -164,7 +166,8 @@ function normalizeOfferConflictItemDto(raw: any): OfferConflictItemDto {
   return {
     applicationId: Number(raw.applicationId ?? raw.id),
     jobId: Number(raw.jobId),
-    jobTimeSlotId: Number(raw.jobTimeSlotId),
+    ...normalizeWork(raw),
+    jobTimeSlotId: raw.jobTimeSlotId == null ? null : Number(raw.jobTimeSlotId),
     jobTitle: raw.jobTitle ?? "",
     companyName: raw.companyName ?? "",
     workDate: String(raw.workDate ?? ""),
@@ -194,7 +197,8 @@ function normalizeOfferDetailDto(raw: any): OfferDetailDto {
   return {
     applicationId: Number(raw.applicationId ?? raw.id),
     jobId: Number(raw.jobId),
-    jobTimeSlotId: Number(raw.jobTimeSlotId),
+    ...normalizeWork(raw),
+    jobTimeSlotId: raw.jobTimeSlotId == null ? null : Number(raw.jobTimeSlotId),
     jobTitle: raw.jobTitle ?? "",
     companyName: raw.companyName ?? "",
     address: raw.address ?? "",

@@ -14,6 +14,30 @@ public class JobRepository : IJobRepository
     public async Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         if (_dbContext.Database.CurrentTransaction is null) throw new InvalidOperationException("Shift changes require an active transaction.");
+        // Offer snapshots take the parent before its schedules. Use the same order here;
+        // do not refresh the tracked job, which contains the recruiter's requested edits.
+        var parent = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {job.Id} FOR UPDATE")
+            .AsNoTracking().ToListAsync(cancellationToken);
+        if (parent.Count == 0) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.JobNotFound);
+        var recurringRows = await _dbContext.JobRecurringShifts.AsNoTracking().Where(r => r.JobId == job.Id).ToArrayAsync(cancellationToken);
+        foreach (var current in recurringRows)
+        {
+            var requested = job.RecurringShifts.SingleOrDefault(r => r.Id == current.Id);
+            var applications = _dbContext.Applications.AsNoTracking().Where(a => a.JobRecurringShiftId == current.Id);
+            var any = await applications.AnyAsync(cancellationToken);
+            if (requested is null && any) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftCannotBeDeleted);
+            if (requested is null) continue;
+            if (any && (requested.StartDate != current.StartDate || requested.EndDate != current.EndDate || requested.StartTime != current.StartTime || requested.EndTime != current.EndTime || requested.DaysOfWeek != current.DaysOfWeek))
+                throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftTimeCannotBeChanged);
+            var used = await applications.CountAsync(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed || a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc > nowUtc), cancellationToken);
+            if (requested.Vacancies < used) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesBelowReservedCount);
+        }
+        if (job.JobType == JobType.ProjectDeadline)
+        {
+            var used = await _dbContext.Applications.CountAsync(a => a.JobId == job.Id &&
+                (a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed || a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc > nowUtc)), cancellationToken);
+            if (job.Vacancies < used) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesBelowReservedCount);
+        }
         var ids = await _dbContext.JobTimeSlots.AsNoTracking().Where(shift => shift.JobId == job.Id).Select(shift => shift.Id)
             .OrderBy(id => id).ToArrayAsync(cancellationToken);
         foreach (var id in ids)
@@ -54,6 +78,8 @@ public class JobRepository : IJobRepository
             .Include(j => j.Category)
             .Include(j => j.Recruiter)
                 .ThenInclude(r => r.User)
+            .Include(j => j.RecurringShifts).ThenInclude(r => r.Applications)
+            .Include(j => j.Applications)
             .Include(j => j.JobTimeSlots)
                 .ThenInclude(s => s.Applications)
             .Include(j => j.JobCandidateCriteria)
@@ -77,6 +103,8 @@ public class JobRepository : IJobRepository
             .Include(j => j.Category)
             .Include(j => j.Recruiter)
                 .ThenInclude(r => r.User)
+            .Include(j => j.RecurringShifts).ThenInclude(r => r.Applications)
+            .Include(j => j.Applications)
             .Include(j => j.JobTimeSlots)
                 .ThenInclude(s => s.Applications)
             .Where(j => j.Status == JobStatus.Open
@@ -93,6 +121,7 @@ public class JobRepository : IJobRepository
         var result = new List<Job>(limit);
         foreach (var job in candidates)
         {
+            if (CampusJob.Application.Features.Jobs.JobAvailability.Count(job, now) <= 0) continue;
             perRecruiter.TryGetValue(job.RecruiterId, out var count);
             if (count >= effectiveMaxPerRecruiter)
             {
@@ -143,59 +172,17 @@ public class JobRepository : IJobRepository
 
     public async Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default)
     {
-        var nowUtc = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(nowUtc);
-
-        return await _dbContext.Jobs
-            .AsNoTracking()
-            .AsSplitQuery()
+        var now = DateTime.UtcNow;
+        var jobs = await _dbContext.Jobs.AsNoTracking().AsSplitQuery()
             .Include(j => j.Category)
-            .Include(j => j.Recruiter)
-                .ThenInclude(r => r.User)
-            .Include(j => j.JobTimeSlots)
-                .ThenInclude(ts => ts.Applications)
-            .Include(j => j.RecurringShifts)
-                .ThenInclude(rs => rs.Applications)
+            .Include(j => j.Recruiter).ThenInclude(r => r.User)
+            .Include(j => j.JobTimeSlots).ThenInclude(s => s.Applications)
+            .Include(j => j.RecurringShifts).ThenInclude(s => s.Applications)
             .Include(j => j.Applications)
-            .Where(j =>
-                //  Trạng thái đang mở
-                j.Status == JobStatus.Open &&
-                // Tin không bị nhà tuyển dụng hoặc admin ẩn đi
-                !j.IsHidden &&
-                //  Kiểm duyệt nội dung phải ở trạng thái APPROVED
-                j.AiModerationStatus == JobAiModerationStatus.Approved &&
-                (j.ManagerModerationStatus == JobManagerModerationStatus.Approved ||
-                 j.ManagerModerationStatus == JobManagerModerationStatus.NotRequired) &&
-                // Tin chưa hết hạn (nếu có đặt ngày hết hạn)
-                (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc) &&
-                (
-                    // 1. SPECIFIC_SHIFT: Tồn tại ít nhất 1 ca làm tương lai còn chỗ trống
-                    (j.JobType == JobType.SpecificShift && j.JobTimeSlots.Any(ts =>
-                        ts.WorkDate >= today && // Ca làm từ hôm nay trở đi
-                        ts.Vacancies > ts.Applications.Count(a =>
-                            a.Status == ApplicationStatus.Confirmed || // Ứng viên đã được xác nhận đi làm
-                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc) // Hoặc đang giữ chỗ offer chưa hết hạn
-                        )
-                    )) ||
-                    // 2. RECURRING_PARTTIME: Tồn tại ít nhất 1 nhóm ca còn hạn và còn chỗ trống
-                    (j.JobType == JobType.RecurringParttime && j.RecurringShifts.Any(rs =>
-                        rs.EndDate >= today &&
-                        rs.Vacancies > rs.Applications.Count(a =>
-                            a.Status == ApplicationStatus.Confirmed ||
-                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc)
-                        )
-                    )) ||
-                    // 3. PROJECT_DEADLINE: Chưa qua deadline (nếu có) và còn chỉ tiêu
-                    (j.JobType == JobType.ProjectDeadline &&
-                        (!j.Deadline.HasValue || j.Deadline.Value > nowUtc) &&
-                        j.Vacancies > j.Applications.Count(a =>
-                            a.Status == ApplicationStatus.Confirmed ||
-                            (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc)
-                        )
-                    )
-                )
-            )
+            .Where(j => j.Status == JobStatus.Open && !j.IsHidden && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > now))
+            .Where(JobPublicationRules.ModerationApproved)
             .ToListAsync(cancellationToken);
+        return jobs.Where(j => CampusJob.Application.Features.Jobs.JobAvailability.Count(j, now) > 0).ToArray();
     }
 
     public async Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)
@@ -343,7 +330,9 @@ public class JobRepository : IJobRepository
         var jobsQuery = _dbContext.Jobs.AsNoTracking().Include(j => j.Category)
                                                       .Include(j => j.Recruiter)
                                                         .ThenInclude(r => r.User)
-                                                      .Include(j => j.JobTimeSlots)
+                                                      .Include(j => j.RecurringShifts).ThenInclude(r => r.Applications)
+            .Include(j => j.Applications)
+            .Include(j => j.JobTimeSlots)
                                                         .ThenInclude(s => s.Applications)
                                                       .Where(j => j.Status == JobStatus.Open
                                                       && !j.IsHidden
@@ -382,14 +371,10 @@ public class JobRepository : IJobRepository
             jobsQuery = jobsQuery.Where(j => j.Urgent == criteria.Urgent.Value);
         }
 
-        if (criteria.WorkDate.HasValue || criteria.StartTime.HasValue || criteria.EndTime.HasValue)
-        {
-            jobsQuery = jobsQuery.Where(j => j.JobTimeSlots.Any(s =>
-                (!criteria.WorkDate.HasValue || s.WorkDate == criteria.WorkDate.Value) &&
-                (!criteria.StartTime.HasValue || s.StartTime >= criteria.StartTime.Value) &&
-                (!criteria.EndTime.HasValue || s.EndTime <= criteria.EndTime.Value)));
-        }
-        return await jobsQuery.ToListAsync(cancellationToken);
+        if (criteria.JobType.HasValue) jobsQuery = jobsQuery.Where(j => j.JobType == criteria.JobType.Value);
+        if (criteria.IsRemote.HasValue) jobsQuery = jobsQuery.Where(j => j.IsRemote == criteria.IsRemote.Value);
+        var jobs = await jobsQuery.AsSplitQuery().ToListAsync(cancellationToken);
+        return jobs.Where(job => CampusJob.Application.Features.Jobs.JobSearchSchedule.Matches(job, criteria)).ToArray();
     }
 
     public async Task<HashSet<long>> GetSavedJobIdsBySeekerAsync(
@@ -410,7 +395,6 @@ public class JobRepository : IJobRepository
         int batchSize,
         CancellationToken cancellationToken = default)
     {
-        var today = DateOnly.FromDateTime(nowUtc);
         var jobRows = await _dbContext.Jobs
             .AsNoTracking()
             .Where(j => j.Id > afterId
@@ -430,11 +414,6 @@ public class JobRepository : IJobRepository
                     a.Status != ApplicationStatus.CancelledConflict),
                 SaveCount = j.SavedJobs.Count(),
                 j.ViewCount,
-                HasAvailableShift = j.JobTimeSlots.Any(s =>
-                    s.WorkDate >= today &&
-                    s.Vacancies > s.Applications.Count(a =>
-                        a.Status == ApplicationStatus.Confirmed ||
-                        (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > nowUtc))),
                 RecruiterIsVerified = j.Recruiter.IsVerified
             })
             .ToListAsync(cancellationToken);
@@ -443,6 +422,17 @@ public class JobRepository : IJobRepository
         {
             return Array.Empty<FeaturedScoreInputDto>();
         }
+
+        // Load only this keyset batch; all job types share the same seat/deadline policy.
+        var jobIds = jobRows.Select(row => row.Id).ToArray();
+        var capacityJobs = await _dbContext.Jobs.AsNoTracking().AsSplitQuery()
+            .Where(job => jobIds.Contains(job.Id))
+            .Include(job => job.JobTimeSlots).ThenInclude(slot => slot.Applications)
+            .Include(job => job.RecurringShifts).ThenInclude(group => group.Applications)
+            .Include(job => job.Applications)
+            .ToArrayAsync(cancellationToken);
+        var availabilityByJob = capacityJobs.ToDictionary(job => job.Id,
+            job => CampusJob.Application.Features.Jobs.JobAvailability.Count(job, nowUtc) > 0);
 
         var targetIds = jobRows.Select(x => x.Id.ToString(CultureInfo.InvariantCulture)).ToList();
         var reportCounts = await _dbContext.Reports
@@ -473,7 +463,7 @@ public class JobRepository : IJobRepository
                 row.ValidApplicationCount,
                 row.SaveCount,
                 row.ViewCount,
-                row.HasAvailableShift,
+                availabilityByJob[row.Id],
                 row.RecruiterIsVerified,
                 reports?.ConfirmedCount ?? 0,
                 reports?.PendingCount ?? 0));

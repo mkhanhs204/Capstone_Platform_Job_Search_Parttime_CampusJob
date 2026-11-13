@@ -43,6 +43,8 @@ public class JobDiscoveryTests
                 new() { Id = 21, Status = JobStatus.Open, IsHidden = false, AiModerationStatus = JobAiModerationStatus.Approved, ManagerModerationStatus = JobManagerModerationStatus.Approved }
             }
         };
+        foreach (var job in category1.Jobs.Concat(category2.Jobs))
+            job.JobTimeSlots.Add(new JobTimeSlot { Id=job.Id, JobId=job.Id, WorkDate=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)), StartTime=TimeSpan.FromHours(8), EndTime=TimeSpan.FromHours(12), Vacancies=1 });
         fakeRepo.Categories.AddRange(new[] { category1, category2 });
 
         var handler = new GetCategoriesHandler(fakeRepo);

@@ -18,7 +18,7 @@ public record ApplicationDto(
     DateTime? OfferExpiresAtUtc = null,
     string? CompanyLogoUrl = null,
     string? Address = null
-)
+) : ApplicationWorkDetailsDto
 {
     public string RecruiterName => CompanyName;
     public DateTime CreatedAtUtc => AppliedAtUtc;

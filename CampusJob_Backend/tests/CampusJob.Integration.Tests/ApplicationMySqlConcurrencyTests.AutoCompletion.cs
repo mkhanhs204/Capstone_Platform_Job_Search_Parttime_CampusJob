@@ -101,8 +101,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var workerContext = database.Context();
         await using var recruiterContext = database.Context();
         var gate = new GateUnitOfWork(new EfUnitOfWork(workerContext)) { Pause = true };
-        var recruiterCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var recruiterUow = new GateUnitOfWork(new EfUnitOfWork(recruiterContext)) { BeforeCommit = () => recruiterCommit.TrySetResult() };
+        var recruiterUow = new EfUnitOfWork(recruiterContext);
         var recruiterId = await RecruiterIdAsync(data.Source);
         using var timeout = Timeout();
         var worker = AutoComplete(workerContext, data, gate).HandleAsync(new(data.Id, data.Source.Owner), timeout.Token);
@@ -110,16 +109,14 @@ public partial class ApplicationMySqlConcurrencyTests
         var recruiter = RecruiterOutcomeAsync(recruiterContext, data, recruiterId, noShow, recruiterUow, timeout.Token);
         try
         {
-            await Task.WhenAny(recruiter, recruiterCommit.Task).WaitAsync(timeout.Token);
-            if (recruiter.IsCompleted) await recruiter;
-            await recruiterCommit.Task.WaitAsync(timeout.Token);
-            await database.WaitForRowLockAsync(recruiterContext, timeout.Token, "applications");
+            // Recruiter now waits on the same owner lock before re-reading the outcome.
+            await database.WaitForRowLockAsync(recruiterContext, timeout.Token, "jobseeker");
             Assert.False(recruiter.IsCompleted);
         }
         finally { gate.Release.TrySetResult(); await ObserveAsync(worker, recruiter); }
         Assert.True((await worker).Value);
         var error = await Assert.ThrowsAsync<AppException>(() => recruiter);
-        Assert.Same(ErrorCode.ApplicationConcurrencyConflict, error.ErrorCode);
+        Assert.Same(ErrorCode.ApplicationInvalidStateTransition, error.ErrorCode);
         await AssertAutoCompletedAsync(data);
     }
 

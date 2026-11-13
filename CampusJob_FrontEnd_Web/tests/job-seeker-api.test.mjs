@@ -803,3 +803,21 @@ test("11.03 & 11.05 — confirmOffer, declineOffer, impactVersion conflict detec
   assert.equal(afterExpiry.canDecline, false)
   assert.equal(afterExpiry.countdownText, "Lời mời đã hết hạn phản hồi")
 })
+
+
+test("seeker-owned history preserves nullable targets while legacy discovery retains its contract", async () => {
+  adapter(config => response(config, {items:[{id:1,jobId:10,jobTimeSlotId:null,jobRecurringShiftId:22,jobType:2,startTime:"22:00:00",endTime:"02:00:00",recurringDaysOfWeek:"[1,3,5]"}],totalCount:1}));
+  const page = await applicationsApi.getSeekerApplications();
+  assert.equal(page.items[0].jobTimeSlotId,null);
+  assert.equal(page.items[0].jobRecurringShiftId,22);
+  assert.equal(page.items[0].startTime,"22:00");
+  const legacy = await applicationsApi.getMyApplications();
+  assert.equal(legacy.items[0].jobTimeSlotId,0);
+});
+
+test("project application submits no invented shift identity", async () => {
+  adapter(config => response(config, 101));
+  await applicationsApi.applyForShift({jobId:10,jobTimeSlotId:null,jobRecurringShiftId:null});
+  const body = JSON.parse(calls[0].data);
+  assert.equal(body.jobId,10); assert.equal(body.jobTimeSlotId,null); assert.equal(body.jobRecurringShiftId,null);
+});

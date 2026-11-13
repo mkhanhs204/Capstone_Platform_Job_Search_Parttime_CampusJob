@@ -7,6 +7,10 @@ namespace CampusJob.Application.Abstractions.Persistence;
 
 public interface IApplicationRepository
 {
+    Task<Job?> GetForApplicationUpdateAsync(long id, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<OfferMutationSnapshot> GetSeekerOfferMutationSnapshotAsync(string owner, long selectedId, CancellationToken cancellationToken = default) => GetOfferMutationSnapshotAsync(owner, selectedId, cancellationToken);
+    Task<IReadOnlyList<Domain.Entities.Application>> GetSeekerApplicationsAsync(string owner, CancellationToken cancellationToken = default) => GetBySeekerIdAsync(owner, cancellationToken);
+
     Task<Domain.Entities.Application?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default);
     Task<(IReadOnlyList<OfferInboxEntry> Items, int TotalCount)> GetMyOffersPagedAsync(
