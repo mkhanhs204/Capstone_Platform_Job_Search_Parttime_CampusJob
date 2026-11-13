@@ -16,4 +16,31 @@ class CurrencyFormatter {
     if (amount == null) return 'Thoả thuận / giờ';
     return '${format(amount)} / giờ';
   }
+
+  static String formatSalaryDisplay({
+    String? salaryDisplay,
+    String? salaryType,
+    num? salary,
+    num? salaryPerHour,
+  }) {
+    if (salaryDisplay != null && salaryDisplay.trim().isNotEmpty) {
+      return salaryDisplay.trim();
+    }
+
+    final amount = salary ?? salaryPerHour;
+    if (amount == null || amount <= 0) {
+      return 'Thoả thuận';
+    }
+
+    final formattedNumber = NumberFormat.decimalPattern('vi_VN').format(amount);
+    final unit = switch ((salaryType ?? 'Hourly').toLowerCase()) {
+      'shift' => '/ca',
+      'daily' => '/ngày',
+      'monthly' => '/tháng',
+      'project' => '/dự án',
+      _ => '/giờ',
+    };
+
+    return '$formattedNumber' 'đ$unit';
+  }
 }

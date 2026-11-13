@@ -190,7 +190,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             fontSize: 14, color: AppColors.textSecondary),
                       ),
                       Text(
-                        CurrencyFormatter.formatPerHour(job.salaryPerHour),
+                        CurrencyFormatter.formatSalaryDisplay(
+                          salaryDisplay: job.salaryDisplay,
+                          salaryType: job.salaryType,
+                          salary: job.salary,
+                          salaryPerHour: job.salaryPerHour,
+                        ),
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
