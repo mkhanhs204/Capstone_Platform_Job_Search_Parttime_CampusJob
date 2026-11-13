@@ -1,4 +1,3 @@
-import { expandWorkOccurrences, formatWorkSummary } from "../../api/applicationWork"
 import { useEffect, useMemo, useState } from "react"
 import { JobCard } from "../../components/JobCard"
 import { Card, Modal, SeekerShell, initials } from "../../components/seeker"
@@ -202,18 +201,13 @@ export default function Schedule() {
   const loadConfirmedShifts = async () => {
     setLoadingConfirmed(true)
     try {
-      const token = localStorage.getItem("cjs_access_token")
-      const items: ApplicationSummaryDto[] = []
-      let pageNumber = 1
-      while (true) {
-        const page = await applicationsApi.getMyApplications({pageNumber,pageSize:50,status:"CONFIRMED"})
-        if(localStorage.getItem("cjs_access_token")!==token)return
-        items.push(...page.items)
-        if(!page.hasNextPage || page.items.length===0)break
-        pageNumber++
-      }
+      const page = await applicationsApi.getMyApplications({
+        pageNumber: 1,
+        pageSize: 50,
+        status: "CONFIRMED",
+      })
       const todayStr = new Date().toISOString().split("T")[0]
-      const upcoming = items.flatMap(item=>expandWorkOccurrences(item,todayStr,new Date(Date.now()+366*86400000).toISOString().slice(0,10)))
+      const upcoming = (page.items || [])
         .filter((item) => item.workDate >= todayStr)
         .sort((a, b) =>
           a.workDate !== b.workDate
@@ -726,12 +720,12 @@ export default function Schedule() {
                         const isOvernight = isOvernightShift(cs.startTime, cs.endTime)
                         return (
                           <a
-                            key={`${cs.id}:${cs.workDate}`}
+                            key={cs.id}
                             href="#/applications"
                             title={`Đã chốt ca: ${cs.jobTitle} (${cs.companyName}) ngày ${cs.workDate}`}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1 tabular-nums text-xs font-bold text-amber-900 shadow-2xs hover:bg-amber-100 transition-colors"
                           >
-                            <span className="text-amber-600">🔒 {formatWorkSummary(cs)}</span>
+                            <span className="text-amber-600">🔒 Đã chốt {formatShortDateVi(cs.workDate)}:</span>
                             <span>
                               {cs.startTime.slice(0, 5)}–{cs.endTime.slice(0, 5)}
                             </span>

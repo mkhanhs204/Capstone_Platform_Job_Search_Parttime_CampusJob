@@ -14,12 +14,18 @@ public static class OfferImpactCalculator
         item.Status is ApplicationStatus.Offered or ApplicationStatus.Declined or ApplicationStatus.OfferExpired or ApplicationStatus.CancelledConflict ||
         item.ApplicationStatusHistories.Any(history => history.OldStatus == "OFFERED" || history.NewStatus == "OFFERED");
 
+    // Existing recruiter callers retain the concrete-shift contract.
     public static bool Overlaps(JobApplication selected, JobApplication other) => other.Id != selected.Id &&
+        other.JobSeekerId == selected.JobSeekerId && other.JobTimeSlot is not null && selected.JobTimeSlot is not null &&
+        CampusJob.Domain.Rules.ShiftTimeRules.DoShiftsOverlap(selected.JobTimeSlot.WorkDate, selected.JobTimeSlot.StartTime,
+            selected.JobTimeSlot.EndTime, other.JobTimeSlot.WorkDate, other.JobTimeSlot.StartTime, other.JobTimeSlot.EndTime);
+
+    public static bool SeekerOverlaps(JobApplication selected, JobApplication other) => other.Id != selected.Id &&
         other.JobSeekerId == selected.JobSeekerId && ApplicationWorkSchedule.Overlaps(selected, other);
 
     public static OfferImpactDto Calculate(JobApplication selected, IReadOnlyList<JobApplication> candidates)
     {
-        var rows = candidates.Where(other => Overlaps(selected, other) &&
+        var rows = candidates.Where(other => SeekerOverlaps(selected, other) &&
             other.Status is ApplicationStatus.Pending or ApplicationStatus.Offered or ApplicationStatus.Confirmed)
             .OrderBy(other => other.Id).ToArray();
         var canonical = new

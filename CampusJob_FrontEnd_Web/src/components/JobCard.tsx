@@ -1,4 +1,3 @@
-import { getJobTypeBadge, normalizeJobType } from "../api/recruiters"
 import { payText, type Job } from "../data"
 import type { JobSummaryDto, MatchingJobDto } from "../api/jobs"
 import type { SavedJobDto } from "../api/savedJobs"
@@ -97,8 +96,6 @@ export function JobCard({ j }: { j: JobCardInput }) {
         .toUpperCase()
     : "CJ"
 
-  const salaryType = "salaryType" in j ? j.salaryType : undefined
-  const workType = "jobType" in j ? normalizeJobType(j.jobType) : 1
   const payDisplay =
     isMatchingDto || dto || savedDto
       ? formatShiftSalaryVi(j.salaryPerHour, (j as any).salaryType, title)
@@ -233,7 +230,6 @@ export function JobCard({ j }: { j: JobCardInput }) {
           </span>
         )}
         <div className="min-w-0 flex-1">
-          {"jobType" in j && <span className="text-xs font-semibold text-brand">{getJobTypeBadge(j.jobType)[0]}{"isRemote" in j && j.isRemote ? " · Từ xa" : ""}</span>}
           <h3
             className="font-display text-lg font-semibold leading-snug pr-2 truncate group-hover:text-brand transition-colors"
             title={title}
@@ -293,7 +289,7 @@ export function JobCard({ j }: { j: JobCardInput }) {
         ) : null}
         {shiftBadge && (
           <span className="rounded-full bg-sky px-3 py-1.5 text-brand">
-            {workType === 3 ? "Dự án đang tuyển" : workType === 2 ? "Nhóm lịch định kỳ" : shiftBadge}
+            {shiftBadge}
           </span>
         )}
         {timeBadge && (

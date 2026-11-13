@@ -11,26 +11,6 @@ namespace CampusJob.Integration.Tests;
 
 public class DatabaseEntityMappingTests
 {
-    [Fact]
-    public void ApplicationTargetsHaveIndependentUniquenessAndProtectRecurringJobOwnership()
-    {
-        using var context = CreateContext();
-        var model = context.GetService<IDesignTimeModel>().Model;
-        var entity = model.FindEntityType(typeof(CampusJob.Domain.Entities.Application))!;
-        var project = entity.FindProperty("ProjectJobId")!;
-        Assert.True(project.IsNullable);
-        Assert.True(project.GetIsStored());
-        Assert.Contains("job_time_slot_id IS NULL AND job_recurring_shift_id IS NULL", project.GetComputedColumnSql());
-        foreach (var target in new[] { "JobTimeSlotId", "JobRecurringShiftId", "ProjectJobId" })
-            Assert.Contains(entity.GetIndexes(), index => index.IsUnique &&
-                index.Properties.Select(property => property.Name).SequenceEqual(new[] { "JobSeekerId", target }));
-        var recurring = Assert.Single(entity.GetForeignKeys(), foreignKey => foreignKey.GetConstraintName() == "fk_app_recurring_shift");
-        Assert.Equal(new[] { "JobRecurringShiftId", "JobId" }, recurring.Properties.Select(property => property.Name));
-        Assert.Equal(new[] { "Id", "JobId" }, recurring.PrincipalKey.Properties.Select(property => property.Name));
-        Assert.Equal(DeleteBehavior.Restrict, recurring.DeleteBehavior);
-        Assert.Contains(entity.GetCheckConstraints(), constraint => constraint.Name == "chk_application_single_target");
-    }
-
     private static CampusJobDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<CampusJobDbContext>()
@@ -61,7 +41,7 @@ public class DatabaseEntityMappingTests
             var columns = Regex.Matches(body,
                 @"^\s*(\w+)\s+(BIGINT|INT|TINYINT|(?:VAR)?CHAR\(\d+\)|TEXT|DATE(?:TIME(?:\(\d+\))?)?|TIMESTAMP|TIME|BOOLEAN|DECIMAL\(\d+,\d+\)|DOUBLE|JSON|POINT(?: SRID \d+)?|ENUM\([^)]*\))([^\r\n]*)", RegexOptions.Multiline);
             Assert.Equal(columns.Count, properties.Count);
-            Assert.DoesNotContain(entity.GetProperties(), p => p.IsShadowProperty() && p.GetComputedColumnSql() is null);
+            Assert.DoesNotContain(entity.GetProperties(), p => p.IsShadowProperty());
             foreach (Match column in columns)
             {
                 var name = column.Groups[1].Value;

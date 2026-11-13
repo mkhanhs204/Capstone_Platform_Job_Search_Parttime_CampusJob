@@ -29,7 +29,13 @@ public class GetCategoriesHandler
             c.Description,
             c.Jobs.Count(j => 
                 JobPublicationRules.IsPublic(j, now) &&
-                CampusJob.Application.Features.Jobs.JobAvailability.Count(j,now)>0
+                j.JobTimeSlots.Any(s =>
+                {
+                    var occupied = s.Applications.Count(a =>
+                        a.Status == ApplicationStatus.Confirmed ||
+                        (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now));
+                    return s.Vacancies > occupied;
+                })
             )
         )).ToList();
 

@@ -29,7 +29,7 @@ public class RespondToJobOfferHandler(IApplicationRepository applications, ICurr
         await unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
         try
         {
-            var snapshot = await applications.GetOfferMutationSnapshotAsync(owner, id, cancellationToken);
+            var snapshot = await applications.GetSeekerOfferMutationSnapshotAsync(owner, id, cancellationToken);
             var selected = snapshot.Applications.SingleOrDefault(item => item.Id == id && item.JobSeekerId == owner)
                 ?? throw new AppException(ErrorCode.ApplicationNotFound);
             if (!OfferImpactCalculator.HasOfferEvidence(selected)) throw new AppException(ErrorCode.ApplicationNotFound);

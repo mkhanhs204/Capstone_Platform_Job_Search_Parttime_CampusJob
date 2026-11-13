@@ -24,7 +24,7 @@ public class GetMyJobOfferDetailHandler(IApplicationRepository applications, ICu
         var window = OfferDeadlinePolicy.Evaluate(selected, now);
         var shift = selected.JobTimeSlot;
         var candidates = window.CanRespond
-            ? await applications.GetBySeekerIdAsync(owner, cancellationToken)
+            ? await applications.GetSeekerApplicationsAsync(owner, cancellationToken)
             : [];
         var impact = OfferImpactCalculator.Calculate(selected, candidates);
         return Result<OfferDetailDto>.Success(new OfferDetailDto(selected.Id, selected.JobId, selected.JobTimeSlotId, selected.Job?.Title ?? string.Empty,

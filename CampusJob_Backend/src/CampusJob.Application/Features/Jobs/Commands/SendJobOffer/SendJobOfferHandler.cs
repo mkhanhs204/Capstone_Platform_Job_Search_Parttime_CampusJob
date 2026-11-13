@@ -27,8 +27,8 @@ public class SendJobOfferHandler(ICurrentUser currentUser, IJobRepository jobs, 
         var initial = await applications.GetApplicationWithShiftAsync(command.JobId, command.ApplicationId, cancellationToken);
         if (initial is null) throw new AppException(ErrorCode.ApplicationNotFound);
         if (initial.Status != ApplicationStatus.Pending) throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
+        if (initial.JobTimeSlot is null) throw new AppException(ErrorCode.JobShiftNotFound);
 
-        if (job.JobType == JobType.SpecificShift && initial.JobTimeSlot is null) throw new AppException(ErrorCode.JobShiftNotFound);
         await unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
         try
         {
@@ -40,17 +40,18 @@ public class SendJobOfferHandler(ICurrentUser currentUser, IJobRepository jobs, 
             if (application.Status != ApplicationStatus.Pending) throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
             var now = clock?.UtcNow ?? DateTime.UtcNow;
             var shift = application.JobTimeSlot;
-            var deadline = OfferDeadlinePolicy.GetMaximumDeadlineUtc(application, now)
-                ?? throw new AppException(ErrorCode.ShiftAlreadyStartedCannotOffer);
+            if (!OfferDeadlinePolicy.IsValidShift(shift)) throw new AppException(ErrorCode.ApplicationShiftUnavailable);
+            var start = VietnamTimeHelper.GetShiftStartUtc(shift);
+            if (now >= start) throw new AppException(ErrorCode.ShiftAlreadyStartedCannotOffer);
             if (!JobPublicationRules.IsPublic(job, now)) throw new AppException(ErrorCode.JobNotFound);
             if (snapshot.Applications.Any(item => item.Status == ApplicationStatus.Confirmed && OfferImpactCalculator.Overlaps(application, item)))
                 throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
-            if (snapshot.Capacity(application, now).Available <= 0) throw new AppException(ErrorCode.ShiftVacanciesFull);
+            if (snapshot.Capacity(shift, now).Available <= 0) throw new AppException(ErrorCode.ShiftVacanciesFull);
 
             ApplicationTransitions.Apply(application, ApplicationStatus.Offered, now);
             application.OfferedAtUtc = now;
             var responseDeadline = now.Add(OfferDeadlinePolicy.ResponsePeriod);
-            application.OfferExpiresAtUtc = deadline;
+            application.OfferExpiresAtUtc = responseDeadline < start ? responseDeadline : start;
             application.StatusReason = "RECRUITER_SENT_OFFER";
             await applications.UpdateAsync(application, cancellationToken);
             await applications.AddStatusHistoryAsync(new ApplicationStatusHistory
@@ -61,23 +62,23 @@ public class SendJobOfferHandler(ICurrentUser currentUser, IJobRepository jobs, 
             await applications.AddNotificationWithOutboxAsync(new Notification
             {
                 UserId = application.JobSeekerId, NotificationType = "JOB_OFFER_RECEIVED",
-                Title = "Bạn có lời mời nhận việc mới", Content = $"Bạn nhận được lời mời nhận việc cho công việc '{job.Title}'.", CreatedAtUtc = now
+                Title = "New job offer", Content = $"You received an offer for '{job.Title}'.", CreatedAtUtc = now
             }, new NotificationOutbox
             {
                 EventKey = $"APP_STATUS:{application.Id}:OFFERED", EventType = "APPLICATION_OFFERED",
                 RecipientUserId = application.JobSeekerId, ApplicationId = application.Id,
                 Payload = JsonSerializer.Serialize(new { applicationId = application.Id, jobId = job.Id,
-                    jobTimeSlotId = application.JobTimeSlotId, jobRecurringShiftId = application.JobRecurringShiftId, newStatus = "OFFERED", offerExpiresAtUtc = application.OfferExpiresAtUtc }),
+                    jobTimeSlotId = shift.Id, newStatus = "OFFERED", offerExpiresAtUtc = application.OfferExpiresAtUtc }),
                 DeliveryStatus = NotificationOutboxDeliveryStatus.Pending, CreatedAtUtc = now
             }, cancellationToken);
             await unitOfWork.CommitTransactionAsync(cancellationToken);
-            var capacity = snapshot.Capacity(application, now);
+            var capacity = snapshot.Capacity(shift, now);
             return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
             {
-                ApplicationId = application.Id, JobId = job.Id, JobTimeSlotId = application.JobTimeSlotId, JobRecurringShiftId = application.JobRecurringShiftId, JobSeekerId = application.JobSeekerId,
+                ApplicationId = application.Id, JobId = job.Id, JobTimeSlotId = shift.Id, JobSeekerId = application.JobSeekerId,
                 PreviousStatus = ApplicationStatus.Pending, CurrentStatus = application.Status, StatusReason = application.StatusReason,
                 OfferedAtUtc = application.OfferedAtUtc, OfferExpiresAtUtc = application.OfferExpiresAtUtc, UpdatedAtUtc = application.UpdatedAtUtc,
-                ShiftVacancies = application.JobRecurringShift?.Vacancies ?? shift?.Vacancies ?? job.Vacancies, ShiftConfirmedCount = capacity.Confirmed, ShiftActiveOfferedCount = capacity.Offered,
+                ShiftVacancies = shift.Vacancies, ShiftConfirmedCount = capacity.Confirmed, ShiftActiveOfferedCount = capacity.Offered,
                 ShiftAvailableVacancies = capacity.Available,
                 Message = "Job offer sent successfully. One shift vacancy is temporarily reserved until the offer expires or is answered."
             });

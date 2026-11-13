@@ -21,7 +21,7 @@ import {
   offersApi,
   type ApplicationDetailDto,
   type ApplicationStatus,
-  type ApplicationSummaryDto,
+  type SeekerApplicationSummaryDto as ApplicationSummaryDto,
   type OfferDetailDto,
   type OfferInboxFilterStatus,
   type OfferInboxItemDto,
@@ -154,7 +154,7 @@ export default function Applications({
       setListError("")
 
       try {
-        const page = await applicationsApi.getMyApplications({
+        const page = await applicationsApi.getSeekerApplications({
           pageNumber: targetPage,
           pageSize: PAGE_SIZE,
           status: targetStatus || null,

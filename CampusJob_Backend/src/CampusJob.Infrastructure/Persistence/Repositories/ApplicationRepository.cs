@@ -15,7 +15,7 @@ using MySqlConnector;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
-public class ApplicationRepository : IApplicationRepository
+public partial class ApplicationRepository : IApplicationRepository
 {
     private readonly CampusJobDbContext _dbContext;
 
@@ -47,64 +47,40 @@ public class ApplicationRepository : IApplicationRepository
             var parents = await _dbContext.JobSeekers.FromSqlInterpolated($"SELECT * FROM jobseeker WHERE id = {owner} FOR UPDATE")
                 .AsNoTracking().ToListAsync(cancellationToken);
             if (parents.Count == 0) return new([], [], []);
-            // All compliant writers lock the owner first. Lock parent jobs in a global order
-            // before their child schedules: this also serializes project seats across seekers.
-            var targets = await _dbContext.Applications.AsNoTracking().Where(item => item.JobSeekerId == owner &&
+            // Own active rows cannot be inserted by compliant writers while the parent is locked.
+            var ids = await _dbContext.Applications.AsNoTracking().Where(item => item.JobSeekerId == owner &&
                 (item.Id == selectedId || item.Status == ApplicationStatus.Pending || item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed))
-                .Select(item => new { item.JobId, item.JobTimeSlotId, item.JobRecurringShiftId }).ToArrayAsync(cancellationToken);
-            var jobs = new Dictionary<long, Job>();
-            foreach (var id in targets.Select(item => item.JobId).Distinct().OrderBy(id => id))
-            {
-                var rows = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {id} FOR UPDATE")
-                    .AsNoTracking().ToListAsync(cancellationToken);
-                if (rows.Count == 0) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.OfferTermsInvalid);
-                var job = Refresh(rows[0]);
-                await _dbContext.Entry(job).Reference(item => item.Recruiter).LoadAsync(cancellationToken);
-                jobs.Add(id, job);
-            }
-            var slotIds = targets.Where(item => item.JobTimeSlotId.HasValue).Select(item => item.JobTimeSlotId!.Value)
-                .Distinct().OrderBy(id => id).ToArray();
-            var recurringIds = targets.Where(item => item.JobRecurringShiftId.HasValue).Select(item => item.JobRecurringShiftId!.Value)
-                .Distinct().OrderBy(id => id).ToArray();
-            var projectIds = targets.Where(item => !item.JobTimeSlotId.HasValue && !item.JobRecurringShiftId.HasValue)
-                .Select(item => item.JobId).Distinct().ToArray();
+                .Select(item => item.JobTimeSlotId).Distinct().OrderBy(id => id).ToArrayAsync(cancellationToken);
             var shifts = new List<JobTimeSlot>();
-            foreach (var id in slotIds)
+            foreach (var id in ids)
             {
                 var rows = await _dbContext.JobTimeSlots.FromSqlInterpolated($"SELECT * FROM job_time_slots WHERE id = {id} FOR UPDATE")
                     .AsNoTracking().ToListAsync(cancellationToken);
                 if (rows.Count > 0) shifts.Add(Refresh(rows[0]));
             }
-            var recurring = new List<JobRecurringShift>();
-            foreach (var id in recurringIds)
+            var jobs = new Dictionary<long, Job>();
+            foreach (var id in shifts.Select(shift => shift.JobId).Distinct().OrderBy(id => id))
             {
-                var rows = await _dbContext.JobRecurringShifts.FromSqlInterpolated($"SELECT * FROM job_recurring_shifts WHERE id = {id} FOR UPDATE")
+                var rows = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {id} FOR SHARE")
                     .AsNoTracking().ToListAsync(cancellationToken);
-                if (rows.Count > 0) recurring.Add(Refresh(rows[0]));
+                if (rows.Count == 0) continue;
+                var job = Refresh(rows[0]);
+                await _dbContext.Entry(job).Reference(item => item.Recruiter).LoadAsync(cancellationToken);
+                jobs.Add(id, job);
             }
             var ownRows = await _dbContext.Applications.FromSqlInterpolated($"SELECT * FROM applications WHERE jobseeker_id = {owner} AND (id = {selectedId} OR status IN ('PENDING','OFFERED','CONFIRMED')) ORDER BY id FOR UPDATE")
                 .AsNoTracking().ToListAsync(cancellationToken);
             var own = ownRows.Select(Refresh).ToArray();
-            void BindTarget(Domain.Entities.Application item)
+            foreach (var item in own)
             {
-                if (!jobs.TryGetValue(item.JobId, out var job) ||
-                    !CampusJob.Domain.Rules.ApplicationTargetRules.IsValid(job.JobType, item.JobId, item.JobTimeSlotId, item.JobRecurringShiftId))
-                    throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.OfferTermsInvalid);
-                item.Job = job;
-                item.JobTimeSlot = item.JobTimeSlotId.HasValue ? shifts.SingleOrDefault(shift => shift.Id == item.JobTimeSlotId && shift.JobId == item.JobId) : null;
-                item.JobRecurringShift = item.JobRecurringShiftId.HasValue ? recurring.SingleOrDefault(shift => shift.Id == item.JobRecurringShiftId && shift.JobId == item.JobId) : null;
-                if (item.JobTimeSlotId.HasValue && item.JobTimeSlot is null || item.JobRecurringShiftId.HasValue && item.JobRecurringShift is null)
-                    throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.OfferTermsInvalid);
+                item.JobTimeSlot = shifts.Single(shift => shift.Id == item.JobTimeSlotId);
+                item.Job = jobs[item.JobId];
             }
-            foreach (var item in own) BindTarget(item);
-            var reservations = await _dbContext.Applications.AsNoTracking().Where(item =>
-                (item.JobTimeSlotId.HasValue && slotIds.Contains(item.JobTimeSlotId.Value) ||
-                 item.JobRecurringShiftId.HasValue && recurringIds.Contains(item.JobRecurringShiftId.Value) ||
-                 projectIds.Contains(item.JobId) && !item.JobTimeSlotId.HasValue && !item.JobRecurringShiftId.HasValue) &&
+            var reservations = await _dbContext.Applications.AsNoTracking().Where(item => ids.Contains(item.JobTimeSlotId) &&
                 (item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed || item.Status == ApplicationStatus.Completed))
                 .ToListAsync(cancellationToken);
-            foreach (var item in reservations) BindTarget(item);
-            return new(own, shifts, reservations, recurring, jobs.Values.ToArray());
+            foreach (var item in reservations) item.JobTimeSlot = shifts.Single(shift => shift.Id == item.JobTimeSlotId);
+            return new(own, shifts, reservations);
         }
         catch (MySqlException error) when (error.Number is 1205 or 1213)
         { throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ApplicationConcurrencyConflict); }
@@ -144,9 +120,7 @@ public class ApplicationRepository : IApplicationRepository
 
     public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
     {
-        return await _dbContext.Applications.AsNoTracking()
-            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
-            .Include(a => a.JobRecurringShift)
+        return await _dbContext.Applications
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Job)
                     .ThenInclude(j => j.Recruiter)
@@ -206,8 +180,8 @@ public class ApplicationRepository : IApplicationRepository
             .Skip((pageNumber - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
         if (items.Count == 0) return (Array.Empty<OfferInboxEntry>(), count);
-        var confirmed = (await GetBySeekerIdAsync(jobSeekerId, cancellationToken)).Where(a => a.Status == ApplicationStatus.Confirmed).ToArray();
-        var entries = items.Select(a => new OfferInboxEntry(a, confirmed.Any(other => OfferImpactCalculator.Overlaps(a, other)))).ToArray();
+        var confirmed = (await GetSeekerApplicationsAsync(jobSeekerId, cancellationToken)).Where(a => a.Status == ApplicationStatus.Confirmed).ToArray();
+        var entries = items.Select(a => new OfferInboxEntry(a, confirmed.Any(other => OfferImpactCalculator.SeekerOverlaps(a, other)))).ToArray();
         return (entries, count);
     }
 
@@ -394,8 +368,6 @@ public class ApplicationRepository : IApplicationRepository
             .Include(a => a.JobSeeker)
                 .ThenInclude(js => js.JobSeekerSkills)
                     .ThenInclude(jss => jss.Skill)
-            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
-            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Applications)
             .Include(a => a.JobRecurringShift)
@@ -462,8 +434,6 @@ public class ApplicationRepository : IApplicationRepository
             .AsSplitQuery()
             .Include(a => a.Job).ThenInclude(j => j.JobCandidateCriteria)
             .Include(a => a.Job).ThenInclude(j => j.Applications)
-            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
-            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot).ThenInclude(ts => ts.Applications)
             .Include(a => a.JobRecurringShift).ThenInclude(rs => rs.Applications)
             .Include(a => a.JobSeeker).ThenInclude(js => js.User)
@@ -480,8 +450,6 @@ public class ApplicationRepository : IApplicationRepository
     public async Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(long jobId, long applicationId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Applications
-            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
-            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)
                 .ThenInclude(ts => ts.Applications)
             .Include(a => a.JobRecurringShift)
@@ -511,8 +479,6 @@ public class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications
             .AsNoTracking()
             .Include(a => a.Job)
-            .Include(a => a.Job).ThenInclude(j => j.Recruiter)
-            .Include(a => a.JobRecurringShift)
             .Include(a => a.JobTimeSlot)
             .Include(a => a.JobRecurringShift)
             .Include(a => a.JobSeeker)

@@ -93,19 +93,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 throw new AppException(ErrorCode.ShiftNotStartedCannotMarkOutcome);
 
             var previousStatus = application.Status;
-            await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
+            await _unitOfWork.BeginTransactionAsync(cancellationToken);
             try
             {
-                var snapshot = await _applicationRepository.GetOfferMutationSnapshotAsync(application.JobSeekerId, application.Id, cancellationToken);
-                application = snapshot.Applications.SingleOrDefault(a => a.Id == command.ApplicationId && a.JobId == command.JobId)
-                    ?? throw new AppException(ErrorCode.ApplicationNotFound);
-                if (application.Status != ApplicationStatus.Confirmed)
-                    throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
-                job = application.Job ?? job;
-                if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
-                    throw new AppException(ErrorCode.JobForbidden);
-                nowUtc = DateTime.UtcNow;
-                previousStatus = application.Status;
                 ApplicationTransitions.Apply(application, ApplicationStatus.NoShow, nowUtc);
                 application.StatusReason = "CANDIDATE_NO_SHOW";
                 application.UpdatedAtUtc = nowUtc;

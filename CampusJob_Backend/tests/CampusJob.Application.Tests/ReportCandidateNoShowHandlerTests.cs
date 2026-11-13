@@ -657,12 +657,6 @@ public class ReportCandidateNoShowHandlerTests
 
     private sealed class FakeApplicationRepository : IApplicationRepository
     {
-        public Task<CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner,long selectedId,CancellationToken token=default)
-        {
-            var a=ApplicationWithShiftToReturn;
-            return Task.FromResult(new CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot(a is null?[]:[a],a?.JobTimeSlot is null?[]:[a.JobTimeSlot],a?.JobTimeSlot?.Applications.ToArray()??[]));
-        }
-
         public ApplicationEntity? ApplicationWithShiftToReturn { get; set; }
         public ApplicationEntity? UpdatedApplication { get; private set; }
         public ApplicationStatusHistory? AddedStatusHistory { get; private set; }

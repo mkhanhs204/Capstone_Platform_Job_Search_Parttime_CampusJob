@@ -1,5 +1,3 @@
-using CampusJob.Application.Features.Applications;
-using CampusJob.Application.Features.Offers;
 using System.Text.Json;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Matching.DTOs;
@@ -43,7 +41,6 @@ public class MatchingCoordinator : IMatchingCoordinator
         var preferredCatIds = new HashSet<int>();
         var weeklySchedules = (IReadOnlyList<JobSeekerSchedule>)Array.Empty<JobSeekerSchedule>();
         var specificBusyDates = (IReadOnlyList<JobSeekerSpecificBusyDate>)Array.Empty<JobSeekerSpecificBusyDate>();
-        var confirmedApps = new List<CampusJob.Domain.Entities.Application>();
         var confirmedShifts = (IReadOnlyList<JobTimeSlot>)Array.Empty<JobTimeSlot>();
 
         var seekerLocation = new GeoLocation(query.Latitude, query.Longitude);
@@ -62,7 +59,6 @@ public class MatchingCoordinator : IMatchingCoordinator
             if (_applicationRepository != null)
             {
                 var seekerApps = await _applicationRepository.GetBySeekerIdAsync(query.JobSeekerId, cancellationToken);
-                confirmedApps = seekerApps.Where(a=>a.Status == ApplicationStatus.Confirmed).ToList();
                 confirmedShifts = seekerApps
                     .Where(a => a.Status == ApplicationStatus.Confirmed && a.JobTimeSlot != null && a.JobTimeSlot.WorkDate >= today)
                     .Select(a => a.JobTimeSlot!)
@@ -92,9 +88,6 @@ public class MatchingCoordinator : IMatchingCoordinator
         foreach (var job in activeJobs)
         {
             var isRemote = job.IsRemote;
-            job.JobTimeSlots = job.JobTimeSlots.Where(s=> !confirmedApps.Any(a=>ApplicationWorkSchedule.Overlaps(new(){Job=job,JobId=job.Id,JobTimeSlot=s,JobTimeSlotId=s.Id},a))).ToList();
-            job.RecurringShifts = job.RecurringShifts.Where(s=>OfferDeadlinePolicy.GetMaximumDeadlineUtc(new(){Job=job,JobId=job.Id,JobRecurringShift=s,JobRecurringShiftId=s.Id},now).HasValue && !confirmedApps.Any(a=>ApplicationWorkSchedule.Overlaps(new(){Job=job,JobId=job.Id,JobRecurringShift=s,JobRecurringShiftId=s.Id},a))).ToList();
-            if (CampusJob.Application.Features.Jobs.JobAvailability.Count(job,now)<=0) continue;
             var jobLocation = job.Location != null ? new GeoLocation(job.Location.Y, job.Location.X) : new GeoLocation(0, 0);
             var hasLocationInfo = (seekerLocation.Latitude != 0 || seekerLocation.Longitude != 0) &&
                                   (jobLocation.Latitude != 0 || jobLocation.Longitude != 0);

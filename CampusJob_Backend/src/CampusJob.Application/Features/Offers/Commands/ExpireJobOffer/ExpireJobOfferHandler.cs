@@ -23,7 +23,7 @@ public class ExpireJobOfferHandler(IApplicationRepository applications, IUnitOfW
         await unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
         try
         {
-            var snapshot = await applications.GetOfferMutationSnapshotAsync(command.JobSeekerId, command.ApplicationId, cancellationToken);
+            var snapshot = await applications.GetSeekerOfferMutationSnapshotAsync(command.JobSeekerId, command.ApplicationId, cancellationToken);
             var item = snapshot.Applications.SingleOrDefault(row => row.Id == command.ApplicationId && row.JobSeekerId == command.JobSeekerId);
             var now = clock.UtcNow; // Read after lock waits, using the same policy as confirm/decline.
             if (item is null || item.Status != ApplicationStatus.Offered)

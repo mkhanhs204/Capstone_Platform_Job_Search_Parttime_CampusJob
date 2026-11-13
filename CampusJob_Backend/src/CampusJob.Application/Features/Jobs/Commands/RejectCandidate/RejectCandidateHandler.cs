@@ -57,8 +57,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
             if (application.Status != ApplicationStatus.Pending)
                 throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
 
+            if (application.JobTimeSlot is null)
+                throw new AppException(ErrorCode.JobShiftNotFound);
 
-            if (job.JobType == JobType.SpecificShift && application.JobTimeSlot is null) throw new AppException(ErrorCode.JobShiftNotFound);
             await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
             try
             {
@@ -68,8 +69,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
                 if (application.Status != ApplicationStatus.Pending) throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
                 job = application.Job;
                 if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase)) throw new AppException(ErrorCode.JobForbidden);
-                var shift = application.JobTimeSlot;
-                if (job.JobType == JobType.SpecificShift && shift is null) throw new AppException(ErrorCode.JobShiftNotFound);
+                var shift = application.JobTimeSlot
+                    ?? throw new AppException(ErrorCode.JobShiftNotFound);
                 var nowUtc = DateTime.UtcNow;
                 var previousStatus = application.Status;
                 ApplicationTransitions.Apply(application, ApplicationStatus.Rejected, nowUtc);
@@ -93,7 +94,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
                     UserId = application.JobSeekerId,
                     NotificationType = "APPLICATION_REJECTED",
                     Title = "Cập nhật kết quả ứng tuyển",
-                    Content = $"Rất tiếc, hồ sơ ứng tuyển của bạn cho công việc '{job.Title}' đã được cập nhật chưa phù hợp trong đợt tuyển này.",
+                    Content = $"Rất tiếc, hồ sơ ứng tuyển của bạn cho công việc '{job.Title}' (Ca ngày {shift.WorkDate:yyyy-MM-dd}) chưa phù hợp trong đợt tuyển này.",
                     IsRead = false,
                     CreatedAtUtc = nowUtc
                 };
@@ -107,26 +108,26 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
                     {
                         applicationId = application.Id,
                         jobId = job.Id,
-                        jobTimeSlotId = application.JobTimeSlotId,
+                        jobTimeSlotId = shift.Id,
                         newStatus = "REJECTED"
                     }),
                     DeliveryStatus = NotificationOutboxDeliveryStatus.Pending,
                     CreatedAtUtc = nowUtc
                 };
                 await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
-                var (confirmedCount, activeOfferedCount, availableVacancies) = snapshot.Capacity(application, nowUtc, validateTerms: false);
+                var (confirmedCount, activeOfferedCount, availableVacancies) = snapshot.Capacity(shift, nowUtc, validateTerms: false);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
                 return Result<CandidateDecisionResultDto>.Success(new CandidateDecisionResultDto
                 {
                     ApplicationId = application.Id,
                     JobId = job.Id,
-                    JobTimeSlotId = application.JobTimeSlotId, JobRecurringShiftId = application.JobRecurringShiftId,
+                    JobTimeSlotId = shift.Id,
                     JobSeekerId = application.JobSeekerId,
                     PreviousStatus = previousStatus,
                     CurrentStatus = application.Status,
                     StatusReason = application.StatusReason,
                     UpdatedAtUtc = application.UpdatedAtUtc,
-                    ShiftVacancies = application.JobRecurringShift?.Vacancies ?? shift?.Vacancies ?? job.Vacancies,
+                    ShiftVacancies = shift.Vacancies,
                     ShiftConfirmedCount = confirmedCount,
                     ShiftActiveOfferedCount = activeOfferedCount,
                     ShiftAvailableVacancies = availableVacancies,

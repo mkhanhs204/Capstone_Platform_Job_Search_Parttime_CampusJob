@@ -498,7 +498,7 @@ public class SendJobOfferHandlerTests
         Assert.NotNull(notif);
         Assert.Equal("seeker_xyz", notif.UserId);
         Assert.Equal("JOB_OFFER_RECEIVED", notif.NotificationType);
-        Assert.Equal("Bạn có lời mời nhận việc mới", notif.Title);
+        Assert.Equal("New job offer", notif.Title);
         Assert.Contains("Nhân viên Kho", notif.Content);
         Assert.False(notif.IsRead);
 

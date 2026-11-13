@@ -20,7 +20,11 @@ export type AiScreeningTaskStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FA
 
 export type CriteriaMatchStatus = "MATCH" | "NO_MATCH" | "UNKNOWN"
 
-export interface ApplicationSummaryDto extends ApplicationWork {
+// Legacy discovery/calendar consumers keep their original numeric shift contract.
+export type ApplicationSummaryDto = Omit<SeekerApplicationSummaryDto, "jobTimeSlotId"> & { jobTimeSlotId: number }
+export type SeekerPaginatedApplicationsDto = Omit<PaginatedApplicationsDto, "items"> & { items: SeekerApplicationSummaryDto[] }
+
+export interface SeekerApplicationSummaryDto extends ApplicationWork {
   id: number
   jobId: number
   jobTimeSlotId: number | null
@@ -134,11 +138,7 @@ export interface PublicJobRecruiterSummaryDto {
   isVerified?: boolean
 }
 
-export interface PublicJobDetailDto extends ApplicationWork {
- recurringShifts?: import("./recruiters").JobRecurringShiftDto[]
- remainingVacancies?: number
- vacancies?: number
- coverImageUrl?: string | null
+export interface PublicJobDetailDto {
   id: number
   title: string
   description: string
@@ -493,7 +493,7 @@ function normalizeTimeString(raw: unknown): string {
   return text
 }
 
-function normalizeApplicationSummaryDto(raw: any): ApplicationSummaryDto {
+function normalizeApplicationSummaryDto(raw: any): SeekerApplicationSummaryDto {
   return {
     id: Number(raw.id),
     jobId: Number(raw.jobId),
@@ -653,8 +653,6 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
     : []
 
   return {
-    ...normalizeWork(raw),
-    recurringShifts: raw.recurringShifts ?? [], remainingVacancies: raw.remainingVacancies ?? 0, vacancies: raw.vacancies, coverImageUrl:raw.coverImageUrl,
     id: Number(raw?.id ?? fallbackJobId),
     title: String(raw?.title ?? ""),
     description: String(raw?.description ?? ""),
@@ -695,6 +693,11 @@ export const applicationsApi = {
    * 09.01 — Xem lịch sử ứng tuyển của chính mình có lọc theo trạng thái và phân trang (UC-28, UC-40)
    */
   async getMyApplications(params?: GetMyApplicationsParams): Promise<PaginatedApplicationsDto> {
+    const page = await applicationsApi.getSeekerApplications(params)
+    return { ...page, items: page.items.map(item => ({ ...item, jobTimeSlotId: item.jobTimeSlotId ?? 0 })) }
+  },
+
+  async getSeekerApplications(params?: GetMyApplicationsParams): Promise<SeekerPaginatedApplicationsDto> {
     const queryParams: Record<string, string | number> = {}
     if (params?.pageNumber !== undefined) queryParams.pageNumber = params.pageNumber
     if (params?.pageSize !== undefined) queryParams.pageSize = params.pageSize

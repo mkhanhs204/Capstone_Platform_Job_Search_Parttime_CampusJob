@@ -23,7 +23,7 @@ public class ApplyForShiftHandler(
     IProtectedDocumentStorage storage,
     IClock clock,
     IAnomalySpamTracker? spamTracker = null,
-    ILogger<ApplyForShiftHandler>? logger = null, IJobRepository? jobs = null)
+    ILogger<ApplyForShiftHandler>? logger = null, IApplicationRepository? jobs = null)
 {
     public async Task<Result<long>> HandleAsync(ApplyForShiftCommand command, CancellationToken cancellationToken = default)
     {
@@ -65,7 +65,7 @@ public class ApplyForShiftHandler(
             }
             else
             {
-                var own = await applicationRepository.GetBySeekerIdAsync(userId, cancellationToken);
+                var own = await applicationRepository.GetSeekerApplicationsAsync(userId, cancellationToken);
                 if (own.Any(a => a.JobId == job.Id && a.JobTimeSlotId == target.JobTimeSlotId && a.JobRecurringShiftId == target.JobRecurringShiftId)) throw new AppException(ErrorCode.ApplicationAlreadyExists);
                 if (own.Any(a => a.Status == ApplicationStatus.Confirmed && CampusJob.Application.Features.Applications.ApplicationWorkSchedule.Overlaps(target, a))) throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
             }
