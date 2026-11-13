@@ -1,3 +1,5 @@
+using CampusJob.Application.Features.Applications;
+using CampusJob.Application.Features.Offers;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.DTOs;
@@ -13,7 +15,7 @@ using MySqlConnector;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
-public class ApplicationRepository : IApplicationRepository
+public partial class ApplicationRepository : IApplicationRepository
 {
     private readonly CampusJobDbContext _dbContext;
 
@@ -33,54 +35,10 @@ public class ApplicationRepository : IApplicationRepository
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
     }
 
-    public async Task<OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner, long selectedId,
+    // Compatibility entrypoint: all reservation writers now share the same locked snapshot.
+    public Task<OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner, long selectedId,
         CancellationToken cancellationToken = default)
-    {
-        if (_dbContext.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.ReadCommitted)
-            throw new InvalidOperationException("Offer mutation reads require a READ COMMITTED transaction.");
-        try
-        {
-            var parents = await _dbContext.JobSeekers.FromSqlInterpolated($"SELECT * FROM jobseeker WHERE id = {owner} FOR UPDATE")
-                .AsNoTracking().ToListAsync(cancellationToken);
-            if (parents.Count == 0) return new([], [], []);
-            // Own active rows cannot be inserted by compliant writers while the parent is locked.
-            var ids = await _dbContext.Applications.AsNoTracking().Where(item => item.JobSeekerId == owner &&
-                (item.Id == selectedId || item.Status == ApplicationStatus.Pending || item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed))
-                .Select(item => item.JobTimeSlotId).Distinct().OrderBy(id => id).ToArrayAsync(cancellationToken);
-            var shifts = new List<JobTimeSlot>();
-            foreach (var id in ids)
-            {
-                var rows = await _dbContext.JobTimeSlots.FromSqlInterpolated($"SELECT * FROM job_time_slots WHERE id = {id} FOR UPDATE")
-                    .AsNoTracking().ToListAsync(cancellationToken);
-                if (rows.Count > 0) shifts.Add(Refresh(rows[0]));
-            }
-            var jobs = new Dictionary<long, Job>();
-            foreach (var id in shifts.Select(shift => shift.JobId).Distinct().OrderBy(id => id))
-            {
-                var rows = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {id} FOR SHARE")
-                    .AsNoTracking().ToListAsync(cancellationToken);
-                if (rows.Count == 0) continue;
-                var job = Refresh(rows[0]);
-                await _dbContext.Entry(job).Reference(item => item.Recruiter).LoadAsync(cancellationToken);
-                jobs.Add(id, job);
-            }
-            var ownRows = await _dbContext.Applications.FromSqlInterpolated($"SELECT * FROM applications WHERE jobseeker_id = {owner} AND (id = {selectedId} OR status IN ('PENDING','OFFERED','CONFIRMED')) ORDER BY id FOR UPDATE")
-                .AsNoTracking().ToListAsync(cancellationToken);
-            var own = ownRows.Select(Refresh).ToArray();
-            foreach (var item in own)
-            {
-                item.JobTimeSlot = shifts.Single(shift => shift.Id == item.JobTimeSlotId);
-                item.Job = jobs[item.JobId];
-            }
-            var reservations = await _dbContext.Applications.AsNoTracking().Where(item => ids.Contains(item.JobTimeSlotId) &&
-                (item.Status == ApplicationStatus.Offered || item.Status == ApplicationStatus.Confirmed || item.Status == ApplicationStatus.Completed))
-                .ToListAsync(cancellationToken);
-            foreach (var item in reservations) item.JobTimeSlot = shifts.Single(shift => shift.Id == item.JobTimeSlotId);
-            return new(own, shifts, reservations);
-        }
-        catch (MySqlException error) when (error.Number is 1205 or 1213)
-        { throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ApplicationConcurrencyConflict); }
-    }
+        => GetSeekerOfferMutationSnapshotAsync(owner, selectedId, cancellationToken);
 
     private T Refresh<T>(T fresh) where T : class
     {
@@ -109,22 +67,16 @@ public class ApplicationRepository : IApplicationRepository
         return await _dbContext.Applications.AsNoTracking()
             .Where(item => item.Id > afterApplicationId && item.Status == ApplicationStatus.Offered &&
                 (!item.OfferedAtUtc.HasValue || !item.OfferExpiresAtUtc.HasValue || item.OfferExpiresAtUtc <= nowUtc ||
-                 item.OfferedAtUtc <= twelveHoursAgo || item.JobTimeSlot.WorkDate < date ||
-                 item.JobTimeSlot.WorkDate == date && item.JobTimeSlot.StartTime <= time))
+                 item.OfferedAtUtc <= twelveHoursAgo ||
+                 item.JobTimeSlotId.HasValue && (item.JobTimeSlot.WorkDate < date ||
+                     item.JobTimeSlot.WorkDate == date && item.JobTimeSlot.StartTime <= time)))
             .OrderBy(item => item.Id).Take(batchSize)
             .Select(item => new OfferExpirationCandidateDto(item.Id, item.JobSeekerId)).ToArrayAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
-    {
-        return await _dbContext.Applications
-            .Include(a => a.JobTimeSlot)
-                .ThenInclude(ts => ts.Job)
-                    .ThenInclude(j => j.Recruiter)
-            .Where(a => a.JobSeekerId == seekerId)
-            .OrderByDescending(a => a.AppliedAtUtc)
-            .ToListAsync(cancellationToken);
-    }
+    public Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId,
+        CancellationToken cancellationToken = default)
+        => GetSeekerApplicationsAsync(seekerId, cancellationToken);
 
     public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
@@ -139,6 +91,8 @@ public class ApplicationRepository : IApplicationRepository
 
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
+            .Include(application => application.Job).ThenInclude(j => j.Recruiter)
+            .Include(application => application.JobRecurringShift)
             .Include(application => application.JobTimeSlot)
                 .ThenInclude(shift => shift.Job)
                     .ThenInclude(job => job.Recruiter)
@@ -168,21 +122,15 @@ public class ApplicationRepository : IApplicationRepository
             .Include(application => application.Job)
                 .ThenInclude(job => job.Recruiter)
                     .ThenInclude(recruiter => recruiter.User)
+            .Include(application => application.Job).ThenInclude(j => j.Recruiter)
+            .Include(application => application.JobRecurringShift)
             .Include(application => application.JobTimeSlot)
             .OrderByDescending(application => application.OfferedAtUtc).ThenByDescending(application => application.Id)
             .Skip((pageNumber - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
         if (items.Count == 0) return (Array.Empty<OfferInboxEntry>(), count);
-        var firstDate = items.Min(a => a.JobTimeSlot.WorkDate);
-        var lastDate = items.Max(a => a.JobTimeSlot.WorkDate);
-        var minDate = firstDate == DateOnly.MinValue ? firstDate : firstDate.AddDays(-1);
-        var maxDate = lastDate == DateOnly.MaxValue ? lastDate : lastDate.AddDays(1);
-        var confirmed = await _dbContext.Applications.AsNoTracking().Include(a => a.JobTimeSlot)
-            .Where(a => a.JobSeekerId == jobSeekerId && a.Status == ApplicationStatus.Confirmed &&
-                a.JobTimeSlot.WorkDate >= minDate && a.JobTimeSlot.WorkDate <= maxDate).ToListAsync(cancellationToken);
-        var entries = items.Select(a => new OfferInboxEntry(a, confirmed.Any(other => other.Id != a.Id &&
-            CampusJob.Domain.Rules.ShiftTimeRules.DoShiftsOverlap(a.JobTimeSlot.WorkDate, a.JobTimeSlot.StartTime, a.JobTimeSlot.EndTime,
-                other.JobTimeSlot.WorkDate, other.JobTimeSlot.StartTime, other.JobTimeSlot.EndTime)))).ToArray();
+        var confirmed = (await GetSeekerApplicationsAsync(jobSeekerId, cancellationToken)).Where(a => a.Status == ApplicationStatus.Confirmed).ToArray();
+        var entries = items.Select(a => new OfferInboxEntry(a, confirmed.Any(other => OfferImpactCalculator.SeekerOverlaps(a, other)))).ToArray();
         return (entries, count);
     }
 
@@ -192,6 +140,8 @@ public class ApplicationRepository : IApplicationRepository
         return _dbContext.Applications.AsNoTracking()
             .Include(application => application.Job)
                 .ThenInclude(job => job.Recruiter)
+            .Include(application => application.Job).ThenInclude(j => j.Recruiter)
+            .Include(application => application.JobRecurringShift)
             .Include(application => application.JobTimeSlot)
             .Include(application => application.ApplicationStatusHistories)
             .Include(application => application.ApplicationCriteriaResults)
@@ -562,8 +512,34 @@ public class ApplicationRepository : IApplicationRepository
             .AsSplitQuery()
             .Include(a => a.Job)
                 .ThenInclude(j => j.JobCandidateCriteria)
+            .Include(a => a.Job)
+                .ThenInclude(j => j.Category)
+            .Include(a => a.JobTimeSlot)
+            .Include(a => a.JobRecurringShift)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.User)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.JobSeekerCv)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.JobSeekerSkills)
+                    .ThenInclude(jss => jss.Skill)
             .Include(a => a.JobSeeker)
                 .ThenInclude(js => js.JobSeekerPortfolioMedia)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.WorkExperiences)
+                    .ThenInclude(we => we.Evidence)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.JobSeekerSchedules)
+                    .ThenInclude(s => s.JobSeekerBusySlots)
+                        .ThenInclude(bs => bs.TimeSlot)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.JobSeekerSpecificBusyDates)
+                    .ThenInclude(sbd => sbd.TimeSlot)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.JobSeekerPreference)
+            .Include(a => a.JobSeeker)
+                .ThenInclude(js => js.JobSeekerPreferredCategories)
+                    .ThenInclude(pc => pc.Category)
             .Include(a => a.AiScreeningTask)
             .Include(a => a.ApplicationCriteriaResults)
             .FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken);

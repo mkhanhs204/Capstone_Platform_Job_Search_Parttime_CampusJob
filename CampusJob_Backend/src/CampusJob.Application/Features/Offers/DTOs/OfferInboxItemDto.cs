@@ -1,4 +1,5 @@
 using CampusJob.Domain.Enums;
+using CampusJob.Application.Features.Applications.DTOs;
 
 namespace CampusJob.Application.Features.Offers.DTOs;
 
@@ -26,4 +27,4 @@ public sealed record OfferInboxItemDto(
     bool CanConfirm,
     bool CanDecline,
     string? CompanyLogoUrl = null,
-    string? Address = null);
+    string? Address = null) : ApplicationWorkDetailsDto;

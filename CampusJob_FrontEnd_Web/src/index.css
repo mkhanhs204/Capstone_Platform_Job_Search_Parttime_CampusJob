@@ -28,10 +28,8 @@
 
 @layer base {
   html {
-    scrollbar-width: none;
-  }
-  html::-webkit-scrollbar {
-    display: none;
+    overflow-y: scroll;
+    scrollbar-width: auto;
   }
 
   body {
@@ -91,11 +89,20 @@
 
 .wash {
   background:
-    radial-gradient(40rem 26rem at 8% 10%, #ffd3e0 0%, transparent 60%),
-    radial-gradient(36rem 24rem at 30% 90%, #e1d4ff 0%, transparent 60%),
-    radial-gradient(34rem 26rem at 55% 0%, #c9f5d0 0%, transparent 60%),
-    radial-gradient(40rem 30rem at 100% 40%, #c8e6ff 0%, transparent 60%),
+    radial-gradient(40rem 26rem at 8% 10%, #ffd3e088 0%, transparent 60%),
+    radial-gradient(36rem 24rem at 30% 90%, #e1d4ff88 0%, transparent 60%),
+    radial-gradient(34rem 26rem at 55% 0%, #c9f5d088 0%, transparent 60%),
+    radial-gradient(40rem 30rem at 100% 40%, #c8e6ff88 0%, transparent 60%),
     #fff;
+}
+
+.hero-wash {
+  background:
+    radial-gradient(38rem 24rem at 0% 0%, #ffe1ea 0%, transparent 62%),
+    radial-gradient(30rem 20rem at 48% -10%, #dcf7e6 0%, transparent 60%),
+    radial-gradient(34rem 26rem at 100% 30%, #dbeaff 0%, transparent 62%),
+    radial-gradient(30rem 18rem at 30% 110%, #ece6ff 0%, transparent 60%),
+    linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
 }
 
 .marker {
@@ -112,6 +119,32 @@
 @keyframes floaty {
   0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
   50% { transform: translateY(-8px) rotate(var(--r, 0deg)); }
+}
+
+.urgent-stage {
+  container-type: inline-size;
+  --urgent-gap: 12px;
+  --urgent-small-scale: 0.52;
+  --urgent-big-w: calc((100cqw - (4 * var(--urgent-gap))) / 4.04);
+  --urgent-small-w: calc(var(--urgent-big-w) * var(--urgent-small-scale));
+}
+
+.urgent-slot {
+  flex-shrink: 0;
+  transition:
+    width 1200ms cubic-bezier(0.42, 0, 0.2, 1),
+    margin-right 1200ms cubic-bezier(0.42, 0, 0.2, 1);
+  will-change: width, margin-right;
+}
+
+.urgent-slot-card {
+  width: var(--urgent-big-w);
+  transform-origin: left center;
+  transition:
+    transform 1200ms cubic-bezier(0.42, 0, 0.2, 1),
+    opacity 1200ms cubic-bezier(0.42, 0, 0.2, 1),
+    filter 1200ms cubic-bezier(0.42, 0, 0.2, 1);
+  will-change: transform, opacity;
 }
 
 @keyframes admin-log-drawer-in {

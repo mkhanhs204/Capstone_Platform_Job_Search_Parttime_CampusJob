@@ -31,6 +31,36 @@ public sealed class FeaturedJobScoringWorkerTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 
+    [Theory]
+    [InlineData(JobType.SpecificShift)]
+    [InlineData(JobType.RecurringParttime)]
+    [InlineData(JobType.ProjectDeadline)]
+    public async Task ScoreAvailabilityTracksAllJobTypesAndCompletedReservations(JobType type)
+    {
+        await using var context = new TestDbContext(CreateInMemoryOptions());
+        var now = DateTime.UtcNow;
+        var date = DateOnly.FromDateTime(now.AddDays(2));
+        var job = new Job { Id=101,JobType=type,Status=JobStatus.Open,AiModerationStatus=JobAiModerationStatus.Flagged,
+            ManagerModerationStatus=JobManagerModerationStatus.Approved,Vacancies=1,Deadline=now.AddDays(10),
+            RecruiterId="score-recruiter",Recruiter=new(){Id="score-recruiter",IsVerified=true},CategoryId=1,
+            Category=new(){Id=1,Name="Score category"},Urgent=true,ViewCount=7,CreatedAtUtc=now.AddDays(-1) };
+        if(type==JobType.SpecificShift)job.JobTimeSlots.Add(new(){Id=11,JobId=101,WorkDate=date,StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=1});
+        if(type==JobType.RecurringParttime)job.RecurringShifts.Add(new(){Id=12,JobId=101,StartDate=date,EndDate=date.AddDays(7),DaysOfWeek="[1,2,3,4,5,6,7]",StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=1});
+        context.Jobs.Add(job);await context.SaveChangesAsync();
+        var repository = new JobRepository(context);
+        var available = Assert.Single(await repository.GetFeaturedScoreInputsAsync(now,100,1));
+        Assert.True(available.HasAvailableShift);Assert.True(available.RecruiterIsVerified);
+        Assert.True(available.Urgent);Assert.Equal(7,available.ViewCount);Assert.Equal(0,available.ValidApplicationCount);
+        var completed = new CampusJob.Domain.Entities.Application { Id=20,JobId=101,Job=job,JobSeekerId="completed-owner",
+            JobTimeSlotId=type==JobType.SpecificShift?11:null,JobRecurringShiftId=type==JobType.RecurringParttime?12:null };
+        completed.MoveToTestStatus(ApplicationStatus.Completed);context.Applications.Add(completed);await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+        var full = Assert.Single(await repository.GetFeaturedScoreInputsAsync(now,100,1));
+        Assert.False(full.HasAvailableShift);Assert.Equal(1,full.ValidApplicationCount);
+        Assert.True(full.Urgent);Assert.Equal(7,full.ViewCount);Assert.True(full.RecruiterIsVerified);
+        Assert.Empty(await repository.GetFeaturedScoreInputsAsync(now,101,1));
+    }
+
     [Fact]
     public async Task RunOnceAsync_ComputesFeaturedScores_ResetsIneligible_AndSupportsViewCountAndDiversity()
     {

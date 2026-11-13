@@ -70,13 +70,16 @@ public class ConfirmJobCompletionHandlerTests
     {
         var job = CreateSampleJob();
         job.JobType = JobType.ProjectDeadline;
+        job.Deadline = DateTime.UtcNow.AddDays(10);
         job.Vacancies = 6;
         _jobRepo.JobToReturn = job;
         var application = CreateApplication();
         application.JobTimeSlotId = null;
         var activeOffer = CreateApplication(id: 4, status: ApplicationStatus.Offered);
+        activeOffer.OfferedAtUtc = DateTime.UtcNow.AddHours(-2);
         activeOffer.OfferExpiresAtUtc = DateTime.UtcNow.AddHours(1);
         var expiredOffer = CreateApplication(id: 5, status: ApplicationStatus.Offered);
+        expiredOffer.OfferedAtUtc = DateTime.UtcNow.AddHours(-2);
         expiredOffer.OfferExpiresAtUtc = DateTime.UtcNow.AddHours(-1);
         job.Applications =
         [
@@ -101,6 +104,7 @@ public class ConfirmJobCompletionHandlerTests
 
     private ConfirmJobCompletionHandler CreateHandler()
     {
+        _appRepo.SnapshotJob = _jobRepo.JobToReturn;
         return new ConfirmJobCompletionHandler(_currentUser, _jobRepo, _appRepo, _unitOfWork);
     }
 
@@ -701,6 +705,19 @@ public class ConfirmJobCompletionHandlerTests
 
     private sealed class FakeApplicationRepository : IApplicationRepository
     {
+        public Job? SnapshotJob { get; set; }
+        public Task<CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner,long selectedId,CancellationToken token=default)
+        {
+            var a=ApplicationWithShiftToReturn;
+            if (a is not null && SnapshotJob is not null) a.Job = SnapshotJob;
+            if (a?.JobRecurringShift is { } group && SnapshotJob is not null) { group.JobId = SnapshotJob.Id; group.Job = SnapshotJob; }
+            var rows = (SnapshotJob?.Applications ?? []).Concat(a?.JobRecurringShift?.Applications ?? [])
+                .Concat(a?.JobTimeSlot?.Applications ?? []).ToArray();
+            if (SnapshotJob?.JobType == JobType.ProjectDeadline)
+                foreach (var row in rows) { row.Job = SnapshotJob; row.JobTimeSlotId = null; row.JobTimeSlot = null; }
+            return Task.FromResult(new CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot(a is null?[]:[a],a?.JobTimeSlot is null?[]:[a.JobTimeSlot],rows));
+        }
+
         public ApplicationEntity? ApplicationWithShiftToReturn { get; set; }
         public ApplicationEntity? UpdatedApplication { get; private set; }
         public ApplicationStatusHistory? AddedStatusHistory { get; private set; }

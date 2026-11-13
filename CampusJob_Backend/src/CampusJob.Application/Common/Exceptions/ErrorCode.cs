@@ -333,6 +333,10 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode ApplicationAlreadyExists =
         new(3020, "You have already applied to this shift.", ErrorType.Conflict);
+    public static readonly ErrorCode ApplicationTargetInvalid =
+        new(3033, "The application target identifiers are invalid or do not belong to the selected job.", ErrorType.Validation);
+    public static readonly ErrorCode ApplicationTargetNotSupported =
+        new(3034, "Application submission for this job type is not enabled yet.", ErrorType.Conflict);
     public static readonly ErrorCode ApplicationShiftUnavailable =
         new(3021, "The selected shift has already started or has an invalid time range.", ErrorType.Conflict);
     public static readonly ErrorCode ApplicationConfirmedShiftConflict =

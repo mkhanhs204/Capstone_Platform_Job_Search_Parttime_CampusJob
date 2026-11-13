@@ -9,6 +9,6 @@
         bool? Urgent = null,
         DateOnly? WorkDate = null,
         TimeSpan? StartTime = null,
-        TimeSpan? EndTime = null
+        TimeSpan? EndTime = null, CampusJob.Domain.Enums.JobType? JobType = null, bool? IsRemote = null
     );
 }

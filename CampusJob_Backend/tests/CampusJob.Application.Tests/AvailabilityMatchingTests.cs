@@ -14,6 +14,42 @@ public class AvailabilityMatchingTests
 {
     private static readonly GeometryFactory GeoFactory = new(new PrecisionModel(), 4326);
 
+    [Theory]
+    [InlineData(JobType.SpecificShift)]
+    [InlineData(JobType.RecurringParttime)]
+    [InlineData(JobType.ProjectDeadline)]
+    public async Task RecommendationCountUsesRemainingTargetsIncludingCompletedReservations(JobType type)
+    {
+        var jobs = new FakeJobRepository();
+        var now = DateTime.UtcNow;
+        var date = DateOnly.FromDateTime(now.AddDays(2));
+        var job = new Job { Id=10, JobType=type, IsRemote=true, Salary=30000, Vacancies=2, Deadline=now.AddDays(10) };
+        if (type == JobType.SpecificShift)
+            job.JobTimeSlots = [new(){Id=11,JobId=10,WorkDate=date,StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=1},
+                new(){Id=12,JobId=10,WorkDate=date.AddDays(1),StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=1}];
+        if (type == JobType.RecurringParttime)
+            job.RecurringShifts = [new(){Id=11,JobId=10,StartDate=date,EndDate=date.AddDays(5),DaysOfWeek="[1,2,3,4,5,6,7]",StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=1},
+                new(){Id=12,JobId=10,StartDate=date,EndDate=date.AddDays(5),DaysOfWeek="[1,2,3,4,5,6,7]",StartTime=TimeSpan.FromHours(13),EndTime=TimeSpan.FromHours(17),Vacancies=1}];
+        var completed = new CampusJob.Domain.Entities.Application { Id=1,JobId=10,Job=job,
+            JobTimeSlotId=type==JobType.SpecificShift?11:null,JobRecurringShiftId=type==JobType.RecurringParttime?11:null };
+        completed.MoveToTestStatus(ApplicationStatus.Completed);
+        job.Applications.Add(completed); jobs.Jobs.Add(job);
+        var rows = await new MatchingCoordinator(jobs,new FakeJobSeekerRepository()).GetRecommendationsAsync(new(Latitude:0,Longitude:0));
+        Assert.Equal(1,Assert.Single(rows).AvailableShiftsCount);
+    }
+
+    [Fact]
+    public async Task PreviousSundayOvernightBusySlotBlocksMondayMorning()
+    {
+        var jobs = new FakeJobRepository(); var seeker = new FakeJobSeekerRepository();
+        var date = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        while(date.DayOfWeek!=DayOfWeek.Monday)date=date.AddDays(1);
+        jobs.Jobs.Add(new Job { Id=1, IsRemote=true, Salary=30000, JobTimeSlots=[new(){Id=11,JobId=1,WorkDate=date,StartTime=TimeSpan.FromHours(1),EndTime=TimeSpan.FromHours(3),Vacancies=1}] });
+        seeker.WeeklySchedules.Add(new(){DayOfWeek=ScheduleDay.Sunday,JobSeekerBusySlots=[new(){TimeSlot=new(){StartTime=TimeSpan.FromHours(22),EndTime=TimeSpan.FromHours(2)}}]});
+        var rows = await new MatchingCoordinator(jobs,seeker).GetRecommendationsAsync(new(JobSeekerId:"owner",Latitude:0,Longitude:0));
+        Assert.Empty(rows);
+    }
+
     [Fact]
     public async Task GetRecommendationsAsync_ShouldReturnRankedJobs_WithExplanation()
     {

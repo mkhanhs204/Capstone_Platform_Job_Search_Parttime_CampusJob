@@ -120,4 +120,58 @@ public class MatchingScoreCalculatorTests
         // Act & Assert
         Assert.True(shift1.OverlapsWith(shift2));
     }
+
+    [Fact]
+    public void Calculate_WithShiftSalaryType_ShouldNormalizeAndExplainCorrectly()
+    {
+        // Arrange
+        var calculator = new MatchingScoreCalculator();
+        var seekerLoc = new GeoLocation(21.0285, 105.8542);
+        var jobLoc = new GeoLocation(21.0285, 105.8542);
+        var actualEquivalentSalary = 40000m; // 160k / 4h ca
+        var expectedSalary = 30000m;
+        var rawSalary = 160000m;
+
+        // Act
+        var explanation = calculator.Calculate(
+            seekerLocation: seekerLoc,
+            jobLocation: jobLoc,
+            actualSalaryPerHour: actualEquivalentSalary,
+            expectedSalaryMin: expectedSalary,
+            isMatchingCategory: true,
+            availabilityRatio: 1.0,
+            salaryType: Enums.SalaryType.Shift,
+            originalSalary: rawSalary
+        );
+
+        // Assert
+        Assert.Equal(1.0, explanation.SalaryScore);
+        Assert.Contains(explanation.Highlights, h => h.Contains("Lương quy đổi ~40.000đ/h") && h.Contains("160.000đ/ca"));
+    }
+
+    [Fact]
+    public void Calculate_WithProjectSalaryType_ShouldAssignMaxSalaryScoreWithoutHourlyPenalty()
+    {
+        // Arrange
+        var calculator = new MatchingScoreCalculator();
+        var seekerLoc = new GeoLocation(21.0285, 105.8542);
+        var jobLoc = new GeoLocation(21.0285, 105.8542);
+        var projectFee = 2500000m;
+
+        // Act
+        var explanation = calculator.Calculate(
+            seekerLocation: seekerLoc,
+            jobLocation: jobLoc,
+            actualSalaryPerHour: projectFee,
+            expectedSalaryMin: 30000m,
+            isMatchingCategory: true,
+            availabilityRatio: 1.0,
+            salaryType: Enums.SalaryType.Project,
+            originalSalary: projectFee
+        );
+
+        // Assert
+        Assert.Equal(1.0, explanation.SalaryScore);
+        Assert.Contains(explanation.Highlights, h => h.Contains("Thù lao dự án trọn gói 2.500.000đ"));
+    }
 }

@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -46,16 +47,16 @@ public class GetMyApplicationsHandler
                 a.JobTimeSlotId,
                 job?.Title ?? string.Empty,
                 recruiter?.CompanyName ?? string.Empty,
-                a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-                a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
-                a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+                a.JobTimeSlot?.WorkDate ?? a.JobRecurringShift?.StartDate ?? DateOnly.MinValue,
+                a.JobTimeSlot?.StartTime ?? a.JobRecurringShift?.StartTime ?? TimeSpan.Zero,
+                a.JobTimeSlot?.EndTime ?? a.JobRecurringShift?.EndTime ?? TimeSpan.Zero,
                 job?.Salary,
                 a.Status,
                 a.AppliedAtUtc,
                 a.OfferExpiresAtUtc,
                 recruiter?.LogoUrl ?? recruiter?.User?.AvatarUrl,
                 job?.Address ?? recruiter?.CompanyAddress
-            );
+            ).WithWorkDetails(a);
         }).ToList();
 
         return Result<PaginatedResult<ApplicationDto>>.Success(

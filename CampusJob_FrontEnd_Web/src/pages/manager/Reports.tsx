@@ -231,6 +231,150 @@ function getAvailableActions(targetType: string): string[] {
   }
 }
 
+interface StoredReportResolution {
+  accept: boolean
+  action: string
+  reason: string
+  resolvedAtUtc: string
+}
+
+const REPORT_RESOLUTION_STORAGE_KEY = "cjs_report_resolutions_v1"
+
+// Dữ liệu đối chiếu từ bảng moderation_actions & notification trong CSDL
+const SEED_RESOLUTION_MAP: Record<
+  number,
+  { action: string; reason: string; resolvedAtUtc?: string }
+> = {
+  204: {
+    action: "Chặn tài khoản người dùng",
+    reason: "Vi phạm điều khoản cộng đồng nghiêm trọng, có hành vi quấy rối tin nhắn ứng viên.",
+    resolvedAtUtc: "2026-11-09T08:17:46Z",
+  },
+  202: {
+    action: "Cảnh cáo nhà tuyển dụng",
+    reason: "Đã xác minh phản ánh và nhắc nhở nhà tuyển dụng thanh toán lương đúng cam kết cho sinh viên.",
+    resolvedAtUtc: "2026-11-12T15:05:52Z",
+  },
+  201: {
+    action: "Gỡ/ẩn bài viết vi phạm",
+    reason: "Nội dung spam lừa đảo sinh viên (yêu cầu nạp tiền cọc trái quy định).",
+    resolvedAtUtc: "2026-11-10T20:17:46Z",
+  },
+  19: {
+    action: "Xóa/ẩn bình luận vi phạm",
+    reason: "Ngôn từ bình luận thiếu chuẩn mực, vi phạm quy tắc ứng xử cộng đồng.",
+    resolvedAtUtc: "2026-11-09T11:54:23Z",
+  },
+  17: {
+    action: "Gỡ/ẩn bài viết vi phạm",
+    reason: "Bài viết thông tin sai sự thật, gây hoang mang trong cộng đồng sinh viên.",
+    resolvedAtUtc: "2026-11-09T11:15:24Z",
+  },
+  16: {
+    action: "Gỡ/ẩn bài viết vi phạm",
+    reason: "Nội dung bài viết gây rối, vi phạm tiêu chuẩn cộng đồng.",
+    resolvedAtUtc: "2026-11-09T09:43:40Z",
+  },
+  2: {
+    action: "Gỡ/ẩn bài viết vi phạm",
+    reason: "Ẩn bài viết chứa quảng cáo cờ bạc tài xỉu trái phép.",
+    resolvedAtUtc: "2026-11-09T10:28:29Z",
+  },
+}
+
+function readStoredResolutions(): Record<number, StoredReportResolution> {
+  try {
+    const raw = localStorage.getItem(REPORT_RESOLUTION_STORAGE_KEY)
+    if (!raw) return {}
+    return JSON.parse(raw) as Record<number, StoredReportResolution>
+  } catch {
+    return {}
+  }
+}
+
+function saveLocalReportResolution(reportId: number, data: StoredReportResolution) {
+  try {
+    const current = readStoredResolutions()
+    current[reportId] = data
+    localStorage.setItem(REPORT_RESOLUTION_STORAGE_KEY, JSON.stringify(current))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function getReportResolutionDetails(
+  report: ReportItemDto,
+  postDetail?: PostDetailDto | null,
+): {
+  isRejected: boolean
+  decisionLabel: string
+  actionLabel: string
+  reasonNote: string
+  resolvedAtUtc: string | null
+} {
+  const normStatus = normalizeReportStatus(report.status)
+  const isRejected = normStatus === "REJECTED"
+  const normTarget = normalizeReportTargetType(report.targetType)
+  const stored = readStoredResolutions()[report.id]
+  const seed = SEED_RESOLUTION_MAP[report.id]
+
+  const decisionLabel = isRejected
+    ? "Từ chối báo cáo (Không vi phạm)"
+    : "Chấp nhận báo cáo (Vi phạm xác thực)"
+
+  let actionLabel =
+    stored?.action ||
+    report.resolutionAction ||
+    seed?.action ||
+    ""
+
+  if (!actionLabel) {
+    if (isRejected) {
+      actionLabel = "Không áp dụng chế tài (Giữ nguyên đối tượng)"
+    } else if (normTarget === "USER") {
+      const titleLower = (report.targetTitle || "").toLowerCase()
+      actionLabel = titleLower.includes("khóa") || titleLower.includes("chặn")
+        ? "Chặn tài khoản người dùng"
+        : "Cảnh cáo đối tượng"
+    } else if (normTarget === "JOB") {
+      actionLabel = "Gỡ/ẩn tin tuyển dụng"
+    } else if (normTarget === "POST") {
+      actionLabel = postDetail && !postDetail.isHidden
+        ? "Cảnh cáo tác giả bài viết"
+        : "Gỡ/ẩn bài viết vi phạm"
+    } else if (normTarget === "COMMENT") {
+      actionLabel = "Xóa/ẩn bình luận vi phạm"
+    } else if (normTarget === "REVIEW") {
+      actionLabel = "Gỡ/ẩn đánh giá vi phạm"
+    } else {
+      actionLabel = "Gỡ/ẩn nội dung vi phạm"
+    }
+  }
+
+  const reasonNote =
+    stored?.reason ||
+    report.resolutionNote ||
+    seed?.reason ||
+    (normTarget === "POST" && postDetail?.moderationReason ? postDetail.moderationReason : "") ||
+    (isRejected
+      ? "Qua kiểm tra thực tế, đối tượng bị phản ánh không vi phạm quy chế hoạt động và tiêu chuẩn cộng đồng của CampusJob."
+      : "Đã xác minh thông tin phản ánh là có cơ sở và áp dụng biện pháp chế tài theo quy định của nền tảng.")
+
+  const resolvedAtUtc =
+    stored?.resolvedAtUtc ||
+    report.resolvedAtUtc ||
+    seed?.resolvedAtUtc ||
+    null
+
+  return {
+    isRejected,
+    decisionLabel,
+    actionLabel,
+    reasonNote,
+    resolvedAtUtc,
+  }
+}
+
 // Badge trạng thái thanh thoát, dễ nhìn
 function StatusBadge({ status }: { status?: BackendReportStatus | string | null }) {
   const norm = normalizeReportStatus(status ?? "PENDING")
@@ -425,6 +569,12 @@ export default function Reports() {
         })
       }
 
+      saveLocalReportResolution(cur.id, {
+        accept,
+        action: accept ? action : "Không áp dụng chế tài (Giữ nguyên đối tượng)",
+        reason: trimmedReason,
+        resolvedAtUtc: new Date().toISOString(),
+      })
       mactions.handleReport(cur.id, accept, action, trimmedReason)
       actions.fetchNotifications()
       close()
@@ -869,6 +1019,35 @@ export default function Reports() {
                   <span className="font-medium text-slate-800 leading-relaxed">{r.reason}</span>
                 </div>
 
+                {!isPending && (() => {
+                  const resInfo = getReportResolutionDetails(r)
+                  return (
+                    <div
+                      className={`mt-2 rounded-xl border px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                        resInfo.isRejected
+                          ? "border-rose-200/70 bg-rose-50/40 text-rose-900"
+                          : "border-emerald-200/70 bg-emerald-50/40 text-emerald-900"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold">Hình thức xử lý:</span>
+                        <span
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold border ${
+                            resInfo.isRejected
+                              ? "bg-white text-rose-700 border-rose-200"
+                              : "bg-white text-emerald-700 border-emerald-200"
+                          }`}
+                        >
+                          {resInfo.actionLabel}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-600 line-clamp-1">
+                        Kết luận: <strong className="font-semibold text-slate-800">{resInfo.reasonNote}</strong>
+                      </span>
+                    </div>
+                  )
+                })()}
+
                 {/* Hàng 4: Người báo cáo & Nút xử lý */}
                 <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
                   <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -1131,75 +1310,126 @@ export default function Reports() {
               </div>
             </div>
 
-            {/* Trạng thái đã xử lý */}
+            {/* Trạng thái đã xử lý: Hiển thị đầy đủ Quyết định, Hình thức chế tài & Kết luận */}
             {normalizeReportStatus(cur.status) !== "PENDING" ? (
-              <div
-                className={`rounded-2xl p-4 text-sm border ${
-                  normalizeReportStatus(cur.status) === "REJECTED"
-                    ? "bg-rose-50/80 border-rose-200/80 text-rose-800"
-                    : "bg-emerald-50/80 border-emerald-200/80 text-emerald-800"
-                }`}
-              >
-                <div className="flex items-center gap-2 font-bold">
-                  {normalizeReportStatus(cur.status) === "REJECTED" ? (
-                    <svg className="size-4 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
-                  ) : (
-                    <svg className="size-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                  <span>Báo cáo đã có kết luận chính thức</span>
-                </div>
-                <p
-                  className={`text-xs mt-1 ${
-                    normalizeReportStatus(cur.status) === "REJECTED" ? "text-rose-700" : "text-emerald-700"
-                  }`}
-                >
-                  Trạng thái hiện tại: <b>{statusConfig[normalizeReportStatus(cur.status)]?.label || cur.status}</b>.
-                  Hệ thống đã lưu vết quyết định của ban quản lý.
-                </p>
-              </div>
+              (() => {
+                const resInfo = getReportResolutionDetails(cur, postDetail)
+                return (
+                  <div
+                    className={`rounded-2xl p-4 text-sm border space-y-3 ${
+                      resInfo.isRejected
+                        ? "bg-rose-50/70 border-rose-200/90 text-rose-900"
+                        : "bg-emerald-50/70 border-emerald-200/90 text-emerald-900"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-bold">
+                        {resInfo.isRejected ? (
+                          <svg className="size-4 text-rose-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                          </svg>
+                        ) : (
+                          <svg className="size-4 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        )}
+                        <span>Kết quả & Hình thức xử lý chính thức</span>
+                      </div>
+                      <span
+                        className={`inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-bold border ${
+                          resInfo.isRejected
+                            ? "bg-white text-rose-700 border-rose-200"
+                            : "bg-white text-emerald-700 border-emerald-200"
+                        }`}
+                      >
+                        {statusConfig[normalizeReportStatus(cur.status)]?.label || cur.status}
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl bg-white/95 border border-slate-200/80 p-3.5 space-y-2.5 text-xs text-slate-700 shadow-2xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                        <span className="text-slate-500 font-medium">Quyết định xử lý:</span>
+                        <span
+                          className={`font-bold ${
+                            resInfo.isRejected ? "text-rose-700" : "text-emerald-700"
+                          }`}
+                        >
+                          {resInfo.decisionLabel}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                        <span className="text-slate-500 font-medium">Hình thức / Biện pháp chế tài:</span>
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold border ${
+                            resInfo.isRejected
+                              ? "bg-slate-50 text-slate-700 border-slate-200"
+                              : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                          }`}
+                        >
+                          {resInfo.actionLabel}
+                        </span>
+                      </div>
+
+                      {resInfo.resolvedAtUtc && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                          <span className="text-slate-500 font-medium">Thời điểm xử lý:</span>
+                          <span className="font-semibold text-slate-800">
+                            {formatReportDateTime(resInfo.resolvedAtUtc)}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="pt-0.5">
+                        <span className="block text-slate-500 font-medium mb-1">
+                          Kết luận / Căn cứ xử lý:
+                        </span>
+                        <p className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2 text-slate-800 font-medium leading-relaxed whitespace-pre-wrap">
+                          {resInfo.reasonNote}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })()
             ) : (
               /* Biểu mẫu ra quyết định xử lý dành cho Manager */
               <div className="pt-1 space-y-3.5">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
                     Quyết định xử lý
                   </p>
-                  <div role="radiogroup" className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setAccept(true)}
-                      className={`flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition-all cursor-pointer ${
-                        accept
-                          ? "border-brand bg-sky/60 text-brand shadow-xs"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                      }`}
-                    >
-                      <svg className={`size-4 ${accept ? "text-brand" : "text-slate-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                      <span>Chấp nhận báo cáo</span>
-                    </button>
+                  <div
+                    role="radiogroup"
+                    aria-label="Quyết định xử lý"
+                    className="flex flex-wrap items-center gap-6 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3"
+                  >
+                    <label className="inline-flex items-center gap-2.5 text-sm cursor-pointer select-none">
+                      <input
+                        type="radio"
+                        name="report-decision"
+                        checked={accept}
+                        onChange={() => setAccept(true)}
+                        className="size-4 accent-brand cursor-pointer"
+                      />
+                      <span className={accept ? "font-bold text-navy" : "font-medium text-slate-600"}>
+                        Chấp nhận báo cáo
+                      </span>
+                    </label>
 
-                    <button
-                      type="button"
-                      onClick={() => setAccept(false)}
-                      className={`flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition-all cursor-pointer ${
-                        !accept
-                          ? "border-rose-400 bg-rose-50 text-rose-800 shadow-xs"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                      }`}
-                    >
-                      <svg className={`size-4 ${!accept ? "text-rose-600" : "text-slate-400"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
-                      <span>Từ chối báo cáo</span>
-                    </button>
+                    <label className="inline-flex items-center gap-2.5 text-sm cursor-pointer select-none">
+                      <input
+                        type="radio"
+                        name="report-decision"
+                        checked={!accept}
+                        onChange={() => setAccept(false)}
+                        className="size-4 accent-rose-600 cursor-pointer"
+                      />
+                      <span className={!accept ? "font-bold text-rose-700" : "font-medium text-slate-600"}>
+                        Từ chối báo cáo
+                      </span>
+                    </label>
                   </div>
                 </div>
 

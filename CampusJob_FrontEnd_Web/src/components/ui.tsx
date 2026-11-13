@@ -333,7 +333,24 @@ export function Header({ route }: { route: string }) {
             )
           })}
         </nav>
-        {!isAdmin && (
+        {!isAdmin && (route === "home" ? (
+          <button
+            type="button"
+            aria-label="Tìm việc"
+            title="Tìm việc"
+            onClick={() => {
+              const input = document.getElementById("home-job-search")
+              input?.scrollIntoView({ behavior: "smooth", block: "center" })
+              input?.focus({ preventScroll: true })
+            }}
+            className="ml-auto hidden size-10 place-items-center rounded-full border-2 border-rule text-ink-soft transition hover:border-brand hover:text-brand md:grid"
+          >
+            <svg viewBox="0 0 20 20" className="size-4.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="9" cy="9" r="6" />
+              <path d="m13.5 13.5 4 4" strokeLinecap="round" />
+            </svg>
+          </button>
+        ) : (
           <div className="ml-auto hidden md:flex items-center">
             <JobSearchBox
               variant="header"
@@ -342,7 +359,7 @@ export function Header({ route }: { route: string }) {
               onSubmitSearch={submitHeaderSearch}
             />
           </div>
-        )}
+        ))}
         {user ? (
           <div className={`relative hidden items-center gap-2.5 md:flex ${isAdmin ? "ml-auto" : ""}`}>
             {user.role === "recruiter" && (
