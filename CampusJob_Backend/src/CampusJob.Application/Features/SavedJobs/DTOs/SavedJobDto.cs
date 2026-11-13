@@ -12,4 +12,4 @@ public record SavedJobDto(
     bool IsExpired,
     DateTime SavedAtUtc,
     string? CategoryName = null
-);
+) : CampusJob.Application.Features.Applications.DTOs.ApplicationWorkDetailsDto;

@@ -117,6 +117,7 @@ public class JobRepository : IJobRepository
         var result = new List<Job>(limit);
         foreach (var job in candidates)
         {
+            if (CampusJob.Application.Features.Jobs.JobAvailability.Count(job, now) <= 0) continue;
             perRecruiter.TryGetValue(job.RecruiterId, out var count);
             if (count >= effectiveMaxPerRecruiter)
             {
@@ -406,14 +407,10 @@ public class JobRepository : IJobRepository
             jobsQuery = jobsQuery.Where(j => j.Urgent == criteria.Urgent.Value);
         }
 
-        if (criteria.WorkDate.HasValue || criteria.StartTime.HasValue || criteria.EndTime.HasValue)
-        {
-            jobsQuery = jobsQuery.Where(j => j.JobTimeSlots.Any(s =>
-                (!criteria.WorkDate.HasValue || s.WorkDate == criteria.WorkDate.Value) &&
-                (!criteria.StartTime.HasValue || s.StartTime >= criteria.StartTime.Value) &&
-                (!criteria.EndTime.HasValue || s.EndTime <= criteria.EndTime.Value)));
-        }
-        return await jobsQuery.ToListAsync(cancellationToken);
+        if (criteria.JobType.HasValue) jobsQuery = jobsQuery.Where(j => j.JobType == criteria.JobType.Value);
+        if (criteria.IsRemote.HasValue) jobsQuery = jobsQuery.Where(j => j.IsRemote == criteria.IsRemote.Value);
+        var jobs = await jobsQuery.AsSplitQuery().ToListAsync(cancellationToken);
+        return jobs.Where(job => CampusJob.Application.Features.Jobs.JobSearchSchedule.Matches(job, criteria)).ToArray();
     }
 
     public async Task<HashSet<long>> GetSavedJobIdsBySeekerAsync(

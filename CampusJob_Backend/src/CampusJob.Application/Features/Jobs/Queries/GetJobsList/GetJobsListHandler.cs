@@ -23,6 +23,7 @@ public class GetJobsListHandler
         GetJobsListQuery query,
         CancellationToken cancellationToken = default)
     {
+        if (query.JobType.HasValue && !Enum.IsDefined(query.JobType.Value)) throw new CampusJob.Application.Common.Exceptions.ValidationException("JobType", "Invalid job type.");
         var page = query.Page <= 0 ? 1 : query.Page;
         var pageSize = query.PageSize <= 0 ? 10 : Math.Min(query.PageSize, 50);
 
@@ -61,7 +62,7 @@ public class GetJobsListHandler
             EndTime: query.EndTime
         );
 
-        var jobList = await _jobRepository.SearchActiveJobsAsync(criteria, cancellationToken);
+        var jobList = await _jobRepository.SearchActiveJobsAsync(criteria with { JobType=query.JobType, IsRemote=query.IsRemote }, cancellationToken);
 
         var savedJobIds = new HashSet<long>();
         if (_currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(_currentUser.UserId))
@@ -87,7 +88,7 @@ public class GetJobsListHandler
                 var jobLoc = new GeoLocation(job.Location.Y, job.Location.X);
                 distanceKm = Math.Round(userLoc.CalculateDistanceKm(jobLoc), 2);
 
-                if (query.RadiusKm.HasValue && query.RadiusKm.Value > 0 && distanceKm > query.RadiusKm.Value)
+                if (!job.IsRemote && query.RadiusKm.HasValue && query.RadiusKm.Value > 0 && distanceKm > query.RadiusKm.Value)
                 {
                     continue;
                 }
@@ -103,13 +104,7 @@ public class GetJobsListHandler
                     .ThenBy(s => s.StartTime)
                     .FirstOrDefault();
 
-            var availableShiftsCount = job.JobTimeSlots.Count(s =>
-            {
-                var occupied = s.Applications.Count(a =>
-                    a.Status == ApplicationStatus.Confirmed ||
-                    (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now));
-                return s.Vacancies > occupied;
-            });
+            var availableShiftsCount = JobAvailability.Count(job, now);
 
             // Phương án 1: Tự động ẩn các tin tuyển dụng đã hết ca (không còn ca nào có chỗ trống)
             if (availableShiftsCount <= 0)
@@ -136,8 +131,7 @@ public class GetJobsListHandler
                 AvailableShiftsCount: availableShiftsCount,
                 MatchScore: null,
                 IsSaved: savedJobIds.Contains(job.Id),
-                CreatedAtUtc: job.CreatedAtUtc
-            ));
+                CreatedAtUtc: job.CreatedAtUtc) { JobType=job.JobType, IsRemote=job.IsRemote, Deadline=job.Deadline, SalaryType=job.SalaryType, CoverImageUrl=job.CoverImageUrl });
         }
 
         var isAsc = string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);
