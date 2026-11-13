@@ -277,4 +277,48 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Same(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesFull, error.ErrorCode);
         Assert.Empty(await applying.Applications.Where(a => a.JobSeekerId == source.Owner).ToArrayAsync());
     }
+    [ApplicationMySqlTheory]
+    [InlineData(JobType.SpecificShift)]
+    [InlineData(JobType.RecurringParttime)]
+    [InlineData(JobType.ProjectDeadline)]
+    public async Task ThreeTypeJourney_ApplySendReadConfirmAndReplayPreserveSnapshot(JobType type)
+    {
+        var a = await database.SeedAsync();
+        long? recurringId = null;
+        await using (var seed = database.Context())
+        {
+            var job = (await seed.Jobs.FindAsync(a.JobId))!;
+            job.JobType = type; job.Deadline = ApplicationMySqlTestDatabase.Now.AddDays(10);
+            if (type == JobType.RecurringParttime)
+            {
+                var group = new JobRecurringShift { JobId = job.Id, ShiftName = "Morning", DaysOfWeek = "[3,5]",
+                    StartDate = new(2026,11,3), EndDate = new(2026,11,10), StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12), Vacancies = 1 };
+                seed.JobRecurringShifts.Add(group); await seed.SaveChangesAsync(); recurringId = group.Id;
+            }
+            await seed.SaveChangesAsync();
+        }
+        long id;
+        await using (var submitting = database.Context())
+            id = (await Apply(submitting,a).HandleAsync(new(type == JobType.SpecificShift ? a.FirstShift : null,
+                "Cover", true, a.JobId, recurringId))).Value;
+        await using (var sending = database.Context())
+            Assert.True((await SendOffer(sending,a).HandleAsync(new(a.JobId,id))).IsSuccess);
+        await using (var responding = database.Context())
+        {
+            var repo = new ApplicationRepository(responding);
+            var detail = (await new CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail.GetMyJobOfferDetailHandler(
+                repo,new Actor(a.Owner),new UserRepository(responding),new Clock()).HandleAsync(new(id))).Value;
+            Assert.Equal(type,detail.JobType); Assert.True(detail.CanConfirm);
+            Assert.Equal(recurringId,detail.JobRecurringShiftId);
+            Assert.True((await Respond(responding,a).ConfirmAsync(id,detail.Impact.ImpactVersion)).IsSuccess);
+            Assert.True((await Respond(responding,a).ConfirmAsync(id,detail.Impact.ImpactVersion)).Value.IsReplay);
+        }
+        await using var check = database.Context();
+        var stored = (await check.Applications.FindAsync(id))!;
+        Assert.Equal(ApplicationStatus.Confirmed,stored.Status);
+        Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
+        Assert.Equal(3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
+        Assert.Equal(3,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+    }
+
 }
