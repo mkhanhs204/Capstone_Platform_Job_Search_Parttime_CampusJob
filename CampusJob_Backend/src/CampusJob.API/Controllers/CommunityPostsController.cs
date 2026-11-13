@@ -32,7 +32,6 @@ namespace CampusJob.API.Controllers
         private readonly LikePostHandler _likePostHandler;
         private readonly UnlikePostHandler _unlikePostHandler;
         private readonly DetailPostHandler _detailPostHandler;
-        private readonly UploadPostImageHandler _uploadPostImageHandler;
         public CommunityPostsController(
             GetCommunityPostsHandler handler, 
             CreatePostHandler createPostHandler,
@@ -40,8 +39,7 @@ namespace CampusJob.API.Controllers
             DeletePostHandler deletePostHandler,
             LikePostHandler likePostHandler,
             UnlikePostHandler unlikePostHandler,
-            DetailPostHandler detailPostHandler,
-            UploadPostImageHandler uploadPostImageHandler)
+            DetailPostHandler detailPostHandler)
         {
             _handler = handler;
             _createPostHandler = createPostHandler;
@@ -50,7 +48,6 @@ namespace CampusJob.API.Controllers
             _likePostHandler = likePostHandler;
             _unlikePostHandler = unlikePostHandler;
             _detailPostHandler = detailPostHandler;
-            _uploadPostImageHandler = uploadPostImageHandler;
         }
         private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
        ?? User.FindFirstValue("sub")
@@ -110,14 +107,17 @@ namespace CampusJob.API.Controllers
         [HttpPost("upload-image")]
         [Authorize]
         [Consumes("multipart/form-data")]
-        public async Task<IActionResult> UploadPostImage([FromForm] UploadPostImageRequest request, CancellationToken cancellationToken)
+        public async Task<IActionResult> UploadPostImage(
+            [FromForm] UploadPostImageRequest request,
+            [FromServices] UploadPostImageHandler uploadPostImageHandler,
+            CancellationToken cancellationToken)
         {
             if (request?.File is null || request.File.Length == 0)
                 return BadRequest(new { Message = "Vui lòng chọn file hình ảnh hợp lệ." });
 
             await using var stream = request.File.OpenReadStream();
             var command = new UploadPostImageCommand(stream, request.File.FileName, request.File.ContentType, request.File.Length);
-            var result = await _uploadPostImageHandler.HandleAsync(command, cancellationToken);
+            var result = await uploadPostImageHandler.HandleAsync(command, cancellationToken);
             if (result.IsFailure)
             {
                 return BadRequest(new { Message = result.Error });
