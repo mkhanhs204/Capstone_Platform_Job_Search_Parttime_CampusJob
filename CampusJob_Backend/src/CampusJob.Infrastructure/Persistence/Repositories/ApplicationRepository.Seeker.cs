@@ -112,6 +112,9 @@ public partial class ApplicationRepository
         if (job is null) return null;
         await _dbContext.Entry(job).ReloadAsync(cancellationToken);
         await _dbContext.Entry(job).Collection(j => j.JobTimeSlots).Query().Include(s => s.Applications).LoadAsync(cancellationToken);
+        // The shift may have been tracked before waiting for the job lock. Refresh its scalars.
+        foreach (var shift in job.JobTimeSlots)
+            await _dbContext.Entry(shift).ReloadAsync(cancellationToken);
         await _dbContext.Entry(job).Collection(j => j.RecurringShifts).Query().Include(s => s.Applications).LoadAsync(cancellationToken);
         await _dbContext.Entry(job).Collection(j => j.Applications).LoadAsync(cancellationToken);
         await _dbContext.Entry(job).Collection(j => j.JobCandidateCriteria).LoadAsync(cancellationToken);

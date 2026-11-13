@@ -46,6 +46,10 @@ public class ApplyForShiftHandler(
             var job = jobs is null ? shift?.Job : await jobs.GetForApplicationUpdateAsync(command.JobId ?? shift?.JobId ?? 0, cancellationToken);
             if (job is null) throw new AppException(command.JobTimeSlotId.HasValue ? ErrorCode.JobShiftNotFound : ErrorCode.JobNotFound);
             if (jobs is not null && !ApplicationTargetRules.IsValid(job.JobType, job.Id, command.JobTimeSlotId, command.JobRecurringShiftId)) throw new AppException(ErrorCode.ApplicationTargetInvalid);
+            if (shift is not null && shift.JobId != job.Id)
+                throw new AppException(ErrorCode.ApplicationTargetInvalid);
+            if (jobs is not null && command.JobTimeSlotId.HasValue)
+                shift = job.JobTimeSlots.SingleOrDefault(item => item.Id == command.JobTimeSlotId.Value);
             var recurring = command.JobRecurringShiftId.HasValue ? job.RecurringShifts.SingleOrDefault(r => r.Id == command.JobRecurringShiftId) : null;
             if (command.JobRecurringShiftId.HasValue && recurring is null) throw new AppException(ErrorCode.ApplicationTargetInvalid);
             if (command.JobTimeSlotId.HasValue && shift is null) throw new AppException(ErrorCode.JobShiftNotFound);
