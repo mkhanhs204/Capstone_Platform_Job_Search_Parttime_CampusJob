@@ -1,6 +1,6 @@
 import { actions, useStore } from "../store"
 import { avatarTone, initials } from "./seeker"
-import { JobSearchBox } from "./JobSearchBox"
+import { NotificationDropdown } from "./NotificationDropdown"
 import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
@@ -237,76 +237,55 @@ function NavIcon({ icon }: { icon?: string }) {
       </svg>
     )
   }
+  if (icon === "clipboard-check") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+        <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+        <path d="m9 14 2 2 4-4" />
+      </svg>
+    )
+  }
+  if (icon === "flag") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+        <line x1="4" y1="22" x2="4" y2="15" />
+      </svg>
+    )
+  }
   return null
 }
 
 const adminHeaderNav = [
-  { label: "Việc làm", href: "/#/jobs", match: ["jobs", "job"] },
-  { label: "Cộng đồng", href: "/community", match: ["community"] },
+  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
 ]
-
-function AdminHeaderIcon({ href }: { href: string }) {
-  if (!adminHeaderNav.some((item) => item.href === href)) return null
-  return (
-    <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {href === "/#/home" ? <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" /> : href === "/#/jobs" ? <><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V4h8v3M8 7v14M16 7v14" /></> : <><circle cx="9" cy="7" r="3" /><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M21 21v-3a6 6 0 0 0-4-5" /></>}
-    </svg>
-  )
-}
 
 const adminAccountLinks = [
   { label: "Truy cập trang quản trị", href: "/admin" },
 ]
 
 const publicPortalNav = [
-  { label: "Chợ việc làm", href: "#/jobs", match: ["jobs", "job"] },
-  { label: "Cộng đồng", href: "/community", match: ["community"] },
+  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
 ]
 
 const managerHeaderNav = [
-  { label: "Tổng quan", href: "#/m", match: ["m"] },
-  { label: "Cộng đồng", href: "/community", match: ["community"] },
-  { label: "Kiểm duyệt tin", href: "#/m/jobs", match: ["jobs"] },
-  { label: "Báo cáo vi phạm", href: "#/m/reports", match: ["reports"] },
+  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
+  { label: "Kiểm duyệt tin", href: "#/m/jobs", match: ["m/jobs"], icon: "clipboard-check" },
+  { label: "Báo cáo vi phạm", href: "#/m/reports", match: ["m/reports", "reports"], icon: "flag" },
 ]
-
-function readQueryKeywordFromHash(): string {
-  const hash = window.location.hash || ""
-  const qIndex = hash.indexOf("?")
-  if (qIndex < 0) return ""
-  const params = new URLSearchParams(hash.slice(qIndex + 1))
-  return params.get("q") || ""
-}
 
 export function Header({ route }: { route: string }) {
   const [open, setOpen] = useState(false)
-  const [q, setQ] = useState(() => (route === "jobs" ? readQueryKeywordFromHash() : ""))
   const [menu, setMenu] = useState(false)
   const { user, unreadNotificationCount } = useStore()
   const isAdmin = user?.role === "admin"
   const unread = unreadNotificationCount
   const activeNav = user?.role === "recruiter" ? publicPortalNav : user?.role === "manager" ? managerHeaderNav : seekerNav
   const headerNav = isAdmin ? adminHeaderNav : activeNav
-
-  useEffect(() => {
-    const syncFromLocation = () => {
-      if (window.location.hash.startsWith("#/jobs")) {
-        setQ(readQueryKeywordFromHash())
-      } else {
-        setQ("")
-      }
-    }
-    syncFromLocation()
-    window.addEventListener("hashchange", syncFromLocation)
-    return () => window.removeEventListener("hashchange", syncFromLocation)
-  }, [route])
-
-  const submitHeaderSearch = (finalKeyword: string) => {
-    const params = new URLSearchParams()
-    if (finalKeyword) params.set("q", finalKeyword)
-    const qs = params.toString()
-    window.location.hash = qs ? `#/jobs?${qs}` : "#/jobs"
-  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-rule/70 bg-white/85 backdrop-blur-xl">
@@ -327,41 +306,14 @@ export function Header({ route }: { route: string }) {
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
-                {isAdmin ? <AdminHeaderIcon href={n.href} /> : <NavIcon icon={iconName} />}
+                <NavIcon icon={iconName} />
                 <span>{n.label}</span>
               </a>
             )
           })}
         </nav>
-        {!isAdmin && (route === "home" ? (
-          <button
-            type="button"
-            aria-label="Tìm việc"
-            title="Tìm việc"
-            onClick={() => {
-              const input = document.getElementById("home-job-search")
-              input?.scrollIntoView({ behavior: "smooth", block: "center" })
-              input?.focus({ preventScroll: true })
-            }}
-            className="ml-auto hidden size-10 place-items-center rounded-full border-2 border-rule text-ink-soft transition hover:border-brand hover:text-brand md:grid"
-          >
-            <svg viewBox="0 0 20 20" className="size-4.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <circle cx="9" cy="9" r="6" />
-              <path d="m13.5 13.5 4 4" strokeLinecap="round" />
-            </svg>
-          </button>
-        ) : (
-          <div className="ml-auto hidden md:flex items-center">
-            <JobSearchBox
-              variant="header"
-              value={q}
-              onChange={setQ}
-              onSubmitSearch={submitHeaderSearch}
-            />
-          </div>
-        ))}
         {user ? (
-          <div className={`relative hidden items-center gap-2.5 md:flex ${isAdmin ? "ml-auto" : ""}`}>
+          <div className="relative ml-auto hidden items-center gap-2.5 md:flex">
             {user.role === "recruiter" && (
               <a
                 href="#/r"
@@ -397,23 +349,76 @@ export function Header({ route }: { route: string }) {
                 </svg>
               </a>
             )}
-            <a
-              href={isAdmin ? "/admin/notifications" : "#/notifications"}
-              title="Thông báo"
-              aria-label="Thông báo"
-              className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft transition hover:border-brand hover:text-brand"
-            >
-              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-              </svg>
-              {unread > 0 && (
-                <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white shadow-xs">
-                  <span className="absolute -inset-0.5 rounded-full bg-brand/50 animate-ping" />
-                  <span className="relative z-10">{unread > 99 ? "99+" : unread}</span>
-                </span>
-              )}
-            </a>
+            {user.role === "manager" && (
+              <a
+                href="#/m"
+                title="Truy cập Bảng quản lý"
+                className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-[#0d2149] to-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:shadow-md hover:brightness-110 active:scale-95"
+              >
+                <svg
+                  className="size-3.5 shrink-0 text-white/90 transition-transform group-hover:scale-110"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="7" height="9" x="3" y="3" rx="1" />
+                  <rect width="7" height="5" x="14" y="3" rx="1" />
+                  <rect width="7" height="9" x="14" y="12" rx="1" />
+                  <rect width="7" height="5" x="3" y="16" rx="1" />
+                </svg>
+                <span>Bảng quản lý</span>
+                <svg
+                  className="size-3 shrink-0 text-white/80 transition-transform group-hover:translate-x-0.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
+              </a>
+            )}
+            {user.role === "admin" && (
+              <a
+                href="/admin"
+                title="Truy cập Trang quản trị"
+                className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-[#0d2149] to-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:shadow-md hover:brightness-110 active:scale-95"
+              >
+                <svg
+                  className="size-3.5 shrink-0 text-white/90 transition-transform group-hover:scale-110"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>Trang quản trị</span>
+                <svg
+                  className="size-3 shrink-0 text-white/80 transition-transform group-hover:translate-x-0.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
+              </a>
+            )}
+            <NotificationDropdown notificationsUrl={isAdmin ? "/admin/notifications" : "#/notifications"} />
             <div className="relative">
               <button
                 onClick={() => setMenu(!menu)}
@@ -455,7 +460,7 @@ export function Header({ route }: { route: string }) {
             </div>
           </div>
         ) : (
-          <div className="hidden items-center gap-2 md:flex">
+          <div className="ml-auto hidden items-center gap-2 md:flex">
             <a href="#/login" className={`${btnBase} !px-5 !py-2 ${variants.ghost} ${route === "login" ? "!border-brand !text-brand" : ""}`}>
               Đăng nhập
             </a>

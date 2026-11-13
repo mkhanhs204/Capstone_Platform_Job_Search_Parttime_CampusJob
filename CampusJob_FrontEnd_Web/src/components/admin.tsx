@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react"
 import SearchClearButton from "./SearchClearButton"
+import { NotificationDropdown } from "./NotificationDropdown"
 
 import { avatarTone, initials } from "./seeker"
 
@@ -296,7 +297,32 @@ export function AdminShell({
                 {current?.key === "account" ? "Đổi mật khẩu" : current?.label}
               </b>
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
+              {/* Cụm chuyển nhanh sang Cổng thông tin chung của dự án */}
+              <div className="hidden items-center gap-1 rounded-full border border-[#E2E8F0] bg-white p-1 text-xs font-semibold text-ink-soft md:flex">
+                <a
+                  href="/#/home"
+                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-snow hover:text-brand"
+                  title="Xem Trang chủ"
+                >
+                  🌐 Trang chủ
+                </a>
+                <a
+                  href="/#/jobs"
+                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-snow hover:text-brand"
+                  title="Xem danh sách việc làm"
+                >
+                  🔍 Tìm việc
+                </a>
+                <a
+                  href="/community"
+                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-snow hover:text-brand"
+                  title="Truy cập trang Cộng đồng"
+                >
+                  💬 Cộng đồng
+                </a>
+              </div>
+
               <form onSubmit={search} className="relative hidden sm:block">
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft">
                   <svg
@@ -341,31 +367,7 @@ export function AdminShell({
                 </datalist>
                 {searchError && <p id="admin-search-error" role="alert" className="absolute right-0 top-full mt-1 w-64 rounded-xl border border-danger/30 bg-white p-2 text-xs text-danger shadow-lg">{searchError}</p>}
               </form>
-              <a
-                href="/admin/notifications"
-                title="Thông báo"
-                aria-label="Thông báo"
-                className="relative grid size-10 place-items-center rounded-full border border-[#E2E8F0] bg-white text-[#334155] shadow-xs hover:bg-[#F8FAFC] transition-colors"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="size-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                </svg>
-                {unread > 0 && (
-                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-                    {unread > 99 ? "99+" : unread}
-                  </span>
-                )}
-              </a>
+              <NotificationDropdown notificationsUrl="/admin/notifications" />
               <button
                 onClick={logout}
                 aria-label="Đăng xuất"
