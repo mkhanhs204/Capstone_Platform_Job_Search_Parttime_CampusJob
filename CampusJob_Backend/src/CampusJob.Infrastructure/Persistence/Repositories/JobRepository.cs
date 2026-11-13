@@ -374,7 +374,7 @@ public class JobRepository : IJobRepository
         if (criteria.JobType.HasValue) jobsQuery = jobsQuery.Where(j => j.JobType == criteria.JobType.Value);
         if (criteria.IsRemote.HasValue) jobsQuery = jobsQuery.Where(j => j.IsRemote == criteria.IsRemote.Value);
         var jobs = await jobsQuery.AsSplitQuery().ToListAsync(cancellationToken);
-        return jobs.Where(job => CampusJob.Application.Features.Jobs.JobSearchSchedule.Matches(job, criteria)).ToArray();
+        return jobs.Where(job => CampusJob.Application.Features.Jobs.JobSearchSchedule.Matches(job, criteria, now)).ToArray();
     }
 
     public async Task<HashSet<long>> GetSavedJobIdsBySeekerAsync(

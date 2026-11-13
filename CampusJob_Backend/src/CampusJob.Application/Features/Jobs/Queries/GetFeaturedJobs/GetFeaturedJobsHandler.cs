@@ -33,7 +33,6 @@ public class GetFeaturedJobsHandler
         var maxPerRecruiter = _options.MaxJobsPerRecruiter <= 0 ? 2 : _options.MaxJobsPerRecruiter;
         var jobs = await _jobRepository.GetFeaturedJobsAsync(limit, maxPerRecruiter, cancellationToken);
         var now = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(now);
 
         HashSet<long>? savedJobIds = null;
         if (_currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(_currentUser.UserId))
@@ -46,11 +45,7 @@ public class GetFeaturedJobsHandler
         {
             bool isSaved = savedJobIds is not null && savedJobIds.Contains(job.Id);
 
-            var nextShift = job.JobTimeSlots
-                .Where(s => s.WorkDate >= today)
-                .OrderBy(s => s.WorkDate)
-                .ThenBy(s => s.StartTime)
-                .FirstOrDefault();
+            var nextShift = JobSearchSchedule.NextAvailableOccurrence(job, new JobSearchCriteriaDto(), now);
 
             var availableShiftsCount = JobAvailability.Count(job, now);
 

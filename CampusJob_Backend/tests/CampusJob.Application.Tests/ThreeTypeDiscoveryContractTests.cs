@@ -10,8 +10,8 @@ public class ThreeTypeDiscoveryContractTests
     public void RecurringSearchRequiresActualWeekdayAndSupportsOvernightBounds()
     {
         var job = new Job { JobType = JobType.RecurringParttime };
-        job.RecurringShifts.Add(new() { StartDate = new(2026,11,16), EndDate = new(2026,11,30), DaysOfWeek = "[1,3,5]", StartTime = TimeSpan.FromHours(22), EndTime = TimeSpan.FromHours(2) });
-        Assert.True(JobSearchSchedule.Matches(job, new(WorkDate: new(2026,11,16), StartTime: TimeSpan.FromHours(21), EndTime: TimeSpan.FromHours(3))));
+        job.RecurringShifts.Add(new() { StartDate = new(2026,11,16), EndDate = new(2026,11,30), Vacancies = 1, DaysOfWeek = "[1,3,5]", StartTime = TimeSpan.FromHours(22), EndTime = TimeSpan.FromHours(2) });
+        Assert.True(JobSearchSchedule.Matches(job, new(WorkDate: new(2026,11,16), StartTime: TimeSpan.FromHours(21), EndTime: TimeSpan.FromHours(3)), new DateTime(2026,11,13,0,0,0,DateTimeKind.Utc)));
         Assert.False(JobSearchSchedule.Matches(job, new(WorkDate: new(2026,11,17))));
         Assert.False(JobSearchSchedule.Matches(job, new(WorkDate: new(2026,12,7))));
         Assert.False(JobSearchSchedule.Matches(new Job { JobType = JobType.ProjectDeadline }, new(WorkDate: new(2026,11,16))));

@@ -157,6 +157,43 @@ public class ThreeTypeRecruitmentHttpTests(ApplicationMySqlTestDatabase database
         }
     }
 
+    [ApplicationMySqlTheory]
+    [InlineData(JobType.SpecificShift)]
+    [InlineData(JobType.RecurringParttime)]
+    public async Task PublicScheduleFilterExcludesFilledTargetAndPagesOnlyApplicableJobs(JobType type)
+    {
+        var data=await database.SeedAsync();var other=await database.SeedAsync();
+        var date=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var keyword="availability-"+Guid.NewGuid().ToString("N");
+        await using(var db=database.Context())
+        {
+            var job=(await db.Jobs.FindAsync(data.JobId))!; job.JobType=type;job.Title=keyword;
+            job.AiModerationStatus=JobAiModerationStatus.Approved;job.ManagerModerationStatus=JobManagerModerationStatus.Approved;
+            job.ExpiredAtUtc=DateTime.UtcNow.AddDays(20);
+            var first=(await db.JobTimeSlots.FindAsync(data.FirstShift))!;first.WorkDate=date;first.Vacancies=1;
+            var second=(await db.JobTimeSlots.FindAsync(data.OverlappingShift))!;second.WorkDate=date.AddDays(1);second.Vacancies=1;
+            db.JobTimeSlots.RemoveRange(await db.JobTimeSlots.Where(s=>s.JobId==job.Id&&s.Id!=first.Id&&s.Id!=second.Id).ToArrayAsync());
+            long? groupId=null;
+            if(type==JobType.RecurringParttime)
+            {
+                var group=new JobRecurringShift{JobId=job.Id,ShiftName="Full group",DaysOfWeek="["+((int)date.DayOfWeek==0?7:(int)date.DayOfWeek)+"]",StartDate=date,EndDate=date.AddDays(7),StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=1};
+                var next=date.AddDays(1);
+                db.JobRecurringShifts.AddRange(group,new(){JobId=job.Id,ShiftName="Available group",DaysOfWeek="["+((int)next.DayOfWeek==0?7:(int)next.DayOfWeek)+"]",StartDate=date,EndDate=date.AddDays(7),StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=1});
+                await db.SaveChangesAsync();groupId=group.Id;
+            }
+            var row=new CampusJob.Domain.Entities.Application{JobId=job.Id,JobSeekerId=other.Owner,JobTimeSlotId=type==JobType.SpecificShift?first.Id:null,JobRecurringShiftId=groupId};
+            row.MoveToTestStatus(ApplicationStatus.Completed);db.Applications.Add(row);await db.SaveChangesAsync();
+        }
+        await using var app=await HostAsync();using var client=new HttpClient{BaseAddress=new Uri(app.Urls.Single())};
+        var blocked=await JsonAsync(await client.GetAsync($"/api/jobs?keyword={keyword}&workDate={date:yyyy-MM-dd}&pageSize=1"),HttpStatusCode.OK);
+        Assert.Equal(0,blocked.GetProperty("totalCount").GetInt32());Assert.Empty(blocked.GetProperty("items").EnumerateArray());
+        var available=await JsonAsync(await client.GetAsync($"/api/jobs?keyword={keyword}&workDate={date.AddDays(1):yyyy-MM-dd}&pageSize=1"),HttpStatusCode.OK);
+        Assert.Equal(1,available.GetProperty("totalCount").GetInt32());
+        Assert.Equal(date.AddDays(1).ToString("yyyy-MM-dd"),Assert.Single(available.GetProperty("items").EnumerateArray()).GetProperty("nextWorkDate").GetString());
+        var unfiltered=await JsonAsync(await client.GetAsync($"/api/jobs?keyword={keyword}"),HttpStatusCode.OK);
+        Assert.Equal(date.AddDays(1).ToString("yyyy-MM-dd"),Assert.Single(unfiltered.GetProperty("items").EnumerateArray()).GetProperty("nextWorkDate").GetString());
+    }
+
     private static async Task<JsonElement> ApplyInBrowserAsync(string api,string token,string owner,long job)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
