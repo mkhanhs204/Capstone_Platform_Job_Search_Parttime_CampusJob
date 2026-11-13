@@ -364,8 +364,8 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Equal("Tôi có kinh nghiệm làm việc 1 năm", dto.CoverLetter);
         Assert.Equal("https://storage.test/cv1.pdf", dto.CvSnapshotUrl);
         Assert.Equal("Nguyễn Văn A", dto.FullName);
-        Assert.Equal("vana@test.com", dto.Email);
-        Assert.Equal("0901234567", dto.PhoneNumber);
+        Assert.Null(dto.Email);
+        Assert.Null(dto.PhoneNumber);
         Assert.Equal(Gender.Male, dto.Gender);
         Assert.Equal(new DateOnly(2003, 5, 20), dto.DateOfBirth);
         Assert.Equal("https://storage.test/avatar.png", dto.AvatarUrl);

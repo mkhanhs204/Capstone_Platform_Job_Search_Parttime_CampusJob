@@ -1,3 +1,5 @@
+using CampusJob.Application.Features.Jobs.Queries.GetJobCandidates;
+using CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetail;
 using System.Diagnostics;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
@@ -120,6 +122,41 @@ public class ThreeTypeRecruitmentHttpTests(ApplicationMySqlTestDatabase database
         Assert.False(Assert.Single(await finalRepository.GetFeaturedScoreInputsAsync(DateTime.UtcNow, data.JobId - 1, 1)).HasAvailableShift);
     }
 
+    [ApplicationMySqlFact]
+    public async Task RecruiterContactsAreRedactedInBothHttpResponsesUntilUnlocked()
+    {
+        await using var app = await HostAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var other = await database.SeedAsync();
+        string otherRecruiter;
+        await using (var db = database.Context()) otherRecruiter = (await db.Jobs.FindAsync(other.JobId))!.RecruiterId;
+        foreach (var status in Enum.GetValues<ApplicationStatus>())
+        {
+            var data = await database.SeedAsync();
+            string recruiter; long id;
+            await using (var db = database.Context())
+            {
+                recruiter = (await db.Jobs.FindAsync(data.JobId))!.RecruiterId;
+                (await db.Users.FindAsync(data.Owner))!.PhoneNumber = "0901234567";
+                var row = new CampusJob.Domain.Entities.Application { JobId=data.JobId,JobTimeSlotId=data.FirstShift,JobSeekerId=data.Owner };
+                row.MoveToTestStatus(status); db.Applications.Add(row); await db.SaveChangesAsync(); id=row.Id;
+            }
+            Authorize(client,recruiter,"RECRUITER");
+            var list = await JsonAsync(await client.GetAsync($"/api/jobs/{data.JobId}/candidates"),HttpStatusCode.OK);
+            var detail = await JsonAsync(await client.GetAsync($"/api/jobs/{data.JobId}/applications/{id}"),HttpStatusCode.OK);
+            var summary = Assert.Single(list.GetProperty("items").EnumerateArray());
+            var unlocked = status is ApplicationStatus.Confirmed or ApplicationStatus.Completed or ApplicationStatus.NoShow;
+            foreach(var value in new[]{summary,detail})
+            {
+                Assert.Equal(unlocked ? data.Owner+"@example.test" : null,value.GetProperty("email").GetString());
+                Assert.Equal(unlocked ? "0901234567" : null,value.GetProperty("phoneNumber").GetString());
+            }
+            Authorize(client,otherRecruiter,"RECRUITER");
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/jobs/{data.JobId}/candidates")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/jobs/{data.JobId}/applications/{id}")).StatusCode);
+        }
+    }
+
     private static async Task<JsonElement> ApplyInBrowserAsync(string api,string token,string owner,long job)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -156,7 +193,8 @@ public class ThreeTypeRecruitmentHttpTests(ApplicationMySqlTestDatabase database
         builder.Services.AddScoped<IUnitOfWork,EfUnitOfWork>(); builder.Services.AddSingleton<IClock,Clock>();
         builder.Services.AddSingleton<IProtectedDocumentStorage>(new CloudinaryProtectedDocumentStorage(Options.Create(new CloudinaryCvStorageOptions{CloudName="test-cloud",ApiKey="test-key",ApiSecret="dummy-secret"}),new Clock()));
         builder.Services.AddTransient(sp=>new JobsController(null!,null!,null!,null!,null!,null!,
-            sp.GetRequiredService<GetJobDetailHandler>(),sp.GetRequiredService<GetFeaturedJobsHandler>(),null!,null!,null!,
+            sp.GetRequiredService<GetJobDetailHandler>(),sp.GetRequiredService<GetFeaturedJobsHandler>(),
+            sp.GetRequiredService<GetJobCandidatesHandler>(),sp.GetRequiredService<GetRecruiterCandidateDetailHandler>(),null!,
             sp.GetRequiredService<SendJobOfferHandler>(),null!,null!,null!,null!,sp.GetRequiredService<GetJobsListHandler>(),null!,null!,null!));
         var app=builder.Build(); app.UseMiddleware<ExceptionHandlingMiddleware>();app.UseAuthentication();app.UseAuthorization();app.MapControllers();
         await app.StartAsync();return app;

@@ -223,8 +223,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     // Thong tin ung vien
                     JobSeekerId = a.JobSeekerId,
                     FullName = a.JobSeeker?.User?.FullName ?? a.JobSeeker?.User?.Username ?? string.Empty,
-                    Email = a.JobSeeker?.User?.Email,
-                    PhoneNumber = a.JobSeeker?.User?.PhoneNumber,
+                    Email = CandidateContactPolicy.CanView(a.Status) ? a.JobSeeker?.User?.Email : null,
+                    PhoneNumber = CandidateContactPolicy.CanView(a.Status) ? a.JobSeeker?.User?.PhoneNumber : null,
                     AvatarUrl = a.JobSeeker?.User?.AvatarUrl,
                     Skills = a.JobSeeker?.JobSeekerSkills
                         .Where(s => s.Skill != null)
