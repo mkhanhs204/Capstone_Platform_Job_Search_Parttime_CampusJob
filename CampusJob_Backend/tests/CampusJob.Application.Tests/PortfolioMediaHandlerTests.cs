@@ -502,6 +502,48 @@ public class PortfolioMediaHandlerTests
         Assert.Equal(1, unitOfWork.SaveCalls);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UploadRetainsAssetWhenCommitOrRollbackOutcomeIsUncertain(bool rollbackFails)
+    {
+        var storage = new FakeFileStorage();
+        var unit = new FakeUnitOfWork
+        {
+            SaveException = rollbackFails ? new InvalidOperationException("Save failed") : null,
+            CommitException = rollbackFails ? null : new InvalidOperationException("Commit response lost"),
+            RollbackException = rollbackFails ? new InvalidOperationException("Rollback response lost") : null
+        };
+        using var stream = new MemoryStream([1]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => UploadHandler(new FakePortfolioRepository(JobSeekerWith()), storage, unit)
+            .HandleAsync(new(stream, "image.jpg", "image/jpeg", 1, PortfolioMediaType.Image, null)));
+        Assert.Empty(storage.DeletedUrls);
+        Assert.Equal(1, unit.RollbackCalls);
+    }
+
+    [Fact]
+    public async Task UploadFinishesNetworkTransferBeforeTakingMutationLock()
+    {
+        var unit = new FakeUnitOfWork();
+        var repository = new FakePortfolioRepository(JobSeekerWith()) { OnMutationRead = () => Assert.True(unit.IsActive) };
+        var storage = new FakeFileStorage { OnUpload = () => Assert.False(unit.IsActive) };
+        using var stream = new MemoryStream([1]);
+        await UploadHandler(repository, storage, unit).HandleAsync(new(stream, "image.jpg", "image/jpeg", 1, PortfolioMediaType.Image, null));
+        Assert.Equal(1, unit.CommitCalls);
+        Assert.False(unit.IsActive);
+    }
+
+    [Fact]
+    public async Task DeleteDoesNotRemoveStoredAssetBeforeSuccessfulCommit()
+    {
+        var storage = new FakeFileStorage();
+        var unit = new FakeUnitOfWork { CommitException = new InvalidOperationException("Commit response lost") };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            DeleteHandler(new FakePortfolioRepository(JobSeekerWith(Media(1))), storage, unit).HandleAsync(new(1)));
+        Assert.Empty(storage.DeletedUrls);
+        Assert.Equal(1, unit.RollbackCalls);
+    }
+
     private static void AssertValidationError(AppException exception, int expectedCode)
     {
         Assert.Equal(expectedCode, exception.ErrorCode.Code);
@@ -575,11 +617,19 @@ public class PortfolioMediaHandlerTests
         public string? RequestedJobSeekerId { get; private set; }
         public CancellationToken GetToken { get; private set; }
         public JobSeekerPortfolioMedia? Removed { get; private set; }
+        public Action? OnMutationRead { get; init; }
+
+        public Task<bool> ExistsAsync(string jobSeekerId, CancellationToken cancellationToken = default)
+        {
+            GetCalls++;
+            return Task.FromResult(_jobSeeker is not null);
+        }
 
         public Task<JobSeeker?> GetForUpdateAsync(
             string jobSeekerId,
             CancellationToken cancellationToken = default)
         {
+            OnMutationRead?.Invoke();
             GetCalls++;
             RequestedJobSeekerId = jobSeekerId;
             GetToken = cancellationToken;
@@ -600,6 +650,7 @@ public class PortfolioMediaHandlerTests
         public List<string> DeletedUrls { get; } = [];
         public CancellationToken DeleteToken { get; private set; }
         public Exception? DeleteException { get; init; }
+        public Action? OnUpload { get; init; }
 
         public Task<string> UploadFileAsync(
             Stream fileStream,
@@ -607,6 +658,7 @@ public class PortfolioMediaHandlerTests
             string contentType,
             CancellationToken cancellationToken = default)
         {
+            OnUpload?.Invoke();
             UploadCalls++;
             UploadedStream = fileStream;
             UploadedFileName = fileName;
@@ -631,6 +683,11 @@ public class PortfolioMediaHandlerTests
     {
         public int SaveCalls { get; private set; }
         public Exception? SaveException { get; init; }
+        public Exception? CommitException { get; init; }
+        public Exception? RollbackException { get; init; }
+        public int CommitCalls { get; private set; }
+        public int RollbackCalls { get; private set; }
+        public bool IsActive { get; private set; }
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
@@ -640,9 +697,22 @@ public class PortfolioMediaHandlerTests
                 : Task.FromException<int>(SaveException);
         }
 
-        public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task BeginTransactionAsync(CancellationToken cancellationToken = default)
+        { IsActive = true; return Task.CompletedTask; }
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            CommitCalls++;
+            if (CommitException is not null) return Task.FromException(CommitException);
+            IsActive = false;
+            return Task.CompletedTask;
+        }
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
+        {
+            RollbackCalls++;
+            if (RollbackException is not null) return Task.FromException(RollbackException);
+            IsActive = false;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class RecordingLogger<T> : ILogger<T>

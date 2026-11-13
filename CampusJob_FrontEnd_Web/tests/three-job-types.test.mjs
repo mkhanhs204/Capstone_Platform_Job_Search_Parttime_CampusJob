@@ -32,7 +32,12 @@ registerHooks({
 })
 
 
-const {normalizeWork,formatWorkSummary}=await import('../src/api/applicationWork.ts')
+const {normalizeWork,formatWorkSummary,formatWithdrawalWarning}=await import('../src/api/applicationWork.ts')
+test('withdrawal warnings identify the immutable application target for all three job types',()=>{
+ assert.equal(formatWithdrawalWarning({jobType:1}),'Sau khi rút, bạn không thể ứng tuyển lại ca làm này.')
+ assert.equal(formatWithdrawalWarning({jobType:'RecurringParttime'}),'Sau khi rút, bạn không thể ứng tuyển lại nhóm ca định kỳ này.')
+ assert.equal(formatWithdrawalWarning({jobType:'ProjectDeadline'}),'Sau khi rút, bạn không thể ứng tuyển lại dự án này.')
+})
 test('nullable schedule identity and salary metadata survive normalization',()=>{
  const w=normalizeWork({jobType:'RecurringParttime',jobRecurringShiftId:22,salaryType:'Monthly',isRemote:true})
  assert.equal(w.jobRecurringShiftId,22);assert.equal(w.salaryType,'Monthly');assert.equal(w.isRemote,true)

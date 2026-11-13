@@ -13,13 +13,33 @@ public class JobSeekerPortfolioMediaRepository : IJobSeekerPortfolioMediaReposit
         _dbContext = dbContext;
     }
 
+    public Task<bool> ExistsAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
+        _dbContext.JobSeekers.AnyAsync(profile => profile.Id == jobSeekerId, cancellationToken);
+
     public async Task<JobSeeker?> GetForUpdateAsync(
         string jobSeekerId,
         CancellationToken cancellationToken = default)
     {
-        return await _dbContext.JobSeekers
-            .Include(jobSeeker => jobSeeker.JobSeekerPortfolioMedia)
-            .SingleOrDefaultAsync(jobSeeker => jobSeeker.Id == jobSeekerId, cancellationToken);
+        if (_dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Portfolio changes require an active transaction.");
+
+        // Lock the owner even for an empty portfolio. All portfolio writers take this lock first.
+        var profiles = await _dbContext.JobSeekers
+            .FromSqlInterpolated($"SELECT * FROM jobseeker WHERE id = {jobSeekerId} FOR UPDATE")
+            .AsTracking().ToListAsync(cancellationToken);
+        var profile = profiles.SingleOrDefault();
+        if (profile is null) return null;
+
+        await _dbContext.Entry(profile).ReloadAsync(cancellationToken);
+        // A preflight read may already be tracked. Re-read the collection after waiting for the
+        // owner lock, including concurrent deletions, rather than reusing that stale collection.
+        foreach (var entry in _dbContext.ChangeTracker.Entries<JobSeekerPortfolioMedia>()
+            .Where(entry => entry.Entity.JobSeekerId == jobSeekerId).ToArray())
+            entry.State = EntityState.Detached;
+        profile.JobSeekerPortfolioMedia = await _dbContext.JobSeekerPortfolioMedia
+            .AsTracking().Where(media => media.JobSeekerId == jobSeekerId)
+            .OrderBy(media => media.DisplayOrder).ThenBy(media => media.Id).ToListAsync(cancellationToken);
+        return profile;
     }
 
     public void Remove(JobSeekerPortfolioMedia portfolioMedia)

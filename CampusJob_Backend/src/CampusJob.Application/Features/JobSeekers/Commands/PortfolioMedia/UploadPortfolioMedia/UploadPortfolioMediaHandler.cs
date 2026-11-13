@@ -41,10 +41,10 @@ public class UploadPortfolioMediaHandler
         var userId = GetAuthenticatedUserId();
         _validator.Validate(command);
 
-        var jobSeeker = await _portfolioMediaRepository.GetForUpdateAsync(userId, cancellationToken);
-        if (jobSeeker == null)
+        if (!await _portfolioMediaRepository.ExistsAsync(userId, cancellationToken))
             throw new AppException(ErrorCode.JobSeekerNotFound);
 
+        // Upload before opening the transaction; never hold the owner lock during network I/O.
         var storageFileName = BuildStorageFileName(userId, command.FileName);
         var uploadedMediaUrl = await _fileStorage.UploadFileAsync(
             command.FileStream,
@@ -52,6 +52,8 @@ public class UploadPortfolioMediaHandler
             command.ContentType.Trim(),
             cancellationToken);
         var mediaUrl = uploadedMediaUrl?.Trim() ?? string.Empty;
+        var transactionStarted = false;
+        var commitAttempted = false;
 
         try
         {
@@ -61,17 +63,37 @@ public class UploadPortfolioMediaHandler
                 throw new AppException(ErrorCode.PortfolioUrlTooLong);
             }
 
+            await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
+            transactionStarted = true;
+            var jobSeeker = await _portfolioMediaRepository.GetForUpdateAsync(userId, cancellationToken)
+                ?? throw new AppException(ErrorCode.JobSeekerNotFound);
             var media = jobSeeker.AddPortfolioMedia(
                 command.MediaType,
                 mediaUrl,
                 command.Caption);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+            commitAttempted = true;
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
             return Result<PortfolioMediaDto>.Success(ToDto(media));
         }
         catch
         {
-            await TryDeleteUploadedFileAsync(mediaUrl);
+            var rolledBack = !transactionStarted;
+            if (transactionStarted)
+            {
+                using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                try
+                {
+                    await _unitOfWork.RollbackTransactionAsync(recovery.Token);
+                    rolledBack = true;
+                }
+                catch (Exception error) { _logger.LogWarning(error, "Portfolio upload rollback could not be confirmed."); }
+            }
+            // A failed commit response may still mean the row was committed. Keep its file until
+            // reconciliation rather than deleting an asset that a persisted portfolio may reference.
+            if (!commitAttempted && rolledBack) await TryDeleteUploadedFileAsync(mediaUrl);
+            else _logger.LogWarning("Portfolio upload persistence outcome is uncertain; retaining the uploaded media.");
             throw;
         }
     }

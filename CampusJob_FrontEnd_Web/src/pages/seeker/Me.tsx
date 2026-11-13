@@ -84,6 +84,7 @@ export default function Me() {
   const [portfolioCaption, setPortfolioCaption] = useState("")
   const [submittingPortfolio, setSubmittingPortfolio] = useState(false)
   const [reorderingPortfolio, setReorderingPortfolio] = useState(false)
+  const portfolioMutationScope = useRef<number | null>(null)
   const [portfolioError, setPortfolioError] = useState("")
   const [portfolioSuccess, setPortfolioSuccess] = useState("")
   const portfolioFileInputRef = useRef<HTMLInputElement>(null)
@@ -124,6 +125,7 @@ export default function Me() {
   // Delete confirmation modal target
   const [del, setDel] = useState<DeleteTarget | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const portfolioBusy = submittingPortfolio || reorderingPortfolio || (deleting && del?.kind === "portfolio")
 
   const isCurrentRequest = useCallback(
     (scope: number) => requestScope.current === scope && actions.isCurrentUser(userId),
@@ -240,6 +242,10 @@ export default function Me() {
 
   useEffect(() => {
     requestScope.current++
+    setSubmittingPortfolio(false)
+    setReorderingPortfolio(false)
+    setDeleting(false)
+    setDel(null)
     setPreviewData(null)
     void loadWorkspace()
     void loadSkillOptions()
@@ -372,7 +378,7 @@ export default function Me() {
 
   const handleUploadPortfolioFile = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (submittingPortfolio || !canEditProfile()) return
+    if (portfolioMutationScope.current === requestScope.current || !canEditProfile()) return
     const scope = requestScope.current
     setPortfolioError("")
     setPortfolioSuccess("")
@@ -390,6 +396,7 @@ export default function Me() {
       return
     }
 
+    portfolioMutationScope.current = scope
     setSubmittingPortfolio(true)
     try {
       const created = await jobSeekersApi.uploadPortfolioMediaFile({
@@ -414,13 +421,14 @@ export default function Me() {
     } catch (err) {
       if (isCurrentRequest(scope)) setPortfolioError(getErrorMessage(err))
     } finally {
+      if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
       if (isCurrentRequest(scope)) setSubmittingPortfolio(false)
     }
   }
 
   const handleAddPortfolioLink = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (submittingPortfolio || !canEditProfile()) return
+    if (portfolioMutationScope.current === requestScope.current || !canEditProfile()) return
     const scope = requestScope.current
     setPortfolioError("")
     setPortfolioSuccess("")
@@ -439,6 +447,7 @@ export default function Me() {
       return
     }
 
+    portfolioMutationScope.current = scope
     setSubmittingPortfolio(true)
     try {
       const created = await jobSeekersApi.addPortfolioLink({
@@ -458,12 +467,13 @@ export default function Me() {
     } catch (err) {
       if (isCurrentRequest(scope)) setPortfolioError(getErrorMessage(err))
     } finally {
+      if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
       if (isCurrentRequest(scope)) setSubmittingPortfolio(false)
     }
   }
 
   const handleMovePortfolioItem = async (index: number, direction: -1 | 1) => {
-    if (!canEditProfile()) return
+    if (portfolioMutationScope.current === requestScope.current || !canEditProfile()) return
     const scope = requestScope.current
     const targetIndex = index + direction
     if (
@@ -482,6 +492,7 @@ export default function Me() {
     const optimistic = swapped.map((item, idx) => ({ ...item, displayOrder: idx }))
     setPortfolioItems(optimistic)
 
+    portfolioMutationScope.current = scope
     setReorderingPortfolio(true)
     try {
       const updated = await jobSeekersApi.reorderPortfolioMedia({
@@ -493,7 +504,15 @@ export default function Me() {
       if (!isCurrentRequest(scope)) return
       setPortfolioItems(previous)
       setPortfolioError(getErrorMessage(err))
+      // A different tab may have changed membership while this order was being submitted.
+      try {
+        const workspace = await jobSeekersApi.getMyProfile()
+        if (isCurrentRequest(scope) && workspace.jobSeekerId === userId) {
+          setPortfolioItems([...workspace.portfolioMedia].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id))
+        }
+      } catch { /* Keep the error visible and preserve the last known list if refresh also fails. */ }
     } finally {
+      if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
       if (isCurrentRequest(scope)) setReorderingPortfolio(false)
     }
   }
@@ -646,6 +665,8 @@ export default function Me() {
     const scope = requestScope.current
 
     if (del.kind === "portfolio") {
+      if (portfolioMutationScope.current === scope) return
+      portfolioMutationScope.current = scope
       setDeleting(true)
       setPortfolioError("")
       try {
@@ -661,6 +682,7 @@ export default function Me() {
         setPortfolioError(getErrorMessage(err))
         setDel(null)
       } finally {
+        if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
         if (isCurrentRequest(scope)) setDeleting(false)
       }
       return
@@ -1064,7 +1086,7 @@ export default function Me() {
                       </Button>
                       <Button
                         type="submit"
-                        disabled={submittingPortfolio || !portfolioFile}
+                        disabled={portfolioBusy || !portfolioFile}
                         className="!bg-brand !px-5 !py-2 !text-xs text-white shadow-xs"
                       >
                         {submittingPortfolio ? "Đang tải video..." : "Tải lên ngay"}
@@ -1165,7 +1187,7 @@ export default function Me() {
                       </Button>
                       <Button
                         type="submit"
-                        disabled={submittingPortfolio || !portfolioFile}
+                        disabled={portfolioBusy || !portfolioFile}
                         className="!bg-brand !px-5 !py-2 !text-xs text-white shadow-xs"
                       >
                         {submittingPortfolio ? "Đang tải ảnh..." : "Tải lên ngay"}
@@ -1220,7 +1242,7 @@ export default function Me() {
                       </Button>
                       <Button
                         type="submit"
-                        disabled={submittingPortfolio}
+                        disabled={portfolioBusy}
                         className="!bg-brand !px-5 !py-2 !text-xs text-white shadow-xs"
                       >
                         {submittingPortfolio ? "Đang lưu..." : "Lưu liên kết"}
@@ -1308,7 +1330,7 @@ export default function Me() {
                           <div className="absolute right-3 top-3 flex items-center gap-0.5 rounded-xl border border-white/80 bg-white/95 p-1 shadow-md backdrop-blur-md transition">
                             <button
                               type="button"
-                              disabled={idx === 0 || reorderingPortfolio}
+                              disabled={idx === 0 || portfolioBusy}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 handleMovePortfolioItem(idx, -1)
@@ -1323,7 +1345,7 @@ export default function Me() {
                             </button>
                             <button
                               type="button"
-                              disabled={idx === portfolioItems.length - 1 || reorderingPortfolio}
+                              disabled={idx === portfolioItems.length - 1 || portfolioBusy}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 handleMovePortfolioItem(idx, 1)
@@ -1347,6 +1369,7 @@ export default function Me() {
                                   label: item.caption || item.mediaUrl,
                                 })
                               }}
+                              disabled={portfolioBusy}
                               aria-label="Xóa mục này"
                               title="Xóa mục này"
                               className="grid size-6 place-items-center rounded-lg text-ink-muted transition hover:bg-danger/10 hover:text-danger"
@@ -2159,7 +2182,7 @@ export default function Me() {
               Hủy
             </Button>
             <Button
-              disabled={deleting || (del.kind === "cv" && cvBusy)}
+              disabled={deleting || (del.kind === "cv" && cvBusy) || (del.kind === "portfolio" && portfolioBusy)}
               onClick={confirmDel}
               className="!bg-danger !shadow-none hover:!bg-[#b42318]"
             >

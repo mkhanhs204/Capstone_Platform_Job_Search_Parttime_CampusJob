@@ -1,4 +1,4 @@
-import { formatWorkSummary } from "../../api/applicationWork"
+import { formatWorkSummary, formatWithdrawalWarning, type ApplicationWork } from "../../api/applicationWork"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AI_SCREENING_STATUS_META,
@@ -34,6 +34,7 @@ import { actions, useStore } from "../../store"
 const PAGE_SIZE = 10
 const SAVED_PAGE_SIZE = 6
 type SavedSortOrder = "newest" | "salary-desc" | "salary-asc" | "title"
+type WithdrawTarget = Pick<ApplicationSummaryDto, "id" | "jobTitle" | "companyName"> & ApplicationWork
 
 const QUICK_STATUS_FILTERS: ReadonlyArray<{ value: "" | ApplicationStatus; label: string }> = [
   { value: "", label: "Tất cả" },
@@ -91,14 +92,7 @@ export default function Applications({
   const [cvAccessError, setCvAccessError] = useState("")
 
   // 09.04 — Withdraw confirmation modal state
-  const [withdrawTarget, setWithdrawTarget] = useState<{
-    id: number
-    jobTitle: string
-    companyName: string
-    workDate: string
-    startTime: string
-    endTime: string
-  } | null>(null)
+  const [withdrawTarget, setWithdrawTarget] = useState<WithdrawTarget | null>(null)
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawError, setWithdrawError] = useState("")
 
@@ -594,14 +588,7 @@ export default function Applications({
     }
   }
 
-  const promptWithdraw = (target: {
-    id: number
-    jobTitle: string
-    companyName: string
-    workDate: string
-    startTime: string
-    endTime: string
-  }) => {
+  const promptWithdraw = (target: WithdrawTarget) => {
     setWithdrawError("")
     setWithdrawTarget(target)
   }
@@ -962,16 +949,7 @@ export default function Applications({
                               <button
                                 type="button"
                                 disabled={withdrawing}
-                                onClick={() =>
-                                  promptWithdraw({
-                                    id: item.id,
-                                    jobTitle: item.jobTitle,
-                                    companyName: item.companyName,
-                                    workDate: item.workDate,
-                                    startTime: item.startTime,
-                                    endTime: item.endTime,
-                                  })
-                                }
+                                onClick={() => promptWithdraw(item)}
                                 className="text-xs font-semibold text-danger hover:underline disabled:opacity-50"
                               >
                                 Rút hồ sơ
@@ -1778,16 +1756,7 @@ export default function Applications({
                       type="button"
                       variant="ghost"
                       disabled={withdrawing}
-                      onClick={() =>
-                        promptWithdraw({
-                          id: detail.id,
-                          jobTitle: detail.jobTitle,
-                          companyName: detail.companyName,
-                          workDate: detail.workDate,
-                          startTime: detail.startTime,
-                          endTime: detail.endTime,
-                        })
-                      }
+                      onClick={() => promptWithdraw(detail)}
                       className="!border-danger/30 !px-4 !py-2 text-xs !text-danger hover:!border-danger"
                     >
                       Rút hồ sơ
@@ -2154,19 +2123,16 @@ export default function Applications({
           <p className="text-sm leading-relaxed text-ink-soft">
             Bạn có chắc chắn muốn rút đơn ứng tuyển cho vị trí{" "}
             <strong className="text-navy">{withdrawTarget.jobTitle}</strong> tại{" "}
-            <strong className="text-navy">{withdrawTarget.companyName}</strong> (ca{" "}
+            <strong className="text-navy">{withdrawTarget.companyName}</strong> ({" "}
             <strong className="text-navy">
-              {formatShiftWindowVi(
-                withdrawTarget.workDate,
-                withdrawTarget.startTime,
-                withdrawTarget.endTime,
-              )}
+              {formatWorkSummary(withdrawTarget)}
             </strong>
             )?
           </p>
           <p className="mt-2 text-xs text-ink-soft">
             Sau khi rút, đơn ứng tuyển sẽ chuyển sang trạng thái <strong>Đã rút hồ sơ</strong> và
-            nhà tuyển dụng sẽ không còn tiếp tục xét duyệt đơn này.
+            nhà tuyển dụng sẽ không còn tiếp tục xét duyệt đơn này.{" "}
+            <strong>{formatWithdrawalWarning(withdrawTarget)}</strong>
           </p>
           {withdrawError && (
             <p

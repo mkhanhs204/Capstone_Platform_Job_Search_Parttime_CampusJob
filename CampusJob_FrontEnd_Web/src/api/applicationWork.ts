@@ -36,3 +36,9 @@ export function formatWorkSummary(work: ApplicationWork): string {
  if(type===2)return (work.recurringShiftName||'Nhóm ca')+' · '+formatDaysOfWeekVi(work.recurringDaysOfWeek)+' · '+hours+' · '+date(work.recurringStartDate)+' đến '+date(work.recurringEndDate)
  return date(work.workDate)+' · '+hours
 }
+
+export function formatWithdrawalWarning(work: ApplicationWork): string {
+ const type = normalizeJobType(work.jobType)
+ const target = type === 3 ? "dự án này" : type === 2 ? "nhóm ca định kỳ này" : "ca làm này"
+ return `Sau khi rút, bạn không thể ứng tuyển lại ${target}.`
+}

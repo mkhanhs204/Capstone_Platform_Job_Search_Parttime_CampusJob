@@ -748,6 +748,12 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         public Task<bool> ExistsAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
             Task.FromResult(jobSeekerId == Profile.Id);
 
+        Task<bool> IJobSeekerPortfolioMediaRepository.ExistsAsync(string jobSeekerId, CancellationToken cancellationToken)
+        {
+            ReadCalls++;
+            return ExistsAsync(jobSeekerId, cancellationToken);
+        }
+
         public Task<JobSeekerPreference?> GetPreferencesAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
             Task.FromResult<JobSeekerPreference?>(null);
 
