@@ -85,6 +85,8 @@ public class ModerationNotificationService : IModerationNotificationService
 
             if (managerIds.Count == 0) return;
 
+            var version = await context.Jobs.AsNoTracking().Where(j => j.Id == jobId).Select(j => (Guid?)j.Version).SingleOrDefaultAsync(cancellationToken);
+            if (!version.HasValue) return;
             var now = DateTime.UtcNow;
             var cleanTitle = (jobTitle ?? "").Trim();
             var title = "Tin tuyển dụng mới cần kiểm duyệt";
@@ -99,9 +101,13 @@ public class ModerationNotificationService : IModerationNotificationService
                 IsRead = false,
                 CreatedAtUtc = now,
                 SourceEventType = "JOB_PENDING",
-                SourceEventKey = $"JOB_MOD:{jobId}:PENDING:{uid}:{now.Ticks}"
+                SourceEventKey = $"JOB_MOD:{jobId}:PENDING:{uid}:{version.Value:N}"
             }).ToList();
 
+            var keys = notifications.Select(n => n.SourceEventKey).ToArray();
+            var existing = await context.Notifications.AsNoTracking().Where(n => keys.Contains(n.SourceEventKey)).Select(n => n.SourceEventKey).ToArrayAsync(cancellationToken);
+            notifications = notifications.Where(n => !existing.Contains(n.SourceEventKey)).ToList();
+            if (notifications.Count == 0) return;
             await context.Notifications.AddRangeAsync(notifications, cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
 
@@ -126,6 +132,8 @@ public class ModerationNotificationService : IModerationNotificationService
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
 
+            var version = await context.Jobs.AsNoTracking().Where(j => j.Id == jobId).Select(j => (Guid?)j.Version).SingleOrDefaultAsync(cancellationToken);
+            if (!version.HasValue) return;
             var now = DateTime.UtcNow;
             var cleanTitle = (jobTitle ?? "").Trim();
             var title = "Tin tuyển dụng đang chờ kiểm duyệt";
@@ -140,9 +148,10 @@ public class ModerationNotificationService : IModerationNotificationService
                 IsRead = false,
                 CreatedAtUtc = now,
                 SourceEventType = "JOB_PENDING_RECRUITER",
-                SourceEventKey = $"JOB_MOD:{jobId}:PENDING:RECRUITER:{recruiterId}:{now.Ticks}"
+                SourceEventKey = $"JOB_MOD:{jobId}:PENDING:RECRUITER:{recruiterId}:{version.Value:N}"
             };
 
+            if (await context.Notifications.AsNoTracking().AnyAsync(n => n.SourceEventKey == notification.SourceEventKey, cancellationToken)) return;
             await context.Notifications.AddAsync(notification, cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
 

@@ -321,4 +321,37 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(3,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
     }
 
+
+    [ApplicationMySqlFact]
+    public async Task ModerationReadsActualRecurringMetadataAndPendingNotificationIsIdempotent()
+    {
+        var data = await database.SeedAsync();
+        await using (var seed = database.Context())
+        {
+            var job = (await seed.Jobs.FindAsync(data.JobId))!;
+            job.JobType = JobType.RecurringParttime; job.IsRemote = true;
+            job.AiModerationStatus = JobAiModerationStatus.Flagged;
+            job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+            seed.JobRecurringShifts.Add(new(){JobId=job.Id,ShiftName="Review group",DaysOfWeek="[1,3,5]",StartDate=new(2026,11,16),EndDate=new(2026,12,16),StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=2});
+            await seed.SaveChangesAsync();
+        }
+        await using (var read = database.Context())
+        {
+            var rows = await new ModerationRepository(read).GetPendingJobsAsync(null,50,new());
+            var row = Assert.Single(rows.Where(j=>j.Id==data.JobId));
+            Assert.Equal(JobType.RecurringParttime,row.JobType); Assert.True(row.IsRemote);
+            Assert.Equal("[1,3,5]",Assert.Single(row.RecurringShifts).DaysOfWeek);
+        }
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<CampusJob.Infrastructure.Persistence.CampusJobDbContext>(services,_=>database.Context());
+        await using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var scopes = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(provider);
+        var notifications = new ModerationNotificationService(scopes,Microsoft.Extensions.Logging.Abstractions.NullLogger<ModerationNotificationService>.Instance);
+        string recruiter;
+        await using(var read=database.Context())recruiter=await read.Jobs.Where(j=>j.Id==data.JobId).Select(j=>j.RecruiterId).SingleAsync();
+        await notifications.NotifyRecruiterJobPendingReviewAsync(recruiter,data.JobId,"Review group");
+        await notifications.NotifyRecruiterJobPendingReviewAsync(recruiter,data.JobId,"Review group");
+        await using var check=database.Context();
+        Assert.Equal(1,await check.Notifications.CountAsync(n=>n.UserId==recruiter && n.SourceEventType=="JOB_PENDING_RECRUITER"));
+    }
 }
