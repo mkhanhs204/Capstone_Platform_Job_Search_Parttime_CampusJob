@@ -79,7 +79,6 @@ class JobSeekerProfileDto {
   final double? latitude;
   final double? longitude;
   final String? selfIntroduction;
-  final String profileVisibility;
   final List<ProfileSkillDto> skills;
   final bool hasEkycVerified;
 
@@ -91,7 +90,6 @@ class JobSeekerProfileDto {
     this.latitude,
     this.longitude,
     this.selfIntroduction,
-    required this.profileVisibility,
     required this.skills,
     this.hasEkycVerified = false,
   });
@@ -111,7 +109,6 @@ class JobSeekerProfileDto {
       latitude: (locationMap?['latitude'] as num?)?.toDouble(),
       longitude: (locationMap?['longitude'] as num?)?.toDouble(),
       selfIntroduction: json['selfIntroduction'] as String?,
-      profileVisibility: (json['profileVisibility'] ?? 'PUBLIC').toString(),
       skills: skillsList,
       hasEkycVerified: json['hasEkycVerified'] as bool? ?? false,
     );

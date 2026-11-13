@@ -161,8 +161,6 @@ public partial class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase da
         Assert.Equal(6, preview.WorkExperiences.Count);
         Assert.Equal(new[] { "Role 0", "Role 5", "Role 4", "Role 3", "Role 2", "Role 1" }, workspace.WorkExperiences.Select(e => e.Role));
         Assert.Equal(workspace.WorkExperiences.Select(e => e.Id), preview.WorkExperiences.Select(e => e.Id));
-        Assert.Equal(ProfileVisibility.Hidden, workspace.ProfileVisibility);
-        Assert.Null(workspace.PublishedAtUtc);
         var repo = new JobSeekerWorkExperienceRepository(context);
         var (first, total) = await repo.ListOwnedAsync(scenario.Owner, 1, 2);
         var (second, _) = await repo.ListOwnedAsync(scenario.Owner, 2, 2);

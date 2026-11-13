@@ -149,7 +149,6 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 AvatarUrl = app.JobSeeker?.User?.AvatarUrl,
                 Address = app.JobSeeker?.Address,
                 SelfIntroduction = app.JobSeeker?.SelfIntroduction,
-                ProfileVisibility = app.JobSeeker?.ProfileVisibility ?? ProfileVisibility.Hidden,
                 AverageRating = rep.AverageRating,
                 TotalReviewsCount = rep.TotalReviews,
                 CompletedShiftsCount = rep.CompletedCount,

@@ -127,7 +127,7 @@ export type State = {
   scheduleOverview: JobSeekerScheduleOverviewDto | null
   seekerPreferences: JobSeekerPreferencesDto | null
   prefs: { cats: string[]; districts: string[]; minPay: number; shiftType: string; alert: boolean }
-  profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null; published: boolean }
+  profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null }
   profileOwnerId: string | null
   notifs: Notif[]
   unreadNotifs: Notif[]
@@ -271,7 +271,7 @@ const managerSeed: ManagerState = {
 }
 
 function emptyProfile(): State["profile"] {
-  return { intro: "", skills: [], exps: [], cvs: [], defaultCv: null, published: false }
+  return { intro: "", skills: [], exps: [], cvs: [], defaultCv: null }
 }
 
 const initial: State = {
@@ -312,6 +312,13 @@ try {
       parsed.admin.rules = []
     }
     state = { ...initial, ...parsed }
+    // Restore only active profile fields from caches written by older versions.
+    const cachedProfile = state.profile
+    state.profile = {
+      intro: cachedProfile?.intro ?? "", skills: cachedProfile?.skills ?? [],
+      exps: cachedProfile?.exps ?? [], cvs: cachedProfile?.cvs ?? [],
+      defaultCv: cachedProfile?.defaultCv ?? null,
+    }
     // Notifications must be reloaded for the authenticated session.
     state.notifs = []
     state.unreadNotifs = []

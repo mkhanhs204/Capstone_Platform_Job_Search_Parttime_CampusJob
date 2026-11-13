@@ -1,7 +1,6 @@
 import { apiClient } from "./client"
 import { normalizeProfileWorkExperience, normalizeWorkExperience, type ProfileWorkExperienceDto, type WorkExperienceDto } from "./workExperiences"
 
-export type ProfileVisibility = "PUBLIC" | "HIDDEN"
 export type ProficiencyLevel = "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
 export type PortfolioMediaType = "IMAGE" | "VIDEO" | "LINK"
 
@@ -37,8 +36,6 @@ export interface ProfileWorkspaceDto {
   address: string | null
   location: ProfileLocationDto
   selfIntroduction: string | null
-  profileVisibility: ProfileVisibility
-  publishedAtUtc: string | null
   skills: ProfileSkillDto[]
   portfolioMedia: PortfolioMediaDto[]
   currentCv: CurrentCvDto | null
@@ -52,11 +49,6 @@ export interface PublicProfilePreviewDto {
   selfIntroduction: string | null
   skills: ProfileSkillDto[]
   portfolioMedia: PortfolioMediaDto[]
-}
-
-export interface ProfileVisibilityDto {
-  profileVisibility: ProfileVisibility
-  publishedAtUtc: string | null
 }
 
 export interface SelfIntroductionDto {
@@ -87,10 +79,6 @@ export interface UpdateProfileSkillsPayload {
   skills: UpdateProfileSkillItemInput[]
 }
 
-export interface UpdateProfileVisibilityPayload {
-  profileVisibility: ProfileVisibility
-}
-
 export interface UploadPortfolioMediaPayload {
   file: File
   mediaType: Extract<PortfolioMediaType, "IMAGE" | "VIDEO">
@@ -104,20 +92,6 @@ export interface AddPortfolioLinkPayload {
 
 export interface ReorderPortfolioMediaPayload {
   orderedMediaIds: number[]
-}
-
-export function normalizeProfileVisibility(raw?: string | number | null): ProfileVisibility {
-  if (raw === 1 || String(raw || "").trim().toUpperCase() === "HIDDEN") {
-    return "HIDDEN"
-  }
-  return "PUBLIC"
-}
-
-export function mapProfileVisibilityToBackendEnum(visibility: ProfileVisibility | number): number {
-  if (visibility === 1 || String(visibility).trim().toUpperCase() === "HIDDEN") {
-    return 1
-  }
-  return 0
 }
 
 export function normalizeProficiencyLevel(raw?: string | number | null): ProficiencyLevel | null {
@@ -203,8 +177,6 @@ export const jobSeekersApi = {
         longitude: Number(data.location?.longitude ?? 0),
       },
       selfIntroduction: data.selfIntroduction ?? null,
-      profileVisibility: normalizeProfileVisibility(data.profileVisibility),
-      publishedAtUtc: data.publishedAtUtc ?? null,
       skills: Array.isArray(data.skills) ? data.skills.map(normalizeSkillDto) : [],
       portfolioMedia: Array.isArray(data.portfolioMedia)
         ? data.portfolioMedia.map(normalizePortfolioMediaDto)
@@ -309,7 +281,7 @@ export const jobSeekersApi = {
   },
 
   /**
-   * 04.06 — Xem trước hồ sơ công khai dưới góc nhìn Nhà tuyển dụng (UC-33)
+   * 04.06 — Xem trước hồ sơ nghề nghiệp của tài khoản hiện tại (UC-33)
    */
   async getMyPublicProfilePreview(): Promise<PublicProfilePreviewDto> {
     const { data } = await apiClient.get<any>("/job-seekers/me/profile/preview")
@@ -322,21 +294,6 @@ export const jobSeekersApi = {
       portfolioMedia: Array.isArray(data.portfolioMedia)
         ? data.portfolioMedia.map(normalizePortfolioMediaDto)
         : [],
-    }
-  },
-
-  /**
-   * 04.07 — Bật / Tắt chế độ công khai hồ sơ PUBLIC / HIDDEN (UC-34)
-   */
-  async updateMyProfileVisibility(
-    payload: UpdateProfileVisibilityPayload,
-  ): Promise<ProfileVisibilityDto> {
-    const { data } = await apiClient.put<any>("/job-seekers/me/profile/visibility", {
-      profileVisibility: mapProfileVisibilityToBackendEnum(payload.profileVisibility),
-    })
-    return {
-      profileVisibility: normalizeProfileVisibility(data.profileVisibility),
-      publishedAtUtc: data.publishedAtUtc ?? null,
     }
   },
 

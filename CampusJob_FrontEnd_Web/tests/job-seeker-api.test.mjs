@@ -223,11 +223,11 @@ beforeEach(() => {
 })
 
 test("legacy caches without an owner never restore a profile or demo experience", () => {
-  assert.deepEqual(legacyProfile, { intro: "", skills: [], exps: [], cvs: [], defaultCv: null, published: false })
+  assert.deepEqual(legacyProfile, { intro: "", skills: [], exps: [], cvs: [], defaultCv: null })
 })
 
 test("switching accounts discards the previous introduction, skills, experience and CV", () => {
-  actions.profile({ intro: "A only", skills: ["A skill"], exps: [{ id: 1 }], cvs: [{ id: 2 }], defaultCv: 2, published: true }, "a")
+  actions.profile({ intro: "A only", skills: ["A skill"], exps: [{ id: 1 }], cvs: [{ id: 2 }], defaultCv: 2 }, "a")
   update((s) => ({ ...s, user: user("b") }))
   assert.equal(snapshot().profileOwnerId, "b")
   assert.deepEqual(snapshot().profile, legacyProfile)
@@ -294,10 +294,12 @@ test("catalog server failures reject while a successful empty catalog is empty",
   assert.deepEqual(await jobSeekersApi.getSkillOptions(), [])
 })
 
-test("workspace normalizes backend enum values without inventing a CV", async () => {
-  adapter((config) => response(config, { jobSeekerId: "a", profileVisibility: 1, currentCv: null, skills: [{ skillId: 11, name: "QA", proficiencyLevel: 0 }], portfolioMedia: [{ id: 4, mediaType: 1, mediaUrl: "https://example.test/video" }] }))
+test("workspace normalizes active fields and ignores retired publication metadata", async () => {
+  adapter((config) => response(config, { jobSeekerId: "a", profileVisibility: "PUBLIC", publishedAtUtc: "2026-11-13T00:00:00Z", currentCv: null, skills: [{ skillId: 11, name: "QA", proficiencyLevel: 0 }], portfolioMedia: [{ id: 4, mediaType: 1, mediaUrl: "https://example.test/video" }] }))
   const result = await jobSeekersApi.getMyProfile()
-  assert.equal(result.profileVisibility, "HIDDEN")
+  assert.equal(Object.hasOwn(result, "profileVisibility"), false)
+  assert.equal(Object.hasOwn(result, "publishedAtUtc"), false)
+  assert.equal(jobSeekersApi.updateMyProfileVisibility, undefined)
   assert.equal(result.skills[0].proficiencyLevel, "BEGINNER")
   assert.equal(result.portfolioMedia[0].mediaType, "VIDEO")
   assert.equal(result.currentCv, null)

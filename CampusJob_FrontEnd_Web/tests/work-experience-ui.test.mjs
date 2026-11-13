@@ -65,7 +65,7 @@ test(
           const fail=(status,code)=>{throw new AxiosError('controlled failure',undefined,config,undefined,respond({code},status))};
           if(url.endsWith('/access')){if(window.ui.delayAccess)await new Promise(resolve=>window.ui.pending.push(resolve));if(window.ui.failAccess)return fail(403,2050);return respond({accessUrl:'https://example.test/signed?request='+window.ui.calls.length,expiresAtUtc:'2099-01-01T00:00:00Z'})}
           if(url.endsWith('/skills/options'))return respond([]);
-          if(url==='/job-seekers/me/profile'||url.endsWith('/profile/preview'))return respond({jobSeekerId:owner,displayName:owner,location:{latitude:10,longitude:106},profileVisibility:1,skills:[],portfolioMedia:[],currentCv:null,workExperiences:list});
+          if(url==='/job-seekers/me/profile'||url.endsWith('/profile/preview'))return respond({jobSeekerId:owner,displayName:owner,location:{latitude:10,longitude:106},skills:[],portfolioMedia:[],currentCv:null,workExperiences:list});
           if(url.includes('/work-experiences')){
             if(method==='get'){if(window.ui.failList)return fail(500,0);return respond({items:list,hasNextPage:false})}
             if(window.ui.delayMutation)await new Promise(resolve=>window.ui.pending.push(resolve));
@@ -179,9 +179,15 @@ test(
             !form.querySelector("button[type=submit]").disabled
           )
         })
+      const assertPublicationControlsAbsent = async () => {
+        assert.equal(await page.evaluate(() =>
+          /Hồ sơ công khai|Hồ sơ đang ẩn|Đang công khai|Công khai hồ sơ|Ẩn hồ sơ|Cho phép tìm kiếm/.test(document.body.innerText)), false)
+        assert.equal(await page.evaluate(() => window.ui.calls.some(c => c.url.endsWith("/profile/visibility"))), false)
+      }
       await page.goto(root)
       await click("Kỹ năng & kinh nghiệm")
       await ready()
+      await assertPublicationControlsAbsent()
       assert.equal(
         await page.evaluate(() =>
           document.body.innerText.includes("LEGACY_LOCAL_ONLY"),
@@ -291,6 +297,7 @@ test(
       await page.waitForFunction(() =>
         document.body.innerText.includes("Updated role"),
       )
+      await assertPublicationControlsAbsent()
       await click("Kỹ năng & kinh nghiệm")
       await ready()
       for (const width of [390, 768, 1440]) {

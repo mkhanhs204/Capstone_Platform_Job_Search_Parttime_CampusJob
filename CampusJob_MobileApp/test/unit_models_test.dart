@@ -38,7 +38,6 @@ void main() {
         'address': 'KTX Khu B, TP. Thủ Đức',
         'location': {'latitude': 10.87, 'longitude': 106.80},
         'selfIntroduction': 'Sinh viên CNTT nhiệt huyết',
-        'profileVisibility': 'PUBLIC',
         'hasEkycVerified': true,
         'skills': [
           {'skillId': 1, 'name': 'Giao tiếp', 'proficiencyLevel': 'ADVANCED'},

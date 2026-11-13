@@ -8,7 +8,6 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderP
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
@@ -32,7 +31,6 @@ public class JobSeekersController : ControllerBase
     private readonly GetMyPublicProfilePreviewHandler _getMyPublicProfilePreviewHandler;
     private readonly GetProfileSkillOptionsHandler _getProfileSkillOptionsHandler;
     private readonly UpdateProfileSkillsHandler _updateProfileSkillsHandler;
-    private readonly UpdateProfileVisibilityHandler _updateProfileVisibilityHandler;
     private readonly UpdateSelfIntroductionHandler _updateSelfIntroductionHandler;
     private readonly UploadPortfolioMediaHandler _uploadPortfolioMediaHandler;
     private readonly AddPortfolioLinkHandler _addPortfolioLinkHandler;
@@ -49,7 +47,6 @@ public class JobSeekersController : ControllerBase
         GetProfileSkillOptionsHandler getProfileSkillOptionsHandler,
         UpdateProfileSkillsHandler updateProfileSkillsHandler,
         GetMyPublicProfilePreviewHandler getMyPublicProfilePreviewHandler,
-        UpdateProfileVisibilityHandler updateProfileVisibilityHandler,
         GetCurrentCvHandler getCurrentCvHandler,
         GetCurrentCvAccessHandler getCurrentCvAccessHandler,
         UploadCvHandler uploadCvHandler,
@@ -63,7 +60,6 @@ public class JobSeekersController : ControllerBase
         _getMyPublicProfilePreviewHandler = getMyPublicProfilePreviewHandler;
         _getProfileSkillOptionsHandler = getProfileSkillOptionsHandler;
         _updateProfileSkillsHandler = updateProfileSkillsHandler;
-        _updateProfileVisibilityHandler = updateProfileVisibilityHandler;
         _updateSelfIntroductionHandler = updateSelfIntroductionHandler;
         _uploadPortfolioMediaHandler = uploadPortfolioMediaHandler;
         _addPortfolioLinkHandler = addPortfolioLinkHandler;
@@ -167,21 +163,6 @@ public class JobSeekersController : ControllerBase
         var result = await _getMyPublicProfilePreviewHandler.HandleAsync(
             new GetMyPublicProfilePreviewQuery(), cancellationToken);
 
-        return Ok(result.Value);
-    }
-
-    [Authorize(Policy = "JobSeekerOnly")]
-    [HttpPut("me/profile/visibility")]
-    [ProducesResponseType(typeof(ProfileVisibilityDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ProfileVisibilityDto>> UpdateMyProfileVisibility(
-        [FromBody] UpdateProfileVisibilityCommand command,
-        CancellationToken cancellationToken)
-    {
-        var result = await _updateProfileVisibilityHandler.HandleAsync(command, cancellationToken);
         return Ok(result.Value);
     }
 

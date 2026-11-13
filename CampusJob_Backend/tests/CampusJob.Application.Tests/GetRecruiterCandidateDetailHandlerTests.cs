@@ -371,7 +371,6 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Equal("https://storage.test/avatar.png", dto.AvatarUrl);
         Assert.Equal("123 Lê Văn Việt, TP Thủ Đức", dto.Address);
         Assert.Equal("Tôi là người chăm chỉ và có trách nhiệm", dto.SelfIntroduction);
-        Assert.Equal(ProfileVisibility.Public, dto.ProfileVisibility);
 
         // Uy tín
         Assert.Equal(4.85, dto.AverageRating);
@@ -529,7 +528,6 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Equal(0, result.Value.ShiftVacancies);
         Assert.Equal(0, result.Value.ShiftConfirmedCount);
         Assert.Equal(0, result.Value.ShiftActiveOfferedCount);
-        Assert.Equal(ProfileVisibility.Hidden, result.Value.ProfileVisibility); // Fallback to Hidden khi app.JobSeeker == null
         Assert.Equal("NOT_REQUIRED", result.Value.AiScreeningStatus); // Fallback khi jobCriteria rỗng
         Assert.Null(result.Value.Review);
         Assert.Empty(result.Value.Skills);

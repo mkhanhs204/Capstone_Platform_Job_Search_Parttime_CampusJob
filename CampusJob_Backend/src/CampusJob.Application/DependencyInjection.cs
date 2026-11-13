@@ -100,7 +100,6 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderP
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.UploadPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateAddress;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences;
 using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.Evidence;
@@ -243,8 +242,6 @@ public static class DependencyInjection
         services.AddScoped<GetCurrentCvAccessHandler>();
         services.AddScoped<GetMyPublicProfilePreviewHandler>();
         services.AddScoped<GetProfileSkillOptionsHandler>();
-        services.AddScoped<UpdateProfileVisibilityValidator>();
-        services.AddScoped<UpdateProfileVisibilityHandler>();
         services.AddScoped<UpdateProfileSkillsValidator>();
         services.AddScoped<UpdateProfileSkillsHandler>();
         services.AddScoped<UpdateSelfIntroductionValidator>();

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { areaCls, Card, initials, Modal, SeekerShell, Toggle } from "../../components/seeker"
+import { areaCls, Card, initials, Modal, SeekerShell } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { actions, useStore } from "../../store"
 import useWorkExperiences from "./useWorkExperiences"
@@ -53,7 +53,7 @@ type DeleteTarget =
   | { kind: "portfolio"; id: number; label: string }
 
 export default function Me() {
-  const { user, profile } = useStore()
+  const { user } = useStore()
   const userId = user?.id
   // Invalidate responses when this workspace is unmounted or its session changes.
   const requestScope = useRef(0)
@@ -68,8 +68,6 @@ export default function Me() {
   const [displayName, setDisplayName] = useState<string | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [address, setAddress] = useState<string | null>(null)
-  const [publishedAtUtc, setPublishedAtUtc] = useState<string | null>(null)
-  const [togglingVisibility, setTogglingVisibility] = useState(false)
 
   // 04.02 — Self-introduction states
   const [intro, setIntro] = useState("")
@@ -118,7 +116,7 @@ export default function Me() {
   // Lightbox state for Portfolio image/video preview
   const [lightboxItem, setLightboxItem] = useState<PortfolioMediaDto | null>(null)
 
-  // 04.06 — Public Profile Preview states
+  // 04.06 — Profile Preview states
   const [previewData, setPreviewData] = useState<PublicProfilePreviewDto | null>(null)
   const [loadingPreview, setLoadingPreview] = useState(false)
   const [previewError, setPreviewError] = useState("")
@@ -135,7 +133,6 @@ export default function Me() {
   const syncStoreWithWorkspace = useCallback(
     (
       nextIntro: string,
-      nextPublished: boolean,
       nextSkills: ProfileSkillDto[],
       nextCv: CurrentCvDto | null,
     ) => {
@@ -152,7 +149,6 @@ export default function Me() {
 
       actions.profile({
         intro: nextIntro,
-        published: nextPublished,
         skills: nextSkills.map((s) => s.name),
         cvs: mappedCvs,
         defaultCv: nextCv ? nextCv.id : null,
@@ -179,7 +175,6 @@ export default function Me() {
       }
 
       const nextIntro = workspace.selfIntroduction ?? ""
-      const nextPublished = workspace.profileVisibility === "PUBLIC"
       const sortedMedia = [...workspace.portfolioMedia].sort(
         (a, b) => a.displayOrder - b.displayOrder,
       )
@@ -187,12 +182,11 @@ export default function Me() {
       setDisplayName(workspace.displayName)
       setAvatarUrl(workspace.avatarUrl)
       setAddress(workspace.address)
-      setPublishedAtUtc(workspace.publishedAtUtc)
       setIntro(nextIntro)
       setSelectedSkills(workspace.skills)
       setPortfolioItems(sortedMedia)
       setCurrentCv(workspace.currentCv)
-      syncStoreWithWorkspace(nextIntro, nextPublished, workspace.skills, workspace.currentCv)
+      syncStoreWithWorkspace(nextIntro, workspace.skills, workspace.currentCv)
       setWorkspaceOwnerId(userId)
     } catch (err) {
       if (isLatest()) setWorkspaceError(getErrorMessage(err))
@@ -315,35 +309,6 @@ export default function Me() {
     ["Thông tin liên hệ", Boolean(user.phone) && Boolean(user.school || address)],
   ] as const
   const pct = checks.filter((c) => c[1]).length * 20
-
-  // 04.07 — Publish / Hide Profile
-  const handleToggleVisibility = async (nextPublished: boolean) => {
-    if (togglingVisibility || !canEditProfile()) return
-    const scope = requestScope.current
-    const previousPublished = profile.published
-    const previousPublishedAt = publishedAtUtc
-
-    setWorkspaceError("")
-    actions.profile({ published: nextPublished }, userId)
-
-    setTogglingVisibility(true)
-    try {
-      const res = await jobSeekersApi.updateMyProfileVisibility({
-        profileVisibility: nextPublished ? "PUBLIC" : "HIDDEN",
-      })
-      if (!isCurrentRequest(scope)) return
-      const isPublic = res.profileVisibility === "PUBLIC"
-      actions.profile({ published: isPublic }, userId)
-      setPublishedAtUtc(res.publishedAtUtc)
-    } catch (err) {
-      if (!isCurrentRequest(scope)) return
-      actions.profile({ published: previousPublished }, userId)
-      setPublishedAtUtc(previousPublishedAt)
-      setWorkspaceError(getErrorMessage(err))
-    } finally {
-      if (isCurrentRequest(scope)) setTogglingVisibility(false)
-    }
-  }
 
   // 04.02 — Save Self-Introduction
   const saveIntro = async () => {
@@ -804,14 +769,6 @@ export default function Me() {
           <div className="min-w-0 flex-1 pt-2">
             <div className="flex flex-wrap items-center gap-2.5">
               <p className="font-display text-2xl font-extrabold text-navy">{effectiveName}</p>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  profile.published ? "bg-mint text-[#12793a]" : "bg-mist text-ink-soft"
-                }`}
-              >
-                <span className={`size-1.5 rounded-full ${profile.published ? "bg-[#12793a]" : "bg-ink-faint"}`} />
-                {profile.published ? "Hồ sơ công khai" : "Đang ẩn"}
-              </span>
               {loadingWorkspace && (
                 <span className="text-xs font-medium text-ink-soft">Đang đồng bộ...</span>
               )}
@@ -866,26 +823,6 @@ export default function Me() {
                 <span>📄</span>
                 {hasCv ? "Đã tải CV PDF" : "Chưa có CV"}
               </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 rounded-2xl border border-rule bg-snow/80 px-4 py-3">
-            <Toggle
-              on={profile.published}
-              onChange={handleToggleVisibility}
-              label="Công khai hồ sơ"
-            />
-            <div>
-              <p className="text-sm font-bold text-navy">
-                {profile.published ? "Cho phép tìm kiếm" : "Tạm ẩn hồ sơ"}
-              </p>
-              <p className="text-xs text-ink-soft">
-                {profile.published
-                  ? publishedAtUtc
-                    ? `Bật lúc ${formatUtcDateTimeVi(publishedAtUtc)}`
-                    : "Nhà tuyển dụng có thể mời bạn nhận ca"
-                  : "Chỉ hiện khi bạn chủ động ứng tuyển"}
-              </p>
             </div>
           </div>
         </div>
@@ -1967,13 +1904,12 @@ export default function Me() {
         </Card>
       )}
 
-      {/* TAB 4: XEM TRƯỚC HỒ SƠ CÔNG KHAI (04.06 & 04.07) */}
+      {/* TAB 4: XEM TRƯỚC HỒ SƠ NGHỀ NGHIỆP (04.06) */}
       {tab === "Xem trước" && (
         <div>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rule bg-white px-4 py-3">
             <p className="text-sm text-ink-soft">
-              👀 Giao diện hồ sơ hiển thị với Nhà tuyển dụng khi bạn ứng tuyển
-              {profile.published ? " hoặc khi họ tìm kiếm ứng viên" : ""}.
+              Xem trước nội dung hồ sơ nghề nghiệp của bạn.
             </p>
             <Button
               type="button"
@@ -2016,13 +1952,6 @@ export default function Me() {
                     .join(" · ")}
                 </p>
               </div>
-              <span
-                className={`rounded-full px-3.5 py-1 text-xs font-semibold ${
-                  profile.published ? "bg-mint text-[#12793a]" : "bg-mist text-ink-soft"
-                }`}
-              >
-                {profile.published ? "Đang công khai" : "Đang ẩn"}
-              </span>
             </div>
 
             <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
@@ -2125,7 +2054,7 @@ export default function Me() {
               <p className="mt-2 text-sm text-ink-soft">Chưa có hình ảnh hoặc video giới thiệu.</p>
             )}
 
-            {/* CV Preview Strip inside Public Profile Preview */}
+            {/* CV Preview Strip inside Profile Preview */}
             {currentCv && (
               <>
                 <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
@@ -2158,19 +2087,6 @@ export default function Me() {
               </>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-rule pt-5">
-              <Button
-                disabled={togglingVisibility}
-                onClick={() => handleToggleVisibility(!profile.published)}
-                variant={profile.published ? "ghost" : "primary"}
-              >
-                {togglingVisibility
-                  ? "Đang cập nhật..."
-                  : profile.published
-                  ? "Ẩn hồ sơ"
-                  : "Công khai hồ sơ"}
-              </Button>
-            </div>
           </Card>
         </div>
       )}
