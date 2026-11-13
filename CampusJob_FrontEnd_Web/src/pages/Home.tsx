@@ -739,7 +739,7 @@ export default function Home() {
   const displayCategories: CategoryDisplay[] = useMemo(() => {
     if (apiCategories.length === 0) return fallbackCategories
 
-    const mapped = apiCategories.map((c, index) => {
+    const mapped: CategoryDisplay[] = apiCategories.map((c, index) => {
       const lower = c.name.toLowerCase()
       const found = visualPresets.find((p) => p.matches.some((m) => lower.includes(m)))
       const fallback = visualPresets[index % visualPresets.length]

@@ -13,6 +13,14 @@ public class ThreeJobTypeOfferPolicyTests
     private static readonly DateTime Now = new(2026, 11, 8, 19, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public void RecruiterAndSeekerOverlapEntryPointsAgree()
+    {
+        var selected = Recurring(1);
+        var other = Recurring(2);
+        Assert.Equal(OfferImpactCalculator.SeekerOverlaps(selected, other), OfferImpactCalculator.Overlaps(selected, other));
+    }
+
+    [Fact]
     public void RecurringOfferUsesFirstActualWeekdayAndStrictDeadline()
     {
         var item = Recurring(1);
