@@ -133,8 +133,9 @@ Sinh viên nộp đơn ứng tuyển, theo dõi đơn, phản hồi offer từ n
 
 #### 🔧 Các phần cần sửa đổi / bổ sung:
 
-1. **Lệnh nộp đơn ứng tuyển (`SubmitApplicationCommand` / `ApplyForJobHandler`):**
-   - **File cần sửa:** Command & Handler nộp đơn của Seeker trong `CampusJob.Application/Features/Applications/...`
+1. **Lệnh nộp đơn ứng tuyển (`ApplyForShiftCommand` / `ApplyForShiftHandler`):**
+   - **Đối chiếu tại `b902baf`:** `ApplyForShiftCommand` vẫn yêu cầu `JobTimeSlotId` và `ApplyForShiftHandler` tải ca cụ thể bằng ID này. API hiện chưa nhận đơn chỉ gắn với `JobRecurringShiftId` hoặc đơn dự án chỉ gắn với `JobId`. Luồng nộp đơn và offer cho ba loại tin chưa hoàn tất.
+   - **File đối chiếu:** [ApplyForShiftCommand.cs](../../src/CampusJob.Application/Features/Applications/Commands/ApplyForShift/ApplyForShiftCommand.cs) và [ApplyForShiftHandler.cs](../../src/CampusJob.Application/Features/Applications/Commands/ApplyForShift/ApplyForShiftHandler.cs).
    - **Thay đổi cần làm:**
      + Bổ sung tham số `long? JobRecurringShiftId` vào Command/DTO.
      + Logic kiểm tra phân nhánh theo `job.JobType`:
@@ -290,21 +291,21 @@ Tính toán điểm tương thích (Match Score) giữa hồ sơ sinh viên và 
 
 ### 2.4 Nguyễn Minh Hiếu — Module: Quản Trị Viên & Phê Duyệt Tin Tuyển Dụng (Admin / Manager Moderation)
 
-**Bàn giao sau merge `develop`**
+**Đối chiếu sau merge `develop` tại `b902baf`**
 
-`CreateJobPostingHandler` gửi thông báo cho quản trị viên và Recruiter khi tin mới chuyển sang chờ duyệt. `UpdateJobPostingHandler` cũng có thể đưa tin vào trạng thái này khi xuất bản bản nháp hoặc duyệt lại nội dung. Tin có ảnh bìa luôn xuất bản qua bản nháp. Nguyễn Minh Hiếu phối hợp với Hoàng để dùng cùng quy tắc phát thông báo khi tin thực sự chuyển sang chờ duyệt, tránh gửi lặp khi chỉnh sửa hoặc thử lại. Kiểm thử cả đăng trực tiếp và xuất bản bản nháp có ảnh.
+`CreateJobPostingHandler` gửi thông báo cho quản trị viên và Recruiter khi đăng trực tiếp và tin chuyển sang chờ duyệt. `UpdateJobPostingHandler` có thể đưa tin vào trạng thái này khi xuất bản bản nháp hoặc duyệt lại nội dung, nhưng chưa phát hai thông báo tương ứng. Tin mới có ảnh bìa đi qua bản nháp trước khi xuất bản. Nguyễn Minh Hiếu phối hợp với Hoàng để áp dụng cùng quy tắc thông báo khi tin thực sự chuyển sang chờ duyệt và tránh gửi lặp khi chỉnh sửa hoặc thử lại. Kiểm thử cả đăng trực tiếp và xuất bản bản nháp có ảnh. [Tạo tin](../../src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingHandler.cs) · [Xuất bản bản nháp](../../src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/UpdateJobPostingHandler.cs)
 
 #### 📝 Tóm tắt trách nhiệm:
 Quản trị viên kiểm duyệt nội dung tin tuyển dụng trước khi cho phép hiển thị công khai trên hệ thống.
 
 #### 🔧 Các phần cần sửa đổi / bổ sung:
 
-1. **Màn hình kiểm duyệt tin tuyển dụng (`GetModerationJobDetailQuery` / Admin Web):**
-   - **File cần sửa:** DTO và Handler lấy chi tiết tin cho Manager (`ManagerJobDetailDto`).
+1. **Màn hình kiểm duyệt tin tuyển dụng (Moderation API / Admin Web):**
+   - **Đối chiếu tại `b902baf`:** `ModerationJobListItemDto` hiện chưa trả `JobType`, `IsRemote`, `Deadline`, `Vacancies`, `RecurringShifts` hoặc `CoverImageUrl`. Bổ sung DTO và phần ánh xạ dữ liệu ở [ModerationController.cs](../../src/CampusJob.API/Controllers/ModerationController.cs), rồi cập nhật giao diện kiểm duyệt dùng các trường này.
    - **Thay đổi cần làm:**
-     + Map thêm `JobType`, `IsRemote`, `Deadline`, và danh sách `RecurringShifts` vào DTO trả về cho Quản trị viên.
+     + Trả lịch theo loại tin, chỉ tiêu tuyển và ảnh bìa tùy chọn để quản trị viên xem được nội dung Recruiter đã gửi.
      + Trên giao diện duyệt tin:
-       * Nếu là tin `RecurringParttime`: Hiển thị bảng các nhóm ca định kỳ kèm thứ trong tuần, khung giờ và cam kết tháng để Quản trị viên kiểm tra xem thời gian có hợp lý không.
+       * Nếu là tin `RecurringParttime`: Hiển thị các nhóm ca định kỳ kèm thứ trong tuần, khoảng ngày, khung giờ và chỉ tiêu từng nhóm.
        * Nếu là tin `ProjectDeadline`: Hiển thị rõ hạn chót bàn giao và cờ Remote để Admin phát hiện các tin có dấu hiệu spam hoặc lừa đảo.
 2. **Báo cáo & Thống kê Quản trị:**
    - Cập nhật biểu đồ thống kê cơ cấu tin tuyển dụng trên hệ thống, phân loại theo 3 nhóm `JobType` để Admin theo dõi xu hướng việc làm sinh viên.
