@@ -4,6 +4,7 @@ import { RecruiterShell } from "../../components/recruiter"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { ractions, useStore } from "../../store"
+import { scanCccdQrFromFile, scanCccdQrFromVideo } from "../../utils/cccdQrParser"
 
 
 export type EmployerType = "INDIVIDUAL" | "STORE" | "ENTERPRISE"
@@ -132,10 +133,16 @@ export default function Company() {
   const [selfieFile, setSelfieFile] = useState<File | null>(null)
   const [selfiePreview, setSelfiePreview] = useState<string | null>(null)
 
-  // Declared/confirm fields (optional cross-check with OCR)
+  // Declared/confirm fields (auto-filled by QR scan or optional cross-check with OCR)
   const [declaredIdNumber, setDeclaredIdNumber] = useState("")
   const [declaredFullName, setDeclaredFullName] = useState(user?.name ?? "")
   const [declaredDob, setDeclaredDob] = useState("")
+  const [qrRawPayload, setQrRawPayload] = useState<string>("")
+  const [qrStatusMsg, setQrStatusMsg] = useState<{ type: "success" | "info"; text: string } | null>(null)
+  const [qrCameraActive, setQrCameraActive] = useState(false)
+  const qrVideoRef = useRef<HTMLVideoElement | null>(null)
+  const qrStreamRef = useRef<MediaStream | null>(null)
+  const qrIntervalRef = useRef<number | null>(null)
   const [agreePrivacy, setAgreePrivacy] = useState(false)
 
   // Webcam & Liveness states (Live stream only - no file upload)
@@ -157,6 +164,7 @@ export default function Company() {
     return () => {
       mounted = false
       stopCamera()
+      stopQrCamera()
     }
   }, [])
 
@@ -167,7 +175,7 @@ export default function Company() {
       website: r.company.website || "",
       desc: r.company.desc || "",
     })
-    if (!r.company.verified || !r.company.citizenIdMasked) {
+    if (!r.company.citizenIdMasked) {
       setShowEkycForm(true)
     } else {
       setShowEkycForm(false)
@@ -241,12 +249,85 @@ export default function Company() {
     )
   }
 
-  const onSelectCardFile = (ev: React.ChangeEvent<HTMLInputElement>) => {
+  const stopQrCamera = () => {
+    if (qrIntervalRef.current !== null) {
+      window.clearInterval(qrIntervalRef.current)
+      qrIntervalRef.current = null
+    }
+    if (qrStreamRef.current) {
+      qrStreamRef.current.getTracks().forEach((t) => t.stop())
+      qrStreamRef.current = null
+    }
+    setQrCameraActive(false)
+  }
+
+  const startQrCamera = async () => {
+    setCameraError(null)
+    setQrStatusMsg({ type: "info", text: "Đưa mặt trước thẻ CCCD vào giữa khung hình..." })
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      })
+      qrStreamRef.current = stream
+      setQrCameraActive(true)
+      setTimeout(() => {
+        if (qrVideoRef.current) {
+          qrVideoRef.current.srcObject = stream
+          qrVideoRef.current.play().catch(() => {})
+        }
+      }, 100)
+
+      qrIntervalRef.current = window.setInterval(() => {
+        if (!qrVideoRef.current) return
+        const parsed = scanCccdQrFromVideo(qrVideoRef.current)
+        if (parsed) {
+          setQrRawPayload(parsed.rawPayload)
+          setDeclaredIdNumber(parsed.idNumber)
+          if (parsed.fullName) setDeclaredFullName(parsed.fullName)
+          if (parsed.dateOfBirth) setDeclaredDob(parsed.dateOfBirth)
+          setQrStatusMsg({
+            type: "success",
+            text: `✓ Đã nhận diện thành công thẻ CCCD (${parsed.idNumber.slice(0, 3)}*****${parsed.idNumber.slice(-4)} — ${parsed.fullName}).`,
+          })
+          stopQrCamera()
+        }
+      }, 250)
+    } catch {
+      setCameraError(
+        "Không thể truy cập Camera. Bạn có thể chọn tải ảnh thẻ CCCD từ thiết bị.",
+      )
+      setQrStatusMsg(null)
+    }
+  }
+
+  const onSelectCardFile = async (ev: React.ChangeEvent<HTMLInputElement>) => {
     const file = ev.target.files?.[0]
     if (!file) return
     setCardFile(file)
     setCardPreview(URL.createObjectURL(file))
     setEkycError(null)
+
+    try {
+      const parsed = await scanCccdQrFromFile(file)
+      if (parsed) {
+        setQrRawPayload(parsed.rawPayload)
+        setDeclaredIdNumber(parsed.idNumber)
+        if (parsed.fullName) setDeclaredFullName(parsed.fullName)
+        if (parsed.dateOfBirth) setDeclaredDob(parsed.dateOfBirth)
+        setQrStatusMsg({
+          type: "success",
+          text: `✓ Đã nhận diện thông tin từ ảnh thẻ CCCD (${parsed.idNumber.slice(0, 3)}*****${parsed.idNumber.slice(-4)} — ${parsed.fullName}).`,
+        })
+      } else if (!qrRawPayload) {
+        setQrStatusMsg({
+          type: "info",
+          text: "Chưa tự động nhận diện được thông tin từ ảnh. Bạn vui lòng kiểm tra lại ảnh hoặc nhập thông tin bên dưới.",
+        })
+      }
+    } catch {
+      // Ignore client scan error and fallback to manual input
+    }
   }
 
   const save = async (ev: React.FormEvent) => {
@@ -299,16 +380,12 @@ export default function Company() {
     setEkycError(null)
     setEkycSuccessMsg(null)
 
-    if (!cardFile) {
-      setEkycError("Vui lòng tải lên ảnh mặt trước thẻ CCCD gắn chip.")
-      return
-    }
-    if (!selfieFile) {
-      setEkycError("Vui lòng chụp ảnh khuôn mặt trực tiếp qua Webcam để đối chiếu sinh trắc học.")
+    if (!qrRawPayload.trim() && !declaredIdNumber.trim()) {
+      setEkycError("Vui lòng chụp ảnh thẻ CCCD hoặc nhập đầy đủ số CCCD 12 chữ số.")
       return
     }
     if (declaredIdNumber.trim() && !/^\d{12}$/.test(declaredIdNumber.trim())) {
-      setEkycError("Số CCCD nếu nhập phải bao gồm đúng 12 chữ số.")
+      setEkycError("Số CCCD phải bao gồm đúng 12 chữ số.")
       return
     }
     if (!agreePrivacy) {
@@ -319,12 +396,11 @@ export default function Company() {
     setEkycLoading(true)
     try {
       const res = await recruitersApi.verifyEkyc({
-        cardImage: cardFile,
-        selfieImage: selfieFile,
         agreePrivacyPolicy: agreePrivacy,
         declaredIdNumber: declaredIdNumber.trim() || undefined,
         declaredFullName: declaredFullName.trim() || undefined,
         declaredDateOfBirth: declaredDob.trim() || undefined,
+        qrRawPayload: qrRawPayload.trim() || undefined,
       })
 
       ractions.company({
@@ -337,9 +413,10 @@ export default function Company() {
         privacyConsentAtUtc: res.privacyConsentAtUtc,
       })
 
-      setEkycSuccessMsg(res.message || "Xác minh danh tính Nhà tuyển dụng (eKYC) thành công!")
+      setEkycSuccessMsg(res.message || "Xác minh thông tin CCCD thành công!")
       setShowEkycForm(false)
       setCardFile(null)
+      setCardPreview(null)
       setSelfieFile(null)
     } catch (err) {
       setEkycError(getErrorMessage(err))
@@ -349,12 +426,13 @@ export default function Company() {
   }
 
   const isEkycVerified = Boolean(r.company.verified && r.company.citizenIdMasked)
+  const isPendingReview = Boolean(!r.company.verified && r.company.citizenIdMasked)
 
   return (
     <RecruiterShell
       active="company"
-      title="Hồ sơ nhà tuyển dụng & Định danh eKYC"
-      intro="Thông tin nhà tuyển dụng (cá nhân, hộ gia đình, cửa hàng hoặc doanh nghiệp) hiển thị trên tin tuyển dụng và trạng thái xác thực bằng CCCD gắn chip."
+      title="Hồ sơ nhà tuyển dụng & Xác minh CCCD"
+      intro="Thông tin nhà tuyển dụng (cá nhân, hộ gia đình, cửa hàng hoặc doanh nghiệp) hiển thị trên tin tuyển dụng và trạng thái xác minh Căn cước công dân."
     >
       <div className="space-y-6">
         {/* Card 1: Thông tin cửa hàng / doanh nghiệp */}
@@ -484,9 +562,9 @@ export default function Company() {
           )}
         </Card>
 
-        {/* Card 2: Xác minh danh tính eKYC */}
+        {/* Card 2: Xác minh danh tính qua CCCD */}
         <Card
-          title="Xác minh danh tính Nhà tuyển dụng (eKYC CCCD)"
+          title="Xác minh danh tính Nhà tuyển dụng (CCCD)"
           aside={
             isEkycVerified && !showEkycForm ? (
               <Button variant="ghost" onClick={() => setShowEkycForm(true)}>
@@ -495,26 +573,18 @@ export default function Company() {
             ) : undefined
           }
         >
-          {/* Thông điệp cam kết bảo mật tinh gọn theo Nghị định 13 */}
+          {/* Thông điệp bảo mật */}
           <div className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs leading-relaxed text-emerald-950">
             <div className="flex items-center gap-2 font-bold text-emerald-900">
               <span className="text-base">🛡️</span>
-              <span>Bảo vệ Dữ liệu Cá nhân theo Nghị định 13/2023/NĐ-CP & Luật Căn cước 2023</span>
+              <span>Bảo vệ Dữ liệu Cá nhân theo Nghị định 13/2023/NĐ-CP &amp; Luật Căn cước 2023</span>
             </div>
             <p className="mt-2 text-emerald-900 font-medium">
               💡 {activeCfg.trustTip}
             </p>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-emerald-900/90">
-              <li>
-                <strong>Zero-Retention (Không lưu file ảnh):</strong> Ảnh CCCD và ảnh Selfie chỉ được đọc tức thời trên RAM để AI đối chiếu và lập tức hủy vĩnh viễn sau khi có kết quả.
-              </li>
-              <li>
-                <strong>Bảo vệ 3 lớp số CCCD:</strong> Băm một chiều HMAC-SHA256, che bảo mật (001*****2345) và mã hóa AES-256-GCM.
-              </li>
-              <li>
-                <strong>Chỉ chấp nhận Live Webcam:</strong> Bắt buộc chụp trực tiếp từ Camera để đảm bảo chính chủ, không chấp nhận ảnh tải từ máy tính.
-              </li>
-            </ul>
+            <p className="mt-1.5 text-emerald-900/90">
+              Thông tin Căn cước công dân của bạn được bảo mật tuyệt đối, chỉ phục vụ cho mục đích định danh tài khoản Nhà tuyển dụng và phòng chống lừa đảo việc làm sinh viên.
+            </p>
           </div>
 
           {ekycSuccessMsg && (
@@ -531,31 +601,23 @@ export default function Company() {
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
                 <div>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1 text-xs font-bold text-[#12793a]">
-                    ✓ ĐÃ XÁC THỰC SINH TRẮC HỌC & CCCD
+                    ✓ ĐÃ XÁC MINH CCCD
                   </span>
                   <h4 className="mt-2 font-display text-lg font-bold">
-                    {r.company.verifiedFullName || user?.name || "Nhà tuyển dụng đã xác minh"}
+                    {r.company.verifiedFullName || user?.name || "Nhà tuyển dụng"}
                   </h4>
                 </div>
-                {r.company.faceMatchScore != null && (
-                  <div className="rounded-xl bg-white px-4 py-2 text-right shadow-2xs">
-                    <span className="block text-xs text-ink-soft">Độ khớp sinh trắc học</span>
-                    <span className="font-display text-lg font-extrabold text-[#12793a]">
-                      {r.company.faceMatchScore}%
-                    </span>
-                  </div>
-                )}
               </div>
 
               <div className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
                 <div>
-                  <span className="block text-xs text-ink-soft">Số CCCD (Đã che bảo mật)</span>
+                  <span className="block text-xs text-ink-soft">Số CCCD (Đã che)</span>
                   <span className="mt-0.5 block font-mono text-base font-bold tracking-wider">
                     {r.company.citizenIdMasked || "001*****8899"}
                   </span>
                 </div>
                 <div>
-                  <span className="block text-xs text-ink-soft">Thời điểm xác thực eKYC</span>
+                  <span className="block text-xs text-ink-soft">Thời điểm xác minh</span>
                   <span className="mt-0.5 block font-semibold">
                     {r.company.verifiedAtUtc
                       ? new Date(r.company.verifiedAtUtc).toLocaleString("vi-VN")
@@ -563,9 +625,9 @@ export default function Company() {
                   </span>
                 </div>
                 <div>
-                  <span className="block text-xs text-ink-soft">Đồng ý bảo vệ DLCN (NĐ 13/2023)</span>
+                  <span className="block text-xs text-ink-soft">Bảo mật thông tin</span>
                   <span className="mt-0.5 block font-semibold text-[#12793a]">
-                    Đã ghi nhận lưu vết pháp lý
+                    Tuân thủ NĐ 13/2023/NĐ-CP
                   </span>
                 </div>
               </div>
@@ -581,39 +643,76 @@ export default function Company() {
                 </div>
               )}
 
-              <div className="grid gap-6 lg:grid-cols-2">
-                {/* Bước 1: Ảnh mặt trước CCCD */}
-                <div className="rounded-2xl border border-line bg-paper/60 p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="font-display text-sm font-bold">
-                      1. Ảnh mặt trước thẻ CCCD gắn chip *
-                    </span>
-                    <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-ink-soft">
-                      JPG / PNG &le; 10MB
-                    </span>
-                  </div>
-                  <p className="mb-3 text-xs text-ink-soft">
-                    Đặt thẻ CCCD trên mặt phẳng đủ sáng, không bị lóa đèn hoặc mất góc.
-                  </p>
+              {/* Bước 1: Ảnh mặt trước thẻ CCCD */}
+              <div className="rounded-2xl border border-line bg-paper/60 p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display text-sm font-bold">
+                    1. Chụp ảnh hoặc chọn ảnh mặt trước thẻ CCCD *
+                  </span>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-ink-soft">
+                    Mặt trước thẻ CCCD
+                  </span>
+                </div>
+                <p className="mb-3 text-xs text-ink-soft">
+                  Vui lòng chụp rõ nét mặt trước thẻ Căn cước công dân hoặc tải ảnh từ thiết bị để hệ thống tự động nhận diện thông tin.
+                </p>
 
-                  {cardPreview ? (
-                    <div className="mb-3 overflow-hidden rounded-xl border border-line bg-white">
-                      <img
-                        src={cardPreview}
-                        alt="Xem trước mặt trước CCCD"
-                        className="h-44 w-full object-contain"
+                {qrCameraActive ? (
+                  <div className="mb-3 space-y-2">
+                    <div className="relative mx-auto aspect-[4/3] max-w-sm overflow-hidden rounded-2xl border-2 border-forest bg-black">
+                      <video
+                        ref={qrVideoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="h-full w-full object-cover"
                       />
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <div className="h-44 w-72 rounded-xl border-2 border-dashed border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
+                      </div>
                     </div>
-                  ) : (
-                    <div className="mb-3 flex h-44 flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-white p-4 text-center text-xs text-ink-soft">
-                      <span className="text-2xl">🪪</span>
-                      <span className="mt-1 font-semibold text-ink">Chưa chọn ảnh mặt trước CCCD</span>
-                      <span>Hình ảnh chỉ được đọc trên RAM, không lưu trữ lâu dài</span>
-                    </div>
-                  )}
+                    <Button type="button" variant="ghost" onClick={stopQrCamera}>
+                      Đóng Camera
+                    </Button>
+                  </div>
+                ) : cardPreview ? (
+                  <div className="mb-3 overflow-hidden rounded-xl border border-line bg-white">
+                    <img
+                      src={cardPreview}
+                      alt="Ảnh mặt trước thẻ CCCD"
+                      className="h-44 w-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="mb-3 flex h-40 flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-white p-4 text-center text-xs text-ink-soft">
+                    <span className="text-2xl">🪪</span>
+                    <span className="mt-1 font-semibold text-ink">Chưa có ảnh mặt trước thẻ CCCD</span>
+                    <span>Vui lòng chọn hoặc chụp ảnh rõ nét mặt trước thẻ CCCD</span>
+                  </div>
+                )}
 
+                {qrStatusMsg && (
+                  <div
+                    className={`mb-3 rounded-xl px-3 py-2 text-xs font-semibold ${
+                      qrStatusMsg.type === "success"
+                        ? "bg-mint text-[#12793a]"
+                        : "bg-amber-50 text-amber-900 border border-amber-200"
+                    }`}
+                  >
+                    {qrStatusMsg.text}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    onClick={qrCameraActive ? stopQrCamera : startQrCamera}
+                    className="!text-xs"
+                  >
+                    {qrCameraActive ? "Tắt Camera" : "📷 Chụp ảnh bằng Camera"}
+                  </Button>
                   <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-xs font-bold text-ink hover:bg-paper">
-                    <span>{cardFile ? "Đổi ảnh CCCD khác" : "Chọn ảnh mặt trước CCCD"}</span>
+                    <span>{cardFile ? "Đổi ảnh CCCD khác" : "Chọn ảnh từ thiết bị"}</span>
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
@@ -622,120 +721,31 @@ export default function Company() {
                     />
                   </label>
                 </div>
-
-                {/* Bước 2: Chụp Live Selfie qua Webcam (Loại bỏ upload ảnh có sẵn) */}
-                <div className="rounded-2xl border border-line bg-paper/60 p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="font-display text-sm font-bold">
-                      2. Xác thực khuôn mặt trực tiếp (Live Webcam Selfie) *
-                    </span>
-                    {livenessStep === "passed" && (
-                      <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-bold text-[#12793a]">
-                        ✓ Đã chụp từ Webcam
-                      </span>
-                    )}
-                  </div>
-                  <p className="mb-3 text-xs text-ink-soft">
-                    Bắt buộc chụp khuôn mặt trực tiếp qua Webcam để chống giả mạo danh tính (không dùng ảnh tải từ máy).
-                  </p>
-
-                  {cameraActive ? (
-                    <div className="mb-3 space-y-2">
-                      <div className="relative mx-auto aspect-[4/3] max-w-sm overflow-hidden rounded-2xl border-2 border-forest bg-black">
-                        <video
-                          ref={videoRef}
-                          autoPlay
-                          playsInline
-                          muted
-                          className="h-full w-full -scale-x-100 object-cover"
-                        />
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                          <div className="h-44 w-32 rounded-full border-2 border-dashed border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
-                        </div>
-                        <div className="absolute right-2 bottom-2 left-2 rounded-lg bg-black/80 px-3 py-1.5 text-center text-xs font-semibold text-white">
-                          {livenessStep === "align"
-                            ? "1. Đưa khuôn mặt vào giữa khung oval..."
-                            : "2. Nhìn thẳng vào camera, giữ yên và bấm Chụp"}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <Button type="button" onClick={captureSelfieFromWebcam} className="!px-5 !py-2.5">
-                          📸 Chụp xác thực ngay
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={stopCamera}>
-                          Đóng Camera
-                        </Button>
-                      </div>
-                    </div>
-                  ) : selfiePreview ? (
-                    <div className="space-y-3">
-                      <div className="overflow-hidden rounded-xl border border-line bg-white">
-                        <img
-                          src={selfiePreview}
-                          alt="Xem trước ảnh Selfie"
-                          className="h-44 w-full object-contain"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#12793a]">
-                          ✓ Đã ghi nhận ảnh chân dung từ Webcam
-                        </span>
-                        <Button type="button" variant="ghost" onClick={startCamera} className="!text-xs">
-                          📸 Chụp lại qua Webcam
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="flex h-44 flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-white p-4 text-center text-xs text-ink-soft">
-                        <span className="text-3xl">🤳</span>
-                        <span className="mt-1 font-semibold text-ink">Chưa có ảnh khuôn mặt Live Selfie</span>
-                        <span className="mt-1 text-ink-soft">
-                          Nhấn nút bên dưới để bật Webcam và chụp trực tiếp
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-2">
-                        <Button type="button" onClick={startCamera} className="w-full !py-2.5">
-                          🎥 Mở Webcam Chụp Khuôn Mặt
-                        </Button>
-                        <p className="text-center text-[11px] text-ink-soft">
-                          🔒 Hệ thống chỉ chấp nhận ảnh chụp thời gian thực để ngăn chặn mạo danh.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {cameraError && (
-                    <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed">
-                      {cameraError}
-                    </div>
-                  )}
-                </div>
               </div>
 
-              {/* Bước 3: Thông tin đối chiếu chuẩn 12 số CCCD (Hỗ trợ kiểm tra chéo) */}
+              {/* Bước 2: Thông tin thẻ CCCD */}
               <div className="rounded-2xl border border-line bg-paper/40 p-4">
                 <p className="mb-1 font-display text-sm font-bold">
-                  3. Thông tin đối chiếu (Tùy chọn - Hỗ trợ kiểm tra chéo với AI OCR)
+                  2. Thông tin thẻ CCCD
                 </p>
                 <p className="mb-3 text-xs text-ink-soft">
-                  Hệ thống tự động trích xuất thông tin trên thẻ CCCD bằng AI OCR. Bạn có thể nhập thêm các thông tin dưới đây để kiểm tra chéo độ chính xác trong trường hợp ảnh chụp bị mờ.
+                  Thông tin sẽ được tự động điền từ ảnh thẻ. Bạn có thể kiểm tra lại và chỉnh sửa nếu cần.
                 </p>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <Field
-                    label="Số CCCD (12 chữ số)"
+                    label="Số CCCD (12 chữ số) *"
                     placeholder="VD: 001202012345"
                     maxLength={12}
                     value={declaredIdNumber}
                     onChange={(ev) => setDeclaredIdNumber(ev.target.value.replace(/\D/g, ""))}
-                    hint="Chỉ dùng để băm chống trùng & đối chiếu"
+                    hint="12 chữ số trên thẻ CCCD"
                   />
                   <Field
                     label="Họ và tên trên CCCD"
                     placeholder="VD: NGUYỄN VĂN A"
                     value={declaredFullName}
                     onChange={(ev) => setDeclaredFullName(ev.target.value)}
-                    hint="Gợi ý từ tên tài khoản. Bạn có thể sửa lại nếu tên trên CCCD khác biệt."
+                    hint="Tự động nhận diện từ thẻ CCCD"
                   />
                   <Field
                     label="Ngày sinh (dd/mm/yyyy)"
@@ -747,7 +757,7 @@ export default function Company() {
                 </div>
               </div>
 
-              {/* Bước 4: Sự đồng ý rõ ràng (Điều 11 Nghị định 13/2023/NĐ-CP) */}
+              {/* Bước 3: Đồng ý điều khoản bảo vệ dữ liệu */}
               <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-white p-4 text-xs leading-relaxed">
                 <input
                   type="checkbox"
@@ -756,14 +766,14 @@ export default function Company() {
                   className="mt-0.5 h-4 w-4 rounded border-line accent-forest"
                 />
                 <span>
-                  <strong>Tôi đồng ý cho phép CampusJob xử lý dữ liệu CCCD và sinh trắc học khuôn mặt</strong> để xác thực danh tính Nhà tuyển dụng theo quy định tại{" "}
-                  <strong>Nghị định 13/2023/NĐ-CP</strong> và <strong>Luật Căn cước 2023</strong>. Tôi hiểu rằng ảnh gốc chỉ được xử lý tức thời trong bộ nhớ RAM (Zero-Retention) và số CCCD được bảo vệ bằng mã băm một chiều.
+                  <strong>Tôi đồng ý cung cấp thông tin Căn cước công dân</strong> để xác thực danh tính Nhà tuyển dụng theo quy định tại{" "}
+                  <strong>Nghị định 13/2023/NĐ-CP</strong> và Điều khoản hoạt động của CampusJob. Tôi cam kết thông tin cung cấp là chính xác và chính chủ.
                 </span>
               </label>
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" disabled={ekycLoading}>
-                  {ekycLoading ? "Đang xác thực AI eKYC..." : "Xác minh danh tính ngay"}
+                  {ekycLoading ? "Đang xác thực thông tin..." : "Xác nhận thông tin CCCD"}
                 </Button>
                 {isEkycVerified && (
                   <Button type="button" variant="ghost" onClick={() => setShowEkycForm(false)}>
