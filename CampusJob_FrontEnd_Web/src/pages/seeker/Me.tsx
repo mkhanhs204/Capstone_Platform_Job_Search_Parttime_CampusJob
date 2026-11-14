@@ -55,10 +55,14 @@ type DeleteTarget =
 export default function Me() {
   const { user } = useStore()
   const userId = user?.id
+  const authSessionVersion = actions.getAuthSessionVersion()
   // Invalidate responses when this workspace is unmounted or its session changes.
   const requestScope = useRef(0)
   const workspaceRequest = useRef(0)
   const catalogRequest = useRef(0)
+  const cvReadRequest = useRef(0)
+  const portfolioReadRequest = useRef(0)
+  const previewRequest = useRef(0)
   const [tab, setTab] = useState<(typeof tabs)[number]>("Tổng quan")
 
   // Workspace loading & global feedback
@@ -85,6 +89,9 @@ export default function Me() {
   const [submittingPortfolio, setSubmittingPortfolio] = useState(false)
   const [reorderingPortfolio, setReorderingPortfolio] = useState(false)
   const portfolioMutationScope = useRef<number | null>(null)
+  const portfolioSyncRequiredRef = useRef(false)
+  const [portfolioSyncRequired, setPortfolioSyncRequired] = useState(false)
+  const [syncingPortfolio, setSyncingPortfolio] = useState(false)
   const [portfolioError, setPortfolioError] = useState("")
   const [portfolioSuccess, setPortfolioSuccess] = useState("")
   const portfolioFileInputRef = useRef<HTMLInputElement>(null)
@@ -106,9 +113,12 @@ export default function Me() {
   const [loadingCvPreview, setLoadingCvPreview] = useState(false)
   const [cvMutation, setCvMutation] = useState<"upload" | "delete" | null>(null)
   // Block a second mutation immediately, before React renders disabled controls.
-  const cvMutationRef = useRef<"upload" | "delete" | null>(null)
+  const cvMutationRef = useRef<symbol | null>(null)
+  const cvSyncRequiredRef = useRef(false)
+  const [cvSyncRequired, setCvSyncRequired] = useState(false)
+  const [syncingCv, setSyncingCv] = useState(false)
   const uploadingCv = cvMutation === "upload"
-  const cvBusy = cvMutation !== null
+  const cvBusy = cvMutation !== null || syncingCv || cvSyncRequired
   const [openingCvAccess, setOpeningCvAccess] = useState<"view" | "download" | null>(null)
   const [cvErr, setCvErr] = useState("")
   const [cvSuccess, setCvSuccess] = useState("")
@@ -125,11 +135,12 @@ export default function Me() {
   // Delete confirmation modal target
   const [del, setDel] = useState<DeleteTarget | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const portfolioBusy = submittingPortfolio || reorderingPortfolio || (deleting && del?.kind === "portfolio")
+  const portfolioBusy = submittingPortfolio || reorderingPortfolio || syncingPortfolio || portfolioSyncRequired || (deleting && del?.kind === "portfolio")
 
   const isCurrentRequest = useCallback(
-    (scope: number) => requestScope.current === scope && actions.isCurrentUser(userId),
-    [userId],
+    (scope: number) => requestScope.current === scope && actions.isCurrentUser(userId)
+      && actions.getAuthSessionVersion() === authSessionVersion,
+    [userId, authSessionVersion],
   )
 
   const syncStoreWithWorkspace = useCallback(
@@ -188,6 +199,10 @@ export default function Me() {
       setSelectedSkills(workspace.skills)
       setPortfolioItems(sortedMedia)
       setCurrentCv(workspace.currentCv)
+      cvSyncRequiredRef.current = false
+      portfolioSyncRequiredRef.current = false
+      setCvSyncRequired(false)
+      setPortfolioSyncRequired(false)
       syncStoreWithWorkspace(nextIntro, workspace.skills, workspace.currentCv)
       setWorkspaceOwnerId(userId)
     } catch (err) {
@@ -221,12 +236,14 @@ export default function Me() {
     const token = localStorage.getItem("cjs_access_token")
     if (!token) return
     const scope = requestScope.current
+    const request = ++previewRequest.current
+    const isLatest = () => isCurrentRequest(scope) && request === previewRequest.current
 
     setLoadingPreview(true)
     setPreviewError("")
     try {
       const preview = await jobSeekersApi.getMyPublicProfilePreview()
-      if (!isCurrentRequest(scope)) return
+      if (!isLatest()) return
       setPreviewData({
         ...preview,
         portfolioMedia: [...preview.portfolioMedia].sort(
@@ -234,14 +251,31 @@ export default function Me() {
         ),
       })
     } catch (err) {
-      if (isCurrentRequest(scope)) setPreviewError(getErrorMessage(err))
+      if (isLatest()) setPreviewError(getErrorMessage(err))
     } finally {
-      if (isCurrentRequest(scope)) setLoadingPreview(false)
+      if (isLatest()) setLoadingPreview(false)
     }
   }, [isCurrentRequest])
 
   useEffect(() => {
     requestScope.current++
+    cvReadRequest.current++
+    portfolioReadRequest.current++
+    previewRequest.current++
+    cvMutationRef.current = null
+    portfolioMutationScope.current = null
+    cvSyncRequiredRef.current = false
+    portfolioSyncRequiredRef.current = false
+    setCvSyncRequired(false)
+    setPortfolioSyncRequired(false)
+    setSyncingCv(false)
+    setSyncingPortfolio(false)
+    setCvMutation(null)
+    setLoadingPreview(false)
+    setCvErr("")
+    setCvSuccess("")
+    setPortfolioError("")
+    setPortfolioSuccess("")
     setSubmittingPortfolio(false)
     setReorderingPortfolio(false)
     setDeleting(false)
@@ -259,7 +293,7 @@ export default function Me() {
   }, [tab, workspaceOwnerId, userId, loadPublicPreview])
 
   useEffect(() => {
-    if (!currentCv) {
+    if (!currentCv || cvSyncRequired) {
       setCvPreviewUrl(null)
       return
     }
@@ -286,7 +320,7 @@ export default function Me() {
         cancelled = true
       }
     }
-  }, [tab, currentCv, workspaceOwnerId, userId, isCurrentRequest])
+  }, [tab, currentCv, cvSyncRequired, workspaceOwnerId, userId, isCurrentRequest])
 
   const experience = useWorkExperiences(userId, Boolean(userId && workspaceOwnerId === userId && !loadingWorkspace))
 
@@ -315,6 +349,89 @@ export default function Me() {
     ["Thông tin liên hệ", Boolean(user.phone) && Boolean(user.school || address)],
   ] as const
   const pct = checks.filter((c) => c[1]).length * 20
+
+  const applyCurrentCv = (cv: CurrentCvDto | null) => {
+    setCurrentCv(cv)
+    actions.profile({
+      cvs: cv ? [{ id: cv.id, name: cv.originalFileName || "CV_Hien_Tai.pdf", size: "PDF", at: formatUtcDateTimeVi(cv.uploadedAtUtc) }] : [],
+      defaultCv: cv?.id ?? null,
+    }, userId)
+  }
+
+  // These reads only reconcile their own resource, preserving unsaved introduction/skill drafts.
+  const reconcileCurrentCv = async (scope: number, confirmedMutation = false) => {
+    const request = ++cvReadRequest.current
+    const isLatest = () => isCurrentRequest(scope) && request === cvReadRequest.current
+    if (!isLatest()) return false
+    setSyncingCv(true)
+    try {
+      const workspace = await jobSeekersApi.getMyProfile()
+      if (!isLatest()) return false
+      if (workspace.jobSeekerId !== userId) throw new Error("Không thể xác nhận CV thuộc tài khoản hiện tại.")
+      applyCurrentCv(workspace.currentCv)
+      cvSyncRequiredRef.current = false
+      setCvSyncRequired(false)
+      return true
+    } catch (err) {
+      if (isLatest()) {
+        if (confirmedMutation) {
+          // A failed optional read cannot undo an acknowledged PUT/DELETE result.
+          setCvErr("Thao tác CV đã thành công, nhưng chưa thể làm mới trạng thái từ máy chủ.")
+        } else {
+          cvSyncRequiredRef.current = true
+          setCvSyncRequired(true)
+          setCvErr(getErrorMessage(err))
+        }
+      }
+      return false
+    } finally {
+      if (isLatest()) setSyncingCv(false)
+    }
+  }
+
+  const reconcilePortfolio = async (scope: number) => {
+    const request = ++portfolioReadRequest.current
+    const isLatest = () => isCurrentRequest(scope) && request === portfolioReadRequest.current
+    if (!isLatest()) return false
+    setSyncingPortfolio(true)
+    try {
+      const workspace = await jobSeekersApi.getMyProfile()
+      if (!isLatest()) return false
+      if (workspace.jobSeekerId !== userId) throw new Error("Không thể xác nhận danh sách hồ sơ thuộc tài khoản hiện tại.")
+      setPortfolioItems([...workspace.portfolioMedia].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id))
+      portfolioSyncRequiredRef.current = false
+      setPortfolioSyncRequired(false)
+      return true
+    } catch (err) {
+      if (isLatest()) {
+        portfolioSyncRequiredRef.current = true
+        setPortfolioSyncRequired(true)
+        setPortfolioError(getErrorMessage(err))
+      }
+      return false
+    } finally {
+      if (isLatest()) setSyncingPortfolio(false)
+    }
+  }
+
+  const retryCurrentCv = async () => {
+    if (cvMutationRef.current || !canEditProfile()) return
+    const scope = requestScope.current
+    const operation = Symbol("cv-reconcile")
+    cvMutationRef.current = operation
+    setCvErr("")
+    try { await reconcileCurrentCv(scope) }
+    finally { if (cvMutationRef.current === operation) cvMutationRef.current = null }
+  }
+
+  const retryPortfolio = async () => {
+    const scope = requestScope.current
+    if (portfolioMutationScope.current === scope || !canEditProfile()) return
+    portfolioMutationScope.current = scope
+    setPortfolioError("")
+    try { await reconcilePortfolio(scope) }
+    finally { if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null }
+  }
 
   // 04.02 — Save Self-Introduction
   const saveIntro = async () => {
@@ -378,7 +495,7 @@ export default function Me() {
 
   const handleUploadPortfolioFile = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (portfolioMutationScope.current === requestScope.current || !canEditProfile()) return
+    if (portfolioMutationScope.current === requestScope.current || portfolioSyncRequiredRef.current || !canEditProfile()) return
     const scope = requestScope.current
     setPortfolioError("")
     setPortfolioSuccess("")
@@ -397,6 +514,8 @@ export default function Me() {
     }
 
     portfolioMutationScope.current = scope
+    portfolioReadRequest.current++
+    previewRequest.current++
     setSubmittingPortfolio(true)
     try {
       const created = await jobSeekersApi.uploadPortfolioMediaFile({
@@ -417,9 +536,11 @@ export default function Me() {
           ? "Đã tải video giới thiệu bản thân thành công."
           : "Đã tải hình ảnh / bằng cấp thành công.",
       )
-      setTimeout(() => setPortfolioSuccess(""), 2200)
+      setTimeout(() => { if (isCurrentRequest(scope)) setPortfolioSuccess("") }, 2200)
     } catch (err) {
-      if (isCurrentRequest(scope)) setPortfolioError(getErrorMessage(err))
+      if (!isCurrentRequest(scope)) return
+      setPortfolioError(getErrorMessage(err))
+      await reconcilePortfolio(scope)
     } finally {
       if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
       if (isCurrentRequest(scope)) setSubmittingPortfolio(false)
@@ -428,7 +549,7 @@ export default function Me() {
 
   const handleAddPortfolioLink = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (portfolioMutationScope.current === requestScope.current || !canEditProfile()) return
+    if (portfolioMutationScope.current === requestScope.current || portfolioSyncRequiredRef.current || !canEditProfile()) return
     const scope = requestScope.current
     setPortfolioError("")
     setPortfolioSuccess("")
@@ -448,6 +569,8 @@ export default function Me() {
     }
 
     portfolioMutationScope.current = scope
+    portfolioReadRequest.current++
+    previewRequest.current++
     setSubmittingPortfolio(true)
     try {
       const created = await jobSeekersApi.addPortfolioLink({
@@ -463,9 +586,11 @@ export default function Me() {
       setPortfolioCaption("")
       setPortfolioMode(null)
       setPortfolioSuccess("Đã thêm liên kết vào hồ sơ thành công.")
-      setTimeout(() => setPortfolioSuccess(""), 2200)
+      setTimeout(() => { if (isCurrentRequest(scope)) setPortfolioSuccess("") }, 2200)
     } catch (err) {
-      if (isCurrentRequest(scope)) setPortfolioError(getErrorMessage(err))
+      if (!isCurrentRequest(scope)) return
+      setPortfolioError(getErrorMessage(err))
+      await reconcilePortfolio(scope)
     } finally {
       if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
       if (isCurrentRequest(scope)) setSubmittingPortfolio(false)
@@ -473,7 +598,7 @@ export default function Me() {
   }
 
   const handleMovePortfolioItem = async (index: number, direction: -1 | 1) => {
-    if (portfolioMutationScope.current === requestScope.current || !canEditProfile()) return
+    if (portfolioMutationScope.current === requestScope.current || portfolioSyncRequiredRef.current || !canEditProfile()) return
     const scope = requestScope.current
     const targetIndex = index + direction
     if (
@@ -493,6 +618,8 @@ export default function Me() {
     setPortfolioItems(optimistic)
 
     portfolioMutationScope.current = scope
+    portfolioReadRequest.current++
+    previewRequest.current++
     setReorderingPortfolio(true)
     try {
       const updated = await jobSeekersApi.reorderPortfolioMedia({
@@ -504,13 +631,7 @@ export default function Me() {
       if (!isCurrentRequest(scope)) return
       setPortfolioItems(previous)
       setPortfolioError(getErrorMessage(err))
-      // A different tab may have changed membership while this order was being submitted.
-      try {
-        const workspace = await jobSeekersApi.getMyProfile()
-        if (isCurrentRequest(scope) && workspace.jobSeekerId === userId) {
-          setPortfolioItems([...workspace.portfolioMedia].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id))
-        }
-      } catch { /* Keep the error visible and preserve the last known list if refresh also fails. */ }
+      await reconcilePortfolio(scope)
     } finally {
       if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
       if (isCurrentRequest(scope)) setReorderingPortfolio(false)
@@ -592,22 +713,10 @@ export default function Me() {
   }
 
   // 04.08, 04.09 — Upload / Replace & Access Current CV
-  const refreshCurrentCv = async (scope: number) => {
-    const workspace = await jobSeekersApi.getMyProfile()
-    if (!isCurrentRequest(scope)) return
-    if (workspace.jobSeekerId !== userId) throw new Error("Không thể xác nhận CV thuộc tài khoản hiện tại.")
-    const cv = workspace.currentCv
-    setCurrentCv(cv)
-    actions.profile({
-      cvs: cv ? [{ id: cv.id, name: cv.originalFileName || "CV_Hien_Tai.pdf", size: "PDF", at: formatUtcDateTimeVi(cv.uploadedAtUtc) }] : [],
-      defaultCv: cv?.id ?? null,
-    }, userId)
-  }
-
   const uploadCv = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
     e.target.value = ""
-    if (!f || cvMutationRef.current || !canEditProfile()) return
+    if (!f || cvMutationRef.current || cvSyncRequiredRef.current || !canEditProfile()) return
     const scope = requestScope.current
 
     setCvErr("")
@@ -624,25 +733,32 @@ export default function Me() {
       return
     }
 
-    cvMutationRef.current = "upload"
+    const operation = Symbol("cv-upload")
+    cvMutationRef.current = operation
+    cvReadRequest.current++
     setCvMutation("upload")
     try {
-      await jobSeekersApi.uploadMyCv(f)
+      const uploaded = await jobSeekersApi.uploadMyCv(f)
       if (!isCurrentRequest(scope)) return
-      await refreshCurrentCv(scope)
-      if (!isCurrentRequest(scope)) return
+      applyCurrentCv(uploaded)
+      cvSyncRequiredRef.current = false
+      setCvSyncRequired(false)
       setCvSuccess("Đã tải lên và cập nhật CV hiện hành thành công.")
-      setTimeout(() => setCvSuccess(""), 2500)
+      setTimeout(() => { if (isCurrentRequest(scope)) setCvSuccess("") }, 2500)
+      await reconcileCurrentCv(scope, true)
     } catch (err) {
-      if (isCurrentRequest(scope)) setCvErr(getErrorMessage(err))
+      if (!isCurrentRequest(scope)) return
+      setCvErr(getErrorMessage(err))
+      // A lost response is not permission to replay the upload. Read current state instead.
+      await reconcileCurrentCv(scope)
     } finally {
-      cvMutationRef.current = null
+      if (cvMutationRef.current === operation) cvMutationRef.current = null
       if (isCurrentRequest(scope)) setCvMutation(null)
     }
   }
 
   const handleOpenCvAccess = async (download: boolean) => {
-    if (cvMutationRef.current || !canEditProfile()) return
+    if (cvMutationRef.current || cvSyncRequiredRef.current || !canEditProfile()) return
     const scope = requestScope.current
     setCvErr("")
     setOpeningCvAccess(download ? "download" : "view")
@@ -665,8 +781,10 @@ export default function Me() {
     const scope = requestScope.current
 
     if (del.kind === "portfolio") {
-      if (portfolioMutationScope.current === scope) return
+      if (portfolioMutationScope.current === scope || portfolioSyncRequiredRef.current) return
       portfolioMutationScope.current = scope
+      portfolioReadRequest.current++
+      previewRequest.current++
       setDeleting(true)
       setPortfolioError("")
       try {
@@ -681,6 +799,7 @@ export default function Me() {
         if (!isCurrentRequest(scope)) return
         setPortfolioError(getErrorMessage(err))
         setDel(null)
+        await reconcilePortfolio(scope)
       } finally {
         if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
         if (isCurrentRequest(scope)) setDeleting(false)
@@ -689,25 +808,30 @@ export default function Me() {
     }
 
     if (del.kind === "cv") {
-      if (cvMutationRef.current) return
-      cvMutationRef.current = "delete"
+      if (cvMutationRef.current || cvSyncRequiredRef.current) return
+      const operation = Symbol("cv-delete")
+      cvMutationRef.current = operation
+      cvReadRequest.current++
       setCvMutation("delete")
       setDeleting(true)
       setCvErr("")
       try {
         await jobSeekersApi.deleteMyCv()
         if (!isCurrentRequest(scope)) return
-        await refreshCurrentCv(scope)
-        if (!isCurrentRequest(scope)) return
+        applyCurrentCv(null)
+        cvSyncRequiredRef.current = false
+        setCvSyncRequired(false)
         setCvSuccess("Đã xóa CV hiện hành khỏi hồ sơ.")
-        setTimeout(() => setCvSuccess(""), 2200)
+        setTimeout(() => { if (isCurrentRequest(scope)) setCvSuccess("") }, 2200)
         setDel(null)
+        await reconcileCurrentCv(scope, true)
       } catch (err) {
         if (!isCurrentRequest(scope)) return
         setCvErr(getErrorMessage(err))
         setDel(null)
+        await reconcileCurrentCv(scope)
       } finally {
-        cvMutationRef.current = null
+        if (cvMutationRef.current === operation) cvMutationRef.current = null
         if (isCurrentRequest(scope)) {
           setDeleting(false)
           setCvMutation(null)
@@ -937,6 +1061,7 @@ export default function Me() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      disabled={portfolioBusy}
                       onClick={() => {
                         setPortfolioError("")
                         setPortfolioFile(null)
@@ -950,6 +1075,7 @@ export default function Me() {
                     </button>
                     <button
                       type="button"
+                      disabled={portfolioBusy}
                       onClick={() => {
                         setPortfolioError("")
                         setPortfolioFile(null)
@@ -963,6 +1089,7 @@ export default function Me() {
                     </button>
                     <button
                       type="button"
+                      disabled={portfolioBusy}
                       onClick={() => {
                         setPortfolioError("")
                         setPortfolioMode(portfolioMode === "link" ? null : "link")
@@ -985,6 +1112,14 @@ export default function Me() {
                 >
                   {portfolioError}
                 </p>
+              )}
+              {portfolioSyncRequired && (
+                <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-butter px-3.5 py-2.5 text-xs text-navy">
+                  <span>Chưa xác nhận được danh sách mới nhất từ máy chủ. Vui lòng tải lại trước khi thao tác tiếp.</span>
+                  <Button type="button" variant="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => void retryPortfolio()} disabled={syncingPortfolio || submittingPortfolio || reorderingPortfolio || deleting}>
+                    {syncingPortfolio ? "Đang tải lại..." : "Tải lại danh sách"}
+                  </Button>
+                </div>
               )}
               {portfolioSuccess && (
                 <p
@@ -1441,6 +1576,7 @@ export default function Me() {
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
                     <button
                       type="button"
+                      disabled={portfolioBusy}
                       onClick={() => {
                         setPortfolioError("")
                         setPortfolioFile(null)
@@ -1454,6 +1590,7 @@ export default function Me() {
                     </button>
                     <button
                       type="button"
+                      disabled={portfolioBusy}
                       onClick={() => {
                         setPortfolioError("")
                         setPortfolioFile(null)
@@ -1467,6 +1604,7 @@ export default function Me() {
                     </button>
                     <button
                       type="button"
+                      disabled={portfolioBusy}
                       onClick={() => {
                         setPortfolioError("")
                         setPortfolioMode("link")
@@ -1756,6 +1894,14 @@ export default function Me() {
               {cvErr}
             </p>
           )}
+          {cvSyncRequired && (
+            <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-butter px-4 py-2.5 text-sm text-navy">
+              <span>Chưa xác nhận được trạng thái CV mới nhất từ máy chủ. Vui lòng tải lại trước khi thao tác tiếp.</span>
+              <Button type="button" variant="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => void retryCurrentCv()} disabled={syncingCv || cvMutation !== null}>
+                {syncingCv ? "Đang tải lại..." : "Tải lại trạng thái"}
+              </Button>
+            </div>
+          )}
           {cvSuccess && (
             <p
               role="status"
@@ -1930,19 +2076,25 @@ export default function Me() {
       {/* TAB 4: XEM TRƯỚC HỒ SƠ NGHỀ NGHIỆP (04.06) */}
       {tab === "Xem trước" && (
         <div>
-          <div className="mb-4 rounded-2xl border border-rule bg-white px-4 py-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rule bg-white px-4 py-3" aria-busy={loadingPreview}>
             <p className="text-sm text-ink-soft">
               Xem trước nội dung hồ sơ nghề nghiệp của bạn.
             </p>
+            <Button type="button" variant="ghost" className="!px-3 !py-1.5 !text-xs" aria-label="Làm mới bản xem trước" onClick={() => void loadPublicPreview()} disabled={loadingPreview}>
+              {loadingPreview ? "Đang tải..." : "Làm mới"}
+            </Button>
           </div>
 
           {previewError && (
-            <p
+            <div
               role="alert"
-              className="mb-4 rounded-2xl bg-danger/10 px-4 py-2.5 text-sm font-medium text-danger"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-danger/10 px-4 py-2.5 text-sm font-medium text-danger"
             >
-              {previewError}
-            </p>
+              <span>{previewError}</span>
+              <Button type="button" variant="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => void loadPublicPreview()} disabled={loadingPreview}>
+                Thử lại
+              </Button>
+            </div>
           )}
 
           <Card className="mx-auto max-w-3xl">

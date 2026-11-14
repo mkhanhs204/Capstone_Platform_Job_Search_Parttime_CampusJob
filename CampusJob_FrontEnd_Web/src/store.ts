@@ -333,6 +333,8 @@ try {
 }
 
 const subs = new Set<() => void>()
+// Explicit auth sessions are distinct from automatic access-token refreshes.
+let authSessionVersion = 0
 let notificationSession = 0
 let notificationRevision = 0
 let notificationRequests = new AbortController()
@@ -345,6 +347,7 @@ export function update(fn: (s: State) => State) {
     || next.user?.email !== state.user?.email
     || next.user?.role !== state.user?.role
   if (accountChanged) {
+    authSessionVersion++
     notificationSession++
     notificationRevision++
     notificationRequests.abort()
@@ -385,10 +388,14 @@ export function useStore(): State {
 }
 
 export const actions = {
+  getAuthSessionVersion(): number {
+    return authSessionVersion
+  },
   isCurrentUser(userId: string | undefined): boolean {
     return Boolean(userId && state.user?.id === userId && state.profileOwnerId === userId)
   },
   setAuthSession(tokens: AuthTokensResultDto) {
+    authSessionVersion++
     if (tokens.accessToken) {
       localStorage.setItem("cjs_access_token", tokens.accessToken)
     }
