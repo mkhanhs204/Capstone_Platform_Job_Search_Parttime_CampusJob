@@ -1,3 +1,4 @@
+import { normalizeJobType, formatDaysOfWeekVi } from "../api/recruiters"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   APPLICATION_STATUS_META,
@@ -12,7 +13,7 @@ import {
   isJobNotFoundError,
   jobSeekersApi,
   jobsApi,
-  type ApplicationSummaryDto,
+  type SeekerApplicationSummaryDto as ApplicationSummaryDto,
   type CurrentCvDto,
   type JobShiftOptionDto,
   type JobSummaryDto,
@@ -92,7 +93,9 @@ export default function JobDetail({ id }: { id: number }) {
   const [err, setErr] = useState("")
   const [done, setDone] = useState("")
 
-  const shifts: JobShiftOptionDto[] = useMemo(() => jobDetail?.shifts ?? [], [jobDetail])
+  const isProjectJob = normalizeJobType(jobDetail?.jobType) === 3
+  const isRecurringJob = normalizeJobType(jobDetail?.jobType) === 2
+  const shifts: JobShiftOptionDto[] = useMemo(() => isRecurringJob ? (jobDetail?.recurringShifts ?? []).map(r=>({id:r.id,workDate:r.startDate,startTime:r.startTime,endTime:r.endTime,vacancies:r.vacancies,remainingVacancies:r.availableVacancies})) : jobDetail?.shifts ?? [], [jobDetail,isRecurringJob])
 
   const isCurrentRequest = useCallback(
     (scope: number) => requestScope.current === scope && actions.isCurrentUser(userId),
@@ -188,7 +191,7 @@ export default function JobDetail({ id }: { id: number }) {
     const scope = requestScope.current
 
     const [appsOutcome] = await Promise.allSettled([
-      applicationsApi.getMyApplications({ pageNumber: 1, pageSize: 50 }),
+      applicationsApi.getSeekerApplications({ pageNumber: 1, pageSize: 50 }),
       loadCurrentCvOnly(),
     ])
 
@@ -227,20 +230,20 @@ export default function JobDetail({ id }: { id: number }) {
     const map = new Map<number, ApplicationSummaryDto>()
     const shiftIds = new Set(shifts.map((s) => s.id))
     for (const app of myApps) {
-      if (app.jobId === id || shiftIds.has(app.jobTimeSlotId)) {
-        map.set(app.jobTimeSlotId, app)
+      if (app.jobId === id || shiftIds.has(app.jobTimeSlotId ?? -1)) {
+        map.set(isRecurringJob ? app.jobRecurringShiftId ?? -1 : app.jobTimeSlotId ?? -1, app)
       }
     }
     return map
-  }, [id, myApps, shifts])
+  }, [id, myApps, shifts,isRecurringJob])
 
   const availableShiftsForApply = useMemo(
     () => shifts.filter((s) => !appliedByShiftId.has(s.id) && s.remainingVacancies > 0),
     [appliedByShiftId, shifts],
   )
 
-  const allShiftsApplied =
-    shifts.length > 0 && shifts.every((s) => appliedByShiftId.has(s.id))
+  const allShiftsApplied = isProjectJob ? myApps.some(a=>a.jobId===id) : shifts.length > 0 && shifts.every((s) => appliedByShiftId.has(s.id))
+  const projectUnavailable = allShiftsApplied || (jobDetail?.remainingVacancies ?? 0)<=0
 
   const daysRemaining = useMemo(() => {
     if (!jobDetail?.expiredAtUtc) return null
@@ -258,20 +261,24 @@ export default function JobDetail({ id }: { id: number }) {
   }, [jobDetail?.expiredAtUtc])
 
   const shiftDisplayText = useMemo(() => {
+    if (isProjectJob) return "Theo tiến độ dự án"
+    if (isRecurringJob) return "Lịch định kỳ tuần"
     if (shifts.length === 0) return "Chưa mở ca"
     if (shifts.length === 1) {
       return `${shifts[0].startTime.slice(0, 5)} - ${shifts[0].endTime.slice(0, 5)}`
     }
     return `${shifts.length} ca làm việc`
-  }, [shifts])
+  }, [shifts, isProjectJob, isRecurringJob])
 
   const shiftSubText = useMemo(() => {
+    if (isProjectJob) return jobDetail?.deadline ? `Hạn: ${formatWorkDateVi(jobDetail.deadline)}` : "Khoán việc dự án"
+    if (isRecurringJob) return "Cố định trong tuần"
     if (shifts.length === 0) return "Đang cập nhật"
     if (shifts.length === 1) {
       return `Ngày ${formatWorkDateVi(shifts[0].workDate)}`
     }
     return "Đăng ký theo ca"
-  }, [shifts])
+  }, [shifts, isProjectJob, isRecurringJob, jobDetail?.deadline])
 
   if (loadingJob && !jobDetail) {
     return (
@@ -337,16 +344,6 @@ export default function JobDetail({ id }: { id: number }) {
     (jobDetail as any).salaryType,
     jobTitle,
   )
-  const isProjectJob =
-    (jobDetail as any).jobType === 3 ||
-    String((jobDetail as any).jobType).toUpperCase().includes("PROJECT") ||
-    jobTitle.toUpperCase().includes("DỰ ÁN") ||
-    jobTitle.toUpperCase().includes("FREELANCE")
-  const isRecurringJob =
-    (jobDetail as any).jobType === 2 ||
-    String((jobDetail as any).jobType).toUpperCase().includes("RECURRING") ||
-    jobTitle.toUpperCase().includes("CỐ ĐỊNH") ||
-    jobTitle.toUpperCase().includes("ĐỊNH KỲ")
   const isRemoteJob = Boolean(
     (jobDetail as any).isRemote ||
       jobAddress.toLowerCase().includes("online") ||
@@ -356,11 +353,15 @@ export default function JobDetail({ id }: { id: number }) {
     ? formatWorkDateVi(jobDetail.expiredAtUtc)
     : "Đang mở nhận hồ sơ"
 
-  const totalSlots = shifts.reduce((sum, s) => sum + Math.max(0, s.vacancies), 0)
-  const totalRemainingSlots = shifts.reduce(
-    (sum, s) => sum + Math.max(0, s.remainingVacancies),
-    0,
-  )
+  const totalSlots = isProjectJob
+    ? Math.max(0, jobDetail.vacancies ?? 0)
+    : shifts.reduce((sum, s) => sum + Math.max(0, s.vacancies), 0)
+  const totalRemainingSlots = isProjectJob
+    ? Math.max(0, jobDetail.remainingVacancies ?? 0)
+    : shifts.reduce(
+        (sum, s) => sum + Math.max(0, s.remainingVacancies),
+        0,
+      )
 
   const descriptionItems = splitLines(jobDetail.description, [
     "Thực hiện công việc theo phân công ca làm việc của quản lý.",
@@ -420,31 +421,31 @@ export default function JobDetail({ id }: { id: number }) {
     !loadingJob &&
     !jobLoadError &&
     !loadingCv &&
-    shifts.length > 0 &&
+    (isProjectJob ? !projectUnavailable : (shifts.length > 0 &&
     availableShiftsForApply.length > 0 &&
     selectedShiftId !== null &&
     selectedShiftId > 0 &&
     shifts.some((s) => s.id === selectedShiftId && s.remainingVacancies > 0) &&
-    !appliedByShiftId.has(selectedShiftId) &&
+    !appliedByShiftId.has(selectedShiftId))) &&
     (!cvLoadError || confirmApplyWithoutCvOnError)
 
   const submitApply = async () => {
     if (applyLockRef.current || submittingApply) return
     setErr("")
 
-    if (loadingJob || jobLoadError || shifts.length === 0) {
+    if (loadingJob || jobLoadError || (isProjectJob ? projectUnavailable : shifts.length === 0)) {
       setErr("Chưa tải được danh sách ca làm việc hợp lệ. Vui lòng thử tải lại trước khi gửi đơn.")
       return
     }
-    if (
+    if (!isProjectJob && (
       !selectedShiftId ||
       selectedShiftId <= 0 ||
       !shifts.some((s) => s.id === selectedShiftId)
-    ) {
+    )) {
       setErr("Vui lòng chọn một ca làm việc hợp lệ.")
       return
     }
-    if (appliedByShiftId.has(selectedShiftId)) {
+    if (!isProjectJob && selectedShiftId !== null && appliedByShiftId.has(selectedShiftId)) {
       setErr("Bạn đã ứng tuyển vào ca làm việc này rồi. Vui lòng chọn một ca khác.")
       return
     }
@@ -470,7 +471,9 @@ export default function JobDetail({ id }: { id: number }) {
 
     try {
       const createdId = await applicationsApi.applyForShift({
-        jobTimeSlotId: selectedShiftId,
+        jobId: jobDetail.id,
+        jobTimeSlotId: isProjectJob || isRecurringJob ? null : selectedShiftId,
+        jobRecurringShiftId: isRecurringJob ? selectedShiftId : null,
         coverNote: note.trim() ? note.trim() : null,
         attachCurrentCv: Boolean(currentCv && attachCv && !cvLoadError),
       })
@@ -479,7 +482,7 @@ export default function JobDetail({ id }: { id: number }) {
       setModal(null)
       setNote("")
       setDone(
-        `Đã gửi đơn ứng tuyển #${createdId} cho ca #${selectedShiftId} ở trạng thái Đang chờ duyệt.`,
+        `Đã gửi đơn ứng tuyển #${createdId} cho công việc này ở trạng thái Đang chờ duyệt.`,
       )
       await Promise.all([loadSeekerContext(), loadJobDetail()])
     } catch (error) {
@@ -796,7 +799,11 @@ export default function JobDetail({ id }: { id: number }) {
                       : "border-transparent text-gray-500 hover:text-gray-900"
                   }`}
                 >
-                  Danh sách ca làm ({shifts.length})
+                  {isProjectJob
+                    ? `Chỉ tiêu dự án (Còn ${totalRemainingSlots} chỗ)`
+                    : isRecurringJob
+                      ? `Lịch làm việc (${shifts.length})`
+                      : `Danh sách ca làm (${shifts.length})`}
                 </button>
               </div>
 
@@ -874,18 +881,103 @@ export default function JobDetail({ id }: { id: number }) {
                 </section>
               )}
 
-              {/* Section 5: Danh sách ca làm việc thực tế */}
+              {/* Section 5: Danh sách ca làm việc thực tế / Chỉ tiêu dự án */}
               <section id="section-shifts" className="mt-8 pt-6 border-t border-gray-100">
                 <div className="flex items-center justify-between gap-2 mb-4">
                   <h2 className="font-display text-lg font-bold text-gray-900">
-                    Danh sách ca làm việc thực tế
+                    {isProjectJob
+                      ? "Chỉ tiêu & Bàn giao dự án"
+                      : isRecurringJob
+                        ? "Lịch làm việc định kỳ"
+                        : "Danh sách ca làm việc thực tế"}
                   </h2>
                   <span className="rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-semibold text-brand">
-                    {shifts.length} ca mở
+                    {isProjectJob
+                      ? `Chỉ tiêu: ${totalSlots} · Còn trống ${totalRemainingSlots} chỗ`
+                      : `${shifts.length} ca mở`}
                   </span>
                 </div>
 
-                {shifts.length === 0 ? (
+                {isProjectJob ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gray-100 bg-[#f8fafd] p-4 transition hover:bg-white hover:border-brand/40 hover:shadow-xs">
+                    <div className="flex items-center gap-3">
+                      <span className="grid size-10 place-items-center rounded-xl bg-indigo-50 font-bold text-indigo-600 text-xs shrink-0">
+                        Dự án
+                      </span>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="font-bold text-gray-900">
+                            Bàn giao sản phẩm theo dự án
+                          </p>
+                          <span className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full font-medium">
+                            Khoán việc
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-600">
+                          {totalRemainingSlots <= 0 ? (
+                            <span>
+                              Chỉ tiêu: <strong className="text-gray-900 font-semibold">{totalSlots} người</strong> · Đã nhận đủ ({totalSlots}/{totalSlots})
+                            </span>
+                          ) : (
+                            <span>
+                              Chỉ tiêu: <strong className="text-gray-900 font-semibold">{totalSlots} người</strong> ·{" "}
+                              <strong className="text-emerald-700 font-semibold">
+                                Còn trống {totalRemainingSlots} chỗ
+                              </strong>{" "}
+                              <span className="text-gray-500">
+                                (Đã tuyển {Math.max(0, totalSlots - totalRemainingSlots)}/{totalSlots})
+                              </span>
+                            </span>
+                          )}
+                          {" · "}
+                          <span>
+                            Hạn bàn giao:{" "}
+                            <strong className="text-gray-900 font-medium">
+                              {jobDetail.deadline ? formatWorkDateVi(jobDetail.deadline) : "—"}
+                            </strong>
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      {myApps.some((a) => a.jobId === id) ? (
+                        (() => {
+                          const app = myApps.find((a) => a.jobId === id)!
+                          return (
+                            <a
+                              href="#/applications"
+                              className={`inline-block rounded-full px-3.5 py-1.5 text-xs font-bold shadow-2xs ${APPLICATION_STATUS_META[app.status]?.badgeClass || "bg-blue-50 border border-blue-200 text-brand"}`}
+                            >
+                              Đã nộp · {APPLICATION_STATUS_META[app.status]?.shortLabel || "Đang xử lý"}
+                            </a>
+                          )
+                        })()
+                      ) : totalRemainingSlots <= 0 ? (
+                        <span className="rounded-full bg-gray-100 px-3.5 py-1.5 text-xs font-bold text-gray-500">
+                          Đã đủ suất
+                        </span>
+                      ) : user ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={loadingJob || Boolean(jobLoadError)}
+                          onClick={() => openApplyModal()}
+                          className="!px-4 !py-2 text-xs font-bold border border-brand/30 text-brand hover:bg-sky cursor-pointer"
+                        >
+                          Ứng tuyển dự án này →
+                        </Button>
+                      ) : (
+                        <a
+                          href={gate}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline"
+                        >
+                          Đăng nhập để ứng tuyển →
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ) : shifts.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-gray-200 bg-snow px-5 py-6 text-center text-sm text-gray-500">
                     Hiện chưa có ca làm việc nào đang mở cho tin tuyển dụng này.
                   </div>
@@ -906,7 +998,7 @@ export default function JobDetail({ id }: { id: number }) {
                             <div>
                               <div className="flex items-center gap-2">
                                 <p className="font-bold text-gray-900">
-                                  {formatShiftWindowVi(s.workDate, s.startTime, s.endTime)}
+                                  {isRecurringJob ? `${formatDaysOfWeekVi(jobDetail.recurringShifts?.find(r=>r.id===s.id)?.daysOfWeek)} · ${s.startTime.slice(0,5)}–${s.endTime.slice(0,5)} · ${s.workDate} → ${jobDetail.recurringShifts?.find(r=>r.id===s.id)?.endDate}` : formatShiftWindowVi(s.workDate, s.startTime, s.endTime)}
                                 </p>
                                 <span className="text-xs text-gray-500 font-normal">
                                   ({formatWorkDateVi(s.workDate)})
@@ -1033,14 +1125,14 @@ export default function JobDetail({ id }: { id: number }) {
                 ) : user ? (
                   <button
                     type="button"
-                    disabled={loadingJob || Boolean(jobLoadError) || availableShiftsForApply.length === 0}
+                    disabled={loadingJob || Boolean(jobLoadError) || (isProjectJob ? projectUnavailable : availableShiftsForApply.length === 0)}
                     onClick={() => openApplyModal()}
                     className="w-full rounded-full bg-[#ffd426] hover:bg-[#fed012] text-gray-950 font-extrabold text-center py-3.5 px-6 shadow-md transition text-sm sm:text-base cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2"
                   >
                     <span>
                       {loadingJob
                         ? "Đang tải ca làm..."
-                        : availableShiftsForApply.length === 0
+                        : (isProjectJob ? projectUnavailable : availableShiftsForApply.length === 0)
                           ? "Hiện chưa có ca trống"
                           : "Ứng tuyển ngay"}
                     </span>
@@ -1064,7 +1156,7 @@ export default function JobDetail({ id }: { id: number }) {
                   onClick={() => scrollToSection("section-shifts", "shifts")}
                   className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition cursor-pointer"
                 >
-                  Xem ca làm
+                  {isProjectJob ? "Xem dự án" : isRecurringJob ? "Xem lịch làm" : "Xem ca làm"}
                 </button>
                 {user ? (
                   <button
@@ -1175,16 +1267,23 @@ export default function JobDetail({ id }: { id: number }) {
 
         {/* Apply Modal */}
         {modal === "apply" && (
-          <Modal title="Ứng tuyển theo ca làm việc" onClose={close}>
+          <Modal title={isProjectJob ? "Ứng tuyển dự án" : isRecurringJob ? "Ứng tuyển lịch định kỳ" : "Ứng tuyển theo ca làm việc"} onClose={close}>
             <p className="text-sm text-ink-soft">
               <strong className="text-navy">{jobTitle}</strong> · {companyName}
             </p>
 
             <fieldset className="mt-5">
               <legend className="text-sm font-semibold text-navy">
-                1. Chọn ca làm việc muốn ứng tuyển
+                {isProjectJob ? "1. Thông tin dự án ứng tuyển" : isRecurringJob ? "1. Chọn nhóm lịch làm việc" : "1. Chọn ca làm việc"}
               </legend>
-              {shifts.length === 0 ? (
+              {isProjectJob ? (
+                <div className="mt-2 rounded-2xl bg-sky/30 border border-brand/20 p-3.5 text-xs text-navy">
+                  <p className="font-semibold">Ứng tuyển trực tiếp vào dự án (Khoán việc)</p>
+                  <p className="mt-1 text-ink-soft">
+                    Hạn bàn giao: <strong>{jobDetail.deadline ? formatWorkDateVi(jobDetail.deadline) : "—"}</strong> · Chỉ tiêu: <strong>{totalSlots} người</strong> · Còn trống: <strong className="text-emerald-700">{totalRemainingSlots} chỗ</strong> (Đã tuyển {Math.max(0, totalSlots - totalRemainingSlots)}/{totalSlots})
+                  </p>
+                </div>
+              ) : shifts.length === 0 ? (
                 <p className="mt-2 rounded-2xl bg-snow p-3.5 text-xs text-ink-soft">
                   Chưa có ca làm việc hợp lệ để ứng tuyển.
                 </p>
@@ -1220,7 +1319,7 @@ export default function JobDetail({ id }: { id: number }) {
                           />
                           <div>
                             <p className="font-semibold text-navy">
-                              Ca #{s.id} · {formatShiftWindowVi(s.workDate, s.startTime, s.endTime)}
+                              Ca #{s.id} · {isRecurringJob ? `${formatDaysOfWeekVi(jobDetail.recurringShifts?.find(r=>r.id===s.id)?.daysOfWeek)} · ${s.startTime.slice(0,5)}–${s.endTime.slice(0,5)} · ${s.workDate} → ${jobDetail.recurringShifts?.find(r=>r.id===s.id)?.endDate}` : formatShiftWindowVi(s.workDate, s.startTime, s.endTime)}
                             </p>
                             <p className="text-xs text-ink-soft">
                               {isFull ? (

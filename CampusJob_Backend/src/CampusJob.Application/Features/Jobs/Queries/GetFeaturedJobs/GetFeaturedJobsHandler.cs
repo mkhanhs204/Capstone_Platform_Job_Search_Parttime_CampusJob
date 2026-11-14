@@ -52,12 +52,7 @@ public class GetFeaturedJobsHandler
                 .ThenBy(s => s.StartTime)
                 .FirstOrDefault();
 
-            var availableShiftsCount = job.JobTimeSlots.Count(s =>
-            {
-                var occupied = s.Applications.Count(a => a.Status == ApplicationStatus.Confirmed 
-                    || (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now));
-                return s.Vacancies > occupied;
-            });
+            var availableShiftsCount = JobAvailability.Count(job, now);
 
             // Phương án 1: Tự động ẩn các tin nổi bật nếu đã kín toàn bộ ca
             if (availableShiftsCount <= 0)
@@ -85,7 +80,7 @@ public class GetFeaturedJobsHandler
                 MatchScore: null,
                 isSaved,
                 job.CreatedAtUtc
-            ));
+            ) { JobType = job.JobType, IsRemote = job.IsRemote, Deadline = CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline), SalaryType = job.SalaryType, CoverImageUrl = job.CoverImageUrl, IsCompanyVerified = job.Recruiter?.IsVerified ?? false });
         }
 
         return Result<IReadOnlyList<JobSummaryDto>>.Success(dtos);

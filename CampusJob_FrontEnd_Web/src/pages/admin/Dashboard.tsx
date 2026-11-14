@@ -25,7 +25,7 @@ export default function ADashboard() {
     <div
       role="radiogroup"
       aria-label="Khoảng thời gian"
-      className="flex items-center gap-1 rounded-full bg-white p-1 text-sm font-semibold shadow-[0_10px_30px_-20px_rgba(29,78,216,.6)]"
+      className="flex items-center gap-1 rounded-full border border-slate-200/85 bg-slate-50/80 p-1 text-sm font-semibold shadow-2xs"
     >
       {[
         [1, "Hôm nay"],
@@ -40,36 +40,13 @@ export default function ADashboard() {
           onClick={() => setDays(Number(value))}
           className={`whitespace-nowrap rounded-full px-4 py-2 transition-colors cursor-pointer ${
             days === value
-              ? "bg-brand text-white"
+              ? "bg-brand text-white shadow-xs"
               : "text-ink-soft hover:text-navy"
           }`}
         >
           {label}
         </button>
       ))}
-      <button
-        type="button"
-        title="Làm mới dữ liệu"
-        onClick={query.reload}
-        disabled={query.loading}
-        className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-slate-100 hover:text-brand transition cursor-pointer disabled:opacity-50"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          className={`size-4 ${query.loading ? "animate-spin" : ""}`}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-          <path d="M3 3v5h5" />
-          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-          <path d="M16 21h5v-5" />
-        </svg>
-      </button>
     </div>
   )
 

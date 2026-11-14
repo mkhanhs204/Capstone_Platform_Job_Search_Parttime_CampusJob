@@ -41,6 +41,13 @@ public sealed class GetSystemLogsValidator
         if (query.Level.HasValue && !Enum.IsDefined(query.Level.Value))
             errors[nameof(query.Level)] = ["Level is invalid."];
 
+        if (!string.IsNullOrWhiteSpace(query.SortDir))
+        {
+            var sort = query.SortDir.Trim().ToLowerInvariant();
+            if (sort is not ("asc" or "desc"))
+                errors[nameof(query.SortDir)] = ["SortDir must be 'asc' or 'desc'."];
+        }
+
         if (errors.Count > 0)
             throw new ValidationException(errors);
     }

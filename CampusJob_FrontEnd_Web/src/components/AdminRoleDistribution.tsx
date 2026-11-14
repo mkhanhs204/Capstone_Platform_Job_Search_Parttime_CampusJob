@@ -4,10 +4,10 @@ import { number, roleNames } from "./adminData"
 
 const roleOrder = ["JOBSEEKER", "RECRUITER", "MANAGER", "ADMIN"] as const
 const roleColors: Record<string, string> = {
-  JOBSEEKER: "#2563EB",
-  RECRUITER: "#60A5FA",
-  MANAGER: "#14B8A6",
-  ADMIN: "#CBD5E1",
+  JOBSEEKER: "#1d4ed8",
+  RECRUITER: "#8b5cf6",
+  MANAGER: "#f59e0b",
+  ADMIN: "#ec4899",
 }
 
 export default function AdminRoleDistribution({ totalUsers, roles }: {
@@ -33,10 +33,10 @@ export default function AdminRoleDistribution({ totalUsers, roles }: {
 
   return (
     <Card>
-      <div className="flex items-center justify-between gap-3 border-b border-rule pb-4">
+      <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-bold text-navy">Phân bổ vai trò</h2>
-          <p className="mt-1 text-xs text-ink-soft">Tỷ lệ tài khoản hệ thống</p>
+          <p className="mt-1 text-sm text-ink-soft">Tỷ lệ tài khoản hệ thống</p>
         </div>
         <a href="/admin/users" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand hover:underline" aria-label="Xem chi tiết người dùng theo vai trò">
           Chi tiết
@@ -46,7 +46,7 @@ export default function AdminRoleDistribution({ totalUsers, roles }: {
 
       <div className="relative mx-auto my-5 size-48">
         <svg viewBox="0 0 180 180" className="size-full" role="img" aria-label={`Phân bổ ${number(totalUsers)} tài khoản theo vai trò`}>
-          <circle cx="90" cy="90" r="70" fill="none" stroke="#F1F5F9" strokeWidth="20" />
+          <circle cx="90" cy="90" r="70" fill="none" stroke="#edf2fc" strokeWidth="20" />
           <g transform="rotate(-90 90 90)">
             {segments.filter(segment => segment.share > 0).map(segment => (
               <circle
@@ -67,22 +67,22 @@ export default function AdminRoleDistribution({ totalUsers, roles }: {
           </g>
         </svg>
         <div className="pointer-events-none absolute inset-[20%] flex flex-col items-center justify-center text-center">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-[#64748B]">Tổng số</span>
-          <strong className="mt-1 max-w-full truncate font-mono text-2xl font-bold text-[#111827]" title={number(totalUsers)}>{number(totalUsers)}</strong>
-          <span className="mt-1 text-[11px] font-medium text-[#64748B]">tài khoản</span>
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">Tổng số</span>
+          <strong className="mt-0.5 max-w-full truncate font-display text-2xl font-extrabold text-navy" title={number(totalUsers)}>{number(totalUsers)}</strong>
+          <span className="mt-0.5 text-[11px] font-medium text-ink-soft">tài khoản</span>
         </div>
       </div>
 
-      <ul className="space-y-3 border-t border-rule pt-4" aria-label="Số lượng tài khoản theo vai trò">
+      <ul className="space-y-3 border-t border-slate-100 pt-4" aria-label="Số lượng tài khoản theo vai trò">
         {groups.map(group => (
           <li key={group.role} className="flex items-center justify-between gap-3 text-xs">
-            <span className="flex min-w-0 items-center gap-2 text-navy">
-              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: roleColors[group.role] }} aria-hidden="true" />
+            <span className="flex min-w-0 items-center gap-2 font-medium text-navy">
+              <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: roleColors[group.role] }} aria-hidden="true" />
               {roleNames[group.role]}
             </span>
-            <span className="flex shrink-0 items-center gap-2 whitespace-nowrap font-mono">
+            <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
               <span className="text-ink-soft">{number(group.totalUsers)}</span>
-              <b className="min-w-12 text-right font-semibold text-navy">{formatPercent(percentage(group.totalUsers))}</b>
+              <b className="min-w-12 text-right font-bold text-navy">{formatPercent(percentage(group.totalUsers))}</b>
             </span>
           </li>
         ))}

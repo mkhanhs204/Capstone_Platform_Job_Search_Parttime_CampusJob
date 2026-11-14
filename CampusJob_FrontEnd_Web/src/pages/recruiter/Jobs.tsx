@@ -466,7 +466,7 @@ export default function RJobs() {
                     {/* Hàng dưới: Thống kê ca làm, Tiến độ tuyển & Các nút thao tác phân cấp rõ ràng */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-4">
                       {(() => {
-                        const vac = jobType === JobType.ProjectDeadline ? (p.vacancies || 1) : p.totalVacancies
+                        const vac = (p.totalVacancies && p.totalVacancies > 0) ? p.totalVacancies : (p.vacancies || 1)
                         const confirmed = p.totalConfirmed ?? 0
                         const fillPct = vac > 0 ? Math.min(100, Math.round((confirmed / vac) * 100)) : 0
                         const isDone = confirmed >= vac && vac > 0

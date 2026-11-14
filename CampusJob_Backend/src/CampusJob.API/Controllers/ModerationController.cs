@@ -8,7 +8,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Jobs;
 using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Application.Features.Moderation.Queries.GetHistoryJobs;
 using CampusJob.Application.Features.Moderation.Queries.GetPendingJobs;
 using CampusJob.Domain.Entities;
@@ -26,8 +28,23 @@ public sealed record ModerateJobDecisionRequest(
     string? Note = null
 );
 
+public sealed record ModerationJobTimeSlotDto(
+    long Id,
+    DateOnly WorkDate,
+    TimeSpan StartTime,
+    TimeSpan EndTime,
+    int Vacancies
+);
+
 public sealed class ModerationJobListItemDto
 {
+    public JobType JobType { get; init; }
+    public bool IsRemote { get; init; }
+    public DateTime? Deadline { get; init; }
+    public int Vacancies { get; init; }
+    public string? CoverImageUrl { get; init; }
+    public IReadOnlyList<ModerationRecurringShiftDto> RecurringShifts { get; init; } = [];
+    public IReadOnlyList<ModerationJobTimeSlotDto> TimeSlots { get; init; } = [];
     public long Id { get; init; }
     public string Key => $"job_{Id}";
     public string Title { get; init; } = string.Empty;
@@ -64,14 +81,14 @@ public class ModerationController : ControllerBase
     private readonly GetPendingJobsHandler _pendingJobsHandler;
     private readonly GetHistoryJobsHandler _historyJobsHandler;
     private readonly CampusJobDbContext _context;
-    private readonly IModerationNotificationService _moderationNotificationService;
+    private readonly IModerationNotificationService? _moderationNotificationService;
 
     public ModerationController(
         ModerationJobContentHandler moderationJobContentHandler,
         GetPendingJobsHandler pendingJobsHandler,
         GetHistoryJobsHandler getHistoryJobsHandler,
         CampusJobDbContext context,
-        IModerationNotificationService moderationNotificationService)
+        IModerationNotificationService? moderationNotificationService = null)
     {
         _moderationJobContentHandler = moderationJobContentHandler;
         _pendingJobsHandler = pendingJobsHandler;
@@ -102,7 +119,9 @@ public class ModerationController : ControllerBase
         var baseQuery = _context.Jobs
             .AsNoTracking()
             .Include(j => j.Recruiter)
-            .Include(j => j.Category);
+            .Include(j => j.Category)
+            .Include(j => j.RecurringShifts)
+            .Include(j => j.JobTimeSlots);
 
         // Tính toán thống kê số lượng theo từng trạng thái kiểm duyệt
         var pendingCount = await _context.Jobs.CountAsync(j => j.ManagerModerationStatus == JobManagerModerationStatus.Pending, cancellationToken);
@@ -208,12 +227,38 @@ public class ModerationController : ControllerBase
             {
                 var sVal = j.Salary.Value;
                 var sType = j.SalaryType.ToString().ToUpperInvariant();
-                var unit = sType == "DAILY" ? "ngày" : sType == "MONTHLY" ? "tháng" : "giờ";
+                var unit = sType switch
+                {
+                    "DAILY" => "ngày",
+                    "MONTHLY" => "tháng",
+                    "PROJECT" => "dự án",
+                    "SHIFT" => "ca",
+                    _ => "giờ"
+                };
                 salaryDisp = $"{sVal:N0}đ/{unit}";
             }
 
+            var vacancies = j.JobType == JobType.RecurringParttime
+                ? j.RecurringShifts.Sum(r => r.Vacancies)
+                : j.JobType == JobType.SpecificShift
+                    ? j.JobTimeSlots.Sum(s => s.Vacancies)
+                    : j.Vacancies;
+
             return new ModerationJobListItemDto
             {
+                JobType = j.JobType,
+                IsRemote = j.IsRemote,
+                Deadline = j.Deadline.HasValue ? DateTime.SpecifyKind(j.Deadline.Value, DateTimeKind.Utc) : null,
+                Vacancies = vacancies,
+                CoverImageUrl = j.CoverImageUrl,
+                RecurringShifts = j.RecurringShifts
+                    .Select(r => new ModerationRecurringShiftDto(r.Id, r.ShiftName, r.DaysOfWeek, r.StartDate, r.EndDate, r.StartTime, r.EndTime, r.Vacancies))
+                    .ToArray(),
+                TimeSlots = j.JobTimeSlots
+                    .OrderBy(s => s.WorkDate)
+                    .ThenBy(s => s.StartTime)
+                    .Select(s => new ModerationJobTimeSlotDto(s.Id, s.WorkDate, s.StartTime, s.EndTime, s.Vacancies))
+                    .ToArray(),
                 Id = j.Id,
                 Title = j.Title,
                 RecruiterId = j.RecruiterId,
@@ -268,6 +313,11 @@ public class ModerationController : ControllerBase
     {
         var job = await _context.Jobs
             .Include(j => j.Recruiter)
+            .Include(j => j.JobTimeSlots)
+                .ThenInclude(s => s.Applications)
+            .Include(j => j.RecurringShifts)
+                .ThenInclude(r => r.Applications)
+            .Include(j => j.Applications)
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
 
         if (job is null)
@@ -299,7 +349,7 @@ public class ModerationController : ControllerBase
                         ValidApplicationCount: 0,
                         SaveCount: 0,
                         ViewCount: job.ViewCount,
-                        HasAvailableShift: true,
+                        HasAvailableShift: JobAvailability.Count(job, nowUtc) > 0,
                         RecruiterIsVerified: job.Recruiter?.IsVerified ?? true,
                         ConfirmedReportCount: 0,
                         PendingReportCount: 0),
@@ -345,14 +395,17 @@ public class ModerationController : ControllerBase
         await _context.SaveChangesAsync(cancellationToken);
 
         // Gửi thông báo đến Nhà tuyển dụng và Quản lý về kết quả kiểm duyệt tin
-        await _moderationNotificationService.NotifyRecruiterJobModeratedAsync(
-            job.RecruiterId,
-            job.Id,
-            job.Title,
-            dec,
-            request.Note,
-            managerId: CurrentUserId,
-            cancellationToken: cancellationToken);
+        if (_moderationNotificationService is not null)
+        {
+            await _moderationNotificationService.NotifyRecruiterJobModeratedAsync(
+                job.RecruiterId,
+                job.Id,
+                job.Title,
+                dec,
+                request.Note,
+                managerId: CurrentUserId,
+                cancellationToken: cancellationToken);
+        }
 
         return Ok(new
         {

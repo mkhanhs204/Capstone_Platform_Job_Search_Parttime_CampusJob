@@ -1,3 +1,4 @@
+import { formatWorkSummary } from "../../api/applicationWork"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AI_SCREENING_STATUS_META,
@@ -20,7 +21,7 @@ import {
   offersApi,
   type ApplicationDetailDto,
   type ApplicationStatus,
-  type ApplicationSummaryDto,
+  type SeekerApplicationSummaryDto as ApplicationSummaryDto,
   type OfferDetailDto,
   type OfferInboxFilterStatus,
   type OfferInboxItemDto,
@@ -153,7 +154,7 @@ export default function Applications({
       setListError("")
 
       try {
-        const page = await applicationsApi.getMyApplications({
+        const page = await applicationsApi.getSeekerApplications({
           pageNumber: targetPage,
           pageSize: PAGE_SIZE,
           status: targetStatus || null,
@@ -757,7 +758,7 @@ export default function Applications({
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`rounded-full px-5 py-2.5 text-sm font-semibold transition-all ${
+            className={`rounded-full px-5 py-2.5 text-sm font-semibold transition-colors duration-100 ${
               tab === k
                 ? "bg-navy text-white shadow-sm"
                 : "border border-rule bg-white text-ink-soft hover:border-brand/40 hover:text-brand"
@@ -913,10 +914,10 @@ export default function Applications({
                             {/* Shift & Salary Badges */}
                             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                               <span className="inline-flex items-center gap-1.5 rounded-xl bg-snow px-3 py-1.5 font-semibold text-navy">
-                                🗓️ {formatShiftWindowVi(item.workDate, item.startTime, item.endTime)}
+                                🗓️ {formatWorkSummary(item)}
                               </span>
                               <span className="inline-flex items-center gap-1.5 rounded-xl bg-mint/70 px-3 py-1.5 font-bold text-[#12793a]">
-                                💰 {formatShiftSalaryVi(item.salary)}
+                                💰 {formatShiftSalaryVi(item.salary, item.salaryType)}
                               </span>
                             </div>
                           </div>
@@ -1164,10 +1165,10 @@ export default function Applications({
                             {/* Shift & Salary Badges */}
                             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                               <span className="inline-flex items-center gap-1.5 rounded-xl bg-snow px-3 py-1.5 font-semibold text-navy">
-                                🗓️ {formatShiftWindowVi(offer.workDate, offer.startTime, offer.endTime)}
+                                🗓️ {formatWorkSummary(offer)}
                               </span>
                               <span className="inline-flex items-center gap-1.5 rounded-xl bg-mint/70 px-3 py-1.5 font-bold text-[#12793a]">
-                                💰 {formatShiftSalaryVi(offer.salary)}
+                                💰 {formatShiftSalaryVi(offer.salary, offer.salaryType)}
                               </span>
                             </div>
                           </div>
@@ -1589,15 +1590,15 @@ export default function Applications({
               {/* Shift & Application Facts */}
               <dl className="grid gap-3 rounded-2xl bg-snow p-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs text-ink-soft">Ca làm việc (#{detail.jobTimeSlotId})</dt>
+                  <dt className="text-xs text-ink-soft">Lịch / hình thức làm việc</dt>
                   <dd className="mt-0.5 font-semibold text-navy">
-                    {formatShiftWindowVi(detail.workDate, detail.startTime, detail.endTime)}
+                    {formatWorkSummary(detail)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-ink-soft">Mức lương ca</dt>
                   <dd className="mt-0.5 font-semibold text-navy">
-                    {formatShiftSalaryVi(detail.salary)}
+                    {formatShiftSalaryVi(detail.salary, detail.salaryType)}
                   </dd>
                 </div>
                 <div className="sm:col-span-2">
@@ -1888,13 +1889,9 @@ export default function Applications({
               {/* Shift Facts */}
               <dl className="grid gap-3 rounded-2xl bg-snow p-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs text-ink-soft">Ca làm việc (#{offerDetail.jobTimeSlotId})</dt>
+                  <dt className="text-xs text-ink-soft">Lịch / hình thức làm việc</dt>
                   <dd className="mt-0.5 font-semibold text-navy">
-                    {formatShiftWindowVi(
-                      offerDetail.workDate,
-                      offerDetail.startTime,
-                      offerDetail.endTime,
-                    )}
+                    {formatWorkSummary(offerDetail)}
                   </dd>
                 </div>
                 <div>
@@ -1933,7 +1930,7 @@ export default function Applications({
                           </span>{" "}
                           <span className="text-ink-soft">({b.companyName})</span>
                           <p className="mt-0.5 text-ink-soft">
-                            {formatShiftWindowVi(b.workDate, b.startTime, b.endTime)}
+                            {formatWorkSummary(b)}
                           </p>
                         </div>
                         <span
@@ -1996,7 +1993,7 @@ export default function Applications({
                               </p>
                               <p className="mt-0.5 text-ink-soft">
                                 {aff.companyName} ·{" "}
-                                {formatShiftWindowVi(aff.workDate, aff.startTime, aff.endTime)}
+                                {formatWorkSummary(aff)}
                               </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">

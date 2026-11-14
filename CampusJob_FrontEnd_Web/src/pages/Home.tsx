@@ -1,10 +1,80 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { JobCard } from "../components/JobCard"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  HomeStyleJobCard,
+  initialsOf,
+  JobQuickPreviewPopover,
+  useJobQuickPreview,
+} from "../components/HomeStyleJobCard"
 import { JobSearchBox } from "../components/JobSearchBox"
-import { linkBtn } from "../components/ui"
 import { jobsApi, type JobSummaryDto, type MatchingJobDto } from "../api/jobs"
 import { categoriesApi, type CategoryDto } from "../api/categories"
-import { actions, useStore } from "../store"
+import { useStore } from "../store"
+
+/* =====================================================================
+ * ICONS (lucide-style, stroke 2, 24x24)
+ * ===================================================================== */
+
+type IconName =
+  | "utensils" | "cap" | "cart" | "calendar-check" | "monitor" | "package" | "megaphone" | "palette"
+  | "users" | "building" | "briefcase" | "star" | "file-user" | "search" | "handshake" | "shield"
+  | "calendar" | "award" | "headset" | "pin" | "clock" | "heart" | "arrow-right" | "chevron-left"
+  | "chevron-right" | "play" | "zap" | "sparkles" | "verified" | "quote" | "flame" | "trend"
+
+const ICONS: Record<IconName, ReactNode> = {
+  utensils: (<><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" /><path d="M7 2v20" /><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" /></>),
+  cap: (<><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /><path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></>),
+  cart: (<><circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" /><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" /></>),
+  "calendar-check": (<><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /><path d="m9 16 2 2 4-4" /></>),
+  monitor: (<><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></>),
+  package: (<><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="m7.5 4.27 9 5.15" /></>),
+  megaphone: (<><path d="m3 11 18-5v12L3 14v-3z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></>),
+  palette: (<><path d="M12 22a10 10 0 1 1 10-10c0 2.5-2 3.5-4 3.5h-2a2 2 0 0 0-1 3.75A1.3 1.3 0 0 1 14 22z" /><circle cx="13.5" cy="6.5" r="1" fill="currentColor" /><circle cx="17.5" cy="10.5" r="1" fill="currentColor" /><circle cx="6.5" cy="12.5" r="1" fill="currentColor" /><circle cx="8.5" cy="7.5" r="1" fill="currentColor" /></>),
+  users: (<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></>),
+  building: (<><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" /><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" /><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" /><path d="M10 6h4M10 10h4M10 14h4M10 18h4" /></>),
+  briefcase: (<><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></>),
+  star: (<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" />),
+  "file-user": (<><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M8 13h8M8 17h5" /></>),
+  search: (<><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>),
+  handshake: (<><path d="m11 17 2 2a1 1 0 1 0 3-3" /><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" /><path d="m21 3 1 11h-2" /><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" /><path d="M3 4h8" /></>),
+  shield: (<><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></>),
+  calendar: (<><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01" /></>),
+  award: (<><circle cx="12" cy="8" r="6" /><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" /></>),
+  headset: (<><path d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z" /><path d="M21 16v2a4 4 0 0 1-4 4h-5" /></>),
+  pin: (<><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></>),
+  clock: (<><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></>),
+  heart: (<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />),
+  "arrow-right": (<><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></>),
+  "chevron-left": (<path d="m15 18-6-6 6-6" />),
+  "chevron-right": (<path d="m9 18 6-6-6-6" />),
+  play: (<><circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" fill="currentColor" /></>),
+  zap: (<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />),
+  sparkles: (<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />),
+  verified: (<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />),
+  quote: (<><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" /></>),
+  flame: (<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />),
+  trend: (<><path d="M16 7h6v6" /><path d="m22 7-8.5 8.5-5-5L2 17" /></>),
+}
+
+function Icon({ name, className = "size-5", filled = false, strokeWidth = 2 }: { name: IconName; className?: string; filled?: boolean; strokeWidth?: number }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {ICONS[name]}
+    </svg>
+  )
+}
+
+/* =====================================================================
+ * DATA
+ * ===================================================================== */
 
 interface CategoryDisplay {
   id?: number
@@ -13,1263 +83,909 @@ interface CategoryDisplay {
   count: number
   bg: string
   fg: string
+  chip: string
+  icon: IconName
   photo: string
   alt: string
 }
 
-const fallbackCategories: CategoryDisplay[] = [
-  {
-    name: "F&B - Nhà hàng & Quán cà phê",
-    queryKey: "F&B",
-    count: 24,
-    bg: "bg-pink",
-    fg: "text-[#b4235a]",
-    photo: "/images/categories/fnb.png",
-    alt: "Nhân viên pha chế rót sữa vào latte",
-  },
-  {
-    name: "Gia sư & Dạy kèm",
-    queryKey: "Gia sư",
-    count: 15,
-    bg: "bg-lilac",
-    fg: "text-[#5b34c9]",
-    photo: "/images/categories/tutor.png",
-    alt: "Gia sư giảng bài bên bảng hình học",
-  },
-  {
-    name: "Bán hàng & Thu ngân",
-    queryKey: "Bán hàng",
-    count: 18,
-    bg: "bg-butter",
-    fg: "text-[#8a6a00]",
-    photo: "/images/categories/retail.png",
-    alt: "Nhân viên thu ngân quét mã vạch",
-  },
-  {
-    name: "Lễ tân & Sự kiện",
-    queryKey: "Sự kiện",
-    count: 9,
-    bg: "bg-mint",
-    fg: "text-[#12793a]",
-    photo: "/images/categories/event.png",
-    alt: "Nhân viên lễ tân sự kiện đón khách",
-  },
-  {
-    name: "Văn phòng & Nhập liệu",
-    queryKey: "Văn phòng",
-    count: 11,
-    bg: "bg-ice",
-    fg: "text-brand",
-    photo: "/images/categories/office.png",
-    alt: "Nhân viên văn phòng làm việc với bảng tính",
-  },
-  {
-    name: "Giao hàng & Logistics",
-    queryKey: "Giao hàng",
-    count: 12,
-    bg: "bg-peach",
-    fg: "text-[#b4531a]",
-    photo: "/images/categories/delivery.png",
-    alt: "Nhân viên giao hàng bê kiện hàng",
-  },
-  {
-    name: "Marketing & Sáng tạo nội dung",
-    queryKey: "Marketing",
-    count: 8,
-    bg: "bg-lilac",
-    fg: "text-[#5b34c9]",
-    photo: "/images/categories/marketing.png",
-    alt: "Nhân viên sáng tạo nội dung bên laptop",
-  },
-  {
-    name: "Thiết kế đồ họa & Media",
-    queryKey: "Thiết kế",
-    count: 7,
-    bg: "bg-ice",
-    fg: "text-brand",
-    photo: "/images/categories/design.png",
-    alt: "Nhân viên thiết kế vẽ trên bảng cảm ứng",
-  },
+type CategoryPreset = Omit<CategoryDisplay, "id" | "name" | "queryKey" | "count"> & { matches: string[] }
+
+const visualPresets: CategoryPreset[] = [
+  { matches: ["f&b", "nhà hàng", "cà phê", "phục vụ", "barista"], icon: "utensils", bg: "bg-[#ffe4ec]", fg: "text-[#b4235a]", chip: "text-[#e0457b]", photo: "/images/categories/fnb.png", alt: "Nhân viên pha chế rót sữa vào latte" },
+  { matches: ["gia sư", "dạy kèm", "trợ giảng"], icon: "cap", bg: "bg-[#ece4ff]", fg: "text-[#5b34c9]", chip: "text-[#7a55e6]", photo: "/images/categories/tutor.png", alt: "Gia sư giảng bài bên bảng hình học" },
+  { matches: ["bán hàng", "thu ngân", "cửa hàng"], icon: "cart", bg: "bg-[#fff3c4]", fg: "text-[#8a6a00]", chip: "text-[#d39b00]", photo: "/images/categories/retail.png", alt: "Nhân viên thu ngân quét mã vạch" },
+  { matches: ["lễ tân", "sự kiện", "pg", "pb"], icon: "calendar-check", bg: "bg-[#dcf7e3]", fg: "text-[#12793a]", chip: "text-[#1f9d55]", photo: "/images/categories/event.png", alt: "Nhân viên lễ tân sự kiện đón khách" },
+  { matches: ["văn phòng", "nhập liệu", "hành chính", "trợ lý"], icon: "monitor", bg: "bg-[#dcecff]", fg: "text-[#1d4ed8]", chip: "text-[#2f6bff]", photo: "/images/categories/office.png", alt: "Nhân viên văn phòng làm việc với bảng tính" },
+  { matches: ["giao hàng", "logistics", "vận hành", "kho"], icon: "package", bg: "bg-[#ffe6d2]", fg: "text-[#b4531a]", chip: "text-[#e07a2e]", photo: "/images/categories/delivery.png", alt: "Nhân viên giao hàng bê kiện hàng" },
+  { matches: ["marketing", "sáng tạo", "nội dung", "content", "truyền thông"], icon: "megaphone", bg: "bg-[#ece4ff]", fg: "text-[#5b34c9]", chip: "text-[#7a55e6]", photo: "/images/categories/marketing.png", alt: "Nhân viên sáng tạo nội dung bên laptop" },
+  { matches: ["thiết kế", "đồ họa", "media", "quay dựng", "design"], icon: "palette", bg: "bg-[#dcecff]", fg: "text-[#1d4ed8]", chip: "text-[#2f6bff]", photo: "/images/categories/design.png", alt: "Nhân viên thiết kế vẽ trên bảng cảm ứng" },
 ]
 
-const visualPresets = [
-  {
-    matches: ["f&b", "nhà hàng", "cà phê", "phục vụ", "barista"],
-    bg: "bg-pink",
-    fg: "text-[#b4235a]",
-    photo: "/images/categories/fnb.png",
-    alt: "Nhân viên pha chế rót sữa vào latte",
-  },
-  {
-    matches: ["gia sư", "dạy kèm", "trợ giảng"],
-    bg: "bg-lilac",
-    fg: "text-[#5b34c9]",
-    photo: "/images/categories/tutor.png",
-    alt: "Gia sư giảng bài bên bảng hình học",
-  },
-  {
-    matches: ["bán hàng", "thu ngân", "cửa hàng"],
-    bg: "bg-butter",
-    fg: "text-[#8a6a00]",
-    photo: "/images/categories/retail.png",
-    alt: "Nhân viên thu ngân quét mã vạch",
-  },
-  {
-    matches: ["lễ tân", "sự kiện", "pg", "pb"],
-    bg: "bg-mint",
-    fg: "text-[#12793a]",
-    photo: "/images/categories/event.png",
-    alt: "Nhân viên lễ tân sự kiện đón khách",
-  },
-  {
-    matches: ["văn phòng", "nhập liệu", "hành chính", "trợ lý"],
-    bg: "bg-ice",
-    fg: "text-brand",
-    photo: "/images/categories/office.png",
-    alt: "Nhân viên văn phòng làm việc với bảng tính",
-  },
-  {
-    matches: ["giao hàng", "logistics", "vận hành", "kho"],
-    bg: "bg-peach",
-    fg: "text-[#b4531a]",
-    photo: "/images/categories/delivery.png",
-    alt: "Nhân viên giao hàng bê kiện hàng",
-  },
-  {
-    matches: ["marketing", "sáng tạo", "nội dung", "content", "truyền thông"],
-    bg: "bg-lilac",
-    fg: "text-[#5b34c9]",
-    photo: "/images/categories/marketing.png",
-    alt: "Nhân viên sáng tạo nội dung bên laptop",
-  },
-  {
-    matches: ["thiết kế", "đồ họa", "media", "quay dựng", "design"],
-    bg: "bg-ice",
-    fg: "text-brand",
-    photo: "/images/categories/design.png",
-    alt: "Nhân viên thiết kế vẽ trên bảng cảm ứng",
-  },
+const fallbackCategoryNames: Array<[string, string, number]> = [
+  ["F&B - Nhà hàng & Quán cà phê", "F&B", 24],
+  ["Gia sư & Dạy kèm", "Gia sư", 15],
+  ["Bán hàng & Thu ngân", "Bán hàng", 18],
+  ["Lễ tân & Sự kiện", "Sự kiện", 9],
+  ["Văn phòng & Nhập liệu", "Văn phòng", 11],
+  ["Giao hàng & Logistics", "Giao hàng", 12],
+  ["Marketing & Sáng tạo nội dung", "Marketing", 8],
+  ["Thiết kế đồ họa & Media", "Thiết kế", 7],
 ]
 
-type QuickFilterId = "schedule" | "nearby" | "evening" | "urgent"
+const fallbackCategories: CategoryDisplay[] = fallbackCategoryNames.map(([name, queryKey, count], i) => {
+  const { matches: _m, ...preset } = visualPresets[i]
+  return { name, queryKey, count, ...preset }
+})
 
-const quickFilters: { id: QuickFilterId; label: string }[] = [
-  { id: "schedule", label: "Khớp lịch rảnh" },
-  { id: "nearby", label: "Gần trường" },
-  { id: "evening", label: "Ca tối" },
-  { id: "urgent", label: "Tuyển gấp" },
+const fallbackJobs: JobSummaryDto[] = [
+  { id: 9021, title: "Nhân viên phục vụ quán cà phê", companyName: "Góc Mộc Café", categoryId: 1, categoryName: "Phục vụ & Barista", address: "Cầu Giấy, Hà Nội", latitude: 0, longitude: 0, salaryPerHour: 25000, urgent: true, nextStartTime: "13:00", nextEndTime: "18:00", availableShiftsCount: 2, isSaved: false, createdAtUtc: new Date().toISOString() },
+  { id: 9018, title: "Nhân viên bán hàng (Part-time)", companyName: "Mây Mart", categoryId: 2, categoryName: "Bán hàng & Thu ngân", address: "Đống Đa, Hà Nội", latitude: 0, longitude: 0, salaryPerHour: 30000, urgent: true, nextStartTime: "17:00", nextEndTime: "22:00", availableShiftsCount: 3, isSaved: false, createdAtUtc: new Date().toISOString() },
+  { id: 9005, title: "Phụ bếp quán ăn", companyName: "Bếp Nhà Mì", categoryId: 1, categoryName: "Phục vụ", address: "Thanh Xuân, Hà Nội", latitude: 0, longitude: 0, salaryPerHour: 27000, urgent: true, nextStartTime: "06:00", nextEndTime: "11:00", availableShiftsCount: 1, isSaved: false, createdAtUtc: new Date().toISOString() },
 ]
 
-function QuickFilterIcon({ id, active }: { id: QuickFilterId; active: boolean }) {
-  if (id === "schedule" && active) {
-    return (
-      <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-        <path d="m4 10 4 4 8-8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    )
-  }
-
-  if (id === "schedule") {
-    return (
-      <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-        <rect x="3" y="4.5" width="14" height="12" rx="2" />
-        <path d="M6.5 2.5v4M13.5 2.5v4M3.5 8h13" strokeLinecap="round" />
-      </svg>
-    )
-  }
-
-  if (id === "nearby") {
-    return (
-      <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-        <path d="M16 8.2c0 4.1-6 9-6 9s-6-4.9-6-9a6 6 0 1 1 12 0Z" />
-        <circle cx="10" cy="8" r="2" />
-      </svg>
-    )
-  }
-
-  if (id === "evening") {
-    return (
-      <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-        <path d="M14.5 12.8A6 6 0 0 1 7.2 5.5a6 6 0 1 0 7.3 7.3Z" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    )
-  }
-
-  return (
-    <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden="true">
-      <path d="M11.3 2.3a.75.75 0 0 1 .7.95L10.6 8h3.65a.75.75 0 0 1 .58 1.22l-6.3 7.7a.75.75 0 0 1-1.3-.68L8.65 11.5H5a.75.75 0 0 1-.58-1.22l6.3-7.7a.75.75 0 0 1 .58-.28Z" />
-    </svg>
-  )
+/**
+ * Số liệu marketing hiển thị ở thanh thống kê.
+ * "Việc làm đang tuyển" và "Ngành nghề" được lấy trực tiếp từ API; các số còn lại có thể chỉnh tại đây.
+ */
+const MARKETING_STATS = {
+  students: "10.000+",
+  recruiters: "500+",
+  satisfaction: "98%",
 }
 
-const fallbackUrgentJobs: JobSummaryDto[] = [
+const testimonials = [
   {
-    id: 9021,
-    title: "Nhân viên pha chế",
-    companyName: "Góc Mộc Café",
-    categoryId: 1,
-    categoryName: "Phục vụ & Barista",
-    address: "Hà Nội",
-    latitude: 21.0368,
-    longitude: 105.7829,
-    salaryPerHour: 32000,
-    urgent: true,
-    nextStartTime: "17:00",
-    nextEndTime: "21:00",
-    availableShiftsCount: 2,
-    isSaved: false,
-    createdAtUtc: new Date().toISOString(),
+    name: "Nguyễn Thùy Linh",
+    school: "Sinh viên FPT University",
+    quote: "Mình đã tìm được công việc part-time gần trường, thời gian linh hoạt và môi trường làm việc rất thân thiện!",
+    avatar: "/images/home/testimonial-avatar.jpg",
   },
   {
-    id: 9018,
-    title: "Nhân viên phục vụ",
-    companyName: "Bếp Mùa",
-    categoryId: 1,
-    categoryName: "Phục vụ",
-    address: "Hà Nội",
-    latitude: 21.0285,
-    longitude: 105.8542,
-    salaryPerHour: 30000,
-    urgent: true,
-    nextStartTime: "18:00",
-    nextEndTime: "22:00",
-    availableShiftsCount: 3,
-    isSaved: false,
-    createdAtUtc: new Date().toISOString(),
+    name: "Trần Minh Đức",
+    school: "Sinh viên ĐH Bách khoa Hà Nội",
+    quote: "Ca làm và mức lương hiển thị rõ ràng ngay từ đầu, mình sắp xếp đi làm mà không ảnh hưởng tới lịch học.",
   },
   {
-    id: 9005,
-    title: "Thu ngân ca tối",
-    companyName: "Mây Mart",
-    categoryId: 2,
-    categoryName: "Bán hàng & Thu ngân",
-    address: "Hà Nội",
-    latitude: 21.0031,
-    longitude: 105.8201,
-    salaryPerHour: 33000,
-    urgent: true,
-    nextStartTime: "17:30",
-    nextEndTime: "21:30",
-    availableShiftsCount: 1,
-    isSaved: false,
-    createdAtUtc: new Date().toISOString(),
+    name: "Lê Hoàng Mai",
+    school: "Sinh viên ĐH Kinh tế Quốc dân",
+    quote: "Nhà tuyển dụng phản hồi rất nhanh. Chỉ sau 2 ngày ứng tuyển mình đã được nhận vào làm cuối tuần.",
   },
   {
-    id: 9032,
-    title: "Trợ giảng Tiếng Anh",
-    companyName: "Apollo Junior",
-    categoryId: 3,
-    categoryName: "Gia sư & Trợ giảng",
-    address: "Hà Nội",
-    latitude: 21.0168,
-    longitude: 105.8129,
-    salaryPerHour: 45000,
-    urgent: true,
-    nextStartTime: "18:00",
-    nextEndTime: "20:30",
-    availableShiftsCount: 2,
-    isSaved: false,
-    createdAtUtc: new Date().toISOString(),
-  },
-  {
-    id: 9044,
-    title: "Điều phối sự kiện",
-    companyName: "Nova Event",
-    categoryId: 5,
-    categoryName: "Sự kiện",
-    address: "TP.HCM",
-    latitude: 10.7769,
-    longitude: 106.7009,
-    salaryPerHour: 40000,
-    urgent: true,
-    nextStartTime: "14:00",
-    nextEndTime: "20:00",
-    availableShiftsCount: 4,
-    isSaved: false,
-    createdAtUtc: new Date().toISOString(),
-  },
-  {
-    id: 9051,
-    title: "Cộng tác viên nhập liệu",
-    companyName: "FPT Retail",
-    categoryId: 6,
-    categoryName: "Văn phòng",
-    address: "TP.HCM",
-    latitude: 10.7829,
-    longitude: 106.6952,
-    salaryPerHour: 32000,
-    urgent: true,
-    nextStartTime: "13:00",
-    nextEndTime: "18:00",
-    availableShiftsCount: 2,
-    isSaved: false,
-    createdAtUtc: new Date().toISOString(),
+    name: "Phạm Quốc Bảo",
+    school: "Sinh viên ĐH Công nghệ - ĐHQGHN",
+    quote: "Tính năng gợi ý việc theo lịch rảnh cực kỳ tiện, không phải lọc thủ công từng tin nữa.",
   },
 ]
 
-const URGENT_CARD_STEP_MS = 3800
+type JobTab = "urgent" | "featured" | "newest" | "matching"
 
-function interleaveAndRotateByClock(jobs: JobSummaryDto[], clockMs: number): JobSummaryDto[] {
+/* =====================================================================
+ * HELPERS
+ * ===================================================================== */
+
+/** Xáo trộn ngẫu nhiên và đan xen theo công ty để các tin cùng nhà tuyển dụng không đứng cạnh nhau */
+function shuffleAndInterleaveJobs(jobs: JobSummaryDto[]): JobSummaryDto[] {
   if (jobs.length <= 1) return jobs
-
-  // 1. Đan xen (round-robin) theo công ty / ngành nghề để các tin cùng công ty không bị nằm cạnh nhau
-  const buckets = new Map<string, JobSummaryDto[]>()
-  for (const job of jobs) {
-    const key = (job.companyName || job.categoryName || String(job.id)).trim().toLowerCase()
-    const bucket = buckets.get(key)
-    if (bucket) {
-      bucket.push(job)
-    } else {
-      buckets.set(key, [job])
-    }
+  const shuffled = [...jobs]
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
   }
-
+  const buckets = new Map<string, JobSummaryDto[]>()
+  for (const job of shuffled) {
+    const key = (job.companyName || String(job.id)).trim().toLowerCase()
+    const bucket = buckets.get(key)
+    if (bucket) bucket.push(job)
+    else buckets.set(key, [job])
+  }
   const bucketList = Array.from(buckets.values())
-  const interleaved: JobSummaryDto[] = []
-  let added = true
+  const result: JobSummaryDto[] = []
   let round = 0
+  let added = true
   while (added) {
     added = false
     for (const bucket of bucketList) {
       if (round < bucket.length) {
-        interleaved.push(bucket[round])
+        result.push(bucket[round])
         added = true
       }
     }
     round++
   }
-
-  // 2. Xoay vị trí bắt đầu theo đồng hồ trên máy (mỗi 3 giây đổi 1 vị trí) để mỗi lần mở trang thấy nhóm tin khác nhau
-  const startIndex = Math.floor(clockMs / URGENT_CARD_STEP_MS) % interleaved.length
-  if (startIndex === 0) return interleaved
-  return [...interleaved.slice(startIndex), ...interleaved.slice(0, startIndex)]
+  return result
 }
 
-const urgentLogoTint: Record<string, string> = {
-  "Phục vụ": "bg-pink text-[#b4235a]",
-  "Bán hàng": "bg-butter text-[#8a6a00]",
-  "Gia sư": "bg-lilac text-[#5b34c9]",
-  "Giao hàng": "bg-mint text-[#12793a]",
-  "Sự kiện": "bg-ice text-brand",
-  "Văn phòng": "bg-peach text-[#b4531a]",
-}
+const logoTints = [
+  "bg-[#ffe4ec] text-[#e0457b]",
+  "bg-[#fff1e6] text-[#ee6c1f]",
+  "bg-[#e6f0ff] text-[#2f6bff]",
+  "bg-[#e6f8ec] text-[#1f9d55]",
+  "bg-[#efe8ff] text-[#7a55e6]",
+]
 
-function UrgentJobAvatar({ job }: { job: JobSummaryDto }) {
-  const [imgError, setImgError] = useState(false)
-  const avatar = job.companyAvatarUrl
-  const category = job.categoryName || "Việc làm"
-  const initials = job.companyName
-    ? job.companyName
-        .split(" ")
-        .map((w) => w[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase()
-    : "CJ"
+/* =====================================================================
+ * SUB COMPONENTS
+ * ===================================================================== */
 
-  if (avatar && !imgError) {
-    return (
-      <img
-        src={avatar}
-        alt={job.companyName}
-        onError={() => setImgError(true)}
-        className="size-12 shrink-0 rounded-2xl border border-rule object-cover"
-      />
-    )
-  }
-
-  const matchedTint =
-    Object.entries(urgentLogoTint).find(([k]) =>
-      category.toLowerCase().includes(k.toLowerCase())
-    )?.[1] ?? "bg-sky text-brand"
-
+function SectionTitle({ children, subtitle, action }: { children: ReactNode; subtitle?: string; action?: ReactNode }) {
   return (
-    <span
-      className={`grid size-12 shrink-0 place-items-center rounded-2xl font-display text-base font-bold ${matchedTint}`}
-    >
-      {initials}
-    </span>
-  )
-}
-
-function formatUrgentLocation(address?: string | null): string {
-  if (!address) return "Hà Nội"
-  const parts = address.split(",").map((s) => s.trim()).filter(Boolean)
-  const last = parts[parts.length - 1] || address
-  return last.replace(/^(Thành phố|Tỉnh)\s+/i, "").trim() || "Hà Nội"
-}
-
-function UrgentJobCard({ job, index }: { job: JobSummaryDto; index: number }) {
-  const { saved, user } = useStore()
-  const isSaved = saved.includes(job.id) || Boolean(job.isSaved)
-
-  const payDisplay = job.salaryPerHour
-    ? `${Number(job.salaryPerHour).toLocaleString("vi-VN")} đ/giờ`
-    : "Lương thỏa thuận"
-
-  const matchPercent =
-    job.matchScore != null && Number(job.matchScore) > 0
-      ? Math.round(Number(job.matchScore) > 1 ? Number(job.matchScore) : Number(job.matchScore) * 100)
-      : null
-
-  const shiftTime =
-    job.nextStartTime && job.nextEndTime
-      ? `${String(job.nextStartTime).slice(0, 5)}–${String(job.nextEndTime).slice(0, 5)}`
-      : index === 0
-        ? "17:00–21:00"
-        : index === 1
-          ? "18:00–22:00"
-          : "17:30–21:30"
-
-  const locationDisplay = formatUrgentLocation(job.address)
-
-  const handleToggleSave = (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (!user) {
-      window.location.hash = `#/login?next=job/${job.id}`
-      return
-    }
-    actions.toggleSave(job.id)
-  }
-
-  return (
-    <a
-      href={`#/job/${job.id}`}
-      className="group relative flex items-start gap-3.5 rounded-[20px] border border-[#dce5f5] bg-white p-4 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.14)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-[0_14px_30px_-16px_rgba(29,78,216,0.22)]"
-    >
-      <UrgentJobAvatar job={job} />
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <h3
-            className="truncate font-display text-[16px] font-bold leading-snug text-navy transition-colors group-hover:text-brand"
-            title={job.title}
-          >
-            {job.title}
-          </h3>
-          <button
-            type="button"
-            onClick={handleToggleSave}
-            title={isSaved ? "Bỏ lưu tin" : "Lưu tin"}
-            aria-label={isSaved ? "Bỏ lưu tin" : "Lưu tin"}
-            className={`-mr-1 -mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg transition-colors ${
-              isSaved ? "text-brand" : "text-ink-soft hover:bg-mist/70 hover:text-navy"
-            }`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="size-4.5"
-              fill={isSaved ? "currentColor" : "none"}
-              stroke="currentColor"
-              strokeWidth={1.8}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M6.5 4.75A1.75 1.75 0 0 1 8.25 3h7.5A1.75 1.75 0 0 1 17.5 4.75v15.19a.6.6 0 0 1-.9.52L12 17.75l-4.6 2.71a.6.6 0 0 1-.9-.52V4.75Z"
-              />
-            </svg>
-          </button>
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <div className="flex items-center gap-3">
+          <span className="h-7 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+          <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy sm:text-[1.7rem]">{children}</h2>
         </div>
-
-        <p className="mt-0.5 truncate text-[13px] text-ink-soft">{job.companyName}</p>
-
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <p className="font-display text-[16px] font-extrabold leading-tight text-brand">
-            {payDisplay}
-          </p>
-          {matchPercent != null && (
-            <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-              {matchPercent}% phù hợp
-            </span>
-          )}
-        </div>
-
-        <div className="mt-1.5 flex items-center gap-1.5 text-[12.5px] font-medium text-ink-soft">
-          <svg
-            viewBox="0 0 20 20"
-            className="size-4 shrink-0 text-ink-soft/85"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            aria-hidden="true"
-          >
-            <circle cx="10" cy="10" r="7" />
-            <path d="M10 6.5V10l2.3 1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span className="truncate">
-            {shiftTime} <span className="mx-0.5">·</span> {locationDisplay}
-          </span>
-        </div>
+        {subtitle && <p className="mt-1.5 pl-[18px] text-sm text-ink-soft">{subtitle}</p>}
       </div>
-    </a>
-  )
-}
-
-function HomeIllustration() {
-  return (
-    <div
-      role="img"
-      aria-label="Lịch làm việc linh hoạt cùng gợi ý việc làm gần trường"
-      className="relative mx-auto aspect-[1.2] w-full max-w-[520px]"
-    >
-      <div className="absolute left-1/2 top-1/2 aspect-square w-[88%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-[#d9e9ff] via-[#e9f3ff] to-[#dff5ec]" />
-      <div className="absolute left-1/2 top-[45%] aspect-square w-[60%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/50 blur-3xl" />
-      <svg viewBox="25 25 475 370" className="relative h-full w-full" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="calendarTop" x1="135" y1="55" x2="405" y2="141" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#4F8BFF" />
-            <stop offset="1" stopColor="#2457E6" />
-          </linearGradient>
-          <linearGradient id="calendarBody" x1="135" y1="141" x2="405" y2="333" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#FFFFFF" />
-            <stop offset="1" stopColor="#F2F6FD" />
-          </linearGradient>
-          <linearGradient id="ringFill" x1="0" y1="38" x2="0" y2="94" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#FFFFFF" />
-            <stop offset="1" stopColor="#D5E2F7" />
-          </linearGradient>
-          <linearGradient id="yellowPill" x1="287" y1="168" x2="356" y2="192" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#FFE07A" />
-            <stop offset="1" stopColor="#F8C537" />
-          </linearGradient>
-          <linearGradient id="mintPill" x1="181" y1="215" x2="253" y2="238" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#9BEACB" />
-            <stop offset="1" stopColor="#5BD3A6" />
-          </linearGradient>
-          <linearGradient id="pinFill" x1="378" y1="190" x2="468" y2="308" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#7BE6B9" />
-            <stop offset="1" stopColor="#24B37A" />
-          </linearGradient>
-          <linearGradient id="baseFill" x1="390" y1="304" x2="456" y2="331" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#FFE58A" />
-            <stop offset="1" stopColor="#F1C232" />
-          </linearGradient>
-          <linearGradient id="caseFill" x1="56" y1="282" x2="104" y2="330" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#5B93FF" />
-            <stop offset="1" stopColor="#2A5FE8" />
-          </linearGradient>
-          <filter id="calendarShadow" x="80" y="18" width="370" height="350" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse">
-            <feDropShadow dx="0" dy="18" stdDeviation="16" floodColor="#2A55B8" floodOpacity=".20" />
-          </filter>
-          <filter id="floatShadow" x="15" y="235" width="235" height="150" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse">
-            <feDropShadow dx="0" dy="12" stdDeviation="10" floodColor="#24407A" floodOpacity=".20" />
-          </filter>
-          <filter id="pinShadow" x="360" y="180" width="130" height="170" colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse">
-            <feDropShadow dx="0" dy="8" stdDeviation="7" floodColor="#1B7A52" floodOpacity=".22" />
-          </filter>
-        </defs>
-
-        <ellipse cx="275" cy="362" rx="180" ry="18" fill="#9EC3F0" fillOpacity=".35" />
-        <g filter="url(#calendarShadow)">
-          <rect x="135" y="55" width="270" height="278" rx="27" fill="url(#calendarBody)" />
-          <path d="M135 82c0-14.912 12.088-27 27-27h216c14.912 0 27 12.088 27 27v59H135V82Z" fill="url(#calendarTop)" />
-          <path d="M135 141h270" stroke="#C9D9F5" strokeWidth="2" />
-          <path d="M169 38c-9 0-15 8-15 18v20c0 10 6 18 15 18s15-8 15-18V56c0-10-6-18-15-18Zm88 0c-9 0-15 8-15 18v20c0 10 6 18 15 18s15-8 15-18V56c0-10-6-18-15-18Zm88 0c-9 0-15 8-15 18v20c0 10 6 18 15 18s15-8 15-18V56c0-10-6-18-15-18Z" fill="url(#ringFill)" stroke="#C3D5F4" strokeWidth="2.5" />
-          <path d="M163 158h215M163 205h215M163 252h215M213 158v141M267 158v141M321 158v141" stroke="#DCE5F3" strokeWidth="2" />
-          <rect x="287" y="168" width="69" height="24" rx="8" fill="url(#yellowPill)" />
-          <rect x="181" y="215" width="72" height="23" rx="8" fill="url(#mintPill)" />
-          <rect x="273" y="262" width="76" height="23" rx="8" fill="#DCE8FF" />
-          <circle cx="188" cy="180" r="4.5" fill="#CFDBEE" />
-          <circle cx="240" cy="180" r="4.5" fill="#CFDBEE" />
-          <circle cx="347" cy="228" r="4.5" fill="#CFDBEE" />
-          <circle cx="188" cy="274" r="4.5" fill="#CFDBEE" />
-          <circle cx="240" cy="274" r="4.5" fill="#CFDBEE" />
-        </g>
-
-        <g filter="url(#floatShadow)" transform="rotate(-7 122 311)">
-          <rect x="43" y="269" width="171" height="82" rx="19" fill="white" fillOpacity=".96" stroke="#E3ECFA" strokeWidth="1.5" />
-          <rect x="56" y="282" width="48" height="48" rx="13" fill="url(#caseFill)" />
-          <path d="M67 299h26v17H67v-17Zm5 0v-3.5a3.5 3.5 0 0 1 3.5-3.5h9a3.5 3.5 0 0 1 3.5 3.5V299m-21 7h26" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="115" y="291" width="72" height="9" rx="4.5" fill="#9FB0CE" />
-          <rect x="115" y="307" width="53" height="8" rx="4" fill="#CFDAEC" />
-        </g>
-
-        <g filter="url(#pinShadow)">
-          <path d="M390 316c5-8 17-12 33-12s28 4 33 12c5 8-10 15-33 15s-38-7-33-15Z" fill="#E2B02A" />
-          <ellipse cx="423" cy="313" rx="36" ry="9" fill="url(#baseFill)" />
-          <path d="M423 190c-25 0-45 19-45 44 0 31 45 74 45 74s45-43 45-74c0-25-20-44-45-44Z" fill="url(#pinFill)" />
-          <path d="M405 205c6-6 14-9 22-9" stroke="#FFFFFF" strokeOpacity=".55" strokeWidth="5" strokeLinecap="round" />
-          <circle cx="423" cy="234" r="14" fill="#F0FFF8" />
-        </g>
-      </svg>
+      {action}
     </div>
   )
 }
 
+function StoreBadge({ store }: { store: "apple" | "google" }) {
+  return (
+    <span
+      role="link"
+      aria-disabled="true"
+      title="Sắp ra mắt"
+      className="inline-flex cursor-default items-center gap-2.5 rounded-xl bg-black px-4 py-2 text-white shadow-lg ring-1 ring-white/20"
+    >
+      {store === "apple" ? (
+        <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
+          <path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.87-.76-1.47.02-2.83.86-3.59 2.18-1.53 2.66-.39 6.59 1.1 8.75.73 1.05 1.6 2.24 2.73 2.2 1.1-.05 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.4 1.2-2.46-.03-.01-2.3-.88-2.32-3.5ZM14.2 6.15c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.65-1.05 1.68-.92 2.67.97.08 1.96-.49 2.56-1.22Z" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" className="size-6" aria-hidden="true">
+          <path fill="#34A853" d="M3.6 2.2 13.4 12l-9.8 9.8c-.36-.2-.6-.6-.6-1.07V3.27c0-.47.24-.87.6-1.07Z" />
+          <path fill="#FBBC04" d="m16.7 15.3-3.3-3.3 3.3-3.3 3.74 2.15c.75.43.75 1.87 0 2.3L16.7 15.3Z" />
+          <path fill="#4285F4" d="M16.7 15.3 13.4 12l-9.8 9.8c.32.18.73.18 1.1-.03l12-6.47Z" />
+          <path fill="#EA4335" d="M16.7 8.7 4.7 2.23c-.37-.21-.78-.21-1.1-.03L13.4 12l3.3-3.3Z" />
+        </svg>
+      )}
+      <span className="flex flex-col leading-none">
+        <span className="text-[9px] font-medium uppercase tracking-wide text-white/75">{store === "apple" ? "Tải về trên" : "Tải về trên"}</span>
+        <span className="mt-0.5 text-[15px] font-semibold">{store === "apple" ? "App Store" : "Google Play"}</span>
+      </span>
+    </span>
+  )
+}
+
+/** Mã QR minh họa (trang trí) – thay bằng ảnh QR thật khi có link tải ứng dụng */
+function DecorativeQr() {
+  const size = 21
+  const cells: Array<[number, number]> = []
+  let seed = 7
+  const rand = () => {
+    seed = (seed * 9301 + 49297) % 233280
+    return seed / 233280
+  }
+  const inFinder = (x: number, y: number) =>
+    (x < 8 && y < 8) || (x >= size - 8 && y < 8) || (x < 8 && y >= size - 8)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (!inFinder(x, y) && rand() > 0.52) cells.push([x, y])
+    }
+  }
+  const finder = (ox: number, oy: number) => (
+    <g key={`${ox}-${oy}`}>
+      <rect x={ox} y={oy} width="7" height="7" fill="#0a1a4a" />
+      <rect x={ox + 1} y={oy + 1} width="5" height="5" fill="#fff" />
+      <rect x={ox + 2} y={oy + 2} width="3" height="3" fill="#0a1a4a" />
+    </g>
+  )
+  return (
+    <svg viewBox={`-1 -1 ${size + 2} ${size + 2}`} className="size-full" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="-1" y="-1" width={size + 2} height={size + 2} fill="#fff" />
+      {cells.map(([x, y]) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#0a1a4a" />
+      ))}
+      {finder(0, 0)}
+      {finder(size - 7, 0)}
+      {finder(0, size - 7)}
+    </svg>
+  )
+}
+
+function PhoneMockup({ className = "", children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={`absolute w-[150px] rounded-[28px] bg-[#0f172a] p-[6px] shadow-[0_25px_50px_-12px_rgba(10,26,74,0.55)] ${className}`}>
+      <div className="relative h-[290px] overflow-hidden rounded-[22px] bg-white">
+        <div className="absolute left-1/2 top-1.5 z-10 h-4 w-14 -translate-x-1/2 rounded-full bg-[#0f172a]" />
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function StepIllustration({ step }: { step: 1 | 2 | 3 }) {
+  if (step === 1) {
+    return (
+      <img
+        src="/images/home/step-1-profile.jpg"
+        alt=""
+        aria-hidden="true"
+        className="h-[88px] w-auto max-w-[116px] object-contain mix-blend-multiply"
+      />
+    )
+  }
+
+  if (step === 2) {
+    return (
+      <svg viewBox="16 10 112 74" className="h-[84px] w-auto max-w-[126px]" aria-hidden="true">
+        <defs>
+          <linearGradient id="step2Bar" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#1d4ed8" />
+            <stop offset="100%" stopColor="#3b82f6" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="70" cy="48" rx="46" ry="32" fill="#eef4ff" />
+        {/* Browser window */}
+        <rect x="20" y="14" width="88" height="66" rx="8" fill="#ffffff" stroke="#bfdbfe" strokeWidth="1.5" />
+        <path d="M20 22a8 8 0 0 1 8-8h72a8 8 0 0 1 8 8v6H20v-6Z" fill="url(#step2Bar)" />
+        <circle cx="29" cy="21" r="2.1" fill="#ffffff" opacity="0.9" />
+        <circle cx="36" cy="21" r="2.1" fill="#bfdbfe" opacity="0.9" />
+        <circle cx="43" cy="21" r="2.1" fill="#93c5fd" opacity="0.9" />
+        {/* Row 1 */}
+        <rect x="28" y="34" width="16" height="16" rx="5" fill="#dbeafe" />
+        <circle cx="36" cy="40" r="3" fill="#60a5fa" />
+        <path d="M31 47c1.5-2.5 8.5-2.5 10 0" fill="#60a5fa" />
+        <rect x="50" y="36" width="32" height="4.5" rx="2.2" fill="#cbd5e1" />
+        <rect x="50" y="43" width="22" height="3.5" rx="1.7" fill="#e2e8f0" />
+        {/* Row 2 */}
+        <rect x="28" y="55" width="16" height="16" rx="5" fill="#dbeafe" />
+        <circle cx="36" cy="61" r="3" fill="#60a5fa" />
+        <path d="M31 68c1.5-2.5 8.5-2.5 10 0" fill="#60a5fa" />
+        <rect x="50" y="57" width="30" height="4.5" rx="2.2" fill="#cbd5e1" />
+        <rect x="50" y="64" width="20" height="3.5" rx="1.7" fill="#e2e8f0" />
+        {/* Magnifying glass */}
+        <line x1="108" y1="60" x2="122" y2="76" stroke="#1e3a8a" strokeWidth="6" strokeLinecap="round" />
+        <circle cx="96" cy="47" r="18" fill="#ffffff" fillOpacity="0.65" stroke="#2563eb" strokeWidth="4" />
+        <path d="M87 41a11 11 0 0 1 11-5" fill="none" stroke="#93c5fd" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    )
+  }
+
+  return (
+    <svg viewBox="22 6 88 80" className="h-[88px] w-auto max-w-[116px]" aria-hidden="true">
+      <ellipse cx="68" cy="48" rx="40" ry="34" fill="#eef4ff" />
+      {/* Clipboard */}
+      <g transform="rotate(4 72 48)">
+        <rect x="44" y="14" width="56" height="68" rx="8" fill="#2563eb" />
+        <rect x="60" y="9" width="24" height="10" rx="4" fill="#1e3a8a" />
+        <circle cx="72" cy="13" r="2" fill="#93c5fd" />
+        <rect x="50" y="21" width="44" height="55" rx="4" fill="#ffffff" />
+        {/* Checklist items */}
+        <path d="M56 32l3 3 6-6" fill="none" stroke="#2563eb" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="69" y="30" width="19" height="4" rx="2" fill="#dbeafe" />
+        <path d="M56 48l3 3 6-6" fill="none" stroke="#2563eb" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="69" y="46" width="19" height="4" rx="2" fill="#dbeafe" />
+        <path d="M56 64l3 3 6-6" fill="none" stroke="#2563eb" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="69" y="62" width="16" height="4" rx="2" fill="#dbeafe" />
+      </g>
+      {/* Hand checking */}
+      <path d="M32 38c8-3 15 0 19 4l4 5c2 2-1 6-4 5l-5-3-2 7c-2 4-8 4-11 0l-5-11c-1-3 1-6 4-7Z" fill="#fdba74" />
+      <rect x="26" y="47" width="14" height="22" rx="5" fill="#93c5fd" opacity="0.65" />
+    </svg>
+  )
+}
+
+/* =====================================================================
+ * PAGE
+ * ===================================================================== */
+
 export default function Home() {
   const { user } = useStore()
+  const isSeekerOrGuest = !user || !user.role || user.role === "seeker"
+
   const [q, setQ] = useState("")
   const [provinceCode, setProvinceCode] = useState("")
   const [districtCode, setDistrictCode] = useState("")
-  const [activeQuickFilters, setActiveQuickFilters] = useState<Record<QuickFilterId, boolean>>({
-    schedule: false,
-    nearby: false,
-    evening: false,
-    urgent: false,
-  })
 
-  const [totalJobsCount, setTotalJobsCount] = useState<number>(0)
-  const [urgentJobs, setUrgentJobs] = useState<JobSummaryDto[]>([])
-  const [isLoadingUrgent, setIsLoadingUrgent] = useState(true)
-  const [mountClockMs] = useState<number>(() => Date.now())
-  const [urgentStepIndex, setUrgentStepIndex] = useState<number>(0)
-  const [isUrgentHovered, setIsUrgentHovered] = useState<boolean>(false)
-  const [matchingJobs, setMatchingJobs] = useState<MatchingJobDto[]>([])
-  const [isLoadingMatching, setIsLoadingMatching] = useState(false)
-  const [matchingStepIndex, setMatchingStepIndex] = useState<number>(0)
-  const [isMatchingHovered, setIsMatchingHovered] = useState<boolean>(false)
-  const [featuredJobs, setFeaturedJobs] = useState<JobSummaryDto[]>([])
-  const [isLoadingFeatured, setIsLoadingFeatured] = useState(true)
-  const [featuredError, setFeaturedError] = useState<string | null>(null)
+  const [totalJobsCount, setTotalJobsCount] = useState(0)
   const [apiCategories, setApiCategories] = useState<CategoryDto[]>([])
-  const [, setIsLoadingCategories] = useState(true)
   const [showAllCategories, setShowAllCategories] = useState(false)
 
-  const loadFeaturedJobs = useCallback(async () => {
-    setIsLoadingFeatured(true)
-    setFeaturedError(null)
-    try {
-      const data = await jobsApi.getFeaturedJobs(6)
-      setFeaturedJobs(Array.isArray(data) ? data : [])
-    } catch (err) {
-      console.warn("Không thể tải danh sách việc nổi bật:", err)
-      setFeaturedJobs([])
-      setFeaturedError("Không thể kết nối máy chủ để tải việc làm nổi bật.")
-    } finally {
-      setIsLoadingFeatured(false)
-    }
+  const [urgentJobs, setUrgentJobs] = useState<JobSummaryDto[]>([])
+  const [featuredJobs, setFeaturedJobs] = useState<JobSummaryDto[]>([])
+  const [newestJobs, setNewestJobs] = useState<JobSummaryDto[]>([])
+  const [matchingJobs, setMatchingJobs] = useState<MatchingJobDto[]>([])
+  const [loading, setLoading] = useState<Record<JobTab, boolean>>({ urgent: true, featured: true, newest: true, matching: false })
+  const [activeTab, setActiveTab] = useState<JobTab>("urgent")
+  const [jobTrackIndex, setJobTrackIndex] = useState(1)
+  const [jobTransition, setJobTransition] = useState(true)
+  const [isJobsPaused, setIsJobsPaused] = useState(false)
+
+  const {
+    previewState,
+    previewDetail,
+    previewLoading,
+    closePreviewImmediately,
+    scheduleClosePreview,
+    keepPreviewOpen,
+    handleCardHoverStart,
+  } = useJobQuickPreview()
+
+  const [testimonialIndex, setTestimonialIndex] = useState(0)
+
+  const selectTab = useCallback(
+    (nextTab: JobTab) => {
+      closePreviewImmediately()
+      setJobTransition(false)
+      setJobTrackIndex(1)
+      setActiveTab(nextTab)
+    },
+    [closePreviewImmediately],
+  )
+
+  const setTabLoading = useCallback((tab: JobTab, value: boolean) => {
+    setLoading((prev) => ({ ...prev, [tab]: value }))
   }, [])
 
   useEffect(() => {
-    let isMounted = true
+    let alive = true
 
-    // 1. Tải toàn bộ danh sách Tin tuyển gấp (Urgent Jobs) để chạy băng chuyền đan xen
-    jobsApi.getJobs({ urgent: true, page: 1, pageSize: 100 })
+    jobsApi
+      .getJobs({ urgent: true, page: 1, pageSize: 100 })
+      .then((res) => alive && setUrgentJobs(shuffleAndInterleaveJobs(res?.items ?? [])))
+      .catch((err) => console.warn("Không thể tải tin tuyển gấp:", err))
+      .finally(() => alive && setTabLoading("urgent", false))
+
+    jobsApi
+      .getFeaturedJobs(24)
+      .then((data) => alive && setFeaturedJobs(Array.isArray(data) ? data : []))
+      .catch((err) => console.warn("Không thể tải việc làm nổi bật:", err))
+      .finally(() => alive && setTabLoading("featured", false))
+
+    jobsApi
+      .getJobs({ page: 1, pageSize: 24, sortBy: "createdAt", sortOrder: "desc" })
       .then((res) => {
-        if (!isMounted) return
-        const urgentList = res?.items ?? []
-        if (urgentList.length >= 6) {
-          setUrgentJobs(urgentList)
-          return
-        }
-        return jobsApi.getJobs({ page: 1, pageSize: 24 }).then((allRes) => {
-          if (!isMounted) return
-          const allItems = allRes?.items ?? []
-          const merged = [...urgentList]
-          for (const item of allItems) {
-            if (merged.length >= 12) break
-            if (!merged.some((x) => x.id === item.id)) {
-              merged.push({ ...item, urgent: true })
-            }
-          }
-          setUrgentJobs(merged.length > 0 ? merged : fallbackUrgentJobs)
-        })
+        if (!alive) return
+        setNewestJobs(res?.items ?? [])
+        if (typeof res?.totalCount === "number") setTotalJobsCount(res.totalCount)
       })
-      .catch((err) => {
-        console.warn("Không thể tải danh sách tin tuyển gấp:", err)
-        if (isMounted) setUrgentJobs(fallbackUrgentJobs)
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingUrgent(false)
-      })
+      .catch((err) => console.warn("Không thể tải việc làm mới nhất:", err))
+      .finally(() => alive && setTabLoading("newest", false))
 
-    // 2. Tải danh sách việc làm nổi bật thật từ API (/api/jobs/featured)
-    void loadFeaturedJobs()
-
-    // 3. Tải danh mục ngành nghề (Categories)
-    categoriesApi.getCategories()
-      .then((data) => {
-        if (isMounted && data && data.length > 0) {
-          setApiCategories(data)
-        }
-      })
-      .catch((err) => {
-        console.warn("Không thể tải danh mục ngành nghề:", err)
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingCategories(false)
-      })
-
-    // 4. Tải tổng số lượng việc làm đang mở (Total Active Jobs)
-    jobsApi.getActiveJobsCount()
-      .then((count) => {
-        if (isMounted && count >= 0) {
-          setTotalJobsCount(count)
-        }
-      })
-      .catch((err) => {
-        console.warn("Không thể lấy tổng số việc làm:", err)
-      })
+    categoriesApi
+      .getCategories()
+      .then((data) => alive && Array.isArray(data) && data.length > 0 && setApiCategories(data))
+      .catch((err) => console.warn("Không thể tải danh mục ngành nghề:", err))
 
     return () => {
-      isMounted = false
+      alive = false
     }
-  }, [loadFeaturedJobs])
+  }, [setTabLoading])
 
-  // Tải danh sách AI Matching khi ứng viên đã đăng nhập
   useEffect(() => {
-    let isMounted = true
+    let alive = true
     if (!user || (user.role && user.role !== "seeker")) {
       setMatchingJobs([])
       return
     }
-
-    setIsLoadingMatching(true)
-    jobsApi.getMatchingJobs(24)
-      .then((data) => {
-        if (isMounted && Array.isArray(data)) {
-          setMatchingJobs(data)
-        }
-      })
-      .catch((err) => {
-        console.warn("Không thể tải danh sách việc làm AI Matching:", err)
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingMatching(false)
-      })
-
+    setTabLoading("matching", true)
+    jobsApi
+      .getMatchingJobs(24)
+      .then((data) => alive && Array.isArray(data) && setMatchingJobs(data))
+      .catch((err) => console.warn("Không thể tải việc làm phù hợp:", err))
+      .finally(() => alive && setTabLoading("matching", false))
     return () => {
-      isMounted = false
+      alive = false
     }
-  }, [user?.id, user?.role])
+  }, [user?.id, user?.role, setTabLoading])
 
-  // Ghép nối danh mục thực tế từ backend với preset giao diện màu sắc & minh họa
+  // Nếu chưa có tin tuyển gấp thì tự chuyển sang tab có dữ liệu
+  useEffect(() => {
+    if (activeTab === "urgent" && !loading.urgent && urgentJobs.length === 0) {
+      if (featuredJobs.length > 0) selectTab("featured")
+      else if (newestJobs.length > 0) selectTab("newest")
+    }
+  }, [activeTab, loading.urgent, urgentJobs.length, featuredJobs.length, newestJobs.length, selectTab])
+
+  useEffect(() => {
+    const timer = setInterval(() => setTestimonialIndex((i) => (i + 1) % testimonials.length), 6500)
+    return () => clearInterval(timer)
+  }, [testimonialIndex])
+
   const displayCategories: CategoryDisplay[] = useMemo(() => {
     if (apiCategories.length === 0) return fallbackCategories
-
-    const mapped = apiCategories.map((c, index) => {
+    const mapped: CategoryDisplay[] = apiCategories.map((c, index) => {
       const lower = c.name.toLowerCase()
       const found = visualPresets.find((p) => p.matches.some((m) => lower.includes(m)))
-      const fallback = visualPresets[index % visualPresets.length]
-      const preset = found || fallback
-
-      return {
-        id: c.id,
-        name: c.name,
-        queryKey: c.name,
-        count: c.totalActiveJobs,
-        bg: preset.bg,
-        fg: preset.fg,
-        photo: preset.photo,
-        alt: preset.alt,
-      }
+      const { matches: _m, ...preset } = found || visualPresets[index % visualPresets.length]
+      return { id: c.id, name: c.name, queryKey: c.name, count: c.totalActiveJobs, ...preset }
     })
-
     for (const extra of fallbackCategories) {
       if (mapped.length >= 8) break
-      const exists = mapped.some(
-        (m) =>
-          m.photo === extra.photo ||
-          m.name.toLowerCase() === extra.name.toLowerCase()
-      )
-      if (!exists) {
-        mapped.push(extra)
-      }
+      if (!mapped.some((m) => m.photo === extra.photo || m.name.toLowerCase() === extra.name.toLowerCase())) mapped.push(extra)
     }
-
     return mapped
   }, [apiCategories])
 
-  const visibleCategories = useMemo(() => {
-    return showAllCategories ? displayCategories : displayCategories.slice(0, 8)
-  }, [displayCategories, showAllCategories])
+  const visibleCategories = showAllCategories ? displayCategories : displayCategories.slice(0, 8)
 
-  const effectiveUrgentJobs = useMemo(() => {
-    const baseList = urgentJobs.length > 0 ? urgentJobs : fallbackUrgentJobs
-    const rotated = interleaveAndRotateByClock(baseList, mountClockMs)
-    if (rotated.length === 0) return []
-    const padded = [...rotated]
-    while (padded.length < 6) {
-      padded.push(...rotated)
+  const matchingAsSummary: JobSummaryDto[] = useMemo(
+    () =>
+      matchingJobs.map((m) => ({
+        id: m.jobId,
+        title: m.title,
+        companyName: m.companyName,
+        companyAvatarUrl: m.companyAvatarUrl,
+        categoryId: 0,
+        categoryName: m.category || "Việc làm",
+        address: m.address || "Hà Nội",
+        latitude: 0,
+        longitude: 0,
+        salaryPerHour: m.salaryPerHour,
+        salaryType: m.salaryType,
+        salary: m.salary,
+        salaryDisplay: m.salaryDisplay,
+        urgent: Boolean(m.urgent),
+        distanceKm: m.distanceKm,
+        nextStartTime: m.nextStartTime,
+        nextEndTime: m.nextEndTime,
+        availableShiftsCount: m.availableShiftsCount ?? 1,
+        matchScore: m.matchScore,
+        highlights: m.explanation?.highlights ?? [],
+        isSaved: false,
+        isCompanyVerified: Boolean(m.isCompanyVerified),
+        createdAtUtc: new Date().toISOString(),
+      }) as JobSummaryDto),
+    [matchingJobs],
+  )
+
+  const tabs: Array<{ key: JobTab; label: string; icon?: IconName; href: string }> = [
+    { key: "urgent", label: "Tuyển gấp", icon: "zap", href: "#/jobs?urgent=1" },
+    { key: "featured", label: "Nổi bật", icon: "flame", href: "#/jobs" },
+    { key: "newest", label: "Mới nhất", icon: "sparkles", href: "#/jobs" },
+    ...(user && user.role === "seeker"
+      ? [{ key: "matching" as JobTab, label: "Phù hợp với bạn", icon: "trend" as IconName, href: "#/jobs?tab=matching" }]
+      : []),
+  ]
+
+  const jobsByTab: Record<JobTab, JobSummaryDto[]> = {
+    urgent: urgentJobs,
+    featured: featuredJobs,
+    newest: newestJobs,
+    matching: matchingAsSummary,
+  }
+
+  const isTabLoading = loading[activeTab]
+  const anyLoaded = !loading.urgent && !loading.featured && !loading.newest
+  const noData = anyLoaded && urgentJobs.length === 0 && featuredJobs.length === 0 && newestJobs.length === 0
+  const tabJobs = noData ? fallbackJobs : jobsByTab[activeTab]
+  const activeTabHref = tabs.find((t) => t.key === activeTab)?.href ?? "#/jobs"
+
+  const tabPages = useMemo(() => {
+    const pages: JobSummaryDto[][] = []
+    for (let i = 0; i < tabJobs.length; i += 6) {
+      pages.push(tabJobs.slice(i, i + 6))
     }
-    return padded
-  }, [urgentJobs, mountClockMs])
+    return pages
+  }, [tabJobs])
+
+  const tabSlides = useMemo(() => {
+    if (tabPages.length <= 1) return tabPages
+    return [tabPages[tabPages.length - 1], ...tabPages, tabPages[0]]
+  }, [tabPages])
+
+  const effectiveTrackIndex =
+    tabPages.length <= 1
+      ? 0
+      : Math.min(Math.max(jobTrackIndex, 0), tabPages.length + 1)
+
+  const activePage =
+    tabPages.length <= 1
+      ? 0
+      : effectiveTrackIndex === 0
+        ? tabPages.length - 1
+        : effectiveTrackIndex >= tabPages.length + 1
+          ? 0
+          : effectiveTrackIndex - 1
+
+  const goNextPage = useCallback(() => {
+    if (tabPages.length <= 1) return
+    closePreviewImmediately()
+    setJobTransition(true)
+    setJobTrackIndex((idx) => (idx >= tabPages.length + 1 ? tabPages.length + 1 : idx + 1))
+  }, [tabPages.length, closePreviewImmediately])
+
+  const goPrevPage = useCallback(() => {
+    if (tabPages.length <= 1) return
+    closePreviewImmediately()
+    setJobTransition(true)
+    setJobTrackIndex((idx) => (idx <= 0 ? 0 : idx - 1))
+  }, [tabPages.length, closePreviewImmediately])
+
+  const goToPage = useCallback(
+    (pageIdx: number) => {
+      if (tabPages.length <= 1 || pageIdx === activePage) return
+      closePreviewImmediately()
+      setJobTransition(true)
+      if (pageIdx === 0 && activePage === tabPages.length - 1) {
+        setJobTrackIndex(tabPages.length + 1)
+      } else {
+        setJobTrackIndex(pageIdx + 1)
+      }
+    },
+    [tabPages.length, activePage, closePreviewImmediately],
+  )
 
   useEffect(() => {
-    if (isLoadingUrgent || isUrgentHovered || effectiveUrgentJobs.length <= 1) return
-
-    const intervalTimer = setInterval(() => {
-      setUrgentStepIndex((prev) => prev + 1)
-    }, URGENT_CARD_STEP_MS)
-
-    return () => {
-      clearInterval(intervalTimer)
-    }
-  }, [isLoadingUrgent, isUrgentHovered, effectiveUrgentJobs.length])
-
-  const visibleUrgentStepCards = useMemo(() => {
-    const len = effectiveUrgentJobs.length
-    if (len === 0) return []
-    return [-2, -1, 0, 1, 2, 3, 4].map((offset) => {
-      const streamId = urgentStepIndex + offset
-      const idx = ((streamId % len) + len) % len
-      return {
-        streamId,
-        job: effectiveUrgentJobs[idx],
-        slotIndex: idx,
-        offset,
-      }
+    if (jobTransition) return
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setJobTransition(true))
     })
-  }, [effectiveUrgentJobs, urgentStepIndex])
-
-  const effectiveMatchingJobs = useMemo(() => {
-    if (matchingJobs.length === 0) return []
-    const mapped: JobSummaryDto[] = matchingJobs.map((m) => ({
-      id: m.jobId,
-      title: m.title,
-      companyName: m.companyName,
-      companyAvatarUrl: m.companyAvatarUrl,
-      categoryId: 0,
-      categoryName: m.category || "Việc làm",
-      address: m.address || m.category || "Hà Nội",
-      latitude: 0,
-      longitude: 0,
-      salaryPerHour: m.salaryPerHour,
-      salaryType: (m as any).salaryType,
-      salary: (m as any).salary,
-      salaryDisplay: (m as any).salaryDisplay,
-      urgent: Boolean(m.urgent),
-      distanceKm: m.distanceKm,
-      nextStartTime: m.nextStartTime,
-      nextEndTime: m.nextEndTime,
-      availableShiftsCount: m.availableShiftsCount ?? 1,
-      matchScore: m.matchScore,
-      isSaved: false,
-      createdAtUtc: new Date().toISOString(),
-    }))
-    const rotated = interleaveAndRotateByClock(mapped, mountClockMs + 1900)
-    if (rotated.length === 0) return []
-    const padded = [...rotated]
-    while (padded.length < 6) {
-      padded.push(...rotated)
+    return () => {
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
     }
-    return padded
-  }, [matchingJobs, mountClockMs])
+  }, [jobTransition])
 
   useEffect(() => {
-    if (isLoadingMatching || isMatchingHovered || effectiveMatchingJobs.length <= 1) return
+    if (isTabLoading || isJobsPaused || previewState || tabPages.length <= 1) return
+    const timer = setInterval(goNextPage, 6000)
+    return () => clearInterval(timer)
+  }, [isTabLoading, isJobsPaused, previewState, tabPages.length, goNextPage])
 
-    const intervalTimer = setInterval(() => {
-      setMatchingStepIndex((prev) => prev + 1)
-    }, URGENT_CARD_STEP_MS)
-
-    return () => {
-      clearInterval(intervalTimer)
-    }
-  }, [isLoadingMatching, isMatchingHovered, effectiveMatchingJobs.length])
-
-  const visibleMatchingStepCards = useMemo(() => {
-    const len = effectiveMatchingJobs.length
-    if (len === 0) return []
-    return [-2, -1, 0, 1, 2, 3, 4].map((offset) => {
-      const streamId = matchingStepIndex + offset
-      const idx = ((streamId % len) + len) % len
-      return {
-        streamId,
-        job: effectiveMatchingJobs[idx],
-        slotIndex: idx,
-        offset,
-      }
-    })
-  }, [effectiveMatchingJobs, matchingStepIndex])
+  const stats: Array<{ icon: IconName; value: string; label: string; tint: string }> = [
+    { icon: "users", value: MARKETING_STATS.students, label: "Sinh viên tham gia", tint: "bg-[#efe8ff] text-[#7a55e6]" },
+    { icon: "building", value: MARKETING_STATS.recruiters, label: "Nhà tuyển dụng uy tín", tint: "bg-[#e6f0ff] text-[#2f6bff]" },
+    {
+      icon: "briefcase",
+      value: totalJobsCount > 0 ? `${totalJobsCount.toLocaleString("vi-VN")}+` : "3.000+",
+      label: "Việc làm đang tuyển",
+      tint: "bg-[#f3e8ff] text-[#9b4de0]",
+    },
+    { icon: "star", value: MARKETING_STATS.satisfaction, label: "Sinh viên hài lòng", tint: "bg-[#fff6d6] text-[#e0a800]" },
+  ]
 
   const handleSearchSubmit = (finalKeyword: string) => {
     const p = new URLSearchParams()
     if (finalKeyword) p.set("q", finalKeyword)
     if (provinceCode) p.set("province", provinceCode)
     if (districtCode) p.set("district", districtCode)
-    if (activeQuickFilters.urgent) p.set("urgent", "1")
-    else if (activeQuickFilters.schedule || activeQuickFilters.nearby) p.set("tab", "matching")
-    if (activeQuickFilters.evening) p.set("time", "evening")
     window.location.hash = `#/jobs${p.toString() ? `?${p}` : ""}`
   }
 
+  const scrollToSteps = () => {
+    document.getElementById("home-steps")?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const t = testimonials[testimonialIndex]
+
   return (
-    <div className="overflow-x-clip">
-      {/* HERO SECTION */}
-      <section className="hero-wash relative">
-        <div className="mx-auto grid w-full max-w-6xl items-center gap-8 px-5 pb-10 pt-10 lg:grid-cols-[1.2fr_0.8fr] lg:gap-6 lg:pb-12 lg:pt-12">
-          <div className="relative z-20">
-            <h1 className="font-display text-[2.75rem] font-extrabold leading-[1.04] tracking-tight text-navy sm:text-6xl lg:text-[4.25rem]">
-              Việc thật,
-              <br />
-              <span className="grad-text">tương lai sáng.</span>
-            </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-soft sm:text-lg">
-              <span className="block">Tìm việc part-time gần trường, khớp lịch học.</span>
-              <span className="block">Xem ca làm và mức lương trước khi ứng tuyển.</span>
-            </p>
+    <div className="overflow-x-clip bg-white">
+      {/* ================= HERO ================= */}
+      <section className="relative">
+        <div className="relative overflow-hidden rounded-b-[36px] border-b border-[#dde7fb] bg-gradient-to-br from-[#e7efff] via-[#f2f6ff] to-[#e1ecff] sm:rounded-b-[44px]">
+          {/* Soft ambient glows */}
+          <div className="pointer-events-none absolute -left-24 -top-24 size-96 rounded-full bg-[#d3e2ff]/65 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 left-1/4 size-80 rounded-full bg-white/75 blur-3xl" />
+          <div className="pointer-events-none absolute right-0 top-0 h-full w-1/2 bg-gradient-to-l from-[#dce9ff]/50 to-transparent" />
 
-            <JobSearchBox
-              variant="hero"
-              value={q}
-              onChange={setQ}
-              provinceCode={provinceCode}
-              districtCode={districtCode}
-              onProvinceChange={setProvinceCode}
-              onDistrictChange={setDistrictCode}
-              onSubmitSearch={handleSearchSubmit}
-              featuredJobs={featuredJobs}
-              categories={apiCategories}
-              inputId="home-job-search"
+          {/* Desktop/Tablet Banner Artwork (full-bleed edge-to-edge) */}
+          <div className="pointer-events-none absolute inset-0 hidden w-full md:block">
+            <img
+              src="/images/home/hero-students.jpg?v=2"
+              alt="Hai sinh viên mỉm cười trong khuôn viên trường đại học"
+              className="absolute inset-y-0 right-0 h-full w-[84%] object-cover object-[82%_20%] lg:w-[76%] xl:w-[74%] 2xl:w-[70%]"
+              style={{
+                maskImage: "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.72) 16%, #000 32%)",
+                WebkitMaskImage: "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.72) 16%, #000 32%)",
+              }}
+              onError={(e) => ((e.currentTarget as HTMLImageElement).style.display = "none")}
             />
+            {/* Light readability gradient only under the left text column */}
+            <div className="absolute inset-y-0 left-0 w-[44%] bg-gradient-to-r from-[#e7efff] via-[#eef4ff]/65 to-transparent" />
+          </div>
 
-            <div className="mt-4 flex w-full flex-wrap gap-2.5">
-              {quickFilters.map(({ id, label }) => {
-                const active = activeQuickFilters[id]
-                const urgent = id === "urgent"
+          <div className="relative mx-auto max-w-6xl px-5 pb-20 pt-10 sm:pt-12 lg:pb-24 lg:pt-14">
+            <div className="max-w-lg xl:max-w-xl">
+              <span className="inline-flex items-center gap-2 rounded-full border border-brand/15 bg-white/90 px-3.5 py-1.5 text-xs font-bold text-navy shadow-[0_6px_18px_-8px_rgba(29,78,216,0.3)] backdrop-blur-md">
+                <span className="grid size-5 place-items-center rounded-full bg-brand/10 text-brand">
+                  <Icon name="cap" className="size-3.5" />
+                </span>
+                Nền tảng việc làm sinh viên
+              </span>
+
+              <h1 className="relative mt-5 font-display text-[2.35rem] font-extrabold leading-[1.12] tracking-tight text-navy sm:text-5xl lg:text-[3.35rem]">
+                Tìm việc part-time
+                <br />
+                phù hợp với{" "}
+                <span className="relative inline-block bg-gradient-to-r from-[#1d4ed8] to-[#2563eb] bg-clip-text text-transparent">
+                  sinh viên
+                  <svg viewBox="0 0 200 14" className="absolute -bottom-2 left-0 h-3 w-full" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M3 10C50 3 140 1 197 7" fill="none" stroke="#ffd426" strokeWidth="5" strokeLinecap="round" />
+                  </svg>
+                  <svg viewBox="0 0 30 30" className="absolute -right-7 -top-4 size-6" aria-hidden="true">
+                    <path d="M6 22 12 12M15 24l3-14M22 26l6-9" stroke="#ffc400" strokeWidth="3" strokeLinecap="round" />
+                  </svg>
+                </span>
+              </h1>
+
+              <p className="mt-6 max-w-md text-[15px] leading-relaxed text-[#3e4d78] sm:text-base">
+                Kết nối sinh viên với nhà tuyển dụng uy tín, việc làm linh hoạt, gần trường và phù hợp lịch học.
+              </p>
+
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <a
+                  href="#/jobs"
+                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#1d4ed8] to-[#2563eb] px-6 py-3 text-sm font-semibold text-white shadow-[0_14px_28px_-10px_rgba(29,78,216,0.65)] transition-all hover:-translate-y-0.5 hover:from-[#1741b8] hover:to-[#1d4ed8]"
+                >
+                  <Icon name="search" className="size-4" /> Tìm việc ngay <Icon name="arrow-right" className="size-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={scrollToSteps}
+                  className="inline-flex items-center gap-2 rounded-full border border-[#d9e4f8] bg-white/95 px-5 py-2.5 text-sm font-semibold text-navy shadow-[0_10px_22px_-14px_rgba(15,23,42,0.3)] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-brand/40 hover:text-brand"
+                >
+                  <span className="grid size-6 place-items-center rounded-full bg-[#eaf1ff] text-brand">
+                    <Icon name="play" className="size-3.5" strokeWidth={1.8} />
+                  </span>
+                  Xem cách hoạt động
+                </button>
+              </div>
+            </div>
+
+            {/* Mobile banner preview */}
+            <div className="mt-7 overflow-hidden rounded-2xl border border-white/80 bg-white/50 shadow-sm md:hidden">
+              <img
+                src="/images/home/hero-students.jpg?v=2"
+                alt="Hai sinh viên mỉm cười trong khuôn viên trường đại học"
+                className="h-44 w-full object-cover object-[78%_20%]"
+                onError={(e) => ((e.currentTarget as HTMLImageElement).parentElement!.style.display = "none")}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* SEARCH BAR (nổi lên trên mép hero) */}
+        <div className="relative z-30 mx-auto -mt-9 max-w-4xl px-5">
+          <JobSearchBox
+            variant="hero"
+            value={q}
+            onChange={setQ}
+            provinceCode={provinceCode}
+            districtCode={districtCode}
+            onProvinceChange={setProvinceCode}
+            onDistrictChange={setDistrictCode}
+            onSubmitSearch={handleSearchSubmit}
+            featuredJobs={featuredJobs}
+            categories={apiCategories}
+            placeholder="Nhập tên công việc, công ty…"
+            submitLabel="Tìm kiếm"
+            inputId="home-job-search"
+          />
+        </div>
+      </section>
+
+      {/* ================= STATS ================= */}
+      <section className="mx-auto mt-8 max-w-6xl px-5">
+        <ul className="grid grid-cols-2 gap-y-5 rounded-[22px] border border-[#e3e9f6] bg-gradient-to-r from-[#f7f8ff] via-white to-[#f4f8ff] px-4 py-5 shadow-[0_10px_30px_-24px_rgba(29,78,216,0.35)] lg:grid-cols-4 lg:divide-x lg:divide-[#e3e9f6]">
+          {stats.map((s) => (
+            <li key={s.label} className="flex items-center justify-center gap-3.5 px-3">
+              <span className={`grid size-12 shrink-0 place-items-center rounded-full ${s.tint}`}>
+                <Icon name={s.icon} className="size-6" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-xl font-extrabold leading-tight text-navy">{s.value}</p>
+                <p className="truncate text-[13px] text-ink-soft">{s.label}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* ================= FEATURED JOBS ================= */}
+      <section className="mx-auto max-w-6xl px-5 pt-14">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <div className="flex items-center gap-3">
+              <span className="h-7 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+              <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy sm:text-[1.7rem]">Việc làm nổi bật hôm nay</h2>
+            </div>
+            <div role="tablist" aria-label="Lọc việc làm" className="flex flex-wrap gap-2">
+              {tabs.map((tab) => {
+                const active = tab.key === activeTab
                 return (
                   <button
-                    key={id}
+                    key={tab.key}
+                    role="tab"
                     type="button"
-                    aria-pressed={active}
-                    onClick={() => setActiveQuickFilters((filters) => ({ ...filters, [id]: !filters[id] }))}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold shadow-[0_2px_8px_-4px_rgba(15,23,42,0.12)] transition-colors sm:text-sm ${urgent
-                      ? active
-                        ? "border-[#f5b5b5] bg-[#ffe7e7] text-[#d92d20]"
-                        : "border-[#ffd4d4] bg-[#fff2f2] text-[#e5322d] hover:bg-[#ffe7e7]"
-                      : active
-                        ? "border-brand/30 bg-[#e6efff] text-brand"
-                        : "border-[#e3e9f4] bg-white text-[#3c4a6e] hover:border-brand/30 hover:text-brand"
-                      }`}
+                    aria-selected={active}
+                    onClick={() => selectTab(tab.key)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold transition-colors duration-100 ${
+                      active
+                        ? "bg-brand text-white shadow-[0_8px_18px_-8px_rgba(29,78,216,0.6)]"
+                        : "border border-[#e3e9f6] bg-white text-navy hover:border-brand/40 hover:text-brand"
+                    }`}
                   >
-                    <QuickFilterIcon id={id} active={active} />
-                    {label}
+                    {tab.icon && active && <Icon name={tab.icon} className="size-3.5" filled={tab.icon === "zap"} strokeWidth={tab.icon === "zap" ? 0 : 2} />}
+                    {tab.label}
                   </button>
                 )
               })}
             </div>
           </div>
-
-          <HomeIllustration />
+          <a href={activeTabHref} className="inline-flex items-center gap-1.5 text-sm font-bold text-brand hover:underline">
+            Xem tất cả việc làm <Icon name="arrow-right" className="size-4" />
+          </a>
         </div>
-      </section>
 
-      {/* SECTION 1 (ƯU TIÊN SỐ 1): VIỆC LÀM TUYỂN GẤP */}
-      {(isLoadingUrgent || effectiveUrgentJobs.length > 0) && (
-        <section className="mx-auto max-w-6xl px-5 pt-7 pb-10">
-          <div className="mb-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span
-                className="h-6 w-1.5 shrink-0 rounded-full bg-[#f05248]"
-                aria-hidden="true"
-              />
-              <h2 className="font-display text-xl font-extrabold tracking-tight text-navy sm:text-2xl">
-                Việc làm tuyển gấp
-              </h2>
-            </div>
-            <a
-              href="#/jobs?urgent=1"
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-brand transition-colors hover:text-[#1741b8] hover:underline"
-            >
-              Xem tất cả <span aria-hidden="true">→</span>
-            </a>
+        {isTabLoading ? (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-[150px] animate-pulse rounded-[20px] border border-[#e3e9f6] bg-[#f6f8fd]" />
+            ))}
           </div>
-
-          {isLoadingUrgent ? (
-            <div className="grid gap-4 md:grid-cols-3">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="h-[132px] animate-pulse rounded-[20px] border border-[#dce5f5] bg-white p-4" />
-              ))}
-            </div>
-          ) : (
-            <div
-              className="urgent-stage overflow-hidden py-2 -my-2"
-              onMouseEnter={() => setIsUrgentHovered(true)}
-              onMouseLeave={() => setIsUrgentHovered(false)}
-            >
-              <div className="flex items-center">
-                {visibleUrgentStepCards.map(({ streamId, job, slotIndex, offset }) => {
-                  const isMain = offset === 0 || offset === 1 || offset === 2
-                  const isLeftSmall = offset === -1
-                  const isRightSmall = offset === 3
-                  const isHidden = offset <= -2 || offset >= 4
-
-                  const slotWidth = isMain
-                    ? "var(--urgent-big-w)"
-                    : isLeftSmall || isRightSmall
-                      ? "var(--urgent-small-w)"
-                      : "0px"
-
-                  const slotMarginRight =
-                    isMain || isLeftSmall ? "var(--urgent-gap)" : "0px"
-
-                  const cardScale = isMain
-                    ? "scale(1)"
-                    : isLeftSmall || isRightSmall
-                      ? "scale(var(--urgent-small-scale))"
-                      : "scale(0)"
-
-                  const cardOpacity = isMain
-                    ? 1
-                    : isLeftSmall || isRightSmall
-                      ? 0.4
-                      : 0
-
-                  return (
-                    <div
-                      key={streamId}
-                      aria-hidden={!isMain}
-                      className={`urgent-slot ${isHidden ? "pointer-events-none" : ""}`}
-                      style={{
-                        width: slotWidth,
-                        marginRight: slotMarginRight,
-                      }}
-                    >
-                      <div
-                        className="urgent-slot-card"
-                        style={{
-                          transform: cardScale,
-                          opacity: cardOpacity,
-                        }}
-                      >
-                        <UrgentJobCard job={job} index={slotIndex} />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* SECTION 2 (ƯU TIÊN SỐ 2): GỢI Ý VIỆC LÀM PHÙ HỢP VỚI BẠN (AI MATCHING - NỀN MỀM FULL-BLEED) */}
-      {(!user || !user.role || user.role === "seeker") && (
-        <section className="border-y border-[#e4ecf8] bg-gradient-to-b from-[#f7faff] via-[#f2f7ff]/60 to-white py-10">
-          <div className="mx-auto max-w-6xl px-5">
-            <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-              <div className="min-w-0">
-                <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-brand/15 bg-white px-3 py-1 text-xs font-bold text-brand shadow-[0_2px_8px_-4px_rgba(29,78,216,0.18)]">
-                  <svg
-                    viewBox="0 0 20 20"
-                    className="size-3.5 text-brand"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M10 2.25a.75.75 0 0 1 .71.51l1.23 3.63 3.63 1.23a.75.75 0 0 1 0 1.42l-3.63 1.23-1.23 3.63a.75.75 0 0 1-1.42 0L8.06 10.27 4.43 9.04a.75.75 0 0 1 0-1.42l3.63-1.23 1.23-3.63a.75.75 0 0 1 .71-.51ZM15.5 12.5a.5.5 0 0 1 .47.33l.58 1.62 1.62.58a.5.5 0 0 1 0 .94l-1.62.58-.58 1.62a.5.5 0 0 1-.94 0l-.58-1.62-1.62-.58a.5.5 0 0 1 0-.94l1.62-.58.58-1.62a.5.5 0 0 1 .47-.33Z" />
-                  </svg>
-                  AI Matching · Cá nhân hóa theo 4 trọng số
+        ) : tabJobs.length === 0 ? (
+          <div className="rounded-[20px] border border-dashed border-brand/30 bg-[#f8faff] p-8 text-center">
+            {activeTab === "matching" ? (
+              <>
+                <p className="font-display text-lg font-bold text-navy">Chưa có ca làm khớp với tiêu chí của bạn</p>
+                <p className="mt-1 text-sm text-ink-soft">Mở thêm khung giờ rảnh hoặc tăng bán kính di chuyển để nhận nhiều gợi ý hơn.</p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <a href="#/schedule" className="rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1741b8]">Cập nhật lịch rảnh</a>
+                  <a href="#/preferences" className="rounded-full border border-brand/40 bg-white px-5 py-2.5 text-xs font-bold text-brand hover:bg-sky">Chỉnh tiêu chí</a>
                 </div>
-
-                <div className="flex items-center gap-3">
-                  <span
-                    className="h-6 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-brand to-[#16c79a]"
-                    aria-hidden="true"
-                  />
-                  <h2 className="font-display text-xl font-extrabold tracking-tight text-navy sm:text-2xl">
-                    Việc làm phù hợp nhất với bạn
-                  </h2>
-                </div>
-
-                <p className="mt-1.5 pl-4.5 text-[13.5px] leading-relaxed text-ink-soft">
-                  Tự động chấm điểm theo khung giờ nhận việc, khoảng cách di chuyển, mức lương kỳ vọng và ngành nghề yêu thích.
-                </p>
-              </div>
-
-              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                {user && (
-                  <>
-                    <a
-                      href="#/schedule"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#dce5f5] bg-white px-3.5 py-2 text-xs font-semibold text-[#3c4a6e] shadow-[0_2px_8px_-4px_rgba(15,23,42,0.1)] transition-colors hover:border-brand/35 hover:text-brand"
-                    >
-                      <svg
-                        viewBox="0 0 20 20"
-                        className="size-3.5 text-emerald-600"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        aria-hidden="true"
-                      >
-                        <circle cx="10" cy="10" r="7" />
-                        <path d="M10 6.2V10l2.4 1.5" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      Khung giờ nhận việc
-                    </a>
-                    <a
-                      href="#/preferences"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#dce5f5] bg-white px-3.5 py-2 text-xs font-semibold text-[#3c4a6e] shadow-[0_2px_8px_-4px_rgba(15,23,42,0.1)] transition-colors hover:border-brand/35 hover:text-brand"
-                    >
-                      <svg
-                        viewBox="0 0 20 20"
-                        className="size-3.5 text-brand"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        aria-hidden="true"
-                      >
-                        <path d="M3.5 6h8M14.5 6h2M3.5 14h2M8.5 14h8" strokeLinecap="round" />
-                        <circle cx="13" cy="6" r="1.8" />
-                        <circle cx="7" cy="14" r="1.8" />
-                      </svg>
-                      Chỉnh trọng số AI
-                    </a>
-                  </>
-                )}
-                <a
-                  href="#/jobs?tab=matching"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-bold text-white shadow-[0_6px_16px_-6px_rgba(29,78,216,0.45)] transition-colors hover:bg-[#1741b8] sm:text-sm"
-                >
-                  Xem tất cả {matchingJobs.length > 0 ? `(${matchingJobs.length}+)` : ""} <span aria-hidden="true">→</span>
-                </a>
-              </div>
-            </div>
-
-            {!user ? (
-              <div className="flex flex-col items-center justify-between gap-6 rounded-3xl border border-brand/20 bg-white p-6 sm:p-8 shadow-xs md:flex-row">
-                <div className="space-y-2">
-                  <p className="font-display text-lg font-bold text-navy">
-                    Đăng nhập để xem điểm % phù hợp cho từng ca làm
-                  </p>
-                  <div className="flex flex-wrap gap-4 text-xs font-medium text-ink-soft">
-                    <span className="flex items-center gap-1 text-emerald-700">
-                      <span className="text-sm">✓</span> Khớp 100% thời khóa biểu
-                    </span>
-                    <span className="flex items-center gap-1 text-emerald-700">
-                      <span className="text-sm">✓</span> Bán kính gần trường / nơi ở
-                    </span>
-                    <span className="flex items-center gap-1 text-emerald-700">
-                      <span className="text-sm">✓</span> Tối ưu theo mức lương kỳ vọng
-                    </span>
-                  </div>
-                </div>
-                <a
-                  href="#/login"
-                  className="shrink-0 rounded-full bg-brand px-7 py-3 text-sm font-semibold text-white shadow-xs hover:bg-[#1741b8] transition-colors"
-                >
-                  Đăng nhập ngay →
-                </a>
-              </div>
-            ) : isLoadingMatching ? (
-              <div className="grid gap-4 md:grid-cols-3">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-[132px] animate-pulse rounded-[20px] border border-rule bg-white p-4" />
-                ))}
-              </div>
-            ) : visibleMatchingStepCards.length > 0 ? (
-              <div
-                className="urgent-stage overflow-hidden py-2 -my-2"
-                onMouseEnter={() => setIsMatchingHovered(true)}
-                onMouseLeave={() => setIsMatchingHovered(false)}
-              >
-                <div className="flex items-center">
-                  {visibleMatchingStepCards.map(({ streamId, job, slotIndex, offset }) => {
-                    const isMain = offset === 0 || offset === 1 || offset === 2
-                    const isLeftSmall = offset === -1
-                    const isRightSmall = offset === 3
-                    const isHidden = offset <= -2 || offset >= 4
-
-                    const slotWidth = isMain
-                      ? "var(--urgent-big-w)"
-                      : isLeftSmall || isRightSmall
-                        ? "var(--urgent-small-w)"
-                        : "0px"
-
-                    const slotMarginRight =
-                      isMain || isLeftSmall ? "var(--urgent-gap)" : "0px"
-
-                    const cardScale = isMain
-                      ? "scale(1)"
-                      : isLeftSmall || isRightSmall
-                        ? "scale(var(--urgent-small-scale))"
-                        : "scale(0)"
-
-                    const cardOpacity = isMain
-                      ? 1
-                      : isLeftSmall || isRightSmall
-                        ? 0.4
-                        : 0
-
-                    return (
-                      <div
-                        key={streamId}
-                        aria-hidden={!isMain}
-                        className={`urgent-slot ${isHidden ? "pointer-events-none" : ""}`}
-                        style={{
-                          width: slotWidth,
-                          marginRight: slotMarginRight,
-                        }}
-                      >
-                        <div
-                          className="urgent-slot-card"
-                          style={{
-                            transform: cardScale,
-                            opacity: cardOpacity,
-                          }}
-                        >
-                          <UrgentJobCard job={job} index={slotIndex} />
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
+              </>
             ) : (
-              <div className="flex flex-col items-center justify-between gap-4 rounded-3xl border border-dashed border-brand/30 bg-white p-6 sm:flex-row">
-                <div>
-                  <p className="font-display text-lg font-bold text-navy">
-                    Chưa tìm thấy ca làm khớp hoàn toàn với bộ tiêu chí hiện tại
-                  </p>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    Hãy mở rộng thêm khung giờ nhận việc hoặc tăng bán kính di chuyển để AI gợi ý nhiều việc làm hơn.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2 shrink-0">
-                  <a
-                    href="#/schedule"
-                    className="rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
-                  >
-                    + Mở thêm giờ nhận việc
-                  </a>
-                  <a
-                    href="#/preferences"
-                    className="rounded-full border border-brand/40 bg-white px-5 py-2.5 text-xs font-bold text-brand hover:bg-sky"
-                  >
-                    Chỉnh tiêu chí & bán kính
-                  </a>
-                </div>
-              </div>
+              <p className="text-ink-soft">Hiện chưa có việc làm trong mục này. Hãy thử mục khác nhé!</p>
             )}
           </div>
-        </section>
-      )}
+        ) : (
+          <div
+            onMouseEnter={() => setIsJobsPaused(true)}
+            onMouseLeave={() => setIsJobsPaused(false)}
+          >
+            <div className="overflow-hidden py-2 -my-2">
+              <div
+                onTransitionEnd={(e) => {
+                  if (e.target !== e.currentTarget || tabPages.length <= 1) return
+                  if (effectiveTrackIndex >= tabPages.length + 1) {
+                    setJobTransition(false)
+                    setJobTrackIndex(1)
+                  } else if (effectiveTrackIndex <= 0) {
+                    setJobTransition(false)
+                    setJobTrackIndex(tabPages.length)
+                  }
+                }}
+                className={`flex ${jobTransition ? "transition-transform duration-700 ease-out" : ""}`}
+                style={{ transform: `translateX(-${effectiveTrackIndex * 100}%)` }}
+              >
+                {tabSlides.map((pageJobs, slideIdx) => (
+                  <div key={`${activeTab}-slide-${slideIdx}`} className="w-full shrink-0 px-0.5">
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                      {pageJobs.map((job) => (
+                        <HomeStyleJobCard
+                          key={`${activeTab}-${slideIdx}-${job.id}`}
+                          job={job}
+                          onHoverStart={handleCardHoverStart}
+                          onHoverEnd={scheduleClosePreview}
+                          isPreviewActive={previewState?.job.id === job.id}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-      {/* SECTION 3: KHÁM PHÁ THEO NGÀNH NGHỀ (TỐI ƯU 8 MỤC ĐẦU + NÚT MỞ RỘNG) */}
-      <section className="mx-auto max-w-6xl px-5 py-16">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy sm:text-3xl">Khám phá theo ngành nghề</h2>
-            <p className="mt-1.5 text-sm text-ink-soft">Chọn loại việc hợp kỹ năng, sở thích và thời khóa biểu của bạn.</p>
+            {tabPages.length > 0 && (
+              <nav aria-label="Phân trang việc làm" className="mt-6 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Trang trước"
+                  disabled={tabPages.length <= 1}
+                  onClick={goPrevPage}
+                  className="grid size-9 place-items-center rounded-full border border-[#e3e9f6] bg-white text-navy transition hover:border-brand/40 hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Icon name="chevron-left" className="size-4" />
+                </button>
+
+                {tabPages.map((_, pageIdx) => {
+                  const isCurrent = pageIdx === activePage
+                  return (
+                    <button
+                      key={`${activeTab}-dot-${pageIdx}`}
+                      type="button"
+                      aria-label={`Trang ${pageIdx + 1}`}
+                      aria-current={isCurrent ? "page" : undefined}
+                      onClick={() => goToPage(pageIdx)}
+                      className={`grid size-9 place-items-center rounded-full font-display text-sm font-bold transition-all ${
+                        isCurrent
+                          ? "bg-brand text-white shadow-[0_8px_18px_-8px_rgba(29,78,216,0.6)]"
+                          : "border border-[#e3e9f6] bg-white text-navy hover:border-brand/40 hover:text-brand"
+                      }`}
+                    >
+                      {pageIdx + 1}
+                    </button>
+                  )
+                })}
+
+                <button
+                  type="button"
+                  aria-label="Trang sau"
+                  disabled={tabPages.length <= 1}
+                  onClick={goNextPage}
+                  className="grid size-9 place-items-center rounded-full border border-[#e3e9f6] bg-white text-navy transition hover:border-brand/40 hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Icon name="chevron-right" className="size-4" />
+                </button>
+              </nav>
+            )}
           </div>
-          <a href="#/jobs" className="text-sm font-semibold text-brand hover:underline">Xem tất cả việc làm →</a>
-        </div>
+        )}
+
+        {previewState && (
+          <JobQuickPreviewPopover
+            job={previewState.job}
+            detail={previewDetail}
+            loading={previewLoading}
+            position={previewState.position}
+            onMouseEnter={keepPreviewOpen}
+            onMouseLeave={scheduleClosePreview}
+          />
+        )}
+
+        {isSeekerOrGuest && !user && (
+          <div className="mt-4 flex flex-col items-start justify-between gap-3 rounded-2xl border border-brand/15 bg-gradient-to-r from-[#eef4ff] to-[#f6f2ff] px-5 py-4 sm:flex-row sm:items-center">
+            <p className="flex items-center gap-2 text-sm font-medium text-navy">
+              <Icon name="sparkles" className="size-4 text-brand" filled strokeWidth={0} />
+              Đăng nhập để nhận gợi ý việc làm khớp lịch học, khoảng cách và mức lương mong muốn.
+            </p>
+            <a href="#/login" className="shrink-0 rounded-full bg-brand px-5 py-2 text-xs font-bold text-white hover:bg-[#1741b8]">
+              Đăng nhập ngay
+            </a>
+          </div>
+        )}
+      </section>
+
+      {/* ================= CATEGORIES ================= */}
+      <section className="mx-auto max-w-6xl px-5 pt-14">
+        <SectionTitle
+          subtitle="Chọn loại việc hợp kỹ năng, sở thích và thời khóa biểu của bạn."
+          action={
+            <a
+              href="#/jobs"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5f3] bg-white px-4 py-2 text-xs font-bold text-brand shadow-[0_2px_8px_-4px_rgba(15,23,42,0.12)] transition-colors hover:border-brand/40 hover:bg-[#eef4ff] sm:text-sm"
+            >
+              Xem tất cả việc làm <Icon name="arrow-right" className="size-4" />
+            </a>
+          }
+        >
+          Khám phá theo ngành nghề
+        </SectionTitle>
+
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {visibleCategories.map((c) => (
             <li key={c.id ?? c.name}>
               <a
                 href={`#/jobs?cat=${encodeURIComponent(c.queryKey)}`}
-                className={`group relative block h-44 overflow-hidden rounded-[22px] ${c.bg} transition-transform duration-300 hover:-translate-y-1`}
+                className={`group relative block h-40 overflow-hidden rounded-[20px] ${c.bg} transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_36px_-22px_rgba(15,23,42,0.35)]`}
               >
                 <img
                   src={c.photo}
                   alt={c.alt}
                   loading="lazy"
-                  className="pointer-events-none absolute bottom-0 right-1 h-[92%] w-[52%] object-contain object-bottom transition-transform duration-500 group-hover:scale-105"
+                  className="pointer-events-none absolute bottom-0 right-0 h-[92%] w-[50%] object-contain object-bottom transition-transform duration-500 group-hover:scale-105"
                 />
-                <div className="relative flex h-full w-[62%] flex-col justify-between p-4">
+                <div className="relative flex h-full w-[60%] flex-col justify-between p-4">
                   <div>
-                    <h3 className={`font-display text-[15px] font-bold leading-snug ${c.fg}`}>
-                      {c.name}
-                    </h3>
-                    <p className="mt-1 text-xs font-medium text-navy/65">
-                      {c.count >= 10 ? `${c.count}+ việc làm` : c.count > 0 ? `${c.count} việc làm` : "Đang mở tuyển"}
+                    <div className="flex items-start gap-2.5">
+                      <span className={`grid size-9 shrink-0 place-items-center rounded-xl bg-white shadow-sm ${c.chip}`}>
+                        <Icon name={c.icon} className="size-[18px]" />
+                      </span>
+                      <h3 className={`line-clamp-2 pt-0.5 font-display text-[14.5px] font-bold leading-snug ${c.fg}`}>{c.name}</h3>
+                    </div>
+                    <p className="mt-1.5 pl-[46px] text-xs font-medium text-navy/60">
+                      {c.count > 0 ? `${c.count} việc làm` : "Đang mở tuyển"}
                     </p>
                   </div>
-                  <span className="grid size-8 place-items-center rounded-full bg-white text-sm text-navy shadow-sm transition-transform group-hover:translate-x-1">
-                    →
+                  <span className="grid size-8 place-items-center rounded-full bg-white text-navy shadow-sm transition-transform group-hover:translate-x-1">
+                    <Icon name="arrow-right" className="size-4" />
                   </span>
                 </div>
               </a>
@@ -1278,11 +994,11 @@ export default function Home() {
         </ul>
 
         {displayCategories.length > 8 && (
-          <div className="mt-8 text-center">
+          <div className="mt-6 text-center">
             <button
               type="button"
-              onClick={() => setShowAllCategories(!showAllCategories)}
-              className="inline-flex items-center gap-2 rounded-full border border-rule bg-white px-6 py-2.5 text-sm font-semibold text-navy shadow-2xs hover:border-brand hover:text-brand transition-all"
+              onClick={() => setShowAllCategories((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-full border border-rule bg-white px-6 py-2.5 text-sm font-semibold text-navy transition-all hover:border-brand hover:text-brand"
             >
               {showAllCategories ? "Thu gọn danh mục ↑" : `+ Xem thêm ${displayCategories.length - 8} ngành nghề khác ↓`}
             </button>
@@ -1290,176 +1006,251 @@ export default function Home() {
         )}
       </section>
 
-      {/* SECTION 4: BẮT ĐẦU VỚI 3 BƯỚC */}
-      <section className="relative overflow-hidden bg-snow">
-        <div className="mx-auto max-w-6xl px-5 py-20">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="font-display text-3xl font-extrabold tracking-tight text-navy sm:text-4xl">
-                Bắt đầu chỉ với <span className="grad-text">3 bước</span>
-              </h2>
-              <p className="mt-2 text-ink-soft">Mất vài phút để tìm ca làm tiếp theo của bạn.</p>
-            </div>
-            <span className="rotate-3 rounded-2xl bg-aqua/70 px-4 py-2 font-hand text-lg text-navy">đơn giản, rõ ràng</span>
+      {/* ================= 3 STEPS ================= */}
+      <section id="home-steps" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-14">
+        <div className="mb-5">
+          <div className="flex items-center gap-3">
+            <span className="h-7 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy sm:text-[1.7rem]">
+              Bắt đầu chỉ với <span className="text-brand">3 bước</span>
+            </h2>
           </div>
-          <ol className="mt-12 grid gap-6 md:grid-cols-3">
-            {[
-              ["Tạo hồ sơ", "Khai báo kỹ năng, khu vực và khung giờ rảnh của bạn.", "bg-ice text-brand"],
-              ["Tìm & ứng tuyển", "Lọc theo quận, mức lương, ca làm rồi ứng tuyển chỉ với một chạm.", "bg-butter text-[#8a6a00]"],
-              ["Đi làm & phát triển", "Nhận lịch phỏng vấn, đi làm và tích lũy kinh nghiệm thực tế.", "bg-mint text-[#12793a]"],
-            ].map(([t, d, cl], i) => (
-              <li key={t} className="relative rounded-[28px] bg-white p-7 shadow-[0_20px_50px_-30px_rgba(29,78,216,.4)]">
-                <span className={`grid size-14 place-items-center rounded-full font-display text-2xl font-extrabold ${cl}`}>{i + 1}</span>
-                <h3 className="mt-5 font-display text-xl font-bold text-navy">{t}</h3>
-                <p className="mt-2 leading-relaxed text-ink-soft">{d}</p>
-                {i < 2 && <span className="absolute -right-5 top-12 z-10 hidden font-hand text-3xl text-brand/40 md:block">⟶</span>}
+          <p className="mt-1.5 pl-[18px] text-sm text-ink-soft">Tìm việc và ứng tuyển dễ dàng trên CampusJob</p>
+        </div>
+
+        <div className="rounded-[28px] border border-[#e3ebfb] bg-gradient-to-br from-[#eef4ff] via-[#f4f8ff] to-[#ebf2ff] p-6 shadow-[0_18px_45px_-34px_rgba(29,78,216,0.35)] sm:p-8 lg:px-9 lg:py-8">
+          <div className="grid items-center gap-7 lg:grid-cols-[235px_1fr]">
+            <div>
+              <div className="relative inline-block font-display text-[1.65rem] font-extrabold leading-[1.3] tracking-tight text-navy sm:text-[1.8rem]">
+                <svg
+                  viewBox="0 0 28 28"
+                  className="pointer-events-none absolute -right-7 -top-3 size-6 text-[#f59e0b]"
+                  aria-hidden="true"
+                >
+                  <path d="M5 14L12 3M11 18l11-6M14 23l11-1" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                </svg>
+                Bắt đầu chỉ với
+                <br />
+                <span className="relative mt-1 inline-block px-3.5 py-0.5 text-white">
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 -rotate-1 rounded-[12px] bg-gradient-to-r from-[#2563eb] via-[#1d4ed8] to-[#3b82f6] shadow-[0_10px_20px_-10px_rgba(29,78,216,0.75)]"
+                  />
+                  <span className="relative">3 bước</span>
+                </span>
+              </div>
+              <p className="mt-3.5 text-[13.5px] leading-relaxed text-ink-soft">
+                Tạo hồ sơ, tìm việc phù hợp và ứng tuyển nhanh chóng.
+              </p>
+            </div>
+
+            <ol className="grid items-stretch gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
+              {([
+                {
+                  step: 1 as const,
+                  title: "Tạo hồ sơ",
+                  desc: "Cập nhật thông tin, kỹ năng và lịch rảnh của bạn.",
+                },
+                {
+                  step: 2 as const,
+                  title: "Tìm việc phù hợp",
+                  desc: "Lọc theo ngành nghề, thời gian và khu vực mong muốn.",
+                },
+                {
+                  step: 3 as const,
+                  title: "Ứng tuyển & làm việc",
+                  desc: "Gửi hồ sơ, trao đổi nhanh và bắt đầu công việc ngay.",
+                },
+              ]).flatMap((item, i, arr) => {
+                const card = (
+                  <li
+                    key={item.title}
+                    className="relative flex flex-col items-center rounded-[22px] border border-[#e7eefb] bg-white px-4 pb-6 pt-5 text-center shadow-[0_14px_32px_-24px_rgba(29,78,216,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-22px_rgba(29,78,216,0.45)]"
+                  >
+                    <span className="absolute left-4 top-4 grid size-8 place-items-center rounded-full bg-gradient-to-br from-[#2f6bff] to-brand font-display text-sm font-bold text-white shadow-[0_8px_16px_-6px_rgba(29,78,216,0.65)]">
+                      {i + 1}
+                    </span>
+                    <div className="mb-3 flex h-[92px] items-center justify-center">
+                      <StepIllustration step={item.step} />
+                    </div>
+                    <h3 className="font-display text-[15.5px] font-bold text-navy">{item.title}</h3>
+                    <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">{item.desc}</p>
+                  </li>
+                )
+                if (i === arr.length - 1) return [card]
+                return [
+                  card,
+                  <li key={`arrow-${i}`} aria-hidden="true" className="hidden items-center justify-center text-brand md:flex">
+                    <Icon name="arrow-right" className="size-5" strokeWidth={2.2} />
+                  </li>,
+                ]
+              })}
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      {/* ================= WHY CAMPUSJOB ================= */}
+      <section className="mx-auto max-w-6xl px-5 pt-14">
+        <div className="flex items-center gap-3">
+          <span className="h-7 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+          <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy sm:text-[1.7rem]">
+            Vì sao nên chọn <span className="text-brand">CampusJob?</span>
+          </h2>
+        </div>
+
+        <div className="mt-4 grid items-center gap-6 lg:grid-cols-[1fr_190px]">
+          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {([
+              { icon: "shield", title: "An toàn & Uy tín", desc: "Nhà tuyển dụng được xác thực.", tint: "bg-[#e6f8ec] text-[#1f9d55]" },
+              { icon: "calendar", title: "Linh hoạt", desc: "Dễ sắp xếp theo lịch học.", tint: "bg-[#e6f0ff] text-[#2f6bff]" },
+              { icon: "award", title: "Đa dạng cơ hội", desc: "Nhiều ngành nghề, mức lương phù hợp.", tint: "bg-[#fff6d6] text-[#e0a800]" },
+              { icon: "users", title: "Hỗ trợ nhanh", desc: "Đội ngũ luôn đồng hành cùng sinh viên.", tint: "bg-[#efe8ff] text-[#7a55e6]" },
+            ] as Array<{ icon: IconName; title: string; desc: string; tint: string }>).map((f) => (
+              <li key={f.title} className="flex items-start gap-3.5">
+                <span className={`grid size-12 shrink-0 place-items-center rounded-full ${f.tint}`}>
+                  <Icon name={f.icon} className="size-6" strokeWidth={1.9} />
+                </span>
+                <div>
+                  <h3 className="font-display text-[15px] font-bold text-navy">{f.title}</h3>
+                  <p className="mt-0.5 text-[13px] leading-relaxed text-ink-soft">{f.desc}</p>
+                </div>
               </li>
             ))}
-          </ol>
+          </ul>
+          <img
+            src="/images/home/student-mascot.jpg"
+            alt="Sinh viên vui vẻ vẫy tay bên laptop"
+            loading="lazy"
+            className="mx-auto hidden w-[190px] mix-blend-multiply lg:block"
+          />
         </div>
       </section>
 
-      {/* SECTION 5: VIỆC LÀM NỔI BẬT HÔM NAY */}
-      <section className="mx-auto max-w-6xl px-5 py-16">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50/80 px-3 py-1 text-xs font-bold text-emerald-700">
-              <span className="size-2 rounded-full bg-emerald-500" />
-              {totalJobsCount > 0 ? `${totalJobsCount} việc đang tuyển` : "Đang mở tuyển hôm nay"}
-            </div>
-            <div className="flex items-center gap-3">
-              <span
-                className="h-6 w-1.5 shrink-0 rounded-full bg-brand"
-                aria-hidden="true"
-              />
-              <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy sm:text-3xl">
-                Việc làm nổi bật hôm nay
-              </h2>
-            </div>
-            <p className="mt-1.5 pl-4.5 text-sm text-ink-soft">
-              Được kiểm duyệt, minh bạch mức lương và hỗ trợ xếp ca linh hoạt.
-            </p>
-          </div>
-          <a
-            href="#/jobs"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#dce5f5] bg-white px-4 py-2 text-xs font-bold text-brand shadow-[0_2px_8px_-4px_rgba(15,23,42,0.1)] transition-colors hover:border-brand/40 hover:bg-[#eef4ff] sm:text-sm"
-          >
-            Xem tất cả việc làm <span aria-hidden="true">→</span>
-          </a>
-        </div>
+      {/* ================= TESTIMONIALS ================= */}
+      <section className="mx-auto max-w-6xl px-5 pt-10">
+        <div className="relative overflow-hidden rounded-[24px] bg-gradient-to-r from-[#eef0ff] via-[#f3f1ff] to-[#eaf2ff] px-6 py-8 sm:px-10">
+          <Icon name="quote" className="pointer-events-none absolute left-4 top-3 size-24 text-brand/10" filled strokeWidth={0} />
+          <div className="relative grid items-center gap-6 md:grid-cols-[260px_1fr]">
+            <h2 className="font-display text-2xl font-extrabold leading-tight text-navy sm:text-[1.75rem]">
+              Sinh viên nói gì về
+              <br />
+              <span className="text-brand">CampusJob?</span>
+            </h2>
 
-        {isLoadingFeatured ? (
-          <div className="grid gap-5 md:grid-cols-2">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="animate-pulse rounded-3xl border border-rule bg-white p-5">
-                <div className="flex items-start gap-4">
-                  <div className="size-14 rounded-2xl bg-mist shrink-0" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-5 w-3/4 rounded bg-mist" />
-                    <div className="h-4 w-1/2 rounded bg-mist" />
-                  </div>
-                </div>
-                <div className="mt-4 flex gap-2">
-                  <div className="h-6 w-20 rounded-full bg-mist" />
-                  <div className="h-6 w-24 rounded-full bg-mist" />
-                  <div className="h-6 w-28 rounded-full bg-mist" />
-                </div>
-                <div className="mt-4 flex items-center justify-between">
-                  <div className="h-4 w-20 rounded bg-mist" />
-                  <div className="h-4 w-24 rounded bg-mist" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : featuredError ? (
-          <div className="rounded-3xl border border-rule bg-white p-8 text-center">
-            <p className="text-ink-soft">{featuredError}</p>
-            <button
-              type="button"
-              onClick={() => void loadFeaturedJobs()}
-              className="mt-4 inline-flex items-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1741b8]"
-            >
-              Thử tải lại
-            </button>
-          </div>
-        ) : featuredJobs.length === 0 ? (
-          <div className="rounded-3xl border border-rule bg-white p-8 text-center">
-            <p className="text-ink-soft">Hiện chưa có việc làm nổi bật nào đang mở tuyển.</p>
-          </div>
-        ) : (
-          <div className="grid gap-5 md:grid-cols-2">
-            {featuredJobs.map((j) => (
-              <JobCard key={j.id} j={j} />
-            ))}
-          </div>
-        )}
-      </section>
+            <div className="flex items-center gap-3 sm:gap-4">
+              <button
+                type="button"
+                aria-label="Nhận xét trước"
+                onClick={() => setTestimonialIndex((i) => (i - 1 + testimonials.length) % testimonials.length)}
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-navy shadow-md transition hover:text-brand"
+              >
+                <Icon name="chevron-left" className="size-5" />
+              </button>
 
-      {/* SECTION 6: BANNER CHÂN TRANG (TỐI ƯU MINH HỌA & KHÔNG LỖI ẢNH) */}
-      <section className="px-5 pb-24">
-        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[36px] bg-gradient-to-br from-brand via-[#2a63ff] to-[#19b6e0] px-8 py-14 text-white sm:px-14">
-          <div className="absolute -right-10 -top-10 size-56 rounded-full bg-sun/90" />
-          <div className="absolute bottom-0 right-24 hidden size-24 rounded-full bg-aqua/80 md:block" />
-          <div className="relative grid items-center gap-10 md:grid-cols-[1.2fr_1fr]">
-            <div>
-              <span className="inline-block -rotate-2 bg-sun px-3 py-1 font-hand text-lg text-navy">
-                {user ? "Tiện ích" : "Mới"}
-              </span>
-              <h2 className="mt-4 font-display text-3xl font-extrabold leading-tight sm:text-4xl">
-                {user ? `Chào mừng trở lại, ${user.name}!` : "Mang cơ hội theo bạn mọi nơi"}
-              </h2>
-              <p className="mt-3 max-w-md text-white/85">
-                {user
-                  ? user.role === "recruiter"
-                    ? "Đăng tin tuyển dụng nhanh chóng, quản lý ứng viên và kết nối sinh viên tiềm năng ngay hôm nay."
-                    : "Lưu lại việc làm yêu thích, cập nhật lịch rảnh/bận và nhận gợi ý ca làm khớp thời khóa biểu."
-                  : "Tạo tài khoản để lưu việc yêu thích, khai báo lịch rảnh/bận và nhận gợi ý ca làm khớp thời khóa biểu."}
-              </p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                {!user ? (
-                  <>
-                    <a href="#/register" className={linkBtn("accent")}>Tạo tài khoản miễn phí</a>
-                    <a href="#/login" className="inline-flex items-center rounded-full border-2 border-white/60 px-6 py-3 text-sm font-semibold hover:bg-white hover:text-brand">Đăng nhập</a>
-                  </>
-                ) : user.role === "recruiter" ? (
-                  <>
-                    <a href="#/r/job/new" className={linkBtn("accent")}>+ Đăng tin tuyển dụng</a>
-                    <a href="#/r/jobs" className="inline-flex items-center rounded-full border-2 border-white/60 px-6 py-3 text-sm font-semibold hover:bg-white hover:text-brand">Quản lý tin đăng</a>
-                  </>
+              <figure key={testimonialIndex} className="flex min-w-0 flex-1 items-center gap-4 rounded-2xl bg-white p-5 shadow-[0_14px_34px_-22px_rgba(29,78,216,0.45)] animate-in fade-in duration-500">
+                {t.avatar ? (
+                  <img src={t.avatar} alt={t.name} className="size-16 shrink-0 rounded-full object-cover ring-4 ring-[#eef2ff]" />
                 ) : (
-                  <>
-                    <a href="#/jobs" className={linkBtn("accent")}>Khám phá việc làm</a>
-                    <a href="#/schedule" className="inline-flex items-center rounded-full border-2 border-white/60 px-6 py-3 text-sm font-semibold hover:bg-white hover:text-brand">Xem lịch cá nhân</a>
-                  </>
+                  <span className={`grid size-16 shrink-0 place-items-center rounded-full font-display text-lg font-bold ring-4 ring-[#eef2ff] ${logoTints[testimonialIndex % logoTints.length]}`}>
+                    {initialsOf(t.name)}
+                  </span>
                 )}
+                <div className="min-w-0">
+                  <blockquote className="text-[14px] leading-relaxed text-navy">“{t.quote}”</blockquote>
+                  <figcaption className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <span className="block text-sm font-bold text-navy">{t.name}</span>
+                      <span className="block text-xs text-ink-soft">{t.school}</span>
+                    </span>
+                    <span className="flex gap-0.5 text-[#ffb800]" aria-label="5 sao">
+                      {[0, 1, 2, 3, 4].map((s) => (
+                        <Icon key={s} name="star" className="size-4" filled strokeWidth={0} />
+                      ))}
+                    </span>
+                  </figcaption>
+                </div>
+              </figure>
+
+              <button
+                type="button"
+                aria-label="Nhận xét tiếp theo"
+                onClick={() => setTestimonialIndex((i) => (i + 1) % testimonials.length)}
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-navy shadow-md transition hover:text-brand"
+              >
+                <Icon name="chevron-right" className="size-5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="relative mt-5 flex justify-center gap-1.5">
+            {testimonials.map((item, i) => (
+              <button
+                key={item.name}
+                type="button"
+                aria-label={`Xem nhận xét ${i + 1}`}
+                onClick={() => setTestimonialIndex(i)}
+                className={`h-2 rounded-full transition-all ${i === testimonialIndex ? "w-6 bg-brand" : "w-2 bg-brand/25 hover:bg-brand/45"}`}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ================= APP DOWNLOAD ================= */}
+      <section className="mx-auto max-w-6xl px-5 pb-16 pt-14">
+        <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-r from-[#3a5bff] via-[#4a63f5] to-[#6d5cf2] px-6 py-8 text-white sm:px-10 lg:py-6">
+          <div className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-white/10" />
+          <div className="pointer-events-none absolute -bottom-20 left-1/3 size-56 rounded-full bg-white/10" />
+
+          <div className="relative grid items-center gap-8 lg:grid-cols-[300px_1fr_auto]">
+            {/* Phone mockups */}
+            <div className="relative mx-auto hidden h-[230px] w-[300px] lg:block">
+              <svg viewBox="0 0 40 40" className="absolute left-0 top-4 size-10" aria-hidden="true">
+                <path d="M8 30 14 18M18 32l3-15M27 34l7-10" stroke="#ffd426" strokeWidth="3.5" strokeLinecap="round" />
+              </svg>
+              <PhoneMockup className="left-6 top-6 -rotate-[10deg]">
+                <div className="flex h-full flex-col items-center justify-center bg-gradient-to-b from-white to-[#eef3ff]">
+                  <svg viewBox="0 0 40 32" className="h-10 w-12" aria-hidden="true">
+                    <path d="M20 2 2 10l18 8 18-8z" fill="#1d4ed8" />
+                    <path d="M9 15v8c0 3 5 6 11 6s11-3 11-6v-8l-11 5z" fill="#2f6bff" />
+                    <path d="M36 11v11" stroke="#ffd426" strokeWidth="2.5" strokeLinecap="round" />
+                  </svg>
+                  <p className="mt-2 font-display text-base font-bold text-navy">
+                    Campus<span className="text-brand">Job</span>
+                  </p>
+                </div>
+              </PhoneMockup>
+              <PhoneMockup className="left-[130px] top-0 rotate-[6deg]">
+                <div className="space-y-2 px-3 pt-8">
+                  <p className="text-[9px] font-bold text-navy">Việc làm nổi bật</p>
+                  {["#ffe4ec", "#e6f0ff", "#fff3c4", "#e6f8ec"].map((bg, i) => (
+                    <div key={bg} className="flex items-center gap-2 rounded-lg border border-[#eef1f8] p-1.5">
+                      <span className="size-6 shrink-0 rounded-md" style={{ background: bg }} />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-1.5 w-4/5 rounded bg-[#d7deec]" />
+                        <div className="h-1.5 rounded bg-brand/60" style={{ width: `${40 + i * 10}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </PhoneMockup>
+            </div>
+
+            <div className="text-center lg:text-left">
+              <h2 className="font-display text-2xl font-extrabold sm:text-3xl">Tải ứng dụng CampusJob</h2>
+              <p className="mt-2 text-white/85">Tìm việc thuận tiện, nhận thông báo nhanh chóng!</p>
+              <div className="mt-5 flex flex-wrap justify-center gap-3 lg:justify-start">
+                <StoreBadge store="apple" />
+                <StoreBadge store="google" />
               </div>
             </div>
 
-            {/* MINH HỌA TRỰC QUAN GÓC PHẢI - THIẾT KẾ GLASSMORPHISM CHẮC CHẮN */}
-            <div className="relative hidden h-64 md:flex flex-col justify-center items-end pr-4">
-              <div className="w-72 rounded-2xl bg-white/15 backdrop-blur-md border border-white/30 p-4 shadow-2xl transform -rotate-3 hover:rotate-0 transition-all duration-300">
-                <div className="flex items-center gap-3.5">
-                  <span className="grid size-11 place-items-center rounded-xl bg-sun text-navy font-bold text-xl shadow-xs">
-                    ⚡
-                  </span>
-                  <div>
-                    <p className="text-[11px] font-bold text-sun uppercase tracking-wider">Tin tuyển thật</p>
-                    <p className="text-sm font-bold text-white">100% Doanh nghiệp xác thực</p>
-                  </div>
-                </div>
+            <div className="mx-auto flex flex-col items-center rounded-2xl bg-white p-3 text-center shadow-xl">
+              <div className="size-28">
+                <DecorativeQr />
               </div>
-
-              <div className="w-72 rounded-2xl bg-white/20 backdrop-blur-md border border-white/35 p-4 shadow-2xl transform rotate-3 -mt-3 hover:rotate-0 transition-all duration-300">
-                <div className="flex items-center gap-3.5">
-                  <span className="grid size-11 place-items-center rounded-xl bg-aqua text-navy font-bold text-xl shadow-xs">
-                    ⏰
-                  </span>
-                  <div>
-                    <p className="text-[11px] font-bold text-aqua uppercase tracking-wider">Khớp lịch 100%</p>
-                    <p className="text-sm font-bold text-white">Đi làm không trùng giờ học</p>
-                  </div>
-                </div>
-              </div>
+              <p className="mt-1.5 text-[11px] font-semibold text-navy">Quét QR để tải app</p>
             </div>
           </div>
         </div>

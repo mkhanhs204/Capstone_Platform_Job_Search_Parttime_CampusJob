@@ -24,4 +24,6 @@ public record MatchingJobDto(
     SalaryType SalaryType = SalaryType.Hourly,
     decimal? Salary = null,
     string? SalaryDisplay = null
-);
+) {
+    public bool IsCompanyVerified { get; init; }
+}

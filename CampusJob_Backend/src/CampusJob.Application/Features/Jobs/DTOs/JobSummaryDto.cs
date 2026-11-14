@@ -20,4 +20,11 @@ public record JobSummaryDto(
     double? MatchScore,
     bool IsSaved,
     DateTime CreatedAtUtc
-);
+) {
+    public CampusJob.Domain.Enums.JobType JobType { get; init; }
+    public bool IsRemote { get; init; }
+    public DateTime? Deadline { get; init; }
+    public CampusJob.Domain.Enums.SalaryType SalaryType { get; init; }
+    public string? CoverImageUrl { get; init; }
+    public bool IsCompanyVerified { get; init; }
+}

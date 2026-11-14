@@ -66,7 +66,6 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              CreatedAtUtc = p.CreatedAtUtc,
                              AuthorId = p.UserId,
                              AuthorName = p.User.FullName ?? p.User.Username,
-                             AuthorRole = p.User.Role != null ? p.User.Role.Name : null,
                              LikeCount =  p.PostLikes.Count(),
                              CommentCount = p.PostComments.Count(comment => !comment.IsDeleted),
         })
@@ -74,6 +73,13 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
 
             if (items.Count > 0)
             {
+                var authorIds = items.Select(i => i.AuthorId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
+                var roleMap = await _context.Users
+                    .AsNoTracking()
+                    .Where(u => authorIds.Contains(u.Id))
+                    .Join(_context.Roles.AsNoTracking(), u => u.RoleId, r => r.Id, (u, r) => new { u.Id, r.Name })
+                    .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+
                 var postIds = items.Select(i => i.Id.ToString()).ToList();
                 var modActions = await _context.ModerationActions
                     .AsNoTracking()
@@ -87,6 +93,10 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
 
                 foreach (var item in items)
                 {
+                    if (roleMap.TryGetValue(item.AuthorId, out var roleName))
+                    {
+                        item.AuthorRole = roleName;
+                    }
                     if (reasonMap.TryGetValue(item.Id.ToString(), out var mgrReason) && !string.IsNullOrWhiteSpace(mgrReason))
                     {
                         item.ModerationReason = mgrReason;
@@ -133,7 +143,6 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     CreatedAtUtc = post.CreatedAtUtc,
                     AuthorId = post.UserId,
                     AuthorName = post.User.FullName ?? post.User.Username,
-                    AuthorRole = post.User.Role != null ? post.User.Role.Name : null,
                     LikeCount = post.PostLikes.Count(),
                     CommentCount = post.PostComments.Count(comment => !comment.IsDeleted)
                 })
@@ -141,6 +150,15 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
 
             if (item != null)
             {
+                if (!string.IsNullOrWhiteSpace(item.AuthorId))
+                {
+                    item.AuthorRole = await _context.Users
+                        .AsNoTracking()
+                        .Where(u => u.Id == item.AuthorId)
+                        .Join(_context.Roles.AsNoTracking(), u => u.RoleId, r => r.Id, (u, r) => r.Name)
+                        .FirstOrDefaultAsync(cancellationToken);
+                }
+
                 var targetIdStr = id.ToString();
                 var mgrReason = await _context.ModerationActions
                     .AsNoTracking()
@@ -168,8 +186,11 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             if (_context.Database.ProviderName != "Pomelo.EntityFrameworkCore.MySql") return;
             // TIMESTAMP converts through the connection's zone. Keep this scoped community
             // connection in UTC for both materialization and the following UnitOfWork save.
-            if (_context.Database.GetDbConnection().State != System.Data.ConnectionState.Open)
+            var connection = _context.Database.GetDbConnection();
+            if (connection.State != System.Data.ConnectionState.Open)
                 await _context.Database.OpenConnectionAsync(cancellationToken);
+            if (connection.State != System.Data.ConnectionState.Open)
+                return;
             await _context.Database.ExecuteSqlRawAsync("SET time_zone = '+00:00'", cancellationToken);
         }
 

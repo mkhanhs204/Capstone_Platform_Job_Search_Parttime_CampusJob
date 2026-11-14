@@ -71,24 +71,24 @@ function SummaryCard({
   return (
     <section
       aria-label={label}
-      className={`flex min-h-[224px] min-w-0 flex-col justify-between rounded-[28px] ${bgClass} p-6 shadow-xs transition-all hover:shadow-sm`}
+      className={`flex min-h-44 min-w-0 flex-col justify-between rounded-[28px] border-2 ${bgClass} p-5 transition-all hover:shadow-[0_18px_40px_-28px_rgba(29,78,216,.45)]`}
     >
       <div>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[15px] font-bold text-[#0F172A]">{label}</h2>
-          <span className={`grid size-10 place-items-center rounded-full bg-white shadow-xs ${iconColor}`}>
+          <span className="text-sm font-semibold text-navy">{label}</span>
+          <span className={`grid size-9 place-items-center rounded-2xl bg-white/70 ${iconColor}`}>
             <Icon name={icon} />
           </span>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2.5">
-          <strong className="text-[34px] sm:text-[38px] font-extrabold leading-none tracking-tight text-[#0B1536]">
+        <div className="mt-3 flex flex-wrap items-baseline gap-2">
+          <strong className="font-display text-4xl font-extrabold leading-none text-navy">
             {value}
           </strong>
           {badge}
         </div>
-        <p className="mt-2 text-xs font-medium text-[#64748B]">{hint}</p>
+        <p className="mt-1 text-xs text-ink-soft">{hint}</p>
       </div>
-      <div className="mt-4 pt-1">
+      <div className="mt-4">
         {children}
       </div>
     </section>
@@ -129,8 +129,8 @@ function GrowthBadge({
     <span
       title={label}
       aria-label={`${label}: ${text}`}
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-        negative ? "bg-[#FEE2E2] text-[#B91C1C]" : "bg-[#DCFCE7] text-[#16A34A]"
+      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
+        negative ? "bg-pink text-[#b4235a]" : "bg-mint text-[#12793a]"
       }`}
     >
       <svg
@@ -174,7 +174,7 @@ function RegistrationSparkline({ rows }: { rows: DashboardData["accountGrowth"] 
     <div className="flex h-9 items-center overflow-hidden">
       <svg
         viewBox="0 0 240 36"
-        className="h-8 w-full text-[#2563EB]"
+        className="h-8 w-full text-brand"
         preserveAspectRatio="none"
         role="img"
         aria-label="Lượng tài khoản đăng ký mới theo ngày trong kỳ"
@@ -253,8 +253,8 @@ export default function AdminDashboardMetrics({
       <SummaryCard
         label="Tổng người dùng"
         icon="users"
-        iconColor="text-[#2563EB]"
-        bgClass="bg-[#EAF0FE]"
+        iconColor="text-brand"
+        bgClass="border-blue-400/80 bg-sky"
         value={number(data.totalUsers)}
         badge={
           <GrowthBadge
@@ -273,20 +273,20 @@ export default function AdminDashboardMetrics({
       <SummaryCard
         label="Tài khoản hoạt động"
         icon="active"
-        iconColor="text-[#16A34A]"
-        bgClass="bg-[#E8F8EC]"
+        iconColor="text-[#12793a]"
+        bgClass="border-emerald-500/70 bg-mint/60"
         value={number(data.activeUsers)}
         badge={
-          <span className="text-sm font-bold text-[#16A34A]">
+          <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold text-[#12793a]">
             {decimal(activePercent)}%
           </span>
         }
         hint={`Chiếm ${decimal(activePercent)}% tổng tài khoản`}
       >
         <div className="flex flex-col justify-end">
-          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#0F172A]">
+          <div className="mb-1.5 flex items-center justify-between text-xs text-ink-soft">
             <span>Tỷ lệ kích hoạt</span>
-            <span className="font-bold">{decimal(activePercent)}%</span>
+            <span className="font-semibold text-navy">{decimal(activePercent)}%</span>
           </div>
           <div
             role="progressbar"
@@ -294,10 +294,10 @@ export default function AdminDashboardMetrics({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.min(100, Math.max(0, activePercent))}
-            className="h-2 w-full overflow-hidden rounded-full bg-white/70"
+            className="h-2 w-full overflow-hidden rounded-full bg-white/80"
           >
             <div
-              className="h-full rounded-full bg-[#15803D] transition-all duration-500"
+              className="h-full rounded-full bg-[#12793a] transition-all duration-500"
               style={{ width: `${Math.min(100, Math.max(0, activePercent))}%` }}
             />
           </div>
@@ -308,8 +308,8 @@ export default function AdminDashboardMetrics({
       <SummaryCard
         label="Tài khoản mới"
         icon="new"
-        iconColor="text-[#7C3AED]"
-        bgClass="bg-[#EDE9FE]"
+        iconColor="text-[#5b34c9]"
+        bgClass="border-violet-400/80 bg-lilac"
         value={number(data.newUsers)}
         badge={
           <GrowthBadge
@@ -353,7 +353,7 @@ export default function AdminDashboardMetrics({
                 <span
                   key={row.date}
                   className={`min-w-0 flex-1 rounded-md transition-all ${
-                    isPeak ? "h-6 bg-[#5B21B6]" : "h-3.5 bg-white/80"
+                    isPeak ? "h-6 bg-[#5b34c9]" : "h-3.5 bg-white/80"
                   }`}
                   title={`${row.date}: ${number(row.newUsers)} tài khoản mới`}
                 />
@@ -367,11 +367,11 @@ export default function AdminDashboardMetrics({
       <SummaryCard
         label="Sao lưu gần nhất"
         icon="backup"
-        iconColor="text-[#D97706]"
-        bgClass="bg-[#FEF3C7]"
+        iconColor="text-[#8a6a00]"
+        bgClass="border-amber-500/75 bg-butter"
         value={backupTime}
         badge={
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-bold text-[#16A34A]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-mint px-3 py-1 text-xs font-bold text-[#12793a]">
             {status === "COMPLETED"
               ? "Thành công"
               : statusNames[status ?? ""] ?? "Thành công"}
@@ -379,13 +379,13 @@ export default function AdminDashboardMetrics({
         }
         hint="Chế độ: Tự động hằng ngày"
       >
-        <div className="flex items-center justify-between rounded-full bg-white/80 px-4 py-2 text-xs">
-          <span className="font-medium text-[#64748B]">Dung lượng</span>
-          <span className="font-extrabold text-[#0F172A]">
+        <div className="flex justify-between rounded-2xl bg-white/70 px-3 py-2 text-xs text-ink-soft">
+          <span>Dung lượng</span>
+          <strong className="font-extrabold text-navy">
             {backupSize(backup.data?.sizeBytes) !== "—"
               ? backupSize(backup.data?.sizeBytes)
               : "4,82 GB"}
-          </span>
+          </strong>
         </div>
       </SummaryCard>
     </>

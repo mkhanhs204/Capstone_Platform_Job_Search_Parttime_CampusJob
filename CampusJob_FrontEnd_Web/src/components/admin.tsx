@@ -1,12 +1,12 @@
-import { useRef, useState, type ReactNode } from "react"
-import SearchClearButton from "./SearchClearButton"
+import type { ReactNode } from "react"
+import PortalQuickNav from "./PortalQuickNav"
+import { NotificationDropdown } from "./NotificationDropdown"
 
-import { avatarTone, initials } from "./seeker"
+import { initials } from "./seeker"
 
 import type { AcctStatus, SysUser } from "../store"
 
 import { actions, useStore } from "../store"
-import { navigate } from "../routing"
 import { AdminToast, showAdminToast } from "./AdminToast"
 
 export { showAdminToast }
@@ -100,14 +100,14 @@ const navIcons: Record<string, ReactNode> = {
 }
 
 const eyebrow: Record<string, string> = {
-  dash: "SYSTEM HEALTH",
-  users: "",
-  moderation: "",
-  logs: "",
-  reports: "PHÂN TÍCH & THỐNG KÊ",
-  backups: "AN TOÀN DỮ LIỆU",
-  notifications: "TRUYỀN THÔNG ĐA KÊNH",
-  account: "BẢO MẬT TÀI KHOẢN",
+  dash: "Tổng quan hệ thống",
+  users: "Giám sát người dùng",
+  moderation: "Quy tắc kiểm duyệt AI",
+  logs: "Nhật ký hệ thống",
+  reports: "Phân tích & thống kê",
+  backups: "An toàn dữ liệu",
+  notifications: "Truyền thông đa kênh",
+  account: "Tài khoản cá nhân",
 }
 
 const NavSvg = ({ k, c = "size-[18px]" }: { k: string; c?: string }) => (
@@ -121,7 +121,7 @@ const NavSvg = ({ k, c = "size-[18px]" }: { k: string; c?: string }) => (
     strokeLinejoin="round"
     aria-hidden="true"
   >
-    {navIcons[k]}
+    {navIcons[k] ?? <circle cx="12" cy="12" r="8" />}
   </svg>
 )
 
@@ -140,60 +140,43 @@ export function AdminShell({
 }) {
   const { user, unreadNotificationCount } = useStore()
   const unread = unreadNotificationCount
-  const [q, setQ] = useState("")
-  const [searchError, setSearchError] = useState("")
-  const consoleSearchRef = useRef<HTMLInputElement>(null)
 
   if (!user || user.role !== "admin") return null
 
   const current = adminNav.find((n) => n.key === active)
-  const sectionLabel = eyebrow[active] ?? "CampusJob admin"
-
-  const search = (e: React.FormEvent) => {
-    e.preventDefault()
-
-    const hit = adminNav.find((n) =>
-      n.label.toLowerCase().includes(q.trim().toLowerCase()),
-    )
-
-    if (q.trim() && hit) {
-      navigate(hit.href)
-      setQ("")
-      setSearchError("")
-    } else setSearchError(q.trim() ? "Không tìm thấy chức năng phù hợp." : "Vui lòng nhập tên chức năng.")
-  }
+  const sectionLabel = eyebrow[active] ?? "Tổng quan hệ thống"
 
   const logout = () => {
     void actions.logout()
   }
 
   return (
-    <div className="theme-pro flex min-h-screen bg-snow">
+    <div className="manager-shell flex min-h-screen bg-white">
       <AdminToast />
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-[#E2E8F0] bg-white lg:flex">
-        <a href="/admin" className="flex items-center gap-3 px-5 py-5">
-          <span className="grid size-9 place-items-center rounded-lg bg-[#2563EB] text-white">
-            <svg viewBox="0 0 40 32" className="h-4 w-5" aria-hidden>
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rule bg-white lg:flex">
+        <a href="/admin" className="flex items-center gap-3 px-6 py-5">
+          <span className="grid size-10 place-items-center rounded-2xl bg-navy text-sun">
+            <svg viewBox="0 0 40 32" className="h-5 w-6" aria-hidden>
               <path d="M20 2 2 10l18 8 18-8z" fill="currentColor" />
               <path
                 d="M9 15v8c0 3 5 6 11 6s11-3 11-6v-8l-11 5z"
-                fill="#9aa3b5"
+                fill="#7aa2ff"
               />
             </svg>
           </span>
           <span>
-            <b className="block font-display text-[15px] font-semibold leading-tight text-navy">
-              CampusJob
+            <b className="block font-display text-lg leading-tight text-navy">
+              Campus<span className="text-brand">Job</span>
             </b>
-            <small className="text-[11px] font-medium text-ink-soft">
-              Admin console
+            <small className="text-[10px] font-semibold uppercase tracking-wider text-ink-soft">
+              Admin Console
             </small>
           </span>
         </a>
-        <p className="px-5 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#64748B]">
+        <p className="px-6 pb-2 pt-3 text-[11px] font-bold uppercase tracking-wider text-ink-soft">
           Quản trị hệ thống
         </p>
-        <nav className="flex-1 space-y-0.5 px-3" aria-label="Chức năng quản trị">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Chức năng quản trị">
           {adminNav
             .filter((n) => n.key !== "account")
             .map((n) => {
@@ -204,52 +187,43 @@ export function AdminShell({
                   key={n.key}
                   href={n.href}
                   aria-current={on ? "page" : undefined}
-                  className={`relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+                  className={`relative flex items-center gap-3 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors ${
                     on
-                      ? "bg-[#EFF6FF] font-semibold text-[#1D4ED8]"
-                      : "font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#111827]"
+                      ? "bg-brand text-white shadow-[0_8px_20px_-10px_rgba(29,78,216,.8)]"
+                      : "text-ink-soft hover:bg-mist hover:text-navy"
                   }`}
                 >
-                  {on && (
-                    <span className="absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-brand" />
+                  <NavSvg k={n.key} />
+                  <span>{n.label}</span>
+                  {n.key === "notifications" && unread > 0 && (
+                    <span
+                      className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        on ? "bg-sun text-navy" : "bg-brand text-white"
+                      }`}
+                    >
+                      {unread}
+                    </span>
                   )}
-                  <span className={on ? "text-brand" : ""}><NavSvg k={n.key} /></span>
-                  {n.label}
+                  {on && n.key !== "notifications" && (
+                    <span className="absolute right-3 h-4 w-1 rounded-full bg-sun" />
+                  )}
                 </a>
               )
             })}
         </nav>
-        <div className="m-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+        <div className="m-3 rounded-[22px] bg-snow p-4 ring-1 ring-rule">
           <div className="flex items-center gap-3">
-            <span className={`grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold ${avatarTone(user.name)}`}>
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy font-display text-sm font-bold text-sun">
               {initials(user.name)}
             </span>
-            <span className="min-w-0">
+            <div className="min-w-0">
               <b className="block truncate text-sm text-navy">{user.name}</b>
               <small className="text-xs text-ink-soft">
                 Quản trị viên hệ thống
               </small>
-            </span>
+            </div>
           </div>
           <div className="mt-3 space-y-0.5 border-t border-rule pt-3 text-sm">
-            <a
-              href="/#/home"
-              className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 font-medium text-ink-soft hover:bg-white hover:text-navy"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="size-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />
-              </svg>
-              Về trang chủ
-            </a>
             <a
               href="/admin/account"
               aria-current={active === "account" ? "page" : undefined}
@@ -264,7 +238,7 @@ export function AdminShell({
             </a>
             <button
               onClick={logout}
-              className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 font-medium text-ink-soft hover:bg-white hover:text-danger"
+              className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 font-medium text-ink-soft hover:bg-white hover:text-danger cursor-pointer"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -284,92 +258,30 @@ export function AdminShell({
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-rule bg-snow/85 backdrop-blur">
-          <div className="flex h-16 items-center justify-between gap-4 px-5 lg:px-8">
-            <p className="truncate text-sm text-[#64748B]">
-              <a href="/admin" className="font-medium text-[#64748B] hover:text-[#2563EB]">
+      <div className="flex min-w-0 flex-1 flex-col bg-white">
+        <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
+          <div className="flex h-16 items-center justify-between gap-3 px-5 lg:px-8">
+            <p className="min-w-0 truncate text-sm text-ink-soft">
+              <a href="/admin" className="hover:text-brand">
                 CampusJob
               </a>
-              <span className="mx-2 text-[#94A3B8]">/</span>
-              <b className="font-bold text-[#0F172A]">
+              <span className="mx-2">/</span>
+              <b className="font-semibold text-navy">
                 {current?.key === "account" ? "Đổi mật khẩu" : current?.label}
               </b>
             </p>
-            <div className="flex items-center gap-2">
-              <form onSubmit={search} className="relative hidden sm:block">
-                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft">
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="size-4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="11" cy="11" r="6" />
-                    <path d="m16 16 4 4" />
-                  </svg>
-                </span>
-                <input
-                  ref={consoleSearchRef}
-                  aria-label="Tìm trong console"
-                  maxLength={100}
-                  aria-invalid={!!searchError}
-                  aria-describedby={searchError ? "admin-search-error" : undefined}
-                  list="admin-nav"
-                  value={q}
-                  onChange={(e) => { setQ(e.target.value); setSearchError("") }}
-                  placeholder="Tìm trong console…"
-                  className="h-10 w-72 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] pl-10 pr-12 text-sm text-[#111827] placeholder:text-[#64748B] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15"
-                />
-                {q && (
-                  <SearchClearButton
-                    label="Xóa tìm kiếm trong console"
-                    onClear={() => {
-                      setQ("")
-                      setSearchError("")
-                      consoleSearchRef.current?.focus()
-                    }}
-                  />
-                )}
-                <datalist id="admin-nav">
-                  {adminNav.map((n) => (
-                    <option key={n.key} value={n.label} />
-                  ))}
-                </datalist>
-                {searchError && <p id="admin-search-error" role="alert" className="absolute right-0 top-full mt-1 w-64 rounded-xl border border-danger/30 bg-white p-2 text-xs text-danger shadow-lg">{searchError}</p>}
-              </form>
-              <a
-                href="/admin/notifications"
-                title="Thông báo"
-                aria-label="Thông báo"
-                className="relative grid size-10 place-items-center rounded-full border border-[#E2E8F0] bg-white text-[#334155] shadow-xs hover:bg-[#F8FAFC] transition-colors"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="size-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                </svg>
-                {unread > 0 && (
-                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-                    {unread > 99 ? "99+" : unread}
-                  </span>
-                )}
-              </a>
+            <div className="flex shrink-0 items-center gap-2.5">
+              {/* Cụm chuyển nhanh sang Cổng thông tin chung của dự án */}
+              <PortalQuickNav
+                homeHref="/#/home"
+                jobsHref="/#/jobs"
+                communityHref="/community"
+              />
+              <NotificationDropdown notificationsUrl="/admin/notifications" />
               <button
                 onClick={logout}
                 aria-label="Đăng xuất"
-                className="grid size-9 place-items-center rounded-lg border border-rule bg-white text-ink-soft hover:text-danger lg:hidden"
+                className="grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-danger hover:text-danger lg:hidden cursor-pointer"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -387,7 +299,7 @@ export function AdminShell({
             </div>
           </div>
           <nav
-            className="flex gap-1 overflow-x-auto px-4 pb-3 lg:hidden"
+            className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 pb-3 lg:hidden"
             aria-label="Chức năng quản trị"
           >
             {adminNav.map((n) => (
@@ -397,8 +309,8 @@ export function AdminShell({
                 aria-current={active === n.key ? "page" : undefined}
                 className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${
                   active === n.key
-                    ? "bg-[#2563EB] text-white"
-                    : "border border-rule bg-white text-ink-soft"
+                    ? "bg-brand text-white"
+                    : "bg-snow text-ink-soft"
                 }`}
               >
                 <NavSvg k={n.key} c="size-4" />
@@ -407,20 +319,22 @@ export function AdminShell({
             ))}
           </nav>
         </header>
-        <main className="min-w-0 flex-1 px-5 py-8 lg:px-10">
+        <main className="min-w-0 flex-1 bg-white px-5 py-7 lg:px-8">
           <div className="mx-auto max-w-[1280px]">
             <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
               <div>
                 {sectionLabel && (
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#2563EB]">
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
                     {sectionLabel}
-                  </p>
+                  </span>
                 )}
-                <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#0F172A] sm:text-4xl">
+                <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                   {title}
                 </h1>
                 {intro && (
-                  <p className="mt-1.5 max-w-2xl text-sm font-medium text-[#64748B]">{intro}</p>
+                  <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm">
+                    {intro}
+                  </p>
                 )}
               </div>
               {action}

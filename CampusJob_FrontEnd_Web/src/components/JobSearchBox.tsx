@@ -377,7 +377,7 @@ export function JobSearchBox({
             : isFigma
               ? "flex flex-col md:flex-row items-stretch md:items-center rounded-2xl md:rounded-full bg-white p-2 shadow-md shadow-blue-500/5 border border-slate-200/80 gap-2 transition-all focus-within:ring-2 focus-within:ring-[#1877F2]/20"
               : isHero
-                ? "flex w-full flex-col gap-2 rounded-[28px] bg-white p-2 shadow-[0_18px_45px_-24px_rgba(29,78,216,.35)] transition-shadow focus-within:ring-2 focus-within:ring-brand/30 sm:flex-row sm:items-center sm:rounded-full"
+                ? "flex w-full flex-col gap-2 rounded-[28px] border border-[#dce6f8] bg-white/95 p-2 shadow-[0_20px_50px_-20px_rgba(29,78,216,0.28),0_4px_16px_-6px_rgba(15,23,42,0.08)] backdrop-blur-md transition-shadow focus-within:border-brand/40 focus-within:ring-2 focus-within:ring-brand/20 sm:flex-row sm:items-center sm:rounded-full"
                 : onProvinceChange && onDistrictChange
                   ? "flex flex-col gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:flex-row sm:items-center"
                   : "grid gap-2 rounded-3xl border border-rule bg-white p-2 shadow-sm transition-shadow focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/15 sm:grid-cols-[1fr_auto_auto]"

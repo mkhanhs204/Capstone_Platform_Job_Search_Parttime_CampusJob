@@ -143,6 +143,24 @@ public class GetMyApplicationsHandlerTests
         Assert.Null(dto.Salary);
     }
 
+    [Fact]
+    public async Task RecurringHistoryUsesGroupHoursWithoutInventingASpecificShift()
+    {
+        var repository = new FakeApplicationRepository();
+        var group = new JobRecurringShift { Id = 20, StartDate = new(2026, 11, 16), EndDate = new(2026, 12, 16),
+            DaysOfWeek = "[1,3,5]", StartTime = TimeSpan.FromHours(22), EndTime = TimeSpan.FromHours(2) };
+        repository.Applications.Add(new ApplicationEntity { Id = 1, JobSeekerId = "owner", JobId = 10,
+            Job = new Job { Id = 10, JobType = JobType.RecurringParttime }, JobRecurringShiftId = 20, JobRecurringShift = group });
+        var page = (await new GetMyApplicationsHandler(repository, new FakeCurrentUser(true, "owner"))
+            .HandleAsync(new(1, 20))).Value;
+        var item = Assert.Single(page.Items);
+        Assert.Null(item.JobTimeSlotId);
+        Assert.Equal(20, item.JobRecurringShiftId);
+        Assert.Equal(group.StartTime, item.StartTime);
+        Assert.Equal(group.EndTime, item.EndTime);
+        Assert.Equal(JobType.RecurringParttime, item.JobType);
+    }
+
     private sealed class FakeCurrentUser(bool isAuthenticated, string? userId) : ICurrentUser
     {
         public bool IsAuthenticated => isAuthenticated;

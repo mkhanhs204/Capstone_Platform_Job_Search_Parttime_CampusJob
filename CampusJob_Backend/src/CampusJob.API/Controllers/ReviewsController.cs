@@ -11,8 +11,8 @@ namespace CampusJob.API.Controllers;
 
 [ApiController]
 [Route("api/reviews")]
-[Authorize(Roles = "MANAGER,ADMIN")]
-public sealed class ReviewsController(GetReviewsHandler handler, CampusJobDbContext db) : ControllerBase
+[Authorize]
+public sealed class ReviewsController(GetReviewsHandler handler) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(ReviewsResponseDto), StatusCodes.Status200OK)]
@@ -27,17 +27,19 @@ public sealed class ReviewsController(GetReviewsHandler handler, CampusJobDbCont
             ?? User.FindFirstValue("sub")
             ?? throw new AppException(ErrorCode.AuthenticationRequired);
         var result = await handler.HandleAsync(
-            query, currentUserId, User.IsInRole("MANAGER") || User.IsInRole("ADMIN"), cancellationToken);
+            query, currentUserId, User.IsInRole("MANAGER"), cancellationToken);
 
         return Ok(result.Value);
     }
 
     [HttpPatch("{id:long}/visibility")]
+    [Authorize(Roles = "MANAGER,ADMIN")]
     [ProducesResponseType(typeof(ReviewDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ReviewDto>> ToggleVisibility(
         [FromRoute] long id,
         [FromBody] ToggleReviewVisibilityRequest request,
+        [FromServices] CampusJobDbContext db,
         CancellationToken cancellationToken)
     {
         var review = await db.Reviews

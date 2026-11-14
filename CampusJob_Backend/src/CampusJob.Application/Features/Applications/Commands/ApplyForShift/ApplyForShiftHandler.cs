@@ -23,7 +23,7 @@ public class ApplyForShiftHandler(
     IProtectedDocumentStorage storage,
     IClock clock,
     IAnomalySpamTracker? spamTracker = null,
-    ILogger<ApplyForShiftHandler>? logger = null)
+    ILogger<ApplyForShiftHandler>? logger = null, IApplicationRepository? jobs = null)
 {
     public async Task<Result<long>> HandleAsync(ApplyForShiftCommand command, CancellationToken cancellationToken = default)
     {
@@ -35,31 +35,47 @@ public class ApplyForShiftHandler(
         if (user is null || user.AccountStatus != AccountStatus.Active)
             throw new AppException(ErrorCode.AccountBlockedOrInactive);
 
-        await unitOfWork.BeginTransactionAsync(cancellationToken);
+        if (jobs is null) await unitOfWork.BeginTransactionAsync(cancellationToken);
+        else await unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
         try
         {
             // Same owner lock as CV mutations; confirmation writers must share this lock order.
             var profile = await cvRepository.GetForUpdateAsync(userId, cancellationToken);
             if (profile is null) throw new AppException(ErrorCode.JobSeekerNotFound);
-            var shift = await shiftRepository.GetByIdAsync(command.JobTimeSlotId, cancellationToken);
-            if (shift is null) throw new AppException(ErrorCode.JobShiftNotFound);
+            var shift = command.JobTimeSlotId.HasValue ? await shiftRepository.GetByIdAsync(command.JobTimeSlotId.Value, cancellationToken) : null;
+            var job = jobs is null ? shift?.Job : await jobs.GetForApplicationUpdateAsync(command.JobId ?? shift?.JobId ?? 0, cancellationToken);
+            if (job is null) throw new AppException(command.JobTimeSlotId.HasValue ? ErrorCode.JobShiftNotFound : ErrorCode.JobNotFound);
+            if (jobs is not null && !ApplicationTargetRules.IsValid(job.JobType, job.Id, command.JobTimeSlotId, command.JobRecurringShiftId)) throw new AppException(ErrorCode.ApplicationTargetInvalid);
+            if (shift is not null && shift.JobId != job.Id)
+                throw new AppException(ErrorCode.ApplicationTargetInvalid);
+            if (jobs is not null && command.JobTimeSlotId.HasValue)
+                shift = job.JobTimeSlots.SingleOrDefault(item => item.Id == command.JobTimeSlotId.Value);
+            var recurring = command.JobRecurringShiftId.HasValue ? job.RecurringShifts.SingleOrDefault(r => r.Id == command.JobRecurringShiftId) : null;
+            if (command.JobRecurringShiftId.HasValue && recurring is null) throw new AppException(ErrorCode.ApplicationTargetInvalid);
+            if (command.JobTimeSlotId.HasValue && shift is null) throw new AppException(ErrorCode.JobShiftNotFound);
+            if (command.JobId.HasValue && command.JobId.Value != job.Id)
+                throw new AppException(ErrorCode.ApplicationTargetInvalid);
             var now = clock.UtcNow;
-            if (shift.Job is null || !JobPublicationRules.IsPublic(shift.Job, now))
+            if (!JobPublicationRules.IsPublic(job, now))
                 throw new AppException(ErrorCode.JobNotFound);
-            if (!CampusJob.Domain.Rules.ShiftTimeRules.IsValidShift(shift.WorkDate, shift.StartTime, shift.EndTime) ||
-                now >= VietnamTimeHelper.GetShiftStartUtc(shift))
+            var target = new Domain.Entities.Application { JobSeekerId = userId, JobId = job.Id, Job = job,
+                JobTimeSlotId = command.JobTimeSlotId, JobTimeSlot = shift, JobRecurringShiftId = command.JobRecurringShiftId, JobRecurringShift = recurring };
+            if (CampusJob.Application.Features.Offers.OfferDeadlinePolicy.GetMaximumDeadlineUtc(target, now) is null)
                 throw new AppException(ErrorCode.ApplicationShiftUnavailable);
-            if (await applicationRepository.HasAlreadyAppliedAsync(userId, shift.Id, cancellationToken))
-                throw new AppException(ErrorCode.ApplicationAlreadyExists);
-            if (await applicationRepository.HasConfirmedShiftConflictAsync(
-                userId, shift.WorkDate, shift.StartTime, shift.EndTime, cancellationToken))
-                throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
-
-            var occupied = shift.Applications?.Count(a => a.Status == ApplicationStatus.Confirmed 
-                || (a.Status == ApplicationStatus.Offered && a.OfferExpiresAtUtc > now)) ?? 0;
-            if (shift.Vacancies > 0 && occupied >= shift.Vacancies)
-                throw new AppException(ErrorCode.ShiftVacanciesFull);
-
+            if (jobs is null)
+            {
+                if (await applicationRepository.HasAlreadyAppliedAsync(userId, shift!.Id, cancellationToken)) throw new AppException(ErrorCode.ApplicationAlreadyExists);
+                if (await applicationRepository.HasConfirmedShiftConflictAsync(userId, shift.WorkDate, shift.StartTime, shift.EndTime, cancellationToken)) throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
+            }
+            else
+            {
+                var own = await applicationRepository.GetSeekerApplicationsAsync(userId, cancellationToken);
+                if (own.Any(a => a.JobId == job.Id && a.JobTimeSlotId == target.JobTimeSlotId && a.JobRecurringShiftId == target.JobRecurringShiftId)) throw new AppException(ErrorCode.ApplicationAlreadyExists);
+                if (own.Any(a => a.Status == ApplicationStatus.Confirmed && CampusJob.Application.Features.Applications.ApplicationWorkSchedule.Overlaps(target, a))) throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
+            }
+            var reservations = job.Applications.Concat(shift?.Applications ?? []).ToArray();
+            var capacity = new CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot([], [], reservations).Capacity(target, now, false);
+            if (capacity.Available <= 0 && (jobs is not null || shift?.Vacancies > 0)) throw new AppException(ErrorCode.ShiftVacanciesFull);
 
             string? snapshot = null;
             if (command.AttachCurrentCv)
@@ -71,7 +87,7 @@ public class ApplyForShiftHandler(
             }
             var application = new Domain.Entities.Application
             {
-                JobSeekerId = userId, JobTimeSlotId = shift.Id, JobId = shift.JobId,
+                JobSeekerId = userId, JobTimeSlotId = command.JobTimeSlotId, JobRecurringShiftId = command.JobRecurringShiftId, JobId = job.Id,
                 CoverLetter = string.IsNullOrWhiteSpace(command.CoverNote) ? null : command.CoverNote.Trim(),
                 CvSnapshotUrl = snapshot, AppliedAtUtc = now, UpdatedAtUtc = now, StatusReason = "JOBSEEKER_APPLIED"
             };
@@ -80,7 +96,7 @@ public class ApplyForShiftHandler(
                 ActorUserId = userId, NewStatus = "PENDING", ReasonCode = "JOBSEEKER_APPLIED", CreatedAtUtc = now
             });
             // Queue screening in the same transaction; processing is asynchronous.
-            if (shift.Job.JobCandidateCriteria.Count > 0)
+            if (job.JobCandidateCriteria.Count > 0)
                 application.AiScreeningTask = new AiScreeningTask
                 {
                     Status = AiScreeningTaskStatus.Pending, CreatedAtUtc = now, UpdatedAtUtc = now

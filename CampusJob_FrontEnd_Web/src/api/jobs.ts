@@ -1,7 +1,8 @@
+import type { ApplicationWork } from "./applicationWork"
 import { apiClient } from "./client"
 import type { PaginatedResult } from "./savedJobs"
 
-export interface JobSummaryDto {
+export interface JobSummaryDto extends ApplicationWork {
   id: number
   title: string
   companyName: string
@@ -20,6 +21,7 @@ export interface JobSummaryDto {
   availableShiftsCount: number
   matchScore?: number | null
   isSaved: boolean
+  isCompanyVerified?: boolean
   createdAtUtc: string
 }
 
@@ -28,6 +30,7 @@ export interface RecruiterSummaryDto {
   companyName: string
   companyAddress?: string | null
   avatarUrl?: string | null
+  isVerified?: boolean
 }
 
 export interface JobShiftDetailDto {
@@ -97,9 +100,12 @@ export interface MatchingJobDto {
   salaryType?: string | number
   salary?: number | null
   salaryDisplay?: string | null
+  isCompanyVerified?: boolean
 }
 
 export interface JobSearchQuery {
+  jobType?: number
+  isRemote?: boolean
   keyword?: string
   provinceCode?: string
   districtCode?: string

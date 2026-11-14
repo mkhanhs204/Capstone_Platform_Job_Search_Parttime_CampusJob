@@ -10,7 +10,7 @@ import {
 } from "../components/ui"
 import GoogleSignIn from "../components/GoogleSignIn"
 import type { AuthTokensResultDto } from "../api"
-import { adminLoginDestination, navigate } from "../routing"
+import { adminLoginDestination, managerLoginDestination, navigate } from "../routing"
 
 export default function Login({ next }: { next: string | null }) {
   const [email, setEmail] = useState("")
@@ -33,6 +33,7 @@ export default function Login({ next }: { next: string | null }) {
 
     const userRole = mapBackendRoleToFrontend(authResult.user.role)
     const destinations: Record<string, string> = {
+      home: "#/home",
       schedule: "#/schedule",
       applications: "#/applications",
       saved: "#/applications?tab=saved",
@@ -48,10 +49,10 @@ export default function Login({ next }: { next: string | null }) {
         : userRole === "admin"
           ? adminLoginDestination(next)
           : userRole === "manager"
-            ? (next && destinations[next]) || "#/home"
+            ? (next && destinations[next]) || managerLoginDestination(next)
             : next?.startsWith("job/")
               ? `#/${next}`
-              : (next && destinations[next]) || "#/me"
+              : (next && destinations[next]) || "#/home"
 
     navigate(target)
   }
@@ -89,6 +90,7 @@ export default function Login({ next }: { next: string | null }) {
 
       const userRole = mapBackendRoleToFrontend(authResult.user?.role)
       const map: Record<string, string> = {
+        home: "#/home",
         schedule: "#/schedule",
         applications: "#/applications",
         saved: "#/applications?tab=saved",
@@ -104,10 +106,10 @@ export default function Login({ next }: { next: string | null }) {
           : userRole === "admin"
             ? adminLoginDestination(next)
             : userRole === "manager"
-              ? (next && map[next]) || "#/home"
+              ? (next && map[next]) || managerLoginDestination(next)
               : next?.startsWith("job/")
                 ? `#/${next}`
-                : (next && map[next]) || "#/me"
+                : (next && map[next]) || "#/home"
 
       setTimeout(() => navigate(target), 800)
     } catch (err: any) {

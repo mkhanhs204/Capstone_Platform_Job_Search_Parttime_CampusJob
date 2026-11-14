@@ -1,6 +1,11 @@
 import { useState, type ReactNode } from "react"
 import { Button } from "./ui"
+import ConsoleSearchBox, {
+  buildConsolePortalItems,
+  type ConsoleSearchItem,
+} from "./ConsoleSearchBox"
 import { Modal, areaCls, initials } from "./seeker"
+import { NotificationDropdown } from "./NotificationDropdown"
 import {
   OFFER_MS,
   ractions,
@@ -90,11 +95,55 @@ const eyebrow: Record<string, string> = {
   account: "Tài khoản cá nhân",
 }
 
+const recruiterSearchMeta: Record<string, { description: string; keywords: string[] }> = {
+  dash: {
+    description: "Không gian tuyển dụng & hạn mức gói tin",
+    keywords: ["dashboard", "tong quan", "so du"],
+  },
+  jobs: {
+    description: "Quản lý, chỉnh sửa & đăng tin tuyển dụng",
+    keywords: ["dang tin", "viec lam", "jobs", "tin tuyen dung"],
+  },
+  candidates: {
+    description: "Xem hồ sơ ứng viên & gửi lời mời",
+    keywords: ["ho so", "ung tuyen", "cv", "ung vien", "candidate"],
+  },
+  packages: {
+    description: "Mua gói đăng tin & theo dõi số lượt",
+    keywords: ["mua goi", "han muc", "thanh toan", "package"],
+  },
+  company: {
+    description: "Thông tin doanh nghiệp & xác minh tài khoản",
+    keywords: ["cong ty", "doanh nghiep", "xac minh", "company"],
+  },
+  notifications: {
+    description: "Cập nhật ứng tuyển & trạng thái duyệt tin",
+    keywords: ["notification", "chuong", "thong bao"],
+  },
+  account: {
+    description: "Cài đặt cá nhân & mật khẩu",
+    keywords: ["mat khau", "ho so", "account", "tai khoan"],
+  },
+}
+
 const NavSvg = ({ k, c = "size-[18px]" }: { k: string; c?: string }) => (
   <svg viewBox="0 0 24 24" className={c} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {navIcons[k] ?? <circle cx="12" cy="12" r="8" />}
   </svg>
 )
+
+const recruiterSearchItems: ConsoleSearchItem[] = [
+  ...recruiterNav.map((n) => ({
+    key: n.key,
+    label: n.label,
+    href: n.href,
+    description: recruiterSearchMeta[n.key]?.description ?? eyebrow[n.key],
+    keywords: recruiterSearchMeta[n.key]?.keywords,
+    group: "console" as const,
+    icon: <NavSvg k={n.key} c="size-[17px]" />,
+  })),
+  ...buildConsolePortalItems({ community: "#/community" }),
+]
 
 export function RecruiterShell({
   active,
@@ -115,7 +164,6 @@ export function RecruiterShell({
 }) {
   const { user, recruiter, unreadNotificationCount } = useStore()
   const unread = unreadNotificationCount
-  const [q, setQ] = useState("")
 
   if (!user) return null
 
@@ -124,15 +172,6 @@ export function RecruiterShell({
     current?.key === "account"
       ? "Tài khoản"
       : current?.label ?? (active === "new" ? "Đăng tin tuyển dụng" : title)
-
-  const search = (e: React.FormEvent) => {
-    e.preventDefault()
-    const hit = recruiterNav.find((n) => n.label.toLowerCase().includes(q.trim().toLowerCase()))
-    if (q.trim() && hit) {
-      window.location.hash = hit.href
-      setQ("")
-    }
-  }
 
   const logout = () => {
     actions.logout()
@@ -284,7 +323,7 @@ export function RecruiterShell({
                   className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
                   title="Xem danh sách việc làm công khai"
                 >
-                  🔍 Chợ việc làm
+                  🔍 Tìm việc
                 </a>
                 <a
                   href="#/community"
@@ -295,49 +334,15 @@ export function RecruiterShell({
                 </a>
               </div>
 
-              <form onSubmit={search} className="relative hidden sm:block">
-                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft">
-                  <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="6" />
-                    <path d="m16 16 4 4" />
-                  </svg>
-                </span>
-                <input
-                  aria-label="Tìm trong console"
-                  list="recruiter-nav"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Tìm chức năng..."
-                  className="h-10 w-64 rounded-full border-2 border-rule bg-snow pl-10 pr-12 text-sm focus:border-brand focus:bg-white focus:outline-none"
-                />
-                <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-white px-1.5 text-[10px] font-semibold text-ink-soft ring-1 ring-rule">
-                  ⌘K
-                </kbd>
-                <datalist id="recruiter-nav">
-                  {recruiterNav.map((n) => (
-                    <option key={n.key} value={n.label} />
-                  ))}
-                </datalist>
-              </form>
+              <ConsoleSearchBox
+                items={recruiterSearchItems}
+                activeKey={active}
+                ariaLabel="Tìm trong console"
+                placeholder="Tìm chức năng..."
+              />
 
               {/* Chỉ hiện Số dư trên màn hình nhỏ (< lg) khi Sidebar trái đang ẩn */}
-              <a
-                href="#/notifications"
-                title="Thông báo"
-                aria-label="Thông báo"
-                className="relative grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-brand hover:text-brand"
-              >
-                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                </svg>
-                {unread > 0 && (
-                  <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white shadow-xs">
-                    <span className="absolute -inset-0.5 rounded-full bg-brand/50 animate-ping" />
-                    <span className="relative z-10">{unread > 99 ? "99+" : unread}</span>
-                  </span>
-                )}
-              </a>
+              <NotificationDropdown notificationsUrl="#/notifications" />
 
               <a
                 href="#/r/packages"

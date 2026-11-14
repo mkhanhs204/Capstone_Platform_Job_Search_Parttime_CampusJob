@@ -1,3 +1,4 @@
+import { normalizeJobType, getJobTypeBadge } from "../api/recruiters"
 import { payText, type Job } from "../data"
 import type { JobSummaryDto, MatchingJobDto } from "../api/jobs"
 import type { SavedJobDto } from "../api/savedJobs"
@@ -103,16 +104,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
         ? formatShiftSalaryVi((j as any).salary ?? j.salaryPerHour, (j as any).salaryType, title)
         : payText(j)
 
-  const isProject =
-    (j as any).jobType === 3 ||
-    String((j as any).jobType).toUpperCase().includes("PROJECT") ||
-    title.toUpperCase().includes("DỰ ÁN") ||
-    title.toUpperCase().includes("FREELANCE")
-  const isRecurring =
-    (j as any).jobType === 2 ||
-    String((j as any).jobType).toUpperCase().includes("RECURRING") ||
-    title.toUpperCase().includes("CỐ ĐỊNH") ||
-    title.toUpperCase().includes("ĐỊNH KỲ")
+  const workType = normalizeJobType("jobType" in j ? j.jobType : undefined)
+  const isProject = workType === 3
+  const isRecurring = workType === 2
 
   const shiftBadge = savedDto
     ? null
@@ -198,7 +192,8 @@ export function JobCard({ j }: { j: JobCardInput }) {
 
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
-              <h3
+              {"jobType" in j && <span className="text-xs font-semibold text-brand">{getJobTypeBadge(j.jobType)[0]}{"isRemote" in j && j.isRemote ? " · Từ xa" : ""}</span>}
+          <h3
                 className="truncate font-display text-[17px] font-bold leading-snug text-navy transition-colors group-hover:text-brand"
                 title={title}
               >
