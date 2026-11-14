@@ -10,7 +10,7 @@ import {
 } from "../components/ui"
 import GoogleSignIn from "../components/GoogleSignIn"
 import type { AuthTokensResultDto } from "../api"
-import { adminLoginDestination, navigate } from "../routing"
+import { adminLoginDestination, managerLoginDestination, navigate } from "../routing"
 
 export default function Login({ next }: { next: string | null }) {
   const [email, setEmail] = useState("")
@@ -49,7 +49,7 @@ export default function Login({ next }: { next: string | null }) {
         : userRole === "admin"
           ? adminLoginDestination(next)
           : userRole === "manager"
-            ? (next && destinations[next]) || "#/home"
+            ? (next && destinations[next]) || managerLoginDestination(next)
             : next?.startsWith("job/")
               ? `#/${next}`
               : (next && destinations[next]) || "#/home"
@@ -106,7 +106,7 @@ export default function Login({ next }: { next: string | null }) {
           : userRole === "admin"
             ? adminLoginDestination(next)
             : userRole === "manager"
-              ? (next && map[next]) || "#/home"
+              ? (next && map[next]) || managerLoginDestination(next)
               : next?.startsWith("job/")
                 ? `#/${next}`
                 : (next && map[next]) || "#/home"

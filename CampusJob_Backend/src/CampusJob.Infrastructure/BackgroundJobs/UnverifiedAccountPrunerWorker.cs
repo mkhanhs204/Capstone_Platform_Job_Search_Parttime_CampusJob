@@ -1,3 +1,4 @@
+using CampusJob.Application.Common.Logging;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
@@ -85,18 +86,19 @@ public class UnverifiedAccountPrunerWorker : BackgroundService
                 "UnverifiedAccountPrunerWorker: Đã xóa {Count} tài khoản chưa kích hoạt quá {Hours} giờ.",
                 candidates.Count, _options.RetentionHours);
 
-            // Ghi nhật ký hệ thống
-            var logEntry = new SystemLog
-            {
-                EventType = "UNVERIFIED_ACCOUNTS_PRUNED",
-                Category = SystemLogCategory.System,
-                Level = SystemLogLevel.Information,
-                Message = $"Tự động xóa {candidates.Count} tài khoản rác chưa kích hoạt email sau {_options.RetentionHours} giờ.",
-                Source = nameof(UnverifiedAccountPrunerWorker),
-                DetailsJson = System.Text.Json.JsonSerializer.Serialize(
-                    candidates.Select(u => new { u.Id, u.Username, u.Email, u.CreatedAtUtc })),
-                CreatedAtUtc = DateTime.UtcNow
-            };
+            // Ghi nhật ký hệ thống qua AuditLog.Create để chuẩn hóa payload & sanitize giới hạn kích thước
+            var logEntry = AuditLog.Create(
+                "UNVERIFIED_ACCOUNTS_PRUNED",
+                $"Tự động xóa {candidates.Count} tài khoản rác chưa kích hoạt email sau {_options.RetentionHours} giờ.",
+                new
+                {
+                    prunedCount = candidates.Count,
+                    retentionHours = _options.RetentionHours,
+                    accounts = candidates.Select(u => new { u.Id, u.Username, u.Email, u.CreatedAtUtc })
+                },
+                SystemLogCategory.System,
+                SystemLogLevel.Information,
+                metadata: new AuditMetadata(Source: nameof(UnverifiedAccountPrunerWorker)));
 
             dbContext.SystemLogs.Add(logEntry);
             await dbContext.SaveChangesAsync(cancellationToken);

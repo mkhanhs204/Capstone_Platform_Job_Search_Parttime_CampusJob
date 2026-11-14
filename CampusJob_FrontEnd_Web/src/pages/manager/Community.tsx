@@ -15,7 +15,7 @@ export default function CommunityPage() {
   return (
     <ManagerShell active="community" title="Kiểm duyệt cộng đồng" intro="Bài viết và bình luận bị báo cáo. Nội dung bị ẩn cần có lý do được lưu lại.">
       <div className="mb-5 flex flex-wrap gap-2">
-        {([["", "Tất cả"], ["PENDING_REVIEW", "Chờ kiểm duyệt"], ["VISIBLE", "Đang hiển thị"], ["HIDDEN", "Đã ẩn"]] as const).map(([k, l]) => <button key={k} onClick={() => setF(k)} aria-pressed={f === k} className={`rounded-full px-4 py-2 text-sm font-semibold ${f === k ? "bg-brand text-white" : "bg-white text-ink-soft hover:text-navy"}`}>{l}</button>)}
+        {([["", "Tất cả"], ["PENDING_REVIEW", "Chờ kiểm duyệt"], ["VISIBLE", "Đang hiển thị"], ["HIDDEN", "Đã ẩn"]] as const).map(([k, l]) => <button key={k} onClick={() => setF(k)} aria-pressed={f === k} className={`rounded-full px-4 py-2 text-sm font-semibold ${f === k ? "bg-brand text-white" : "border border-slate-200/90 bg-white text-ink-soft hover:text-navy"}`}>{l}</button>)}
       </div>
       {list.length ? (
         <div className="grid gap-3">

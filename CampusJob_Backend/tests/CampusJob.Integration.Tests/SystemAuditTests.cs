@@ -6,10 +6,13 @@ using CampusJob.API.Services;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Logging;
+using CampusJob.Application.Features.SystemLog.DTOs;
+using CampusJob.Application.Features.SystemLog.Query.GetSystemLogs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Logging;
 using CampusJob.Infrastructure.Persistence;
+using CampusJob.Infrastructure.Persistence.Repositories;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -193,7 +196,38 @@ public sealed class SystemAuditTests
         var errors = new ExceptionHandlingMiddleware(request.InvokeAsync, NullLogger<ExceptionHandlingMiddleware>.Instance, audit);
         await errors.InvokeAsync(context);
         var log = Assert.Single(audit.Logs); Assert.Equal("SYSTEM_ERROR", log.EventType); Assert.Equal(500, log.StatusCode);
+        Assert.NotNull(log.DurationMilliseconds);
         Assert.Contains("stackTrace", log.DetailsJson); Assert.DoesNotContain("private-error-message", log.DetailsJson);
+    }
+
+    [Fact]
+    public async Task SystemLogQuery_SupportsAscendingAndDescendingSortAcrossPagesAndCursor()
+    {
+        var options = Options();
+        var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var db = new AuditTestContext(options);
+        for (var i = 1; i <= 5; i++)
+        {
+            var entry = AuditLog.Create($"EV_{i}", $"Message {i}", category: SystemLogCategory.System, level: SystemLogLevel.Information);
+            entry.CreatedAtUtc = new DateTime(2026, 11, 1, 0, i, 0, DateTimeKind.Utc);
+            db.SystemLogs.Add(entry);
+        }
+        await db.SaveChangesAsync();
+
+        var repo = new SystemLogRepository(db, services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SystemLogRepository>.Instance);
+        var (ascPaged, total) = await repo.GetSystemLogPagedAsync(1, 2, new SystemLogFilters { SortDir = "asc" });
+        Assert.Equal(5, total);
+        Assert.Equal(new[] { "EV_1", "EV_2" }, ascPaged.Select(x => x.EventType));
+
+        var (ascCursor, _) = await repo.GetSystemLogWithCursorAsync(ascPaged.Last().Id, 2, new SystemLogFilters { SortDir = "asc" });
+        Assert.Equal(new[] { "EV_3", "EV_4" }, ascCursor.Select(x => x.EventType));
+
+        var (descPaged, _) = await repo.GetSystemLogPagedAsync(1, 2, new SystemLogFilters { SortDir = "desc" });
+        Assert.Equal(new[] { "EV_5", "EV_4" }, descPaged.Select(x => x.EventType));
+
+        var validator = new GetSystemLogsValidator();
+        validator.Validate(new GetSystemLogsQuery { SortDir = "ASC" });
+        Assert.Throws<ValidationException>(() => validator.Validate(new GetSystemLogsQuery { SortDir = "sideways" }));
     }
 
     [Fact]
