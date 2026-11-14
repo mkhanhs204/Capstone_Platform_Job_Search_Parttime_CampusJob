@@ -156,12 +156,12 @@ export default function AdminNotifications() {
 
       {/* KPI Stats */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border border-rule bg-white p-5 shadow-xs">
+        <div className="rounded-2xl border-2 border-slate-400/80 bg-white p-5 shadow-xs">
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Chiến dịch thông báo</p>
           <p className="mt-2 text-2xl font-bold text-navy">{totalBroadcasts}</p>
           <p className="mt-1 text-xs text-ink-soft">Tổng số đợt thông báo đã gửi</p>
         </div>
-        <div className="rounded-2xl border border-rule bg-white p-5 shadow-xs">
+        <div className="rounded-2xl border-2 border-slate-400/80 bg-white p-5 shadow-xs">
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Tổng lượt người nhận</p>
           <p className="mt-2 text-2xl font-bold text-navy">{totalDeliveries}</p>
           <p className="mt-1 text-xs text-ink-soft">Số tài khoản đã được phát thông báo</p>

@@ -14,4 +14,5 @@ public sealed class GetSystemLogsQuery
     public int Limit { get; set; } = 20;
     public int? PageNumber { get; set; }
     public int? PageSize { get; set; }
+    public string? SortDir { get; set; }
 }

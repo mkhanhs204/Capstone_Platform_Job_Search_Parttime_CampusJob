@@ -1,12 +1,169 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ManagerShell, ReasonModal } from "../../components/manager"
 import { Stars } from "../../components/recruiter"
-import { Button } from "../../components/ui"
+import { initials } from "../../components/seeker"
 import {
   reviewsApi,
   getErrorMessage,
   type ReviewDto,
 } from "../../api"
+
+type ReviewIconName =
+  | "star"
+  | "starFilled"
+  | "briefcase"
+  | "clock"
+  | "search"
+  | "x"
+  | "refresh"
+  | "messageSquare"
+  | "externalLink"
+  | "arrowRight"
+  | "eye"
+  | "eyeOff"
+  | "check"
+  | "alertCircle"
+
+function SvgIcon({ name, className = "size-4" }: { name: ReviewIconName; className?: string }) {
+  const props = {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.85,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    className,
+    "aria-hidden": true as const,
+  }
+
+  switch (name) {
+    case "star":
+      return (
+        <svg {...props}>
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+        </svg>
+      )
+    case "starFilled":
+      return (
+        <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+        </svg>
+      )
+    case "briefcase":
+      return (
+        <svg {...props}>
+          <rect x="2" y="7" width="20" height="14" rx="2" />
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+        </svg>
+      )
+    case "clock":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </svg>
+      )
+    case "search":
+      return (
+        <svg {...props}>
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+      )
+    case "x":
+      return (
+        <svg {...props}>
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </svg>
+      )
+    case "refresh":
+      return (
+        <svg {...props}>
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </svg>
+      )
+    case "messageSquare":
+      return (
+        <svg {...props}>
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+      )
+    case "externalLink":
+      return (
+        <svg {...props}>
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </svg>
+      )
+    case "arrowRight":
+      return (
+        <svg {...props}>
+          <path d="M5 12h14" />
+          <path d="m12 5 7 7-7 7" />
+        </svg>
+      )
+    case "eye":
+      return (
+        <svg {...props}>
+          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      )
+    case "eyeOff":
+      return (
+        <svg {...props}>
+          <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+          <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+          <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+          <line x1="2" y1="2" x2="22" y2="22" />
+        </svg>
+      )
+    case "check":
+      return (
+        <svg {...props}>
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      )
+    case "alertCircle":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      )
+  }
+}
+
+const AVATAR_PALETTE = [
+  "bg-blue-600 text-white",
+  "bg-indigo-600 text-white",
+  "bg-emerald-600 text-white",
+  "bg-amber-600 text-white",
+  "bg-rose-600 text-white",
+  "bg-violet-600 text-white",
+  "bg-cyan-600 text-white",
+]
+
+function avatarColorClass(seed: string): string {
+  let hash = 0
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0
+  }
+  return AVATAR_PALETTE[hash % AVATAR_PALETTE.length]
+}
+
+function monogramText(name: string): string {
+  const cleaned = name
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[^a-zA-ZÀ-ỹ0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  return initials(cleaned || name)
+}
 
 // Định dạng ngày giờ chuẩn Việt Nam có đầy đủ giờ, phút, ngày, tháng, năm
 function formatReviewDateTime(iso?: string | null): string {
@@ -173,19 +330,37 @@ export default function Reviews() {
     label: string
     count: number
     dotColor?: string
+    countActiveCls: string
   }> = [
-    { key: "", label: "Tất cả", count: stats.total },
-    { key: "VISIBLE", label: "Đang hiển thị", count: stats.visible, dotColor: "bg-emerald-500" },
-    { key: "HIDDEN", label: "Đã ẩn", count: stats.hidden, dotColor: "bg-rose-500" },
+    {
+      key: "",
+      label: "Tất cả",
+      count: stats.total,
+      countActiveCls: "bg-blue-50 text-blue-700 border border-blue-200/70",
+    },
+    {
+      key: "VISIBLE",
+      label: "Đang hiển thị",
+      count: stats.visible,
+      dotColor: "bg-emerald-500",
+      countActiveCls: "bg-emerald-50 text-emerald-700 border border-emerald-200/70",
+    },
+    {
+      key: "HIDDEN",
+      label: "Đã ẩn",
+      count: stats.hidden,
+      dotColor: "bg-rose-500",
+      countActiveCls: "bg-rose-50 text-rose-700 border border-rose-200/70",
+    },
   ]
 
   const starTabs = [
-    { key: null, label: "Tất cả sao", count: starCounts.all },
-    { key: 5, label: "5 ★", count: starCounts.s5 },
-    { key: 4, label: "4 ★", count: starCounts.s4 },
-    { key: 3, label: "3 ★", count: starCounts.s3 },
-    { key: 2, label: "2 ★", count: starCounts.s2 },
-    { key: 1, label: "1 ★", count: starCounts.s1 },
+    { key: null as number | null, label: "Tất cả", count: starCounts.all, isAll: true },
+    { key: 5, label: "5", count: starCounts.s5, isAll: false },
+    { key: 4, label: "4", count: starCounts.s4, isAll: false },
+    { key: 3, label: "3", count: starCounts.s3, isAll: false },
+    { key: 2, label: "2", count: starCounts.s2, isAll: false },
+    { key: 1, label: "1", count: starCounts.s1, isAll: false },
   ]
 
   const hasActiveFilters = statusFilter !== "" || starFilter !== null || q.trim() !== ""
@@ -200,7 +375,19 @@ export default function Reviews() {
     <ManagerShell
       active="reviews"
       title="Đánh giá & nhận xét"
-      intro="Quản lý các đánh giá của nhà tuyển dụng và ứng viên trực tiếp từ cơ sở dữ liệu. Ẩn các đánh giá vi phạm quy định cộng đồng."
+      intro="Quản lý các đánh giá của nhà tuyển dụng dành cho ứng viên và kiểm duyệt nội dung hiển thị."
+      compactHeader
+      action={
+        stats.avg !== "—" ? (
+          <div className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-2xs">
+            <SvgIcon name="starFilled" className="size-3.5 text-amber-500" />
+            <span className="tabular-nums">
+              TB: <strong className="font-bold text-amber-900">{stats.avg}/5</strong> ·{" "}
+              {stats.total} đánh giá
+            </span>
+          </div>
+        ) : undefined
+      }
     >
       {/* Toast thông báo nổi trên đầu */}
       {toast && (
@@ -218,16 +405,7 @@ export default function Reviews() {
                   toast.type === "reject" ? "bg-rose-500" : "bg-emerald-600"
                 }`}
               >
-                {toast.type === "reject" ? (
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                ) : (
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                )}
+                <SvgIcon name={toast.type === "reject" ? "x" : "check"} className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold leading-snug">{toast.title}</p>
@@ -244,38 +422,41 @@ export default function Reviews() {
               className="rounded-lg p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
               title="Đóng thông báo"
             >
-              <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+              <SvgIcon name="x" className="size-4" />
             </button>
           </div>
         </div>
       )}
 
-      {/* Thanh công cụ & Bộ lọc */}
-      <div className="mb-6 space-y-3">
-        {/* Hàng 1: Tabs trạng thái bên trái + Ô tìm kiếm & Nút làm mới bên phải */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-100/90 p-1.5 border border-slate-200/80 shadow-2xs">
+      {/* Thanh công cụ lọc 2 tầng hợp nhất */}
+      <div className="mb-4 overflow-hidden rounded-2xl border-2 border-slate-400/80 bg-white shadow-2xs">
+        {/* Tầng 1: Tabs trạng thái & Đếm kết quả */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 bg-slate-50/75 px-3 py-2">
+          <div
+            role="tablist"
+            aria-label="Lọc trạng thái hiển thị"
+            className="flex flex-wrap items-center gap-1"
+          >
             {statusTabs.map((tab) => {
               const active = statusFilter === tab.key
               return (
                 <button
                   key={tab.key}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setStatusFilter(tab.key)}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-[13px] sm:text-sm xl:text-[15px] font-semibold transition-all cursor-pointer ${
                     active
-                      ? "bg-white text-navy font-bold shadow-xs ring-1 ring-slate-900/5"
-                      : "text-slate-600 hover:text-navy hover:bg-white/60"
+                      ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/80"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
                   }`}
                 >
                   {tab.dotColor && <span className={`size-2 rounded-full ${tab.dotColor}`} />}
                   <span>{tab.label}</span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors ${
-                      active ? "bg-brand text-white" : "bg-slate-200/80 text-slate-600"
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums transition-colors ${
+                      active ? tab.countActiveCls : "bg-slate-200/75 text-slate-600"
                     }`}
                   >
                     {tab.count}
@@ -285,67 +466,57 @@ export default function Reviews() {
             })}
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative w-full sm:w-72 md:w-80">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="11" cy="11" r="8" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
-              </div>
-              <input
-                type="text"
-                aria-label="Tìm kiếm đánh giá"
-                placeholder="Tìm việc, công ty, ứng viên, nhận xét…"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                className="w-full rounded-2xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs font-medium text-navy placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 shadow-2xs transition"
-              />
-              {q && (
-                <button
-                  type="button"
-                  onClick={() => setQ("")}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-navy cursor-pointer"
-                  title="Xóa tìm kiếm"
-                >
-                  <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={loadReviews}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:text-brand hover:border-brand/40 shadow-2xs transition cursor-pointer disabled:opacity-50"
-              title="Tải lại từ cơ sở dữ liệu"
-            >
-              <svg
-                className={`size-3.5 text-slate-500 ${loading ? "animate-spin text-brand" : ""}`}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
+          <div className="flex items-center gap-2 px-1 text-xs font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-slate-600">
+              <strong className="font-bold text-slate-900 tabular-nums">
+                {filteredReviews.length}
+              </strong>
+              <span>/ {reviews.length} đánh giá</span>
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 transition cursor-pointer"
               >
-                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-              </svg>
-              <span className="hidden sm:inline">Làm mới</span>
-            </button>
+                <SvgIcon name="x" className="size-3" />
+                <span>Đặt lại</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Hàng 2: Bộ lọc theo số sao & Thống kê kết quả */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-2.5 border border-slate-200/80 shadow-2xs">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Bộ lọc số sao">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 flex items-center gap-1">
-              <svg className="size-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-              </svg>
-              <span>Xếp hạng:</span>
-            </span>
+        {/* Tầng 2: Ô tìm kiếm rộng rãi & Bộ lọc số sao */}
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5 px-3 py-2.5">
+          <div className="relative flex-1 min-w-[230px]">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+              <SvgIcon name="search" className="size-4" />
+            </div>
+            <input
+              type="text"
+              aria-label="Tìm kiếm đánh giá"
+              placeholder="Tìm việc làm, công ty, ứng viên, nhận xét…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="w-full h-9.5 rounded-xl border border-slate-200/90 bg-slate-50/60 pl-9 pr-9 text-[13.5px] font-medium text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition"
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={() => setQ("")}
+                className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                title="Xóa tìm kiếm"
+              >
+                <SvgIcon name="x" className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/70 bg-slate-100/80 p-1"
+            role="group"
+            aria-label="Bộ lọc số sao"
+          >
             {starTabs.map((s) => {
               const active = starFilter === s.key
               return (
@@ -353,17 +524,23 @@ export default function Reviews() {
                   key={String(s.key)}
                   type="button"
                   onClick={() => setStarFilter(s.key)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12.5px] sm:text-[13px] transition-all cursor-pointer ${
                     active
-                      ? "bg-brand text-white font-bold shadow-xs ring-1 ring-brand/30"
-                      : "bg-slate-50 text-slate-600 hover:text-navy hover:bg-slate-100 border border-slate-200/60 font-medium"
+                      ? "bg-white text-amber-800 font-semibold shadow-2xs ring-1 ring-slate-200/80"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60 font-medium"
                   }`}
                   aria-pressed={active}
                 >
                   <span>{s.label}</span>
+                  {!s.isAll && (
+                    <SvgIcon
+                      name="starFilled"
+                      className={`size-3 ${active ? "text-amber-500" : "text-amber-400"}`}
+                    />
+                  )}
                   <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold transition-colors ${
-                      active ? "bg-white/25 text-white" : "bg-slate-200/70 text-slate-600"
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums transition-colors ${
+                      active ? "bg-amber-50 text-amber-800" : "bg-slate-200/75 text-slate-600"
                     }`}
                   >
                     {s.count}
@@ -372,215 +549,266 @@ export default function Reviews() {
               )
             })}
           </div>
-
-          <div className="flex items-center gap-3 px-2 text-xs text-slate-500 font-medium">
-            <span>
-              Hiển thị <strong className="text-navy font-semibold">{filteredReviews.length}</strong> / {reviews.length} đánh giá
-            </span>
-            {stats.avg !== "—" && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 border border-amber-200/60">
-                <span className="text-amber-500">★</span>
-                <span>TB: {stats.avg}/5</span>
-              </span>
-            )}
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="text-brand hover:underline font-semibold cursor-pointer"
-              >
-                Đặt lại bộ lọc
-              </button>
-            )}
-          </div>
         </div>
       </div>
 
       {/* Thông báo lỗi nếu có */}
       {error && (
-        <div className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-xs font-semibold text-rose-800">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3 text-xs sm:text-sm font-medium text-rose-700">
           <div className="flex items-center gap-2">
-            <svg className="size-4 shrink-0 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
+            <SvgIcon name="alertCircle" className="size-4 shrink-0" />
             <span>{error}</span>
           </div>
-          <Button variant="ghost" className="!px-3 !py-1 text-xs" onClick={loadReviews}>
+          <button
+            type="button"
+            onClick={loadReviews}
+            className="shrink-0 font-semibold underline hover:text-rose-900 cursor-pointer"
+          >
             Thử lại
-          </Button>
+          </button>
         </div>
       )}
 
       {/* Nội dung danh sách đánh giá */}
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
-          <svg
-            className="mx-auto size-8 animate-spin text-brand"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-          </svg>
-          <p className="mt-3 text-sm font-semibold text-navy">Đang tải đánh giá từ cơ sở dữ liệu...</p>
-          <p className="mt-1 text-xs text-slate-500">Hệ thống đang đồng bộ dữ liệu thực tế từ máy chủ.</p>
+        <div className="rounded-2xl border-2 border-slate-400/80 bg-white p-12 text-center shadow-2xs">
+          <div className="mx-auto size-8 animate-spin rounded-full border-3 border-blue-600 border-t-transparent" />
+          <p className="mt-3 text-sm font-semibold text-slate-900">
+            Đang tải đánh giá từ cơ sở dữ liệu...
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Hệ thống đang đồng bộ dữ liệu thực tế từ máy chủ.
+          </p>
         </div>
       ) : filteredReviews.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white/70 p-12 text-center">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 mb-3">
-            <svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-            </svg>
+        <div className="rounded-2xl border-2 border-dashed border-slate-400/75 bg-slate-50/50 p-12 text-center">
+          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-slate-400 shadow-2xs">
+            <SvgIcon name="star" className="size-6" />
           </div>
-          <p className="font-display text-lg font-bold text-navy">Không tìm thấy đánh giá nào</p>
+          <p className="font-display text-lg font-bold text-slate-900">
+            Không tìm thấy đánh giá nào
+          </p>
           <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
             {hasActiveFilters
               ? "Không có đánh giá nào thỏa mãn điều kiện lọc và tìm kiếm hiện tại."
               : "Cơ sở dữ liệu hiện tại chưa có đánh giá nào được ghi nhận."}
           </p>
           {hasActiveFilters && (
-            <div className="mt-4">
-              <Button variant="ghost" className="!px-4 !py-1.5 text-xs font-semibold" onClick={resetFilters}>
-                Đặt lại bộ lọc
-              </Button>
-            </div>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+            >
+              <SvgIcon name="x" className="size-3.5" />
+              <span>Đặt lại bộ lọc</span>
+            </button>
           )}
         </div>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           {filteredReviews.map((r) => {
             const isHidden = r.isHidden
+            const recruiterRaw = r.companyName || r.recruiterName
+            const recruiterDisplay =
+              recruiterRaw || (r.recruiterId ? `Nhà tuyển dụng #${r.recruiterId}` : "Nhà tuyển dụng")
+            const seekerDisplay = r.jobSeekerName || (r.jobSeekerId ? `Ứng viên #${r.jobSeekerId}` : "Ứng viên")
+
             return (
-              <div
+              <article
                 key={r.id}
-                className={`rounded-2xl border p-5 shadow-xs transition hover:shadow-md ${
+                className={`group relative overflow-hidden rounded-2xl border-2 bg-white shadow-2xs transition-all duration-150 hover:shadow-md ${
                   isHidden
-                    ? "border-rose-200/80 bg-rose-50/20"
-                    : "border-slate-200/90 bg-white"
+                    ? "border-rose-400/80 hover:border-rose-500"
+                    : "border-slate-400/80 hover:border-slate-500"
                 }`}
               >
-                {/* Hàng 1: ID, Tiêu đề bài viết, Ngày giờ tạo, Đánh giá sao, Trạng thái */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
-                      #{r.id}
-                    </span>
+                <div
+                  className={`h-[3px] w-full ${
+                    isHidden
+                      ? "bg-gradient-to-r from-rose-400 to-pink-400"
+                      : "bg-gradient-to-r from-emerald-500 to-teal-400"
+                  }`}
+                />
 
-                    {r.jobTitle && (
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 border border-sky-200/60">
-                        <svg className="size-3.5 text-sky-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
-                          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-                        </svg>
-                        <span>{r.jobTitle}</span>
-                      </span>
-                    )}
+                <div className="p-4 sm:px-5 sm:py-4">
+                  {/* Hàng 1: Ô điểm đánh giá, ID + Job Title + Thời gian, & Badge Trạng thái */}
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div
+                        className={`mt-0.5 flex size-10 shrink-0 flex-col items-center justify-center rounded-xl border ${
+                          isHidden
+                            ? "border-rose-200/80 bg-rose-50 text-rose-700"
+                            : "border-amber-200/80 bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        <span className="text-[13px] font-bold leading-none tabular-nums">
+                          {r.rating}.0
+                        </span>
+                        <SvgIcon
+                          name="starFilled"
+                          className={`mt-0.5 size-2.5 ${isHidden ? "text-rose-400" : "text-amber-500"}`}
+                        />
+                      </div>
 
-                    <span className="text-xs text-slate-400 flex items-center gap-1">
-                      <svg className="size-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <circle cx="12" cy="12" r="10" />
-                        <polyline points="12 6 12 12 16 14" />
-                      </svg>
-                      {formatReviewDateTime(r.createdAtUtc)}
-                    </span>
-                  </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                          <span className="inline-flex items-center rounded-md border border-slate-200/80 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                            #{r.id}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-md border border-sky-200/70 bg-sky-50 px-2 py-0.5 text-[11.5px] font-semibold text-sky-700">
+                            <SvgIcon name="briefcase" className="size-3" />
+                            <span>Đánh giá ứng viên</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-medium text-slate-500">
+                            <SvgIcon name="clock" className="size-3.5 text-slate-400" />
+                            <span>{formatReviewDateTime(r.createdAtUtc)}</span>
+                          </span>
+                        </div>
 
-                  <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-1.5">
-                      <Stars value={r.rating} size="sm" />
-                      <span className="text-xs font-bold text-amber-700">
-                        ({r.rating}/5)
-                      </span>
+                        <h3 className="mt-1 font-display text-[15px] sm:text-base font-bold text-slate-900 leading-snug line-clamp-1">
+                          {r.jobTitle || `Đánh giá công việc #${r.jobId}`}
+                        </h3>
+                      </div>
                     </div>
 
-                    {isHidden ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 border border-rose-200">
-                        <span className="size-1.5 rounded-full bg-rose-500" />
-                        Đã ẩn
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="hidden sm:flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/70 px-2.5 py-1">
+                        <Stars value={r.rating} size="sm" />
+                        <span className="text-xs font-bold text-amber-700 tabular-nums">
+                          ({r.rating}/5)
+                        </span>
+                      </div>
+
+                      {isHidden ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
+                          <span className="size-1.5 rounded-full bg-rose-500" />
+                          <span>Đã ẩn</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                          <span className="size-1.5 rounded-full bg-emerald-500" />
+                          <span>Đang hiển thị</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Hàng 2: 2 cột Bento (Bên đánh giá -> Ứng viên & Nội dung nhận xét) */}
+                  <div className="mt-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+                    {/* Cột trái: Nhà tuyển dụng -> Ứng viên */}
+                    <div className="lg:col-span-6 flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <span
+                          className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${avatarColorClass(
+                            recruiterDisplay,
+                          )}`}
+                        >
+                          {monogramText(recruiterRaw || "NTD")}
+                        </span>
+                        <div className="min-w-0">
+                          <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                            Nhà tuyển dụng
+                          </span>
+                          <span className="block truncate text-[13px] font-bold text-slate-900" title={recruiterDisplay}>
+                            {recruiterDisplay}
+                          </span>
+                        </div>
+                      </div>
+
+                      <SvgIcon name="arrowRight" className="size-4 shrink-0 text-slate-300" />
+
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <span
+                          className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${avatarColorClass(
+                            seekerDisplay,
+                          )}`}
+                        >
+                          {monogramText(seekerDisplay)}
+                        </span>
+                        <div className="min-w-0">
+                          <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                            Ứng viên
+                          </span>
+                          <span className="block truncate text-[13px] font-bold text-slate-900" title={seekerDisplay}>
+                            {seekerDisplay}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Cột phải: Nội dung nhận xét */}
+                    <div
+                      className={`lg:col-span-6 flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 ${
+                        isHidden
+                          ? "border-rose-200/70 bg-rose-50/40"
+                          : "border-indigo-200/70 bg-indigo-50/35"
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg ${
+                          isHidden
+                            ? "bg-rose-100 text-rose-600"
+                            : "bg-indigo-100 text-indigo-600"
+                        }`}
+                      >
+                        <SvgIcon name="messageSquare" className="size-3.5" />
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
-                        <span className="size-1.5 rounded-full bg-emerald-500" />
-                        Đang hiển thị
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Hàng 2: Đối tượng: Nhà tuyển dụng → Ứng viên */}
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                  <div className="inline-flex items-center gap-1.5 font-medium">
-                    <span className="text-slate-400">Nhà tuyển dụng:</span>
-                    <span className="font-bold text-navy">
-                      {r.companyName || r.recruiterName || r.recruiterId}
-                    </span>
-                  </div>
-                  <span className="text-slate-300">→</span>
-                  <div className="inline-flex items-center gap-1.5 font-medium">
-                    <span className="text-slate-400">Ứng viên:</span>
-                    <span className="font-bold text-navy">
-                      {r.jobSeekerName || r.jobSeekerId}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Hàng 3: Khung nhận xét */}
-                <div className="mt-3 rounded-xl bg-slate-50/80 p-3 border border-slate-200/60 text-sm text-slate-800 leading-relaxed">
-                  {r.comment ? (
-                    <p className="italic">“{r.comment}”</p>
-                  ) : (
-                    <p className="italic text-slate-400 text-xs">
-                      (Không có nhận xét bằng văn bản)
-                    </p>
-                  )}
-                </div>
-
-                {/* Hàng 4: Các nút hành động */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-2">
-                  <div>
-                    {r.jobId > 0 && (
-                      <a
-                        href={`/#/job/${r.jobId}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-brand hover:border-brand/40 shadow-2xs transition"
-                      >
-                        <span>Mở bài viết</span>
-                        <svg className="size-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                          <polyline points="15 3 21 3 21 9" />
-                          <line x1="10" y1="14" x2="21" y2="3" />
-                        </svg>
-                      </a>
-                    )}
+                      <div className="min-w-0 flex-1">
+                        {r.comment ? (
+                          <p className="text-[13.5px] font-medium text-slate-800 leading-relaxed">
+                            “{r.comment}”
+                          </p>
+                        ) : (
+                          <p className="text-xs italic text-slate-400 leading-relaxed">
+                            (Không có nhận xét bằng văn bản)
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {isHidden ? (
-                      <Button
-                        variant="ghost"
-                        className="!px-4 !py-1.5 !text-xs font-semibold !text-emerald-700 hover:!bg-emerald-50 !border !border-emerald-200 shadow-2xs"
-                        disabled={togglingId === r.id}
-                        onClick={() => handleUnhideReview(r)}
-                      >
-                        {togglingId === r.id ? "Đang xử lý..." : "Hiện lại"}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        className="!px-4 !py-1.5 !text-xs font-semibold !text-rose-600 hover:!bg-rose-50 !border !border-rose-200 shadow-2xs"
-                        disabled={togglingId === r.id}
-                        onClick={() => setHidingReview(r)}
-                      >
-                        Ẩn đánh giá
-                      </Button>
-                    )}
+                  {/* Hàng 3: Footer liên kết bài viết & Thao tác ẩn/hiện */}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5">
+                    <div>
+                      {r.jobId > 0 && (
+                        <a
+                          href={`/#/job/${r.jobId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition"
+                        >
+                          <span>Xem tin tuyển dụng</span>
+                          <SvgIcon name="externalLink" className="size-3.5 text-slate-400" />
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {isHidden ? (
+                        <button
+                          type="button"
+                          disabled={togglingId === r.id}
+                          onClick={() => handleUnhideReview(r)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 transition disabled:opacity-50 cursor-pointer"
+                        >
+                          <SvgIcon name="eye" className="size-3.5" />
+                          <span>{togglingId === r.id ? "Đang xử lý..." : "Hiện lại"}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={togglingId === r.id}
+                          onClick={() => setHidingReview(r)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/60 hover:bg-rose-100 px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition disabled:opacity-50 cursor-pointer"
+                        >
+                          <SvgIcon name="eyeOff" className="size-3.5" />
+                          <span>Ẩn đánh giá</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              </article>
             )
           })}
         </div>
@@ -596,9 +824,17 @@ export default function Reviews() {
           onClose={() => setHidingReview(null)}
           onSubmit={(reason) => handleHideReview(hidingReview, reason)}
         >
-          <div className="mb-2 rounded-xl bg-slate-50 p-3 border border-slate-200/80 text-xs text-slate-600 space-y-1">
+          <div className="mb-2 rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
             <p>
-              Đánh giá của <strong>{hidingReview.companyName || hidingReview.recruiterName || "Nhà tuyển dụng"}</strong> dành cho ứng viên <strong>{hidingReview.jobSeekerName || "Ứng viên"}</strong> sẽ bị ẩn khỏi hồ sơ và bài tuyển dụng công khai.
+              Đánh giá của{" "}
+              <strong className="text-slate-900">
+                {hidingReview.companyName || hidingReview.recruiterName || "Nhà tuyển dụng"}
+              </strong>{" "}
+              dành cho ứng viên{" "}
+              <strong className="text-slate-900">
+                {hidingReview.jobSeekerName || "Ứng viên"}
+              </strong>{" "}
+              sẽ bị ẩn khỏi hồ sơ và bài tuyển dụng công khai.
             </p>
           </div>
         </ReasonModal>

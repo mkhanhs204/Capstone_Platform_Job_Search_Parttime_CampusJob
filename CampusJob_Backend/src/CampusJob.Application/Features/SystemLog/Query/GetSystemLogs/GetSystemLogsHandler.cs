@@ -21,7 +21,8 @@ namespace CampusJob.Application.Features.SystemLog.Query.GetSystemLogs
                 Category = query.Category,
                 Level = query.Level,
                 FromUtc = query.FromUtc,
-                ToUtcExclusive = query.ToUtc
+                ToUtcExclusive = query.ToUtc,
+                SortDir = query.SortDir?.Trim().ToLowerInvariant()
             };
 
             int effectivePageSize = query.PageSize ?? query.Limit;

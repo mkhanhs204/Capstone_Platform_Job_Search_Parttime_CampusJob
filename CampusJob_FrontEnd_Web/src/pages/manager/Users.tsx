@@ -27,7 +27,7 @@ export default function MUsers() {
               <td>{roleLabel[u.role]}</td><td><Pill t={statusLabel[u.status]} /></td>
               <td className="px-5 text-right">{u.status === "BLOCKED" ? <button className="font-semibold text-brand hover:underline" onClick={() => setAct({ u, block: false })}>Bỏ chặn</button> : u.status === "ACTIVE" ? <button className="font-semibold text-danger hover:underline" onClick={() => setAct({ u, block: true })}>Chặn</button> : <span className="text-ink-soft">—</span>}</td>
             </tr>))}</tbody></table></div></Card>
-      ) : <Empty title="Không tìm thấy tài khoản" text="Thử đổi từ khóa tìm kiếm." href="#/m/users" cta="Xóa bộ lọc" />}
+      ) : <Empty title="Không tìm thấy tài khoản" text="Thử đổi từ khóa tìm kiếm." href="/manager/users" cta="Xóa bộ lọc" />}
       {act && <ReasonModal title={act.block ? `Chặn ${act.u.name}` : `Bỏ chặn ${act.u.name}`} danger={act.block} onClose={() => setAct(null)} onSubmit={(v) => mactions.setUser(act.u.id, act.block ? "BLOCKED" : "ACTIVE", v)} />}
     </ManagerShell>
   )
