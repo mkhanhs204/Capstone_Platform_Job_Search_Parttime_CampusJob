@@ -163,10 +163,19 @@
   }
 }
 
+@keyframes marquee-ltr {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
 .animate-marquee-rtl {
   display: flex;
   width: max-content;
-  animation: marquee-rtl 32s linear infinite;
+  animation: marquee-rtl 96s linear infinite;
   will-change: transform;
 }
 
@@ -174,9 +183,21 @@
   animation-play-state: paused;
 }
 
+.animate-marquee-ltr {
+  display: flex;
+  width: max-content;
+  animation: marquee-ltr 36s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-ltr:hover {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .floaty { animation: none; }
   .animate-marquee-rtl { animation: none; }
+  .animate-marquee-ltr { animation: none; }
 }
 
 /* Thanh cuộn siêu mảnh bo tròn hiện đại (thay thế thanh cuộn mặc định) */

@@ -121,7 +121,7 @@ export function SeekerShell({ active, title, intro, children, action }: { active
                     key={n.key}
                     href={n.href}
                     aria-current={isActive ? "page" : undefined}
-                    className={`flex shrink-0 items-center justify-between gap-3 whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-all ${
+                    className={`flex shrink-0 items-center justify-between gap-3 whitespace-nowrap rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-colors duration-100 ${
                       isActive
                         ? "bg-brand text-white font-semibold shadow-[0_10px_25px_-8px_rgba(37,99,235,0.55)]"
                         : "text-ink-soft hover:bg-mist hover:text-navy"
