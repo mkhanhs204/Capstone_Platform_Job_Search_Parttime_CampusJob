@@ -116,13 +116,18 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             var baseQuery = ApplyFilters(context.SystemLogs.AsNoTracking(), filters);
             var totalCount = await baseQuery.CountAsync(cancellationToken);
 
+            var asc = string.Equals(filters.SortDir, "asc", StringComparison.OrdinalIgnoreCase);
             var query = baseQuery;
             if (afterId.HasValue)
-                query = query.Where(log => log.Id < afterId.Value);
+                query = asc
+                    ? query.Where(log => log.Id > afterId.Value)
+                    : query.Where(log => log.Id < afterId.Value);
 
-            var logsQuery = query
-                .OrderByDescending(log => log.Id)
-                .Take(take);
+            var ordered = asc
+                ? query.OrderBy(log => log.Id)
+                : query.OrderByDescending(log => log.Id);
+
+            var logsQuery = ordered.Take(take);
 
             var items = await ProjectToDto(logsQuery).ToListAsync(cancellationToken);
             return (items, totalCount);
@@ -137,9 +142,13 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             var baseQuery = ApplyFilters(context.SystemLogs.AsNoTracking(), filters);
             var totalCount = await baseQuery.CountAsync(cancellationToken);
 
+            var asc = string.Equals(filters.SortDir, "asc", StringComparison.OrdinalIgnoreCase);
             var skip = Math.Max(0, (pageNumber - 1) * pageSize);
-            var logsQuery = baseQuery
-                .OrderByDescending(log => log.Id)
+            var ordered = asc
+                ? baseQuery.OrderBy(log => log.Id)
+                : baseQuery.OrderByDescending(log => log.Id);
+
+            var logsQuery = ordered
                 .Skip(skip)
                 .Take(pageSize);
 

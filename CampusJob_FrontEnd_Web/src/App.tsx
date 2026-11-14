@@ -113,14 +113,14 @@ export default function App() {
 
   const isA = s.route === "admin"
 
-  const isM = s.route === "m"
+  const isM = s.route === "manager"
 
   const blocked = (guarded.includes(s.route) || isR || isA || isM) && !user
   const home =
     user?.role === "admin"
       ? "/admin"
       : user?.role === "manager"
-        ? "#/m"
+        ? "/manager"
         : user?.role === "recruiter"
           ? "#/r"
           : "#/home"
@@ -151,7 +151,10 @@ export default function App() {
       setAuthReady(true)
 
       const current = parseAppLocation(window.location)
-      const next = current.route === "admin" ? `?next=${encodeURIComponent(current.path + (current.query ? "?" + current.query : ""))}` : ""
+      const next =
+        current.route === "admin" || current.route === "manager"
+          ? `?next=${encodeURIComponent(current.path + (current.query ? "?" + current.query : ""))}`
+          : ""
       navigate("/#/login" + next, true)
     }
 
@@ -261,8 +264,8 @@ export default function App() {
       const link = event.target instanceof Element ? event.target.closest("a") : null
       if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
       const url = new URL(link.href)
-      const isCurrentManaged = /^\/(admin|community)(?:\/|$)/.test(window.location.pathname)
-      const isTargetManaged = /^\/(admin|community)(?:\/|$)/.test(url.pathname)
+      const isCurrentManaged = /^\/(admin|manager|community)(?:\/|$)/.test(window.location.pathname)
+      const isTargetManaged = /^\/(admin|manager|community)(?:\/|$)/.test(url.pathname)
       if (url.origin !== window.location.origin || (!isCurrentManaged && !isTargetManaged)) return
       event.preventDefault()
       navigate(url.pathname + url.search + url.hash)
@@ -439,7 +442,7 @@ export default function App() {
 
       break
 
-    case "m":
+    case "manager":
       switch (s.arg) {
         case "jobs":
           page = <MJobs />
@@ -475,6 +478,10 @@ export default function App() {
 
         case "history":
           page = <MHistory />
+          break
+
+        case "notifications":
+          page = <Notifications />
           break
 
         case "account":

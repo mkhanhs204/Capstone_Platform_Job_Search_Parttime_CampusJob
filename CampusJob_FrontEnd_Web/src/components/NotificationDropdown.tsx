@@ -33,7 +33,7 @@ export function NotificationDropdown({
 
   const { user, notifs, unreadNotifs, unreadNotificationCount } = useStore()
   const unread = unreadNotificationCount
-  const targetUrl = notificationsUrl || (user?.role === "admin" ? "/admin/notifications" : "#/notifications")
+  const targetUrl = notificationsUrl || (user?.role === "admin" ? "/admin/notifications" : user?.role === "manager" ? "/manager/notifications" : "#/notifications")
 
   // Click outside to close
   useEffect(() => {
@@ -110,9 +110,8 @@ export function NotificationDropdown({
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </svg>
         {unread > 0 && (
-          <span className="absolute -top-1 -right-1 flex min-w-4 h-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white shadow-xs">
-            <span className="absolute -inset-0.5 rounded-full bg-brand/50 animate-ping" />
-            <span className="relative z-10">{unread > 99 ? "99+" : unread}</span>
+          <span className="absolute -right-1 -top-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white ring-2 ring-white shadow-xs">
+            {unread > 99 ? "99+" : unread}
           </span>
         )}
       </button>

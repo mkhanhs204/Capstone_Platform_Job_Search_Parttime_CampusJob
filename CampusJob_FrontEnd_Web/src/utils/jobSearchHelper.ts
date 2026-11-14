@@ -1,6 +1,9 @@
+import { foldVi } from "./viText.ts"
 import type { CategoryDto } from "../api/categories"
 import type { JobSummaryDto, MatchingJobDto } from "../api/jobs"
 import { districts, money } from "../data"
+
+export { foldVi }
 
 export interface SearchHistoryItem {
   keyword: string
@@ -36,19 +39,6 @@ export interface QuickJobPreviewItem {
 const STORAGE_PREFIX = "campusjob_search_history_"
 const MAX_HISTORY_ITEMS = 12
 export const SEARCH_HISTORY_EVENT = "cjs-search-history-change"
-
-/**
- * Chuẩn hóa chuỗi tiếng Việt: bỏ dấu, chuyển đ -> d, viết thường, gọn khoảng trắng
- */
-export function foldVi(input: string): string {
-  return (input || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, "d")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim()
-}
 
 function getStorageKey(userKey?: string | null): string {
   const safeKey = userKey?.trim() ? userKey.trim().toLowerCase() : "guest"

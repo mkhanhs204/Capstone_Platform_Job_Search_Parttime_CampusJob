@@ -1,11 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AdminShell, showAdminToast } from "../../components/admin"
 import SearchClearButton from "../../components/SearchClearButton"
 import AdminLogDetailsDrawer from "../../components/AdminLogDetailsDrawer"
 import { Card, Toggle, Modal } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import { validateDateRange } from "../../utils/formValidation"
-import { adminApi, type Params } from "../../api/admin"
+import { adminApi, type Params, type SystemLog } from "../../api/admin"
+import { parseAppLocation } from "../../routing"
+import {
+  SYSTEM_EVENT_TYPES,
+  findEventTypeInfo,
+  httpStatusBadgeClass,
+  normalizeLogCategory,
+  normalizeLogLevel,
+  type EventTypeInfo,
+} from "../../utils/adminLogHelpers"
 import {
   DataState,
   dateRange,
@@ -14,85 +23,14 @@ import {
   vietnamDate,
 } from "../../components/adminData"
 
-export interface EventTypeInfo {
-  code: string
-  name: string
-  category: "Xác thực" | "Hệ thống" | "Sao lưu" | "Kiểm duyệt" | "Ứng tuyển" | "Thanh toán" | "Bảo mật"
-  description: string
+export { SYSTEM_EVENT_TYPES, type EventTypeInfo }
+
+function formatVietnamDateTime(value?: string | null): string {
+  if (!value) return "—"
+  const d = new Date(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/i.test(value) ? value : value + "Z")
+  if (Number.isNaN(d.getTime())) return "—"
+  return d.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
 }
-
-export const SYSTEM_EVENT_TYPES: EventTypeInfo[] = [
-  // 1. Xác thực & Tài khoản
-  { code: "LOGIN_SUCCESS", name: "Đăng nhập thành công", category: "Xác thực", description: "Người dùng đăng nhập thành công vào hệ thống (Local hoặc Google OAuth)" },
-  { code: "LOGIN_FAILED", name: "Đăng nhập thất bại", category: "Xác thực", description: "Nhập sai email hoặc mật khẩu không chính xác" },
-  { code: "LOGIN_REJECTED", name: "Đăng nhập bị từ chối", category: "Xác thực", description: "Tài khoản bị khóa, đình chỉ hoặc chưa được kích hoạt" },
-  { code: "USER_LOGOUT", name: "Đăng xuất", category: "Xác thực", description: "Người dùng chủ động đăng xuất khỏi phiên làm việc hiện tại" },
-  { code: "TOKEN_REFRESHED", name: "Làm mới phiên", category: "Xác thực", description: "Gia hạn phiên đăng nhập thành công qua Refresh Token" },
-  { code: "EMAIL_VERIFIED", name: "Xác thực Email", category: "Xác thực", description: "Xác minh địa chỉ email thành công thông qua mã OTP" },
-  { code: "PASSWORD_CHANGED", name: "Đổi mật khẩu", category: "Xác thực", description: "Người dùng thay đổi mật khẩu tài khoản thành công" },
-  { code: "PASSWORD_RESET", name: "Đặt lại mật khẩu", category: "Xác thực", description: "Khôi phục hoặc đặt lại mật khẩu mới qua liên kết/OTP" },
-  { code: "USER_CREATED", name: "Tạo tài khoản", category: "Xác thực", description: "Tài khoản người dùng mới được khởi tạo trên hệ thống" },
-  { code: "USER_DELETED", name: "Xóa tài khoản", category: "Xác thực", description: "Tài khoản người dùng bị xóa khỏi hệ thống" },
-  { code: "USER_ROLE_CHANGED", name: "Thay đổi vai trò", category: "Xác thực", description: "Phân quyền quản trị hoặc thay đổi vai trò (ADMIN, RECRUITER, JOBSEEKER)" },
-  { code: "ACCOUNT_STATUS_CHANGED", name: "Đổi trạng thái tài khoản", category: "Xác thực", description: "Kích hoạt, tạm khóa hoặc đình chỉ tài khoản người dùng" },
-
-  // 2. Hệ thống & Tác vụ ngầm
-  { code: "SYSTEM_ERROR", name: "Lỗi hệ thống", category: "Hệ thống", description: "Ngoại lệ máy chủ (HTTP 500) hoặc lỗi dịch vụ chưa xử lý" },
-  { code: "WORKER_STARTED", name: "Worker khởi động", category: "Hệ thống", description: "Tiến trình chạy ngầm (AI Moderation, Expiration, Outbox) được khởi động" },
-  { code: "JOB_STARTED", name: "Bắt đầu tác vụ nền", category: "Hệ thống", description: "Background job bắt đầu chu kỳ quét và xử lý nghiệp vụ" },
-  { code: "JOB_COMPLETED", name: "Hoàn tất tác vụ nền", category: "Hệ thống", description: "Background job hoàn tất chu kỳ xử lý dữ liệu nền" },
-  { code: "JOB_FAILED", name: "Tác vụ nền gặp lỗi", category: "Hệ thống", description: "Lỗi phát sinh trong quá trình thực thi tác vụ nền" },
-  { code: "JOB_CANCELLED", name: "Tác vụ nền bị hủy", category: "Hệ thống", description: "Tác vụ nền dừng theo yêu cầu của hệ thống hoặc tiến trình" },
-  { code: "EXTERNAL_SERVICE_FAILED", name: "Lỗi dịch vụ ngoài", category: "Hệ thống", description: "Gọi dịch vụ tích hợp bên thứ ba thất bại (Gemini AI, Resend, TrackAsia)" },
-
-  // 3. Sao lưu & Khôi phục dữ liệu
-  { code: "BACKUP_REQUESTED", name: "Yêu cầu sao lưu", category: "Sao lưu", description: "Quản trị viên gửi yêu cầu tạo bản sao lưu cơ sở dữ liệu MySQL" },
-  { code: "BACKUP_STARTED", name: "Bắt đầu sao lưu", category: "Sao lưu", description: "Tiến trình mysqldump tạo tệp nén .sql.gz bắt đầu chạy" },
-  { code: "BACKUP_COMPLETED", name: "Sao lưu thành công", category: "Sao lưu", description: "Tệp sao lưu cơ sở dữ liệu được tạo và lưu trữ an toàn" },
-  { code: "BACKUP_FAILED", name: "Sao lưu thất bại", category: "Sao lưu", description: "Tiến trình sao lưu gặp lỗi hoặc vượt quá thời gian lease" },
-  { code: "BACKUP_RECOVERY_FAILED", name: "Phục hồi sao lưu thất bại", category: "Sao lưu", description: "Các tác vụ sao lưu hết hạn vượt quá số lần thử lại tối đa" },
-  { code: "RESTORE_REQUESTED", name: "Yêu cầu khôi phục", category: "Sao lưu", description: "Quản trị viên gửi yêu cầu khôi phục cơ sở dữ liệu từ file sao lưu" },
-  { code: "RESTORE_STARTED", name: "Bắt đầu khôi phục", category: "Sao lưu", description: "Tiến trình nạp dữ liệu từ bản sao lưu bắt đầu thực thi" },
-  { code: "RESTORE_COMPLETED", name: "Khôi phục thành công", category: "Sao lưu", description: "Dữ liệu cơ sở dữ liệu đã được khôi phục nguyên vẹn" },
-  { code: "RESTORE_RECOVERY_FAILED", name: "Phục hồi tác vụ khôi phục thất bại", category: "Sao lưu", description: "Đánh dấu thất bại cho tác vụ khôi phục đã quá hạn xử lý" },
-
-  // 4. Kiểm duyệt & Báo cáo vi phạm
-  { code: "MODERATION_ACTION", name: "Quyết định kiểm duyệt", category: "Kiểm duyệt", description: "Quản trị viên thực hiện hành động duyệt/từ chối/khóa nội dung" },
-  { code: "COMMUNITY_POST_FLAGGED", name: "Bài viết bị gắn cờ", category: "Kiểm duyệt", description: "Bài viết cộng đồng vi phạm quy tắc bị gắn cờ cảnh báo tự động" },
-  { code: "AI_MODERATION_RESULT", name: "Kết quả kiểm duyệt AI", category: "Kiểm duyệt", description: "Hệ thống AI chấm điểm và đưa ra khuyến nghị kiểm duyệt nội dung" },
-  { code: "AI_POLICY_CREATED", name: "Tạo chính sách AI", category: "Kiểm duyệt", description: "Thêm mới quy tắc hoặc ngưỡng kiểm duyệt AI tự động" },
-  { code: "AI_POLICY_UPDATED", name: "Cập nhật chính sách AI", category: "Kiểm duyệt", description: "Thay đổi ngưỡng tự tin, phạm vi hoặc hành động kiểm duyệt AI" },
-  { code: "AI_POLICY_DELETED", name: "Xóa chính sách AI", category: "Kiểm duyệt", description: "Xóa bỏ một quy tắc kiểm duyệt AI khỏi hệ thống" },
-  { code: "REPORT_CREATED", name: "Báo cáo vi phạm mới", category: "Kiểm duyệt", description: "Người dùng gửi báo cáo vi phạm đối với bài viết, tin tuyển dụng hoặc đánh giá" },
-  { code: "REPORT_STATUS_CHANGED", name: "Đổi trạng thái báo cáo", category: "Kiểm duyệt", description: "Cập nhật tiến độ xử lý báo cáo vi phạm (Đang xử lý, Đã giải quyết)" },
-  { code: "POST_VISIBILITY_CHANGED", name: "Thay đổi hiển thị bài viết", category: "Kiểm duyệt", description: "Ẩn hoặc hiển thị lại bài viết trên diễn đàn cộng đồng" },
-  { code: "REVIEW_VISIBILITY_CHANGED", name: "Thay đổi hiển thị đánh giá", category: "Kiểm duyệt", description: "Ẩn hoặc mở lại đánh giá của người dùng" },
-  { code: "JOB_MODERATION_CHANGED", name: "Duyệt tin tuyển dụng", category: "Kiểm duyệt", description: "Người quản lý duyệt hoặc từ chối tin tuyển dụng việc làm" },
-
-  // 5. Ứng tuyển & Ca làm việc
-  { code: "APPLICATION_CREATED", name: "Nộp hồ sơ ứng tuyển", category: "Ứng tuyển", description: "Sinh viên nộp đơn ứng tuyển vào ca làm việc của tin tuyển dụng" },
-  { code: "APPLICATION_STATUS_CHANGED", name: "Đổi trạng thái ứng tuyển", category: "Ứng tuyển", description: "Hồ sơ ứng tuyển chuyển trạng thái trong quy trình tuyển dụng" },
-  { code: "OFFER_SENT", name: "Gửi lời mời nhận việc", category: "Ứng tuyển", description: "Nhà tuyển dụng gửi offer kèm thời hạn phản hồi cho ứng viên" },
-  { code: "APPLICATION_OFFERED", name: "Thông báo lời mời nhận việc", category: "Ứng tuyển", description: "Hệ thống tạo thông báo lời mời nhận việc gửi đến ứng viên" },
-  { code: "OFFER_CONFIRMED", name: "Xác nhận nhận việc", category: "Ứng tuyển", description: "Ứng viên đồng ý nhận việc và xác nhận ca làm" },
-  { code: "APPLICATION_COMPLETED", name: "Hoàn thành ca làm", category: "Ứng tuyển", description: "Xác nhận ứng viên đã hoàn thành công việc theo ca" },
-  { code: "APPLICATION_REJECTED", name: "Từ chối ứng tuyển", category: "Ứng tuyển", description: "Nhà tuyển dụng từ chối hồ sơ ứng viên" },
-  { code: "APPLICATION_NO_SHOW", name: "Ứng viên vắng mặt (No-show)", category: "Ứng tuyển", description: "Báo cáo ứng viên không đến làm việc đúng lịch đã cam kết" },
-  { code: "APPLICATION_WITHDRAWN", name: "Rút hồ sơ ứng tuyển", category: "Ứng tuyển", description: "Ứng viên chủ động hủy hoặc rút lại đơn ứng tuyển" },
-  { code: "APPLICATION_OFFER_EXPIRED", name: "Lời mời quá hạn", category: "Ứng tuyển", description: "Lời mời nhận việc hết hạn phản hồi do ứng viên không xác nhận" },
-  { code: "SHIFT_ASSIGNMENT_CANCELLED", name: "Hủy phân công do trùng ca", category: "Ứng tuyển", description: "Tự động hủy ca làm do trùng lịch với công việc khác đã nhận" },
-
-  // 6. Thanh toán & Gói dịch vụ
-  { code: "PAYMENT_STATUS_CHANGED", name: "Đổi trạng thái thanh toán", category: "Thanh toán", description: "Trạng thái đơn hàng thanh toán chuyển sang Đã thanh toán hoặc Hủy" },
-  { code: "PAYMENT_EVENT_RECORDED", name: "Ghi nhận sự kiện thanh toán", category: "Thanh toán", description: "Webhook thanh toán từ cổng PayOS được tiếp nhận và lưu vết" },
-  { code: "POSTING_QUOTA_CHANGED", name: "Thay đổi hạn mức đăng tin", category: "Thanh toán", description: "Cộng số lượt đăng tin thường/gấp khi mua gói hoặc trừ khi đăng bài" },
-  { code: "PAYMENT_WEBHOOK_URL_VERIFIED", name: "Xác thực URL Webhook", category: "Thanh toán", description: "Cổng PayOS gửi yêu cầu xác thực webhook URL" },
-  { code: "PAYMENT_WEBHOOK_REJECTED", name: "Từ chối Webhook thanh toán", category: "Thanh toán", description: "Chữ ký webhook PayOS không hợp lệ hoặc dữ liệu bị giả mạo" },
-
-  // 7. Bảo mật hệ thống
-  { code: "ACCESS_DENIED", name: "Từ chối truy cập", category: "Bảo mật", description: "Yêu cầu bị từ chối do chưa đăng nhập (401) hoặc không đủ quyền (403)" },
-  { code: "RATE_LIMITED", name: "Vượt giới hạn tần suất", category: "Bảo mật", description: "Yêu cầu bị chặn (429) do gửi quá nhiều lượt trong khoảng thời gian ngắn" },
-]
 
 function splitDateTimeParts(value?: string | null): { time: string; date: string } {
   if (!value) return { time: "—", date: "" }
@@ -134,42 +72,149 @@ function formatActorDisplay(name?: string | null, userId?: string | null): { ema
 }
 
 type SortDir = "asc" | "desc"
+type LevelFilter = "" | "0" | "1" | "2" | "3"
+type CategoryFilter = "" | "0" | "1" | "2" | "3"
+
+const VALID_PAGE_SIZES = new Set([10, 20, 50, 100])
+const VALID_ENUM_FILTERS = new Set(["0", "1", "2", "3"])
+
+function parseLogUrlState() {
+  if (typeof window === "undefined") {
+    return {
+      search: "",
+      eventType: "",
+      category: "" as CategoryFilter,
+      level: "" as LevelFilter,
+      fromDate: "",
+      toDate: "",
+      page: 1,
+      pageSize: 20,
+      sortDir: "desc" as SortDir,
+    }
+  }
+  const sp = parseAppLocation(window.location).params
+  const rawCategory = sp.get("category") ?? ""
+  const rawLevel = sp.get("level") ?? ""
+  const rawFrom = sp.get("fromDate") ?? ""
+  const rawTo = sp.get("toDate") ?? ""
+  const rawPage = Number(sp.get("page") ?? "1")
+  const rawSize = Number(sp.get("pageSize") ?? "20")
+  const rawSort = (sp.get("sortDir") ?? "").toLowerCase()
+  return {
+    search: sp.get("search") ?? "",
+    eventType: sp.get("eventType") ?? "",
+    category: (VALID_ENUM_FILTERS.has(rawCategory) ? rawCategory : "") as CategoryFilter,
+    level: (VALID_ENUM_FILTERS.has(rawLevel) ? rawLevel : "") as LevelFilter,
+    fromDate: /^\d{4}-\d{2}-\d{2}$/.test(rawFrom) ? rawFrom : "",
+    toDate: /^\d{4}-\d{2}-\d{2}$/.test(rawTo) ? rawTo : "",
+    page: Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1,
+    pageSize: VALID_PAGE_SIZES.has(rawSize) ? rawSize : 20,
+    sortDir: (rawSort === "asc" ? "asc" : "desc") as SortDir,
+  }
+}
 
 export default function Logs() {
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const exportMenuRef = useRef<HTMLDivElement>(null)
+  const initial = useMemo(() => parseLogUrlState(), [])
 
-  const [draft, setDraft] = useState("")
-  const [search, setSearch] = useState("")
-  const [eventType, setEventType] = useState("")
-  const [fromDate, setFromDate] = useState("")
-  const [toDate, setToDate] = useState("")
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const [draft, setDraft] = useState(initial.search)
+  const [search, setSearch] = useState(initial.search)
+  const [eventType, setEventType] = useState(initial.eventType)
+  const [category, setCategory] = useState<CategoryFilter>(initial.category)
+  const [level, setLevel] = useState<LevelFilter>(initial.level)
+  const [fromDate, setFromDate] = useState(initial.fromDate)
+  const [toDate, setToDate] = useState(initial.toDate)
+  const [page, setPage] = useState(initial.page)
+  const [pageSize, setPageSize] = useState(initial.pageSize)
   const [open, setOpen] = useState<number | null>(null)
   const [live, setLive] = useState(false)
-  const [sortDir, setSortDir] = useState<SortDir>("desc")
+  const [sortDir, setSortDir] = useState<SortDir>(initial.sortDir)
   const [copiedId, setCopiedId] = useState<number | null>(null)
   const [showEventCatalogModal, setShowEventCatalogModal] = useState(false)
   const [catalogSearch, setCatalogSearch] = useState("")
   const [catalogCategory, setCatalogCategory] = useState("ALL")
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>("")
+  const [exportMenuOpen, setExportMenuOpen] = useState(false)
+  const [exportingAll, setExportingAll] = useState(false)
+
+  // Đồng bộ URL query <-> state để admin có thể bookmark/chia sẻ bộ lọc
+  useEffect(() => {
+    const loc = parseAppLocation(window.location)
+    if (loc.path !== "admin/logs") return
+    const next = new URLSearchParams()
+    if (search) next.set("search", search)
+    if (eventType) next.set("eventType", eventType)
+    if (category) next.set("category", category)
+    if (level) next.set("level", level)
+    if (fromDate) next.set("fromDate", fromDate)
+    if (toDate) next.set("toDate", toDate)
+    if (page > 1) next.set("page", String(page))
+    if (pageSize !== 20) next.set("pageSize", String(pageSize))
+    if (sortDir !== "desc") next.set("sortDir", sortDir)
+    const qs = next.toString()
+    const targetUrl = "/admin/logs" + (qs ? `?${qs}` : "")
+    const currentUrl = window.location.pathname + window.location.search
+    if (currentUrl !== targetUrl) {
+      window.history.replaceState(null, "", targetUrl)
+    }
+  }, [search, eventType, category, level, fromDate, toDate, page, pageSize, sortDir])
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (parseAppLocation(window.location).path !== "admin/logs") return
+      const s = parseLogUrlState()
+      setDraft(s.search)
+      setSearch(s.search)
+      setEventType(s.eventType)
+      setCategory(s.category)
+      setLevel(s.level)
+      setFromDate(s.fromDate)
+      setToDate(s.toDate)
+      setPage(s.page)
+      setPageSize(s.pageSize)
+      setSortDir(s.sortDir)
+    }
+    window.addEventListener("popstate", onPopState)
+    return () => window.removeEventListener("popstate", onPopState)
+  }, [])
+
+  useEffect(() => {
+    if (!exportMenuOpen) return
+    const onMouseDown = (event: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setExportMenuOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", onMouseDown)
+    return () => document.removeEventListener("mousedown", onMouseDown)
+  }, [exportMenuOpen])
 
   const dateErrors = validateDateRange({ fromDate, toDate }, "", false)
   const datesValid = Object.keys(dateErrors).length === 0
 
+  const baseFilterParams = useMemo(() => {
+    const next: Params = {
+      search,
+      eventType,
+      sortDir,
+    }
+    if (category !== "") next.category = Number(category)
+    if (level !== "") next.level = Number(level)
+    if (fromDate && datesValid)
+      next.fromUtc = new Date(fromDate + "T00:00:00+07:00").toISOString()
+    if (toDate && datesValid) {
+      const end = new Date(toDate + "T00:00:00+07:00")
+      end.setUTCDate(end.getUTCDate() + 1)
+      next.toUtc = end.toISOString()
+    }
+    return next
+  }, [search, eventType, category, level, fromDate, toDate, datesValid, sortDir])
+
   const params: Params = {
-    search,
-    eventType,
+    ...baseFilterParams,
     pageNumber: page,
     pageSize,
-  }
-
-  if (fromDate && datesValid)
-    params.fromUtc = new Date(fromDate + "T00:00:00+07:00").toISOString()
-
-  if (toDate && datesValid) {
-    const end = new Date(toDate + "T00:00:00+07:00")
-    end.setUTCDate(end.getUTCDate() + 1)
-    params.toUtc = end.toISOString()
   }
 
   const query = useAdminQuery(
@@ -177,13 +222,36 @@ export default function Logs() {
       datesValid
         ? adminApi.logs(params, signal)
         : Promise.reject(new Error("Vui lòng chọn khoảng ngày hợp lệ.")),
-    [search, eventType, fromDate, toDate, page, pageSize],
+    [search, eventType, category, level, fromDate, toDate, page, pageSize, sortDir],
   )
 
   useEffect(() => {
+    if (query.data) {
+      setLastSyncedAt(
+        new Date().toLocaleTimeString("vi-VN", {
+          timeZone: "Asia/Ho_Chi_Minh",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }),
+      )
+    }
+  }, [query.data])
+
+  useEffect(() => {
     if (!live || page !== 1) return
-    const timer = setInterval(query.reload, 30000)
-    return () => clearInterval(timer)
+    const tick = () => {
+      if (!document.hidden) query.reload()
+    }
+    const timer = setInterval(tick, 30000)
+    const onVisibility = () => {
+      if (!document.hidden) query.reload()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
   }, [live, page, query.reload])
 
   const totalCount = query.data?.totalCount ?? 0
@@ -223,23 +291,39 @@ export default function Logs() {
     return pages
   }, [page, totalPages])
 
-  const sortedItems = useMemo(() => {
-    const raw = [...(query.data?.items ?? [])]
-    raw.sort((a, b) => {
-      const tA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
-      const tB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
-      let cmp = tA - tB
-      if (cmp === 0) {
-        cmp = a.id - b.id
-      }
-      return sortDir === "asc" ? cmp : -cmp
-    })
-    return raw
-  }, [query.data?.items, sortDir])
+  const { displayedItems, multiPageSortPendingRestart } = useMemo(() => {
+    const raw = query.data?.items ?? []
+    if (totalPages <= 1) {
+      const sorted = [...raw].sort((a, b) => {
+        const tA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
+        const tB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
+        let cmp = tA - tB
+        if (cmp === 0) cmp = a.id - b.id
+        return sortDir === "asc" ? cmp : -cmp
+      })
+      return { displayedItems: sorted, multiPageSortPendingRestart: false }
+    }
+    // Với dữ liệu nhiều trang, giữ đúng thứ tự trả về từ server; chỉ cảnh báo nếu BE đang chạy bản cũ (chưa hỗ trợ sortDir=asc).
+    const looksDescending = raw.length >= 2 && raw[0].id > raw[raw.length - 1].id
+    return {
+      displayedItems: raw,
+      multiPageSortPendingRestart: sortDir === "asc" && looksDescending,
+    }
+  }, [query.data?.items, sortDir, totalPages])
 
   const toggleSort = () => {
     setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))
+    setPage(1)
   }
+
+  const filterByTrace = useCallback((traceId: string) => {
+    const clean = traceId.trim()
+    if (!clean) return
+    setDraft(clean)
+    setSearch(clean)
+    setPage(1)
+    showAdminToast(`Đang lọc nhật ký theo Trace ID "${clean.slice(0, 12)}…".`)
+  }, [])
 
   const applyPresetDays = (days: number) => {
     if (days === 0) {
@@ -258,9 +342,83 @@ export default function Logs() {
     setDraft("")
     setSearch("")
     setEventType("")
+    setCategory("")
+    setLevel("")
     setFromDate("")
     setToDate("")
     setPage(1)
+  }
+
+  const buildCsvRows = (rows: SystemLog[]) => [
+    [
+      "ID",
+      "Thời gian UTC",
+      "Thời gian VN (+07)",
+      "Danh mục",
+      "Mức độ",
+      "Mã sự kiện",
+      "HTTP Status",
+      "Trace ID",
+      "Actor ID",
+      "Người thực hiện",
+      "Nội dung",
+    ],
+    ...rows.map((log) => [
+      log.id,
+      log.createdAtUtc,
+      formatVietnamDateTime(log.createdAtUtc),
+      normalizeLogCategory(log.category).label,
+      normalizeLogLevel(log.level).label,
+      log.eventType,
+      log.statusCode ?? "",
+      log.traceId ?? "",
+      log.actorUserId ?? "",
+      formatActorDisplay(log.actorDisplayName, log.actorUserId).email,
+      log.message,
+    ]),
+  ]
+
+  const exportCurrentPageCsv = () => {
+    if (!displayedItems.length) return
+    downloadCsv(`nhat-ky-he-thong-trang-${page}.csv`, buildCsvRows(displayedItems))
+    setExportMenuOpen(false)
+  }
+
+  const exportAllFilteredCsv = async () => {
+    if (exportingAll || !datesValid) return
+    setExportingAll(true)
+    setExportMenuOpen(false)
+    try {
+      const collected: SystemLog[] = []
+      const maxPages = 10 // Tối đa 1.000 bản ghi mỗi lần xuất CSV
+      for (let p = 1; p <= maxPages; p++) {
+        const res = await adminApi.logs({
+          ...baseFilterParams,
+          pageNumber: p,
+          pageSize: 100,
+        })
+        if (res.items?.length) {
+          collected.push(...res.items)
+        }
+        const total = Math.max(1, res.totalPages ?? Math.ceil((res.totalCount ?? 0) / 100))
+        if (!res.items?.length || p >= total) break
+      }
+      if (!collected.length) {
+        showAdminToast("Không có dữ liệu phù hợp để xuất CSV.")
+        return
+      }
+      downloadCsv(`nhat-ky-he-thong-loc-${vietnamDate()}.csv`, buildCsvRows(collected))
+      const capped = totalCount > collected.length
+      showAdminToast(
+        capped
+          ? `Đã xuất ${collected.length.toLocaleString("vi-VN")} bản ghi mới nhất (giới hạn 1.000 dòng/lần).`
+          : `Đã xuất ${collected.length.toLocaleString("vi-VN")} bản ghi nhật ký ra CSV.`,
+      )
+    } catch {
+      showAdminToast("Không thể xuất toàn bộ nhật ký. Vui lòng thử lại.")
+    } finally {
+      setExportingAll(false)
+    }
   }
 
   const copyEventCode = async (e: React.MouseEvent, id: number, code: string) => {
@@ -296,79 +454,87 @@ export default function Logs() {
   }, [catalogCategory, catalogSearch])
 
   const hasFilters = Boolean(
-    draft || search || eventType || fromDate || toDate,
+    draft || search || eventType || category || level || fromDate || toDate,
   )
 
   return (
     <AdminShell
       active="logs"
       title="Nhật ký hệ thống"
-      intro="Tra cứu và giám sát chi tiết các sự kiện vận hành, xác thực và bảo mật được hệ thống ghi nhận."
+      intro="Tra cứu và giám sát chi tiết các sự kiện vận hành, xác thực, thay đổi dữ liệu và bảo mật được hệ thống ghi nhận."
       action={
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Công tắc tự động làm mới */}
-          <div className="flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#64748B]">
+          <div className="flex h-10 items-center gap-2 rounded-full border border-slate-200/85 bg-slate-50/80 px-4 text-xs font-semibold text-navy shadow-2xs">
             {live && <span className="size-2 rounded-full bg-[#22C55E] animate-pulse" aria-hidden="true" />}
             <span>Tự động làm mới (30s)</span>
             <Toggle on={live} onChange={setLive} label="Tự động làm mới trang đầu mỗi 30 giây" />
           </div>
 
-          <Button
-            variant="ghost"
-            disabled={query.loading}
-            onClick={() => {
-              setPage(1)
-              query.reload()
-            }}
-          >
-            Làm mới
-          </Button>
-
-          {/* Xuất CSV */}
-          <button
-            type="button"
-            disabled={!sortedItems.length}
-            onClick={() =>
-              downloadCsv("nhat-ky-he-thong-trang-" + page + ".csv", [
-                [
-                  "ID",
-                  "Thời gian UTC",
-                  "Sự kiện",
-                  "Người thực hiện (Email)",
-                  "Nội dung",
-                ],
-                ...sortedItems.map((log) => [
-                  log.id,
-                  log.createdAtUtc,
-                  log.eventType,
-                  formatActorDisplay(log.actorDisplayName, log.actorUserId).email,
-                  log.message,
-                ]),
-              ])
-            }
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#111827] transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-          >
-            <svg
-              viewBox="0 0 20 20"
-              className="size-4 text-[#64748B]"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+          {/* Xuất CSV (Trang hiện tại / Tất cả kết quả lọc) */}
+          <div ref={exportMenuRef} className="relative">
+            <button
+              type="button"
+              disabled={!displayedItems.length || exportingAll}
+              onClick={() => {
+                if (totalPages <= 1) {
+                  exportCurrentPageCsv()
+                } else {
+                  setExportMenuOpen((v) => !v)
+                }
+              }}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-brand px-4 text-xs font-semibold text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,.7)] transition hover:bg-[#1741b8] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
-              <path d="M10 3v9m0 0-3-3m3 3 3-3M4 14v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2" />
-            </svg>
-            Xuất CSV
-          </button>
+              <svg
+                viewBox="0 0 20 20"
+                className="size-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M10 3v9m0 0-3-3m3 3 3-3M4 14v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2" />
+              </svg>
+              <span>{exportingAll ? "Đang xuất CSV…" : "Xuất CSV"}</span>
+              {totalPages > 1 && (
+                <svg viewBox="0 0 20 20" className="size-3.5 opacity-80" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="m6 8 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </button>
+
+            {exportMenuOpen && totalPages > 1 && (
+              <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl">
+                <button
+                  type="button"
+                  onClick={exportCurrentPageCsv}
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold text-navy hover:bg-sky/50 hover:text-brand cursor-pointer"
+                >
+                  <span>Xuất trang hiện tại</span>
+                  <span className="font-mono text-[11px] text-ink-soft">{displayedItems.length} dòng</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void exportAllFilteredCsv()}
+                  className="mt-0.5 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold text-navy hover:bg-sky/50 hover:text-brand cursor-pointer"
+                >
+                  <span>Xuất tất cả kết quả lọc</span>
+                  <span className="font-mono text-[11px] text-ink-soft">
+                    tối đa {Math.min(1000, totalCount).toLocaleString("vi-VN")}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       }
     >
       <Card>
-        {/* Bộ lọc 2 hàng đồng bộ, đẹp mắt */}
+        {/* Bộ lọc 2 hàng phong cách Manager */}
         <form
-          className="space-y-3.5"
+          className="space-y-3 rounded-2xl bg-snow p-3.5"
           onSubmit={(event) => {
             event.preventDefault()
             setSearch(draft.trim())
@@ -377,9 +543,9 @@ export default function Logs() {
         >
           {/* Hàng 1: Ô tìm kiếm chung + Nút Tra cứu mã sự kiện + Nút Tìm kiếm */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Ô tìm kiếm nội dung / người thực hiện */}
+            {/* Ô tìm kiếm nội dung / người thực hiện / trace ID */}
             <div className="relative min-w-64 flex-1">
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft">
                 <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="7" />
                   <path d="m20 20-3.5-3.5" />
@@ -390,7 +556,7 @@ export default function Logs() {
                 aria-label="Tìm nhật ký"
                 maxLength={255}
                 placeholder="Tìm theo nội dung, email người thực hiện, trace ID…"
-                className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white pl-10 pr-10 text-sm text-[#111827] placeholder:text-[#94A3B8] outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
+                className="h-10 w-full rounded-full border border-slate-200/90 bg-white pl-10 pr-10 text-sm text-navy placeholder:text-ink-soft outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
               />
@@ -409,13 +575,13 @@ export default function Logs() {
 
             {/* Tra cứu sự kiện: Không có ô nhập text, chỉ dùng nút Tra cứu và Chip hiển thị mã đã chọn */}
             {eventType ? (
-              <div className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#2563EB]/40 bg-[#EFF6FF] px-3 text-xs font-medium text-[#1E40AF] shadow-2xs">
-                <span className="text-[#64748B]">Sự kiện:</span>
-                <span className="font-mono font-bold text-[#1D4ED8] bg-white px-2 py-0.5 rounded border border-[#BFDBFE]">{eventType}</span>
+              <div className="inline-flex h-10 items-center gap-2 rounded-full border border-brand/30 bg-sky/75 px-3.5 text-xs font-semibold text-navy shadow-2xs">
+                <span className="text-ink-soft">Sự kiện:</span>
+                <span className="rounded-full bg-white px-2.5 py-0.5 font-mono font-bold text-brand">{eventType}</span>
                 <button
                   type="button"
                   onClick={() => setShowEventCatalogModal(true)}
-                  className="text-[#2563EB] hover:text-[#1D4ED8] hover:underline font-semibold text-xs ml-0.5 cursor-pointer"
+                  className="text-brand hover:underline font-semibold text-xs ml-0.5 cursor-pointer"
                   title="Đổi mã sự kiện khác"
                 >
                   Đổi
@@ -426,7 +592,7 @@ export default function Logs() {
                     setEventType("")
                     setPage(1)
                   }}
-                  className="p-1 rounded-md hover:bg-[#DBEAFE] text-[#64748B] hover:text-[#1E293B] cursor-pointer ml-0.5 transition"
+                  className="rounded-full p-1 text-ink-soft hover:bg-white hover:text-navy cursor-pointer transition"
                   title="Bỏ lọc mã sự kiện"
                   aria-label="Bỏ lọc mã sự kiện"
                 >
@@ -439,9 +605,9 @@ export default function Logs() {
               <button
                 type="button"
                 onClick={() => setShowEventCatalogModal(true)}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#334155] shadow-2xs transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC] hover:text-[#0F172A] cursor-pointer"
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-200/90 bg-white px-4 text-xs font-semibold text-navy shadow-2xs transition hover:border-brand/40 hover:bg-sky/40 cursor-pointer"
               >
-                <svg viewBox="0 0 20 20" className="size-4 text-[#2563EB]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 20 20" className="size-4 text-brand" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M4 6h12M4 10h12M4 14h8" />
                 </svg>
                 <span>Tra cứu mã sự kiện</span>
@@ -451,7 +617,7 @@ export default function Logs() {
             {/* Nút Tìm kiếm */}
             <button
               type="submit"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1D4ED8] cursor-pointer"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1741b8] cursor-pointer"
             >
               Tìm kiếm
             </button>
@@ -460,18 +626,18 @@ export default function Logs() {
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B] transition hover:border-[#CBD5E1] hover:text-[#111827] cursor-pointer"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3.5 text-xs font-semibold text-ink-soft transition hover:border-slate-300 hover:text-navy cursor-pointer"
               >
                 ✕ Xóa bộ lọc
               </button>
             )}
           </div>
 
-          {/* Hàng 2: Chọn khoảng ngày & Presets */}
+          {/* Hàng 2: Chọn khoảng ngày, Presets, Nhóm sự kiện & Mức độ */}
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Khung chọn ngày */}
-            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1 shadow-2xs">
-              <span className="text-xs font-medium text-[#64748B]">Từ</span>
+            <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3.5 py-1 shadow-2xs">
+              <span className="text-xs font-medium text-ink-soft">Từ</span>
               <input
                 aria-label="Từ ngày"
                 type="date"
@@ -482,10 +648,10 @@ export default function Logs() {
                   setFromDate(e.target.value)
                   setPage(1)
                 }}
-                className="h-7 rounded border border-transparent bg-transparent px-1.5 text-xs font-medium text-[#111827] outline-none focus:border-[#2563EB] focus:bg-white"
+                className="h-7 rounded-lg border border-transparent bg-transparent px-1.5 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white"
               />
-              <span className="text-xs text-[#94A3B8]">→</span>
-              <span className="text-xs font-medium text-[#64748B]">Đến</span>
+              <span className="text-xs text-slate-400">→</span>
+              <span className="text-xs font-medium text-ink-soft">Đến</span>
               <input
                 aria-label="Đến ngày"
                 type="date"
@@ -495,12 +661,12 @@ export default function Logs() {
                   setToDate(e.target.value)
                   setPage(1)
                 }}
-                className="h-7 rounded border border-transparent bg-transparent px-1.5 text-xs font-medium text-[#111827] outline-none focus:border-[#2563EB] focus:bg-white"
+                className="h-7 rounded-lg border border-transparent bg-transparent px-1.5 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white"
               />
             </div>
 
             {/* Preset ngày nhanh */}
-            <div className="flex items-center gap-1 text-xs">
+            <div className="flex items-center gap-1.5 text-xs">
               {[
                 [0, "Hôm nay"],
                 [7, "7 ngày"],
@@ -510,35 +676,102 @@ export default function Logs() {
                   key={label}
                   type="button"
                   onClick={() => applyPresetDays(Number(d))}
-                  className="h-9 rounded-lg border border-[#E2E8F0] bg-white px-3 font-medium text-[#64748B] transition hover:border-[#CBD5E1] hover:text-[#111827] hover:bg-[#F8FAFC] cursor-pointer"
+                  className="h-9 rounded-full border border-slate-200/90 bg-white px-3 font-semibold text-ink-soft transition hover:border-brand/40 hover:bg-sky/40 hover:text-brand cursor-pointer"
                 >
                   {label}
                 </button>
               ))}
             </div>
+
+            {/* Lọc theo Danh mục (Category) */}
+            <select
+              aria-label="Lọc danh mục nhật ký"
+              value={category}
+              onChange={(e) => {
+                setCategory(e.target.value as CategoryFilter)
+                setPage(1)
+              }}
+              className="h-9 rounded-full border border-slate-200/90 bg-white px-3.5 text-xs font-semibold text-navy shadow-2xs outline-none transition focus:border-brand cursor-pointer"
+            >
+              <option value="">Tất cả danh mục</option>
+              <option value="0">Hệ thống</option>
+              <option value="1">Xác thực</option>
+              <option value="2">Thay đổi dữ liệu</option>
+              <option value="3">Bảo mật</option>
+            </select>
+
+            {/* Lọc nhanh theo Mức độ (Level) */}
+            <div
+              role="group"
+              aria-label="Lọc theo mức độ sự kiện"
+              className="flex flex-wrap items-center gap-1 rounded-full border border-slate-200/90 bg-white p-1 text-xs shadow-2xs"
+            >
+              {(
+                [
+                  { value: "", label: "Tất cả" },
+                  { value: "0", label: "Info" },
+                  { value: "1", label: "Cảnh báo" },
+                  { value: "2", label: "Lỗi" },
+                  { value: "3", label: "Nghiêm trọng" },
+                ] as { value: LevelFilter; label: string }[]
+              ).map((opt) => {
+                const active = level === opt.value
+                return (
+                  <button
+                    key={opt.value || "all"}
+                    type="button"
+                    onClick={() => {
+                      setLevel(opt.value)
+                      setPage(1)
+                    }}
+                    className={
+                      "rounded-full px-2.5 py-1 font-semibold transition cursor-pointer " +
+                      (active
+                        ? opt.value === "2" || opt.value === "3"
+                          ? "bg-[#b4235a] text-white shadow-2xs"
+                          : opt.value === "1"
+                            ? "bg-amber-500 text-white shadow-2xs"
+                            : "bg-brand text-white shadow-2xs"
+                        : "text-ink-soft hover:bg-snow hover:text-navy")
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           {(dateErrors.fromDate || dateErrors.toDate) && (
-            <p role="alert" className="text-xs font-semibold text-[#B91C1C]">
+            <p role="alert" className="text-xs font-semibold text-danger">
               {dateErrors.fromDate || dateErrors.toDate}
             </p>
           )}
         </form>
 
         {/* Đếm sự kiện & trạng thái trang */}
-        <div className="my-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
-            <span>
-              Trang <b className="font-semibold text-[#111827]">{page}</b> /{" "}
-              <b className="font-semibold text-[#111827]">{totalPages}</b>
+        <div className="my-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/85 bg-snow px-3 py-1">
+              Trang <b className="font-bold text-navy">{page}</b> /{" "}
+              <b className="font-bold text-navy">{totalPages}</b>
             </span>
-            <span>·</span>
-            <span>
-              Tổng <b className="font-semibold text-[#111827]">{totalCount.toLocaleString("vi-VN")}</b> sự kiện
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/85 bg-snow px-3 py-1">
+              Tổng <b className="font-bold text-navy">{totalCount.toLocaleString("vi-VN")}</b> sự kiện
             </span>
             {totalCount > 0 && (
-              <span className="text-[#94A3B8]">
+              <span className="text-ink-soft">
                 (Hiển thị {fromIndex} - {toIndex})
+              </span>
+            )}
+            {lastSyncedAt && (
+              <span className="rounded-full bg-slate-100/80 px-2.5 py-0.5 font-mono text-[11px] text-ink-soft">
+                Cập nhật {lastSyncedAt}
+              </span>
+            )}
+            {multiPageSortPendingRestart && (
+              <span className="rounded-full bg-butter px-2.5 py-0.5 text-[11px] font-semibold text-[#8a6a00]">
+                Sắp xếp tăng dần nhiều trang sẽ kích hoạt sau khi khởi động lại API
               </span>
             )}
           </div>
@@ -546,7 +779,7 @@ export default function Logs() {
             <button
               type="button"
               onClick={clearAllFilters}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#DC2626] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-danger hover:underline cursor-pointer"
             >
               ✕ Xóa bộ lọc
             </button>
@@ -557,50 +790,65 @@ export default function Logs() {
 
         {query.data && (
           <>
-            {sortedItems.length > 0 ? (
-              <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white shadow-2xs">
-                <table className="w-full min-w-[900px] text-left text-sm">
-                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+            {displayedItems.length > 0 ? (
+              <div className="overflow-x-auto rounded-[22px] border-2 border-slate-400/75 bg-white">
+                <table className="w-full min-w-[740px] text-left text-sm">
+                  <thead className="border-b border-slate-200/80 bg-snow text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                     <tr>
-                      <th className="w-[140px] whitespace-nowrap px-4 py-3.5">
+                      <th className="w-[92px] whitespace-nowrap px-3 py-3.5">
                         <button
                           type="button"
                           onClick={toggleSort}
-                          className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-[#64748B] hover:text-[#111827] cursor-pointer"
+                          className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-ink-soft hover:text-navy cursor-pointer"
                         >
                           Thời gian
-                          <span className="text-[#2563EB]">
+                          <span className="text-brand">
                             {sortDir === "asc" ? "↑" : "↓"}
                           </span>
                         </button>
                       </th>
-                      <th className="w-[220px] whitespace-nowrap px-4 py-3.5">Sự kiện</th>
-                      <th className="w-[240px] whitespace-nowrap px-4 py-3.5">Người thực hiện (Gmail)</th>
-                      <th className="px-4 py-3.5">Nội dung</th>
-                      <th className="w-[120px] whitespace-nowrap px-4 py-3.5 text-right">Thao tác</th>
+                      <th className="w-[100px] whitespace-nowrap px-2.5 py-3.5">Mức độ</th>
+                      <th className="whitespace-nowrap px-3 py-3.5">Sự kiện</th>
+                      <th className="whitespace-nowrap px-3 py-3.5">Người thực hiện</th>
+                      <th className="px-3 py-3.5">Nội dung & Dấu vết</th>
+                      <th className="w-[96px] whitespace-nowrap px-3 py-3.5 text-right">Thao tác</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
-                    {sortedItems.map((log) => {
+                  <tbody className="divide-y divide-slate-100">
+                    {displayedItems.map((log) => {
                       const { time, date } = splitDateTimeParts(log.createdAtUtc)
                       const actorInfo = formatActorDisplay(log.actorDisplayName, log.actorUserId)
+                      const levelMeta = normalizeLogLevel(log.level)
+                      const categoryMeta = normalizeLogCategory(log.category)
+                      const eventInfo = findEventTypeInfo(log.eventType)
 
                       return (
                         <tr
                           key={log.id}
                           onClick={() => setOpen(log.id)}
-                          className="group cursor-pointer transition-colors hover:bg-[#F8FAFC]"
+                          className={"group cursor-pointer transition-colors hover:bg-sky/25 " + levelMeta.rowAccentClass}
                         >
                           {/* Thời gian */}
-                          <td className="whitespace-nowrap px-4 py-3">
-                            <span className="block font-mono text-xs font-bold text-[#111827]">{time}</span>
-                            <span className="block font-mono text-[11px] text-[#64748B]">{date}</span>
+                          <td className="whitespace-nowrap px-3 py-3">
+                            <span className="block font-mono text-xs font-bold text-navy">{time}</span>
+                            <span className="block font-mono text-[11px] text-ink-soft">{date}</span>
                           </td>
 
-                          {/* Mã sự kiện + Nút sao chép */}
-                          <td className="whitespace-nowrap px-4 py-3">
-                            <div className="inline-flex items-center gap-1.5">
-                              <span className="rounded-md bg-[#F1F5F9] px-2.5 py-1 font-mono text-xs font-semibold text-[#1E293B] group-hover:bg-[#EFF6FF] group-hover:text-[#2563EB] transition">
+                          {/* Mức độ & Danh mục */}
+                          <td className="whitespace-nowrap px-2.5 py-3">
+                            <span className={"inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold " + levelMeta.badgeClass}>
+                              <span className={"size-1.5 rounded-full " + levelMeta.dotClass} aria-hidden="true" />
+                              {levelMeta.label}
+                            </span>
+                            <span className="mt-1 block pl-1 text-[10px] font-medium text-ink-soft">
+                              {categoryMeta.label}
+                            </span>
+                          </td>
+
+                          {/* Mã sự kiện + Tên tiếng Việt + Nút sao chép */}
+                          <td className="whitespace-nowrap px-3 py-3">
+                            <div className="inline-flex items-center gap-1">
+                              <span title={log.eventType} className="max-w-[155px] truncate rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-navy group-hover:bg-sky group-hover:text-brand transition">
                                 {log.eventType}
                               </span>
                               <button
@@ -608,10 +856,10 @@ export default function Logs() {
                                 title="Sao chép mã sự kiện"
                                 aria-label={`Sao chép mã sự kiện ${log.eventType}`}
                                 onClick={(e) => void copyEventCode(e, log.id, log.eventType)}
-                                className="rounded p-1 text-[#94A3B8] opacity-0 transition group-hover:opacity-100 hover:bg-[#E2E8F0] hover:text-[#111827] cursor-pointer"
+                                className="rounded-full p-1 text-slate-400 opacity-0 transition group-hover:opacity-100 hover:bg-slate-200/70 hover:text-navy cursor-pointer"
                               >
                                 {copiedId === log.id ? (
-                                  <span className="text-[11px] font-bold text-[#16A34A]">✓</span>
+                                  <span className="text-[11px] font-bold text-[#12793a]">✓</span>
                                 ) : (
                                   <svg viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7">
                                     <rect x="7" y="7" width="10" height="10" rx="1.5" />
@@ -620,51 +868,80 @@ export default function Logs() {
                                 )}
                               </button>
                             </div>
+                            {eventInfo && (
+                              <span className="mt-0.5 block max-w-[175px] truncate text-[11px] text-ink-soft" title={eventInfo.name}>
+                                {eventInfo.name}
+                              </span>
+                            )}
                           </td>
 
-
-
-                          {/* Người thực hiện (Gmail) */}
-                          <td className="whitespace-nowrap px-4 py-3">
+                          {/* Người thực hiện */}
+                          <td className="whitespace-nowrap px-3 py-3">
                             {actorInfo.isSystem ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-md bg-[#F1F5F9] px-2 py-0.5 text-xs font-medium text-[#64748B]">
-                                <svg viewBox="0 0 20 20" className="size-3 text-[#64748B]" fill="none" stroke="currentColor" strokeWidth="1.8">
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-ink-soft">
+                                <svg viewBox="0 0 20 20" className="size-3 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="1.8">
                                   <path d="M3 6h14M3 10h14M3 14h14" />
                                 </svg>
                                 Hệ thống
                               </span>
                             ) : (
-                              <div className="flex items-center gap-2" title={actorInfo.email}>
-                                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#EFF6FF] text-[10px] font-bold text-[#1D4ED8]">
+                              <div className="flex items-center gap-1.5" title={actorInfo.email}>
+                                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sky font-display text-[11px] font-bold text-brand">
                                   {actorInfo.email.slice(0, 1).toUpperCase()}
                                 </span>
-                                <span className="max-w-[170px] truncate font-medium text-xs text-[#111827]">
+                                <span className="max-w-[125px] xl:max-w-[165px] truncate font-medium text-xs text-navy">
                                   {actorInfo.email}
                                 </span>
                               </div>
                             )}
                           </td>
 
-                          {/* Nội dung tóm tắt */}
-                          <td className="min-w-[200px] max-w-sm break-words px-4 py-3 text-xs leading-relaxed text-[#334155]">
-                            {log.message === "Bài viết khớp quy tắc kiểm duyệt tự động." ? "Bài viết bị gắn cờ." : log.message}
+                          {/* Nội dung tóm tắt + HTTP Status + Trace chip */}
+                          <td className="min-w-[155px] max-w-[270px] break-words px-3 py-3 text-xs leading-relaxed text-ink-soft">
+                            <p className="text-navy/90">
+                              {log.message === "Bài viết khớp quy tắc kiểm duyệt tự động." ? "Bài viết bị gắn cờ." : log.message}
+                            </p>
+                            {(log.statusCode != null || log.traceId) && (
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                {log.statusCode != null && (
+                                  <span className={"inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold " + httpStatusBadgeClass(log.statusCode)}>
+                                    HTTP {log.statusCode}
+                                  </span>
+                                )}
+                                {log.traceId && (
+                                  <button
+                                    type="button"
+                                    title={`Lọc các sự kiện có Trace ID: ${log.traceId}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      filterByTrace(log.traceId!)
+                                    }}
+                                    className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-full border border-slate-200/80 bg-white px-2 py-0.5 font-mono text-[10px] text-ink-soft transition hover:border-brand/40 hover:bg-sky/50 hover:text-brand cursor-pointer"
+                                  >
+                                    <span>Trace:</span>
+                                    <span className="truncate">{log.traceId.slice(0, 10)}</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </td>
 
                           {/* Nút Xem chi tiết */}
-                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <td className="whitespace-nowrap px-3 py-3 text-right">
                             <button
                               type="button"
+                              data-log-detail-id={log.id}
                               onClick={(e) => {
                                 e.stopPropagation()
                                 setOpen(log.id)
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#2563EB] shadow-2xs transition hover:border-[#2563EB] hover:bg-[#EFF6FF] cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand shadow-2xs transition hover:border-brand/40 hover:bg-sky/50 cursor-pointer"
                             >
                               <svg viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
                                 <path d="M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
                                 <path d="M2 10s3-5.5 8-5.5 8 5.5 8 5.5-3 5.5-8 5.5-8-5.5-8-5.5z" />
                               </svg>
-                              Xem chi tiết
+                              Chi tiết
                             </button>
                           </td>
                         </tr>
@@ -674,16 +951,16 @@ export default function Logs() {
                 </table>
               </div>
             ) : (
-              <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-10 text-center">
-                <p className="font-display text-base font-bold text-[#111827]">Không có sự kiện phù hợp</p>
-                <p className="mx-auto mt-1 max-w-sm text-xs text-[#64748B]">
+              <div className="rounded-[24px] border-2 border-dashed border-slate-400/75 bg-snow/70 p-10 text-center">
+                <p className="font-display text-base font-bold text-navy">Không có sự kiện phù hợp</p>
+                <p className="mx-auto mt-1 max-w-sm text-xs text-ink-soft">
                   {hasFilters ? "Thử điều chỉnh từ khóa, mã sự kiện hoặc khoảng ngày tìm kiếm." : "Hiện chưa có bản ghi nhật ký nào."}
                 </p>
                 {hasFilters && (
                   <button
                     type="button"
                     onClick={clearAllFilters}
-                    className="mt-3 inline-block text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                    className="mt-3 inline-block text-xs font-semibold text-brand hover:underline cursor-pointer"
                   >
                     Xóa bộ lọc
                   </button>
@@ -693,9 +970,9 @@ export default function Logs() {
 
             {/* Thanh phân trang chuẩn */}
             {totalCount > 0 && (
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-[#E2E8F0] pt-4 text-xs">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4 text-xs">
                 {/* Bên trái: Số dòng trên mỗi trang & Thông tin hiển thị */}
-                <div className="flex flex-wrap items-center gap-3 text-[#64748B]">
+                <div className="flex flex-wrap items-center gap-3 text-ink-soft">
                   <div className="flex items-center gap-1.5">
                     <span>Số dòng/trang:</span>
                     <select
@@ -705,7 +982,7 @@ export default function Logs() {
                         setPageSize(Number(e.target.value))
                         setPage(1)
                       }}
-                      className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#111827] outline-none transition focus:border-[#2563EB] cursor-pointer"
+                      className="h-8 rounded-full border border-slate-200/90 bg-white px-3 text-xs font-semibold text-navy outline-none transition focus:border-brand cursor-pointer"
                     >
                       <option value={10}>10</option>
                       <option value={20}>20</option>
@@ -713,16 +990,16 @@ export default function Logs() {
                       <option value={100}>100</option>
                     </select>
                   </div>
-                  <span className="hidden sm:inline text-[#CBD5E1]">|</span>
-                  <span className="text-[#475569]">
-                    Hiển thị <b className="font-semibold text-[#111827]">{fromIndex}</b> -{" "}
-                    <b className="font-semibold text-[#111827]">{toIndex}</b> trong tổng số{" "}
-                    <b className="font-semibold text-[#111827]">{totalCount.toLocaleString("vi-VN")}</b> sự kiện
+                  <span className="hidden sm:inline text-slate-300">|</span>
+                  <span className="text-ink-soft">
+                    Hiển thị <b className="font-bold text-navy">{fromIndex}</b> -{" "}
+                    <b className="font-bold text-navy">{toIndex}</b> trong tổng số{" "}
+                    <b className="font-bold text-navy">{totalCount.toLocaleString("vi-VN")}</b> sự kiện
                   </span>
                 </div>
 
                 {/* Bên phải: Cụm nút điều hướng trang */}
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {/* Nút về trang đầu */}
                   <button
                     type="button"
@@ -730,7 +1007,7 @@ export default function Logs() {
                     aria-label="Trang đầu"
                     disabled={page <= 1 || query.loading}
                     onClick={() => setPage(1)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white font-semibold text-ink-soft transition hover:bg-snow hover:text-navy disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                   >
                     «
                   </button>
@@ -742,7 +1019,7 @@ export default function Logs() {
                     aria-label="Trang trước"
                     disabled={page <= 1 || query.loading}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-slate-200/90 bg-white px-3 font-semibold text-ink-soft transition hover:bg-snow hover:text-navy disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                   >
                     ‹ Trước
                   </button>
@@ -752,7 +1029,7 @@ export default function Logs() {
                     p === "ellipsis" ? (
                       <span
                         key={`ellipsis-${idx}`}
-                        className="inline-flex h-8 w-7 items-center justify-center text-[#94A3B8]"
+                        className="inline-flex h-8 w-7 items-center justify-center text-slate-400"
                       >
                         …
                       </span>
@@ -766,8 +1043,8 @@ export default function Logs() {
                         onClick={() => setPage(p)}
                         className={
                           p === page
-                            ? "inline-flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#2563EB] px-2.5 font-bold text-white shadow-xs"
-                            : "inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] cursor-pointer"
+                            ? "inline-flex h-8 min-w-8 items-center justify-center rounded-full bg-brand px-2.5 font-bold text-white shadow-xs"
+                            : "inline-flex h-8 min-w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white px-2.5 font-semibold text-ink-soft transition hover:bg-snow hover:text-navy cursor-pointer"
                         }
                       >
                         {p}
@@ -782,7 +1059,7 @@ export default function Logs() {
                     aria-label="Trang sau"
                     disabled={page >= totalPages || query.loading}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-slate-200/90 bg-white px-3 font-semibold text-ink-soft transition hover:bg-snow hover:text-navy disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                   >
                     Sau ›
                   </button>
@@ -794,7 +1071,7 @@ export default function Logs() {
                     aria-label="Trang cuối"
                     disabled={page >= totalPages || query.loading}
                     onClick={() => setPage(totalPages)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white font-medium text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#111827] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white font-semibold text-ink-soft transition hover:bg-snow hover:text-navy disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                   >
                     »
                   </button>
@@ -807,14 +1084,19 @@ export default function Logs() {
 
       {/* Drawer xem chi tiết nhật ký */}
       {open != null && (
-        <AdminLogDetailsDrawer key={open} id={open} onClose={() => setOpen(null)} />
+        <AdminLogDetailsDrawer
+          key={open}
+          id={open}
+          onClose={() => setOpen(null)}
+          onFilterTrace={filterByTrace}
+        />
       )}
 
       {/* Modal Bảng tra cứu Mã sự kiện */}
       {showEventCatalogModal && (
         <Modal title="Bảng tra cứu Mã Sự Kiện (Event Codes)" onClose={() => setShowEventCatalogModal(false)}>
           <div className="space-y-4">
-            <p className="text-xs text-[#64748B] leading-relaxed">
+            <p className="text-xs text-ink-soft leading-relaxed">
               Mã sự kiện là các định danh chuẩn hóa được hệ thống CampusJob tự động ghi vết cho từng thao tác (đăng nhập, sao lưu, thay đổi dữ liệu...). Bạn có thể chọn trực tiếp mã bên dưới để lọc nhanh nhật ký.
             </p>
 
@@ -825,9 +1107,9 @@ export default function Logs() {
                 placeholder="Tìm mã sự kiện hoặc ý nghĩa (VD: login, sao lưu, worker)..."
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white pl-9 pr-3.5 text-xs text-[#111827] placeholder:text-[#94A3B8] outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
+                className="h-10 w-full rounded-full border border-slate-200/90 bg-snow pl-9 pr-4 text-xs text-navy placeholder:text-ink-soft outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15"
               />
-              <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#94A3B8]" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <circle cx="9" cy="9" r="6" />
                 <path d="m14 14 3 3" />
               </svg>
@@ -835,11 +1117,11 @@ export default function Logs() {
 
             {/* Hiển thị sự kiện đang lọc (nếu có) */}
             {eventType && (
-              <div className="flex items-center justify-between rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2">
+              <div className="flex items-center justify-between rounded-2xl border border-brand/25 bg-sky/75 px-3.5 py-2.5">
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="text-[#64748B]">Đang lọc theo:</span>
-                  <span className="font-mono font-bold text-[#1D4ED8] bg-white px-2 py-0.5 rounded border border-[#BFDBFE]">{eventType}</span>
-                  <span className="text-[#334155] font-medium">({SYSTEM_EVENT_TYPES.find((e) => e.code === eventType)?.name ?? "Sự kiện"})</span>
+                  <span className="text-ink-soft">Đang lọc theo:</span>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 font-mono font-bold text-brand">{eventType}</span>
+                  <span className="text-navy font-medium">({SYSTEM_EVENT_TYPES.find((e) => e.code === eventType)?.name ?? "Sự kiện"})</span>
                 </div>
                 <button
                   type="button"
@@ -848,7 +1130,7 @@ export default function Logs() {
                     setPage(1)
                     setShowEventCatalogModal(false)
                   }}
-                  className="rounded px-2.5 py-1 text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2] transition cursor-pointer"
+                  className="rounded-full px-3 py-1 text-xs font-semibold text-danger hover:bg-pink transition cursor-pointer"
                 >
                   Bỏ lọc sự kiện này
                 </button>
@@ -856,7 +1138,7 @@ export default function Logs() {
             )}
 
             {/* Tabs danh mục trong modal */}
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2E8F0] pb-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3 text-xs">
               {[
                 ["ALL", "Tất cả"],
                 ["Xác thực", "Xác thực & Tài khoản"],
@@ -873,10 +1155,10 @@ export default function Logs() {
                     key={catKey}
                     type="button"
                     onClick={() => setCatalogCategory(catKey)}
-                    className={`rounded-lg px-2.5 py-1 font-semibold transition cursor-pointer ${
+                    className={`rounded-full px-3 py-1.5 font-semibold transition cursor-pointer ${
                       isActive
-                        ? "bg-[#2563EB] text-white"
-                        : "bg-[#F8FAFC] text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#2563EB]"
+                        ? "bg-brand text-white shadow-xs"
+                        : "bg-snow text-ink-soft hover:bg-sky/50 hover:text-brand"
                     }`}
                   >
                     {catName}
@@ -891,19 +1173,19 @@ export default function Logs() {
                 filteredCatalog.map((ev) => (
                   <div
                     key={ev.code}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 transition hover:border-[#2563EB] hover:bg-[#EFF6FF]/40"
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/85 bg-snow/75 p-3.5 transition hover:border-brand/40 hover:bg-sky/30"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#1E293B]">
+                        <span className="font-mono text-xs font-bold text-navy">
                           {ev.code}
                         </span>
-                        <span className="rounded-full bg-white border border-[#E2E8F0] px-2 py-0.5 text-[10px] font-medium text-[#64748B]">
+                        <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10px] font-semibold text-ink-soft">
                           {ev.category}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs font-semibold text-[#111827]">{ev.name}</p>
-                      <p className="mt-0.5 text-[11px] text-[#64748B]">{ev.description}</p>
+                      <p className="mt-1 text-xs font-semibold text-navy">{ev.name}</p>
+                      <p className="mt-0.5 text-[11px] text-ink-soft">{ev.description}</p>
                     </div>
 
                     <button
@@ -912,10 +1194,10 @@ export default function Logs() {
                         e.stopPropagation()
                         selectEventCodeFromCatalog(ev.code)
                       }}
-                      className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-xs transition cursor-pointer ${
+                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-2xs transition cursor-pointer ${
                         ev.code === eventType
-                          ? "bg-[#1D4ED8] text-white"
-                          : "bg-[#2563EB] text-white hover:bg-[#1D4ED8]"
+                          ? "bg-navy text-sun"
+                          : "bg-brand text-white hover:bg-[#1741b8]"
                       }`}
                     >
                       {ev.code === eventType ? "Đang chọn" : "Chọn lọc mã này"}
@@ -923,13 +1205,13 @@ export default function Logs() {
                   </div>
                 ))
               ) : (
-                <p className="py-6 text-center text-xs text-[#64748B]">
+                <p className="py-6 text-center text-xs text-ink-soft">
                   Không tìm thấy mã sự kiện phù hợp với từ khóa "{catalogSearch}".
                 </p>
               )}
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-[#E2E8F0]">
+            <div className="flex justify-end border-t border-slate-100 pt-3">
               <Button variant="ghost" onClick={() => setShowEventCatalogModal(false)}>
                 Đóng
               </Button>

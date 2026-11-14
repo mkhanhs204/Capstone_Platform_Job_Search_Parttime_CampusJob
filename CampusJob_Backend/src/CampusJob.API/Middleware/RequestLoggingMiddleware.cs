@@ -19,6 +19,7 @@ public class RequestLoggingMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
+        context.Items["CampusJob.RequestStartedTimestamp"] = Stopwatch.GetTimestamp();
         var stopwatch = Stopwatch.StartNew();
         _logger.LogInformation("HTTP {Method} {Path} received.", context.Request.Method, context.Request.Path);
 
