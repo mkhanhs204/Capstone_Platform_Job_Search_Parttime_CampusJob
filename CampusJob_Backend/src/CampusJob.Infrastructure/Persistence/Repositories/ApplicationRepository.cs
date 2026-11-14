@@ -78,13 +78,22 @@ public partial class ApplicationRepository : IApplicationRepository
         CancellationToken cancellationToken = default)
         => GetSeekerApplicationsAsync(seekerId, cancellationToken);
 
-    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
+    public Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
+        CancellationToken cancellationToken = default)
+        => GetMyApplicationsPagedAsync(jobSeekerId, status, pageNumber, pageSize, null, cancellationToken);
+
+    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
+        string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize, long? jobId,
         CancellationToken cancellationToken = default)
     {
         // History remains available when the posting is hidden or no longer public.
         var query = _dbContext.Applications.AsNoTracking()
             .Where(application => application.JobSeekerId == jobSeekerId);
+
+        if (jobId.HasValue)
+            query = query.Where(application => application.JobId == jobId.Value ||
+                application.JobId == 0 && application.JobTimeSlot != null && application.JobTimeSlot.JobId == jobId.Value);
 
         if (status.HasValue)
             query = query.Where(application => application.Status == status.Value);

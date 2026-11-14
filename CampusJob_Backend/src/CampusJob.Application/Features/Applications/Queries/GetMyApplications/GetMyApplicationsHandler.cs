@@ -33,8 +33,11 @@ public class GetMyApplicationsHandler
         if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))
             throw new AppException(ErrorCode.ApplicationHistoryStatusInvalid);
 
+        if (query.JobId is <= 0)
+            throw new AppException(ErrorCode.ApplicationTargetInvalid);
+
         var (applications, totalCount) = await _applicationRepository.GetMyApplicationsPagedAsync(
-            userId, query.Status, query.PageNumber, query.PageSize, cancellationToken);
+            userId, query.Status, query.PageNumber, query.PageSize, query.JobId, cancellationToken);
 
         var dtos = applications.Select(a =>
         {

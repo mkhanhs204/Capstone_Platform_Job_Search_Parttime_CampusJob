@@ -26,6 +26,11 @@ public interface IApplicationRepository
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
+        string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize, long? jobId,
+        CancellationToken cancellationToken = default) => jobId is null
+            ? GetMyApplicationsPagedAsync(jobSeekerId, status, pageNumber, pageSize, cancellationToken)
+            : throw new NotImplementedException("Filtered application history must be implemented by the repository.");
     Task<Domain.Entities.Application?> GetMyApplicationDetailAsync(long applicationId, string jobSeekerId,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
     // Requires an active transaction; caller acquires the shared owner lock first.

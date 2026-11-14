@@ -104,6 +104,7 @@ export interface GetMyApplicationsParams {
   pageNumber?: number
   pageSize?: number
   status?: ApplicationStatus | null
+  jobId?: number
 }
 
 export interface ApplyForShiftPayload {
@@ -703,20 +704,23 @@ export const applicationsApi = {
     return { ...page, items: page.items.map(item => ({ ...item, jobTimeSlotId: item.jobTimeSlotId ?? 0 })) }
   },
 
-  async getSeekerApplications(params?: GetMyApplicationsParams): Promise<SeekerPaginatedApplicationsDto> {
+  async getSeekerApplications(params?: GetMyApplicationsParams, signal?: AbortSignal): Promise<SeekerPaginatedApplicationsDto> {
     const queryParams: Record<string, string | number> = {}
     if (params?.pageNumber !== undefined) queryParams.pageNumber = params.pageNumber
     if (params?.pageSize !== undefined) queryParams.pageSize = params.pageSize
+    if (params?.jobId !== undefined) queryParams.jobId = params.jobId
     const statusParam = mapApplicationStatusToQueryParam(params?.status)
     if (statusParam) queryParams.status = statusParam
 
     const { data } = await apiClient.get<any>("/applications/my-applications", {
       params: queryParams,
+      signal,
     })
 
-    const items = Array.isArray(data?.items)
-      ? data.items.map(normalizeApplicationSummaryDto)
-      : []
+    if (!data || !Array.isArray(data.items)) {
+      throw new Error("Không thể xác nhận danh sách đơn ứng tuyển. Vui lòng tải lại.")
+    }
+    const items = data.items.map(normalizeApplicationSummaryDto)
 
     return {
       items,
@@ -726,6 +730,34 @@ export const applicationsApi = {
       totalPages: Number(data?.totalPages ?? 0),
       hasPreviousPage: Boolean(data?.hasPreviousPage),
       hasNextPage: Boolean(data?.hasNextPage),
+    }
+  },
+
+  /** Load the complete owned history for one posting, including withdrawn targets. */
+  async getApplicationsForJob(jobId: number, signal?: AbortSignal): Promise<SeekerApplicationSummaryDto[]> {
+    if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new Error("Tin tuyển dụng không hợp lệ.")
+    const items = new Map<number, SeekerApplicationSummaryDto>()
+    let pageNumber = 1
+    while (true) {
+      signal?.throwIfAborted()
+      const page = await applicationsApi.getSeekerApplications({ jobId, pageNumber, pageSize: 50 }, signal)
+      signal?.throwIfAborted()
+      if (page.pageNumber !== pageNumber || !Number.isSafeInteger(page.totalCount) || page.totalCount < 0 ||
+          !Number.isSafeInteger(page.totalPages) || page.totalPages < 0 ||
+          page.items.some(item => item.jobId !== jobId || !Number.isSafeInteger(item.id) || item.id <= 0)) {
+        throw new Error("Dữ liệu ứng tuyển chưa đầy đủ. Vui lòng tải lại trước khi ứng tuyển.")
+      }
+      const previousSize = items.size
+      for (const item of page.items) items.set(item.id, item)
+      if (!page.hasNextPage) {
+        if (items.size < page.totalCount) throw new Error("Chưa tải đủ đơn ứng tuyển. Vui lòng thử lại.")
+        return [...items.values()]
+      }
+      if (items.size === previousSize || pageNumber * 50 > Number.MAX_SAFE_INTEGER ||
+          page.totalPages > 0 && pageNumber >= page.totalPages) {
+        throw new Error("Không thể tải tiếp danh sách đơn ứng tuyển. Vui lòng thử lại.")
+      }
+      pageNumber++
     }
   },
 
