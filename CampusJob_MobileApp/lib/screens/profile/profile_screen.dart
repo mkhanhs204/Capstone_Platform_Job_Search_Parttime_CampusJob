@@ -5,6 +5,7 @@ import '../../core/network/api_client.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../jobs/saved_jobs_screen.dart';
+import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
 import 'ekyc_camera_screen.dart';
 
@@ -338,6 +339,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         context,
                         MaterialPageRoute(
                             builder: (_) => const EkycCameraScreen()),
+                      );
+                    },
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.lock_reset_outlined,
+                        color: AppColors.primary),
+                    title: const Text('Đổi mật khẩu & Bảo mật'),
+                    subtitle: const Text(
+                      'Cập nhật mật khẩu & quản lý thiết bị đăng nhập',
+                      style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const ChangePasswordScreen()),
                       );
                     },
                   ),

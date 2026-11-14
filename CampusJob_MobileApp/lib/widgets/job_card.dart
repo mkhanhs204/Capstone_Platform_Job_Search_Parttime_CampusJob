@@ -170,7 +170,12 @@ class JobCard extends StatelessWidget {
                           size: 16, color: AppColors.primary),
                       const SizedBox(width: 4),
                       Text(
-                        CurrencyFormatter.formatPerHour(job.salaryPerHour),
+                        CurrencyFormatter.formatSalaryDisplay(
+                          salaryDisplay: job.salaryDisplay,
+                          salaryType: job.salaryType,
+                          salary: job.salary,
+                          salaryPerHour: job.salaryPerHour,
+                        ),
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,

@@ -27,14 +27,15 @@ export interface UpdateRecruiterProfilePayload {
 }
 
 export interface VerifyRecruiterEkycPayload {
-  cardImage: File
-  selfieImage: File
+  cardImage?: File
+  selfieImage?: File
   agreePrivacyPolicy: boolean
   declaredIdNumber?: string
   declaredFullName?: string
   declaredDateOfBirth?: string
   declaredGender?: string
   declaredExpiryDate?: string
+  qrRawPayload?: string
 }
 
 export interface RecruiterEkycVerificationResultDto {
@@ -873,8 +874,12 @@ export const recruitersApi = {
 
   async verifyEkyc(payload: VerifyRecruiterEkycPayload): Promise<RecruiterEkycVerificationResultDto> {
     const formData = new FormData()
-    formData.append("cardImage", payload.cardImage)
-    formData.append("selfieImage", payload.selfieImage)
+    if (payload.cardImage) {
+      formData.append("cardImage", payload.cardImage)
+    }
+    if (payload.selfieImage) {
+      formData.append("selfieImage", payload.selfieImage)
+    }
     formData.append("agreePrivacyPolicy", String(payload.agreePrivacyPolicy))
 
     if (payload.declaredIdNumber?.trim()) {
@@ -891,6 +896,9 @@ export const recruitersApi = {
     }
     if (payload.declaredExpiryDate?.trim()) {
       formData.append("declaredExpiryDate", payload.declaredExpiryDate.trim())
+    }
+    if (payload.qrRawPayload?.trim()) {
+      formData.append("qrRawPayload", payload.qrRawPayload.trim())
     }
 
     const { data } = await apiClient.post<RecruiterEkycVerificationResultDto>("/recruiters/me/ekyc", formData, {

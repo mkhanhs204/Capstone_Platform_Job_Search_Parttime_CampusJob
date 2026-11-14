@@ -35,6 +35,7 @@ public class VerifyRecruiterEkycFormRequest
     public string? DeclaredDateOfBirth { get; set; }
     public string? DeclaredGender { get; set; }
     public string? DeclaredExpiryDate { get; set; }
+    public string? QrRawPayload { get; set; }
 }
 
 [ApiController]
@@ -116,26 +117,21 @@ public class RecruitersController : ControllerBase
         [FromForm] VerifyRecruiterEkycFormRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.CardImage is null || request.CardImage.Length == 0)
-            return BadRequest(new { Message = "Vui lòng tải lên ảnh mặt trước thẻ CCCD." });
-
-        if (request.SelfieImage is null || request.SelfieImage.Length == 0)
-            return BadRequest(new { Message = "Vui lòng chụp hoặc tải lên ảnh chân dung (Selfie) để đối chiếu khuôn mặt." });
-
-        await using var cardStream = request.CardImage.OpenReadStream();
-        await using var selfieStream = request.SelfieImage.OpenReadStream();
+        await using var cardStream = request.CardImage?.Length > 0 ? request.CardImage.OpenReadStream() : null;
+        await using var selfieStream = request.SelfieImage?.Length > 0 ? request.SelfieImage.OpenReadStream() : null;
 
         var command = new VerifyRecruiterEkycCommand(
             CardImageStream: cardStream,
-            CardImageFileName: request.CardImage.FileName,
+            CardImageFileName: request.CardImage?.FileName,
             SelfieImageStream: selfieStream,
-            SelfieImageFileName: request.SelfieImage.FileName,
+            SelfieImageFileName: request.SelfieImage?.FileName,
             AgreePrivacyPolicy: request.AgreePrivacyPolicy,
             DeclaredIdNumber: request.DeclaredIdNumber,
             DeclaredFullName: request.DeclaredFullName,
             DeclaredDateOfBirth: request.DeclaredDateOfBirth,
             DeclaredGender: request.DeclaredGender,
-            DeclaredExpiryDate: request.DeclaredExpiryDate
+            DeclaredExpiryDate: request.DeclaredExpiryDate,
+            QrRawPayload: request.QrRawPayload
         );
 
         var result = await _verifyRecruiterEkycHandler.HandleAsync(command, cancellationToken);

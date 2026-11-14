@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/location_service.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/job_provider.dart';
 import '../../widgets/empty_state.dart';
@@ -307,7 +308,12 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                               ),
                               const Spacer(),
                               Text(
-                                '${item.salaryPerHour.round()}đ/h',
+                                CurrencyFormatter.formatSalaryDisplay(
+                                  salaryDisplay: item.salaryDisplay,
+                                  salaryType: item.salaryType,
+                                  salary: item.salary,
+                                  salaryPerHour: item.salaryPerHour,
+                                ),
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
