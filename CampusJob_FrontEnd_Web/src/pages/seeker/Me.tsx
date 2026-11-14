@@ -1930,19 +1930,10 @@ export default function Me() {
       {/* TAB 4: XEM TRƯỚC HỒ SƠ NGHỀ NGHIỆP (04.06) */}
       {tab === "Xem trước" && (
         <div>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rule bg-white px-4 py-3">
+          <div className="mb-4 rounded-2xl border border-rule bg-white px-4 py-3">
             <p className="text-sm text-ink-soft">
               Xem trước nội dung hồ sơ nghề nghiệp của bạn.
             </p>
-            <Button
-              type="button"
-              variant="ghost"
-              className="!px-4 !py-1.5 !text-xs"
-              disabled={loadingPreview}
-              onClick={loadPublicPreview}
-            >
-              {loadingPreview ? "Đang tải..." : "Làm mới bản xem trước"}
-            </Button>
           </div>
 
           {previewError && (

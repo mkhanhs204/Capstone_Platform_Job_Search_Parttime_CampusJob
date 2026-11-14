@@ -745,7 +745,7 @@ export default function Applications({
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`rounded-full px-5 py-2.5 text-sm font-semibold transition-all ${
+            className={`rounded-full px-5 py-2.5 text-sm font-semibold transition-colors duration-100 ${
               tab === k
                 ? "bg-navy text-white shadow-sm"
                 : "border border-rule bg-white text-ink-soft hover:border-brand/40 hover:text-brand"

@@ -155,7 +155,7 @@ export function Metric({
   tone?: string
 }) {
   return (
-    <div className={"rounded-[28px] p-5 " + tone}>
+    <div className={"rounded-[28px] border-2 border-slate-400/75 p-5 " + tone}>
       <p className="text-sm font-semibold text-navy">{label}</p>
       <p className="mt-2 break-words font-display text-3xl font-extrabold text-navy">
         {value}

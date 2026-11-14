@@ -43,7 +43,7 @@ const { adminApi } = await import("../src/api/admin.ts")
 const { apiClient, getErrorMessage } = await import("../src/api/client.ts")
 const { authApi, mapBackendRoleToFrontend } = await import("../src/api/auth.ts")
 const { validateUserForm, getUserFieldErrors } = await import("../src/utils/userValidation.ts")
-const { canonicalAppUrl, parseAppLocation, adminLoginDestination } = await import("../src/routing.ts")
+const { canonicalAppUrl, parseAppLocation, adminLoginDestination, managerLoginDestination } = await import("../src/routing.ts")
 const { loadUserSummary } = await import("../src/utils/userSummary.ts")
 const { userStatusTransitions, effectiveUserStatus } = await import("../src/utils/userStatus.ts")
 const { reportGrowthBuckets } = await import("../src/utils/reportMetrics.ts")
@@ -475,6 +475,32 @@ test("admin login returns to an allowed subpage and rejects unsafe destinations"
   assert.equal(adminLoginDestination("admin/logs?search=example"), "/admin/logs?search=example")
   for (const target of [null, "https://evil.invalid", "//evil.invalid", "admin/../r", "admin/users#bad", "admin\\users", "administrator", "admin/unknown"])
     assert.equal(adminLoginDestination(target), "/")
+})
+
+test("legacy manager bookmarks resolve to clean paths and preserve query values", () => {
+  const cases = [
+    ["http://app/#/m", "/manager"],
+    ["http://app/#/m/jobs", "/manager/jobs"],
+    ["http://app/#/manager/reports/?search=test/", "/manager/reports?search=test/"],
+    ["http://app/manager/jobs/", "/manager/jobs"],
+    ["http://app/manager?range=7", "/manager?range=7"],
+    ["http://app/#/me", "/#/me"],
+    ["http://app/manager/jobs#/login", "/#/login"],
+  ]
+  for (const [input, expected] of cases) assert.equal(canonicalAppUrl(new URL(input)), expected)
+  const parsed = parseAppLocation(new URL("http://app/manager/jobs?q=a%3Fb"))
+  assert.equal(parsed.route, "manager")
+  assert.equal(parsed.arg, "jobs")
+  assert.equal(parsed.path, "manager/jobs")
+  assert.equal(parsed.params.get("q"), "a?b")
+  assert.equal(parseAppLocation(new URL("http://app/#/m/reports")).arg, "reports")
+})
+
+test("manager login returns to an allowed subpage and rejects unsafe destinations", () => {
+  assert.equal(managerLoginDestination("m/jobs"), "/manager/jobs")
+  assert.equal(managerLoginDestination("manager/reports?status=OPEN"), "/manager/reports?status=OPEN")
+  for (const target of [null, "https://evil.invalid", "//evil.invalid", "manager/../r", "manager/jobs#bad", "manager\\jobs", "managers", "manager/unknown"])
+    assert.equal(managerLoginDestination(target), "/#/home")
 })
 
 test("AI policy validation rejects missing values, invalid enums and invalid thresholds", () => {

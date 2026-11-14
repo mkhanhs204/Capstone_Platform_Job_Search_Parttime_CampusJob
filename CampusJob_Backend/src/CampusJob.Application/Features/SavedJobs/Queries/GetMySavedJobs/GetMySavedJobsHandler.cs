@@ -50,7 +50,7 @@ public class GetMySavedJobsHandler
             s.Job.ExpiredAtUtc != null && s.Job.ExpiredAtUtc <= now,
             s.SavedAtUtc,
             s.Job.Category?.Name
-        ) { JobType=s.Job.JobType, IsRemote=s.Job.IsRemote, Deadline=CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(s.Job.Deadline), SalaryType=s.Job.SalaryType }).ToList();
+        ) { JobType=s.Job.JobType, IsRemote=s.Job.IsRemote, Deadline=CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(s.Job.Deadline), SalaryType=s.Job.SalaryType, IsCompanyVerified=s.Job.Recruiter?.IsVerified ?? false }).ToList();
 
         var paginated = new PaginatedResult<SavedJobDto>(dtos, totalCount, page, pageSize);
         return Result<PaginatedResult<SavedJobDto>>.Success(paginated);

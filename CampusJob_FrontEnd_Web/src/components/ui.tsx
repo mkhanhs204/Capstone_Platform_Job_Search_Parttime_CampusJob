@@ -1,7 +1,7 @@
 import { actions, useStore } from "../store"
 import { avatarTone, initials } from "./seeker"
 import { NotificationDropdown } from "./NotificationDropdown"
-import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
   return (
@@ -193,8 +193,8 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
 
 const seekerNav = [
   { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
-  { label: "Lịch rảnh/bận", href: "#/schedule", match: ["schedule"], icon: "calendar" },
-  { label: "Ứng tuyển & Đã lưu", href: "#/applications", match: ["applications"], icon: "bookmark" },
+  { label: "Lịch cá nhân", href: "#/schedule", match: ["schedule"], icon: "calendar" },
+  { label: "Việc của tôi", href: "#/applications", match: ["applications"], icon: "bookmark" },
   { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
 ]
 
@@ -262,9 +262,184 @@ const adminHeaderNav = [
   { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
 ]
 
-const adminAccountLinks = [
-  { label: "Truy cập trang quản trị", href: "/admin" },
+const adminMobileLinks = [
+  { label: "Trang quản trị", href: "/admin" },
+  { label: "Thông báo hệ thống", href: "/admin/notifications" },
+  { label: "Đổi mật khẩu", href: "/admin/account" },
 ]
+
+interface AccountMenuItem {
+  label: string
+  href: string
+  icon: "bell" | "log" | "key" | "wallet" | "briefcase" | "users" | "package" | "building" | "user" | "sliders"
+  badge?: number
+}
+
+function AccountMenuIcon({ icon }: { icon: AccountMenuItem["icon"] | "logout" }) {
+  const cls = "size-4 shrink-0"
+  switch (icon) {
+    case "bell":
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        </svg>
+      )
+    case "log":
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <path d="M8 9h8M8 13h8M8 17h5" />
+        </svg>
+      )
+    case "key":
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="8" cy="15" r="4" />
+          <path d="m11 12 8-8M16 7l2 2M14 9l2 2" />
+        </svg>
+      )
+    case "wallet":
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <line x1="2" y1="10" x2="22" y2="10" />
+        </svg>
+      )
+    case "briefcase":
+      return <NavIcon icon="briefcase" />
+    case "users":
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      )
+    case "package":
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m16.5 9.4-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+          <line x1="12" y1="22.08" x2="12" y2="12" />
+        </svg>
+      )
+    case "building":
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />
+          <path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" />
+        </svg>
+      )
+    case "sliders":
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <line x1="4" y1="21" x2="4" y2="14" />
+          <line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" />
+          <line x1="20" y1="12" x2="20" y2="3" />
+          <line x1="2" y1="14" x2="6" y2="14" />
+          <line x1="10" y1="8" x2="14" y2="8" />
+          <line x1="18" y1="16" x2="22" y2="16" />
+        </svg>
+      )
+    case "logout":
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <polyline points="16 17 21 12 16 7" />
+          <line x1="21" y1="12" x2="9" y2="12" />
+        </svg>
+      )
+    case "user":
+    default:
+      return (
+        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+      )
+  }
+}
+
+const ROLE_CONSOLE_CTA: Record<
+  "recruiter" | "manager" | "admin",
+  { href: string; label: string; title: string; icon: ReactNode }
+> = {
+  recruiter: {
+    href: "#/r",
+    label: "Quản lý tuyển dụng",
+    title: "Truy cập Quản lý tuyển dụng",
+    icon: (
+      <>
+        <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />
+        <path d="M9 22v-4h6v4" />
+        <path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" />
+      </>
+    ),
+  },
+  manager: {
+    href: "/manager",
+    label: "Bảng quản lý",
+    title: "Truy cập Bảng quản lý",
+    icon: (
+      <>
+        <rect width="7" height="9" x="3" y="3" rx="1" />
+        <rect width="7" height="5" x="14" y="3" rx="1" />
+        <rect width="7" height="9" x="14" y="12" rx="1" />
+        <rect width="7" height="5" x="3" y="16" rx="1" />
+      </>
+    ),
+  },
+  admin: {
+    href: "/admin",
+    label: "Trang quản trị",
+    title: "Truy cập Trang quản trị",
+    icon: <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />,
+  },
+}
+
+const ROLE_LABEL: Record<string, string> = {
+  admin: "Quản trị viên",
+  manager: "Quản lý vận hành",
+  recruiter: "Nhà tuyển dụng",
+  seeker: "Ứng viên",
+}
+
+function getAccountMenuItems(role: string, unread: number): AccountMenuItem[] {
+  if (role === "admin") {
+    return [
+      { label: "Thông báo hệ thống", href: "/admin/notifications", icon: "bell", badge: unread },
+      { label: "Nhật ký hệ thống", href: "/admin/logs", icon: "log" },
+      { label: "Đổi mật khẩu", href: "/admin/account", icon: "key" },
+    ]
+  }
+  if (role === "manager") {
+    return [
+      { label: "Thông báo", href: "/manager/notifications", icon: "bell", badge: unread },
+      { label: "Giao dịch", href: "/manager/tx", icon: "wallet" },
+      { label: "Tài khoản", href: "/manager/account", icon: "key" },
+    ]
+  }
+  if (role === "recruiter") {
+    return [
+      { label: "Tin tuyển dụng", href: "#/r/jobs", icon: "briefcase" },
+      { label: "Ứng viên", href: "#/r/candidates", icon: "users" },
+      { label: "Gói đăng tin", href: "#/r/packages", icon: "package" },
+      { label: "Hồ sơ nhà tuyển dụng", href: "#/r/company", icon: "building" },
+      { label: "Thông báo", href: "#/notifications", icon: "bell", badge: unread },
+      { label: "Tài khoản", href: "#/r/account", icon: "key" },
+    ]
+  }
+  return [
+    { label: "Hồ sơ của tôi", href: "#/me", icon: "user" },
+    { label: "Tiêu chí tìm việc", href: "#/preferences", icon: "sliders" },
+    { label: "Thông báo", href: "#/notifications", icon: "bell", badge: unread },
+    { label: "Tài khoản", href: "#/account", icon: "key" },
+  ]
+}
 
 const publicPortalNav = [
   { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
@@ -274,18 +449,62 @@ const publicPortalNav = [
 const managerHeaderNav = [
   { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
   { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
-  { label: "Kiểm duyệt tin", href: "#/m/jobs", match: ["m/jobs"], icon: "clipboard-check" },
-  { label: "Báo cáo vi phạm", href: "#/m/reports", match: ["m/reports", "reports"], icon: "flag" },
+  { label: "Kiểm duyệt tin", href: "/manager/jobs", match: ["manager/jobs"], icon: "clipboard-check" },
+  { label: "Báo cáo vi phạm", href: "/manager/reports", match: ["manager/reports", "reports"], icon: "flag" },
 ]
+
+function shortDisplayName(name: string): string {
+  const cleaned = (name || "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim()
+  const parts = cleaned.split(" ").filter(Boolean)
+  return parts[parts.length - 1] || name
+}
+
+function AccountAvatar({ name, avatarUrl, size = "size-8" }: { name: string; avatarUrl?: string | null; size?: string }) {
+  if (avatarUrl) {
+    return <img src={avatarUrl} alt={name} className={`${size} shrink-0 rounded-full object-cover`} />
+  }
+  return (
+    <span className={`grid ${size} shrink-0 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(name)}`}>
+      {initials(name)}
+    </span>
+  )
+}
 
 export function Header({ route }: { route: string }) {
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
   const { user, unreadNotificationCount } = useStore()
-  const isAdmin = user?.role === "admin"
+  const roleKey = user?.role ?? "seeker"
+  const isAdmin = roleKey === "admin"
   const unread = unreadNotificationCount
-  const activeNav = user?.role === "recruiter" ? publicPortalNav : user?.role === "manager" ? managerHeaderNav : seekerNav
+  const activeNav = roleKey === "recruiter" ? publicPortalNav : roleKey === "manager" ? managerHeaderNav : seekerNav
   const headerNav = isAdmin ? adminHeaderNav : activeNav
+  const consoleCta =
+    roleKey === "admin" || roleKey === "manager" || roleKey === "recruiter"
+      ? ROLE_CONSOLE_CTA[roleKey]
+      : null
+  const accountItems = user ? getAccountMenuItems(roleKey, unread) : []
+
+  useEffect(() => {
+    if (!menu) return
+    function handlePointerDown(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenu(false)
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenu(false)
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown)
+    document.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [menu])
 
   return (
     <header className="sticky top-0 z-40 border-b border-rule/70 bg-white/85 backdrop-blur-xl">
@@ -300,7 +519,7 @@ export function Header({ route }: { route: string }) {
                 key={n.label}
                 href={n.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 font-medium transition-all ${
+                className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 font-medium transition-colors duration-100 ${
                   active
                     ? "bg-[#1877F2] text-white font-semibold shadow-xs"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -314,11 +533,11 @@ export function Header({ route }: { route: string }) {
         </nav>
         {user ? (
           <div className="relative ml-auto hidden items-center gap-2.5 md:flex">
-            {user.role === "recruiter" && (
+            {consoleCta && (
               <a
-                href="#/r"
-                title="Truy cập Quản lý tuyển dụng"
-                className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-[#0d2149] to-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:shadow-md hover:brightness-110 active:scale-95"
+                href={consoleCta.href}
+                title={consoleCta.title}
+                className="group inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-[#0d2149] to-brand px-4 text-xs font-bold text-white shadow-sm transition-all hover:shadow-md hover:brightness-110 active:scale-95"
               >
                 <svg
                   className="size-3.5 shrink-0 text-white/90 transition-transform group-hover:scale-110"
@@ -330,11 +549,9 @@ export function Header({ route }: { route: string }) {
                   strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />
-                  <path d="M9 22v-4h6v4" />
-                  <path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01" />
+                  {consoleCta.icon}
                 </svg>
-                <span>Quản lý tuyển dụng</span>
+                <span>{consoleCta.label}</span>
                 <svg
                   className="size-3 shrink-0 text-white/80 transition-transform group-hover:translate-x-0.5"
                   viewBox="0 0 24 24"
@@ -349,112 +566,89 @@ export function Header({ route }: { route: string }) {
                 </svg>
               </a>
             )}
-            {user.role === "manager" && (
-              <a
-                href="#/m"
-                title="Truy cập Bảng quản lý"
-                className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-[#0d2149] to-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:shadow-md hover:brightness-110 active:scale-95"
-              >
-                <svg
-                  className="size-3.5 shrink-0 text-white/90 transition-transform group-hover:scale-110"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect width="7" height="9" x="3" y="3" rx="1" />
-                  <rect width="7" height="5" x="14" y="3" rx="1" />
-                  <rect width="7" height="9" x="14" y="12" rx="1" />
-                  <rect width="7" height="5" x="3" y="16" rx="1" />
-                </svg>
-                <span>Bảng quản lý</span>
-                <svg
-                  className="size-3 shrink-0 text-white/80 transition-transform group-hover:translate-x-0.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M5 12h14M12 5l7 7-7 7" />
-                </svg>
-              </a>
-            )}
-            {user.role === "admin" && (
-              <a
-                href="/admin"
-                title="Truy cập Trang quản trị"
-                className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-[#0d2149] to-brand px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:shadow-md hover:brightness-110 active:scale-95"
-              >
-                <svg
-                  className="size-3.5 shrink-0 text-white/90 transition-transform group-hover:scale-110"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-                <span>Trang quản trị</span>
-                <svg
-                  className="size-3 shrink-0 text-white/80 transition-transform group-hover:translate-x-0.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M5 12h14M12 5l7 7-7 7" />
-                </svg>
-              </a>
-            )}
-            <NotificationDropdown notificationsUrl={isAdmin ? "/admin/notifications" : "#/notifications"} />
-            <div className="relative">
+            <NotificationDropdown notificationsUrl={isAdmin ? "/admin/notifications" : roleKey === "manager" ? "/manager/notifications" : "#/notifications"} />
+            <div ref={menuRef} className="relative">
               <button
-                onClick={() => setMenu(!menu)}
+                type="button"
+                onClick={() => setMenu((prev) => !prev)}
                 aria-expanded={menu}
+                aria-haspopup="menu"
                 aria-label="Menu tài khoản"
-                className="flex items-center gap-1.5 rounded-full border border-slate-200 py-1 pl-1 pr-2.5 text-sm font-semibold transition hover:border-[#1877F2] cursor-pointer bg-white shadow-2xs"
+                className={`flex h-10 cursor-pointer items-center gap-2 rounded-full border bg-white pl-1 pr-3 text-sm font-semibold text-slate-800 shadow-2xs transition-all ${
+                  menu
+                    ? "border-brand ring-3 ring-brand/10"
+                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50/70"
+                }`}
               >
-                {user.avatarUrl ? (
-                  <span className="relative size-8 shrink-0">
-                    <img src={user.avatarUrl} alt={user.name} className="size-8 rounded-full object-cover" />
-                    {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-red-500" />}
-                  </span>
-                ) : (
-                  <span className={`relative grid size-8 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(user.name)}`}>
-                    {initials(user.name)}
-                    {unread > 0 && <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-red-500" />}
-                  </span>
-                )}
-                <span>{isAdmin ? "Quản trị viên" : user.name.split(" ").pop()}</span>
-                <svg viewBox="0 0 24 24" className="size-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <AccountAvatar name={user.name} avatarUrl={user.avatarUrl} />
+                <span className="max-w-[140px] truncate">
+                  {isAdmin ? "Quản trị viên" : shortDisplayName(user.name)}
+                </span>
+                <svg
+                  viewBox="0 0 24 24"
+                  className={`size-3.5 text-slate-400 transition-transform duration-150 ${menu ? "rotate-180 text-brand" : ""}`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
                   <path d="m6 9 6 6 6-6" />
                 </svg>
               </button>
               {menu && (
-                <div className="absolute right-0 top-12 w-56 rounded-2xl border border-rule bg-white p-2 text-sm shadow-xl z-50 animate-in fade-in zoom-in-95 duration-100" onClick={() => setMenu(false)}>
-                  {(user.role === "manager"
-                    ? [["Tổng quan", "#/m"], ["Cộng đồng", "/community"], ["Kiểm duyệt tin", "#/m/jobs"], ["Báo cáo vi phạm", "#/m/reports"], ["Giao dịch", "#/m/tx"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/m/account"]]
-                    : user.role === "admin"
-                    ? adminAccountLinks.map(({ label, href }) => [label, href])
-                    : user.role === "recruiter"
-                    ? [["Bảng điều khiển", "#/r"], ["Tin tuyển dụng", "#/r/jobs"], ["Ứng viên", "#/r/candidates"], ["Gói đăng tin", "#/r/packages"], ["Hồ sơ nhà tuyển dụng", "#/r/company"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/r/account"]]
-                    : [["Hồ sơ của tôi", "#/me"], ["Tiêu chí tìm việc", "#/preferences"], [`Thông báo${unread ? ` (${unread})` : ""}`, "#/notifications"], ["Tài khoản", "#/account"]]
-                  ).map(([l, h]) => (
-                    <a key={l} href={h} className="block rounded-xl px-3 py-2 hover:bg-mist transition">{l}</a>
-                  ))}
-                  <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="mt-1 block w-full rounded-xl border-t border-rule px-3 py-2 pt-3 text-left font-semibold text-danger hover:bg-mist cursor-pointer transition">Đăng xuất</button>
+                <div
+                  role="menu"
+                  className="absolute right-0 top-12 z-50 w-64 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_20px_50px_-14px_rgba(15,23,42,0.2)] animate-in fade-in zoom-in-95 duration-100"
+                >
+                  <div className="flex items-center gap-2.5 border-b border-slate-100 bg-slate-50/80 px-3.5 py-3">
+                    <AccountAvatar name={user.name} avatarUrl={user.avatarUrl} size="size-9" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-bold text-slate-900">
+                        {user.name}
+                      </p>
+                      <p className="truncate text-[11px] font-medium text-slate-500">
+                        {user.email || ROLE_LABEL[roleKey] || "Thành viên"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="space-y-0.5 p-1.5">
+                    {accountItems.map((item) => (
+                      <a
+                        key={item.href + item.label}
+                        role="menuitem"
+                        href={item.href}
+                        onClick={() => setMenu(false)}
+                        className="group flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-100/80 hover:text-slate-950"
+                      >
+                        <span className="text-slate-400 transition-colors group-hover:text-brand">
+                          <AccountMenuIcon icon={item.icon} />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        {typeof item.badge === "number" && item.badge > 0 && (
+                          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-brand ring-1 ring-blue-200/70">
+                            {item.badge > 99 ? "99+" : item.badge}
+                          </span>
+                        )}
+                      </a>
+                    ))}
+                  </div>
+                  <div className="border-t border-slate-100 p-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false)
+                        actions.logout()
+                        window.location.hash = "#/home"
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700"
+                    >
+                      <AccountMenuIcon icon="logout" />
+                      <span>Đăng xuất</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -480,14 +674,14 @@ export function Header({ route }: { route: string }) {
             ...(user
               ? user.role === "manager"
                 ? [
-                    { label: "Tổng quan", href: "#/m" },
-                    { label: "Kiểm duyệt tin", href: "#/m/jobs" },
-                    { label: "Báo cáo vi phạm", href: "#/m/reports" },
-                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "#/notifications" },
-                    { label: "Tài khoản", href: "#/m/account" },
+                    { label: "Tổng quan", href: "/manager" },
+                    { label: "Kiểm duyệt tin", href: "/manager/jobs" },
+                    { label: "Báo cáo vi phạm", href: "/manager/reports" },
+                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "/manager/notifications" },
+                    { label: "Tài khoản", href: "/manager/account" },
                   ]
                 : user.role === "admin"
-                ? adminAccountLinks
+                ? adminMobileLinks
                 : user.role === "recruiter"
                 ? [
                     { label: "Bảng điều khiển", href: "#/r" },
@@ -528,13 +722,19 @@ export function Footer() {
     { t: "Dành cho ứng viên & NTD", l: [["Hướng dẫn viết hồ sơ", "#/info/cv"], ["Cộng đồng", "/community"], ["Đăng ký ứng viên", "#/register?as=seeker"], ["Đăng ký tuyển dụng", "#/register?as=recruiter"]] },
     { t: "Hỗ trợ & pháp lý", l: [["Trung tâm trợ giúp", "#/info/help"], ["Điều khoản sử dụng", "#/info/terms"], ["Chính sách bảo mật", "#/info/privacy"], ["Khiếu nại & Báo cáo", "#/info/complaint"]] },
   ]
+  const socials = [
+    { label: "Facebook", color: "#1877F2", path: "M24 12.07C24 5.41 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.5h-2.8V24C19.62 23.1 24 18.1 24 12.07Z" },
+    { label: "TikTok", color: "#111827", path: "M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.3 0 .58.04.86.12V9.4a6.34 6.34 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.86 4.43A6.3 6.3 0 0 0 15.82 15.66V8.69a8.16 8.16 0 0 0 4.77 1.52V6.77a4.85 4.85 0 0 1-1-.08Z" },
+    { label: "YouTube", color: "#FF0000", path: "M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.5A3.02 3.02 0 0 0 .5 6.19C0 8.08 0 12 0 12s0 3.92.5 5.81a3.02 3.02 0 0 0 2.12 2.14c1.88.5 9.38.5 9.38.5s7.5 0 9.38-.5a3.02 3.02 0 0 0 2.12-2.14C24 15.92 24 12 24 12s0-3.92-.5-5.81ZM9.55 15.57V8.43L15.82 12l-6.27 3.57Z" },
+    { label: "Discord", color: "#5865F2", path: "M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.27 18.27 0 0 0-5.49 0 12.64 12.64 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.74 19.74 0 0 0-4.88 1.52.07.07 0 0 0-.04.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.78 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.84 19.84 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" },
+  ]
   return (
-    <footer className="mt-auto bg-navy text-white/75">
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+    <footer className="mt-auto border-t border-rule/70 bg-white text-ink-soft">
+      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 md:grid-cols-[1.3fr_1fr_1fr_1fr_1fr]">
         <div>
-          <Logo light />
-          <p className="mt-4 font-hand text-lg text-white/60">Việc làm hôm nay,<br />tương lai tươi sáng.</p>
-          <p className="mt-5 text-sm leading-7">
+          <Logo />
+          <p className="mt-3 max-w-[220px] text-sm leading-relaxed">Nền tảng kết nối việc làm part-time dành cho sinh viên.</p>
+          <p className="mt-4 text-[13px] leading-6">
             hotro@campusjob.vn
             <br />
             Hotline 1900 6820 (8:00 – 18:00)
@@ -542,11 +742,11 @@ export function Footer() {
         </div>
         {cols.map((c) => (
           <div key={c.t}>
-            <h4 className="mb-4 text-sm font-bold text-white">{c.t}</h4>
-            <ul className="space-y-2.5 text-sm">
+            <h4 className="mb-3.5 text-sm font-bold text-navy">{c.t}</h4>
+            <ul className="space-y-2 text-[13px]">
               {c.l.map(([x, h]) => (
                 <li key={x}>
-                  <a href={h} className="transition-colors hover:text-sun">
+                  <a href={h} className="transition-colors hover:text-brand">
                     {x}
                   </a>
                 </li>
@@ -554,9 +754,26 @@ export function Footer() {
             </ul>
           </div>
         ))}
+        <div>
+          <h4 className="mb-3.5 text-sm font-bold text-navy">Kết nối với chúng tôi</h4>
+          <div className="flex items-center gap-3">
+            {socials.map((s) => (
+              <span
+                key={s.label}
+                title={s.label}
+                aria-label={s.label}
+                className="grid size-9 place-items-center rounded-full bg-snow transition-transform hover:-translate-y-0.5"
+              >
+                <svg viewBox="0 0 24 24" className="size-[18px]" fill={s.color} aria-hidden="true">
+                  <path d={s.path} />
+                </svg>
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
-      <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-5 text-xs text-white/45">
+      <div className="border-t border-rule/70">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs text-ink-soft/80">
           <span>© 2026 CampusJob. Bản quyền thuộc về Hệ thống Hỗ trợ Việc làm Sinh viên.</span>
           <span>Phiên bản v2.4</span>
         </div>
