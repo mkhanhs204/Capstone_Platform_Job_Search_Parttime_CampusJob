@@ -26,4 +26,5 @@ public record JobSummaryDto(
     public DateTime? Deadline { get; init; }
     public CampusJob.Domain.Enums.SalaryType SalaryType { get; init; }
     public string? CoverImageUrl { get; init; }
+    public bool IsCompanyVerified { get; init; }
 }

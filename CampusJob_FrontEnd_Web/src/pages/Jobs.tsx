@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  HomeStyleJobCard,
+  JobQuickPreviewPopover,
+  useJobQuickPreview,
+} from "../components/HomeStyleJobCard"
 import { JobCardInput } from "../components/JobCard"
 import { JobSearchBox } from "../components/JobSearchBox"
 import { hourly } from "../data"
@@ -7,6 +12,7 @@ import {
   categoriesApi,
   formatShiftSalaryVi,
   jobsApi,
+  normalizeJobType,
   savedJobsApi,
   type CategoryDto,
   type JobSearchQuery,
@@ -39,6 +45,55 @@ const fold = (s: string) =>
     .toLowerCase()
 
 const QUICK_TAGS = ["Phục vụ", "Bán hàng", "Gia sư", "Nhập liệu", "Sự kiện"]
+
+type JobsTabIconName = "briefcase" | "zap" | "flame" | "trend" | "heart"
+
+function JobsTabIcon({
+  name,
+  active,
+  className = "size-3.5 shrink-0",
+}: {
+  name: JobsTabIconName
+  active?: boolean
+  className?: string
+}) {
+  const filledZap = name === "zap" && active
+  const filledHeart = name === "heart" && active
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill={filledZap || filledHeart ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={filledZap ? 0 : 2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {name === "briefcase" && (
+        <>
+          <rect x="2" y="7" width="20" height="14" rx="2" />
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+        </>
+      )}
+      {name === "zap" && (
+        <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
+      )}
+      {name === "flame" && (
+        <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+      )}
+      {name === "trend" && (
+        <>
+          <path d="M16 7h6v6" />
+          <path d="m22 7-8.5 8.5-5-5L2 17" />
+        </>
+      )}
+      {name === "heart" && (
+        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+      )}
+    </svg>
+  )
+}
 
 function shuffleArray<T>(array: T[]): T[] {
   const arr = [...array]
@@ -122,6 +177,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [totalCount, setTotalCount] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
+  const jobsQueryCacheRef = useRef(
+    new Map<string, { items: JobSummaryDto[]; totalCount: number; totalPages: number }>()
+  )
 
   // Tải danh sách việc làm đã lưu nếu đã đăng nhập
   useEffect(() => {
@@ -147,7 +205,16 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     return () => {
       isMounted = false
     }
-  }, [user?.id, activeTab, saved.length])
+  }, [user?.id, saved.length])
+
+  const {
+    previewState,
+    previewDetail,
+    previewLoading,
+    scheduleClosePreview,
+    keepPreviewOpen,
+    handleCardHoverStart,
+  } = useJobQuickPreview()
 
   // Tải dữ liệu thật cho 3 khối: Tuyển gấp (Random), Nổi bật, Gợi ý
   useEffect(() => {
@@ -285,7 +352,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     return () => {
       isMounted = false
     }
-  }, [params])
+  }, [params.toString()])
 
   // Map tên danh mục đang chờ sang ID khi categoriesList sẵn sàng
   useEffect(() => {
@@ -347,8 +414,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
   // Tải danh sách việc làm chính
   useEffect(() => {
+    if (activeTab === "matching" || activeTab === "saved") {
+      setLoading(false)
+      return
+    }
+
     let isMounted = true
-    setLoading(true)
 
     const selectedDist = getDistrictByCode(provinceCode, districtCode)
     const distName = selectedDist
@@ -376,6 +447,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       pageSize: PER,
     }
 
+    const cacheKey = JSON.stringify(query)
+    const cached = jobsQueryCacheRef.current.get(cacheKey)
+    if (cached) {
+      setJobItems(cached.items)
+      setTotalCount(cached.totalCount)
+      setTotalPages(cached.totalPages)
+      setLoading(false)
+    } else {
+      setLoading(true)
+    }
+
     jobsApi
       .getJobs(query)
       .then((res) => {
@@ -387,14 +469,21 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
             if (a.urgent !== b.urgent) return a.urgent ? -1 : 1
             return 0
           })
+          const nextTotalCount = res.totalCount ?? openJobs.length
+          const nextTotalPages = Math.max(1, res.totalPages || Math.ceil(nextTotalCount / PER))
+          jobsQueryCacheRef.current.set(cacheKey, {
+            items: sortedItems,
+            totalCount: nextTotalCount,
+            totalPages: nextTotalPages,
+          })
           setJobItems(sortedItems)
-          setTotalCount(res.totalCount ?? openJobs.length)
-          setTotalPages(Math.max(1, res.totalPages || Math.ceil((res.totalCount ?? openJobs.length) / PER)))
+          setTotalCount(nextTotalCount)
+          setTotalPages(nextTotalPages)
         }
       })
       .catch((err) => {
         console.warn("API getJobs failed:", err)
-        if (!isMounted) return
+        if (!isMounted || cached) return
         setJobItems([])
         setTotalCount(0)
         setTotalPages(1)
@@ -633,6 +722,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       address: string
       urgent: boolean
       categoryName?: string | null
+      isCompanyVerified?: boolean
     }> = []
 
     if (savedJobs.length > 0) {
@@ -645,6 +735,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         address: s.address,
         urgent: s.urgent,
         categoryName: s.categoryName,
+        isCompanyVerified: Boolean(s.isCompanyVerified),
       }))
     } else if (saved.length > 0) {
       const allKnown = [...jobItems, ...featuredJobs, ...urgentJobs]
@@ -658,6 +749,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         address: j.address,
         urgent: j.urgent,
         categoryName: j.categoryName,
+        isCompanyVerified: Boolean(j.isCompanyVerified),
       }))
     }
 
@@ -708,6 +800,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         highlights: m.explanation?.highlights || [],
         nextStartTime: m.nextStartTime,
         nextEndTime: m.nextEndTime,
+        availableShiftsCount: m.availableShiftsCount,
+        categoryName: m.category,
+        isCompanyVerified: Boolean(m.isCompanyVerified),
       }))
     }
 
@@ -720,12 +815,18 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         companyAvatarUrl: s.companyAvatarUrl,
         address: s.address || "Hà Nội",
         salaryPerHour: s.salaryPerHour,
+        salaryType: (s as any).salaryType,
+        salary: (s as any).salary,
+        salaryDisplay: (s as any).salaryDisplay,
         urgent: Boolean(s.urgent),
         matchScore: matchingMap.get(Number(s.id))?.matchScore ?? null,
         distanceKm: null,
         highlights: [],
         nextStartTime: null,
         nextEndTime: null,
+        availableShiftsCount: (s as any).availableShiftsCount,
+        categoryName: (s as any).categoryName,
+        isCompanyVerified: Boolean(s.isCompanyVerified),
       }))
     }
 
@@ -737,12 +838,18 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       companyAvatarUrl: j.companyAvatarUrl,
       address: j.address || "Hà Nội",
       salaryPerHour: j.salaryPerHour,
+      salaryType: j.salaryType,
+      salary: (j as any).salary,
+      salaryDisplay: (j as any).salaryDisplay,
       urgent: Boolean(j.urgent),
       matchScore: j.matchScore,
       distanceKm: j.distanceKm,
       highlights: matchingMap.get(Number(j.id))?.explanation?.highlights || [],
       nextStartTime: j.nextStartTime,
       nextEndTime: j.nextEndTime,
+      availableShiftsCount: j.availableShiftsCount,
+      categoryName: j.categoryName,
+      isCompanyVerified: Boolean(j.isCompanyVerified),
     }))
   }, [activeTab, page, filteredMatchingJobs, filteredSavedJobs, enrichedJobItems, matchingMap])
 
@@ -810,12 +917,16 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     if (urgentJobs.length === 0) return []
     const minNeeded = 8
     const repeatTimes = Math.max(2, Math.ceil(minNeeded / urgentJobs.length))
-    const list: (JobSummaryDto & { marqueeKey: string })[] = []
+    const list: (JobSummaryDto & { highlights?: string[]; marqueeKey: string })[] = []
     for (let r = 0; r < repeatTimes * 2; r++) {
       for (let i = 0; i < urgentJobs.length; i++) {
+        const u = urgentJobs[i]
         list.push({
-          ...urgentJobs[i],
-          marqueeKey: `${urgentJobs[i].id}-${r}-${i}`,
+          ...u,
+          address: u.address || "Hà Nội",
+          matchScore: null,
+          highlights: [],
+          marqueeKey: `${u.id}-${r}-${i}`,
         })
       }
     }
@@ -949,14 +1060,14 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           </div>
 
           {/* ẢNH SINH VIÊN BÊN PHẢI (STUDENT BANNER IMAGE) */}
-          <div className="pointer-events-none absolute right-0 top-0 bottom-0 hidden w-[350px] lg:block overflow-hidden rounded-r-[28px]">
+          <div className="pointer-events-none absolute right-0 top-0 bottom-0 hidden w-[430px] xl:w-[500px] lg:block overflow-hidden rounded-r-[28px]">
             <img
-              src="/banner-student.jpg"
+              src="/banner-student.jpg?v=4"
               alt="Sinh viên CampusJob"
-              className="h-full w-full object-cover object-left-top"
+              className="h-full w-full object-cover object-right-top"
               style={{
-                maskImage: "linear-gradient(to left, rgba(0,0,0,1) 60%, rgba(0,0,0,0) 100%)",
-                WebkitMaskImage: "linear-gradient(to left, rgba(0,0,0,1) 60%, rgba(0,0,0,0) 100%)",
+                maskImage: "linear-gradient(to left, rgba(0,0,0,1) 66%, rgba(0,0,0,0) 100%)",
+                WebkitMaskImage: "linear-gradient(to left, rgba(0,0,0,1) 66%, rgba(0,0,0,0) 100%)",
               }}
             />
           </div>
@@ -1083,12 +1194,13 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               <button
                 type="button"
                 onClick={() => switchTab("all")}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-[13px] font-semibold transition-colors duration-100 cursor-pointer ${
                   activeTab === "all"
-                    ? "bg-[#1877F2] text-white shadow-xs"
-                    : "border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50"
+                    ? "bg-[#1877F2] text-white shadow-[0_8px_18px_-8px_rgba(24,119,242,0.6)]"
+                    : "border border-[#e3e9f6] bg-white text-slate-700 hover:border-[#1877F2]/40 hover:text-[#1877F2]"
                 }`}
               >
+                <JobsTabIcon name="briefcase" active={activeTab === "all"} />
                 <span>Tất cả việc làm</span>
               </button>
 
@@ -1096,12 +1208,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               <button
                 type="button"
                 onClick={() => switchTab("urgent")}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-[13px] font-semibold transition-colors duration-100 cursor-pointer ${
                   activeTab === "urgent"
-                    ? "bg-red-600 text-white shadow-xs"
-                    : "border border-slate-200/80 bg-white text-slate-700 hover:bg-red-50 hover:text-red-600"
+                    ? "bg-red-600 text-white shadow-[0_8px_18px_-8px_rgba(220,38,38,0.55)]"
+                    : "border border-[#e3e9f6] bg-white text-slate-700 hover:border-red-300 hover:bg-red-50/70 hover:text-red-600"
                 }`}
               >
+                <JobsTabIcon
+                  name="zap"
+                  active={activeTab === "urgent"}
+                  className={`size-3.5 shrink-0 ${activeTab === "urgent" ? "text-white" : "text-red-500"}`}
+                />
                 <span>Tuyển gấp</span>
                 {urgentJobs.length > 0 && (
                   <span
@@ -1118,12 +1235,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               <button
                 type="button"
                 onClick={() => switchTab("featured")}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-[13px] font-semibold transition-colors duration-100 cursor-pointer ${
                   activeTab === "featured"
-                    ? "bg-amber-500 text-white shadow-xs"
-                    : "border border-slate-200/80 bg-white text-slate-700 hover:bg-amber-50 hover:text-amber-600"
+                    ? "bg-amber-500 text-white shadow-[0_8px_18px_-8px_rgba(245,158,11,0.55)]"
+                    : "border border-[#e3e9f6] bg-white text-slate-700 hover:border-amber-300 hover:bg-amber-50/70 hover:text-amber-600"
                 }`}
               >
+                <JobsTabIcon
+                  name="flame"
+                  active={activeTab === "featured"}
+                  className={`size-3.5 shrink-0 ${activeTab === "featured" ? "text-white" : "text-amber-500"}`}
+                />
                 <span>Nổi bật</span>
               </button>
 
@@ -1131,12 +1253,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               <button
                 type="button"
                 onClick={() => switchTab("matching")}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-[13px] font-semibold transition-colors duration-100 cursor-pointer ${
                   activeTab === "matching"
-                    ? "bg-purple-600 text-white shadow-xs"
-                    : "border border-slate-200/80 bg-white text-slate-700 hover:bg-purple-50 hover:text-purple-600"
+                    ? "bg-purple-600 text-white shadow-[0_8px_18px_-8px_rgba(147,51,234,0.55)]"
+                    : "border border-[#e3e9f6] bg-white text-slate-700 hover:border-purple-300 hover:bg-purple-50/70 hover:text-purple-600"
                 }`}
               >
+                <JobsTabIcon
+                  name="trend"
+                  active={activeTab === "matching"}
+                  className={`size-3.5 shrink-0 ${activeTab === "matching" ? "text-white" : "text-purple-600"}`}
+                />
                 <span>Gợi ý cho bạn</span>
                 {matchingJobs.length > 0 && (
                   <span
@@ -1153,12 +1280,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               <button
                 type="button"
                 onClick={() => switchTab("saved")}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-[13px] font-semibold transition-colors duration-100 cursor-pointer ${
                   activeTab === "saved"
-                    ? "bg-rose-600 text-white shadow-xs"
-                    : "border border-slate-200/80 bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-600"
+                    ? "bg-rose-600 text-white shadow-[0_8px_18px_-8px_rgba(225,29,72,0.55)]"
+                    : "border border-[#e3e9f6] bg-white text-slate-700 hover:border-rose-300 hover:bg-rose-50/70 hover:text-rose-600"
                 }`}
               >
+                <JobsTabIcon
+                  name="heart"
+                  active={activeTab === "saved"}
+                  className={`size-3.5 shrink-0 ${activeTab === "saved" ? "text-white" : "text-rose-500"}`}
+                />
                 <span>Theo dõi</span>
                 {saved.length > 0 && (
                   <span
@@ -1300,80 +1432,25 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                   </div>
 
                   {/* TRACK MARQUEE CHẠY TỪ PHẢI QUA TRÁI */}
-                  <div className="relative overflow-hidden py-1">
+                  <div className="relative overflow-hidden py-1.5">
                     {/* Lớp mờ gradient hai bên mép */}
                     <div className="pointer-events-none absolute left-0 top-0 bottom-0 z-10 w-6 sm:w-10 bg-gradient-to-r from-[#fff5f5] to-transparent" />
                     <div className="pointer-events-none absolute right-0 top-0 bottom-0 z-10 w-6 sm:w-10 bg-gradient-to-l from-[#fff5f5] to-transparent" />
 
                     {marqueeJobs.length > 0 ? (
-                      <div className="animate-marquee-rtl flex items-center gap-4">
+                      <div
+                        className="animate-marquee-rtl flex items-stretch gap-4"
+                        style={previewState ? { animationPlayState: "paused" } : undefined}
+                      >
                         {marqueeJobs.map((job) => (
-                          <a
-                            key={job.marqueeKey}
-                            href={`#/job/${job.id}`}
-                            className="group relative flex w-[285px] shrink-0 flex-col justify-between rounded-2xl border border-red-100/80 bg-white p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-red-300 hover:shadow-md cursor-pointer select-none"
-                          >
-                            <div>
-                              <div className="flex items-start gap-3">
-                                {renderJobIcon(job, "md")}
-                                <div className="min-w-0 flex-1">
-                                  <div
-                                    className="font-bold text-[13px] leading-snug text-slate-900 group-hover:text-[#1877F2] transition truncate"
-                                    title={job.title}
-                                  >
-                                    {job.title}
-                                  </div>
-                                  <div className="mt-1 inline-flex items-center gap-1 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600">
-                                    <span className="size-1.5 rounded-full bg-red-500 animate-pulse" />
-                                    <span>Tuyển gấp</span>
-                                  </div>
-                                  <div className="mt-1 truncate text-xs text-slate-500 font-medium">
-                                    {job.companyName}
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleToggleSave(e, job.id)}
-                                  className="size-7 grid place-items-center rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition shrink-0"
-                                  aria-label="Lưu việc làm"
-                                >
-                                  <svg
-                                    viewBox="0 0 24 24"
-                                    className="size-4"
-                                    fill={saved.includes(job.id) ? "#EF4444" : "none"}
-                                    stroke={saved.includes(job.id) ? "#EF4444" : "currentColor"}
-                                    strokeWidth="2"
-                                  >
-                                    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-                                  </svg>
-                                </button>
-                              </div>
-                            </div>
-
-                            <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-col gap-1 text-xs">
-                              <div className="font-bold text-sm text-[#059669]">
-                                {(job as any).salaryDisplay || formatShiftSalaryVi((job as any).salary ?? job.salaryPerHour, (job as any).salaryType, job.title)}
-                              </div>
-                              <div className="flex items-center gap-1.5 text-slate-500 truncate">
-                                <svg className="size-3.5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                                </svg>
-                                <span className="truncate">{job.address}</span>
-                              </div>
-                              <div className="flex items-center gap-1.5 text-slate-500 truncate">
-                                <svg className="size-3.5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                                  <circle cx="12" cy="12" r="9" strokeWidth={1.8} />
-                                  <path strokeWidth={1.8} strokeLinecap="round" d="M12 7v5l3 2" />
-                                </svg>
-                                <span className="truncate">
-                                  {job.nextStartTime && job.nextEndTime
-                                    ? `Ca làm (${job.nextStartTime.slice(0, 5)} – ${job.nextEndTime.slice(0, 5)})`
-                                    : "Ca linh hoạt"}
-                                </span>
-                              </div>
-                            </div>
-                          </a>
+                          <div key={job.marqueeKey} className="w-[345px] sm:w-[365px] shrink-0">
+                            <HomeStyleJobCard
+                              job={job}
+                              onHoverStart={handleCardHoverStart}
+                              onHoverEnd={scheduleClosePreview}
+                              isPreviewActive={previewState?.job.id === job.id}
+                            />
+                          </div>
                         ))}
                       </div>
                     ) : (
@@ -1412,7 +1489,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                           <div className="flex items-center gap-3 min-w-0">
                             {renderJobIcon(job, "sm")}
                             <div className="min-w-0">
-                              <div className="font-bold text-sm text-slate-900 group-hover:text-[#1877F2] transition truncate">
+                              <div
+                                onMouseEnter={(e) =>
+                                  handleCardHoverStart(
+                                    job,
+                                    e.currentTarget.closest("a")?.getBoundingClientRect() ??
+                                      e.currentTarget.getBoundingClientRect(),
+                                  )
+                                }
+                                onMouseLeave={scheduleClosePreview}
+                                className="font-bold text-sm text-slate-900 hover:text-[#1877F2] transition truncate"
+                              >
                                 {job.title}
                               </div>
                               <div className="text-xs text-slate-500 truncate">{job.companyName}</div>
@@ -1498,7 +1585,29 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                               )}
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-sm text-slate-900 group-hover:text-[#1877F2] transition truncate">
+                                  <span
+                                    onMouseEnter={(e) =>
+                                      handleCardHoverStart(
+                                        {
+                                          id,
+                                          title,
+                                          companyName: company,
+                                          companyAvatarUrl: avatar,
+                                          address,
+                                          salaryPerHour: item.salaryPerHour,
+                                          salaryType: (item as any).salaryType,
+                                          salary: (item as any).salary,
+                                          salaryDisplay: (item as any).salaryDisplay,
+                                          urgent: Boolean(item.urgent),
+                                          matchScore,
+                                        },
+                                        e.currentTarget.closest("a")?.getBoundingClientRect() ??
+                                          e.currentTarget.getBoundingClientRect(),
+                                      )
+                                    }
+                                    onMouseLeave={scheduleClosePreview}
+                                    className="font-bold text-sm text-slate-900 hover:text-[#1877F2] transition truncate"
+                                  >
                                     {title}
                                   </span>
                                   {matchScore && (
@@ -1708,129 +1817,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 </div>
               ) : (
                 <>
-                  {/* GRID CÁC VIỆC LÀM (CATALOG CARDS) */}
+                  {/* GRID CÁC VIỆC LÀM (CATALOG CARDS - GIỐNG Ô TRANG HOME) */}
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {currentCatalogItems.map((job) => {
-                      const isSaved = saved.includes(Number(job.id))
-                      return (
-                        <a
-                          key={job.id}
-                          href={`#/job/${job.id}`}
-                          className="group relative flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-blue-300 hover:shadow-md cursor-pointer"
-                        >
-                          <div>
-                            {/* Badges */}
-                            <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                              {job.urgent && (
-                                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-2xs">
-                                  <span className="size-1.5 rounded-full bg-white animate-pulse" />
-                                  <span>Tuyển gấp</span>
-                                </span>
-                              )}
-                              {activeTab === "featured" && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-2xs">
-                                  <span>Nổi bật</span>
-                                </span>
-                              )}
-                              {job.matchScore != null && job.matchScore > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 border border-purple-200 px-2.5 py-0.5 text-[11px] font-bold text-purple-700">
-                                  <span>
-                                    {Math.round(job.matchScore > 1 ? job.matchScore : job.matchScore * 100)}% phù hợp
-                                  </span>
-                                </span>
-                              )}
-                              {job.distanceKm != null && job.distanceKm > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                                  <svg viewBox="0 0 24 24" className="size-2.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 21c-4.418-5.373-7-8.988-7-12a7 7 0 1 1 14 0c0 3.012-2.582 6.627-7 12z" />
-                                    <circle cx="12" cy="9" r="2.5" />
-                                  </svg>
-                                  <span>Cách {job.distanceKm.toFixed(1)}km</span>
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-start gap-3.5">
-                              {job.companyAvatarUrl ? (
-                                <img
-                                  src={job.companyAvatarUrl}
-                                  alt={job.companyName}
-                                  className="size-11 shrink-0 rounded-2xl object-cover border border-slate-100 shadow-2xs"
-                                />
-                              ) : (
-                                <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-sm shadow-2xs">
-                                  {job.companyName
-                                    ? job.companyName
-                                        .split(" ")
-                                        .map((w) => w[0])
-                                        .join("")
-                                        .slice(0, 2)
-                                        .toUpperCase()
-                                    : "CJ"}
-                                </div>
-                              )}
-
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-start justify-between gap-2">
-                                  <h3 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-[#1877F2] transition line-clamp-1">
-                                    {job.title}
-                                  </h3>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleToggleSave(e, Number(job.id))}
-                                    className="size-8 grid place-items-center rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition shrink-0"
-                                    aria-label="Lưu việc làm"
-                                  >
-                                    <svg
-                                      viewBox="0 0 24 24"
-                                      className="size-4.5"
-                                      fill={isSaved ? "#EF4444" : "none"}
-                                      stroke={isSaved ? "#EF4444" : "currentColor"}
-                                      strokeWidth="2"
-                                    >
-                                      <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-                                    </svg>
-                                  </button>
-                                </div>
-                                <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
-                                  {job.companyName || "Doanh nghiệp"}
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Highlights nếu có */}
-                            {job.highlights && job.highlights.length > 0 && (
-                              <div className="mt-3 flex flex-wrap gap-1.5">
-                                {job.highlights.slice(0, 2).map((h, idx) => (
-                                  <span
-                                    key={idx}
-                                    className="inline-flex items-center gap-1 rounded-md bg-purple-50 border border-purple-100 px-2 py-0.5 text-[11px] text-purple-700 font-medium"
-                                  >
-                                    <svg viewBox="0 0 24 24" className="size-3 shrink-0 text-purple-600" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                      <polyline points="20 6 9 17 4 12" />
-                                    </svg>
-                                    <span>{h}</span>
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <div className="font-bold text-sm text-[#059669]">
-                              {(job as any).salaryDisplay || formatShiftSalaryVi((job as any).salary ?? job.salaryPerHour, (job as any).salaryType, job.title)}
-                            </div>
-                            <div className="flex items-center gap-1 text-slate-500 truncate max-w-[200px]">
-                              <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21c-4.418-5.373-7-8.988-7-12a7 7 0 1 1 14 0c0 3.012-2.582 6.627-7 12z" />
-                                <circle cx="12" cy="9" r="2.5" />
-                              </svg>
-                              <span className="truncate">{job.address || "Hà Nội"}</span>
-                            </div>
-                          </div>
-                        </a>
-                      )
-                    })}
+                    {currentCatalogItems.map((job) => (
+                      <HomeStyleJobCard
+                        key={job.id}
+                        job={job}
+                        onHoverStart={handleCardHoverStart}
+                        onHoverEnd={scheduleClosePreview}
+                        isPreviewActive={previewState?.job.id === job.id}
+                      />
+                    ))}
                   </div>
 
                   {/* PHÂN TRANG (PAGINATION) */}
@@ -1866,6 +1863,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           </main>
         </div>
       </div>
+
+      {previewState && (
+        <JobQuickPreviewPopover
+          job={previewState.job}
+          detail={previewDetail}
+          loading={previewLoading}
+          position={previewState.position}
+          onMouseEnter={keepPreviewOpen}
+          onMouseLeave={scheduleClosePreview}
+        />
+      )}
     </div>
   )
 }

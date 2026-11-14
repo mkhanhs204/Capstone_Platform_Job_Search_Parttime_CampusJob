@@ -21,6 +21,7 @@ export interface JobSummaryDto extends ApplicationWork {
   availableShiftsCount: number
   matchScore?: number | null
   isSaved: boolean
+  isCompanyVerified?: boolean
   createdAtUtc: string
 }
 
@@ -29,6 +30,7 @@ export interface RecruiterSummaryDto {
   companyName: string
   companyAddress?: string | null
   avatarUrl?: string | null
+  isVerified?: boolean
 }
 
 export interface JobShiftDetailDto {
@@ -98,6 +100,7 @@ export interface MatchingJobDto {
   salaryType?: string | number
   salary?: number | null
   salaryDisplay?: string | null
+  isCompanyVerified?: boolean
 }
 
 export interface JobSearchQuery {
