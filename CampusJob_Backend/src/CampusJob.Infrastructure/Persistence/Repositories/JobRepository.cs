@@ -6,6 +6,9 @@ using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using CampusJob.Domain.Rules;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
+using CampusJob.Infrastructure.Common;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
@@ -19,6 +22,18 @@ public class JobRepository : IJobRepository
         var parent = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {job.Id} FOR UPDATE")
             .AsNoTracking().ToListAsync(cancellationToken);
         if (parent.Count == 0) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.JobNotFound);
+        // A request can wait for moderation or another writer. Re-evaluate live reservations only
+        // after obtaining the same parent lock used by send/confirm/expire offer transactions.
+        nowUtc = _clock.UtcNow;
+        if (job.JobType == JobType.ProjectDeadline)
+        {
+            var offered = await _dbContext.Applications.AsNoTracking()
+                .Where(a => a.JobId == job.Id && a.Status == ApplicationStatus.Offered)
+                .Select(a => new ProjectOfferDeadlineTerms(a.OfferedAtUtc, a.OfferExpiresAtUtc))
+                .ToArrayAsync(cancellationToken);
+            ProjectOfferDeadlineEditPolicy.Validate(parent[0].ExpiredAtUtc, parent[0].Deadline,
+                job.ExpiredAtUtc, job.Deadline, offered, nowUtc);
+        }
         var recurringRows = await _dbContext.JobRecurringShifts.AsNoTracking().Where(r => r.JobId == job.Id).ToArrayAsync(cancellationToken);
         foreach (var current in recurringRows)
         {
@@ -57,10 +72,12 @@ public class JobRepository : IJobRepository
         }
     }
     private readonly CampusJobDbContext _dbContext;
+    private readonly IClock _clock;
 
-    public JobRepository(CampusJobDbContext dbContext)
+    public JobRepository(CampusJobDbContext dbContext, IClock? clock = null)
     {
         _dbContext = dbContext;
+        _clock = clock ?? new SystemClock();
     }
 
     public async Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default)

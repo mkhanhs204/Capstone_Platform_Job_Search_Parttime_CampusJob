@@ -1,4 +1,10 @@
 // API codes remain stable even when the server's English wording changes.
+/** Field keys used by the recruiter posting form for active-offer deadline conflicts. */
+export function getProjectDeadlineEditErrorField(code: unknown): "deadline" | "shift" | null {
+  const value = Number(code)
+  return value === 4018 ? "deadline" : value === 4019 ? "shift" : null
+}
+
 const accountErrors = [
   [6004, "The post was not found.", "Bài viết không còn tồn tại hoặc đã bị xóa."],
   [6012, "Post content must not exceed 1000 characters.", "Bài viết không được vượt quá 1.000 ký tự."],
@@ -65,6 +71,8 @@ const recruiterErrors = [
   [4015, "An active or draft job posting with this title already exists in your account.", "Tiêu đề tin tuyển dụng này đã tồn tại trong tài khoản của bạn."],
   [4016, "Only open job postings can be closed.", "Chỉ tin tuyển dụng đang ở trạng thái 'Đang tuyển' mới có thể đóng."],
   [4017, "Cannot close a job posting that is currently under moderation review or requires changes.", "Không thể đóng tin tuyển dụng đang trong quá trình kiểm duyệt hoặc đang yêu cầu chỉnh sửa."],
+  [4018, "The recruitment deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn nhận hồ sơ vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
+  [4019, "The delivery deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn bàn giao vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
 
   // --- 07: AI Moderation & Reviews (7001 - 7203) ---
   [7001, "The content was flagged by automated moderation for policy review.", "Nội dung tin tuyển dụng có dấu hiệu vi phạm chính sách cộng đồng, vui lòng kiểm tra lại."],

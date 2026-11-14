@@ -17,6 +17,7 @@ import {
   type SalaryType,
 } from "../../api"
 import { useStore, ractions } from "../../store"
+import { getProjectDeadlineEditErrorField } from "../../api/errorMessages"
 import {
   formatShiftDurationVi,
   formatShiftTimeRange,
@@ -1042,6 +1043,8 @@ export default function JobForm({ id }: { id?: number }) {
       window.location.hash = id || coverChanged || savedDraftId.current ? `#/r/job/${jobId}` : "#/r/jobs"
     } catch (e) {
       const error = getErrorMessage(e)
+      const field = getProjectDeadlineEditErrorField((e as any)?.response?.data?.code ?? (e as any)?.response?.data?.Code)
+      if (field) setErr((previous) => ({ ...previous, [field]: error }))
       setMsg(saved && savedDraftId.current
         ? `Đã lưu bản nháp. ${error} Bạn có thể thử lại trên form này.`
         : saved && coverChanged ? `Đã lưu nội dung tin. ${error}` : error)

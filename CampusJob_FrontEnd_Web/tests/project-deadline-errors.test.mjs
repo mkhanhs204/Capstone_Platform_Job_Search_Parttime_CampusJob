@@ -1,0 +1,24 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import ts from "typescript"
+
+const source = ts.transpileModule(readFileSync(new URL("../src/api/errorMessages.ts", import.meta.url), "utf8"), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+}).outputText
+const { getProjectDeadlineEditErrorField, localizeErrorCode } = await import(
+  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
+)
+
+test("recruitment and delivery offer conflicts have localized messages at the corresponding form field", () => {
+  assert.equal(getProjectDeadlineEditErrorField(4018), "deadline")
+  assert.equal(getProjectDeadlineEditErrorField("4019"), "shift")
+  assert.match(localizeErrorCode(4018), /hạn nhận hồ sơ.*lời mời nhận việc/)
+  assert.match(localizeErrorCode(4019), /hạn bàn giao.*lời mời nhận việc/)
+})
+
+test("other errors retain their existing form handling", () => {
+  for (const code of [null, undefined, 3028, 4009, 500, "unknown"]) {
+    assert.equal(getProjectDeadlineEditErrorField(code), null)
+  }
+})

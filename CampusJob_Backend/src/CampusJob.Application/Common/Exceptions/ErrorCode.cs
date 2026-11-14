@@ -399,6 +399,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode CannotCloseModeratedJob =
         new(4017, "Cannot close a job posting that is currently under moderation review or requires changes.", ErrorType.Validation);
 
+    public static readonly ErrorCode ProjectRecruitmentDeadlineConflictsWithOffer =
+        new(4018, "The recruitment deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ProjectDeliveryDeadlineConflictsWithOffer =
+        new(4019, "The delivery deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
+
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =
         new(5001, "Recruiter profile not found.", ErrorType.NotFound);

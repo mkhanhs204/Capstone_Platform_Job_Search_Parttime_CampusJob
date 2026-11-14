@@ -69,7 +69,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await WaitFlushedAsync(send, gate, timeout.Token);
         var uow = new EfUnitOfWork(editing);
         await uow.BeginReadCommittedTransactionAsync(timeout.Token);
-        var validation = new JobRepository(editing).ValidateShiftChangesForUpdateAsync(job, ApplicationMySqlTestDatabase.Now, timeout.Token);
+        var validation = new JobRepository(editing, new Clock()).ValidateShiftChangesForUpdateAsync(job, ApplicationMySqlTestDatabase.Now, timeout.Token);
         try { await database.WaitForRowLockAsync(editing, timeout.Token, "jobs"); }
         finally { gate.Release.TrySetResult(); await ObserveAsync(send, validation); }
         Assert.True((await send).IsSuccess);
