@@ -526,6 +526,7 @@ export interface RecruiterCandidateDetailDto {
   recurringEndDate?: string | null
   workStartsAtUtc?: string | null
   workEndsAtUtc?: string | null
+  firstShiftEndsAtUtc?: string | null
   jobType?: number | string
   deadline?: string | null
   isRemote?: boolean

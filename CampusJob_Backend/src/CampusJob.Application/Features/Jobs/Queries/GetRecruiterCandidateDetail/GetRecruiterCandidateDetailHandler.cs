@@ -117,6 +117,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 RecurringEndDate = app.JobRecurringShift?.EndDate,
                 WorkStartsAtUtc = workWindow?.StartUtc,
                 WorkEndsAtUtc = workWindow?.EndUtc,
+                FirstShiftEndsAtUtc = app.JobRecurringShift is { } firstRec
+                    ? VietnamTimeHelper.GetRecurringFirstShiftEndUtc(firstRec)
+                    : null,
                 JobType = (app.Job ?? job).JobType,
                 Deadline = (app.Job ?? job).Deadline,
                 IsRemote = (app.Job ?? job).IsRemote,

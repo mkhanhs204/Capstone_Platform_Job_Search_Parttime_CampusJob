@@ -25,7 +25,7 @@ import {
   formatShiftTimeRange,
   formatWorkDateVi,
   getOvernightEndPeriodVi,
-  getShiftEndMs,
+  getShiftIntervalMs,
   isNightShift,
   isOvernightShift,
   toShortTime,
@@ -47,7 +47,7 @@ function formatStatusReason(reason: string | null | undefined): string | null {
   if (!reason) return null
   const r = reason.trim().toUpperCase()
   if (r === "SHIFT_COMPLETED") return "Đã hoàn thành ca làm việc theo đúng lịch hẹn."
-  if (r === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca làm)."
+  if (r === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca / lịch làm việc)."
   if (r === "CANDIDATE_NO_SHOW") return "Ứng viên không đến nhận ca (vắng mặt)."
   if (r === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
   if (r === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
@@ -65,8 +65,8 @@ function formatHistoryDetails(details?: string | null, reasonCode?: string | nul
   if (text.includes("Recruiter confirmed that the candidate completed the scheduled work shift")) {
     return "Nhà tuyển dụng đã xác nhận ứng viên hoàn thành ca làm việc theo đúng lịch."
   }
-  if (text.includes("System automatically marked the work shift as completed after 72 hours")) {
-    return "Hệ thống tự động xác nhận hoàn thành ca làm việc (sau 72 giờ kết thúc ca làm)."
+  if (text.includes("System automatically marked the work shift as completed after 72 hours") || text.includes("System completed the shift after 72 hours")) {
+    return "Hệ thống tự động xác nhận hoàn thành ca / lịch làm việc (sau 72 giờ kết thúc)."
   }
   if (text === "Rejected by recruiter." || reasonCode === "RECRUITER_REJECTED") {
     return text === "Rejected by recruiter." ? "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển." : text
@@ -91,7 +91,7 @@ function formatHistoryDetails(details?: string | null, reasonCode?: string | nul
 
   // 2. Nếu có reasonCode mà text chưa có hoặc là mã code
   if (reasonCode === "SHIFT_COMPLETED") return "Đã hoàn thành ca làm việc theo đúng lịch."
-  if (reasonCode === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca làm)."
+  if (reasonCode === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca / lịch làm việc)."
   if (reasonCode === "CANDIDATE_NO_SHOW") return text || "Ứng viên không có mặt tại ca làm việc (vắng mặt)."
   if (reasonCode === "RECRUITER_SENT_OFFER") return text || "Nhà tuyển dụng đã gửi lời mời nhận việc."
   if (reasonCode === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
@@ -563,16 +563,29 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const isNight = isNightShift(startTimeStr, endTimeStr)
   const workStartsAtMs = detail.workStartsAtUtc ? Date.parse(detail.workStartsAtUtc) : NaN
   const workEndsAtMs = detail.workEndsAtUtc ? Date.parse(detail.workEndsAtUtc) : NaN
+  const firstShiftEndsAtMs = detail.firstShiftEndsAtUtc ? Date.parse(detail.firstShiftEndsAtUtc) : NaN
+  const fallbackInterval = !isRecurring && !isProject
+    ? getShiftIntervalMs(workDateStr, startTimeStr, endTimeStr)
+    : null
+  const shiftStartMs = Number.isFinite(workStartsAtMs)
+    ? workStartsAtMs
+    : fallbackInterval?.startMs ?? null
   const shiftEndMs = Number.isFinite(workEndsAtMs)
     ? workEndsAtMs
-    : isRecurring || isProject ? null : getShiftEndMs(workDateStr, startTimeStr, endTimeStr)
+    : fallbackInterval?.endMs ?? null
+  const firstShiftEndMs = isRecurring
+    ? (Number.isFinite(firstShiftEndsAtMs) ? firstShiftEndsAtMs : shiftEndMs)
+    : shiftEndMs
 
   const nowMs = Date.now()
   const isShiftEnded = isProject || (shiftEndMs !== null && nowMs >= shiftEndMs)
-  const isGraceExpired = !isProject && !isRecurring && shiftEndMs !== null
+  const canComplete = isProject || (isRecurring
+    ? firstShiftEndMs !== null && nowMs >= firstShiftEndMs
+    : isShiftEnded)
+  const isGraceExpired = !isProject && shiftEndMs !== null
     && nowMs >= shiftEndMs + 72 * 60 * 60 * 1000
   const canReportNoShow = !isProject && !isGraceExpired
-    && (isRecurring ? Number.isFinite(workStartsAtMs) && nowMs >= workStartsAtMs : isShiftEnded)
+    && shiftStartMs !== null && nowMs >= shiftStartMs
 
   const shiftVacancies = detail.shiftVacancies || 0
   const shiftConfirmed = detail.shiftConfirmedCount || 0
@@ -1572,30 +1585,32 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 <div className="space-y-3">
                   {!isShiftEnded && !isProject && !isRecurring && (
                     <div className="rounded-2xl border border-sky/40 bg-sky/20 p-3.5 text-xs text-brand leading-relaxed">
-                      <b>Ca làm việc chưa kết thúc.</b> Bạn có thể xác nhận hoàn thành hoặc báo vắng mặt sau khi ca làm việc kết thúc lúc{" "}
+                      <b>Ca làm việc chưa kết thúc.</b> Bạn có thể xác nhận hoàn thành sau khi ca làm việc kết thúc lúc{" "}
                       <b>{toShortTime(endTimeStr)}{isOvernight ? " sáng hôm sau" : ""}</b> ngày{" "}
                       <b>
                         {shiftEndMs !== null
                           ? new Date(shiftEndMs).toLocaleDateString("vi-VN")
                           : formatDateVi(workDateStr)}
                       </b>
-                      .
+                      {canReportNoShow
+                        ? " (hoặc báo vắng mặt nếu ứng viên không đến)."
+                        : " (có thể báo vắng mặt khi ca bắt đầu)."}
                     </div>
                   )}
 
-                  {isRecurring && !isShiftEnded && (
+                  {isRecurring && !canComplete && (
                     <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-800">
-                      {shiftEndMs === null
-                        ? "Chưa xác định được lịch kết thúc của nhóm ca."
-                        : "Bạn có thể xác nhận hoàn thành sau buổi cuối, lúc " + new Intl.DateTimeFormat("vi-VN", {
+                      {firstShiftEndMs === null
+                        ? "Chưa xác định được lịch kết thúc buổi đầu tiên của nhóm ca."
+                        : "Bạn có thể xác nhận hoàn thành sau khi kết thúc buổi làm đầu tiên, lúc " + new Intl.DateTimeFormat("vi-VN", {
                           dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
-                        }).format(shiftEndMs) + "."}
+                        }).format(firstShiftEndMs) + "."}
                     </div>
                   )}
 
                   {isGraceExpired && (
                     <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-800 leading-relaxed">
-                      <b>Đã quá hạn 72 giờ sau khi ca làm kết thúc.</b> Đơn ứng tuyển này đã được chuyển sang quy trình tự động xử lý bởi hệ thống.
+                      <b>Đã quá hạn 72 giờ sau khi lịch làm việc kết thúc.</b> Đơn ứng tuyển này đã được chuyển sang quy trình tự động xử lý bởi hệ thống.
                     </div>
                   )}
 
@@ -1606,7 +1621,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           setApplyToAllSiblingShifts(true)
                           setActionPrompt("complete")
                         }}
-                        disabled={!isShiftEnded || isGraceExpired}
+                        disabled={!canComplete || isGraceExpired}
                         className="w-full justify-center disabled:opacity-50"
                       >
                         {isProject

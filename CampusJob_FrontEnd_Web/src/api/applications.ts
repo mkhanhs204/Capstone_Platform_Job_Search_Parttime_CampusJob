@@ -393,7 +393,7 @@ const STATUS_REASON_LABELS: Record<string, string> = {
   JOBSEEKER_APPLIED: "Ứng viên nộp hồ sơ ứng tuyển",
   INITIAL_APPLICATION: "Nộp hồ sơ ứng tuyển ban đầu",
   MANUAL_WITHDRAWAL: "Ứng viên chủ động rút hồ sơ",
-  AUTO_COMPLETED_AFTER_72H: "Hệ thống tự động hoàn tất sau 72 giờ kết thúc ca",
+  AUTO_COMPLETED_AFTER_72H: "Hệ thống tự động hoàn tất sau 72 giờ kết thúc ca / lịch làm việc",
   CONFLICT_AUTO_RESOLVED: "Tự động đóng do trùng lịch với ca đã chốt",
   AUTO_WITHDRAWN_CONFLICT: "Hệ thống tự động rút đơn do trùng lịch với ca đã chốt",
   AUTO_CANCELLED_CONFLICT: "Hệ thống tự động hủy lời mời do trùng lịch với ca đã chốt",

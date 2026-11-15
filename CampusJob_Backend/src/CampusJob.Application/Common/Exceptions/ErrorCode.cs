@@ -362,6 +362,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode NoShowNotSupportedForProject =
         new(3032, "No-show reporting is not supported for deadline-based projects.", ErrorType.Conflict);
 
+    public static readonly ErrorCode JobNoLongerAcceptingOffers =
+        new(3035, "Cannot confirm this offer because the job posting is no longer open.", ErrorType.Conflict);
+
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
         new(4001, "The job posting was not found.", ErrorType.NotFound);
@@ -404,6 +407,12 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode CannotCloseModeratedJob =
         new(4017, "Cannot close a job posting that is currently under moderation review or requires changes.", ErrorType.Validation);
+
+    public static readonly ErrorCode CannotCloseJobWithActiveOffers =
+        new(4018, "Cannot close this job posting while there are active offers awaiting candidate response.", ErrorType.Conflict);
+
+    public static readonly ErrorCode JobDeadlineCannotPrecedeActiveOffers =
+        new(4019, "Cannot shorten the job expiration or project deadline earlier than an active offer's response deadline.", ErrorType.Conflict);
 
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =

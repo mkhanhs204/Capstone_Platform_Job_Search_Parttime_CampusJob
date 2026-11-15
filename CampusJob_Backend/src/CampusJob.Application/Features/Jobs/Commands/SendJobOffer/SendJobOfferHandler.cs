@@ -52,7 +52,6 @@ public class SendJobOfferHandler(ICurrentUser currentUser, IJobRepository jobs, 
 
             ApplicationTransitions.Apply(application, ApplicationStatus.Offered, now);
             application.OfferedAtUtc = now;
-            var responseDeadline = now.Add(OfferDeadlinePolicy.ResponsePeriod);
             application.OfferExpiresAtUtc = deadline;
             application.StatusReason = "RECRUITER_SENT_OFFER";
             await applications.UpdateAsync(application, cancellationToken);

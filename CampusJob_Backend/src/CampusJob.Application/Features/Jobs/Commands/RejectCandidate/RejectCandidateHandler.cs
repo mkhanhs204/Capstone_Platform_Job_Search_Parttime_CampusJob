@@ -108,6 +108,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
                         applicationId = application.Id,
                         jobId = job.Id,
                         jobTimeSlotId = application.JobTimeSlotId,
+                        jobRecurringShiftId = application.JobRecurringShiftId,
                         newStatus = "REJECTED"
                     }),
                     DeliveryStatus = NotificationOutboxDeliveryStatus.Pending,

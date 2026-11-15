@@ -428,6 +428,33 @@ public static class JobPostingValidationRules
             errors["RecurringShifts"] = shiftErrors.ToArray();
     }
 
+    public static string NormalizeRecurringDays(string? daysOfWeek)
+    {
+        if (string.IsNullOrWhiteSpace(daysOfWeek))
+            return string.Empty;
+
+        try
+        {
+            using var document = JsonDocument.Parse(daysOfWeek);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                return daysOfWeek.Trim();
+
+            var normalized = new SortedSet<int>();
+            foreach (var day in document.RootElement.EnumerateArray())
+            {
+                if (day.ValueKind != JsonValueKind.Number || !day.TryGetInt32(out var value) || value is < 1 or > 7)
+                    return daysOfWeek.Trim();
+                normalized.Add(value);
+            }
+
+            return normalized.Count == 0 ? daysOfWeek.Trim() : JsonSerializer.Serialize(normalized);
+        }
+        catch (JsonException)
+        {
+            return daysOfWeek.Trim();
+        }
+    }
+
     private static bool HasValidRecurringDays(string? daysOfWeek)
     {
         if (string.IsNullOrWhiteSpace(daysOfWeek))
