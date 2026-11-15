@@ -236,7 +236,7 @@ public class MatchingCoordinator : IMatchingCoordinator
                 SalaryType: job.SalaryType,
                 Salary: job.Salary,
                 SalaryDisplay: salaryDisplay
-            ));
+            ) { IsCompanyVerified = job.Recruiter?.IsVerified ?? false });
         }
 
         // Sắp xếp theo MatchScore giảm dần, nếu bằng điểm thì ưu tiên tin Tuyển gấp (Urgent), và lấy số lượng theo Limit

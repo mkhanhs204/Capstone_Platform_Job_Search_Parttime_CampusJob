@@ -183,8 +183,7 @@ public class PhoneVerificationTests
             Username = "student01",
             Email = "student01@campusjob.vn",
             PhoneNumber = "0901888484",
-            AccountStatus = AccountStatus.PendingVerification,
-            PhoneVerifiedAtUtc = null
+            AccountStatus = AccountStatus.PendingVerification
         };
 
         var fakeRepo = new FakeUserRepository { ExistingUser = pendingUser };
@@ -200,7 +199,6 @@ public class PhoneVerificationTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(AccountStatus.Active, pendingUser.AccountStatus);
-        Assert.NotNull(pendingUser.PhoneVerifiedAtUtc);
         Assert.Equal(1, fakeUow.SaveChangesCount);
         Assert.Equal("0901888484", fakeSession.LastVerifiedIdentifier);
         Assert.Equal(OtpPurpose.PhoneVerification, fakeSession.LastVerifiedPurpose);

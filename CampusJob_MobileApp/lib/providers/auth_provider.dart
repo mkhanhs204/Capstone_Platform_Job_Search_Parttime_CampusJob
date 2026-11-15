@@ -170,6 +170,70 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  // Đổi mật khẩu kèm tùy chọn duy trì phiên đăng nhập hiện tại
+  Future<({bool success, bool stayedSignedIn, String message})> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmNewPassword,
+    required bool staySignedIn,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _apiClient.dio.post(
+        ApiEndpoints.changePassword,
+        data: {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+          'confirmNewPassword': confirmNewPassword,
+          'staySignedIn': staySignedIn,
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : <String, dynamic>{};
+        final stayed = data['stayedSignedIn'] as bool? ?? staySignedIn;
+        final newAccessToken = data['accessToken'] as String?;
+        final newRefreshToken = data['refreshToken'] as String?;
+        final msg = (data['message'] as String?) ??
+            (stayed
+                ? 'Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất.'
+                : 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.');
+
+        if (stayed && newAccessToken != null && newAccessToken.isNotEmpty) {
+          await _storage.saveAccessToken(newAccessToken);
+          if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
+            await _storage.saveRefreshToken(newRefreshToken);
+          }
+          _isLoading = false;
+          notifyListeners();
+          return (success: true, stayedSignedIn: true, message: msg);
+        } else {
+          await logout();
+          _isLoading = false;
+          notifyListeners();
+          return (success: true, stayedSignedIn: false, message: msg);
+        }
+      }
+
+      _errorMessage = 'Đổi mật khẩu không thành công.';
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return (
+      success: false,
+      stayedSignedIn: staySignedIn,
+      message: _errorMessage ?? 'Đổi mật khẩu không thành công.',
+    );
+  }
+
   // Đăng xuất
   Future<void> logout() async {
     await _storage.clearAuthSession();

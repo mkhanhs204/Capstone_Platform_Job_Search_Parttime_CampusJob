@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using CampusJob.Application.Common.Exceptions;
@@ -43,7 +44,10 @@ public class ExceptionHandlingMiddleware
                 _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
             }
             await HandleExceptionAsync(context, ex);
-            if (_audit is not null && !Equals(ex.Data["SystemAudit.Recorded"], true) && HttpAudit.Event(context, exception: ex) is { } log)
+            long? elapsed = context.Items.TryGetValue("CampusJob.RequestStartedTimestamp", out var rawStart) && rawStart is long started
+                ? Math.Max(0, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds)
+                : null;
+            if (_audit is not null && !Equals(ex.Data["SystemAudit.Recorded"], true) && HttpAudit.Event(context, elapsed: elapsed, exception: ex) is { } log)
                 await _audit.WriteAsync(log, CancellationToken.None);
         }
     }

@@ -22,6 +22,50 @@ void main() {
       expect(formatted.contains('25.000'), isTrue);
       expect(formatted.contains('/ giờ'), isTrue);
     });
+
+    test('formatSalaryDisplay prioritizes salaryDisplay and formats all SalaryType units', () {
+      expect(
+        CurrencyFormatter.formatSalaryDisplay(
+          salaryDisplay: '150.000đ/ca',
+          salaryType: 'Shift',
+          salary: 150000,
+        ),
+        '150.000đ/ca',
+      );
+      expect(
+        CurrencyFormatter.formatSalaryDisplay(
+          salaryType: 'Shift',
+          salary: 150000,
+        ),
+        '150.000đ/ca',
+      );
+      expect(
+        CurrencyFormatter.formatSalaryDisplay(
+          salaryType: 'Daily',
+          salary: 300000,
+        ),
+        '300.000đ/ngày',
+      );
+      expect(
+        CurrencyFormatter.formatSalaryDisplay(
+          salaryType: 'Monthly',
+          salary: 5000000,
+        ),
+        '5.000.000đ/tháng',
+      );
+      expect(
+        CurrencyFormatter.formatSalaryDisplay(
+          salaryType: 'Project',
+          salary: 2000000,
+        ),
+        '2.000.000đ/dự án',
+      );
+      expect(
+        CurrencyFormatter.formatSalaryDisplay(salaryPerHour: 30000),
+        '30.000đ/giờ',
+      );
+      expect(CurrencyFormatter.formatSalaryDisplay(), 'Thoả thuận');
+    });
   });
 
   group('2. DateFormatter Tests', () {

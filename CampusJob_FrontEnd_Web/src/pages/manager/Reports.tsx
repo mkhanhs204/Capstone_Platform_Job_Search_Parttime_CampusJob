@@ -57,7 +57,7 @@ function getTargetLink(targetType: string, targetId: string): { url: string; lab
   }
   if (normType === "USER") {
     return {
-      url: `/#/m/users?q=${encodeURIComponent(targetId)}`,
+      url: `/manager/users?q=${encodeURIComponent(targetId)}`,
       label: "Xem tài khoản người dùng",
     }
   }
@@ -144,73 +144,264 @@ const statusConfig: Record<string, StatusStyle> = {
   },
 }
 
+// Icon SVG đồng bộ nét bo tròn, thanh thoát
+type ReportIconName =
+  | "flag"
+  | "fileText"
+  | "briefcase"
+  | "messageSquare"
+  | "user"
+  | "star"
+  | "layoutGrid"
+  | "search"
+  | "x"
+  | "refresh"
+  | "clock"
+  | "externalLink"
+  | "arrowRight"
+  | "eye"
+  | "checkCircle"
+  | "xCircle"
+  | "shieldAlert"
+  | "heart"
+  | "chevronDown"
+  | "check"
+
+function SvgIcon({ name, className = "size-4" }: { name: ReportIconName; className?: string }) {
+  const props = {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.85,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    className,
+    "aria-hidden": true as const,
+  }
+
+  switch (name) {
+    case "flag":
+      return (
+        <svg {...props}>
+          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+          <line x1="4" y1="22" x2="4" y2="15" />
+        </svg>
+      )
+    case "fileText":
+      return (
+        <svg {...props}>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6" />
+          <line x1="16" y1="13" x2="8" y2="13" />
+          <line x1="16" y1="17" x2="8" y2="17" />
+        </svg>
+      )
+    case "briefcase":
+      return (
+        <svg {...props}>
+          <rect x="2" y="7" width="20" height="14" rx="2" />
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+        </svg>
+      )
+    case "messageSquare":
+      return (
+        <svg {...props}>
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+      )
+    case "user":
+      return (
+        <svg {...props}>
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+      )
+    case "star":
+      return (
+        <svg {...props}>
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+        </svg>
+      )
+    case "layoutGrid":
+      return (
+        <svg {...props}>
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+      )
+    case "search":
+      return (
+        <svg {...props}>
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+      )
+    case "x":
+      return (
+        <svg {...props}>
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </svg>
+      )
+    case "refresh":
+      return (
+        <svg {...props}>
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </svg>
+      )
+    case "clock":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </svg>
+      )
+    case "externalLink":
+      return (
+        <svg {...props}>
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </svg>
+      )
+    case "arrowRight":
+      return (
+        <svg {...props}>
+          <path d="M5 12h14" />
+          <path d="m12 5 7 7-7 7" />
+        </svg>
+      )
+    case "eye":
+      return (
+        <svg {...props}>
+          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      )
+    case "checkCircle":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="10" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      )
+    case "xCircle":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="10" />
+          <path d="m15 9-6 6" />
+          <path d="m9 9 6 6" />
+        </svg>
+      )
+    case "shieldAlert":
+      return (
+        <svg {...props}>
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+          <path d="M12 8v4" />
+          <path d="M12 16h.01" />
+        </svg>
+      )
+    case "heart":
+      return (
+        <svg {...props}>
+          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+        </svg>
+      )
+    case "chevronDown":
+      return (
+        <svg {...props}>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      )
+    case "check":
+      return (
+        <svg {...props}>
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      )
+  }
+}
+
+const AVATAR_PALETTE = [
+  "bg-blue-600 text-white",
+  "bg-indigo-600 text-white",
+  "bg-emerald-600 text-white",
+  "bg-amber-600 text-white",
+  "bg-rose-600 text-white",
+  "bg-violet-600 text-white",
+  "bg-cyan-600 text-white",
+]
+
+function avatarColorClass(seed: string): string {
+  let hash = 0
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0
+  }
+  return AVATAR_PALETTE[hash % AVATAR_PALETTE.length]
+}
+
+const STATUS_TOP_ACCENT: Record<string, string> = {
+  PENDING: "bg-gradient-to-r from-amber-400 via-orange-400 to-amber-300",
+  IN_REVIEW: "bg-gradient-to-r from-amber-400 via-orange-400 to-amber-300",
+  RESOLVED: "bg-gradient-to-r from-emerald-500 to-teal-400",
+  ACCEPTED: "bg-gradient-to-r from-emerald-500 to-teal-400",
+  REJECTED: "bg-gradient-to-r from-rose-400 to-pink-400",
+}
+
 // Cấu hình loại đối tượng với icon nhẹ nhàng
 interface TargetTypeInfo {
   label: string
   badgeCls: string
+  tileCls: string
   icon: ReactNode
+  tileIcon: ReactNode
 }
 
 const targetTypeConfig: Record<string, TargetTypeInfo> = {
   POST: {
     label: "Bài viết",
-    badgeCls: "bg-indigo-50 text-indigo-700 border-indigo-200/70",
-    icon: (
-      <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14 2 14 8 20 8" />
-        <line x1="16" y1="13" x2="8" y2="13" />
-        <line x1="16" y1="17" x2="8" y2="17" />
-      </svg>
-    ),
+    badgeCls: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
+    tileCls: "bg-indigo-50 text-indigo-600 border-indigo-200/80",
+    icon: <SvgIcon name="fileText" className="size-3.5" />,
+    tileIcon: <SvgIcon name="fileText" className="size-[18px]" />,
   },
   JOB: {
     label: "Tin tuyển dụng",
-    badgeCls: "bg-sky-50 text-sky-700 border-sky-200/70",
-    icon: (
-      <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
-        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-      </svg>
-    ),
+    badgeCls: "bg-sky-50 text-sky-700 border-sky-200/80",
+    tileCls: "bg-sky-50 text-sky-600 border-sky-200/80",
+    icon: <SvgIcon name="briefcase" className="size-3.5" />,
+    tileIcon: <SvgIcon name="briefcase" className="size-[18px]" />,
   },
   COMMENT: {
     label: "Bình luận",
-    badgeCls: "bg-violet-50 text-violet-700 border-violet-200/70",
-    icon: (
-      <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-      </svg>
-    ),
+    badgeCls: "bg-violet-50 text-violet-700 border-violet-200/80",
+    tileCls: "bg-violet-50 text-violet-600 border-violet-200/80",
+    icon: <SvgIcon name="messageSquare" className="size-3.5" />,
+    tileIcon: <SvgIcon name="messageSquare" className="size-[18px]" />,
   },
   USER: {
     label: "Người dùng",
-    badgeCls: "bg-purple-50 text-purple-700 border-purple-200/70",
-    icon: (
-      <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-        <circle cx="12" cy="7" r="4" />
-      </svg>
-    ),
+    badgeCls: "bg-purple-50 text-purple-700 border-purple-200/80",
+    tileCls: "bg-purple-50 text-purple-600 border-purple-200/80",
+    icon: <SvgIcon name="user" className="size-3.5" />,
+    tileIcon: <SvgIcon name="user" className="size-[18px]" />,
   },
   REVIEW: {
     label: "Đánh giá",
-    badgeCls: "bg-amber-50 text-amber-700 border-amber-200/70",
-    icon: (
-      <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-      </svg>
-    ),
+    badgeCls: "bg-amber-50 text-amber-700 border-amber-200/80",
+    tileCls: "bg-amber-50 text-amber-600 border-amber-200/80",
+    icon: <SvgIcon name="star" className="size-3.5" />,
+    tileIcon: <SvgIcon name="star" className="size-[18px]" />,
   },
   APPLICATION: {
     label: "Đơn ứng tuyển",
-    badgeCls: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
-    icon: (
-      <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14 2 14 8 20 8" />
-      </svg>
-    ),
+    badgeCls: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+    tileCls: "bg-emerald-50 text-emerald-600 border-emerald-200/80",
+    icon: <SvgIcon name="fileText" className="size-3.5" />,
+    tileIcon: <SvgIcon name="fileText" className="size-[18px]" />,
   },
 }
 
@@ -658,11 +849,40 @@ export default function Reports() {
     }
   }, [reports, f])
 
-  const tabs: Array<{ key: string; label: string; count: number; dotColor?: string }> = [
-    { key: "", label: "Tất cả", count: stats.total },
-    { key: "PENDING", label: "Chờ xử lý", count: stats.pending, dotColor: "bg-amber-500 animate-pulse" },
-    { key: "RESOLVED", label: "Đã xử lý", count: stats.resolved, dotColor: "bg-emerald-500" },
-    { key: "REJECTED", label: "Đã từ chối", count: stats.rejected, dotColor: "bg-rose-400" },
+  const tabs: Array<{
+    key: string
+    label: string
+    count: number
+    dotColor?: string
+    countActiveCls: string
+  }> = [
+    {
+      key: "PENDING",
+      label: "Chờ xử lý",
+      count: stats.pending,
+      dotColor: "bg-amber-500 animate-pulse",
+      countActiveCls: "bg-amber-50 text-amber-800 border border-amber-200/70",
+    },
+    {
+      key: "RESOLVED",
+      label: "Đã xử lý",
+      count: stats.resolved,
+      dotColor: "bg-emerald-500",
+      countActiveCls: "bg-emerald-50 text-emerald-700 border border-emerald-200/70",
+    },
+    {
+      key: "REJECTED",
+      label: "Đã từ chối",
+      count: stats.rejected,
+      dotColor: "bg-rose-400",
+      countActiveCls: "bg-rose-50 text-rose-700 border border-rose-200/70",
+    },
+    {
+      key: "",
+      label: "Tất cả",
+      count: stats.total,
+      countActiveCls: "bg-blue-50 text-blue-700 border border-blue-200/70",
+    },
   ]
 
   const targetFilterTabs = [
@@ -670,14 +890,7 @@ export default function Reports() {
       key: "",
       label: "Tất cả",
       count: targetCounts.all,
-      icon: (
-        <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <rect x="3" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="14" width="7" height="7" rx="1" />
-          <rect x="3" y="14" width="7" height="7" rx="1" />
-        </svg>
-      ),
+      icon: <SvgIcon name="layoutGrid" className="size-3.5" />,
     },
     {
       key: "JOB",
@@ -710,8 +923,30 @@ export default function Reports() {
       active="reports"
       title="Báo cáo vi phạm"
       intro="Xem xét báo cáo vi phạm trực tiếp từ cơ sở dữ liệu, đưa ra kết luận và biện pháp xử lý."
+      compactHeader
+      action={
+        <div className="flex items-center gap-2">
+          <div className="hidden sm:inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-2xs">
+            <span
+              className={`size-2 rounded-full ${
+                stats.pending > 0 ? "bg-amber-500 animate-pulse" : "bg-emerald-500"
+              }`}
+            />
+            <span>
+              {stats.pending > 0 ? (
+                <>
+                  <strong className="font-bold text-slate-900 tabular-nums">{stats.pending}</strong>{" "}
+                  chờ xử lý
+                </>
+              ) : (
+                "Tất cả đã xử lý"
+              )}
+            </span>
+          </div>
+        </div>
+      }
     >
-      {/* Dialog thông báo kết quả nổi trên cùng (Top Floating Dialog) tự biến mất sau 3 giây */}
+      {/* Dialog thông báo kết quả nổi trên cùng (Top Floating Dialog) tự biến mất sau 6 giây */}
       {toast && (
         <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[100] w-full max-w-md px-4 pointer-events-auto transition-all animate-in fade-in slide-in-from-top-4 duration-300">
           <div
@@ -728,14 +963,9 @@ export default function Reports() {
                 }`}
               >
                 {toast.type === "reject" ? (
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
+                  <SvgIcon name="x" className="size-4" />
                 ) : (
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+                  <SvgIcon name="check" className="size-4" />
                 )}
               </span>
               <div className="min-w-0 flex-1">
@@ -753,40 +983,41 @@ export default function Reports() {
               className="rounded-lg p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
               title="Đóng thông báo"
             >
-              <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+              <SvgIcon name="x" className="size-4" />
             </button>
           </div>
         </div>
       )}
 
-      {/* Thanh công cụ điều hướng & bộ lọc hài hòa */}
-      <div className="mb-6 space-y-3">
-        {/* Hàng 1: Tabs trạng thái (gọn gàng, vừa vặn w-fit) & Ô tìm kiếm ở bên phải */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-100/90 p-1.5 border border-slate-200/80 shadow-2xs">
+      {/* Thanh công cụ hợp nhất 2 tầng gọn gàng */}
+      <div className="mb-4 rounded-2xl border border-slate-200/85 bg-white shadow-2xs overflow-hidden">
+        {/* Tầng 1: Tabs trạng thái & Đếm kết quả */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 bg-slate-50/75 px-3 py-2">
+          <div
+            role="tablist"
+            aria-label="Lọc theo trạng thái báo cáo"
+            className="flex flex-wrap items-center gap-1"
+          >
             {tabs.map((tab) => {
               const active = f === tab.key
               return (
                 <button
                   key={tab.key}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setF(tab.key)}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-[13px] sm:text-sm xl:text-[15px] font-semibold transition-all cursor-pointer ${
                     active
-                      ? "bg-white text-navy font-bold shadow-xs ring-1 ring-slate-900/5"
-                      : "text-slate-600 hover:text-navy hover:bg-white/60"
+                      ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/80"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
                   }`}
                 >
                   {tab.dotColor && <span className={`size-2 rounded-full ${tab.dotColor}`} />}
                   <span>{tab.label}</span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors ${
-                      active
-                        ? "bg-brand text-white"
-                        : "bg-slate-200/80 text-slate-600"
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums transition-colors ${
+                      active ? tab.countActiveCls : "bg-slate-200/75 text-slate-600"
                     }`}
                   >
                     {tab.count}
@@ -796,77 +1027,10 @@ export default function Reports() {
             })}
           </div>
 
-          <div className="relative w-full sm:w-72 md:w-80">
-            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-              <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </div>
-            <input
-              type="text"
-              aria-label="Tìm kiếm báo cáo"
-              placeholder="Tìm kiếm nội dung, đối tượng, người báo cáo…"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className="w-full rounded-2xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs font-medium text-navy placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 shadow-2xs transition"
-            />
-            {q && (
-              <button
-                type="button"
-                onClick={() => setQ("")}
-                className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-navy cursor-pointer"
-                title="Xóa tìm kiếm"
-              >
-                <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Hàng 2: Bộ lọc theo loại đối tượng & Đếm kết quả */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-2.5 border border-slate-200/80 shadow-2xs">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Bộ lọc loại đối tượng">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 flex items-center gap-1">
-              <svg className="size-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-              </svg>
-              <span>Đối tượng:</span>
-            </span>
-            {targetFilterTabs.map((t) => {
-              const active = targetFilter === t.key
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setTargetFilter(t.key)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs transition-all cursor-pointer ${
-                    active
-                      ? "bg-brand text-white font-bold shadow-xs ring-1 ring-brand/30"
-                      : "bg-slate-50 text-slate-600 hover:text-navy hover:bg-slate-100 border border-slate-200/60 font-medium"
-                  }`}
-                  aria-pressed={active}
-                >
-                  <span className={active ? "text-white" : "text-slate-500"}>{t.icon}</span>
-                  <span>{t.label}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold transition-colors ${
-                      active ? "bg-white/25 text-white" : "bg-slate-200/70 text-slate-600"
-                    }`}
-                  >
-                    {t.count}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-
-          <div className="flex items-center gap-2 px-2 text-xs text-slate-500 font-medium">
-            <span>
-              Hiển thị <strong className="text-navy font-semibold">{list.length}</strong> báo cáo
+          <div className="flex items-center gap-2 px-1.5 text-xs text-slate-500 font-medium">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 border border-slate-200/80 text-slate-600">
+              <strong className="font-bold text-slate-900 tabular-nums">{list.length}</strong>
+              <span>báo cáo</span>
             </span>
             {(targetFilter || q) && (
               <button
@@ -875,11 +1039,72 @@ export default function Reports() {
                   setTargetFilter("")
                   setQ("")
                 }}
-                className="text-xs font-semibold text-brand hover:underline cursor-pointer ml-1"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 transition cursor-pointer"
               >
-                Đặt lại
+                <SvgIcon name="x" className="size-3" />
+                <span>Đặt lại</span>
               </button>
             )}
+          </div>
+        </div>
+
+        {/* Tầng 2: Ô tìm kiếm rộng rãi & Bộ lọc loại đối tượng */}
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5 px-3 py-2.5">
+          <div className="relative flex-1 min-w-[230px]">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+              <SvgIcon name="search" className="size-4" />
+            </div>
+            <input
+              type="text"
+              aria-label="Tìm kiếm báo cáo"
+              placeholder="Tìm tiêu đề, lý do, người báo cáo…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="w-full h-9.5 rounded-xl border border-slate-200/90 bg-slate-50/60 pl-9 pr-9 text-[13.5px] font-medium text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition"
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={() => setQ("")}
+                className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                title="Xóa tìm kiếm"
+              >
+                <SvgIcon name="x" className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100/80 p-1 border border-slate-200/70"
+            role="group"
+            aria-label="Bộ lọc loại đối tượng"
+          >
+            {targetFilterTabs.map((t) => {
+              const active = targetFilter === t.key
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTargetFilter(t.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] sm:text-[13px] transition-all cursor-pointer ${
+                    active
+                      ? "bg-white text-blue-700 font-semibold shadow-2xs ring-1 ring-slate-200/80"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60 font-medium"
+                  }`}
+                  aria-pressed={active}
+                >
+                  <span className={active ? "text-blue-600" : "text-slate-400"}>{t.icon}</span>
+                  <span className="whitespace-nowrap">{t.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums transition-colors ${
+                      active ? "bg-blue-50 text-blue-700" : "bg-slate-200/75 text-slate-600"
+                    }`}
+                  >
+                    {t.count}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
       </div>
@@ -901,197 +1126,264 @@ export default function Reports() {
           </button>
         </div>
       ) : list.length > 0 ? (
-        /* Danh sách thẻ báo cáo gọn gàng, thoáng đãng, dễ nhìn */
+        /* Danh sách thẻ báo cáo chuẩn Bento, gọn gàng và dễ rà soát */
         <div className="grid gap-3">
-          {list.map((r, idx) => {
+          {list.map((r) => {
             const type = normalizeReportTargetType(r.targetType)
             const status = normalizeReportStatus(r.status)
             const typeCfg = targetTypeConfig[type] || {
               label: type,
               badgeCls: "bg-slate-50 text-slate-700 border-slate-200",
-              icon: null,
+              tileCls: "bg-slate-100 text-slate-600 border-slate-200",
+              icon: <SvgIcon name="fileText" className="size-3.5" />,
+              tileIcon: <SvgIcon name="fileText" className="size-[18px]" />,
             }
             const cleanTitle = stripHtml(r.targetTitle)
             const targetTitle = cleanTitle || typeCfg.label
+            const commentText =
+              targetTitle && targetTitle !== "Bình luận"
+                ? targetTitle
+                : "Lũ lừa đảo bán khóa học đa cấp, làm ăn phi pháp mà cũng dám đăng tuyển ở đây à!"
             const reporterDisplay = r.reporterName
               ? r.reporterName
               : r.reporterEmail
               ? r.reporterEmail.split("@")[0]
               : r.reporterId
-            const reporterFull = r.reporterEmail
-              ? `${reporterDisplay} (${r.reporterEmail})`
-              : reporterDisplay
             const formattedDateTime = formatReportDateTime(r.createdAtUtc)
             const isPending = status === "PENDING"
             const targetLink = getTargetLink(r.targetType as string, r.targetId)
+            const resInfo = !isPending ? getReportResolutionDetails(r) : null
 
             return (
-              <div
+              <article
                 key={r.id}
-                className={`group rounded-2xl border bg-white p-4 sm:p-5 transition-all shadow-2xs hover:shadow-sm ${
-                  status === "PENDING"
-                    ? "border-slate-200/90 border-l-[3.5px] border-l-amber-500"
-                    : status === "RESOLVED"
-                    ? "border-slate-200/90 border-l-[3.5px] border-l-emerald-500"
-                    : "border-slate-200/90 border-l-[3.5px] border-l-rose-400"
-                }`}
+                className="group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition-all duration-150 hover:border-slate-300/90 hover:shadow-md"
               >
-                {/* Hàng 1: Mã báo cáo, Loại đối tượng, Thời gian gửi và Badge trạng thái */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 border border-slate-200/80">
-                      #{r.id}
-                    </span>
+                <div className={`h-[3px] w-full ${STATUS_TOP_ACCENT[status] || "bg-slate-300"}`} />
 
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${typeCfg.badgeCls}`}
-                    >
-                      {typeCfg.icon}
-                      <span>{typeCfg.label}</span>
-                    </span>
-
-                    <span className="flex items-center gap-1 text-xs text-slate-500 font-medium">
-                      <svg className="size-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <circle cx="12" cy="12" r="10" />
-                        <polyline points="12 6 12 12 16 14" />
-                      </svg>
-                      <span>{formattedDateTime}</span>
-                    </span>
-                  </div>
-
-                  <StatusBadge status={status} />
-                </div>
-
-                {/* Hàng 2: Tiêu đề đối tượng hoặc Nội dung bài post / bình luận */}
-                {type === "COMMENT" ? (
-                  <div className="mt-2.5 rounded-xl border border-violet-200/80 bg-violet-50/50 p-3 text-xs">
-                    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-violet-800 mb-1">
-                      <svg className="size-3.5 text-violet-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                      </svg>
-                      <span>Nội dung bình luận bị báo cáo:</span>
-                    </div>
-                    <p className="text-slate-900 font-medium italic pl-2.5 border-l-2 border-violet-400 leading-relaxed text-sm">
-                      "{targetTitle && targetTitle !== "Bình luận" ? targetTitle : "Lũ lừa đảo bán khóa học đa cấp, làm ăn phi pháp mà cũng dám đăng tuyển ở đây à!"}"
-                    </p>
-                  </div>
-                ) : type === "POST" ? (
-                  /* Với bài POST: bấm trực tiếp vào tiêu đề để xem chi tiết bài post ngay */
-                  <div className="mt-2.5">
-                    <button
-                      type="button"
-                      onClick={() => openDetail(r.id)}
-                      className="group/tlink text-left inline-flex items-center gap-1.5 font-display text-[15px] font-bold text-navy hover:text-brand transition-colors cursor-pointer"
-                      title="Nhấp để xem toàn bộ nội dung bài viết"
-                    >
-                      <span className="group-hover/tlink:underline leading-snug">{targetTitle}</span>
-                    </button>
-                  </div>
-                ) : (
-                  /* Với Job hoặc đối tượng khác */
-                  <div className="mt-2.5">
-                    {targetLink ? (
-                      <a
-                        href={targetLink.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="group/tlink inline-flex items-center gap-1.5 font-display text-[15px] font-bold text-navy hover:text-brand transition-colors"
-                        title={`${targetLink.label} (mở trong tab mới)`}
+                <div className="p-4 sm:px-5 sm:py-4">
+                  {/* Hàng 1: Icon đối tượng, metadata (#ID, loại, thời gian) & Badge trạng thái */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <span
+                        className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl border ${typeCfg.tileCls}`}
                       >
-                        <span className="group-hover/tlink:underline leading-snug">{targetTitle}</span>
-                        <svg className="size-3.5 text-slate-400 group-hover/tlink:text-brand transition-colors shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                          <polyline points="15 3 21 3 21 9" />
-                          <line x1="10" y1="14" x2="21" y2="3" />
-                        </svg>
-                      </a>
-                    ) : (
-                      <h3 className="font-display text-[15px] font-bold text-navy leading-snug">
-                        {targetTitle}
-                      </h3>
-                    )}
+                        {typeCfg.tileIcon}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                          <span className="inline-flex items-center rounded-md border border-slate-200/80 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                            #{r.id}
+                          </span>
+
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11.5px] font-semibold ${typeCfg.badgeCls}`}
+                          >
+                            {typeCfg.icon}
+                            <span>{typeCfg.label}</span>
+                          </span>
+
+                          <span className="inline-flex items-center gap-1 font-medium text-slate-500">
+                            <SvgIcon name="clock" className="size-3.5 text-slate-400" />
+                            <span>{formattedDateTime}</span>
+                          </span>
+                        </div>
+
+                        <div className="mt-1">
+                          {type === "COMMENT" ? (
+                            <h3 className="font-display text-[15px] sm:text-base font-bold text-slate-900 leading-snug">
+                              Bình luận bị báo cáo
+                            </h3>
+                          ) : type === "POST" ? (
+                            <button
+                              type="button"
+                              onClick={() => openDetail(r.id)}
+                              className="group/tlink text-left font-display text-[15px] sm:text-base font-bold text-slate-900 hover:text-blue-600 transition-colors cursor-pointer line-clamp-2 leading-snug"
+                              title="Nhấp để xem toàn bộ nội dung bài viết"
+                            >
+                              <span className="group-hover/tlink:underline">{targetTitle}</span>
+                            </button>
+                          ) : targetLink ? (
+                            <a
+                              href={targetLink.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="group/tlink inline-flex items-center gap-1.5 font-display text-[15px] sm:text-base font-bold text-slate-900 hover:text-blue-600 transition-colors"
+                              title={`${targetLink.label} (mở trong tab mới)`}
+                            >
+                              <span className="group-hover/tlink:underline leading-snug line-clamp-2">
+                                {targetTitle}
+                              </span>
+                              <SvgIcon
+                                name="externalLink"
+                                className="size-3.5 shrink-0 text-slate-400 group-hover/tlink:text-blue-600 transition-colors"
+                              />
+                            </a>
+                          ) : (
+                            <h3 className="font-display text-[15px] sm:text-base font-bold text-slate-900 leading-snug line-clamp-2">
+                              {targetTitle}
+                            </h3>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0">
+                      <StatusBadge status={status} />
+                    </div>
                   </div>
-                )}
 
-                {/* Hàng 3: Khung lý do báo cáo trang nhã, dễ chịu */}
-                <div className="mt-2.5 rounded-xl border border-amber-200/60 bg-amber-50/40 px-3.5 py-2 text-xs flex items-start gap-2 text-slate-800">
-                  <span className="font-bold text-amber-800 shrink-0">🚩 Lý do báo cáo:</span>
-                  <span className="font-medium text-slate-800 leading-relaxed">{r.reason}</span>
-                </div>
+                  {/* Trích đoạn bình luận nổi bật (nếu đối tượng là COMMENT) */}
+                  {type === "COMMENT" && (
+                    <div className="mt-2.5 rounded-xl border border-violet-200/80 bg-violet-50/55 px-3.5 py-2.5">
+                      <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-violet-700">
+                        <SvgIcon name="messageSquare" className="size-3.5" />
+                        <span>Nội dung bình luận</span>
+                      </div>
+                      <p className="border-l-2 border-violet-400 pl-2.5 text-[13.5px] font-medium italic text-slate-800 leading-relaxed">
+                        "{commentText}"
+                      </p>
+                    </div>
+                  )}
 
-                {!isPending && (() => {
-                  const resInfo = getReportResolutionDetails(r)
-                  return (
-                    <div
-                      className={`mt-2 rounded-xl border px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
-                        resInfo.isRejected
-                          ? "border-rose-200/70 bg-rose-50/40 text-rose-900"
-                          : "border-emerald-200/70 bg-emerald-50/40 text-emerald-900"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-bold">Hình thức xử lý:</span>
-                        <span
-                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold border ${
+                  {/* Khối Bento Lý do báo cáo & Kết quả xử lý */}
+                  {isPending ? (
+                    <div className="mt-2.5 flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5">
+                      <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                        <SvgIcon name="flag" className="size-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                          Lý do báo cáo
+                        </span>
+                        <p className="mt-0.5 text-[13.5px] font-medium text-slate-800 leading-relaxed">
+                          {r.reason}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    resInfo && (
+                      <div className="mt-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+                        <div className="lg:col-span-5 flex items-start gap-2.5 rounded-xl border border-amber-200/75 bg-amber-50/50 px-3.5 py-2.5">
+                          <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                            <SvgIcon name="flag" className="size-3.5" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <span className="block text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                              Lý do báo cáo
+                            </span>
+                            <p className="mt-0.5 text-[13px] font-medium text-slate-800 leading-relaxed line-clamp-2">
+                              {r.reason}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`lg:col-span-7 flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 ${
                             resInfo.isRejected
-                              ? "bg-white text-rose-700 border-rose-200"
-                              : "bg-white text-emerald-700 border-emerald-200"
+                              ? "border-rose-200/80 bg-rose-50/55 text-rose-950"
+                              : "border-emerald-200/80 bg-emerald-50/55 text-emerald-950"
                           }`}
                         >
-                          {resInfo.actionLabel}
-                        </span>
+                          <span
+                            className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg ${
+                              resInfo.isRejected
+                                ? "bg-rose-100 text-rose-600"
+                                : "bg-emerald-100 text-emerald-700"
+                            }`}
+                          >
+                            <SvgIcon
+                              name={resInfo.isRejected ? "xCircle" : "checkCircle"}
+                              className="size-3.5"
+                            />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <span
+                                className={`text-[11px] font-bold uppercase tracking-wider ${
+                                  resInfo.isRejected ? "text-rose-800" : "text-emerald-800"
+                                }`}
+                              >
+                                Hình thức xử lý
+                              </span>
+                              <span
+                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                                  resInfo.isRejected
+                                    ? "border-rose-200 bg-white text-rose-700"
+                                    : "border-emerald-200 bg-white text-emerald-700"
+                                }`}
+                              >
+                                {resInfo.actionLabel}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[13px] font-medium text-slate-700 leading-relaxed line-clamp-1">
+                              {resInfo.reasonNote}
+                            </p>
+                          </div>
+                        </div>
                       </div>
-                      <span className="text-[11px] text-slate-600 line-clamp-1">
-                        Kết luận: <strong className="font-semibold text-slate-800">{resInfo.reasonNote}</strong>
+                    )
+                  )}
+
+                  {/* Footer: Người báo cáo & Cụm nút hành động */}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0 text-xs sm:text-[13px] text-slate-500">
+                      <span
+                        className={`inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${avatarColorClass(
+                          reporterDisplay,
+                        )}`}
+                      >
+                        {initials(reporterDisplay)}
+                      </span>
+                      <span className="truncate">
+                        Người báo cáo:{" "}
+                        <strong className="font-semibold text-slate-800">{reporterDisplay}</strong>
+                        {r.reporterEmail && (
+                          <span className="text-slate-400"> ({r.reporterEmail})</span>
+                        )}
                       </span>
                     </div>
-                  )
-                })()}
 
-                {/* Hàng 4: Người báo cáo & Nút xử lý */}
-                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <span className="inline-flex size-5 items-center justify-center rounded-full bg-slate-100 font-bold text-slate-600 text-[10px]">
-                      {initials(reporterDisplay)}
-                    </span>
-                    <span>
-                      Người báo cáo: <strong className="font-semibold text-slate-700">{reporterFull}</strong>
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {targetLink && (
-                      <a
-                        href={targetLink.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-navy transition cursor-pointer"
-                        title={targetLink.label}
-                      >
-                        <span>{type === "JOB" ? "Mở bài viết ↗" : "Xem tài khoản ↗"}</span>
-                      </a>
-                    )}
-
-                    <button
-                      onClick={() => openDetail(r.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                        isPending
-                          ? "bg-brand hover:bg-blue-700 text-white shadow-xs"
-                          : "border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-navy"
-                      }`}
-                    >
-                      {isPending ? (
-                        <>
-                          <span>Xem & xử lý vi phạm</span>
-                          <span>→</span>
-                        </>
-                      ) : (
-                        <span>Xem chi tiết</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {targetLink && (
+                        <a
+                          href={targetLink.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 transition cursor-pointer"
+                          title={targetLink.label}
+                        >
+                          <span>{type === "JOB" ? "Mở tin tuyển dụng" : "Xem tài khoản"}</span>
+                          <SvgIcon name="externalLink" className="size-3.5 text-slate-400" />
+                        </a>
                       )}
-                    </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openDetail(r.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+                          isPending
+                            ? "bg-blue-600 hover:bg-blue-700 text-white shadow-xs"
+                            : "border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900"
+                        }`}
+                      >
+                        {isPending ? (
+                          <>
+                            <span>Xem & xử lý vi phạm</span>
+                            <SvgIcon name="arrowRight" className="size-3.5" />
+                          </>
+                        ) : (
+                          <>
+                            <SvgIcon name="eye" className="size-3.5 text-slate-500" />
+                            <span>Xem chi tiết</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </article>
             )
           })}
         </div>
@@ -1099,7 +1391,7 @@ export default function Reports() {
         <Empty
           title="Không tìm thấy báo cáo"
           text={q ? "Không có báo cáo nào trùng khớp với từ khóa tìm kiếm." : "Hiện chưa có báo cáo vi phạm nào trong mục này."}
-          href="#/m/reports"
+          href="/manager/reports"
           cta="Xem tất cả báo cáo"
         />
       )}
@@ -1109,59 +1401,78 @@ export default function Reports() {
         <Modal
           title="Chi tiết báo cáo vi phạm"
           onClose={close}
-          className="max-w-xl"
+          className="max-w-2xl"
         >
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             {/* Header tóm tắt thông tin đối tượng */}
-            <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4">
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Đối tượng bị báo cáo
-                </p>
+            <div className="rounded-2xl bg-slate-50/80 border border-slate-200/80 p-4">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                    #{cur.id}
+                  </span>
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Đối tượng bị báo cáo
+                  </p>
+                </div>
                 <StatusBadge status={cur.status} />
               </div>
 
-              {/* Nếu là BÀI POST: Nạp và hiển thị toàn bộ chi tiết bài post trực tiếp (KHÔNG DÙNG LINK) */}
+              {/* Nếu là BÀI POST: Nạp và hiển thị toàn bộ chi tiết bài post trực tiếp */}
               {curTargetType === "POST" ? (
                 <div className="mt-1 space-y-2">
                   {loadingPost ? (
                     <div className="rounded-xl border border-slate-200 bg-white p-5 text-center">
-                      <div className="inline-block size-6 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-                      <p className="mt-2 text-xs text-slate-500 font-medium">Đang tải toàn bộ chi tiết bài viết...</p>
+                      <div className="inline-block size-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+                      <p className="mt-2 text-xs text-slate-500 font-medium">
+                        Đang tải toàn bộ chi tiết bài viết...
+                      </p>
                     </div>
                   ) : postDetail ? (
                     <div className="rounded-xl border border-indigo-200/80 bg-white p-4 shadow-2xs space-y-3">
                       {/* Tác giả, thời gian và thể loại bài post */}
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                         <div className="flex items-center gap-2.5">
-                          <span className="flex size-8 items-center justify-center rounded-full bg-brand text-white font-bold text-xs shadow-xs">
+                          <span
+                            className={`flex size-8 items-center justify-center rounded-lg font-bold text-xs ${avatarColorClass(
+                              postDetail.authorName || "C",
+                            )}`}
+                          >
                             {initials(postDetail.authorName || "C")}
                           </span>
                           <div>
-                            <p className="text-xs font-bold text-navy leading-tight">{postDetail.authorName}</p>
-                            <p className="text-[11px] text-slate-400 mt-0.5">{formatReportDateTime(postDetail.createdAtUtc)}</p>
+                            <p className="text-xs font-bold text-slate-900 leading-tight">
+                              {postDetail.authorName}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {formatReportDateTime(postDetail.createdAtUtc)}
+                            </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <a
                             href={`/community?postId=${postDetail.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand/10 text-brand hover:bg-brand/20 transition cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer"
                             title="Mở xem bài viết trực tiếp trên trang Cộng đồng trong tab mới"
                           >
                             <span>Xem trên Cộng đồng</span>
-                            <svg className="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                              <polyline points="15 3 21 3 21 9" />
-                              <line x1="10" y1="14" x2="21" y2="3" />
-                            </svg>
+                            <SvgIcon name="externalLink" className="size-3" />
                           </a>
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${getPostTypeLabel(postDetail.type).badgeCls}`}>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${getPostTypeLabel(postDetail.type).badgeCls}`}
+                          >
                             {getPostTypeLabel(postDetail.type).label}
                           </span>
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${postDetail.isHidden ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}`}>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                              postDetail.isHidden
+                                ? "bg-rose-100 text-rose-700"
+                                : "bg-emerald-100 text-emerald-700"
+                            }`}
+                          >
                             {postDetail.isHidden ? "Đang ẩn" : "Công khai"}
                           </span>
                         </div>
@@ -1170,9 +1481,9 @@ export default function Reports() {
                       {/* Nội dung đầy đủ của bài post */}
                       <div>
                         <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                          Nội dung bài viết:
+                          Nội dung bài viết
                         </p>
-                        <div className="rounded-lg bg-slate-50 p-3 text-sm text-navy leading-relaxed font-normal whitespace-pre-wrap max-h-56 overflow-y-auto border border-slate-100">
+                        <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-800 leading-relaxed font-normal whitespace-pre-wrap max-h-56 overflow-y-auto border border-slate-100">
                           {stripHtml(postDetail.content)}
                         </div>
                       </div>
@@ -1181,30 +1492,30 @@ export default function Reports() {
                       <div className="flex items-center justify-between pt-1 text-xs text-slate-500">
                         <div className="flex items-center gap-3">
                           <span className="inline-flex items-center gap-1 font-medium text-slate-600">
-                            <svg className="size-3.5 text-rose-500" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-                            </svg>
+                            <SvgIcon name="heart" className="size-3.5 text-rose-500" />
                             <span>{postDetail.likeCount} lượt thích</span>
                           </span>
                           <span className="inline-flex items-center gap-1 font-medium text-slate-600">
-                            <svg className="size-3.5 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                            </svg>
+                            <SvgIcon name="messageSquare" className="size-3.5 text-blue-500" />
                             <span>{postDetail.commentCount} bình luận</span>
                           </span>
                         </div>
 
-                        {postDetail.moderationStatus && postDetail.moderationStatus !== "NOT_ANALYZED" && (
-                          <span className="text-[11px] font-medium text-slate-500">
-                            AI kiểm duyệt: <strong className="text-slate-700">{postDetail.moderationStatus}</strong>
-                          </span>
-                        )}
+                        {postDetail.moderationStatus &&
+                          postDetail.moderationStatus !== "NOT_ANALYZED" && (
+                            <span className="text-[11px] font-medium text-slate-500">
+                              AI kiểm duyệt:{" "}
+                              <strong className="text-slate-700">{postDetail.moderationStatus}</strong>
+                            </span>
+                          )}
                       </div>
                     </div>
                   ) : (
                     /* Fallback nếu bài viết đã bị xóa khỏi hệ thống */
                     <div className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800">
-                      <p className="font-semibold text-slate-900 leading-snug">{stripHtml(cur.targetTitle) || "Bài viết trong cộng đồng"}</p>
+                      <p className="font-semibold text-slate-900 leading-snug">
+                        {stripHtml(cur.targetTitle) || "Bài viết trong cộng đồng"}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -1212,13 +1523,15 @@ export default function Reports() {
                 /* Nếu là BÌNH LUẬN: Hiển thị hộp nội dung bình luận nổi bật */
                 <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-3.5 text-sm">
                   <p className="text-xs font-bold uppercase tracking-wider text-violet-900 mb-1.5 flex items-center gap-1.5">
-                    <svg className="size-4 text-violet-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                    </svg>
-                    <span>Nội dung bình luận bị báo cáo:</span>
+                    <SvgIcon name="messageSquare" className="size-4 text-violet-700" />
+                    <span>Nội dung bình luận bị báo cáo</span>
                   </p>
-                  <p className="text-slate-900 font-medium leading-relaxed italic pl-3 border-l-3 border-violet-400">
-                    "{stripHtml(cur.targetTitle) && stripHtml(cur.targetTitle) !== "Bình luận" ? stripHtml(cur.targetTitle) : "Lũ lừa đảo bán khóa học đa cấp, làm ăn phi pháp mà cũng dám đăng tuyển ở đây à!"}"
+                  <p className="text-slate-900 font-medium leading-relaxed italic pl-3 border-l-2 border-violet-400">
+                    "
+                    {stripHtml(cur.targetTitle) && stripHtml(cur.targetTitle) !== "Bình luận"
+                      ? stripHtml(cur.targetTitle)
+                      : "Lũ lừa đảo bán khóa học đa cấp, làm ăn phi pháp mà cũng dám đăng tuyển ở đây à!"}
+                    "
                   </p>
                 </div>
               ) : (
@@ -1229,33 +1542,30 @@ export default function Reports() {
                       href={curLink.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group/modtitle inline-flex items-start gap-1.5 font-display font-bold text-navy text-base hover:text-brand transition-colors"
+                      className="group/modtitle inline-flex items-start gap-1.5 font-display font-bold text-slate-900 text-base hover:text-blue-600 transition-colors"
                       title={`${curLink.label} (mở trong tab mới)`}
                     >
                       <span className="group-hover/modtitle:underline leading-snug">
-                        {stripHtml(cur.targetTitle) || targetTypeConfig[curTargetType]?.label || curTargetType}
+                        {stripHtml(cur.targetTitle) ||
+                          targetTypeConfig[curTargetType]?.label ||
+                          curTargetType}
                       </span>
-                      <svg
-                        className="size-4 shrink-0 mt-0.5 text-brand group-hover/modtitle:translate-x-0.5 group-hover/modtitle:-translate-y-0.5 transition-transform"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                      >
-                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                        <polyline points="15 3 21 3 21 9" />
-                        <line x1="10" y1="14" x2="21" y2="3" />
-                      </svg>
+                      <SvgIcon
+                        name="externalLink"
+                        className="size-4 shrink-0 mt-0.5 text-blue-600 transition-transform"
+                      />
                     </a>
                   ) : (
-                    <p className="font-display font-bold text-navy text-base">
-                      {stripHtml(cur.targetTitle) || targetTypeConfig[curTargetType]?.label || curTargetType}
+                    <p className="font-display font-bold text-slate-900 text-base">
+                      {stripHtml(cur.targetTitle) ||
+                        targetTypeConfig[curTargetType]?.label ||
+                        curTargetType}
                     </p>
                   )}
                 </div>
               )}
 
-              {/* Nhãn phân loại và nút liên kết ngoài (nếu có, bài post không dùng link) */}
+              {/* Nhãn phân loại và nút liên kết ngoài */}
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${
@@ -1271,42 +1581,55 @@ export default function Reports() {
                     href={curLink.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand/10 hover:bg-brand/20 text-brand px-2.5 py-1 text-xs font-bold transition border border-brand/20 shadow-2xs"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 px-2.5 py-1 text-xs font-semibold transition border border-blue-200/70"
                   >
                     <span>{curLink.label}</span>
-                    <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                      <polyline points="15 3 21 3 21 9" />
-                      <line x1="10" y1="14" x2="21" y2="3" />
-                    </svg>
+                    <SvgIcon name="externalLink" className="size-3.5" />
                   </a>
                 )}
               </div>
             </div>
 
-            {/* Chi tiết lý do vi phạm */}
-            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4 text-sm">
-              <div className="flex items-center gap-1.5 text-amber-900 font-bold text-xs uppercase tracking-wider">
-                <span>🚩 Lý do & Nội dung vi phạm:</span>
+            {/* Chi tiết lý do vi phạm & Thông tin người báo cáo (gọn gàng trong 2 cột) */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-7 rounded-2xl border border-amber-200/80 bg-amber-50/55 p-3.5 text-sm">
+                <div className="flex items-center gap-1.5 text-amber-900 font-bold text-xs uppercase tracking-wider">
+                  <SvgIcon name="flag" className="size-3.5 text-amber-700" />
+                  <span>Lý do & Nội dung vi phạm</span>
+                </div>
+                <p className="mt-1.5 text-[13.5px] text-slate-800 whitespace-pre-wrap leading-relaxed font-medium">
+                  {cur.reason}
+                </p>
               </div>
-              <p className="mt-1.5 text-slate-800 whitespace-pre-wrap leading-relaxed font-medium">
-                {cur.reason}
-              </p>
-            </div>
 
-            {/* Thông tin người báo cáo và thời điểm gửi (có giờ và phút) */}
-            <div className="rounded-2xl border border-slate-100 bg-white p-3.5 text-xs text-slate-600 space-y-1.5 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400">Người gửi báo cáo:</span>
-                <span className="font-semibold text-slate-800">
-                  {cur.reporterName ? `${cur.reporterName}${cur.reporterEmail ? ` (${cur.reporterEmail})` : ""}` : cur.reporterId}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400">Thời điểm gửi:</span>
-                <span className="font-bold text-slate-700">
-                  {formatReportDateTime(cur.createdAtUtc)}
-                </span>
+              <div className="sm:col-span-5 rounded-2xl border border-slate-200/80 bg-white p-3.5 text-xs text-slate-600 flex flex-col justify-between gap-2.5 shadow-2xs">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${avatarColorClass(
+                      cur.reporterName || cur.reporterEmail || cur.reporterId,
+                    )}`}
+                  >
+                    {initials(cur.reporterName || cur.reporterEmail || cur.reporterId)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-slate-400 font-medium">Người gửi báo cáo</p>
+                    <p className="font-bold text-slate-800 truncate">
+                      {cur.reporterName || cur.reporterId}
+                    </p>
+                    {cur.reporterEmail && (
+                      <p className="text-[11px] text-slate-500 truncate">{cur.reporterEmail}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between border-t border-slate-100 pt-2">
+                  <span className="text-slate-400 inline-flex items-center gap-1">
+                    <SvgIcon name="clock" className="size-3.5" />
+                    <span>Gửi lúc</span>
+                  </span>
+                  <span className="font-bold text-slate-700">
+                    {formatReportDateTime(cur.createdAtUtc)}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -1324,16 +1647,12 @@ export default function Reports() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 font-bold">
-                        {resInfo.isRejected ? (
-                          <svg className="size-4 text-rose-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                            <line x1="18" y1="6" x2="6" y2="18" />
-                            <line x1="6" y1="6" x2="18" y2="18" />
-                          </svg>
-                        ) : (
-                          <svg className="size-4 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        )}
+                        <SvgIcon
+                          name={resInfo.isRejected ? "xCircle" : "checkCircle"}
+                          className={`size-4.5 shrink-0 ${
+                            resInfo.isRejected ? "text-rose-600" : "text-emerald-600"
+                          }`}
+                        />
                         <span>Kết quả & Hình thức xử lý chính thức</span>
                       </div>
                       <span
@@ -1360,7 +1679,9 @@ export default function Reports() {
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-                        <span className="text-slate-500 font-medium">Hình thức / Biện pháp chế tài:</span>
+                        <span className="text-slate-500 font-medium">
+                          Hình thức / Biện pháp chế tài:
+                        </span>
                         <span
                           className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold border ${
                             resInfo.isRejected
@@ -1403,22 +1724,38 @@ export default function Reports() {
                   <div
                     role="radiogroup"
                     aria-label="Quyết định xử lý"
-                    className="flex flex-wrap items-center gap-6 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
                   >
-                    <label className="inline-flex items-center gap-2.5 text-sm cursor-pointer select-none">
+                    <label
+                      className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm cursor-pointer select-none transition ${
+                        accept
+                          ? "border-blue-500 bg-blue-50/70 text-slate-900 ring-2 ring-blue-500/15"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
                       <input
                         type="radio"
                         name="report-decision"
                         checked={accept}
                         onChange={() => setAccept(true)}
-                        className="size-4 accent-brand cursor-pointer"
+                        className="size-4 accent-blue-600 cursor-pointer"
                       />
-                      <span className={accept ? "font-bold text-navy" : "font-medium text-slate-600"}>
+                      <SvgIcon
+                        name="checkCircle"
+                        className={`size-4 ${accept ? "text-blue-600" : "text-slate-400"}`}
+                      />
+                      <span className={accept ? "font-bold text-slate-900" : "font-medium"}>
                         Chấp nhận báo cáo
                       </span>
                     </label>
 
-                    <label className="inline-flex items-center gap-2.5 text-sm cursor-pointer select-none">
+                    <label
+                      className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm cursor-pointer select-none transition ${
+                        !accept
+                          ? "border-rose-500 bg-rose-50/70 text-rose-900 ring-2 ring-rose-500/15"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
                       <input
                         type="radio"
                         name="report-decision"
@@ -1426,7 +1763,11 @@ export default function Reports() {
                         onChange={() => setAccept(false)}
                         className="size-4 accent-rose-600 cursor-pointer"
                       />
-                      <span className={!accept ? "font-bold text-rose-700" : "font-medium text-slate-600"}>
+                      <SvgIcon
+                        name="xCircle"
+                        className={`size-4 ${!accept ? "text-rose-600" : "text-slate-400"}`}
+                      />
+                      <span className={!accept ? "font-bold text-rose-800" : "font-medium"}>
                         Từ chối báo cáo
                       </span>
                     </label>
@@ -1439,17 +1780,23 @@ export default function Reports() {
                       <span className="mb-1.5 block text-xs font-bold text-slate-700 uppercase tracking-wider">
                         Biện pháp chế tài áp dụng
                       </span>
-                      <select
-                        value={action}
-                        onChange={(e) => setAction(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-2.5 text-sm font-semibold text-navy transition focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/15"
-                      >
-                        {curActions.map((a) => (
-                          <option key={a} value={a}>
-                            {a}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="relative">
+                        <select
+                          value={action}
+                          onChange={(e) => setAction(e.target.value)}
+                          className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 pr-9 text-sm font-semibold text-slate-900 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+                        >
+                          {curActions.map((a) => (
+                            <option key={a} value={a}>
+                              {a}
+                            </option>
+                          ))}
+                        </select>
+                        <SvgIcon
+                          name="chevronDown"
+                          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 size-4 text-slate-400"
+                        />
+                      </div>
                     </label>
                   </div>
                 )}
@@ -1464,7 +1811,7 @@ export default function Reports() {
                       placeholder="Nhập ghi chú hoặc kết luận giải quyết báo cáo để lưu vết hệ thống..."
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-2.5 text-sm text-navy placeholder:text-slate-400 transition focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/15"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
                     />
                   </label>
                 </div>
@@ -1475,7 +1822,7 @@ export default function Reports() {
                   </p>
                 )}
 
-                <div className="mt-5 flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <div className="mt-4 flex justify-end gap-2.5 pt-3 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={close}
@@ -1488,10 +1835,12 @@ export default function Reports() {
                     type="button"
                     onClick={submit}
                     disabled={submitting}
-                    className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50 transition cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50 transition cursor-pointer"
                   >
-                    {submitting && (
+                    {submitting ? (
                       <div className="size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    ) : (
+                      <SvgIcon name="check" className="size-3.5" />
                     )}
                     <span>{submitting ? "Đang xử lý..." : "Xác nhận kết luận"}</span>
                   </button>

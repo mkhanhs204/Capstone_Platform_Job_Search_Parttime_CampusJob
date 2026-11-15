@@ -910,6 +910,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(1.00m)
                         .HasColumnName("weight_salary");
 
+                    b.Property<decimal>("WeightSchedule")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(4,2)")
+                        .HasDefaultValue(1.00m)
+                        .HasColumnName("weight_schedule");
+
                     b.HasKey("JobSeekerId");
 
                     b.ToTable("jobseeker_preferences", (string)null);
@@ -1782,10 +1788,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("description");
 
-                    b.Property<decimal?>("FaceMatchScore")
-                        .HasColumnType("decimal(5,2)")
-                        .HasColumnName("face_match_score");
-
                     b.Property<bool>("IsVerified")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")
@@ -2423,10 +2425,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)")
                         .HasColumnName("phone_number");
-
-                    b.Property<DateTime?>("PhoneVerifiedAtUtc")
-                        .HasColumnType("datetime")
-                        .HasColumnName("phone_verified_at");
 
                     b.Property<long>("RoleId")
                         .HasColumnType("bigint")

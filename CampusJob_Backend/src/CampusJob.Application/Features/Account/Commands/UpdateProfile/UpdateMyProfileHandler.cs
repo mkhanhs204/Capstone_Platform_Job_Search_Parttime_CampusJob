@@ -66,10 +66,6 @@ public class UpdateMyProfileHandler
             throw new AppException(ErrorCode.AuthenticationRequired);
 
         var newPhone = string.IsNullOrWhiteSpace(command.PhoneNumber) ? null : command.PhoneNumber.Trim();
-        if (!string.Equals(user.PhoneNumber, newPhone, StringComparison.Ordinal))
-        {
-            user.PhoneVerifiedAtUtc = null;
-        }
 
         user.FullName = command.FullName.Trim();
         user.PhoneNumber = newPhone;
@@ -91,8 +87,7 @@ public class UpdateMyProfileHandler
             Role: user.Role?.Name ?? "UNKNOWN",
             AccountStatus: user.AccountStatus.ToString(),
             IsEmailVerified: user.EmailVerifiedAtUtc.HasValue,
-            CreatedAtUtc: user.CreatedAtUtc,
-            IsPhoneVerified: user.PhoneVerifiedAtUtc.HasValue
+            CreatedAtUtc: user.CreatedAtUtc
         );
 
         return Result<UserProfileDto>.Success(dto);

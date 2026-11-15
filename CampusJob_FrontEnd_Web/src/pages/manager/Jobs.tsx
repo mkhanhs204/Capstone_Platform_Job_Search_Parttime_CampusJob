@@ -1,9 +1,22 @@
-import { normalizeJobType, getJobTypeBadge, formatDaysOfWeekVi } from "../../api/recruiters"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react"
+import {
+  normalizeJobType,
+  getJobTypeBadge,
+  formatDaysOfWeekVi,
+} from "../../api/recruiters"
 import { ManagerShell, ReasonModal } from "../../components/manager"
+import AdminDropdown, {
+  type DropdownOption,
+} from "../../components/AdminDropdown"
 import { Button } from "../../components/ui"
 import { apiClient, getErrorMessage } from "../../api"
-import { initials } from "../../components/seeker"
+import { avatarTone, initials } from "../../components/seeker"
 import { actions } from "../../store"
 
 // Kiểu dữ liệu tin tuyển dụng lấy trực tiếp từ database backend qua API /api/moderation/jobs
@@ -13,8 +26,23 @@ export interface ModerationJobDto {
   deadline?: string | null
   vacancies?: number
   coverImageUrl?: string | null
-  recurringShifts?: Array<{id:number;shiftName:string;daysOfWeek:string;startDate:string;endDate:string;startTime:string;endTime:string;vacancies:number}>
-  timeSlots?: Array<{id:number;workDate:string;startTime:string;endTime:string;vacancies:number}>
+  recurringShifts?: Array<{
+    id: number
+    shiftName: string
+    daysOfWeek: string
+    startDate: string
+    endDate: string
+    startTime: string
+    endTime: string
+    vacancies: number
+  }>
+  timeSlots?: Array<{
+    id: number
+    workDate: string
+    startTime: string
+    endTime: string
+    vacancies: number
+  }>
   id: number
   key: string
   title: string
@@ -72,6 +100,20 @@ interface CommentDto {
   createdAtUtc: string
 }
 
+type JobStatusFilter = "PENDING" | "APPROVED" | "CHANGES_REQUESTED" | "REJECTED" | ""
+type JobTypeFilter = "" | "1" | "2" | "3"
+type PostStatusFilter = "PENDING" | "APPROVED" | "HIDDEN" | ""
+
+function compareByCreatedAsc(
+  a: { id: number; createdAtUtc?: string | null },
+  b: { id: number; createdAtUtc?: string | null },
+): number {
+  const timeA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
+  const timeB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
+  if (timeA !== timeB && !isNaN(timeA) && !isNaN(timeB)) return timeA - timeB
+  return a.id - b.id
+}
+
 // Định dạng ngày giờ Việt Nam chuẩn xác
 function formatDateTime(iso?: string | null): string {
   if (!iso) return "—"
@@ -85,97 +127,161 @@ function formatDateTime(iso?: string | null): string {
   return `${hours}:${minutes}, ${day}/${month}/${year}`
 }
 
-// Nhãn và màu sắc loại bài viết cộng đồng - tương phản cao
-function getPostTypeLabel(type: number | string): { label: string; badgeCls: string } {
+function formatShortDate(iso?: string | null): string {
+  if (!iso) return "—"
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const day = String(d.getDate()).padStart(2, "0")
+  const month = String(d.getMonth() + 1).padStart(2, "0")
+  const year = d.getFullYear()
+  return `${day}/${month}/${year}`
+}
+
+function normalizeConfidence(score?: number | null): number | null {
+  if (score === undefined || score === null || Number.isNaN(Number(score)))
+    return null
+  const num = Number(score)
+  const pct = num > 0 && num <= 1 ? num * 100 : num
+  return Math.max(0, Math.min(100, Math.round(pct)))
+}
+
+function splitEvidenceTokens(raw?: string | null): string[] {
+  if (!raw) return []
+  return raw
+    .split(/[,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+// Nhãn và màu sắc loại bài viết cộng đồng
+function getPostTypeLabel(
+  type: number | string,
+): { label: string; badgeCls: string; dotCls: string } {
   const norm = Number(type)
   if (norm === 0 || type === "EXPERIENCE") {
-    return { label: "Kinh nghiệm", badgeCls: "bg-blue-50 text-blue-800 border-blue-200" }
+    return {
+      label: "Kinh nghiệm",
+      badgeCls: "bg-blue-50 text-blue-700 border-blue-200/80",
+      dotCls: "bg-blue-500",
+    }
   }
   if (norm === 1 || type === "TIP") {
-    return { label: "Mẹo hữu ích", badgeCls: "bg-emerald-50 text-emerald-800 border-emerald-200" }
+    return {
+      label: "Mẹo hữu ích",
+      badgeCls: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+      dotCls: "bg-emerald-500",
+    }
   }
   if (norm === 2 || type === "WARNING") {
-    return { label: "Cảnh báo", badgeCls: "bg-rose-50 text-rose-800 border-rose-200" }
+    return {
+      label: "Cảnh báo",
+      badgeCls: "bg-rose-50 text-rose-700 border-rose-200/80",
+      dotCls: "bg-rose-500",
+    }
   }
-  return { label: "Bài viết", badgeCls: "bg-indigo-50 text-indigo-800 border-indigo-200" }
+  return {
+    label: "Bài viết",
+    badgeCls: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
+    dotCls: "bg-indigo-500",
+  }
 }
 
 // Nhãn vai trò người dùng chuẩn tiếng Việt
 function formatRoleBadge(role?: string | null, userId?: string | null) {
   const r = (role || "").toUpperCase()
-  if (r === "RECRUITER" || userId?.startsWith("usr-rec") || userId?.startsWith("user-rec")) {
-    return { label: "Nhà tuyển dụng", badgeClass: "bg-blue-50 text-blue-800 border-blue-200" }
+  if (
+    r === "RECRUITER" ||
+    userId?.startsWith("usr-rec") ||
+    userId?.startsWith("user-rec")
+  ) {
+    return {
+      label: "Nhà tuyển dụng",
+      badgeClass: "bg-blue-50 text-blue-700 border-blue-200/80",
+    }
   }
   if (r === "JOBSEEKER" || r === "SEEKER" || userId?.startsWith("usr-sv")) {
-    return { label: "Người tìm việc", badgeClass: "bg-slate-100 text-slate-800 border-slate-200" }
+    return {
+      label: "Người tìm việc",
+      badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    }
   }
   if (r === "MANAGER" || userId?.startsWith("usr-mgr")) {
-    return { label: "Quản lý", badgeClass: "bg-amber-50 text-amber-900 border-amber-300" }
+    return {
+      label: "Quản lý",
+      badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+    }
   }
   if (r === "ADMIN" || userId?.startsWith("usr-admin")) {
-    return { label: "Quản trị viên", badgeClass: "bg-rose-50 text-rose-800 border-rose-200" }
+    return {
+      label: "Quản trị viên",
+      badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    }
   }
-  return { label: "Người tìm việc", badgeClass: "bg-slate-100 text-slate-800 border-slate-200" }
+  return {
+    label: "Người tìm việc",
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+  }
 }
 
 // Phân loại trạng thái tin tuyển dụng theo dữ liệu database
-function getJobStatusInfo(job: ModerationJobDto): {
+function getJobStatusInfo(
+  job: ModerationJobDto,
+): {
   key: "PENDING" | "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"
   label: string
   badgeCls: string
   dotCls: string
+  stripeCls: string
 } {
   const norm = (job.managerModerationStatus || "").toUpperCase()
-  if (norm === "PENDING" || (!norm && job.aiModerationStatus === "PENDING")) {
-    return {
-      key: "PENDING",
-      label: "Chờ duyệt",
-      badgeCls: "bg-amber-50 text-amber-900 border-amber-300 font-bold",
-      dotCls: "bg-amber-500 animate-pulse",
-    }
-  }
   if (norm === "APPROVED") {
     return {
       key: "APPROVED",
       label: "Đã duyệt",
-      badgeCls: "bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold",
+      badgeCls:
+        "bg-emerald-50 text-emerald-700 border-emerald-200/90 font-semibold",
       dotCls: "bg-emerald-500",
+      stripeCls: "bg-emerald-500",
     }
   }
   if (norm === "CHANGES_REQUESTED" || norm === "CHANGES") {
     return {
       key: "CHANGES_REQUESTED",
       label: "Cần chỉnh sửa",
-      badgeCls: "bg-sky-50 text-sky-800 border-sky-200 font-semibold",
+      badgeCls: "bg-sky-50 text-sky-700 border-sky-200/90 font-semibold",
       dotCls: "bg-sky-500",
+      stripeCls: "bg-sky-500",
     }
   }
   if (norm === "REJECTED") {
     return {
       key: "REJECTED",
       label: "Từ chối",
-      badgeCls: "bg-rose-50 text-rose-800 border-rose-200 font-semibold",
+      badgeCls: "bg-rose-50 text-rose-700 border-rose-200/90 font-semibold",
       dotCls: "bg-rose-500",
+      stripeCls: "bg-rose-500",
     }
   }
   return {
     key: "PENDING",
     label: "Chờ duyệt",
-    badgeCls: "bg-amber-50 text-amber-900 border-amber-300 font-bold",
+    badgeCls: "bg-amber-50 text-amber-800 border-amber-200/90 font-bold",
     dotCls: "bg-amber-500 animate-pulse",
+    stripeCls: "bg-amber-500",
   }
 }
 
 // Phân loại trạng thái chuẩn của bài viết cộng đồng
-function getPostStatusInfo(p: PostItemDto): {
+function getPostStatusInfo(
+  p: PostItemDto,
+): {
   key: "PENDING" | "APPROVED" | "HIDDEN"
   label: string
   badgeCls: string
   dotCls: string
+  stripeCls: string
 } {
-  // 1. Kiểm tra trạng thái Chờ duyệt trước: Khi AI gắn cờ chờ duyệt hoặc chưa duyệt
-  // Lưu ý: Bài viết chờ duyệt luôn có isHidden = 1 để không lộ ra ngoài cho người dùng thường,
-  // do đó phải kiểm tra PENDING_REVIEW / FLAGGED trước khi xét isHidden.
+  // Kiểm tra trạng thái Chờ duyệt trước vì bài viết chờ duyệt luôn có isHidden = true
   if (
     p.moderationStatus === "PENDING_REVIEW" ||
     p.moderationStatus === "FLAGGED" ||
@@ -184,12 +290,12 @@ function getPostStatusInfo(p: PostItemDto): {
     return {
       key: "PENDING",
       label: "Chờ duyệt",
-      badgeCls: "bg-amber-50 text-amber-900 border-amber-300 font-bold",
+      badgeCls: "bg-amber-50 text-amber-800 border-amber-200/90 font-bold",
       dotCls: "bg-amber-500 animate-pulse",
+      stripeCls: "bg-amber-500",
     }
   }
 
-  // 2. Nếu quản lý chủ động ẩn hoặc từ chối bài viết
   if (
     p.moderationStatus === "HIDDEN" ||
     p.moderationStatus === "REJECTED" ||
@@ -198,22 +304,26 @@ function getPostStatusInfo(p: PostItemDto): {
     return {
       key: "HIDDEN",
       label: "Đã ẩn",
-      badgeCls: "bg-rose-50 text-rose-800 border-rose-200 font-semibold",
-      dotCls: "bg-rose-600",
+      badgeCls: "bg-rose-50 text-rose-700 border-rose-200/90 font-semibold",
+      dotCls: "bg-rose-500",
+      stripeCls: "bg-rose-500",
     }
   }
 
-  // 3. Đã duyệt hiển thị công khai
   return {
     key: "APPROVED",
     label: "Đã duyệt",
-    badgeCls: "bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold",
+    badgeCls:
+      "bg-emerald-50 text-emerald-700 border-emerald-200/90 font-semibold",
     dotCls: "bg-emerald-500",
+    stripeCls: "bg-emerald-500",
   }
 }
 
-// Trích xuất chi tiết phân tích AI cho bài viết cộng đồng (Lý do chờ duyệt & Nội dung nghi vấn)
-function getPostModerationDetails(p: PostItemDto): {
+// Trích xuất chi tiết phân tích AI cho bài viết cộng đồng
+function getPostModerationDetails(
+  p: PostItemDto,
+): {
   reason?: string
   evidence?: string
   confidence?: number
@@ -229,17 +339,26 @@ function getPostModerationDetails(p: PostItemDto): {
       if (summary) {
         reason = summary
       }
-      if (!evidence && Array.isArray(parsed.Findings) && parsed.Findings.length > 0) {
-        evidence = parsed.Findings.map((f: any) => f.Evidence || f.evidence).filter(Boolean).join("; ")
+      if (
+        !evidence &&
+        Array.isArray(parsed.Findings) &&
+        parsed.Findings.length > 0
+      ) {
+        evidence = parsed.Findings.map((f: any) => f.Evidence || f.evidence)
+          .filter(Boolean)
+          .join("; ")
       }
       if (
         (confidence === undefined || confidence === null) &&
         Array.isArray(parsed.Findings) &&
         parsed.Findings.length > 0
       ) {
-        confidence = parsed.Findings[0]?.Confidence || parsed.Findings[0]?.confidence
+        confidence =
+          parsed.Findings[0]?.Confidence || parsed.Findings[0]?.confidence
       }
-    } catch {}
+    } catch {
+      // ignore invalid JSON
+    }
   }
 
   return { reason, evidence, confidence }
@@ -248,38 +367,1665 @@ function getPostModerationDetails(p: PostItemDto): {
 // Trích xuất nội dung bài viết thuần, loại bỏ các thẻ HTML rác/UI bị dán vào
 function getCleanPostText(raw?: string | null): string {
   if (!raw) return ""
-  if (typeof document !== "undefined" && (raw.includes("<") || raw.includes("&"))) {
+  if (
+    typeof document !== "undefined" &&
+    (raw.includes("<") || raw.includes("&"))
+  ) {
     try {
       const parser = new DOMParser()
       const doc = parser.parseFromString(raw, "text/html")
-      // Gỡ bỏ hoàn toàn thẻ svg, button, form, nav, script, style và container UI bị copy nhầm
-      doc.querySelectorAll("svg, button, form, nav, script, style, [class*='border-t']").forEach((el) => el.remove())
+      doc
+        .querySelectorAll(
+          "svg, button, form, nav, script, style, [class*='border-t']",
+        )
+        .forEach((el) => el.remove())
       const text = doc.body.textContent?.trim()
       if (text) return text
-    } catch {}
+    } catch {
+      // fallback to regex stripping
+    }
   }
-  return raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+  return raw
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
 }
 
+function getScheduleSummary(job: ModerationJobDto): string | null {
+  const normType = normalizeJobType(job.jobType)
+  if (normType === 1 && job.timeSlots?.length) {
+    return `${job.timeSlots.length} ca làm việc`
+  }
+  if (normType === 2 && job.recurringShifts?.length) {
+    return `${job.recurringShifts.length} lịch cố định`
+  }
+  if (normType === 3 && job.deadline) {
+    return `Hạn: ${formatShortDate(job.deadline)}`
+  }
+  return null
+}
+
+function splitJobTitleTag(rawTitle: string): {
+  title: string
+  tag: string | null
+} {
+  const clean = (rawTitle || "").trim()
+  const match = clean.match(/^\[([^\]]+)\]\s*(.+)$/)
+  if (!match) return { title: clean, tag: null }
+
+  const rawTag = match[1].trim()
+  const restTitle = match[2].trim()
+  const upper = rawTag.toUpperCase()
+  let formattedTag = rawTag
+  if (upper === "GẤP" || upper === "TUYỂN GẤP") {
+    formattedTag = "Tuyển gấp"
+  } else if (upper === "HOT") {
+    formattedTag = "Nổi bật"
+  } else if (rawTag === upper && rawTag.length > 1) {
+    formattedTag = rawTag.charAt(0).toUpperCase() + rawTag.slice(1).toLowerCase()
+  }
+
+  return { title: restTitle || clean, tag: formattedTag }
+}
+
+function getSalaryCardInfo(job: ModerationJobDto): {
+  label: string
+  value: string
+} {
+  const value = job.salaryDisplay?.trim() || "Thỏa thuận"
+  const check = `${job.salaryDisplay || ""} ${job.salaryType || ""}`.toLowerCase()
+  if (check.includes("/ca") || check.includes("shift")) {
+    return { label: "Lương theo ca", value }
+  }
+  if (check.includes("/giờ") || check.includes("hour")) {
+    return { label: "Lương theo giờ", value }
+  }
+  if (check.includes("/ngày") || check.includes("day")) {
+    return { label: "Lương theo ngày", value }
+  }
+  if (check.includes("/tháng") || check.includes("month")) {
+    return { label: "Lương theo tháng", value }
+  }
+  if (check.includes("dự án") || check.includes("project")) {
+    return { label: "Ngân sách dự án", value }
+  }
+  return { label: "Mức lương", value }
+}
+
+function getPrimaryScheduleMetric(
+  job: ModerationJobDto,
+  jobTypeLabel: string,
+): {
+  label: string
+  value: string
+} {
+  const normType = normalizeJobType(job.jobType)
+  if (normType === 1 && job.timeSlots?.length) {
+    const first = job.timeSlots[0]
+    if (first.startTime && first.endTime) {
+      const range = `${first.startTime.slice(0, 5)}–${first.endTime.slice(0, 5)}`
+      const extra = job.timeSlots.length - 1
+      return {
+        label: extra > 0 ? "Giờ làm ca đầu" : "Giờ làm",
+        value: extra > 0 ? `${range} (+${extra})` : range,
+      }
+    }
+    return { label: "Số ca", value: `${job.timeSlots.length} ca làm việc` }
+  }
+  if (normType === 2 && job.recurringShifts?.length) {
+    const first = job.recurringShifts[0]
+    if (first.startTime && first.endTime) {
+      return {
+        label: "Giờ làm",
+        value: `${first.startTime.slice(0, 5)}–${first.endTime.slice(0, 5)}`,
+      }
+    }
+    return {
+      label: "Lịch cố định",
+      value: `${job.recurringShifts.length} lịch/tuần`,
+    }
+  }
+  if (normType === 3 && job.deadline) {
+    return { label: "Hạn hoàn thành", value: formatShortDate(job.deadline) }
+  }
+  return { label: "Hình thức", value: jobTypeLabel }
+}
+
+/* ==================== SUB-COMPONENTS ==================== */
+
+function QueueSkeleton() {
+  return (
+    <div className="grid gap-4">
+      {[0, 1, 2].map((idx) => (
+        <div
+          key={idx}
+          className="animate-pulse rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="size-11 rounded-xl bg-slate-200/80" />
+              <div className="space-y-2">
+                <div className="h-4 w-56 rounded-md bg-slate-200/80" />
+                <div className="h-3 w-40 rounded-md bg-slate-100" />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <div className="h-7 w-24 rounded-full bg-slate-100" />
+              <div className="h-7 w-20 rounded-full bg-slate-200/80" />
+            </div>
+          </div>
+          <div className="mt-4 space-y-2">
+            <div className="h-3.5 w-full rounded bg-slate-100" />
+            <div className="h-3.5 w-4/5 rounded bg-slate-100" />
+          </div>
+          <div className="mt-4 h-16 rounded-xl bg-amber-50/60" />
+          <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <div className="h-8 w-24 rounded-xl bg-slate-100" />
+            <div className="h-8 w-24 rounded-xl bg-slate-100" />
+            <div className="h-8 w-28 rounded-xl bg-slate-200/80" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function SvgIcon({
+  className = "size-4",
+  strokeWidth = 1.85,
+  children,
+}: {
+  className?: string
+  strokeWidth?: number
+  children: ReactNode
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
+
+function EmptyQueueState({
+  title,
+  description,
+  actionLabel,
+  onAction,
+}: {
+  title: string
+  description: string
+  actionLabel?: string
+  onAction?: () => void
+}) {
+  return (
+    <div className="rounded-3xl border border-dashed border-slate-300/90 bg-white/80 px-6 py-14 text-center shadow-2xs">
+      <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-blue-50 text-brand ring-1 ring-blue-100">
+        <SvgIcon className="size-7" strokeWidth={1.8}>
+          <path d="M9 12l2 2 4-4" />
+          <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" />
+        </SvgIcon>
+      </div>
+      <p className="mt-4 font-display text-lg font-bold text-slate-900">
+        {title}
+      </p>
+      <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
+        {description}
+      </p>
+      {actionLabel && onAction && (
+        <div className="mt-5">
+          <button
+            type="button"
+            onClick={onAction}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-brand/40 hover:bg-blue-50/40 hover:text-brand cursor-pointer"
+          >
+            {actionLabel}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const VIBRANT_AVATARS = [
+  "bg-blue-600 text-white shadow-xs",
+  "bg-violet-600 text-white shadow-xs",
+  "bg-teal-600 text-white shadow-xs",
+  "bg-sky-600 text-white shadow-xs",
+  "bg-rose-600 text-white shadow-xs",
+]
+
+function vibrantAvatarTone(name?: string | null): string {
+  const normalized = (name || "").trim().toLowerCase()
+  if (!normalized) return VIBRANT_AVATARS[0]
+  let hash = 0
+  for (let i = 0; i < normalized.length; i++) {
+    hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0
+  }
+  return VIBRANT_AVATARS[hash % VIBRANT_AVATARS.length]
+}
+
+const STATUS_TOP_ACCENT: Record<string, string> = {
+  PENDING: "from-amber-400 via-orange-400 to-amber-300",
+  APPROVED: "from-emerald-400 via-teal-400 to-emerald-300",
+  CHANGES_REQUESTED: "from-sky-400 via-blue-500 to-indigo-400",
+  REJECTED: "from-rose-400 via-pink-500 to-rose-300",
+  HIDDEN: "from-rose-400 via-pink-500 to-rose-300",
+}
+
+function isPolicyRiskAlert(
+  status?: string | null,
+  reason?: string | null,
+  evidence?: string | null,
+): boolean {
+  const s = (status || "").toUpperCase()
+  if (s === "FLAGGED") return true
+  const hay = `${reason || ""} ${evidence || ""}`.toLowerCase()
+  return (
+    hay.includes("vi phạm") ||
+    hay.includes("giữ chỗ") ||
+    hay.includes("cọc") ||
+    hay.includes("thu phí") ||
+    hay.includes("cảnh báo") ||
+    hay.includes("lừa đảo")
+  )
+}
+
+function AiInsightBox({
+  title,
+  reason,
+  evidence,
+  evidenceLabel,
+  confidence,
+  isFlagged,
+  emptyFallback,
+  embedded = false,
+}: {
+  title: string
+  reason?: string | null
+  evidence?: string | null
+  evidenceLabel: string
+  confidence?: number | null
+  isFlagged: boolean
+  emptyFallback?: string
+  embedded?: boolean
+}) {
+  const pct = normalizeConfidence(confidence)
+  const tokens = splitEvidenceTokens(evidence)
+
+  const tone = isFlagged
+    ? {
+        box: "border-amber-200/90 bg-amber-50/65",
+        icon: "bg-amber-100 text-amber-700 ring-1 ring-amber-300/75",
+        title: "text-amber-950",
+        meterLabel: "text-amber-800",
+        track: "bg-amber-200/75",
+        fill: "bg-amber-500",
+        token: "border-rose-200 bg-rose-50 text-rose-700",
+      }
+    : {
+        box: "border-indigo-200/80 bg-[#F2F6FF]",
+        icon: "bg-indigo-100 text-indigo-700 ring-1 ring-indigo-200/80",
+        title: "text-slate-900",
+        meterLabel: "text-indigo-700",
+        track: "bg-indigo-200/75",
+        fill: "bg-brand",
+        token: "border-amber-300/85 bg-amber-100/80 text-amber-900",
+      }
+
+  const inner = (
+    <div className="space-y-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span
+            className={`grid size-8 shrink-0 place-items-center rounded-lg ${tone.icon}`}
+          >
+            <SvgIcon className="size-4" strokeWidth={1.9}>
+              <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+              {isFlagged ? (
+                <>
+                  <path d="M12 8v4" />
+                  <path d="M12 16h.01" />
+                </>
+              ) : (
+                <path d="m9 12 2 2 4-4" />
+              )}
+            </SvgIcon>
+          </span>
+
+          <div className="min-w-0">
+            <p
+              className={`font-display text-sm font-bold leading-snug ${tone.title}`}
+            >
+              {title}
+            </p>
+            {pct !== null && (
+              <div className="mt-0.5 flex items-center gap-2">
+                <span className={`text-[11px] font-semibold ${tone.meterLabel}`}>
+                  Độ tin cậy {pct}%
+                </span>
+                <span
+                  className={`h-1.5 w-16 overflow-hidden rounded-full ${tone.track}`}
+                >
+                  <span
+                    className={`block h-full rounded-full ${tone.fill}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {reason ? (
+        <p className="leading-relaxed text-slate-700">{reason}</p>
+      ) : emptyFallback ? (
+        <p className="italic text-slate-500">{emptyFallback}</p>
+      ) : null}
+
+      {tokens.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-medium text-slate-500">
+            {evidenceLabel}
+          </span>
+          {tokens.map((tok, i) => (
+            <span
+              key={`${tok}-${i}`}
+              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-wide ${tone.token}`}
+            >
+              {tok}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+
+  if (embedded) return inner
+
+  return (
+    <div className={`rounded-2xl border p-3.5 ${tone.box}`}>
+      {inner}
+    </div>
+  )
+}
+
+function JobModerationCard({
+  job,
+  processing,
+  onView,
+  onApprove,
+  onAskDecision,
+}: {
+  job: ModerationJobDto
+  processing: boolean
+  onView: (job: ModerationJobDto) => void
+  onApprove: (jobId: number) => void
+  onAskDecision: (
+    job: ModerationJobDto,
+    type: "REJECTED" | "CHANGES_REQUESTED",
+  ) => void
+}) {
+  const [imgFailed, setImgFailed] = useState(false)
+  const statusInfo = getJobStatusInfo(job)
+  const isPending = statusInfo.key === "PENDING"
+  const [jobTypeLabel, jobTypeBadgeCls] = getJobTypeBadge(job.jobType)
+  const scheduleSummary = getScheduleSummary(job)
+  const parsedTitle = splitJobTitleTag(job.title)
+  const salaryInfo = getSalaryCardInfo(job)
+  const scheduleMetric = getPrimaryScheduleMetric(job, jobTypeLabel)
+  const isSeriousFlag = isPolicyRiskAlert(
+    job.aiModerationStatus,
+    job.moderationReason,
+    job.violationEvidence,
+  )
+  const showAiBox = Boolean(
+    job.moderationReason || job.violationEvidence || isSeriousFlag || isPending,
+  )
+  const showRightPanel = showAiBox || Boolean(job.modNote)
+  const rightPanelTone = isSeriousFlag
+    ? "border-amber-200/90 bg-amber-50/55"
+    : "border-indigo-200/75 bg-[#F4F7FF]"
+
+  return (
+    <article className="group relative overflow-hidden rounded-2xl border border-slate-200/85 bg-white shadow-[0_6px_24px_-12px_rgba(15,23,42,0.08)] transition-all duration-200 hover:border-blue-300/80 hover:shadow-[0_18px_40px_-16px_rgba(37,99,235,0.16)]">
+      {/* Thin Gradient Status Accent Top Bar */}
+      <span
+        aria-hidden="true"
+        className={`block h-[3px] w-full bg-gradient-to-r ${
+          STATUS_TOP_ACCENT[statusInfo.key] || "from-blue-400 to-indigo-400"
+        }`}
+      />
+
+      <div className="p-4 sm:px-5 sm:py-4">
+        {/* Header */}
+        <div className="flex flex-col gap-2.5 border-b border-slate-100 pb-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <span
+              className={`grid size-10 shrink-0 place-items-center rounded-xl text-sm font-bold ${vibrantAvatarTone(
+                job.companyName,
+              )}`}
+            >
+              {initials(job.companyName || "DN")}
+            </span>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => onView(job)}
+                    className="text-left font-display text-[17px] font-bold leading-snug text-slate-900 transition-colors hover:text-brand cursor-pointer"
+                  >
+                    {parsedTitle.title}
+                  </button>
+                </h3>
+                {parsedTitle.tag && (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                    <span className="size-1.5 rounded-full bg-rose-500" />
+                    {parsedTitle.tag}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                <span className="font-semibold text-slate-800">
+                  {job.companyName}
+                </span>
+                <span aria-hidden="true" className="text-slate-300">
+                  •
+                </span>
+                <span>{formatDateTime(job.createdAtUtc)}</span>
+                <span aria-hidden="true" className="text-slate-300">
+                  •
+                </span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                  #{job.id}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex shrink-0 self-start items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${statusInfo.badgeCls}`}
+          >
+            <span className={`size-1.5 rounded-full ${statusInfo.dotCls}`} />
+            {statusInfo.label}
+          </span>
+        </div>
+
+        {/* Main 2-Column Content */}
+        <div
+          className={`mt-3 grid grid-cols-1 gap-3.5 ${
+            showRightPanel ? "lg:grid-cols-[1.22fr_1fr]" : ""
+          }`}
+        >
+          {/* Left Column: Highlight Bento Box + Clean Metadata Icons + Address + Description */}
+          <div className="min-w-0 space-y-2.5">
+            <div className="grid grid-cols-1 divide-y divide-blue-200/60 rounded-xl border border-blue-200/70 bg-gradient-to-r from-[#ECFDF5]/65 via-[#EFF6FF]/90 to-[#F4F7FF] px-3.5 py-2.5 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+              <div className="flex items-center gap-2.5 pb-2 sm:pb-0 sm:pr-3.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-emerald-600 shadow-2xs ring-1 ring-emerald-200/80">
+                  <SvgIcon className="size-[18px]" strokeWidth={1.8}>
+                    <rect width="20" height="12" x="2" y="6" rx="2" />
+                    <circle cx="12" cy="12" r="2.25" />
+                    <path d="M6 12h.01M18 12h.01" />
+                  </SvgIcon>
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-slate-500">
+                    {salaryInfo.label}
+                  </p>
+                  <p className="truncate font-display text-[15px] font-bold text-emerald-700 sm:text-base">
+                    {salaryInfo.value}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 pt-2 sm:pt-0 sm:pl-3.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-brand shadow-2xs ring-1 ring-blue-200/80">
+                  <SvgIcon className="size-[18px]" strokeWidth={1.8}>
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </SvgIcon>
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-slate-500">
+                    {scheduleMetric.label}
+                  </p>
+                  <p className="truncate font-display text-[15px] font-bold text-[#0F1E54] sm:text-base">
+                    {scheduleMetric.value}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Metadata + Category & Job Type Pills */}
+            <div className="space-y-1.5 px-0.5">
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs font-medium text-slate-700">
+                {typeof job.vacancies === "number" && job.vacancies > 0 && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <SvgIcon className="size-3.5 text-slate-400">
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                      <circle cx="9" cy="7" r="4" />
+                      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </SvgIcon>
+                    {job.vacancies} vị trí
+                  </span>
+                )}
+
+                {scheduleSummary && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <SvgIcon className="size-3.5 text-slate-400">
+                      <path d="M8 2v4M16 2v4" />
+                      <rect width="18" height="18" x="3" y="4" rx="2" />
+                      <path d="M3 10h18" />
+                    </SvgIcon>
+                    {scheduleSummary}
+                  </span>
+                )}
+
+                <span
+                  className={`inline-flex items-center gap-1.5 ${
+                    job.isRemote ? "font-semibold text-teal-700" : ""
+                  }`}
+                >
+                  {job.isRemote ? (
+                    <SvgIcon className="size-3.5 text-teal-600">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M3.6 9h16.8M3.6 15h16.8" />
+                      <path d="M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18" />
+                    </SvgIcon>
+                  ) : (
+                    <SvgIcon className="size-3.5 text-slate-400">
+                      <path d="M4 21h16" />
+                      <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" />
+                      <path d="M9 21v-4h6v4" />
+                      <path d="M10 8h.01M14 8h.01M10 12h.01M14 12h.01" />
+                    </SvgIcon>
+                  )}
+                  {job.isRemote ? "Làm từ xa" : "Tại chỗ"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center rounded-md bg-blue-50/90 px-2 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-blue-200/70">
+                  {job.categoryName}
+                </span>
+                <span
+                  className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${jobTypeBadgeCls}`}
+                >
+                  {jobTypeLabel}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 border-t border-slate-100 px-0.5 pt-2">
+              <p className="flex items-start gap-1.5 text-xs font-medium text-slate-700">
+                <SvgIcon className="mt-0.5 size-3.5 shrink-0 text-slate-400">
+                  <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
+                  <circle cx="12" cy="10" r="3" />
+                </SvgIcon>
+                <span>{job.address || "Chưa cập nhật địa chỉ"}</span>
+              </p>
+
+              <div className="flex items-start gap-3">
+                <p className="line-clamp-2 flex-1 text-sm leading-relaxed text-slate-600">
+                  {job.description || "Chưa có mô tả chi tiết."}
+                </p>
+
+                {job.coverImageUrl && !imgFailed && (
+                  <button
+                    type="button"
+                    onClick={() => onView(job)}
+                    className="group/img relative h-16 w-22 shrink-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 cursor-pointer"
+                    title="Nhấp để xem chi tiết tin"
+                  >
+                    <img
+                      src={job.coverImageUrl}
+                      alt={job.title}
+                      onError={() => setImgFailed(true)}
+                      className="size-full object-cover transition-transform duration-300 group-hover/img:scale-105"
+                    />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Tinted Moderation + Manager Feedback Panel */}
+          {showRightPanel && (
+            <div
+              className={`flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 ${rightPanelTone}`}
+            >
+              {showAiBox && (
+                <AiInsightBox
+                  embedded
+                  title={
+                    isSeriousFlag
+                      ? "Cảnh báo từ AI Kiểm duyệt"
+                      : "Gợi ý kiểm duyệt AI"
+                  }
+                  reason={job.moderationReason}
+                  evidence={job.violationEvidence}
+                  evidenceLabel={
+                    isSeriousFlag ? "Từ khóa nghi vấn" : "Từ khóa phát hiện"
+                  }
+                  confidence={job.aiConfidenceScore}
+                  isFlagged={isSeriousFlag}
+                  emptyFallback="Tin mới đăng đang chờ kiểm duyệt nội dung trước khi hiển thị công khai."
+                />
+              )}
+
+              {job.modNote && (
+                <div
+                  className={
+                    showAiBox
+                      ? "border-t border-slate-200/75 pt-2.5"
+                      : undefined
+                  }
+                >
+                  <div className="flex items-center gap-2 text-slate-900">
+                    <SvgIcon className="size-4 shrink-0 text-sky-600">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                      <path d="M13 8H7M17 12H7" />
+                    </SvgIcon>
+                    <span className="font-display text-[13px] font-bold">
+                      Phản hồi kiểm duyệt
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                    {job.modNote}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500">
+            <span>NTD {job.recruiterId}</span>
+            {job.expiredAtUtc && (
+              <>
+                <span aria-hidden="true" className="text-slate-300">
+                  •
+                </span>
+                <span>Hết hạn {formatShortDate(job.expiredAtUtc)}</span>
+              </>
+            )}
+          </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onView(job)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-200 hover:bg-blue-50/40 hover:text-brand cursor-pointer"
+            >
+              <SvgIcon className="size-3.5 text-slate-500">
+                <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                <circle cx="12" cy="12" r="3" />
+              </SvgIcon>
+              <span>Chi tiết</span>
+            </button>
+
+            {isPending && (
+              <>
+                <button
+                  type="button"
+                  disabled={processing}
+                  onClick={() => onAskDecision(job, "CHANGES_REQUESTED")}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200/90 bg-sky-50/75 px-3.5 py-1.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100/80 cursor-pointer disabled:opacity-50"
+                >
+                  <SvgIcon className="size-3.5 text-sky-600">
+                    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+                    <path d="m15 5 4 4" />
+                  </SvgIcon>
+                  <span>Yêu cầu sửa</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={processing}
+                  onClick={() => onAskDecision(job, "REJECTED")}
+                  className="inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                >
+                  Từ chối
+                </button>
+                <button
+                  type="button"
+                  disabled={processing}
+                  onClick={() => onApprove(job.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1741b8] active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                >
+                  <SvgIcon className="size-3.5" strokeWidth={2.25}>
+                    <path d="M20 6 9 17l-5-5" />
+                  </SvgIcon>
+                  <span>{processing ? "Đang duyệt..." : "Phê duyệt"}</span>
+                </button>
+              </>
+            )}
+
+            {statusInfo.key === "APPROVED" && (
+              <button
+                type="button"
+                disabled={processing}
+                onClick={() => onAskDecision(job, "REJECTED")}
+                className="inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+              >
+                Gỡ tin
+              </button>
+            )}
+
+            {(statusInfo.key === "REJECTED" ||
+              statusInfo.key === "CHANGES_REQUESTED") && (
+              <button
+                type="button"
+                disabled={processing}
+                onClick={() => onApprove(job.id)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 shadow-2xs transition hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
+              >
+                <SvgIcon className="size-3.5" strokeWidth={2.25}>
+                  <path d="M20 6 9 17l-5-5" />
+                </SvgIcon>
+                <span>{processing ? "Đang xử lý..." : "Duyệt lại tin"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function PostModerationCard({
+  post,
+  toggling,
+  onViewDetail,
+  onApprove,
+  onAskHide,
+  onRestore,
+}: {
+  post: PostItemDto
+  toggling: boolean
+  onViewDetail: (post: PostItemDto) => void
+  onApprove: (post: PostItemDto) => void
+  onAskHide: (post: PostItemDto) => void
+  onRestore: (post: PostItemDto) => void
+}) {
+  const [avatarFailed, setAvatarFailed] = useState(false)
+  const role = formatRoleBadge(post.authorRole, post.authorId)
+  const typeLabel = getPostTypeLabel(post.type)
+  const statusInfo = getPostStatusInfo(post)
+  const isPending = statusInfo.key === "PENDING"
+  const modDetails = getPostModerationDetails(post)
+  const isSeriousFlag = isPolicyRiskAlert(
+    post.moderationStatus,
+    modDetails.reason,
+    modDetails.evidence,
+  )
+  const showAiBox = Boolean(
+    modDetails.reason || modDetails.evidence || isPending,
+  )
+
+  return (
+    <article className="group relative overflow-hidden rounded-2xl border border-slate-200/85 bg-white shadow-[0_6px_24px_-12px_rgba(15,23,42,0.08)] transition-all duration-200 hover:border-blue-300/80 hover:shadow-[0_18px_40px_-16px_rgba(37,99,235,0.16)]">
+      <span
+        aria-hidden="true"
+        className={`block h-[3px] w-full bg-gradient-to-r ${
+          STATUS_TOP_ACCENT[statusInfo.key] || "from-blue-400 to-indigo-400"
+        }`}
+      />
+
+      <div className="p-4 sm:px-5 sm:py-4">
+        {/* Header */}
+        <div className="flex flex-col gap-2.5 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            {post.authorAvatarUrl && !avatarFailed ? (
+              <img
+                src={post.authorAvatarUrl}
+                alt={post.authorName}
+                onError={() => setAvatarFailed(true)}
+                className="size-10 shrink-0 rounded-xl border border-slate-200 object-cover"
+              />
+            ) : (
+              <span
+                className={`grid size-10 shrink-0 place-items-center rounded-xl text-xs font-bold text-white ${vibrantAvatarTone(
+                  post.authorName,
+                )}`}
+              >
+                {initials(post.authorName || "C")}
+              </span>
+            )}
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate font-display text-sm font-bold text-slate-900">
+                  {post.authorName}
+                </span>
+                <span
+                  className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[11px] font-medium ${role.badgeClass}`}
+                >
+                  {role.label}
+                </span>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                <span>{formatDateTime(post.createdAtUtc)}</span>
+                <span aria-hidden="true" className="text-slate-300">
+                  •
+                </span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                  #{post.id}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${typeLabel.badgeCls}`}
+            >
+              <span className={`size-1.5 rounded-full ${typeLabel.dotCls}`} />
+              {typeLabel.label}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${statusInfo.badgeCls}`}
+            >
+              <span className={`size-1.5 rounded-full ${statusInfo.dotCls}`} />
+              {statusInfo.label}
+            </span>
+          </div>
+        </div>
+
+        {/* Main Content */}
+        <div
+          className={`mt-3 grid grid-cols-1 gap-3.5 ${
+            showAiBox ? "lg:grid-cols-[1.22fr_1fr]" : ""
+          }`}
+        >
+          <div className="min-w-0 space-y-2.5">
+            <p
+              onClick={() => onViewDetail(post)}
+              className="cursor-pointer whitespace-pre-line text-sm leading-relaxed text-slate-800 transition-colors hover:text-slate-950 sm:text-[15px]"
+            >
+              {getCleanPostText(post.content)}
+            </p>
+
+            {post.imageUrl && (
+              <button
+                type="button"
+                onClick={() => onViewDetail(post)}
+                className="block overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 cursor-pointer"
+              >
+                <img
+                  src={post.imageUrl}
+                  alt="Ảnh đính kèm bài viết"
+                  className="max-h-52 w-auto object-cover"
+                />
+              </button>
+            )}
+          </div>
+
+          {showAiBox && (
+            <AiInsightBox
+              title={
+                isSeriousFlag
+                  ? "Cảnh báo từ AI Kiểm duyệt"
+                  : "Gợi ý kiểm duyệt AI"
+              }
+              reason={modDetails.reason}
+              evidence={modDetails.evidence}
+              evidenceLabel="Nội dung nghi vấn"
+              confidence={modDetails.confidence}
+              isFlagged={isSeriousFlag}
+              emptyFallback="Bài viết đang chờ ban quản lý kiểm duyệt theo quy chuẩn cộng đồng."
+            />
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5">
+          <div className="flex items-center gap-3 text-xs font-medium text-slate-500">
+            <span className="inline-flex items-center gap-1.5">
+              <SvgIcon className="size-3.5 text-rose-500">
+                <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+              </SvgIcon>
+              <span>{post.likesCount ?? 0} thích</span>
+            </span>
+            <span aria-hidden="true" className="text-slate-300">
+              •
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <SvgIcon className="size-3.5 text-slate-400">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </SvgIcon>
+              <span>{post.commentsCount ?? 0} bình luận</span>
+            </span>
+          </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onViewDetail(post)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-200 hover:bg-blue-50/40 hover:text-brand cursor-pointer"
+            >
+              <SvgIcon className="size-3.5 text-slate-500">
+                <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                <circle cx="12" cy="12" r="3" />
+              </SvgIcon>
+              <span>Chi tiết & bình luận</span>
+            </button>
+
+            {isPending && (
+              <>
+                <button
+                  type="button"
+                  disabled={toggling}
+                  onClick={() => onAskHide(post)}
+                  className="inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                >
+                  Từ chối / Ẩn
+                </button>
+                <button
+                  type="button"
+                  disabled={toggling}
+                  onClick={() => onApprove(post)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1741b8] active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                >
+                  <SvgIcon className="size-3.5" strokeWidth={2.25}>
+                    <path d="M20 6 9 17l-5-5" />
+                  </SvgIcon>
+                  <span>{toggling ? "Đang xử lý..." : "Phê duyệt"}</span>
+                </button>
+              </>
+            )}
+
+            {statusInfo.key === "HIDDEN" && (
+              <button
+                type="button"
+                disabled={toggling}
+                onClick={() => onRestore(post)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 shadow-2xs transition hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
+              >
+                <SvgIcon className="size-3.5" strokeWidth={2.25}>
+                  <path d="M20 6 9 17l-5-5" />
+                </SvgIcon>
+                <span>{toggling ? "Đang xử lý..." : "Hiện lại bài"}</span>
+              </button>
+            )}
+
+            {statusInfo.key === "APPROVED" && (
+              <button
+                type="button"
+                disabled={toggling}
+                onClick={() => onAskHide(post)}
+                className="inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+              >
+                Ẩn bài viết
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function JobDetailModal({
+  job,
+  processing,
+  onClose,
+  onApprove,
+  onAskDecision,
+}: {
+  job: ModerationJobDto
+  processing: boolean
+  onClose: () => void
+  onApprove: (jobId: number) => void
+  onAskDecision: (
+    job: ModerationJobDto,
+    type: "REJECTED" | "CHANGES_REQUESTED",
+  ) => void
+}) {
+  const statusInfo = getJobStatusInfo(job)
+  const [jobTypeLabel, jobTypeBadgeCls] = getJobTypeBadge(job.jobType)
+  const normType = normalizeJobType(job.jobType)
+  const isFlagged = Boolean(
+    job.violationEvidence || job.aiModerationStatus === "FLAGGED",
+  )
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose])
+
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Chi tiết tin tuyển dụng"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] bg-white shadow-2xl ring-1 ring-black/5">
+        {/* Sticky Modal Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
+                #{job.id}
+              </span>
+              <span
+                className={`inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-semibold ${jobTypeBadgeCls}`}
+              >
+                {jobTypeLabel}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${statusInfo.badgeCls}`}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${statusInfo.dotCls}`}
+                />
+                {statusInfo.label}
+              </span>
+            </div>
+            <h2 className="mt-2 font-display text-xl font-bold leading-snug text-slate-900">
+              {job.title}
+            </h2>
+            <p className="mt-1 text-xs font-medium text-slate-500">
+              {job.companyName} · {job.categoryName} · Đăng lúc{" "}
+              {formatDateTime(job.createdAtUtc)}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+            aria-label="Đóng"
+          >
+            <svg
+              viewBox="0 0 20 20"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M5 5l10 10M15 5L5 15" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="custom-scrollbar flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {job.coverImageUrl && (
+            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-100">
+              <img
+                src={job.coverImageUrl}
+                alt="Ảnh bìa tin cần kiểm duyệt"
+                className="max-h-60 w-full object-cover"
+              />
+            </div>
+          )}
+
+          {/* Quick Fact Grid */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Mức lương
+              </p>
+              <p className="mt-1 text-sm font-bold text-emerald-700">
+                {job.salaryDisplay || "Thỏa thuận"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Hình thức
+              </p>
+              <p className="mt-1 text-sm font-bold text-slate-800">
+                {job.isRemote ? "Làm từ xa" : "Tại chỗ"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Chỉ tiêu
+              </p>
+              <p className="mt-1 text-sm font-bold text-slate-800">
+                {typeof job.vacancies === "number" && job.vacancies > 0
+                  ? `${job.vacancies} người`
+                  : "—"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Mã NTD
+              </p>
+              <p className="mt-1 truncate font-mono text-xs font-bold text-slate-800">
+                {job.recruiterId}
+              </p>
+            </div>
+          </div>
+
+          {/* Schedule Details by Job Type */}
+          {normType === 3 && (
+            <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-sm">
+              <p className="text-xs font-bold uppercase tracking-wider text-indigo-800">
+                Thông tin dự án
+              </p>
+              <p className="mt-1 font-medium text-slate-800">
+                Hạn bàn giao:{" "}
+                {job.deadline
+                  ? new Date(job.deadline).toLocaleString("vi-VN")
+                  : "—"}{" "}
+                · Chỉ tiêu: {job.vacancies ?? "—"}
+              </p>
+            </div>
+          )}
+
+          {normType === 2 &&
+            job.recurringShifts &&
+            job.recurringShifts.length > 0 && (
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Lịch làm việc định kỳ
+                </h3>
+                <div className="mt-2 grid gap-2">
+                  {job.recurringShifts.map((r) => (
+                    <div
+                      key={r.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs"
+                    >
+                      <span className="font-bold text-slate-900">
+                        {r.shiftName}
+                      </span>
+                      <span className="font-medium text-slate-700">
+                        {formatDaysOfWeekVi(r.daysOfWeek)} ·{" "}
+                        {r.startTime.slice(0, 5)}–{r.endTime.slice(0, 5)}
+                      </span>
+                      <span className="text-slate-500">
+                        {r.startDate} → {r.endDate} ·{" "}
+                        <strong className="text-slate-800">
+                          {r.vacancies} người
+                        </strong>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+          {normType === 1 && job.timeSlots && job.timeSlots.length > 0 && (
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Danh sách ca làm việc
+              </h3>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {job.timeSlots.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2 text-xs"
+                  >
+                    <span className="font-semibold text-slate-800">
+                      {s.workDate} · {s.startTime.slice(0, 5)}–
+                      {s.endTime.slice(0, 5)}
+                    </span>
+                    <span className="rounded-md bg-white px-2 py-0.5 font-bold text-slate-700 ring-1 ring-slate-200">
+                      {s.vacancies} người
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Địa chỉ làm việc
+            </h3>
+            <p className="mt-1 text-sm font-medium text-slate-800">
+              {job.address}
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Mô tả công việc
+            </h3>
+            <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700">
+              {job.description || "Chưa có mô tả."}
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Yêu cầu ứng viên
+            </h3>
+            <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700">
+              {job.requirements || "Không có yêu cầu đặc biệt."}
+            </p>
+          </div>
+
+          <AiInsightBox
+            title="Kết quả AI sơ duyệt"
+            reason={
+              job.moderationReason ||
+              "Không phát hiện vi phạm theo các quy tắc kiểm duyệt đang bật."
+            }
+            evidence={job.violationEvidence}
+            evidenceLabel="Từ khóa vi phạm"
+            confidence={job.aiConfidenceScore}
+            isFlagged={isFlagged}
+          />
+
+          {job.modNote && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
+              <strong className="text-slate-900">Phản hồi kiểm duyệt:</strong>{" "}
+              {job.modNote}
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Modal Footer */}
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/70 px-6 py-4">
+          <Button
+            variant="ghost"
+            disabled={processing}
+            onClick={() => onAskDecision(job, "CHANGES_REQUESTED")}
+          >
+            Yêu cầu chỉnh sửa
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={processing}
+            className="!text-rose-600 hover:!bg-rose-50"
+            onClick={() => onAskDecision(job, "REJECTED")}
+          >
+            {statusInfo.key === "APPROVED" ? "Gỡ tin" : "Từ chối"}
+          </Button>
+          {statusInfo.key !== "APPROVED" && (
+            <Button disabled={processing} onClick={() => onApprove(job.id)}>
+              {processing ? "Đang xử lý..." : "Phê duyệt tin"}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PostDetailModal({
+  post,
+  comments,
+  loadingComments,
+  toggling,
+  onClose,
+  onApprove,
+  onAskHide,
+  onRestore,
+}: {
+  post: PostItemDto
+  comments: CommentDto[]
+  loadingComments: boolean
+  toggling: boolean
+  onClose: () => void
+  onApprove: (post: PostItemDto) => void
+  onAskHide: (post: PostItemDto) => void
+  onRestore: (post: PostItemDto) => void
+}) {
+  const mod = getPostModerationDetails(post)
+  const statusInfo = getPostStatusInfo(post)
+  const role = formatRoleBadge(post.authorRole, post.authorId)
+  const typeLabel = getPostTypeLabel(post.type)
+  const isFlagged = Boolean(
+    mod.evidence ||
+      post.moderationStatus === "FLAGGED" ||
+      statusInfo.key === "PENDING",
+  )
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose])
+
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Chi tiết bài viết"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] bg-white shadow-2xl ring-1 ring-black/5">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className={`grid size-10 shrink-0 place-items-center rounded-xl text-sm font-bold ${avatarTone(post.authorName)}`}
+            >
+              {initials(post.authorName || "C")}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate font-display text-base font-bold text-slate-900">
+                  {post.authorName}
+                </h2>
+                <span
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${role.badgeClass}`}
+                >
+                  {role.label}
+                </span>
+                <span
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${typeLabel.badgeCls}`}
+                >
+                  {typeLabel.label}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs font-medium text-slate-500">
+                #{post.id} · {formatDateTime(post.createdAtUtc)}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+            aria-label="Đóng"
+          >
+            <svg
+              viewBox="0 0 20 20"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M5 5l10 10M15 5L5 15" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto px-6 py-5">
+          <div className="whitespace-pre-line text-sm leading-relaxed text-slate-900">
+            {getCleanPostText(post.content)}
+          </div>
+
+          {post.imageUrl && (
+            <img
+              src={post.imageUrl}
+              alt="Ảnh đính kèm"
+              className="max-h-80 w-full rounded-2xl border border-slate-200 object-cover"
+            />
+          )}
+
+          {(mod.reason || mod.evidence || statusInfo.key === "PENDING") && (
+            <AiInsightBox
+              title="Kết quả phân tích kiểm duyệt AI"
+              reason={mod.reason}
+              evidence={mod.evidence}
+              evidenceLabel="Nội dung nghi vấn"
+              confidence={mod.confidence}
+              isFlagged={isFlagged}
+              emptyFallback="Bài viết đang chờ ban quản lý kiểm duyệt theo quy chuẩn cộng đồng."
+            />
+          )}
+
+          <div className="border-t border-slate-100 pt-4">
+            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+              Bình luận ({comments.length})
+            </h3>
+            {loadingComments ? (
+              <p className="py-2 text-xs italic text-slate-500">
+                Đang tải bình luận...
+              </p>
+            ) : comments.length === 0 ? (
+              <p className="py-2 text-xs italic text-slate-400">
+                Chưa có bình luận nào cho bài viết này.
+              </p>
+            ) : (
+              <div className="max-h-60 space-y-2.5 overflow-y-auto pr-1 custom-scrollbar">
+                {comments.map((c) => (
+                  <div
+                    key={c.id}
+                    className="rounded-xl border border-slate-200/70 bg-slate-50/80 p-3 text-xs"
+                  >
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900">
+                        {c.authorName}
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {formatDateTime(c.createdAtUtc)}
+                      </span>
+                    </div>
+                    <p className="text-slate-700 leading-relaxed">
+                      {c.content}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/70 px-6 py-4">
+          {statusInfo.key === "PENDING" && (
+            <>
+              <Button
+                variant="ghost"
+                disabled={toggling}
+                className="!text-rose-600 hover:!bg-rose-50"
+                onClick={() => onAskHide(post)}
+              >
+                Từ chối / Ẩn bài
+              </Button>
+              <Button disabled={toggling} onClick={() => onApprove(post)}>
+                {toggling ? "Đang xử lý..." : "Phê duyệt bài"}
+              </Button>
+            </>
+          )}
+          {statusInfo.key === "HIDDEN" && (
+            <Button disabled={toggling} onClick={() => onRestore(post)}>
+              {toggling ? "Đang xử lý..." : "Hiện lại bài"}
+            </Button>
+          )}
+          {statusInfo.key === "APPROVED" && (
+            <Button
+              variant="ghost"
+              disabled={toggling}
+              className="!text-rose-600 hover:!bg-rose-50"
+              onClick={() => onAskHide(post)}
+            >
+              Ẩn bài viết
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function StatusFilterStrip<T extends string>({
+  items,
+  activeValue,
+  onSelect,
+}: {
+  items: Array<{
+    key: T
+    label: string
+    count: number
+    dotCls?: string
+    activeBadgeCls: string
+  }>
+  activeValue: T
+  onSelect: (val: T) => void
+}) {
+  return (
+    <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+      {items.map((item) => {
+        const active = activeValue === item.key
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => onSelect(item.key)}
+            className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[13px] transition-all cursor-pointer sm:text-sm xl:text-[15px] ${
+              active
+                ? "border-slate-200/90 bg-white font-semibold text-slate-900 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] ring-1 ring-brand/10"
+                : "border-transparent font-medium text-slate-600 hover:border-slate-200/70 hover:bg-white/80 hover:text-slate-900"
+            }`}
+          >
+            {item.dotCls && (
+              <span
+                className={`size-2 shrink-0 rounded-full sm:size-2.5 ${item.dotCls}`}
+              />
+            )}
+            <span>{item.label}</span>
+            <span
+              className={`min-w-[22px] rounded-full px-2 py-0.5 text-center text-[11px] font-bold leading-tight transition-colors sm:text-xs ${
+                active ? item.activeBadgeCls : "bg-slate-200/75 text-slate-600"
+              }`}
+            >
+              {item.count}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function FilterToolbarHeader<T extends string>({
+  items,
+  activeValue,
+  onSelect,
+  resultCount,
+  unitShort,
+  unitSuffix,
+  hasActiveFilters,
+  onReset,
+}: {
+  items: Array<{
+    key: T
+    label: string
+    count: number
+    dotCls?: string
+    activeBadgeCls: string
+  }>
+  activeValue: T
+  onSelect: (val: T) => void
+  resultCount: number
+  unitShort: string
+  unitSuffix: string
+  hasActiveFilters: boolean
+  onReset: () => void
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-t-2xl border-b border-slate-100 bg-slate-50/65 px-3.5 py-2 sm:px-4">
+      <StatusFilterStrip
+        items={items}
+        activeValue={activeValue}
+        onSelect={onSelect}
+      />
+
+      <div className="flex shrink-0 items-center gap-2">
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/80 px-3 py-1.5 text-[13px] font-semibold text-brand transition hover:bg-blue-100/80 cursor-pointer sm:text-sm"
+          >
+            <SvgIcon className="size-4" strokeWidth={2}>
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </SvgIcon>
+            <span className="hidden sm:inline">Đặt lại</span>
+          </button>
+        )}
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200/80 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-600 shadow-2xs sm:px-3.5 sm:text-sm">
+          <strong className="font-bold text-slate-900">{resultCount}</strong>
+          <span>{unitShort}</span>
+          <span className="hidden xl:inline">{unitSuffix}</span>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function FilterSearchInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string
+  onChange: (val: string) => void
+  placeholder: string
+}) {
+  return (
+    <div className="group relative flex-1">
+      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 transition-colors group-focus-within:text-brand">
+        <SvgIcon className="size-4">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </SvgIcon>
+      </div>
+      <input
+        type="text"
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/60 pl-10 pr-9 text-sm text-slate-900 placeholder:text-slate-400 transition-all hover:border-slate-300/90 hover:bg-white focus:border-brand focus:bg-white focus:outline-none focus:ring-3 focus:ring-brand/10"
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          className="absolute inset-y-0 right-0 flex items-center pr-2.5 cursor-pointer"
+          title="Xóa tìm kiếm"
+        >
+          <span className="grid size-5 place-items-center rounded-full bg-slate-200/80 text-slate-600 transition hover:bg-slate-300 hover:text-slate-900">
+            <SvgIcon className="size-3" strokeWidth={2.4}>
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </SvgIcon>
+          </span>
+        </button>
+      )}
+    </div>
+  )
+}
+
+/* ==================== MAIN COMPONENT ==================== */
+
 export default function Jobs() {
-  // 2 phần chính: Tin tuyển dụng ("jobs") & Bài viết cộng đồng ("posts")
   const [mainTab, setMainTab] = useState<"jobs" | "posts">("jobs")
 
-  // --- State của Phần 1: Tin tuyển dụng (LẤY TỪ DATABASE - Mặc định: CHỜ DUYỆT) ---
+  // Phần 1: Tin tuyển dụng
   const [jobs, setJobs] = useState<ModerationJobDto[]>([])
   const [loadingJobs, setLoadingJobs] = useState(false)
   const [jobsError, setJobsError] = useState<string | null>(null)
-  const [dbJobCounts, setDbJobCounts] = useState<{
-    all: number
-    pending: number
-    approved: number
-    changes: number
-    rejected: number
-  }>({ all: 0, pending: 0, approved: 0, changes: 0, rejected: 0 })
+  const [dbJobCounts, setDbJobCounts] = useState({
+    all: 0,
+    pending: 0,
+    approved: 0,
+    changes: 0,
+    rejected: 0,
+  })
 
-  const [jobFilter, setJobFilter] = useState<"PENDING" | "APPROVED" | "CHANGES_REQUESTED" | "REJECTED" | "">("PENDING")
-  const [jobSortOrder, setJobSortOrder] = useState<"FIFO" | "LIFO">("FIFO")
+  const [jobFilter, setJobFilter] = useState<JobStatusFilter>("PENDING")
+  const [jobTypeFilter, setJobTypeFilter] = useState<JobTypeFilter>("")
   const [jobSearch, setJobSearch] = useState("")
+  const [debouncedJobSearch, setDebouncedJobSearch] = useState("")
   const [viewingJob, setViewingJob] = useState<ModerationJobDto | null>(null)
   const [askJob, setAskJob] = useState<null | {
     job: ModerationJobDto
@@ -287,12 +2033,12 @@ export default function Jobs() {
   }>(null)
   const [processingJobId, setProcessingJobId] = useState<number | null>(null)
 
-  // --- State của Phần 2: Bài viết cộng đồng (LẤY TỪ DATABASE - Mặc định: CHỜ DUYỆT) ---
+  // Phần 2: Bài viết cộng đồng
   const [posts, setPosts] = useState<PostItemDto[]>([])
   const [loadingPosts, setLoadingPosts] = useState(false)
   const [postsError, setPostsError] = useState<string | null>(null)
-  const [postStatusFilter, setPostStatusFilter] = useState<"PENDING" | "APPROVED" | "HIDDEN" | "">("PENDING")
-  const [postSortOrder, setPostSortOrder] = useState<"FIFO" | "LIFO">("FIFO")
+  const [postStatusFilter, setPostStatusFilter] =
+    useState<PostStatusFilter>("PENDING")
   const [postTypeFilter, setPostTypeFilter] = useState<string>("")
   const [postSearch, setPostSearch] = useState("")
   const [viewingPost, setViewingPost] = useState<PostItemDto | null>(null)
@@ -309,10 +2055,25 @@ export default function Jobs() {
   } | null>(null)
 
   useEffect(() => {
+    const timer = setTimeout(() => setDebouncedJobSearch(jobSearch.trim()), 280)
+    return () => clearTimeout(timer)
+  }, [jobSearch])
+
+  useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(null), 5000)
     return () => clearTimeout(timer)
   }, [toast])
+
+  const jobTypeOptions: DropdownOption<JobTypeFilter>[] = useMemo(
+    () => [
+      { value: "", label: "Mọi loại hình" },
+      { value: "1", label: "Theo ca cụ thể" },
+      { value: "2", label: "Part-time cố định" },
+      { value: "3", label: "Dự án / Freelance" },
+    ],
+    [],
+  )
 
   // ==================== API PHẦN 1: TIN TUYỂN DỤNG ====================
   const loadJobs = useCallback(async () => {
@@ -321,11 +2082,17 @@ export default function Jobs() {
     try {
       const { data } = await apiClient.get<{
         items: ModerationJobDto[]
-        counts: { all: number; pending: number; approved: number; changes: number; rejected: number }
+        counts: {
+          all: number
+          pending: number
+          approved: number
+          changes: number
+          rejected: number
+        }
       }>("/moderation/jobs", {
         params: {
           status: jobFilter || undefined,
-          search: jobSearch.trim() || undefined,
+          search: debouncedJobSearch || undefined,
           limit: 50,
         },
       })
@@ -334,21 +2101,23 @@ export default function Jobs() {
         setDbJobCounts(data.counts)
       }
     } catch (err: unknown) {
-      setJobsError(getErrorMessage(err) || "Không thể tải danh sách tin tuyển dụng từ cơ sở dữ liệu.")
+      setJobsError(
+        getErrorMessage(err) ||
+          "Không thể tải danh sách tin tuyển dụng từ cơ sở dữ liệu.",
+      )
     } finally {
       setLoadingJobs(false)
     }
-  }, [jobFilter, jobSearch])
+  }, [jobFilter, debouncedJobSearch])
 
   useEffect(() => {
     loadJobs()
   }, [loadJobs])
 
-  // Xử lý quyết định kiểm duyệt tin tuyển dụng trong database
   const handleDecideJob = async (
     jobId: number,
     decision: "APPROVED" | "REJECTED" | "CHANGES_REQUESTED",
-    note: string = ""
+    note = "",
   ) => {
     setProcessingJobId(jobId)
     try {
@@ -363,9 +2132,11 @@ export default function Jobs() {
           decision === "APPROVED"
             ? "Đã phê duyệt tin tuyển dụng"
             : decision === "REJECTED"
-            ? "Đã từ chối tin tuyển dụng"
-            : "Đã yêu cầu chỉnh sửa tin",
-        detail: note ? `Ghi chú: ${note}` : "Trạng thái tin đã được cập nhật và gửi thông báo tới nhà tuyển dụng.",
+              ? "Đã từ chối tin tuyển dụng"
+              : "Đã yêu cầu chỉnh sửa tin",
+        detail: note
+          ? `Ghi chú: ${note}`
+          : "Trạng thái tin đã được cập nhật và gửi thông báo tới nhà tuyển dụng.",
       })
       void actions.fetchNotifications()
 
@@ -376,7 +2147,8 @@ export default function Jobs() {
       setToast({
         type: "reject",
         title: "Lỗi xử lý tin tuyển dụng",
-        detail: getErrorMessage(err) || "Không thể cập nhật quyết định kiểm duyệt.",
+        detail:
+          getErrorMessage(err) || "Không thể cập nhật quyết định kiểm duyệt.",
       })
     } finally {
       setProcessingJobId(null)
@@ -388,12 +2160,17 @@ export default function Jobs() {
     setLoadingPosts(true)
     setPostsError(null)
     try {
-      const { data } = await apiClient.get<{ items: PostItemDto[] }>("/community/posts", {
-        params: { limit: 50 },
-      })
+      const { data } = await apiClient.get<{ items: PostItemDto[] }>(
+        "/community/posts",
+        {
+          params: { limit: 50 },
+        },
+      )
       setPosts(data.items || [])
     } catch (err: unknown) {
-      setPostsError(getErrorMessage(err) || "Không thể tải danh sách bài viết cộng đồng.")
+      setPostsError(
+        getErrorMessage(err) || "Không thể tải danh sách bài viết cộng đồng.",
+      )
     } finally {
       setLoadingPosts(false)
     }
@@ -403,7 +2180,6 @@ export default function Jobs() {
     loadPosts()
   }, [loadPosts])
 
-  // Phê duyệt hiển thị bài viết cộng đồng
   const handleApprovePost = async (post: PostItemDto) => {
     setTogglingPostId(post.id)
     try {
@@ -416,8 +2192,8 @@ export default function Jobs() {
         prev.map((p) =>
           p.id === post.id
             ? { ...p, isHidden: false, moderationStatus: "PASSED" }
-            : p
-        )
+            : p,
+        ),
       )
 
       setToast({
@@ -428,7 +2204,11 @@ export default function Jobs() {
       void actions.fetchNotifications()
 
       if (viewingPost && viewingPost.id === post.id) {
-        setViewingPost((prev) => (prev ? { ...prev, isHidden: false, moderationStatus: "PASSED" } : null))
+        setViewingPost((prev) =>
+          prev
+            ? { ...prev, isHidden: false, moderationStatus: "PASSED" }
+            : null,
+        )
       }
     } catch (err) {
       setToast({
@@ -441,7 +2221,6 @@ export default function Jobs() {
     }
   }
 
-  // Từ chối / Ẩn bài viết vi phạm
   const handleConfirmHidePost = async (reason: string) => {
     if (!hidingPost) return
     const post = hidingPost
@@ -462,8 +2241,8 @@ export default function Jobs() {
                 moderationStatus: "HIDDEN",
                 moderationReason: reason || p.moderationReason,
               }
-            : p
-        )
+            : p,
+        ),
       )
 
       setToast({
@@ -474,7 +2253,9 @@ export default function Jobs() {
       void actions.fetchNotifications()
 
       if (viewingPost && viewingPost.id === post.id) {
-        setViewingPost((prev) => (prev ? { ...prev, isHidden: true, moderationStatus: "HIDDEN" } : null))
+        setViewingPost((prev) =>
+          prev ? { ...prev, isHidden: true, moderationStatus: "HIDDEN" } : null,
+        )
       }
       setHidingPost(null)
     } catch (err) {
@@ -488,7 +2269,6 @@ export default function Jobs() {
     }
   }
 
-  // Khôi phục bài viết đã ẩn
   const handleRestorePost = async (post: PostItemDto) => {
     setTogglingPostId(post.id)
     try {
@@ -501,8 +2281,8 @@ export default function Jobs() {
         prev.map((p) =>
           p.id === post.id
             ? { ...p, isHidden: false, moderationStatus: "PASSED" }
-            : p
-        )
+            : p,
+        ),
       )
 
       setToast({
@@ -512,7 +2292,11 @@ export default function Jobs() {
       })
       void actions.fetchNotifications()
       if (viewingPost && viewingPost.id === post.id) {
-        setViewingPost((prev) => (prev ? { ...prev, isHidden: false, moderationStatus: "PASSED" } : null))
+        setViewingPost((prev) =>
+          prev
+            ? { ...prev, isHidden: false, moderationStatus: "PASSED" }
+            : null,
+        )
       }
     } catch (err) {
       setToast({
@@ -529,9 +2313,12 @@ export default function Jobs() {
     setViewingPost(p)
     setLoadingComments(true)
     try {
-      const { data } = await apiClient.get(`/community/posts/${p.id}/comments`, {
-        params: { limit: 50 },
-      })
+      const { data } = await apiClient.get(
+        `/community/posts/${p.id}/comments`,
+        {
+          params: { limit: 50 },
+        },
+      )
       const items = data?.value?.items ?? data?.items ?? []
       setPostComments(items)
     } catch {
@@ -541,41 +2328,37 @@ export default function Jobs() {
     }
   }
 
-  // Danh sách tin tuyển dụng đã sắp xếp theo thứ tự duyệt (Mặc định FIFO: cái nào trước duyệt trước)
+  // Lọc & sắp xếp tin tuyển dụng
   const filteredJobs = useMemo(() => {
-    return [...jobs].sort((a, b) => {
-      const timeA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
-      const timeB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
+    const list = jobTypeFilter
+      ? jobs.filter(
+          (j) => String(normalizeJobType(j.jobType)) === jobTypeFilter,
+        )
+      : jobs
 
-      if (jobSortOrder === "FIFO") {
-        if (timeA !== timeB && !isNaN(timeA) && !isNaN(timeB)) return timeA - timeB
-        return a.id - b.id
-      } else {
-        if (timeA !== timeB && !isNaN(timeA) && !isNaN(timeB)) return timeB - timeA
-        return b.id - a.id
-      }
-    })
-  }, [jobs, jobSortOrder])
+    return [...list].sort(compareByCreatedAsc)
+  }, [jobs, jobTypeFilter])
 
-  // Danh sách bài viết đã lọc theo trạng thái, chủ đề, từ khóa và sắp xếp (Mặc định FIFO: cái nào trước duyệt trước)
+  // Lọc & sắp xếp bài viết cộng đồng
   const filteredPosts = useMemo(() => {
     const list = posts.filter((p) => {
       const status = getPostStatusInfo(p).key
+      if (postStatusFilter !== "" && status !== postStatusFilter) return false
 
-      // Lọc trạng thái (Mặc định: CHỜ DUYỆT)
-      if (postStatusFilter !== "" && status !== postStatusFilter) {
-        return false
-      }
-
-      // Lọc loại bài viết
       if (postTypeFilter !== "") {
         const typeNorm = String(p.type)
-        if (postTypeFilter === "0" && typeNorm !== "0" && p.type !== "EXPERIENCE") return false
-        if (postTypeFilter === "1" && typeNorm !== "1" && p.type !== "TIP") return false
-        if (postTypeFilter === "2" && typeNorm !== "2" && p.type !== "WARNING") return false
+        if (
+          postTypeFilter === "0" &&
+          typeNorm !== "0" &&
+          p.type !== "EXPERIENCE"
+        )
+          return false
+        if (postTypeFilter === "1" && typeNorm !== "1" && p.type !== "TIP")
+          return false
+        if (postTypeFilter === "2" && typeNorm !== "2" && p.type !== "WARNING")
+          return false
       }
 
-      // Tìm kiếm
       if (postSearch.trim()) {
         const needle = postSearch.trim().toLowerCase()
         const hit =
@@ -587,25 +2370,19 @@ export default function Jobs() {
       return true
     })
 
-    // Sắp xếp: "cái nào trước duyệt trước" (FIFO: bài gửi trước/cũ hơn lên đầu để kiểm duyệt trước)
-    return [...list].sort((a, b) => {
-      const timeA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
-      const timeB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
-
-      if (postSortOrder === "FIFO") {
-        if (timeA !== timeB && !isNaN(timeA) && !isNaN(timeB)) return timeA - timeB
-        return a.id - b.id
-      } else {
-        if (timeA !== timeB && !isNaN(timeA) && !isNaN(timeB)) return timeB - timeA
-        return b.id - a.id
-      }
-    })
-  }, [posts, postStatusFilter, postTypeFilter, postSearch, postSortOrder])
+    return [...list].sort(compareByCreatedAsc)
+  }, [posts, postStatusFilter, postTypeFilter, postSearch])
 
   const postStats = useMemo(() => {
-    const pending = posts.filter((p) => getPostStatusInfo(p).key === "PENDING").length
-    const approved = posts.filter((p) => getPostStatusInfo(p).key === "APPROVED").length
-    const hidden = posts.filter((p) => getPostStatusInfo(p).key === "HIDDEN").length
+    const pending = posts.filter(
+      (p) => getPostStatusInfo(p).key === "PENDING",
+    ).length
+    const approved = posts.filter(
+      (p) => getPostStatusInfo(p).key === "APPROVED",
+    ).length
+    const hidden = posts.filter(
+      (p) => getPostStatusInfo(p).key === "HIDDEN",
+    ).length
     return {
       all: posts.length,
       pending,
@@ -614,36 +2391,75 @@ export default function Jobs() {
     }
   }, [posts])
 
+  const totalPending = dbJobCounts.pending + postStats.pending
+
+  const headerAction: ReactNode = (
+    <div className="flex flex-wrap items-center gap-2.5">
+      <div className="inline-flex items-center gap-2 rounded-full border border-amber-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs">
+        <span
+          className={`size-2 rounded-full ${
+            totalPending > 0 ? "bg-amber-500 animate-pulse" : "bg-emerald-500"
+          }`}
+        />
+        <span>
+          {totalPending > 0 ? (
+            <>
+              <strong className="font-bold text-slate-900">
+                {totalPending}
+              </strong>{" "}
+              nội dung chờ duyệt
+            </>
+          ) : (
+            "Hàng đợi đã sạch"
+          )}
+        </span>
+      </div>
+    </div>
+  )
+
   return (
     <ManagerShell
       active="jobs"
+      compactHeader
       title="Kiểm duyệt nội dung"
-      intro="Xem xét các tin tuyển dụng và bài viết cộng đồng trong hàng đợi chờ duyệt từ cơ sở dữ liệu; phê duyệt hoặc từ chối nội dung vi phạm quy định."
-      bgClass="bg-white"
+      intro="Kiểm duyệt tin tuyển dụng và bài viết cộng đồng trong hàng đợi từ cơ sở dữ liệu."
+      action={headerAction}
     >
-      {/* Toast thông báo nổi trên đầu */}
+      {/* Toast thông báo nổi */}
       {toast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[10000] w-full max-w-md px-4 pointer-events-auto transition-all duration-300">
+        <div className="fixed top-20 left-1/2 z-[10000] w-full max-w-md -translate-x-1/2 px-4 pointer-events-auto transition-all duration-300">
           <div
-            className={`flex items-start justify-between gap-3 rounded-2xl p-4 shadow-2xl border backdrop-blur-md transition-all ${
+            className={`flex items-start justify-between gap-3 rounded-2xl border p-4 shadow-2xl backdrop-blur-md transition-all ${
               toast.type === "reject"
-                ? "bg-white/95 border-rose-300 text-rose-950 ring-4 ring-rose-500/10 shadow-rose-500/10"
-                : "bg-white/95 border-emerald-300 text-emerald-950 ring-4 ring-emerald-500/10 shadow-emerald-500/10"
+                ? "border-rose-300 bg-white/95 text-rose-950 ring-4 ring-rose-500/10 shadow-rose-500/10"
+                : "border-emerald-300 bg-white/95 text-emerald-950 ring-4 ring-emerald-500/10 shadow-emerald-500/10"
             }`}
           >
-            <div className="flex items-start gap-3 min-w-0">
+            <div className="flex min-w-0 items-start gap-3">
               <span
                 className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-white shadow-xs ${
                   toast.type === "reject" ? "bg-rose-500" : "bg-emerald-600"
                 }`}
               >
                 {toast.type === "reject" ? (
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <svg
+                    className="size-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                  >
                     <line x1="18" y1="6" x2="6" y2="18" />
                     <line x1="6" y1="6" x2="18" y2="18" />
                   </svg>
                 ) : (
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <svg
+                    className="size-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                  >
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 )}
@@ -651,7 +2467,7 @@ export default function Jobs() {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold leading-snug">{toast.title}</p>
                 {toast.detail && (
-                  <p className="mt-1 text-xs font-medium text-slate-600 leading-relaxed line-clamp-3">
+                  <p className="mt-1 line-clamp-3 text-xs font-medium leading-relaxed text-slate-600">
                     {toast.detail}
                   </p>
                 )}
@@ -660,10 +2476,16 @@ export default function Jobs() {
             <button
               type="button"
               onClick={() => setToast(null)}
-              className="rounded-lg p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
+              className="shrink-0 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
               title="Đóng thông báo"
             >
-              <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg
+                className="size-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
               </svg>
@@ -672,524 +2494,270 @@ export default function Jobs() {
         </div>
       )}
 
-      {/* 2 PHẦN CHÍNH: KIỂM DUYỆT TIN ĐĂNG VÀ BÀI VIẾT CỘNG ĐỒNG (THANH CHUYỂN TAB HIỆN ĐẠI) */}
-      <div className="mb-6 flex items-center gap-6 sm:gap-8 border-b border-slate-200">
+      {/* Workspace Switcher: 2 Thẻ chọn không gian kiểm duyệt gọn gàng */}
+      <div className="mb-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <button
           type="button"
           onClick={() => setMainTab("jobs")}
-          className={`group relative pb-3.5 text-sm font-semibold transition-all flex items-center gap-2.5 cursor-pointer ${
+          className={`group flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left transition-all cursor-pointer ${
             mainTab === "jobs"
-              ? "text-blue-600 font-bold border-b-2 border-blue-600 -mb-px"
-              : "text-slate-500 hover:text-slate-900"
+              ? "border-brand/35 bg-white ring-2 ring-brand/10 shadow-[0_8px_20px_-14px_rgba(29,78,216,0.35)]"
+              : "border-slate-200/80 bg-white/75 hover:border-slate-300 hover:bg-white"
           }`}
         >
-          <svg
-            className={`size-4.5 transition-colors ${mainTab === "jobs" ? "text-blue-600" : "text-slate-400 group-hover:text-slate-600"}`}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
-            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-          </svg>
-          <span>Tin tuyển dụng</span>
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className={`grid size-9 shrink-0 place-items-center rounded-xl transition-colors ${
+                mainTab === "jobs"
+                  ? "bg-brand text-white"
+                  : "bg-slate-100 text-slate-500 group-hover:bg-blue-50 group-hover:text-brand"
+              }`}
+            >
+              <SvgIcon className="size-[18px]" strokeWidth={1.85}>
+                <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+                <rect width="20" height="14" x="2" y="6" rx="2" />
+              </SvgIcon>
+            </span>
+            <div className="min-w-0">
+              <p
+                className={`font-display text-[15px] font-bold ${
+                  mainTab === "jobs" ? "text-slate-900" : "text-slate-700"
+                }`}
+              >
+                Tin tuyển dụng
+              </p>
+              <p className="truncate text-xs text-slate-500">
+                {dbJobCounts.all} tin · {dbJobCounts.approved} đã duyệt
+              </p>
+            </div>
+          </div>
+
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors ${
-              mainTab === "jobs"
-                ? "bg-blue-50 text-blue-700 ring-1 ring-blue-600/20"
-                : "bg-slate-100 text-slate-600 group-hover:bg-slate-200/70"
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+              dbJobCounts.pending > 0
+                ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
             }`}
           >
-            {dbJobCounts.pending}
+            {dbJobCounts.pending > 0 && (
+              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+            )}
+            {dbJobCounts.pending} chờ duyệt
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => setMainTab("posts")}
-          className={`group relative pb-3.5 text-sm font-semibold transition-all flex items-center gap-2.5 cursor-pointer ${
+          className={`group flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left transition-all cursor-pointer ${
             mainTab === "posts"
-              ? "text-blue-600 font-bold border-b-2 border-blue-600 -mb-px"
-              : "text-slate-500 hover:text-slate-900"
+              ? "border-brand/35 bg-white ring-2 ring-brand/10 shadow-[0_8px_20px_-14px_rgba(29,78,216,0.35)]"
+              : "border-slate-200/80 bg-white/75 hover:border-slate-300 hover:bg-white"
           }`}
         >
-          <svg
-            className={`size-4.5 transition-colors ${mainTab === "posts" ? "text-blue-600" : "text-slate-400 group-hover:text-slate-600"}`}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
-          <span>Bài viết cộng đồng</span>
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className={`grid size-9 shrink-0 place-items-center rounded-xl transition-colors ${
+                mainTab === "posts"
+                  ? "bg-brand text-white"
+                  : "bg-slate-100 text-slate-500 group-hover:bg-blue-50 group-hover:text-brand"
+              }`}
+            >
+              <SvgIcon className="size-[18px]" strokeWidth={1.85}>
+                <path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" />
+                <path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" />
+              </SvgIcon>
+            </span>
+            <div className="min-w-0">
+              <p
+                className={`font-display text-[15px] font-bold ${
+                  mainTab === "posts" ? "text-slate-900" : "text-slate-700"
+                }`}
+              >
+                Bài viết cộng đồng
+              </p>
+              <p className="truncate text-xs text-slate-500">
+                {postStats.all} bài · {postStats.approved} hiển thị
+              </p>
+            </div>
+          </div>
+
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors ${
-              mainTab === "posts"
-                ? "bg-blue-50 text-blue-700 ring-1 ring-blue-600/20"
-                : "bg-slate-100 text-slate-600 group-hover:bg-slate-200/70"
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+              postStats.pending > 0
+                ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
             }`}
           >
-            {postStats.pending}
+            {postStats.pending > 0 && (
+              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+            )}
+            {postStats.pending} chờ duyệt
           </span>
         </button>
       </div>
 
-      {/* ==================== PHẦN 1: KIỂM DUYỆT TIN TUYỂN DỤNG (DATABASE) ==================== */}
+      {/* ==================== PHẦN 1: KIỂM DUYỆT TIN TUYỂN DỤNG ==================== */}
       {mainTab === "jobs" && (
-        <div className="space-y-4">
-          {/* Thanh công cụ lọc trạng thái tin từ Database & tìm kiếm */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-3.5 shadow-2xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100/90 p-1 border border-slate-200/60 shadow-2xs">
-                {[
-                  { k: "PENDING", l: "Chờ duyệt", c: dbJobCounts.pending, dot: "bg-amber-500", activeBadge: "bg-amber-100 text-amber-800" },
-                  { k: "APPROVED", l: "Đã duyệt", c: dbJobCounts.approved, dot: "bg-emerald-500", activeBadge: "bg-emerald-100 text-emerald-800" },
-                  { k: "CHANGES_REQUESTED", l: "Cần chỉnh sửa", c: dbJobCounts.changes, dot: "bg-sky-500", activeBadge: "bg-sky-100 text-sky-800" },
-                  { k: "REJECTED", l: "Từ chối", c: dbJobCounts.rejected, dot: "bg-rose-500", activeBadge: "bg-rose-100 text-rose-800" },
-                  { k: "", l: "Tất cả", c: dbJobCounts.all, dot: "", activeBadge: "bg-slate-200/80 text-slate-700" },
-                ].map(({ k, l, c, dot, activeBadge }) => {
-                  const active = jobFilter === k
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setJobFilter(k as "PENDING" | "APPROVED" | "CHANGES_REQUESTED" | "REJECTED" | "")}
-                      className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs transition-all cursor-pointer ${
-                        active
-                          ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/80 font-semibold"
-                          : "text-slate-600 hover:text-slate-900 hover:bg-white/60 font-medium"
-                      }`}
-                    >
-                      {dot && <span className={`size-2 rounded-full ${dot}`} />}
-                      <span>{l}</span>
-                      <span
-                        className={`rounded-full px-1.5 py-0.2 text-[10px] min-w-5 text-center font-bold transition-colors ${
-                          active ? activeBadge : "bg-slate-200/70 text-slate-500"
-                        }`}
-                      >
-                        {c}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+        <div className="space-y-3">
+          {/* Thanh lọc & tìm kiếm hiện đại, cân đối ở mọi kích thước */}
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-[0_12px_32px_-18px_rgba(15,23,42,0.12)]">
+            <FilterToolbarHeader
+              activeValue={jobFilter}
+              onSelect={setJobFilter}
+              resultCount={filteredJobs.length}
+              unitShort="tin"
+              unitSuffix="tuyển dụng"
+              hasActiveFilters={
+                jobFilter !== "PENDING" ||
+                jobTypeFilter !== "" ||
+                jobSearch !== ""
+              }
+              onReset={() => {
+                setJobFilter("PENDING")
+                setJobTypeFilter("")
+                setJobSearch("")
+              }}
+              items={[
+                {
+                  key: "PENDING",
+                  label: "Chờ duyệt",
+                  count: dbJobCounts.pending,
+                  dotCls: "bg-amber-500",
+                  activeBadgeCls:
+                    "bg-amber-50 text-amber-800 ring-1 ring-amber-200/80",
+                },
+                {
+                  key: "APPROVED",
+                  label: "Đã duyệt",
+                  count: dbJobCounts.approved,
+                  dotCls: "bg-emerald-500",
+                  activeBadgeCls:
+                    "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80",
+                },
+                {
+                  key: "CHANGES_REQUESTED",
+                  label: "Cần chỉnh sửa",
+                  count: dbJobCounts.changes,
+                  dotCls: "bg-sky-500",
+                  activeBadgeCls:
+                    "bg-sky-50 text-sky-800 ring-1 ring-sky-200/80",
+                },
+                {
+                  key: "REJECTED",
+                  label: "Từ chối",
+                  count: dbJobCounts.rejected,
+                  dotCls: "bg-rose-500",
+                  activeBadgeCls:
+                    "bg-rose-50 text-rose-800 ring-1 ring-rose-200/80",
+                },
+                {
+                  key: "",
+                  label: "Tất cả",
+                  count: dbJobCounts.all,
+                  activeBadgeCls: "bg-slate-200/85 text-slate-800",
+                },
+              ]}
+            />
 
-            <div className="relative w-full sm:w-72 md:w-80">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="11" cy="11" r="8" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
-              </div>
-              <input
-                type="text"
-                placeholder="Tìm tiêu đề, công ty, vị trí…"
+            {/* Hàng 2: Tìm kiếm + Loại hình */}
+            <div className="flex flex-col gap-2.5 px-3.5 py-2.5 sm:flex-row sm:items-center sm:px-4">
+              <FilterSearchInput
                 value={jobSearch}
-                onChange={(e) => setJobSearch(e.target.value)}
-                className="h-9 w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-9 pr-8 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 shadow-2xs transition"
+                onChange={setJobSearch}
+                placeholder="Tìm tiêu đề, công ty, địa điểm…"
               />
-              {jobSearch && (
-                <button
-                  type="button"
-                  onClick={() => setJobSearch("")}
-                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  title="Xóa tìm kiếm"
-                >
-                  <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              )}
+
+              <AdminDropdown
+                ariaLabel="Lọc theo loại hình công việc"
+                value={jobTypeFilter}
+                onChange={setJobTypeFilter}
+                options={jobTypeOptions}
+                align="right"
+                menuWidth="w-56"
+                className="[&>button]:!rounded-xl [&>button]:!border-slate-200/90 [&>button]:!bg-slate-50/60 hover:[&>button]:!bg-white"
+                icon={
+                  <SvgIcon className="size-4">
+                    <line x1="21" x2="14" y1="4" y2="4" />
+                    <line x1="10" x2="3" y1="4" y2="4" />
+                    <line x1="21" x2="12" y1="12" y2="12" />
+                    <line x1="8" x2="3" y1="12" y2="12" />
+                    <line x1="21" x2="16" y1="20" y2="20" />
+                    <line x1="12" x2="3" y1="20" y2="20" />
+                    <line x1="14" x2="14" y1="2" y2="6" />
+                    <line x1="8" x2="8" y1="10" y2="14" />
+                    <line x1="16" x2="16" y1="18" y2="22" />
+                  </SvgIcon>
+                }
+              />
             </div>
           </div>
 
-          {/* Hàng 2: Thống kê & Thứ tự duyệt */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-            <div className="text-xs text-slate-500 font-medium">
-              <span>
-                Hiển thị <strong className="text-slate-900 font-semibold">{filteredJobs.length}</strong> tin tuyển dụng
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-medium">
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-500">Thứ tự:</span>
-                <select
-                  value={jobSortOrder}
-                  onChange={(e) => setJobSortOrder(e.target.value as "FIFO" | "LIFO")}
-                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs hover:border-slate-300 focus:outline-none cursor-pointer"
-                >
-                  <option value="FIFO">Gửi trước duyệt trước (Cũ → Mới)</option>
-                  <option value="LIFO">Mới nhất lên đầu (Mới → Cũ)</option>
-                </select>
-              </div>
-              {(jobFilter !== "PENDING" || jobSearch !== "" || jobSortOrder !== "FIFO") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setJobFilter("PENDING")
-                    setJobSearch("")
-                    setJobSortOrder("FIFO")
-                  }}
-                  className="text-blue-600 hover:text-blue-700 hover:underline font-semibold cursor-pointer"
-                >
-                  Đặt lại bộ lọc
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-          {/* Lỗi tải tin tuyển dụng */}
           {jobsError && (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-xs font-semibold text-rose-800">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-xs font-semibold text-rose-800">
               <span>{jobsError}</span>
-              <Button variant="ghost" className="!px-3 !py-1 text-xs" onClick={loadJobs}>
+              <Button
+                variant="ghost"
+                className="!px-3 !py-1.5 text-xs"
+                onClick={loadJobs}
+              >
                 Thử lại
               </Button>
             </div>
           )}
 
-          {/* Danh sách tin tuyển dụng từ Database */}
           {loadingJobs ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
-              <svg
-                className="mx-auto size-8 animate-spin text-brand"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-              </svg>
-              <p className="mt-3 text-sm font-semibold text-navy">Đang tải tin tuyển dụng từ cơ sở dữ liệu...</p>
-            </div>
+            <QueueSkeleton />
           ) : filteredJobs.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white/70 p-12 text-center">
-              <p className="font-display text-lg font-bold text-navy">
-                {jobFilter === "PENDING"
+            <EmptyQueueState
+              title={
+                jobFilter === "PENDING" && !jobTypeFilter && !debouncedJobSearch
                   ? "Không có tin tuyển dụng nào đang chờ duyệt"
-                  : "Không có tin tuyển dụng nào phù hợp"}
-              </p>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
-                {jobFilter === "PENDING"
+                  : "Không có tin tuyển dụng nào phù hợp"
+              }
+              description={
+                jobFilter === "PENDING" && !jobTypeFilter && !debouncedJobSearch
                   ? "Tất cả tin tuyển dụng từ các doanh nghiệp đã được kiểm duyệt xong."
-                  : "Thử thay đổi bộ lọc trạng thái hoặc từ khóa tìm kiếm."}
-              </p>
-              {jobFilter !== "PENDING" && (
-                <div className="mt-4">
-                  <Button
-                    variant="ghost"
-                    className="!px-4 !py-1.5 text-xs font-semibold"
-                    onClick={() => {
-                      setJobFilter("PENDING")
-                      setJobSearch("")
-                      setJobSortOrder("FIFO")
-                    }}
-                  >
-                    Về hàng chờ duyệt
-                  </Button>
-                </div>
-              )}
-            </div>
+                  : "Thử thay đổi bộ lọc trạng thái, loại hình hoặc từ khóa tìm kiếm."
+              }
+              actionLabel={
+                jobFilter !== "PENDING" ||
+                jobTypeFilter !== "" ||
+                jobSearch !== ""
+                  ? "Về hàng chờ duyệt"
+                  : undefined
+              }
+              onAction={() => {
+                setJobFilter("PENDING")
+                setJobTypeFilter("")
+                setJobSearch("")
+              }}
+            />
           ) : (
-            <div className="grid gap-4">
-              {filteredJobs.map((j) => {
-                const statusInfo = getJobStatusInfo(j)
-                const isPending = statusInfo.key === "PENDING"
-
-                return (
-                  <div
-                    key={j.id}
-                    className={`group rounded-2xl border bg-white p-5 shadow-xs transition-all duration-200 hover:shadow-md ${
-                      isPending
-                        ? "border-slate-200/90 border-l-[5px] border-l-amber-500"
-                        : statusInfo.key === "REJECTED"
-                        ? "border-slate-200/70 border-l-[5px] border-l-rose-500 bg-slate-50/40"
-                        : statusInfo.key === "CHANGES_REQUESTED"
-                        ? "border-slate-200/80 border-l-[5px] border-l-sky-500"
-                        : "border-slate-200/80 border-l-[5px] border-l-emerald-500"
-                    }`}
-                  >
-                    {/* Hàng 1: ID, Tiêu đề, Tên công ty, Danh mục, Lương, Trạng thái */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                        <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
-                          #{j.id}
-                        </span>
-
-                        <div className="flex items-center gap-2">
-                          <span className="flex size-7 items-center justify-center rounded-full bg-navy text-white font-bold text-xs shadow-2xs">
-                            {initials(j.companyName || "C")}
-                          </span>
-                          <span className="text-sm font-bold text-navy truncate">{j.companyName}</span>
-                          <span className="rounded-md border px-1.5 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-800 border-blue-200">
-                            {j.categoryName}
-                          </span>
-                        </div>
-
-                        <span className="text-xs font-medium text-slate-500">· {formatDateTime(j.createdAtUtc)}</span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {j.salaryDisplay && (
-                          <span className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-                            {j.salaryDisplay}
-                          </span>
-                        )}
-
-                        {/* Nhãn trạng thái chuẩn */}
-                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs border ${statusInfo.badgeCls}`}>
-                          <span className={`size-1.5 rounded-full ${statusInfo.dotCls}`} />
-                          {statusInfo.label}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Tiêu đề tin tuyển dụng */}
-                    <div className="mt-3">
-                      <p className="font-display text-lg font-bold text-navy leading-snug">{j.title}</p>
-                      <p className="mt-1 text-xs text-slate-500 font-medium flex items-center gap-1.5">
-                        <svg className="size-3.5 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                          <circle cx="12" cy="10" r="3" />
-                        </svg>
-                        <span>{j.address}</span>
-                      </p>
-                    </div>
-
-                    {/* Khung giải trình AI kiểm duyệt (Thiết kế thanh lịch) */}
-                    {(j.moderationReason || j.violationEvidence || j.aiModerationStatus === "FLAGGED" || isPending) && (
-                      <div className="mt-3 rounded-xl border border-amber-200/70 bg-gradient-to-r from-amber-50/60 via-amber-50/30 to-orange-50/20 p-3.5 text-xs">
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-amber-200/50 mb-2">
-                          <div className="flex items-center gap-2">
-                            <span className="flex size-5 items-center justify-center rounded-md bg-amber-500 text-white text-[11px] font-bold shadow-2xs">
-                              ✦
-                            </span>
-                            <span className="font-semibold text-amber-950 text-xs">
-                              AI Đánh giá tin tuyển dụng
-                            </span>
-                          </div>
-                          {j.aiConfidenceScore && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-amber-900 border border-amber-200/80 shadow-2xs">
-                              <span className="size-1.5 rounded-full bg-amber-500" />
-                              Độ tin cậy: {Math.round(j.aiConfidenceScore)}%
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="space-y-1.5 text-xs text-slate-700">
-                          {j.moderationReason && (
-                            <div className="flex items-start gap-1.5">
-                              <span className="font-semibold text-amber-950 shrink-0">Lý do:</span>
-                              <span className="text-slate-700 leading-relaxed font-normal">{j.moderationReason}</span>
-                            </div>
-                          )}
-                          {j.violationEvidence && (
-                            <div className="flex items-start gap-1.5 pt-0.5">
-                              <span className="font-semibold text-rose-900 shrink-0">Từ khóa vi phạm:</span>
-                              <span className="rounded bg-rose-100/70 px-1.5 py-0.5 font-medium text-rose-950 border border-rose-200/60 leading-relaxed">
-                                "{j.violationEvidence}"
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Ghi chú phản hồi kiểm duyệt trước đó nếu có */}
-                    {j.modNote && (
-                      <p className="mt-2.5 rounded-xl bg-slate-50 p-3 text-xs text-slate-700 border border-slate-200">
-                        <b className="text-navy">Phản hồi kiểm duyệt:</b> {j.modNote}
-                      </p>
-                    )}
-
-                    {/* Mô tả ngắn tin */}
-                    <p className="mt-3 text-sm text-slate-800 line-clamp-2 leading-relaxed font-normal">
-                      {j.description || "Chưa có mô tả chi tiết."}
-                    </p>
-
-                    {/* Hàng nút thao tác duyệt trực tiếp vào Database */}
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-                      <span className="text-xs text-slate-500 font-medium">
-                        Mã nhà tuyển dụng: <strong className="text-navy font-mono">{j.recruiterId}</strong>
-                      </span>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setViewingJob(j)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-navy hover:bg-slate-50 hover:border-slate-300 shadow-2xs transition cursor-pointer"
-                        >
-                          Xem chi tiết tin
-                        </button>
-
-                        {/* Thao tác khi tin đang Chờ duyệt: Đầy đủ nút Duyệt, Yêu cầu sửa, Từ chối */}
-                        {isPending && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={processingJobId === j.id}
-                              onClick={() => setAskJob({ job: j, type: "CHANGES_REQUESTED" })}
-                              className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 transition shadow-2xs cursor-pointer disabled:opacity-50"
-                            >
-                              Yêu cầu sửa
-                            </button>
-                            <button
-                              type="button"
-                              disabled={processingJobId === j.id}
-                              onClick={() => setAskJob({ job: j, type: "REJECTED" })}
-                              className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition shadow-2xs cursor-pointer disabled:opacity-50"
-                            >
-                              Từ chối
-                            </button>
-                            <button
-                              type="button"
-                              disabled={processingJobId === j.id}
-                              onClick={() => handleDecideJob(j.id, "APPROVED")}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-[0.98] transition cursor-pointer disabled:opacity-50"
-                            >
-                              <svg className="size-3.5 text-white/90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                <polyline points="20 6 9 17 4 12" />
-                              </svg>
-                              <span>{processingJobId === j.id ? "Đang duyệt..." : "Phê duyệt"}</span>
-                            </button>
-                          </>
-                        )}
-
-                        {/* Thao tác khi tin Đã duyệt: Có thể gỡ/từ chối khi phát sinh vi phạm */}
-                        {statusInfo.key === "APPROVED" && (
-                          <button
-                            type="button"
-                            disabled={processingJobId === j.id}
-                            onClick={() => setAskJob({ job: j, type: "REJECTED" })}
-                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition shadow-2xs cursor-pointer disabled:opacity-50"
-                          >
-                            Gỡ tin
-                          </button>
-                        )}
-
-                        {/* Thao tác khi tin Bị từ chối hoặc Yêu cầu sửa: Có thể phê duyệt lại */}
-                        {(statusInfo.key === "REJECTED" || statusInfo.key === "CHANGES_REQUESTED") && (
-                          <button
-                            type="button"
-                            disabled={processingJobId === j.id}
-                            onClick={() => handleDecideJob(j.id, "APPROVED")}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition shadow-2xs cursor-pointer disabled:opacity-50"
-                          >
-                            Duyệt lại tin
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
+            <div className="grid gap-3">
+              {filteredJobs.map((j) => (
+                <JobModerationCard
+                  key={j.id}
+                  job={j}
+                  processing={processingJobId === j.id}
+                  onView={setViewingJob}
+                  onApprove={(id) => handleDecideJob(id, "APPROVED")}
+                  onAskDecision={(job, type) => setAskJob({ job, type })}
+                />
+              ))}
             </div>
           )}
 
-          {/* Modal xem chi tiết tin tuyển dụng */}
           {viewingJob && !askJob && (
-            <div
-              className="fixed inset-0 z-50 grid place-items-center bg-navy/40 p-4 backdrop-blur-xs"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Chi tiết tin tuyển dụng"
-            >
-              <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl">
-                <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                  <div>
-                    <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
-                      #{viewingJob.id}
-                    </span>
-                    <h2 className="mt-1 font-display text-xl font-bold text-navy">{viewingJob.title}</h2>
-                    <p className="mt-2 text-sm font-semibold">{getJobTypeBadge(viewingJob.jobType)[0]}{viewingJob.isRemote ? " · Từ xa" : " · Tại chỗ"}</p>
-                    {viewingJob.coverImageUrl && <img src={viewingJob.coverImageUrl} alt="Ảnh bìa tin cần kiểm duyệt" className="mt-3 max-h-64 rounded-xl object-contain" />}
-                    {normalizeJobType(viewingJob.jobType)===3 && <p className="mt-2 text-sm">Hạn bàn giao: {viewingJob.deadline ? new Date(viewingJob.deadline).toLocaleString("vi-VN") : "—"} · Chỉ tiêu: {viewingJob.vacancies}</p>}
-                    {normalizeJobType(viewingJob.jobType)===2 && <ul className="mt-2 space-y-2 text-sm">{viewingJob.recurringShifts?.map(r=><li key={r.id}>{r.shiftName} · {formatDaysOfWeekVi(r.daysOfWeek)} · {r.startTime.slice(0,5)}–{r.endTime.slice(0,5)} · {r.startDate} → {r.endDate} · {r.vacancies} người</li>)}</ul>}
-                    {normalizeJobType(viewingJob.jobType)===1 && viewingJob.timeSlots && viewingJob.timeSlots.length > 0 && <ul className="mt-2 space-y-1.5 text-sm">{viewingJob.timeSlots.map(s=><li key={s.id}>{s.workDate} · {s.startTime.slice(0,5)}–{s.endTime.slice(0,5)} · {s.vacancies} người</li>)}</ul>}
-                    <p className="mt-1 text-xs text-slate-500 font-medium">
-                      {viewingJob.companyName} · {viewingJob.categoryName} · {viewingJob.salaryDisplay || "Thỏa thuận"}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setViewingJob(null)}
-                    className="rounded-lg p-1 text-slate-400 hover:text-navy cursor-pointer font-bold"
-                    aria-label="Đóng"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Địa chỉ làm việc</h3>
-                    <p className="mt-1 text-sm text-slate-800">{viewingJob.address}</p>
-                  </div>
-
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Mô tả công việc</h3>
-                    <p className="mt-1 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
-                      {viewingJob.description || "Chưa có mô tả."}
-                    </p>
-                  </div>
-
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Yêu cầu ứng viên</h3>
-                    <p className="mt-1 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
-                      {viewingJob.requirements || "Không có yêu cầu đặc biệt."}
-                    </p>
-                  </div>
-
-                  {/* Khung phân tích AI trong modal */}
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <p className="font-bold text-slate-800">Kết quả AI sơ duyệt</p>
-                      {viewingJob.aiConfidenceScore && (
-                        <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 border border-amber-200">
-                          Độ tin cậy: {Math.round(viewingJob.aiConfidenceScore)}%
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-slate-700 font-medium">
-                      {viewingJob.moderationReason || "Không phát hiện vi phạm theo các quy tắc kiểm duyệt đang bật."}
-                    </p>
-                    {viewingJob.violationEvidence && (
-                      <p className="text-rose-700 font-semibold">
-                        Từ khóa vi phạm: <span className="bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded font-mono">{viewingJob.violationEvidence}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  {viewingJob.modNote && (
-                    <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700 border border-slate-200">
-                      <b className="text-navy">Phản hồi kiểm duyệt:</b> {viewingJob.modNote}
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-                  <Button variant="ghost" onClick={() => setAskJob({ job: viewingJob, type: "CHANGES_REQUESTED" })}>
-                    Yêu cầu chỉnh sửa
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="!text-rose-600 hover:!bg-rose-50"
-                    onClick={() => setAskJob({ job: viewingJob, type: "REJECTED" })}
-                  >
-                    Từ chối
-                  </Button>
-                  <Button onClick={() => handleDecideJob(viewingJob.id, "APPROVED")}>
-                    Phê duyệt tin
-                  </Button>
-                </div>
-              </div>
-            </div>
+            <JobDetailModal
+              job={viewingJob}
+              processing={processingJobId === viewingJob.id}
+              onClose={() => setViewingJob(null)}
+              onApprove={(id) => handleDecideJob(id, "APPROVED")}
+              onAskDecision={(job, type) => setAskJob({ job, type })}
+            />
           )}
 
-          {/* Modal nhập lý do khi Từ chối hoặc Yêu cầu chỉnh sửa tin tuyển dụng */}
           {askJob && (
             <ReasonModal
               title={
@@ -1199,566 +2767,217 @@ export default function Jobs() {
               }
               danger={askJob.type === "REJECTED"}
               onClose={() => setAskJob(null)}
-              onSubmit={(note) => handleDecideJob(askJob.job.id, askJob.type, note)}
+              onSubmit={(note) =>
+                handleDecideJob(askJob.job.id, askJob.type, note)
+              }
             />
           )}
         </div>
       )}
 
-      {/* ==================== PHẦN 2: KIỂM DUYỆT BÀI VIẾT CỘNG ĐỒNG (DATABASE) ==================== */}
+      {/* ==================== PHẦN 2: KIỂM DUYỆT BÀI VIẾT CỘNG ĐỒNG ==================== */}
       {mainTab === "posts" && (
-        <div className="space-y-4">
-          {/* Thanh công cụ lọc trạng thái bài viết & Tìm kiếm */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-3.5 shadow-2xs space-y-3">
-            {/* Hàng 1: Tabs trạng thái bài viết (MẶC ĐỊNH: CHỜ DUYỆT) & Ô tìm kiếm */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100/90 p-1 border border-slate-200/60 shadow-2xs">
-                {[
-                  {
-                    k: "PENDING",
-                    l: "Chờ duyệt",
-                    c: postStats.pending,
-                    dot: "bg-amber-500",
-                    activeBadge: "bg-amber-100 text-amber-800",
-                  },
-                  {
-                    k: "APPROVED",
-                    l: "Đã duyệt",
-                    c: postStats.approved,
-                    dot: "bg-emerald-500",
-                    activeBadge: "bg-emerald-100 text-emerald-800",
-                  },
-                  {
-                    k: "HIDDEN",
-                    l: "Đã ẩn",
-                    c: postStats.hidden,
-                    dot: "bg-rose-500",
-                    activeBadge: "bg-rose-100 text-rose-800",
-                  },
-                  {
-                    k: "",
-                    l: "Tất cả",
-                    c: postStats.all,
-                    dot: "",
-                    activeBadge: "bg-slate-200/80 text-slate-700",
-                  },
-                ].map(({ k, l, c, dot, activeBadge }) => {
-                  const active = postStatusFilter === k
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setPostStatusFilter(k as "PENDING" | "APPROVED" | "HIDDEN" | "")}
-                      className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs transition-all cursor-pointer ${
-                        active
-                          ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/80 font-semibold"
-                          : "text-slate-600 hover:text-slate-900 hover:bg-white/60 font-medium"
-                      }`}
-                    >
-                      {dot && <span className={`size-2 rounded-full ${dot}`} />}
-                      <span>{l}</span>
-                      <span
-                        className={`rounded-full px-1.5 py-0.2 text-[10px] min-w-5 text-center font-bold transition-colors ${
-                          active ? activeBadge : "bg-slate-200/70 text-slate-500"
-                        }`}
-                      >
-                        {c}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+        <div className="space-y-3">
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-[0_12px_32px_-18px_rgba(15,23,42,0.12)]">
+            <FilterToolbarHeader
+              activeValue={postStatusFilter}
+              onSelect={setPostStatusFilter}
+              resultCount={filteredPosts.length}
+              unitShort="bài"
+              unitSuffix="viết"
+              hasActiveFilters={
+                postStatusFilter !== "PENDING" ||
+                postTypeFilter !== "" ||
+                postSearch !== ""
+              }
+              onReset={() => {
+                setPostStatusFilter("PENDING")
+                setPostTypeFilter("")
+                setPostSearch("")
+              }}
+              items={[
+                {
+                  key: "PENDING",
+                  label: "Chờ duyệt",
+                  count: postStats.pending,
+                  dotCls: "bg-amber-500",
+                  activeBadgeCls:
+                    "bg-amber-50 text-amber-800 ring-1 ring-amber-200/80",
+                },
+                {
+                  key: "APPROVED",
+                  label: "Đã duyệt",
+                  count: postStats.approved,
+                  dotCls: "bg-emerald-500",
+                  activeBadgeCls:
+                    "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80",
+                },
+                {
+                  key: "HIDDEN",
+                  label: "Đã ẩn",
+                  count: postStats.hidden,
+                  dotCls: "bg-rose-500",
+                  activeBadgeCls:
+                    "bg-rose-50 text-rose-800 ring-1 ring-rose-200/80",
+                },
+                {
+                  key: "",
+                  label: "Tất cả",
+                  count: postStats.all,
+                  activeBadgeCls: "bg-slate-200/85 text-slate-800",
+                },
+              ]}
+            />
 
-              <div className="relative w-full sm:w-72 md:w-80">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="11" cy="11" r="8" />
-                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                  </svg>
-                </div>
-                <input
-                  type="text"
-                  placeholder="Tìm nội dung bài viết, tác giả…"
-                  value={postSearch}
-                  onChange={(e) => setPostSearch(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-9 pr-8 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 shadow-2xs transition"
-                />
-                {postSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setPostSearch("")}
-                    className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                    title="Xóa tìm kiếm"
-                  >
-                    <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
-                  </button>
-                )}
-              </div>
+            {/* Hàng 2: Tìm kiếm */}
+            <div className="px-3.5 py-2.5 sm:px-4">
+              <FilterSearchInput
+                value={postSearch}
+                onChange={setPostSearch}
+                placeholder="Tìm kiếm theo nội dung bài viết, tên tác giả hoặc #ID…"
+              />
             </div>
 
-            {/* Hàng 2: Bộ lọc theo chủ đề bài viết & Số lượng kết quả */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500 pr-1 flex items-center gap-1.5">
-                  <svg className="size-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-                  </svg>
-                  <span>Chủ đề:</span>
-                </span>
-                {[
-                  {
-                    k: "",
-                    l: "Tất cả",
-                    dot: "",
-                    activeClass: "bg-blue-600 text-white font-semibold shadow-xs border border-blue-600",
-                    idleClass: "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200/80",
-                  },
-                  {
-                    k: "0",
-                    l: "Kinh nghiệm",
-                    dot: "bg-[#2563EB]",
-                    activeClass: "bg-blue-600 text-white font-semibold shadow-xs border border-blue-600",
-                    idleClass: "border border-[#BFDBFE] bg-[#EFF6FF]/75 text-[#1D4ED8] hover:bg-[#EFF6FF]",
-                  },
-                  {
-                    k: "1",
-                    l: "Mẹo hữu ích",
-                    dot: "bg-[#047857]",
-                    activeClass: "bg-emerald-600 text-white font-semibold shadow-xs border border-emerald-600",
-                    idleClass: "border border-[#A7F3D0] bg-[#ECFDF5]/75 text-[#047857] hover:bg-[#ECFDF5]",
-                  },
-                  {
-                    k: "2",
-                    l: "Cảnh báo",
-                    dot: "bg-[#B91C1C]",
-                    activeClass: "bg-rose-600 text-white font-semibold shadow-xs border border-rose-600",
-                    idleClass: "border border-[#FECACA] bg-[#FEF2F2]/75 text-[#B91C1C] hover:bg-[#FEF2F2]",
-                  },
-                ].map(({ k, l, dot, activeClass, idleClass }) => {
-                  const active = postTypeFilter === k
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setPostTypeFilter(k)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs transition-all cursor-pointer font-medium ${
-                        active ? activeClass : idleClass
-                      }`}
-                    >
-                      {dot && <span className={`size-1.5 rounded-full ${active ? "bg-white" : dot}`} />}
-                      <span>{l}</span>
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-medium">
-                <span>
-                  Hiển thị <strong className="text-slate-900 font-semibold">{filteredPosts.length}</strong> bài viết
-                </span>
-                <span className="text-slate-200">|</span>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-slate-500">Thứ tự:</span>
-                  <select
-                    value={postSortOrder}
-                    onChange={(e) => setPostSortOrder(e.target.value as "FIFO" | "LIFO")}
-                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs hover:border-slate-300 focus:outline-none cursor-pointer"
-                  >
-                    <option value="FIFO">Gửi trước duyệt trước (Cũ → Mới)</option>
-                    <option value="LIFO">Mới nhất lên đầu (Mới → Cũ)</option>
-                  </select>
-                </div>
-                {(postStatusFilter !== "PENDING" || postTypeFilter !== "" || postSearch !== "" || postSortOrder !== "FIFO") && (
+            {/* Hàng 3: Bộ lọc chủ đề */}
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-3.5 py-2 sm:px-4">
+              <span className="flex items-center gap-1.5 pr-1 text-[13px] font-semibold text-slate-500 sm:text-sm">
+                <SvgIcon className="size-4 text-slate-400">
+                  <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
+                  <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
+                </SvgIcon>
+                <span>Chủ đề:</span>
+              </span>
+              {[
+                {
+                  k: "",
+                  l: "Tất cả",
+                  dot: "",
+                  activeClass:
+                    "border-brand bg-brand text-white font-semibold shadow-xs",
+                  idleClass:
+                    "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900",
+                },
+                {
+                  k: "0",
+                  l: "Kinh nghiệm",
+                  dot: "bg-blue-600",
+                  activeClass:
+                    "border-blue-600 bg-blue-600 text-white font-semibold shadow-xs",
+                  idleClass:
+                    "border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-50",
+                },
+                {
+                  k: "1",
+                  l: "Mẹo hữu ích",
+                  dot: "bg-emerald-600",
+                  activeClass:
+                    "border-emerald-600 bg-emerald-600 text-white font-semibold shadow-xs",
+                  idleClass:
+                    "border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-50",
+                },
+                {
+                  k: "2",
+                  l: "Cảnh báo",
+                  dot: "bg-rose-600",
+                  activeClass:
+                    "border-rose-600 bg-rose-600 text-white font-semibold shadow-xs",
+                  idleClass:
+                    "border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-50",
+                },
+              ].map(({ k, l, dot, activeClass, idleClass }) => {
+                const active = postTypeFilter === k
+                return (
                   <button
+                    key={k}
                     type="button"
-                    onClick={() => {
-                      setPostStatusFilter("PENDING")
-                      setPostTypeFilter("")
-                      setPostSearch("")
-                      setPostSortOrder("FIFO")
-                    }}
-                    className="text-blue-600 hover:text-blue-700 hover:underline font-semibold cursor-pointer"
+                    onClick={() => setPostTypeFilter(k)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-all cursor-pointer sm:text-sm ${
+                      active ? activeClass : idleClass
+                    }`}
                   >
-                    Đặt lại bộ lọc
+                    {dot && (
+                      <span
+                        className={`size-1.5 rounded-full ${
+                          active ? "bg-white" : dot
+                        }`}
+                      />
+                    )}
+                    <span>{l}</span>
                   </button>
-                )}
-              </div>
+                )
+              })}
             </div>
           </div>
 
-          {/* Lỗi tải bài viết */}
           {postsError && (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-xs font-semibold text-rose-800">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-xs font-semibold text-rose-800">
               <span>{postsError}</span>
-              <Button variant="ghost" className="!px-3 !py-1 text-xs" onClick={loadPosts}>
+              <Button
+                variant="ghost"
+                className="!px-3 !py-1.5 text-xs"
+                onClick={loadPosts}
+              >
                 Thử lại
               </Button>
             </div>
           )}
 
-          {/* Danh sách bài viết cộng đồng từ Database */}
           {loadingPosts ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs">
-              <svg
-                className="mx-auto size-8 animate-spin text-brand"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-              </svg>
-              <p className="mt-3 text-sm font-semibold text-navy">Đang tải bài viết cộng đồng từ cơ sở dữ liệu...</p>
-            </div>
+            <QueueSkeleton />
           ) : filteredPosts.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white/70 p-12 text-center">
-              <p className="font-display text-lg font-bold text-navy">
-                {postStatusFilter === "PENDING"
+            <EmptyQueueState
+              title={
+                postStatusFilter === "PENDING" && !postTypeFilter && !postSearch
                   ? "Không có bài viết nào đang chờ duyệt"
-                  : "Không có bài viết nào phù hợp"}
-              </p>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
-                {postStatusFilter === "PENDING"
+                  : "Không có bài viết nào phù hợp"
+              }
+              description={
+                postStatusFilter === "PENDING" && !postTypeFilter && !postSearch
                   ? "Tất cả bài viết cộng đồng đã được xử lý xong hoặc không có vi phạm mới."
-                  : "Thử thay đổi điều kiện lọc trạng thái hoặc từ khóa tìm kiếm."}
-              </p>
-              {postStatusFilter !== "PENDING" && (
-                <div className="mt-4">
-                  <Button
-                    variant="ghost"
-                    className="!px-4 !py-1.5 text-xs font-semibold"
-                    onClick={() => {
-                      setPostStatusFilter("PENDING")
-                      setPostTypeFilter("")
-                      setPostSearch("")
-                      setPostSortOrder("FIFO")
-                    }}
-                  >
-                    Về hàng chờ duyệt
-                  </Button>
-                </div>
-              )}
-            </div>
+                  : "Thử thay đổi điều kiện lọc trạng thái, chủ đề hoặc từ khóa tìm kiếm."
+              }
+              actionLabel={
+                postStatusFilter !== "PENDING" ||
+                postTypeFilter !== "" ||
+                postSearch !== ""
+                  ? "Về hàng chờ duyệt"
+                  : undefined
+              }
+              onAction={() => {
+                setPostStatusFilter("PENDING")
+                setPostTypeFilter("")
+                setPostSearch("")
+              }}
+            />
           ) : (
-            <div className="grid gap-4">
-              {filteredPosts.map((p) => {
-                const role = formatRoleBadge(p.authorRole, p.authorId)
-                const typeLabel = getPostTypeLabel(p.type)
-                const statusInfo = getPostStatusInfo(p)
-                const isPending = statusInfo.key === "PENDING"
-                const modDetails = getPostModerationDetails(p)
-
-                return (
-                  <div
-                    key={p.id}
-                    className={`rounded-2xl border bg-white p-5 shadow-xs transition-all duration-200 hover:shadow-md ${
-                      isPending
-                        ? "border-slate-200/90 border-l-[5px] border-l-amber-500"
-                        : statusInfo.key === "HIDDEN"
-                        ? "border-slate-200/70 border-l-[5px] border-l-rose-500 bg-slate-50/40"
-                        : "border-slate-200/80 border-l-[5px] border-l-emerald-500"
-                    }`}
-                  >
-                    {/* Hàng 1: Avatar, Tác giả, Vai trò, Ngày giờ, Loại bài viết, Trạng thái */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                      <div className="flex items-center gap-3">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-800 text-white font-bold text-xs shadow-xs ring-2 ring-white">
-                          {initials(p.authorName || "C")}
-                        </span>
-
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-slate-900 text-sm">{p.authorName}</span>
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${role.badgeClass}`}>
-                              {role.label}
-                            </span>
-                            <span className="text-slate-300">·</span>
-                            <span className="text-xs text-slate-400 font-normal">{formatDateTime(p.createdAtUtc)}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-medium ${typeLabel.badgeCls}`}>
-                          {typeLabel.label}
-                        </span>
-
-                        <span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold border ${statusInfo.badgeCls}`}>
-                          <span className={`size-1.5 rounded-full ${statusInfo.dotCls}`} />
-                          {statusInfo.label}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Nội dung bài viết (ĐẶT Ở TRÊN ĐỂ NGƯỜI DUYỆT ĐỌC NỘI DUNG THẬT TRƯỚC) */}
-                    <div className="py-3">
-                      <p className="text-[15px] font-normal text-slate-800 whitespace-pre-line leading-relaxed">
-                        {getCleanPostText(p.content)}
-                      </p>
-                    </div>
-
-                    {/* Ảnh đính kèm bài viết nếu có */}
-                    {p.imageUrl && (
-                      <div className="mb-3">
-                        <img
-                          src={p.imageUrl}
-                          alt="Ảnh đính kèm"
-                          className="max-h-72 rounded-xl border border-slate-200 object-cover"
-                        />
-                      </div>
-                    )}
-
-                    {/* Khung giải trình AI kiểm duyệt (Thiết kế thanh lịch, chuyên nghiệp) */}
-                    {(modDetails.reason || modDetails.evidence || isPending) && (
-                      <div className="rounded-xl border border-amber-200/70 bg-gradient-to-r from-amber-50/60 via-amber-50/30 to-orange-50/20 p-3.5 text-xs">
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-amber-200/50 mb-2">
-                          <div className="flex items-center gap-2">
-                            <span className="flex size-5 items-center justify-center rounded-md bg-amber-500 text-white text-[11px] font-bold shadow-2xs">
-                              ✦
-                            </span>
-                            <span className="font-semibold text-amber-950 text-xs">
-                              AI Đánh giá kiểm duyệt
-                            </span>
-                          </div>
-                          {modDetails.confidence !== undefined && modDetails.confidence !== null && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-amber-900 border border-amber-200/80 shadow-2xs">
-                              <span className="size-1.5 rounded-full bg-amber-500" />
-                              Độ tin cậy: {Math.round(modDetails.confidence)}%
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="space-y-1.5 text-xs text-slate-700">
-                          {modDetails.reason ? (
-                            <div className="flex items-start gap-1.5">
-                              <span className="font-semibold text-amber-950 shrink-0">Lý do:</span>
-                              <span className="text-slate-700 leading-relaxed font-normal">{modDetails.reason}</span>
-                            </div>
-                          ) : (
-                            <p className="text-slate-600 italic">
-                              Bài viết đang chờ ban quản lý kiểm duyệt theo quy chuẩn cộng đồng.
-                            </p>
-                          )}
-
-                          {modDetails.evidence && (
-                            <div className="flex items-start gap-1.5 pt-0.5">
-                              <span className="font-semibold text-amber-950 shrink-0">Nội dung nghi vấn:</span>
-                              <span className="rounded bg-amber-100/70 px-1.5 py-0.5 font-medium text-amber-950 border border-amber-200/60 leading-relaxed">
-                                "{modDetails.evidence}"
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Hàng thao tác dưới cùng: Các nút duyệt / ẩn hiện đại */}
-                    <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                      {isPending && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={togglingPostId === p.id}
-                            onClick={() => setHidingPost(p)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition shadow-2xs cursor-pointer disabled:opacity-50"
-                          >
-                            <svg className="size-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <line x1="18" y1="6" x2="6" y2="18" />
-                              <line x1="6" y1="6" x2="18" y2="18" />
-                            </svg>
-                            <span>Từ chối / Ẩn</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={togglingPostId === p.id}
-                            onClick={() => handleApprovePost(p)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-[0.98] transition cursor-pointer disabled:opacity-50"
-                          >
-                            <svg className="size-3.5 text-white/90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                              <polyline points="20 6 9 17 4 12" />
-                            </svg>
-                            <span>{togglingPostId === p.id ? "Đang xử lý..." : "Phê duyệt"}</span>
-                          </button>
-                        </>
-                      )}
-
-                      {statusInfo.key === "HIDDEN" && (
-                        <button
-                          type="button"
-                          disabled={togglingPostId === p.id}
-                          onClick={() => handleRestorePost(p)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition shadow-2xs cursor-pointer disabled:opacity-50"
-                        >
-                          <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                          <span>{togglingPostId === p.id ? "Đang xử lý..." : "Hiện lại bài"}</span>
-                        </button>
-                      )}
-
-                      {statusInfo.key === "APPROVED" && (
-                        <button
-                          type="button"
-                          disabled={togglingPostId === p.id}
-                          onClick={() => setHidingPost(p)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition shadow-2xs cursor-pointer disabled:opacity-50"
-                        >
-                          <span>Ẩn bài viết</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
+            <div className="grid gap-3">
+              {filteredPosts.map((p) => (
+                <PostModerationCard
+                  key={p.id}
+                  post={p}
+                  toggling={togglingPostId === p.id}
+                  onViewDetail={handleOpenPostDetail}
+                  onApprove={handleApprovePost}
+                  onAskHide={setHidingPost}
+                  onRestore={handleRestorePost}
+                />
+              ))}
             </div>
           )}
 
-          {/* Modal xem chi tiết bài viết và bình luận */}
           {viewingPost && (
-            <div
-              className="fixed inset-0 z-50 grid place-items-center bg-navy/40 p-4 backdrop-blur-xs"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Chi tiết bài viết"
-            >
-              <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl">
-                <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-9 items-center justify-center rounded-full bg-brand text-white font-bold text-sm shadow-2xs">
-                      {initials(viewingPost.authorName || "C")}
-                    </span>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h2 className="font-display text-base font-bold text-navy">{viewingPost.authorName}</h2>
-                        <span className={`rounded-md border px-1.5 py-0.2 text-[10px] font-semibold ${formatRoleBadge(viewingPost.authorRole, viewingPost.authorId).badgeClass}`}>
-                          {formatRoleBadge(viewingPost.authorRole, viewingPost.authorId).label}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 font-medium">{formatDateTime(viewingPost.createdAtUtc)}</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setViewingPost(null)}
-                    className="rounded-lg p-1 text-slate-400 hover:text-navy cursor-pointer font-bold"
-                    aria-label="Đóng"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  <div className="text-sm text-slate-900 whitespace-pre-line leading-relaxed">
-                    {getCleanPostText(viewingPost.content)}
-                  </div>
-
-                  {viewingPost.imageUrl && (
-                    <img
-                      src={viewingPost.imageUrl}
-                      alt="Ảnh đính kèm"
-                      className="max-h-80 w-full rounded-xl border border-slate-200 object-cover"
-                    />
-                  )}
-
-                  {/* Khung phân tích AI trong modal */}
-                  {(() => {
-                    const mod = getPostModerationDetails(viewingPost)
-                    const isPendingView = getPostStatusInfo(viewingPost).key === "PENDING"
-                    if (!mod.reason && !mod.evidence && !isPendingView) return null
-                    return (
-                      <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <p className="font-bold text-amber-950 flex items-center gap-2">
-                            <span className="flex size-5 items-center justify-center rounded-md bg-amber-500 text-white text-[11px] font-black">
-                              !
-                            </span>
-                            <span>Kết quả phân tích kiểm duyệt AI</span>
-                          </p>
-                          {mod.confidence !== undefined && mod.confidence !== null && (
-                            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 border border-amber-300">
-                              Độ tin cậy: {Math.round(mod.confidence)}%
-                            </span>
-                          )}
-                        </div>
-                        {mod.reason && (
-                          <p className="text-amber-950 font-medium leading-relaxed">
-                            <strong className="font-bold">Lý do chờ duyệt:</strong> {mod.reason}
-                          </p>
-                        )}
-                        {mod.evidence && (
-                          <p className="text-amber-900 font-medium leading-relaxed">
-                            <strong className="font-bold">Nội dung nghi vấn:</strong> “{mod.evidence}”
-                          </p>
-                        )}
-                      </div>
-                    )
-                  })()}
-
-                  {/* Danh sách bình luận */}
-                  <div className="border-t border-slate-100 pt-4">
-                    <h3 className="font-bold text-xs uppercase tracking-wider text-slate-400 mb-3">
-                      Bình luận ({postComments.length})
-                    </h3>
-                    {loadingComments ? (
-                      <p className="text-xs text-slate-500 italic py-2">Đang tải bình luận...</p>
-                    ) : postComments.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic py-2">Chưa có bình luận nào cho bài viết này.</p>
-                    ) : (
-                      <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
-                        {postComments.map((c) => (
-                          <div key={c.id} className="rounded-xl bg-slate-50 p-3 text-xs border border-slate-100">
-                            <div className="flex items-center justify-between gap-2 mb-1">
-                              <span className="font-bold text-navy">{c.authorName}</span>
-                              <span className="text-[10px] text-slate-400">{formatDateTime(c.createdAtUtc)}</span>
-                            </div>
-                            <p className="text-slate-700">{c.content}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-                  {getPostStatusInfo(viewingPost).key === "PENDING" && (
-                    <>
-                      <Button
-                        variant="ghost"
-                        className="!text-rose-600 hover:!bg-rose-50"
-                        onClick={() => {
-                          setHidingPost(viewingPost)
-                        }}
-                      >
-                        Từ chối / Ẩn bài
-                      </Button>
-                      <Button onClick={() => handleApprovePost(viewingPost)}>
-                        Phê duyệt bài
-                      </Button>
-                    </>
-                  )}
-                  {getPostStatusInfo(viewingPost).key === "HIDDEN" && (
-                    <Button onClick={() => handleRestorePost(viewingPost)}>
-                      Hiện lại bài
-                    </Button>
-                  )}
-                  {getPostStatusInfo(viewingPost).key === "APPROVED" && (
-                    <Button
-                      variant="ghost"
-                      className="!text-rose-600 hover:!bg-rose-50"
-                      onClick={() => setHidingPost(viewingPost)}
-                    >
-                      Ẩn bài viết
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
+            <PostDetailModal
+              post={viewingPost}
+              comments={postComments}
+              loadingComments={loadingComments}
+              toggling={togglingPostId === viewingPost.id}
+              onClose={() => setViewingPost(null)}
+              onApprove={handleApprovePost}
+              onAskHide={setHidingPost}
+              onRestore={handleRestorePost}
+            />
           )}
 
-          {/* Modal nhập lý do khi Từ chối / Ẩn bài viết */}
           {hidingPost && (
             <ReasonModal
               title={`Ẩn bài viết của ${hidingPost.authorName}`}

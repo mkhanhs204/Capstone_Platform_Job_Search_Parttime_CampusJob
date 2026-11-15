@@ -6,7 +6,7 @@ type Range = "today" | "7d" | "30d"
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-[28px] bg-white p-6 shadow-[0_20px_50px_-30px_rgba(29,78,216,.45)] ${className}`}>
+    <section className={`rounded-[28px] border-2 border-slate-400/80 bg-white p-6 shadow-[0_14px_34px_-24px_rgba(15,23,42,0.18)] ${className}`}>
       {children}
     </section>
   )
@@ -63,7 +63,7 @@ function Kpi({
   children: ReactNode
 }) {
   return (
-    <div className={`flex min-h-44 flex-col rounded-[28px] p-5 ${tone}`}>
+    <div className={`flex min-h-44 flex-col rounded-[28px] border-2 p-5 ${tone}`}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-semibold text-navy">{title}</p>
         <span className="grid size-9 place-items-center rounded-2xl bg-white/70 text-brand">
@@ -145,7 +145,7 @@ export default function MDash() {
       title: "Tin tuyển dụng chờ duyệt",
       count: pendingJobs,
       desc: "Kiểm tra nội dung tuyển dụng từ các doanh nghiệp",
-      href: "#/m/jobs",
+      href: "/manager/jobs",
       icon: (
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
           <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
@@ -158,7 +158,7 @@ export default function MDash() {
       title: "Báo cáo vi phạm chờ xử lý",
       count: pendingReports,
       desc: "Xem xét khiếu nại và phản ánh từ người dùng",
-      href: "#/m/reports",
+      href: "/manager/reports",
       icon: (
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
           <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
@@ -183,7 +183,7 @@ export default function MDash() {
       title: "Tài khoản bị tạm khóa / chặn",
       count: blockedUsers,
       desc: "Giám sát trạng thái hoạt động người dùng",
-      href: "#/m/users",
+      href: "/manager/users",
       icon: (
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
           <circle cx="9" cy="8" r="3" />
@@ -208,7 +208,7 @@ export default function MDash() {
     <div
       role="radiogroup"
       aria-label="Khoảng thời gian"
-      className="flex gap-1 rounded-full bg-white p-1 text-sm font-semibold shadow-[0_10px_30px_-20px_rgba(29,78,216,.6)]"
+      className="flex gap-1 rounded-full border border-slate-200/85 bg-slate-50/80 p-1 text-sm font-semibold shadow-2xs"
     >
       {(
         [
@@ -246,7 +246,7 @@ export default function MDash() {
           title="Tin chờ duyệt"
           value={pendingJobs}
           sub="Cần phê duyệt từ nhà tuyển dụng"
-          tone="bg-sky"
+          tone="border-blue-400/80 bg-sky"
           icon={
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
               <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
@@ -276,7 +276,7 @@ export default function MDash() {
           title="Báo cáo vi phạm"
           value={pendingReports}
           sub="Khiếu nại từ sinh viên & tuyển dụng"
-          tone="bg-pink/20"
+          tone="border-rose-400/80 bg-pink/20"
           icon={
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
               <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
@@ -304,7 +304,7 @@ export default function MDash() {
           title="Cộng đồng nghi vấn"
           value={pendingCommunity}
           sub="AI quét từ khóa nhạy cảm"
-          tone="bg-lilac"
+          tone="border-violet-400/80 bg-lilac"
           icon={
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -327,7 +327,7 @@ export default function MDash() {
           title="Doanh thu gói tin"
           value={totalRev > 0 ? `${(totalRev / 1000).toLocaleString("vi-VN")}k` : "0đ"}
           sub={`${paidPurchases.length} giao dịch thành công`}
-          tone="bg-butter"
+          tone="border-amber-500/75 bg-butter"
           icon={
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
               <line x1="12" y1="1" x2="12" y2="23" />
@@ -376,7 +376,7 @@ export default function MDash() {
           <PanelHead
             title="Phân bổ nội dung"
             intro="Tỷ trọng dữ liệu vận hành"
-            aside={<MoreLink href="#/m/analytics">Chi tiết</MoreLink>}
+            aside={<MoreLink href="/manager/analytics">Chi tiết</MoreLink>}
           />
           <div className="relative mx-auto my-6 size-44">
             <svg viewBox="0 0 120 120" className="-rotate-90">
@@ -432,7 +432,7 @@ export default function MDash() {
               <a
                 key={item.title}
                 href={item.href}
-                className="group flex flex-col justify-between rounded-2xl border-2 border-rule bg-snow/50 p-4 transition-all hover:border-brand/40 hover:bg-white hover:shadow-md"
+                className="group flex flex-col justify-between rounded-2xl border-2 border-slate-400/75 bg-snow/50 p-4 transition-all hover:border-brand hover:bg-white hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-3">
                   <span className={`grid size-10 place-items-center rounded-2xl ${item.tone}`}>
@@ -457,7 +457,7 @@ export default function MDash() {
           <PanelHead
             title="Lịch sử xử lý gần đây"
             intro="Các quyết định duyệt tin và xử lý vi phạm gần nhất"
-            aside={<MoreLink href="#/m/history">Xem tất cả</MoreLink>}
+            aside={<MoreLink href="/manager/history">Xem tất cả</MoreLink>}
           />
           {m.history && m.history.length > 0 ? (
             <ul className="mt-4 divide-y divide-rule">

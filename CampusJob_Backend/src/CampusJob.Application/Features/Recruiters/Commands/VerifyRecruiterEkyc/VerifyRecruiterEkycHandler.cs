@@ -61,85 +61,34 @@ public class VerifyRecruiterEkycHandler
         if (!command.AgreePrivacyPolicy)
         {
             return Result<RecruiterEkycVerificationResultDto>.Failure(
-                "Bạn cần đồng ý điều khoản xử lý dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP trước khi thực hiện eKYC.");
+                "Bạn cần đồng ý điều khoản xử lý dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP trước khi xác thực CCCD.");
         }
 
         var consentAtUtc = DateTime.UtcNow;
 
-        // 2. Gọi Microservice AI eKYC (Zero-Retention: truyền trực tiếp Stream trên RAM, không lưu file)
-        var ekycResult = await _ekycService.VerifyIdentityAsync(
-            command.CardImageStream,
-            command.CardImageFileName,
-            command.SelfieImageStream,
-            command.SelfieImageFileName,
-            cancellationToken);
+        // 2. Phân tích dữ liệu mã QR trên CCCD (Phương án A: Chỉ dùng Quét QR / thông tin CCCD, không lưu ảnh & không dùng Face Matching)
+        TryParseCccdQrPayload(command.QrRawPayload, out var qrData);
 
-        if (!ekycResult.Success)
-        {
-            return Result<RecruiterEkycVerificationResultDto>.Failure(
-                string.IsNullOrWhiteSpace(ekycResult.Message)
-                    ? "Không thể kết nối hoặc xử lý hình ảnh tại dịch vụ AI eKYC."
-                    : ekycResult.Message);
-        }
-
-        // 3. Kiểm tra kết quả so khớp khuôn mặt (Face Matching)
-        var faceMatch = ekycResult.FaceMatch;
-        if (faceMatch is null || !faceMatch.IsMatched)
-        {
-            var scoreText = faceMatch != null ? $" (Độ khớp: {faceMatch.SimilarityScore:F1}%)" : string.Empty;
-            return Result<RecruiterEkycVerificationResultDto>.Failure(
-                $"Khuôn mặt trong ảnh Selfie không khớp với ảnh chân dung trên thẻ CCCD{scoreText}. Vui lòng chụp rõ nét trong điều kiện đủ sáng.");
-        }
-
-        // 4. Trích xuất & đối chiếu thông tin CCCD (ưu tiên kết quả OCR từ AI, hỗ trợ đối chiếu với thông tin kê khai)
-        var ocr = ekycResult.Ocr;
-        var rawCccd = !string.IsNullOrWhiteSpace(ocr?.IdNumber)
-            ? ocr.IdNumber.Trim()
-            : command.DeclaredIdNumber?.Trim();
-
+        var rawCccd = qrData?.IdNumber ?? command.DeclaredIdNumber?.Trim();
         if (string.IsNullOrWhiteSpace(rawCccd))
         {
             return Result<RecruiterEkycVerificationResultDto>.Failure(
-                "Không thể đọc rõ số CCCD 12 số trên ảnh thẻ. Vui lòng chụp ảnh mặt trước CCCD rõ nét hoặc nhập chính xác số CCCD 12 số để đối chiếu.");
+                "Vui lòng quét mã QR trên thẻ CCCD hoặc nhập đầy đủ số CCCD 12 chữ số.");
         }
 
-        // Nếu cả OCR và người dùng đều cung cấp số CCCD, kiểm tra xem có trùng khớp không
-        if (!string.IsNullOrWhiteSpace(ocr?.IdNumber) &&
-            !string.IsNullOrWhiteSpace(command.DeclaredIdNumber) &&
-            !string.Equals(ocr.IdNumber.Trim(), command.DeclaredIdNumber.Trim(), StringComparison.Ordinal))
-        {
-            return Result<RecruiterEkycVerificationResultDto>.Failure(
-                "Số CCCD bạn nhập không khớp với số CCCD quét được trên ảnh thẻ.");
-        }
+        var fullName = qrData?.FullName ?? command.DeclaredFullName?.Trim();
+        var dobStr = qrData?.DateOfBirth ?? command.DeclaredDateOfBirth?.Trim();
+        var genderStr = qrData?.Gender ?? command.DeclaredGender?.Trim();
+        var expiryStr = command.DeclaredExpiryDate?.Trim();
 
-        var fullName = !string.IsNullOrWhiteSpace(ocr?.FullName)
-            ? ocr.FullName.Trim()
-            : command.DeclaredFullName?.Trim();
-
-        var dobStr = !string.IsNullOrWhiteSpace(ocr?.DateOfBirth)
-            ? ocr.DateOfBirth.Trim()
-            : command.DeclaredDateOfBirth?.Trim();
-
-        var genderStr = !string.IsNullOrWhiteSpace(ocr?.Gender)
-            ? ocr.Gender.Trim()
-            : command.DeclaredGender?.Trim();
-
-        var expiryStr = !string.IsNullOrWhiteSpace(ocr?.ExpiryDate)
-            ? ocr.ExpiryDate.Trim()
-            : command.DeclaredExpiryDate?.Trim();
-
-        // 5. Kiểm tra cấu trúc 12 số CCCD chuẩn Bộ Công An
+        // 3. Kiểm tra cấu trúc 12 số CCCD chuẩn Bộ Công An
         if (!ValidateVietnameseCccd(rawCccd, dobStr, out var cccdValidationError, out var parsedDob, out var inferredGender))
         {
             return Result<RecruiterEkycVerificationResultDto>.Failure(cccdValidationError);
         }
 
-        // 6. Kiểm tra hạn sử dụng thẻ CCCD
+        // 4. Kiểm tra hạn sử dụng thẻ CCCD (nếu có)
         DateOnly? expiryDate = null;
-        if (ocr?.IsExpired == true)
-        {
-            return Result<RecruiterEkycVerificationResultDto>.Failure("Thẻ CCCD của bạn đã hết hạn sử dụng. Vui lòng sử dụng thẻ CCCD còn hiệu lực.");
-        }
         if (!string.IsNullOrWhiteSpace(expiryStr) && TryParseDate(expiryStr, out var exp))
         {
             expiryDate = exp;
@@ -176,8 +125,7 @@ public class VerifyRecruiterEkycHandler
             ? fullName.ToUpperInvariant()
             : (user.FullName ?? user.Username).ToUpperInvariant();
 
-        var verifiedAtUtc = DateTime.UtcNow;
-        var scoreDecimal = Math.Round((decimal)faceMatch.SimilarityScore, 2);
+        var nowUtc = DateTime.UtcNow;
 
         if (recruiter is null)
         {
@@ -192,8 +140,7 @@ public class VerifyRecruiterEkycHandler
                 CitizenIdEncrypted = citizenIdEncrypted,
                 VerifiedFullName = verifiedFullName,
                 CccdExpiryDate = expiryDate,
-                FaceMatchScore = scoreDecimal,
-                VerifiedAtUtc = verifiedAtUtc,
+                VerifiedAtUtc = nowUtc,
                 PrivacyConsentAtUtc = consentAtUtc
             };
             await _recruiterRepository.AddAsync(recruiter, cancellationToken);
@@ -206,8 +153,7 @@ public class VerifyRecruiterEkycHandler
             recruiter.CitizenIdEncrypted = citizenIdEncrypted;
             recruiter.VerifiedFullName = verifiedFullName;
             recruiter.CccdExpiryDate = expiryDate;
-            recruiter.FaceMatchScore = scoreDecimal;
-            recruiter.VerifiedAtUtc = verifiedAtUtc;
+            recruiter.VerifiedAtUtc = nowUtc;
             recruiter.PrivacyConsentAtUtc = consentAtUtc;
             await _recruiterRepository.UpdateAsync(recruiter, cancellationToken);
         }
@@ -219,20 +165,62 @@ public class VerifyRecruiterEkycHandler
             user.DateOfBirth = parsedDob.Value;
         if (inferredGender.HasValue)
             user.Gender = inferredGender.Value;
-        user.UpdatedAtUtc = verifiedAtUtc;
+        user.UpdatedAtUtc = nowUtc;
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<RecruiterEkycVerificationResultDto>.Success(new RecruiterEkycVerificationResultDto(
             IsVerified: true,
-            Message: "Xác minh danh tính Nhà tuyển dụng (eKYC) thành công.",
+            Message: "Xác thực thông tin CCCD thành công.",
             CitizenIdMasked: citizenIdMasked,
             VerifiedFullName: verifiedFullName,
             CccdExpiryDate: expiryDate,
-            FaceMatchScore: scoreDecimal,
-            VerifiedAtUtc: verifiedAtUtc,
+            VerifiedAtUtc: nowUtc,
             PrivacyConsentAtUtc: consentAtUtc
         ));
+    }
+
+    private sealed record CccdQrData(
+        string IdNumber,
+        string? FullName,
+        string? DateOfBirth,
+        string? Gender);
+
+    private static bool TryParseCccdQrPayload(string? rawPayload, out CccdQrData? qrData)
+    {
+        qrData = null;
+        if (string.IsNullOrWhiteSpace(rawPayload))
+            return false;
+
+        // Định dạng QR CCCD Việt Nam: SốCCCD|SốCMND|HọTên|ddMMyyyy|GiớiTính|NơiThườngTrú|NgàyCấp
+        var parts = rawPayload.Trim().Split('|');
+        if (parts.Length < 5)
+            return false;
+
+        var idNumber = parts[0].Trim();
+        if (!Regex.IsMatch(idNumber, @"^\d{12}$"))
+            return false;
+
+        var fullName = parts[2].Trim();
+        var rawDob = parts[3].Trim();
+        string? formattedDob = null;
+        if (Regex.IsMatch(rawDob, @"^\d{8}$"))
+        {
+            formattedDob = $"{rawDob[..2]}/{rawDob[2..4]}/{rawDob[4..8]}";
+        }
+        else if (!string.IsNullOrWhiteSpace(rawDob))
+        {
+            formattedDob = rawDob;
+        }
+
+        var gender = parts[4].Trim();
+
+        qrData = new CccdQrData(
+            IdNumber: idNumber,
+            FullName: string.IsNullOrWhiteSpace(fullName) ? null : fullName,
+            DateOfBirth: formattedDob,
+            Gender: string.IsNullOrWhiteSpace(gender) ? null : gender);
+        return true;
     }
 
     private static bool ValidateVietnameseCccd(

@@ -11,6 +11,9 @@ class JobSummaryDto {
   final double latitude;
   final double longitude;
   final num? salaryPerHour;
+  final String? salaryType;
+  final num? salary;
+  final String? salaryDisplay;
   final bool urgent;
   final double? distanceKm;
   final String? nextWorkDate;
@@ -32,6 +35,9 @@ class JobSummaryDto {
     required this.latitude,
     required this.longitude,
     this.salaryPerHour,
+    this.salaryType,
+    this.salary,
+    this.salaryDisplay,
     required this.urgent,
     this.distanceKm,
     this.nextWorkDate,
@@ -55,6 +61,9 @@ class JobSummaryDto {
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
       salaryPerHour: json['salaryPerHour'] as num?,
+      salaryType: json['salaryType'] as String?,
+      salary: json['salary'] as num?,
+      salaryDisplay: json['salaryDisplay'] as String?,
       urgent: json['urgent'] as bool? ?? false,
       distanceKm: (json['distanceKm'] as num?)?.toDouble(),
       nextWorkDate: json['nextWorkDate'] as String?,
@@ -144,6 +153,9 @@ class JobDetailDto {
   final double latitude;
   final double longitude;
   final num? salaryPerHour;
+  final String? salaryType;
+  final num? salary;
+  final String? salaryDisplay;
   final String? createdAtUtc;
   final String? expiredAtUtc;
   final int categoryId;
@@ -165,6 +177,9 @@ class JobDetailDto {
     required this.latitude,
     required this.longitude,
     this.salaryPerHour,
+    this.salaryType,
+    this.salary,
+    this.salaryDisplay,
     this.createdAtUtc,
     this.expiredAtUtc,
     required this.categoryId,
@@ -201,6 +216,9 @@ class JobDetailDto {
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
       salaryPerHour: json['salaryPerHour'] as num?,
+      salaryType: json['salaryType'] as String?,
+      salary: json['salary'] as num?,
+      salaryDisplay: json['salaryDisplay'] as String?,
       createdAtUtc: json['createdAtUtc'] as String?,
       expiredAtUtc: json['expiredAtUtc'] as String?,
       categoryId: json['categoryId'] as int? ?? 0,
@@ -222,6 +240,9 @@ class MatchingJobDto {
   final String companyName;
   final String category;
   final num salaryPerHour;
+  final String? salaryType;
+  final num? salary;
+  final String? salaryDisplay;
   final double distanceKm;
   final double matchScore;
   final List<String> highlights;
@@ -232,6 +253,9 @@ class MatchingJobDto {
     required this.companyName,
     required this.category,
     required this.salaryPerHour,
+    this.salaryType,
+    this.salary,
+    this.salaryDisplay,
     required this.distanceKm,
     required this.matchScore,
     required this.highlights,
@@ -250,6 +274,9 @@ class MatchingJobDto {
       companyName: (json['companyName'] ?? '').toString(),
       category: (json['category'] ?? '').toString(),
       salaryPerHour: json['salaryPerHour'] as num? ?? 0,
+      salaryType: json['salaryType'] as String?,
+      salary: json['salary'] as num?,
+      salaryDisplay: json['salaryDisplay'] as String?,
       distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
       matchScore: (json['matchScore'] as num?)?.toDouble() ?? 0.0,
       highlights: highlightsList,

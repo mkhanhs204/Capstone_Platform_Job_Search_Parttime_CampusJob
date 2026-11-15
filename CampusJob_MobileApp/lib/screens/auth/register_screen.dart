@@ -91,6 +91,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -113,10 +114,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 CustomTextField(
                   controller: _fullNameController,
                   label: 'Họ và tên',
-                  hint: 'vd: Nguyễn Văn A',
+                  hint: 'Nhập họ và tên',
                   prefixIcon: Icons.badge_outlined,
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Vui lòng nhập họ tên' : null,
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? 'Vui lòng nhập họ và tên.'
+                      : null,
                 ),
                 const SizedBox(height: 14),
 
@@ -124,11 +126,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 CustomTextField(
                   controller: _usernameController,
                   label: 'Tên tài khoản',
-                  hint: 'vd: nguyenvana',
+                  hint: 'Nhập tên đăng nhập (4–30 ký tự, không chứa ký tự đặc biệt)',
                   prefixIcon: Icons.account_circle_outlined,
-                  validator: (v) => v == null || v.trim().isEmpty
-                      ? 'Vui lòng nhập tên tài khoản'
-                      : null,
+                  validator: (v) {
+                    final trimmed = v?.trim() ?? '';
+                    if (trimmed.isEmpty) {
+                      return 'Vui lòng nhập tên đăng nhập.';
+                    }
+                    if (trimmed.length < 4 || trimmed.length > 30) {
+                      return 'Tên đăng nhập phải từ 4–30 ký tự.';
+                    }
+                    if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(trimmed)) {
+                      return 'Tên đăng nhập chỉ được chứa chữ cái, số và dấu gạch dưới (_).';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 14),
 
@@ -136,15 +148,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 CustomTextField(
                   controller: _emailController,
                   label: 'Email sinh viên',
-                  hint: 'vd: student@campus.edu.vn',
+                  hint: 'Nhập địa chỉ email',
                   prefixIcon: Icons.email_outlined,
                   keyboardType: TextInputType.emailAddress,
                   validator: (v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return 'Vui lòng nhập email';
+                    final trimmed = v?.trim() ?? '';
+                    if (trimmed.isEmpty) {
+                      return 'Vui lòng nhập địa chỉ email.';
                     }
-                    if (!v.contains('@')) {
-                      return 'Email không hợp lệ';
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed)) {
+                      return 'Email không đúng định dạng (ví dụ: name@domain.com).';
                     }
                     return null;
                   },
@@ -155,9 +168,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 CustomTextField(
                   controller: _phoneController,
                   label: 'Số điện thoại',
-                  hint: 'vd: 0912345678',
+                  hint: 'Nhập số điện thoại',
                   prefixIcon: Icons.phone_outlined,
                   keyboardType: TextInputType.phone,
+                  validator: (v) {
+                    final trimmed = v?.trim() ?? '';
+                    if (trimmed.isNotEmpty &&
+                        !RegExp(r'^(0|\+84)\d{9,10}$').hasMatch(trimmed)) {
+                      return 'Số điện thoại không hợp lệ (10–11 chữ số).';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 14),
 
@@ -165,7 +186,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 CustomTextField(
                   controller: _passwordController,
                   label: 'Mật khẩu',
-                  hint: 'Tối thiểu 6 ký tự',
+                  hint: 'Nhập mật khẩu (tối thiểu 8 ký tự, gồm số và ký tự đặc biệt)',
                   prefixIcon: Icons.lock_outline,
                   obscureText: _obscurePassword,
                   suffixIcon: IconButton(
@@ -180,8 +201,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       });
                     },
                   ),
-                  validator: (v) =>
-                      v == null || v.length < 6 ? 'Mật khẩu tối thiểu 6 ký tự' : null,
+                  validator: (v) {
+                    if (v == null || v.isEmpty) {
+                      return 'Vui lòng nhập mật khẩu.';
+                    }
+                    if (v.length < 8 ||
+                        !RegExp(r'\d').hasMatch(v) ||
+                        !RegExp(r'[^A-Za-z0-9]').hasMatch(v)) {
+                      return 'Mật khẩu cần ít nhất 8 ký tự, bao gồm ít nhất 1 chữ số và 1 ký tự đặc biệt (VD: @, #, \$, !).';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 14),
 
@@ -189,12 +219,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 CustomTextField(
                   controller: _confirmPasswordController,
                   label: 'Nhập lại mật khẩu',
-                  hint: 'Xác nhận lại mật khẩu',
+                  hint: 'Nhập lại mật khẩu',
                   prefixIcon: Icons.lock_clock_outlined,
                   obscureText: _obscurePassword,
                   validator: (v) {
+                    if (v == null || v.isEmpty) {
+                      return 'Vui lòng xác nhận mật khẩu.';
+                    }
                     if (v != _passwordController.text) {
-                      return 'Mật khẩu nhập lại không khớp';
+                      return 'Mật khẩu xác nhận chưa khớp.';
                     }
                     return null;
                   },

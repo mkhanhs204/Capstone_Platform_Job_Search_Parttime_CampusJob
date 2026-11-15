@@ -198,32 +198,21 @@ export default function Backups() {
       title="Sao lưu & khôi phục dữ liệu"
       intro="Quản lý bản sao lưu cơ sở dữ liệu và phục hồi hệ thống khi cần thiết."
       action={
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={refresh}
-            disabled={loading}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#334155] transition-colors hover:border-[#94A3B8] hover:bg-[#F8FAFC] disabled:opacity-50"
-            title="Làm mới danh sách"
-          >
-            <span className={`size-2 rounded-full ${summary.error || backups.error || restores.error ? "bg-[#DC2626]" : "bg-[#16A34A]"}`} />
-            <span>{loading ? "Đang tải…" : "Làm mới"}</span>
-          </button>
-          <Button
-            variant="primary"
-            disabled={running || unavailable}
-            onClick={() => { setRetry(null); setCreate(true) }}
-          >
-            <HistoryIcon name="backup" />
-            Tạo bản sao lưu
-          </Button>
-        </div>
+        <Button
+          variant="primary"
+          disabled={running || unavailable}
+          onClick={() => { setRetry(null); setCreate(true) }}
+          className="!px-5 !py-2.5 cursor-pointer"
+        >
+          <HistoryIcon name="backup" />
+          Tạo bản sao lưu
+        </Button>
       }
     >
 
       {running && (
-        <div role="status" className="mb-5 flex items-center gap-3 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-xs font-medium text-[#1D4ED8]">
-          <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-[#1D4ED8] border-t-transparent" />
+        <div role="status" className="mb-5 flex items-center gap-3 rounded-2xl border border-brand/25 bg-sky/75 px-4 py-3 text-xs font-semibold text-brand">
+          <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-brand border-t-transparent" />
           <span>Hệ thống đang xử lý tác vụ. Trạng thái sẽ tự động cập nhật.</span>
         </div>
       )}
@@ -234,10 +223,10 @@ export default function Backups() {
       <AdminBackupSummary data={summaryData} />
 
       {/* Cấu hình Lịch sao lưu tự động */}
-      <Card className="mb-6 border border-[#E2E8F0] bg-white p-5">
+      <Card className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${autoScheduleEnabled ? "bg-[#EFF6FF] text-[#2563EB]" : "bg-[#F1F5F9] text-[#64748B]"}`}>
+            <span className={`grid size-11 shrink-0 place-items-center rounded-2xl ${autoScheduleEnabled ? "bg-sky text-brand" : "bg-slate-100 text-ink-soft"}`}>
               <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" />
                 <path d="M12 7v5l3 2" />
@@ -245,15 +234,15 @@ export default function Backups() {
             </span>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-[#111827]">Lịch sao lưu tự động</h2>
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  autoScheduleEnabled ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#F1F5F9] text-[#475569]"
+                <h2 className="font-display text-base font-bold text-navy">Lịch sao lưu tự động</h2>
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[11px] font-bold ${
+                  autoScheduleEnabled ? "bg-mint text-[#12793a]" : "bg-slate-100 text-ink-soft"
                 }`}>
-                  <span className={`size-1.5 rounded-full ${autoScheduleEnabled ? "bg-[#16A34A]" : "bg-[#94A3B8]"}`} />
+                  <span className={`size-1.5 rounded-full ${autoScheduleEnabled ? "bg-[#12793a]" : "bg-slate-400"}`} />
                   {autoScheduleEnabled ? "Đang bật" : "Đang tắt"}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-[#64748B]">
+              <p className="mt-1 text-xs text-ink-soft">
                 Tự động sao lưu định kỳ và giữ tối đa 30 bản gần nhất (tự động xóa bản cũ sau 30 ngày).
               </p>
             </div>
@@ -271,18 +260,18 @@ export default function Backups() {
                   setScheduleFrequency(next)
                   showAdminToast("Đã lưu lịch sao lưu tự động.")
                 }}
-                className="h-9 appearance-none rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-3 pr-8 text-xs font-semibold text-[#334155] focus:border-[#2563EB] focus:bg-white focus:outline-none disabled:opacity-50"
+                className="h-9.5 appearance-none rounded-full border border-slate-200/90 bg-snow pl-4 pr-9 text-xs font-semibold text-navy focus:border-brand focus:bg-white focus:outline-none disabled:opacity-50 cursor-pointer"
               >
                 <option value="daily_02">Hàng ngày lúc 02:00</option>
                 <option value="every_12h">Mỗi 12 giờ (02:00 & 14:00)</option>
                 <option value="weekly_sun">Chủ nhật hàng tuần lúc 02:00</option>
               </select>
-              <svg className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#64748B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </div>
 
-            <div className="hidden h-5 w-px bg-[#E2E8F0] sm:block" />
+            <div className="hidden h-5 w-px bg-slate-200 sm:block" />
 
             <Toggle
               on={autoScheduleEnabled}
@@ -297,23 +286,23 @@ export default function Backups() {
       </Card>
 
       {/* Bảng Lịch sử sao lưu & Lịch sử khôi phục */}
-      <Card className="border border-[#E2E8F0] bg-white">
+      <Card>
         {/* Header & Segmented Tabs */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveTab("backups")}
-              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === "backups"
-                  ? "bg-[#2563EB] text-white shadow-xs"
-                  : "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0] hover:text-[#111827]"
+                  ? "bg-brand text-white shadow-xs"
+                  : "bg-snow text-ink-soft hover:bg-slate-100 hover:text-navy"
               }`}
             >
               <HistoryIcon name="backup" />
               <span>Lịch sử sao lưu</span>
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                activeTab === "backups" ? "bg-white/20 text-white" : "bg-white text-[#334155]"
+                activeTab === "backups" ? "bg-white/20 text-white" : "bg-white text-navy shadow-2xs"
               }`}>
                 {summaryData?.totalBackups ?? backups.data?.items.length ?? 0}
               </span>
@@ -322,24 +311,24 @@ export default function Backups() {
             <button
               type="button"
               onClick={() => setActiveTab("restores")}
-              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === "restores"
-                  ? "bg-[#2563EB] text-white shadow-xs"
-                  : "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0] hover:text-[#111827]"
+                  ? "bg-brand text-white shadow-xs"
+                  : "bg-snow text-ink-soft hover:bg-slate-100 hover:text-navy"
               }`}
             >
               <HistoryIcon name="restore" />
               <span>Lịch sử khôi phục</span>
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                activeTab === "restores" ? "bg-white/20 text-white" : "bg-white text-[#334155]"
+                activeTab === "restores" ? "bg-white/20 text-white" : "bg-white text-navy shadow-2xs"
               }`}>
                 {restores.data ? (restores.data.hasMore ? `${restores.data.items.length}+` : restores.data.items.length) : 0}
               </span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-1 rounded-full border border-slate-200/85 bg-slate-50/80 p-1">
               {([
                 { id: "ALL", label: "Tất cả" },
                 { id: "COMPLETED", label: "Hoàn tất" },
@@ -349,10 +338,10 @@ export default function Backups() {
                   key={pill.id}
                   type="button"
                   onClick={() => setStatusFilter(pill.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                     statusFilter === pill.id
-                      ? "bg-white text-[#111827] shadow-2xs"
-                      : "text-[#64748B] hover:text-[#111827]"
+                      ? "bg-white text-navy shadow-2xs"
+                      : "text-ink-soft hover:text-navy"
                   }`}
                 >
                   {pill.label}
@@ -361,7 +350,7 @@ export default function Backups() {
             </div>
 
             <div className="relative">
-              <svg className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#64748B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="8" />
                 <path d="m21 21-4.3-4.3" />
               </svg>
@@ -370,7 +359,7 @@ export default function Backups() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={activeTab === "backups" ? "Tìm bản sao lưu..." : "Tìm lịch sử khôi phục..."}
-                className="h-9 w-52 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-8 pr-3 text-xs text-[#111827] placeholder:text-[#64748B] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                className="h-9 w-56 rounded-full border border-slate-200/90 bg-snow pl-9 pr-3.5 text-xs text-navy placeholder:text-ink-soft focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/15"
               />
             </div>
           </div>
@@ -386,43 +375,43 @@ export default function Backups() {
             />
             {backups.data && (
               <>
-                <div className="overflow-x-auto">
-                  <table className="w-full">
+                <div className="overflow-x-auto rounded-[22px] border-2 border-slate-400/75 bg-white">
+                  <table className="w-full text-left">
                     <caption className="sr-only">Lịch sử các bản sao lưu hệ thống</caption>
-                    <thead className="border-y border-[#E2E8F0] bg-[#F8FAFC]">
+                    <thead className="border-b border-slate-200/80 bg-snow">
                       <tr>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <th scope="col" className="whitespace-nowrap pl-4 pr-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           Bản sao lưu
                         </th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <th scope="col" className="whitespace-nowrap px-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           <button
                             type="button"
                             onClick={() => toggleSort("sizeBytes")}
-                            className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-[#64748B] hover:text-[#111827]"
+                            className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-ink-soft hover:text-navy cursor-pointer"
                           >
                             <span>Dung lượng</span>
                             <SortIndicator active={sortField === "sizeBytes"} dir={sortDir} />
                           </button>
                         </th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <th scope="col" className="whitespace-nowrap px-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           <button
                             type="button"
                             onClick={() => toggleSort("createdAtUtc")}
-                            className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-[#64748B] hover:text-[#111827]"
+                            className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-ink-soft hover:text-navy cursor-pointer"
                           >
                             <span>Thời gian tạo</span>
                             <SortIndicator active={sortField === "createdAtUtc"} dir={sortDir} />
                           </button>
                         </th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <th scope="col" className="whitespace-nowrap px-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           Trạng thái
                         </th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <th scope="col" className="whitespace-nowrap pl-3 pr-4 py-3.5 text-right text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           Thao tác
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E2E8F0]">
+                    <tbody className="divide-y divide-slate-100">
                       {filteredBackups.map((backup) => {
                         const manual = isManualBackup(backup)
                         const hasChecksum = !!backup.sha256?.trim()
@@ -430,31 +419,31 @@ export default function Backups() {
                         return (
                           <tr
                             key={backup.id}
-                            className={`transition-colors hover:bg-[#F8FAFC] ${isFailed ? "border-l-[3px] border-l-[#DC2626] bg-[#FEF2F2]/30" : ""}`}
+                            className={`transition-colors hover:bg-sky/25 ${isFailed ? "border-l-[3px] border-l-danger bg-rose-50/40" : ""}`}
                           >
                             {/* Cột 1: Tên bản sao lưu + Loại & Ghi chú */}
-                            <td className="px-4 py-3.5">
+                            <td className="pl-4 pr-3 py-3.5">
                               <button
                                 type="button"
                                 onClick={() => setDetail({ kind: "backup", id: backup.id })}
-                                className="group flex items-start gap-3 text-left"
+                                className="group flex items-start gap-2.5 text-left cursor-pointer"
                               >
-                                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-[#EFF6FF] text-[#2563EB] group-hover:bg-[#DBEAFE]">
+                                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-2xl bg-sky text-brand group-hover:bg-brand group-hover:text-white transition-colors">
                                   <HistoryIcon name="backup" />
                                 </span>
-                                <span className="min-w-0 max-w-[240px] sm:max-w-[290px]">
+                                <span className="min-w-0 max-w-[180px] lg:max-w-[215px] xl:max-w-[245px]">
                                   <span
                                     title={backup.backupName}
-                                    className="block truncate font-mono text-xs font-semibold text-[#111827] group-hover:text-[#2563EB]"
+                                    className="block truncate font-mono text-xs font-bold text-navy group-hover:text-brand"
                                   >
                                     {backup.backupName}
                                   </span>
-                                  <span className="mt-1 flex items-center gap-1.5 text-xs text-[#64748B]">
+                                  <span className="mt-1 flex items-center gap-1.5 text-xs text-ink-soft">
                                     <span
-                                      className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${
                                         manual
-                                          ? "bg-[#EFF6FF] text-[#1D4ED8]"
-                                          : "bg-[#F1F5F9] text-[#475569]"
+                                          ? "bg-sky text-brand"
+                                          : "bg-slate-100 text-ink-soft"
                                       }`}
                                     >
                                       {manual ? "Thủ công" : "Tự động"}
@@ -467,8 +456,8 @@ export default function Backups() {
                             </td>
 
                             {/* Cột 2: Dung lượng + Toàn vẹn SHA-256 gọn */}
-                            <td className="whitespace-nowrap px-4 py-3.5">
-                              <div className="font-mono text-xs font-semibold tabular-nums text-[#111827]">
+                            <td className="whitespace-nowrap px-3 py-3.5">
+                              <div className="font-mono text-xs font-bold tabular-nums text-navy">
                                 {formatBytes(backup.sizeBytes)}
                               </div>
                               {hasChecksum && (
@@ -476,7 +465,7 @@ export default function Backups() {
                                   type="button"
                                   onClick={() => copyText(backup.sha256!, "mã SHA-256")}
                                   title={`SHA-256: ${backup.sha256}\nBấm để sao chép`}
-                                  className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#166534] hover:underline"
+                                  className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#12793a] hover:underline cursor-pointer"
                                 >
                                   <HistoryIcon name="shield" />
                                   <span>SHA-256 hợp lệ</span>
@@ -485,22 +474,27 @@ export default function Backups() {
                             </td>
 
                             {/* Cột 3: Thời gian tạo */}
-                            <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium tabular-nums text-[#334155]">
-                              {backupDate(backup.createdAtUtc, "time")} · {backupDate(backup.createdAtUtc)}
+                            <td className="whitespace-nowrap px-3 py-3.5">
+                              <div className="font-mono text-xs font-bold tabular-nums text-navy">
+                                {backupDate(backup.createdAtUtc, "time")}
+                              </div>
+                              <div className="font-mono text-[11px] tabular-nums text-ink-soft">
+                                {backupDate(backup.createdAtUtc)}
+                              </div>
                             </td>
 
                             {/* Cột 4: Trạng thái */}
-                            <td className="whitespace-nowrap px-4 py-3.5">
+                            <td className="whitespace-nowrap px-3 py-3.5">
                               <StatusBadge value={backup.status} />
                             </td>
 
                             {/* Cột 5: Thao tác */}
-                            <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                            <td className="whitespace-nowrap pl-3 pr-4 py-3.5 text-right">
                               <div className="relative inline-flex items-center justify-end gap-2">
                                 {isFailed ? (
                                   <button
                                     type="button"
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE] disabled:cursor-not-allowed disabled:opacity-40"
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-brand/25 bg-sky/75 px-3.5 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-sky disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                                     disabled={running || unavailable}
                                     onClick={() => { setRetry(backup); setCreate(true) }}
                                   >
@@ -510,7 +504,7 @@ export default function Backups() {
                                 ) : (
                                   <button
                                     type="button"
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-1.5 text-xs font-semibold text-[#B45309] transition-colors hover:border-[#F59E0B] hover:bg-[#FEF3C7] disabled:cursor-not-allowed disabled:opacity-40"
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-butter/70 px-3.5 py-1.5 text-xs font-semibold text-[#8a6a00] transition-colors hover:border-amber-300 hover:bg-butter disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                                     disabled={!canRestoreBackup(backup) || running || unavailable}
                                     title={
                                       !canRestoreBackup(backup)
@@ -527,7 +521,7 @@ export default function Backups() {
                                 <div className="relative">
                                   <button
                                     type="button"
-                                    className="grid size-8 place-items-center rounded-lg border border-transparent text-[#64748B] transition-colors hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#111827]"
+                                    className="grid size-8 place-items-center rounded-full border border-transparent text-ink-soft transition-colors hover:border-slate-200 hover:bg-snow hover:text-navy cursor-pointer"
                                     aria-label={`Tùy chọn cho bản sao lưu ${backup.backupName}`}
                                     title="Thao tác khác"
                                     onClick={(e) => {
@@ -541,7 +535,7 @@ export default function Backups() {
                                   {openMenuId === backup.id && (
                                     <div
                                       onClick={(e) => e.stopPropagation()}
-                                      className="absolute right-0 top-9 z-30 w-40 rounded-xl border border-[#E2E8F0] bg-white p-1.5 text-left shadow-lg"
+                                      className="absolute right-0 top-9 z-30 w-44 rounded-2xl border border-slate-200/85 bg-white p-1.5 text-left shadow-xl"
                                     >
                                       <button
                                         type="button"
@@ -549,7 +543,7 @@ export default function Backups() {
                                           setOpenMenuId(null)
                                           setDetail({ kind: "backup", id: backup.id })
                                         }}
-                                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#111827] hover:bg-[#F8FAFC]"
+                                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-navy hover:bg-snow cursor-pointer"
                                       >
                                         <HistoryIcon name="backup" />
                                         <span>Xem chi tiết</span>
@@ -596,75 +590,77 @@ export default function Backups() {
             />
             {restores.data && (
               <>
-                <div className="overflow-x-auto">
-                  <table className="w-full">
+                <div className="overflow-x-auto rounded-[22px] border-2 border-slate-400/75 bg-white">
+                  <table className="w-full text-left">
                     <caption className="sr-only">Lịch sử khôi phục dữ liệu</caption>
-                    <thead className="border-y border-[#E2E8F0] bg-[#F8FAFC]">
+                    <thead className="border-b border-slate-200/80 bg-snow">
                       <tr>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <th scope="col" className="whitespace-nowrap pl-4 pr-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           Bản sao lưu nguồn
                         </th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                          Cơ sở dữ liệu đích
+                        <th scope="col" title="Cơ sở dữ liệu đích" className="whitespace-nowrap px-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+                          CSDL đích
                         </th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                          Thời gian bắt đầu
+                        <th scope="col" className="whitespace-nowrap px-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+                          Thời gian
                         </th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                          Thời gian hoàn tất
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <th scope="col" className="whitespace-nowrap px-3 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           Trạng thái
                         </th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        <th scope="col" className="whitespace-nowrap pl-3 pr-4 py-3.5 text-right text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           Thao tác
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E2E8F0]">
+                    <tbody className="divide-y divide-slate-100">
                       {filteredRestores.map((row) => {
                         const isApplyPrimary = !!row.reason?.includes("[APPLY_TO_PRIMARY]")
+                        const startTime = row.startedAtUtc ? backupDate(row.startedAtUtc, "time") : null
+                        const startDate = row.startedAtUtc ? backupDate(row.startedAtUtc, "date") : null
+                        const endTime = row.completedAtUtc ? backupDate(row.completedAtUtc, "time") : null
+                        const endDate = row.completedAtUtc ? backupDate(row.completedAtUtc, "date") : null
+                        const crossDay = !!(startDate && endDate && endDate !== startDate)
                         return (
-                        <tr key={row.id} className="transition-colors hover:bg-[#F8FAFC]">
+                        <tr
+                          key={row.id}
+                          onClick={() => setDetail({ kind: "restore", id: row.id })}
+                          className="group cursor-pointer transition-colors hover:bg-sky/25"
+                        >
                           {/* Cột 1: Bản sao lưu nguồn */}
-                          <td className="px-4 py-3.5">
-                            <button
-                              type="button"
-                              onClick={() => setDetail({ kind: "restore", id: row.id })}
-                              className="group flex items-center gap-3 text-left"
-                            >
-                              <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#FFFBEB] text-[#B45309] transition-colors group-hover:bg-[#FEF3C7]">
+                          <td className="pl-4 pr-3 py-3.5">
+                            <div className="flex items-center gap-2.5 text-left">
+                              <div className="grid size-8 shrink-0 place-items-center rounded-2xl bg-butter text-[#8a6a00] transition-colors group-hover:bg-sun group-hover:text-navy">
                                 <HistoryIcon name="restore" />
                               </div>
-                              <span className="min-w-0 max-w-[190px] lg:max-w-[240px]">
+                              <div className="min-w-0 max-w-[170px] lg:max-w-[205px] xl:max-w-[235px]">
                                 <span
-                                  className="block truncate font-mono text-xs font-semibold text-[#111827] group-hover:text-[#2563EB]"
+                                  className="block truncate font-mono text-xs font-bold text-navy group-hover:text-brand"
                                   title={row.backupName ?? `#${row.backupId}`}
                                 >
                                   {row.backupName ?? `#${row.backupId}`}
                                 </span>
-                                <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#64748B]">
-                                  <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-soft">
+                                  <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                     isApplyPrimary
-                                      ? "bg-[#FEE2E2] text-[#B91C1C]"
-                                      : "bg-[#FEF3C7] text-[#92400E]"
+                                      ? "bg-pink text-[#b4235a]"
+                                      : "bg-butter text-[#8a6a00]"
                                   }`}>
                                     {isApplyPrimary ? "Ghi đè DB chính" : "Khôi phục kiểm tra"}
                                   </span>
                                   <span>·</span>
-                                  <span>Mã #{row.id}</span>
+                                  <span className="whitespace-nowrap">Mã #{row.id}</span>
                                 </span>
-                              </span>
-                            </button>
+                              </div>
+                            </div>
                           </td>
 
                           {/* Cột 2: Cơ sở dữ liệu đích */}
-                          <td className="px-4 py-3.5">
+                          <td className="px-3 py-3.5">
                             <span
                               title={row.targetDatabase || "campusjob_restore"}
-                              className="inline-flex max-w-[190px] xl:max-w-[230px] items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 font-mono text-xs font-semibold text-[#334155]"
+                              className="inline-flex max-w-[155px] xl:max-w-[190px] items-center gap-1.5 rounded-full border border-slate-200/90 bg-snow px-2.5 py-1 font-mono text-xs font-semibold text-navy"
                             >
-                              <svg className="size-3.5 shrink-0 text-[#64748B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <svg className="size-3.5 shrink-0 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <ellipse cx="12" cy="5" rx="9" ry="3" />
                                 <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
                                 <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
@@ -673,49 +669,33 @@ export default function Backups() {
                             </span>
                           </td>
 
-                          {/* Cột 3: Thời gian bắt đầu */}
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            {row.startedAtUtc ? (
+                          {/* Cột 3: Thời gian bắt đầu & hoàn tất */}
+                          <td className="whitespace-nowrap px-3 py-3.5">
+                            {startTime && startDate ? (
                               <div>
-                                <div className="font-mono text-xs font-semibold tabular-nums text-[#111827]">
-                                  {backupDate(row.startedAtUtc, "time")}
+                                <div className="font-mono text-xs font-bold tabular-nums text-navy">
+                                  {endTime ? `${startTime} → ${endTime}` : `${startTime} · Đang chạy`}
                                 </div>
-                                <div className="font-mono text-[11px] tabular-nums text-[#64748B]">
-                                  {backupDate(row.startedAtUtc, "date")}
+                                <div className="font-mono text-[11px] tabular-nums text-ink-soft">
+                                  {crossDay ? `${startDate} → ${endDate}` : startDate}
                                 </div>
                               </div>
                             ) : (
-                              <span className="text-xs text-[#94A3B8]">Đang chờ</span>
+                              <span className="text-xs text-slate-400">Đang chờ</span>
                             )}
                           </td>
 
-                          {/* Cột 4: Thời gian hoàn tất */}
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            {row.completedAtUtc ? (
-                              <div>
-                                <div className="font-mono text-xs font-semibold tabular-nums text-[#111827]">
-                                  {backupDate(row.completedAtUtc, "time")}
-                                </div>
-                                <div className="font-mono text-[11px] tabular-nums text-[#64748B]">
-                                  {backupDate(row.completedAtUtc, "date")}
-                                </div>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-[#94A3B8]">—</span>
-                            )}
-                          </td>
-
-                          {/* Cột 5: Trạng thái */}
-                          <td className="whitespace-nowrap px-4 py-3.5">
+                          {/* Cột 4: Trạng thái */}
+                          <td className="whitespace-nowrap px-3 py-3.5">
                             <StatusBadge value={row.status} />
                           </td>
 
-                          {/* Cột 6: Thao tác */}
-                          <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                          {/* Cột 5: Thao tác */}
+                          <td className="whitespace-nowrap pl-3 pr-4 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               onClick={() => setDetail({ kind: "restore", id: row.id })}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#2563EB] shadow-2xs transition-colors hover:border-[#2563EB] hover:bg-[#EFF6FF] cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-brand shadow-2xs transition-colors hover:border-brand/40 hover:bg-sky/50 cursor-pointer"
                             >
                               <HistoryIcon name="restore" />
                               <span>Chi tiết</span>
@@ -879,34 +859,34 @@ function HistoryDetail({
             </div>
           )}
 
-          <div className="grid gap-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-2">
+          <div className="grid gap-3.5 rounded-2xl bg-snow p-4 sm:grid-cols-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Ghi chú</p>
-              <p className="mt-1 break-words text-sm font-bold text-[#111827]">{getBackupSubtext(data)}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Ghi chú</p>
+              <p className="mt-1 break-words text-sm font-bold text-navy">{getBackupSubtext(data)}</p>
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Trạng thái</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Trạng thái</p>
               <div className="mt-1"><StatusBadge value={data.status} /></div>
             </div>
             <div className="min-w-0 sm:col-span-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Tên tệp sao lưu</p>
-              <p className="mt-1 break-all rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs font-semibold text-[#334155]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Tên tệp sao lưu</p>
+              <p className="mt-1 break-all rounded-xl border border-slate-200/85 bg-white px-3 py-2 font-mono text-xs font-semibold text-navy">
                 {data.backupName}
               </p>
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Dung lượng</p>
-              <p className="mt-1 font-mono text-sm font-semibold text-[#111827]">{formatBytes(data.sizeBytes)}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Dung lượng</p>
+              <p className="mt-1 font-mono text-sm font-bold text-navy">{formatBytes(data.sizeBytes)}</p>
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Thời gian tạo</p>
-              <p className="mt-1 text-xs font-semibold text-[#111827]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Thời gian tạo</p>
+              <p className="mt-1 text-xs font-bold text-navy">
                 {backupDate(data.createdAtUtc, "time")} · {backupDate(data.createdAtUtc)}
               </p>
             </div>
             <div className="min-w-0 sm:col-span-2">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Mã kiểm tra SHA-256</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Mã kiểm tra SHA-256</p>
                 {data.sha256 && (
                   <button
                     type="button"
@@ -915,21 +895,21 @@ function HistoryDetail({
                       setCopiedHash(true)
                       setTimeout(() => setCopiedHash(false), 2000)
                     }}
-                    className="text-xs font-semibold text-[#2563EB] hover:underline"
+                    className="text-xs font-semibold text-brand hover:underline cursor-pointer"
                   >
                     {copiedHash ? "Đã sao chép!" : "Sao chép"}
                   </button>
                 )}
               </div>
-              <p className="mt-1 break-all rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#166534]">
+              <p className="mt-1 break-all rounded-xl border border-slate-200/85 bg-white px-3 py-2 font-mono text-xs text-[#12793a]">
                 {data.sha256 || "Chưa có mã SHA-256"}
               </p>
             </div>
           </div>
 
-          <details className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs">
-            <summary className="cursor-pointer font-semibold text-[#475569]">Dữ liệu JSON</summary>
-            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 font-mono text-[11px] text-[#334155]">
+          <details className="rounded-2xl border border-slate-200/85 bg-snow p-3.5 text-xs">
+            <summary className="cursor-pointer font-semibold text-navy">Dữ liệu JSON</summary>
+            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-white p-3 font-mono text-[11px] text-ink-soft">
               {JSON.stringify(data, null, 2)}
             </pre>
           </details>
@@ -939,23 +919,23 @@ function HistoryDetail({
       {data && !isBackup(data) && (
         <div className="space-y-4">
           {data.errorMessage && (
-            <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs text-[#991B1B]">
-              <p className="font-bold text-[#991B1B]">Nguyên nhân thất bại</p>
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-danger">
+              <p className="font-bold">Nguyên nhân thất bại</p>
               <p className="mt-1 leading-relaxed">{formatErrorReasonVi(data.errorMessage)}</p>
               {formatErrorReasonVi(data.errorMessage) !== data.errorMessage && (
-                <p className="mt-1 font-mono text-[11px] text-[#B91C1C]/80">{data.errorMessage}</p>
+                <p className="mt-1 font-mono text-[11px] opacity-80">{data.errorMessage}</p>
               )}
             </div>
           )}
 
-          <div className="grid gap-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-2">
+          <div className="grid gap-3.5 rounded-2xl bg-snow p-4 sm:grid-cols-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Trạng thái</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Trạng thái</p>
               <div className="mt-1"><StatusBadge value={data.status} /></div>
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Phương thức khôi phục</p>
-              <p className="mt-1 text-xs font-bold text-[#111827]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Phương thức khôi phục</p>
+              <p className="mt-1 text-xs font-bold text-navy">
                 {data.reason?.includes("[APPLY_TO_PRIMARY]")
                   ? "Ghi đè trực tiếp vào Database chính"
                   : "Khôi phục vào Database kiểm tra độc lập"}
@@ -963,15 +943,15 @@ function HistoryDetail({
             </div>
 
             <div className="min-w-0 sm:col-span-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Bản sao lưu nguồn</p>
-              <p className="mt-1 break-all rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs font-bold text-[#111827]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Bản sao lưu nguồn</p>
+              <p className="mt-1 break-all rounded-xl border border-slate-200/85 bg-white px-3 py-2 font-mono text-xs font-bold text-navy">
                 {data.backupName ?? `#${data.backupId}`}
               </p>
             </div>
 
             <div className="min-w-0 sm:col-span-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Database đích</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Database đích</p>
                 {data.targetDatabase && (
                   <button
                     type="button"
@@ -980,43 +960,43 @@ function HistoryDetail({
                       setCopiedDb(true)
                       setTimeout(() => setCopiedDb(false), 2000)
                     }}
-                    className="text-xs font-semibold text-[#2563EB] hover:underline"
+                    className="text-xs font-semibold text-brand hover:underline cursor-pointer"
                   >
                     {copiedDb ? "Đã sao chép!" : "Sao chép"}
                   </button>
                 )}
               </div>
-              <p className="mt-1 break-all rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs font-semibold text-[#334155]">
+              <p className="mt-1 break-all rounded-xl border border-slate-200/85 bg-white px-3 py-2 font-mono text-xs font-semibold text-navy">
                 {data.targetDatabase || "—"}
               </p>
             </div>
 
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Thời gian bắt đầu</p>
-              <p className="mt-1 font-mono text-xs font-semibold text-[#111827]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Thời gian bắt đầu</p>
+              <p className="mt-1 font-mono text-xs font-bold text-navy">
                 {data.startedAtUtc ? `${backupDate(data.startedAtUtc, "time")} · ${backupDate(data.startedAtUtc)}` : "—"}
               </p>
             </div>
 
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Thời gian hoàn tất</p>
-              <p className="mt-1 font-mono text-xs font-semibold text-[#111827]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Thời gian hoàn tất</p>
+              <p className="mt-1 font-mono text-xs font-bold text-navy">
                 {data.completedAtUtc ? `${backupDate(data.completedAtUtc, "time")} · ${backupDate(data.completedAtUtc)}` : "—"}
               </p>
             </div>
 
             {data.reason && (
               <div className="min-w-0 sm:col-span-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Lý do / Ghi chú</p>
-                <p className="mt-1 break-words text-xs font-medium text-[#334155]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">Lý do / Ghi chú</p>
+                <p className="mt-1 break-words text-xs font-medium text-navy">
                   {data.reason.replace("[APPLY_TO_PRIMARY]", "").trim()}
                 </p>
               </div>
             )}
           </div>
-          <details className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs">
-            <summary className="cursor-pointer font-semibold text-[#475569]">Dữ liệu JSON</summary>
-            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 font-mono text-[11px] text-[#334155]">
+          <details className="rounded-2xl border border-slate-200/85 bg-snow p-3.5 text-xs">
+            <summary className="cursor-pointer font-semibold text-navy">Dữ liệu JSON</summary>
+            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-white p-3 font-mono text-[11px] text-ink-soft">
               {JSON.stringify(data, null, 2)}
             </pre>
           </details>
