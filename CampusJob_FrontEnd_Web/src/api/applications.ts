@@ -142,7 +142,6 @@ export interface PublicJobDetailDto extends ApplicationWork {
   recurringShifts?: import("./recruiters").JobRecurringShiftDto[]
   remainingVacancies?: number
   vacancies?: number
-  coverImageUrl?: string | null
   id: number
   title: string
   description: string
@@ -658,7 +657,7 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
 
   return {
     ...normalizeWork(raw),
-    recurringShifts: raw.recurringShifts ?? [], remainingVacancies: raw.remainingVacancies ?? 0, vacancies: raw.vacancies, coverImageUrl: raw.coverImageUrl,
+    recurringShifts: raw.recurringShifts ?? [], remainingVacancies: raw.remainingVacancies ?? 0, vacancies: raw.vacancies,
     id: Number(raw?.id ?? fallbackJobId),
     title: String(raw?.title ?? ""),
     description: String(raw?.description ?? ""),

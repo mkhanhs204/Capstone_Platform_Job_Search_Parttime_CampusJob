@@ -541,15 +541,6 @@ export default function RJobDetail({ id }: { id: number }) {
       <div className="grid gap-6 xl:grid-cols-[1fr_360px] items-start">
         {/* CỘT TRÁI (2/3): Bảng Ca làm việc / Nhóm ca / Dự án, Tiêu chí AI, Nội dung chi tiết */}
         <div className="space-y-6">
-          {job.coverImageUrl && (
-            <img
-              key={job.coverImageUrl}
-              src={job.coverImageUrl}
-              alt={`Ảnh bìa tin ${job.title}`}
-              className="aspect-video w-full rounded-2xl border border-rule object-cover"
-              onError={(event) => { event.currentTarget.style.display = "none" }}
-            />
-          )}
           {/* 1. Bảng tiến độ ca làm việc / nhóm ca / thông tin dự án */}
           {isRecurring ? (
             <Card title="Lịch các nhóm ca làm việc cố định">

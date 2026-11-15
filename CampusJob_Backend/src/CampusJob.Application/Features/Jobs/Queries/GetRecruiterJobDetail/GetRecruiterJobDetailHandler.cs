@@ -132,7 +132,6 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 JobType = job.JobType,
                 Vacancies = job.Vacancies,
                 Deadline = job.Deadline,
-                CoverImageUrl = job.CoverImageUrl,
                 IsRemote = job.IsRemote,
                 TotalApplications = totalApplications,
                 TotalConfirmed = totalConfirmed,

@@ -94,22 +94,6 @@ export default function JobForm({ id }: { id?: number }) {
   const [loading, setLoading] = useState(Boolean(id))
   const [submitting, setSubmitting] = useState(false)
   const [existingJob, setExistingJob] = useState<RecruiterJobDetailDto | null>(null)
-  const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null)
-  const [coverFile, setCoverFile] = useState<File | null>(null)
-  const [coverPreview, setCoverPreview] = useState<string | null>(null)
-  const [removeCover, setRemoveCover] = useState(false)
-  const [coverError, setCoverError] = useState("")
-  const savedDraftId = useRef<number | null>(null)
-
-  useEffect(() => {
-    if (!coverFile) {
-      setCoverPreview(null)
-      return
-    }
-    const previewUrl = URL.createObjectURL(coverFile)
-    setCoverPreview(previewUrl)
-    return () => URL.revokeObjectURL(previewUrl)
-  }, [coverFile])
 
   // Form Fields
   const [title, setTitle] = useState("")
@@ -262,7 +246,6 @@ export default function JobForm({ id }: { id?: number }) {
         .then((job) => {
           if (!active) return
           setExistingJob(job)
-          setCoverImageUrl(job.coverImageUrl ?? null)
           setTitle(job.title)
           setCategoryId(job.categoryId)
           setAddress(job.address)
@@ -986,65 +969,28 @@ export default function JobForm({ id }: { id?: number }) {
           : [],
     }
 
-    const coverChanged = Boolean(coverFile) || removeCover
-    const deferPublication = publish && coverChanged && !isExistingOpenJob
     const updateCriteria = criteria.map(({ id, criterionName, criterionValue, isRequired }) => ({
       id, criterionName, criterionValue, isRequired,
     }))
-    let jobId = id ?? savedDraftId.current
-    let saved = false
 
     try {
-      let updatedJob: RecruiterJobDetailDto | undefined
-      if (jobId) {
-        updatedJob = await recruitersApi.updateJob(jobId, {
-          ...payloadCommon, publishNow: publish && !deferPublication, candidateCriteria: updateCriteria,
+      if (id) {
+        await recruitersApi.updateJob(id, {
+          ...payloadCommon, publishNow: publish, candidateCriteria: updateCriteria,
         })
+        window.location.hash = `#/r/job/${id}`
       } else {
-        const created = await recruitersApi.createJob({
+        await recruitersApi.createJob({
           ...payloadCommon,
-          publishNow: publish && !deferPublication,
+          publishNow: publish,
           candidateCriteria: updateCriteria.map(({ criterionName, criterionValue, isRequired }) => ({
             criterionName, criterionValue, isRequired,
           })),
         })
-        jobId = created.jobId
-        if (coverChanged) savedDraftId.current = jobId
+        window.location.hash = "#/r/jobs"
       }
-      saved = true
-
-      if (coverFile) {
-        setCoverImageUrl(await recruitersApi.uploadJobCover(jobId, coverFile))
-        setCoverFile(null)
-      } else if (removeCover) {
-        await recruitersApi.removeJobCover(jobId)
-        setCoverImageUrl(null)
-        setRemoveCover(false)
-      }
-
-      if (deferPublication) {
-        const draft = updatedJob ?? await recruitersApi.getJobManageDetail(jobId)
-        await recruitersApi.updateJob(jobId, {
-          ...payloadCommon,
-          publishNow: true,
-          shifts: draft.shifts.map(({ id, workDate, startTime, endTime, vacancies }) => ({
-            id, workDate, startTime, endTime, vacancies,
-          })),
-          recurringShifts: draft.recurringShifts?.map(({ id, shiftName, daysOfWeek, startDate, endDate, startTime, endTime, vacancies }) => ({
-            id, shiftName, daysOfWeek, startDate, endDate, startTime, endTime, vacancies,
-          })),
-          candidateCriteria: draft.candidateCriteria.map(({ id, criterionName, criterionValue, isRequired }) => ({
-            id, criterionName, criterionValue, isRequired,
-          })),
-        })
-      }
-
-      window.location.hash = id || coverChanged || savedDraftId.current ? `#/r/job/${jobId}` : "#/r/jobs"
     } catch (e) {
-      const error = getErrorMessage(e)
-      setMsg(saved && savedDraftId.current
-        ? `Đã lưu bản nháp. ${error} Bạn có thể thử lại trên form này.`
-        : saved && coverChanged ? `Đã lưu nội dung tin. ${error}` : error)
+      setMsg(getErrorMessage(e))
     } finally {
       setSubmitting(false)
     }
@@ -1151,66 +1097,13 @@ export default function JobForm({ id }: { id?: number }) {
                     </label>
                   </div>
 
-                  <div className="space-y-2">
-                    <label htmlFor="job-cover-image" className="block text-sm font-semibold text-navy">
-                      Ảnh bìa tin tuyển dụng <span className="font-normal text-ink-soft">(tùy chọn)</span>
-                    </label>
-                    {((coverFile && coverPreview) || (!removeCover && coverImageUrl)) && (
-                      <img
-                        key={(coverFile && coverPreview) || coverImageUrl}
-                        src={(coverFile && coverPreview) || coverImageUrl || undefined}
-                        alt="Ảnh bìa tin tuyển dụng"
-                        className="aspect-video w-full max-w-sm rounded-xl border border-rule object-cover"
-                        onError={(event) => { event.currentTarget.style.display = "none" }}
-                      />
-                    )}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        id="job-cover-image"
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        disabled={submitting || isExistingClosedOrExpired}
-                        className="block max-w-full text-sm text-ink-soft file:mr-3 file:rounded-lg file:border-0 file:bg-brand/10 file:px-3 file:py-2 file:font-semibold file:text-brand"
-                        onChange={(event) => {
-                          const file = event.currentTarget.files?.[0]
-                          event.currentTarget.value = ""
-                          if (!file) return
-                          if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size === 0 || file.size > 5 * 1024 * 1024) {
-                            setCoverError("Chọn ảnh JPEG, PNG hoặc WebP có dung lượng tối đa 5 MB.")
-                            return
-                          }
-                          setCoverFile(file)
-                          setRemoveCover(false)
-                          setCoverError("")
-                        }}
-                      />
-                      {(coverFile || (!removeCover && coverImageUrl)) && (
-                        <Button type="button" variant="ghost" disabled={submitting || isExistingClosedOrExpired}
-                          onClick={() => {
-                            setCoverFile(null)
-                            setRemoveCover(Boolean(coverImageUrl) && !coverFile)
-                            setCoverError("")
-                          }}>
-                          {coverFile ? "Bỏ ảnh đã chọn" : "Gỡ ảnh"}
-                        </Button>
-                      )}
-                      {removeCover && (
-                        <Button type="button" variant="ghost" disabled={submitting} onClick={() => setRemoveCover(false)}>
-                          Hoàn tác gỡ ảnh
-                        </Button>
-                      )}
-                    </div>
-                    <p className="text-xs text-ink-soft">JPEG, PNG hoặc WebP, tối đa 5 MB. Ảnh tỷ lệ 16:9 hiển thị đầy đủ trong danh sách.</p>
-                    {coverError && <p role="alert" className="text-sm text-danger">{coverError}</p>}
-                  </div>
-
                   {/* KHỐI CHỌN LOẠI HÌNH TUYỂN DỤNG CỐT LÕI */}
                   <div>
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-sm font-semibold text-navy">
                         Hình thức & Loại hình tuyển dụng *
                       </span>
-                      {Boolean(id || savedDraftId.current) && (
+                      {Boolean(id) && (
                         <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-0.5 font-medium">
                           🔒 Cố định theo bài đăng gốc
                         </span>
@@ -1223,7 +1116,7 @@ export default function JobForm({ id }: { id?: number }) {
                         { id: "DEADLINE" as const, icon: "⏳", label: "Dự án / Freelance (Theo deadline)" },
                       ].map((tab) => {
                         const active = scheduleMode === tab.id
-                        const isLocked = Boolean(id || savedDraftId.current) && !active
+                        const isLocked = Boolean(id) && !active
                         return (
                           <button
                             key={tab.id}

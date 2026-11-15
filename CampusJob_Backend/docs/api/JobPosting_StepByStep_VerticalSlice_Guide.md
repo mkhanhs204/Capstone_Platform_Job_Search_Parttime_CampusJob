@@ -83,8 +83,6 @@ ON DUPLICATE KEY UPDATE
 
 ## 🚀 CHẶNG 1: API Tạo Tin Tuyển Dụng Kèm Nhiều Ca Làm (`POST /api/jobs`)
 
-**Ảnh bìa tùy chọn:** Khi có ảnh, lưu tin nháp để nhận `jobId`, rồi gửi `PUT /api/jobs/{jobId}/cover-image` với multipart field `file`. API trả về `coverImageUrl`. Sau khi tải ảnh thành công, dùng API sửa tin để xuất bản nếu người dùng chọn đăng ngay. Giữ ID ca, nhóm ca và tiêu chí của bản nháp khi xuất bản. Upload ảnh không tiêu thụ hạn ngạch.
-
 Với tin định kỳ (`RecurringParttime`), mỗi nhóm ca gửi `DaysOfWeek` dưới dạng chuỗi chứa mảng JSON không rỗng, ví dụ `"[1,3,5]"`. Mỗi phần tử phải là số nguyên từ `1` (Thứ Hai) đến `7` (Chủ Nhật). Quy tắc dùng chung cho tạo và sửa tin trả `400 Bad Request` tại `RecurringShifts` nếu một nhóm ca không hợp lệ. Có thể kiểm tra bằng các giá trị `"[]"`, `"invalid"` và `"[9]"`.
 
 ### 🧠 1. Hiểu luồng logic của API Tạo tin tuyển dụng (UC-53 & UC-50)
@@ -1402,8 +1400,6 @@ public class GetRecruiterJobDetailHandler
 ---
 
 ## ✏️ CHẶNG 4: API Chỉnh Sửa Tin Tuyển Dụng & Ca Làm (`PUT /api/jobs/{id:long}`)
-
-Thay ảnh bằng `PUT /api/jobs/{jobId}/cover-image` và gỡ bằng `DELETE` cùng route. Chỉ chủ tin có trạng thái chỉnh sửa được mới được thao tác. Backend kiểm tra dung lượng tối đa 5 MB và chữ ký JPEG, PNG hoặc WebP. Khi thay ảnh, lưu URL mới trước rồi dọn ảnh cũ. Danh sách và chi tiết Recruiter lấy ảnh từ trường `coverImageUrl` nullable. Môi trường kiểm thử tải ảnh thực cần cấu hình Cloudinary đang hoạt động.
 
 Sau khi tải tin và kiểm tra quyền sở hữu, handler truyền `job.JobType` đã lưu vào validator. Validator dùng loại đó để kiểm tra lương, lịch và hạn. Client có thể bỏ qua `JobType` hoặc gửi đúng loại đã lưu. Khi gửi loại khác, API trả `400 Bad Request` với lỗi tại `JobType` trước khi thay đổi dữ liệu. Ví dụ, request khai `SpecificShift` cho một tin `ProjectDeadline` phải bị từ chối và giữ nguyên đơn vị lương cùng hạn bàn giao.
 

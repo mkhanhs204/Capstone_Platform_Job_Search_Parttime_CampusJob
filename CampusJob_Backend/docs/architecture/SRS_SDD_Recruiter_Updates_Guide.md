@@ -27,11 +27,6 @@ Yêu cầu bắt buộc:
 
 ## 📋 Tóm Tắt Tất Cả Các Thay Đổi Đã Chuẩn Hóa Trong Code
 
-### WBS 08 — Ảnh bìa tùy chọn của tin tuyển dụng
-
-- **SRS (`Report3.md`, UC-53 và UC-54):** Chủ tin có thể chọn, xem trước, thay hoặc gỡ một ảnh bìa. Ảnh xuất hiện trong form, danh sách và chi tiết tin Recruiter. Với tin mới có ảnh, hệ thống lưu nháp, tải ảnh rồi xuất bản nếu được yêu cầu. Nếu upload lỗi, Recruiter có thể thử lại trên bản nháp.
-- **SDD (`Report4.md`, bảng `jobs` và API Recruiter):** `cover_image_url` là cột nullable. `PUT /api/jobs/{jobId}/cover-image` nhận multipart field `file` (JPEG, PNG hoặc WebP tối đa 5 MB); `DELETE` gỡ ảnh. API kiểm tra quyền sở hữu và dùng phiên bản tin để phát hiện ghi đồng thời. Dữ liệu ảnh trong các DTO Recruiter có thể `null`.
-
 ### WBS 08 — Kiểm tra loại công việc và lịch định kỳ
 
 - Khoảng ngày của nhóm ca phải có ít nhất một buổi trùng với thứ đã chọn. Khi tự đóng tin theo lịch, hệ thống dùng giờ Việt Nam và xét cả giờ kết thúc ngày hôm sau.

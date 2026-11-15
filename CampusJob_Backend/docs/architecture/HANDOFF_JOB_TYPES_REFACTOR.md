@@ -99,10 +99,6 @@ flowchart LR
 
 Xuất dữ liệu tin cũ, đối chiếu yêu cầu cần giữ và kiểm tra luồng chỉnh sửa tin trước khi áp dụng migration xóa `job_required_skills`. Backend đang chạy cần gỡ cả hai truy vấn đọc bảng trước thời điểm xóa. Nếu rollback về backend cũ, tạo lại bảng và phục hồi các liên kết đã xuất.
 
-**Ảnh bìa tin tuyển dụng:** Recruiter có thể chọn một ảnh JPEG, PNG hoặc WebP tối đa 5 MB, xem trước, thay hoặc gỡ. Tin mới có ảnh được lưu nháp để lấy ID, tải ảnh lên rồi mới xuất bản nếu được yêu cầu. Nếu upload lỗi, bản nháp được giữ để thử lại. Danh sách và chi tiết tin phía Recruiter đọc `coverImageUrl` nullable; tin cũ vẫn hiển thị khi không có ảnh.
-
-- **Hợp đồng tích hợp:** `jobs.cover_image_url` có thể `NULL`. Chủ tin dùng `PUT /api/jobs/{jobId}/cover-image` với multipart field `file` để tải hoặc thay ảnh và `DELETE` cùng route để gỡ. Dùng storage hiện có và lưu URL ảnh vào tin.
-- **Trương Trần Cường** quyết định cách bổ sung ảnh vào dữ liệu và màn hình công khai phía sinh viên. **Nguyễn Minh Hiếu** quyết định cách kiểm duyệt ảnh và thời điểm hiển thị công khai, kể cả trường hợp ảnh của tin đã duyệt bị thay.
 - **[JobForm.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/JobForm.tsx):**
   - 3 Tab đăng tin riêng biệt kèm hướng dẫn (Hint Box) giải thích cơ chế rõ ràng.
   - Tùy chọn `Online / Từ xa` (`isRemote`): Khi BẬT, ô nhập địa chỉ và công cụ bản đồ được **ẩn hoàn toàn**, thay bằng khung trực quan: `🌐 Công việc trực tuyến (Online): Người tìm việc làm việc từ xa, không yêu cầu địa điểm vật lý.`
@@ -293,7 +289,7 @@ Tính toán điểm tương thích (Match Score) giữa hồ sơ sinh viên và 
 
 **Đối chiếu sau merge `develop` tại `b902baf`**
 
-`CreateJobPostingHandler` gửi thông báo cho quản trị viên và Recruiter khi đăng trực tiếp và tin chuyển sang chờ duyệt. `UpdateJobPostingHandler` có thể đưa tin vào trạng thái này khi xuất bản bản nháp hoặc duyệt lại nội dung, nhưng chưa phát hai thông báo tương ứng. Tin mới có ảnh bìa đi qua bản nháp trước khi xuất bản. Nguyễn Minh Hiếu phối hợp với Hoàng để áp dụng cùng quy tắc thông báo khi tin thực sự chuyển sang chờ duyệt và tránh gửi lặp khi chỉnh sửa hoặc thử lại. Kiểm thử cả đăng trực tiếp và xuất bản bản nháp có ảnh. [Tạo tin](../../src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingHandler.cs) · [Xuất bản bản nháp](../../src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/UpdateJobPostingHandler.cs)
+`CreateJobPostingHandler` gửi thông báo cho quản trị viên và Recruiter khi đăng trực tiếp và tin chuyển sang chờ duyệt. `UpdateJobPostingHandler` có thể đưa tin vào trạng thái này khi xuất bản bản nháp hoặc duyệt lại nội dung, nhưng chưa phát hai thông báo tương ứng. Nguyễn Minh Hiếu phối hợp với Hoàng để áp dụng cùng quy tắc thông báo khi tin thực sự chuyển sang chờ duyệt và tránh gửi lặp khi chỉnh sửa hoặc thử lại. [Tạo tin](../../src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingHandler.cs) · [Xuất bản bản nháp](../../src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/UpdateJobPostingHandler.cs)
 
 #### 📝 Tóm tắt trách nhiệm:
 Quản trị viên kiểm duyệt nội dung tin tuyển dụng trước khi cho phép hiển thị công khai trên hệ thống.
@@ -301,9 +297,9 @@ Quản trị viên kiểm duyệt nội dung tin tuyển dụng trước khi cho
 #### 🔧 Các phần cần sửa đổi / bổ sung:
 
 1. **Màn hình kiểm duyệt tin tuyển dụng (Moderation API / Admin Web):**
-   - **Đối chiếu tại `b902baf`:** `ModerationJobListItemDto` hiện chưa trả `JobType`, `IsRemote`, `Deadline`, `Vacancies`, `RecurringShifts` hoặc `CoverImageUrl`. Bổ sung DTO và phần ánh xạ dữ liệu ở [ModerationController.cs](../../src/CampusJob.API/Controllers/ModerationController.cs), rồi cập nhật giao diện kiểm duyệt dùng các trường này.
+   - **Đối chiếu tại `b902baf`:** `ModerationJobListItemDto` hiện chưa trả `JobType`, `IsRemote`, `Deadline`, `Vacancies`, `RecurringShifts`. Bổ sung DTO và phần ánh xạ dữ liệu ở [ModerationController.cs](../../src/CampusJob.API/Controllers/ModerationController.cs), rồi cập nhật giao diện kiểm duyệt dùng các trường này.
    - **Thay đổi cần làm:**
-     + Trả lịch theo loại tin, chỉ tiêu tuyển và ảnh bìa tùy chọn để quản trị viên xem được nội dung Recruiter đã gửi.
+     + Trả lịch theo loại tin và chỉ tiêu tuyển để quản trị viên xem được nội dung Recruiter đã gửi.
      + Trên giao diện duyệt tin:
        * Nếu là tin `RecurringParttime`: Hiển thị các nhóm ca định kỳ kèm thứ trong tuần, khoảng ngày, khung giờ và chỉ tiêu từng nhóm.
        * Nếu là tin `ProjectDeadline`: Hiển thị rõ hạn chót bàn giao và cờ Remote để Admin phát hiện các tin có dấu hiệu spam hoặc lừa đảo.
