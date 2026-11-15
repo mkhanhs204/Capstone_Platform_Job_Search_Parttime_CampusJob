@@ -1,4 +1,4 @@
-﻿namespace CampusJob.Application.Features.Jobs.Queries.GetJobsList
+namespace CampusJob.Application.Features.Jobs.Queries.GetJobsList
 {
     public record GetJobsListQuery(
     string? Keyword = null,
@@ -18,6 +18,10 @@
     string? SortOrder = "desc",
     int Page = 1,
     int PageSize = 10,
-    CampusJob.Domain.Enums.JobType? JobType = null, bool? IsRemote = null
+    CampusJob.Domain.Enums.JobType? JobType = null, bool? IsRemote = null,
+    string? ProvinceCode = null,
+    string? DistrictCode = null,
+    string? ProvinceName = null,
+    string? DistrictName = null
     );
 }
