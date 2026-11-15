@@ -38,7 +38,6 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.AvatarUrl).HasColumnName("avatar_url").HasColumnType("varchar(500)").HasMaxLength(500);
             builder.Property(e => e.AccountStatus).HasColumnName("account_status").HasColumnType("enum('PENDING_VERIFICATION','ACTIVE','SUSPENDED','BLOCKED','DEACTIVATED')").IsRequired().HasConversion(new DatabaseEnumConverter<AccountStatus>()).HasDefaultValue(AccountStatus.PendingVerification);
             builder.Property(e => e.EmailVerifiedAtUtc).HasColumnName("email_verified_at").HasColumnType("datetime");
-            builder.Property(e => e.PhoneVerifiedAtUtc).HasColumnName("phone_verified_at").HasColumnType("datetime");
             builder.Property(e => e.RoleId).HasColumnName("role_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();
@@ -107,7 +106,6 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.CitizenIdEncrypted).HasColumnName("citizen_id_encrypted").HasColumnType("varchar(255)").HasMaxLength(255);
             builder.Property(e => e.VerifiedFullName).HasColumnName("verified_full_name").HasColumnType("varchar(100)").HasMaxLength(100);
             builder.Property(e => e.CccdExpiryDate).HasColumnName("cccd_expiry_date").HasColumnType("date");
-            builder.Property(e => e.FaceMatchScore).HasColumnName("face_match_score").HasColumnType("decimal(5,2)");
             builder.Property(e => e.VerifiedAtUtc).HasColumnName("verified_at").HasColumnType("datetime");
             builder.Property(e => e.PrivacyConsentAtUtc).HasColumnName("privacy_consent_at").HasColumnType("datetime");
             builder.HasIndex(e => e.CitizenIdHash).IsUnique().HasDatabaseName("uq_recruiter_citizen_id_hash");
@@ -170,6 +168,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.WeightDistance).HasColumnName("weight_distance").HasColumnType("decimal(4,2)").IsRequired().HasDefaultValue(1.00m);
             builder.Property(e => e.WeightSalary).HasColumnName("weight_salary").HasColumnType("decimal(4,2)").IsRequired().HasDefaultValue(1.00m);
             builder.Property(e => e.WeightCategory).HasColumnName("weight_category").HasColumnType("decimal(4,2)").IsRequired().HasDefaultValue(1.00m);
+            builder.Property(e => e.WeightSchedule).HasColumnName("weight_schedule").HasColumnType("decimal(4,2)").IsRequired().HasDefaultValue(1.00m);
             builder.HasOne(e => e.JobSeeker).WithOne(e => e.JobSeekerPreference)
                 .HasForeignKey<JobSeekerPreference>(e => e.JobSeekerId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_pref_jobseeker");
         });

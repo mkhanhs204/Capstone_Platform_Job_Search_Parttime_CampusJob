@@ -30,10 +30,7 @@ public class Recruiter : BaseEntity<string>
     /// <summary>Expiry date extracted from CCCD.</summary>
     public DateOnly? CccdExpiryDate { get; set; }
 
-    /// <summary>Biometric face matching similarity score (0.00 - 100.00).</summary>
-    public decimal? FaceMatchScore { get; set; }
-
-    /// <summary>UTC timestamp when eKYC verification succeeded.</summary>
+    /// <summary>UTC timestamp when CCCD verification succeeded.</summary>
     public DateTime? VerifiedAtUtc { get; set; }
 
     /// <summary>UTC timestamp when recruiter explicitly consented to personal data processing (Decree 13/2023/ND-CP).</summary>

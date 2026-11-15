@@ -64,7 +64,6 @@ public class GetMyRecruiterProfileHandler
             CitizenIdMasked: recruiter.CitizenIdMasked,
             VerifiedFullName: recruiter.VerifiedFullName,
             CccdExpiryDate: recruiter.CccdExpiryDate,
-            FaceMatchScore: recruiter.FaceMatchScore,
             VerifiedAtUtc: recruiter.VerifiedAtUtc,
             PrivacyConsentAtUtc: recruiter.PrivacyConsentAtUtc
         ));

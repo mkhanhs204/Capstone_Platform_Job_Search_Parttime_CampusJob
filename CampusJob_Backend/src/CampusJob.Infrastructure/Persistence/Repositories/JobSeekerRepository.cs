@@ -89,6 +89,7 @@ public class JobSeekerRepository : IJobSeekerRepository
             existingPref.WeightDistance = preference.WeightDistance;
             existingPref.WeightSalary = preference.WeightSalary;
             existingPref.WeightCategory = preference.WeightCategory;
+            existingPref.WeightSchedule = preference.WeightSchedule;
         }
 
         var existingCategories = await _dbContext.JobSeekerPreferredCategories.Where(pc => pc.JobSeekerId == preference.JobSeekerId).ToListAsync(cancellationToken);
