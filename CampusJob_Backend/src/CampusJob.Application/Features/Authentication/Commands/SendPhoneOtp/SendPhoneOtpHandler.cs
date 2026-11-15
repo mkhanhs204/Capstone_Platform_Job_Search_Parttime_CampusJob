@@ -48,7 +48,6 @@ public class SendPhoneOtpHandler
                 throw new AppException(ErrorCode.PhoneAlreadyExists);
 
             if (string.Equals(user.PhoneNumber, normalizedPhone, StringComparison.Ordinal)
-                && user.PhoneVerifiedAtUtc.HasValue
                 && user.AccountStatus == AccountStatus.Active)
             {
                 throw new AppException(ErrorCode.PhoneAlreadyVerified);
@@ -57,7 +56,6 @@ public class SendPhoneOtpHandler
             if (!string.Equals(user.PhoneNumber, normalizedPhone, StringComparison.Ordinal))
             {
                 user.PhoneNumber = normalizedPhone;
-                user.PhoneVerifiedAtUtc = null;
                 user.UpdatedAtUtc = DateTime.UtcNow;
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
@@ -77,7 +75,7 @@ public class SendPhoneOtpHandler
         }
 
         var existingUser = await _userRepository.GetByPhoneNumberWithRoleAsync(normalizedPhone, cancellationToken);
-        if (existingUser != null && (existingUser.AccountStatus == AccountStatus.PendingVerification || !existingUser.PhoneVerifiedAtUtc.HasValue))
+        if (existingUser != null && existingUser.AccountStatus == AccountStatus.PendingVerification)
         {
             var otpCode = await _authSessionService.GenerateAndStoreOtpAsync(
                 normalizedPhone,

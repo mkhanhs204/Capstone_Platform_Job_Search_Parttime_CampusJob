@@ -140,7 +140,6 @@ public class VerifyRecruiterEkycHandler
                 CitizenIdEncrypted = citizenIdEncrypted,
                 VerifiedFullName = verifiedFullName,
                 CccdExpiryDate = expiryDate,
-                FaceMatchScore = null,
                 VerifiedAtUtc = nowUtc,
                 PrivacyConsentAtUtc = consentAtUtc
             };
@@ -154,7 +153,6 @@ public class VerifyRecruiterEkycHandler
             recruiter.CitizenIdEncrypted = citizenIdEncrypted;
             recruiter.VerifiedFullName = verifiedFullName;
             recruiter.CccdExpiryDate = expiryDate;
-            recruiter.FaceMatchScore = null;
             recruiter.VerifiedAtUtc = nowUtc;
             recruiter.PrivacyConsentAtUtc = consentAtUtc;
             await _recruiterRepository.UpdateAsync(recruiter, cancellationToken);
@@ -177,7 +175,6 @@ public class VerifyRecruiterEkycHandler
             CitizenIdMasked: citizenIdMasked,
             VerifiedFullName: verifiedFullName,
             CccdExpiryDate: expiryDate,
-            FaceMatchScore: null,
             VerifiedAtUtc: nowUtc,
             PrivacyConsentAtUtc: consentAtUtc
         ));
