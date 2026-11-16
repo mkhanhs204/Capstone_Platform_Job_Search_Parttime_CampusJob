@@ -1,21 +1,16 @@
-import { useState, type ReactNode } from "react"
+﻿import { useEffect, useState, type ReactNode } from "react"
 import { Button } from "./ui"
 import ConsoleSearchBox, {
   buildConsolePortalItems,
   type ConsoleSearchItem,
 } from "./ConsoleSearchBox"
-import { Modal, areaCls, initials } from "./seeker"
+import { initials } from "./seeker"
 import { NotificationDropdown } from "./NotificationDropdown"
 import {
-  OFFER_MS,
   ractions,
   actions,
   type CandStatus,
-  type Candidate,
-  type Criterion,
   type Mod,
-  type PostStatus,
-  type Posting,
   useStore,
 } from "../store"
 
@@ -30,18 +25,12 @@ export const recruiterNav = [
 ]
 
 export const candLabel: Record<CandStatus, [string, string]> = {
-  PENDING: ["Chờ xử lý", "bg-sky text-brand"],
+  PENDING: ["Chờ duyệt", "bg-sky text-brand"],
   OFFERED: ["Đã gửi lời mời", "bg-butter text-[#8a6a00]"],
   ACCEPTED: ["Đã nhận việc", "bg-mint text-[#12793a]"],
   REJECTED: ["Đã từ chối", "bg-pink text-[#b4235a]"],
   COMPLETED: ["Hoàn thành", "bg-lilac text-[#5b34c9]"],
   NO_SHOW: ["Vắng mặt", "bg-mist text-ink-soft"],
-}
-
-export const postLabel: Record<PostStatus, [string, string]> = {
-  DRAFT: ["Bản nháp", "bg-mist text-ink-soft"],
-  OPEN: ["Đang tuyển", "bg-mint text-[#12793a]"],
-  CLOSED: ["Đã đóng", "bg-pink text-[#b4235a]"],
 }
 
 export const modLabel: Record<Mod, [string, string]> = {
@@ -54,8 +43,15 @@ export const modLabel: Record<Mod, [string, string]> = {
 export const Pill = ({ t }: { t?: [string, string] | string | null }) => {
   if (!t) return null
   if (typeof t === "string") {
-    const isApproved = t.toLowerCase().includes("duyệt") && !t.toLowerCase().includes("chờ")
-    const color = isApproved ? "bg-mint text-[#12793a]" : "bg-butter text-[#8a6a00]"
+    const lower = t.toLowerCase()
+    const color =
+      lower.includes("chờ") || lower.includes("đang xử lý")
+        ? "bg-sky text-brand"
+        : lower.includes("từ chối") || lower.includes("hết hạn") || lower.includes("đóng")
+        ? "bg-pink text-[#b4235a]"
+        : lower.includes("duyệt") || lower.includes("hoàn thành")
+        ? "bg-mint text-[#12793a]"
+        : "bg-butter text-[#8a6a00]"
     return (
       <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${color}`}>
         {t}
@@ -67,11 +63,6 @@ export const Pill = ({ t }: { t?: [string, string] | string | null }) => {
       {t[0] || ""}
     </span>
   )
-}
-
-export const payOf = (p: Posting) => {
-  const f = (n: number) => n.toLocaleString("vi-VN")
-  return `${p.min === p.max ? f(p.min) : `${f(p.min)} – ${f(p.max)}`}đ/${p.unit}`
 }
 
 const navIcons: Record<string, ReactNode> = {
@@ -150,6 +141,7 @@ export function RecruiterShell({
   title,
   titleClassName,
   intro,
+  breadcrumbs,
   children,
   action,
   compact = false,
@@ -158,6 +150,7 @@ export function RecruiterShell({
   title: string
   titleClassName?: string
   intro?: string
+  breadcrumbs?: { label: string; href?: string }[]
   children: ReactNode
   action?: ReactNode
   compact?: boolean
@@ -165,13 +158,32 @@ export function RecruiterShell({
   const { user, recruiter, unreadNotificationCount } = useStore()
   const unread = unreadNotificationCount
 
+  useEffect(() => {
+    if (user) {
+      ractions.fetchQuota().catch(() => {})
+    }
+  }, [user?.id])
+
   if (!user) return null
 
   const current = recruiterNav.find((n) => n.key === active)
-  const breadcrumbLabel =
+  const fallbackLabel =
     current?.key === "account"
       ? "Tài khoản"
-      : current?.label ?? (active === "new" ? "Đăng tin tuyển dụng" : title)
+      : active === "new"
+      ? title.startsWith("Chỉnh sửa")
+        ? title
+        : "Đăng tin tuyển dụng"
+      : current?.label ?? title
+
+  const resolvedBreadcrumbs: { label: string; href?: string }[] =
+    breadcrumbs && breadcrumbs.length > 0
+      ? breadcrumbs
+      : active === "new" && title.startsWith("Chỉnh sửa")
+      ? [{ label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: title }]
+      : current && title && title !== current.label && active !== "dash"
+      ? [{ label: current.label, href: current.href }, { label: title }]
+      : [{ label: fallbackLabel }]
 
   const logout = () => {
     actions.logout()
@@ -313,11 +325,26 @@ export function RecruiterShell({
         {/* Top Navbar */}
         <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-4 px-5 lg:px-8">
-            <p className="truncate text-sm text-ink-soft">
-              <a href="/#/home" className="hover:text-brand">CampusJob</a>
-              <span className="mx-2">/</span>
-              <b className="font-semibold text-navy">{breadcrumbLabel}</b>
-            </p>
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center truncate text-sm text-ink-soft">
+              <a href="#/r" className="shrink-0 hover:text-brand">
+                Tổng quan
+              </a>
+              {resolvedBreadcrumbs.map((crumb, idx) => {
+                const isLast = idx === resolvedBreadcrumbs.length - 1
+                return (
+                  <span key={`${crumb.label}-${idx}`} className="flex min-w-0 items-center">
+                    <span className="mx-2 shrink-0">/</span>
+                    {crumb.href && !isLast ? (
+                      <a href={crumb.href} className="truncate hover:text-brand">
+                        {crumb.label}
+                      </a>
+                    ) : (
+                      <b className="truncate font-semibold text-navy">{crumb.label}</b>
+                    )}
+                  </span>
+                )
+              })}
+            </nav>
 
             <div className="flex items-center gap-2.5">
               {/* Cụm chuyển nhanh sang Cổng thông tin chung của dự án */}
@@ -362,7 +389,7 @@ export function RecruiterShell({
                 <span>Số dư:</span>
                 <b className="text-brand">{recruiter.quota.normal} thường</b>
                 <span>·</span>
-                <b className="text-[#a24b00]">{recruiter.quota.urgent} khẩn</b>
+                <b className="text-[#a24b00]">{recruiter.quota.urgent} tin gấp</b>
               </a>
 
               <button
@@ -470,167 +497,5 @@ export function Stars({
         </button>
       ))}
     </div>
-  )
-}
-
-export function offerLeft(c: Candidate) {
-  if (c.status !== "OFFERED" || !c.offerAt) return null
-  const ms = c.offerAt + OFFER_MS - Date.now()
-  if (ms <= 0) return "Lời mời đã hết hạn"
-  return `Còn ${Math.floor(ms / 3600000)} giờ ${Math.floor((ms % 3600000) / 60000)} phút để phản hồi`
-}
-
-export function matchAI(c: Candidate, crit: Criterion[]) {
-  const hay = `${c.skills.join(" ")} ${c.intro} ${c.major}`.toLowerCase()
-  const rows = crit.map((k) => ({ k, ok: hay.includes(k.value.toLowerCase()) }))
-  const match = !crit.length || (rows.every((r) => r.ok || !r.k.required) && rows.some((r) => r.ok))
-  return { match, rows }
-}
-
-export function CandidateModal({ id, onClose }: { id: number; onClose: () => void }) {
-  const { recruiter } = useStore()
-  const c = recruiter.cands.find((x) => x.id === id)
-  const [rating, setRating] = useState(5)
-  const [comment, setComment] = useState("")
-  const [confirm, setConfirm] = useState<"" | "reject" | "noshow">("")
-  if (!c) return null
-  const job = recruiter.postings.find((p) => p.id === c.jobId)
-  const left = offerLeft(c)
-  const set = (status: CandStatus, extra: Partial<Candidate> = {}) => {
-    ractions.cand(c.id, { status, ...extra })
-    setConfirm("")
-  }
-
-  return (
-    <Modal title="Hồ sơ ứng viên" onClose={onClose}>
-      <div className="flex items-center gap-4">
-        <span className="grid size-14 place-items-center rounded-2xl bg-sun font-display text-xl font-bold text-navy">
-          {initials(c.name)}
-        </span>
-        <div className="min-w-0">
-          <p className="font-display text-xl font-bold text-navy">{c.name}</p>
-          <p className="text-sm text-ink-soft">
-            {c.school} · {c.major} · Năm {c.year}
-          </p>
-        </div>
-        <span className="ml-auto">
-          <Pill t={candLabel[c.status]} />
-        </span>
-      </div>
-      <p className="mt-4 text-sm text-ink-soft">
-        Ứng tuyển:{" "}
-        <a href={`#/r/job/${c.jobId}`} onClick={onClose} className="font-semibold text-brand hover:underline">
-          {job?.title}
-        </a>{" "}
-        · {c.applied}
-      </p>
-      <p className="mt-4 rounded-2xl bg-snow p-4 text-sm leading-relaxed">{c.intro}</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {c.skills.map((s) => (
-          <span key={s} className="rounded-full bg-sky px-3 py-1 text-xs font-semibold text-brand">
-            {s}
-          </span>
-        ))}
-      </div>
-      <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-ink-soft">Email</dt>
-          <dd className="font-medium">{c.email}</dd>
-        </div>
-        <div>
-          <dt className="text-ink-soft">Điện thoại</dt>
-          <dd className="font-medium">{c.phone}</dd>
-        </div>
-        <div>
-          <dt className="text-ink-soft">CV đính kèm</dt>
-          <dd className="font-medium">{c.cv}</dd>
-        </div>
-      </dl>
-
-      {c.review && (
-        <div className="mt-4 rounded-2xl bg-lilac/60 p-4 text-sm">
-          <Stars value={c.review.rating} />
-          {c.review.comment && <p className="mt-1">{c.review.comment}</p>}
-        </div>
-      )}
-
-      {left && (
-        <p className="mt-4 rounded-2xl bg-butter px-4 py-2.5 text-sm font-semibold text-[#8a6a00]">
-          {left}
-        </p>
-      )}
-
-      {c.status === "COMPLETED" && !c.review && (
-        <div className="mt-5 border-t border-rule pt-5">
-          <p className="mb-2 text-sm font-semibold">Đánh giá ứng viên (chỉ một lần)</p>
-          <Stars value={rating} onChange={setRating} />
-          <textarea
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            rows={3}
-            placeholder="Nhận xét về thái độ, sự đúng giờ…"
-            className={`${areaCls} mt-3`}
-          />
-          <div className="mt-3">
-            <Button
-              onClick={() =>
-                ractions.cand(c.id, { review: { rating, comment: comment.trim() } })
-              }
-            >
-              Gửi đánh giá
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {confirm && (
-        <p className="mt-5 rounded-2xl bg-pink px-4 py-3 text-sm font-semibold text-[#b4235a]">
-          {confirm === "reject"
-            ? "Từ chối hồ sơ này? Ứng viên sẽ được thông báo."
-            : "Báo ứng viên vắng mặt? Thao tác này được ghi nhận vào hồ sơ của họ."}
-        </p>
-      )}
-
-      <div className="mt-6 flex flex-wrap justify-end gap-3">
-        {confirm ? (
-          <>
-            <Button variant="ghost" onClick={() => setConfirm("")}>
-              Quay lại
-            </Button>
-            <Button onClick={() => set(confirm === "reject" ? "REJECTED" : "NO_SHOW")}>
-              Xác nhận
-            </Button>
-          </>
-        ) : (
-          <>
-            {(c.status === "PENDING" || c.status === "OFFERED") && (
-              <Button variant="ghost" onClick={() => setConfirm("reject")}>
-                Từ chối
-              </Button>
-            )}
-            {c.status === "PENDING" && (
-              <Button onClick={() => set("OFFERED", { offerAt: Date.now() })}>
-                Gửi lời mời làm việc
-              </Button>
-            )}
-            {c.status === "OFFERED" && (
-              <Button variant="ghost" onClick={() => set("ACCEPTED")}>
-                Ứng viên chấp nhận (demo)
-              </Button>
-            )}
-            {c.status === "ACCEPTED" && (
-              <>
-                <Button variant="ghost" onClick={() => setConfirm("noshow")}>
-                  Báo vắng mặt
-                </Button>
-                <Button onClick={() => set("COMPLETED")}>
-                  Xác nhận hoàn thành công việc
-                </Button>
-              </>
-            )}
-          </>
-        )}
-      </div>
-    </Modal>
   )
 }

@@ -849,8 +849,10 @@ const REPORT_TARGET_TYPE_MAP: Record<string, number> = {
 
 export const recruitersApi = {
   // --- Recruiter Dashboard ---
-  async getDashboard(): Promise<RecruiterDashboardDto> {
-    const { data } = await apiClient.get<RecruiterDashboardDto>("/dashboards/recruiter")
+  async getDashboard(range?: "today" | "7d" | "30d"): Promise<RecruiterDashboardDto> {
+    const { data } = await apiClient.get<RecruiterDashboardDto>("/dashboards/recruiter", {
+      params: range ? { range } : undefined,
+    })
     return data
   },
 
