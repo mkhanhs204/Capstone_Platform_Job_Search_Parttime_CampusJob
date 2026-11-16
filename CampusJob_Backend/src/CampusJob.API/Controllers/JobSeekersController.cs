@@ -224,9 +224,11 @@ public class JobSeekersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<PortfolioMediaDto>> UploadPortfolioMedia(
         [FromForm] UploadPortfolioMediaRequest request,
-        CancellationToken cancellationToken)
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null,
+        CancellationToken cancellationToken = default)
     {
         await using var fileStream = request.File.OpenReadStream();
         var result = await _uploadPortfolioMediaHandler.HandleAsync(
@@ -237,6 +239,7 @@ public class JobSeekersController : ControllerBase
                 request.File.Length,
                 request.MediaType!.Value,
                 request.Caption),
+            idempotencyKey,
             cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created, result.Value);
@@ -249,12 +252,15 @@ public class JobSeekersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<PortfolioMediaDto>> AddPortfolioLink(
         [FromBody] AddPortfolioLinkCommand command,
-        CancellationToken cancellationToken)
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null,
+        CancellationToken cancellationToken = default)
     {
         var result = await _addPortfolioLinkHandler.HandleAsync(
             command,
+            idempotencyKey,
             cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created, result.Value);

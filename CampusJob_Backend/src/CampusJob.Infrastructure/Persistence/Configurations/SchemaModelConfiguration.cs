@@ -158,6 +158,32 @@ public static class SchemaModelConfiguration
                 .HasForeignKey(e => e.JobSeekerId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_portfolio_media_js");
         });
 
+        modelBuilder.Entity<JobSeekerPortfolioIdempotencyRecord>(builder =>
+        {
+            builder.ToTable("jobseeker_portfolio_idempotency");
+            builder.HasKey(e => e.Id);
+            builder.Ignore(e => e.DomainEvents);
+            builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
+            builder.Property(e => e.JobSeekerId).HasColumnName("jobseeker_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
+            builder.Property(e => e.OperationType).HasColumnName("operation_type").HasColumnType("enum('LINK','FILE')").IsRequired()
+                .HasConversion(new DatabaseEnumConverter<PortfolioCreationOperationType>());
+            builder.Property(e => e.IdempotencyKey).HasColumnName("idempotency_key").HasColumnType("varchar(128)").IsRequired().HasMaxLength(128);
+            builder.Property(e => e.RequestFingerprint).HasColumnName("request_fingerprint").HasColumnType("char(64)").IsRequired().HasMaxLength(64);
+            builder.Property(e => e.MediaId).HasColumnName("media_id").HasColumnType("bigint").IsRequired();
+            builder.Property(e => e.ResponseMediaType).HasColumnName("response_media_type").HasColumnType("enum('IMAGE','VIDEO','LINK')").IsRequired()
+                .HasConversion(new DatabaseEnumConverter<PortfolioMediaType>());
+            builder.Property(e => e.ResponseMediaUrl).HasColumnName("response_media_url").HasColumnType("varchar(500)").IsRequired().HasMaxLength(500);
+            builder.Property(e => e.ResponseCaption).HasColumnName("response_caption").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.Property(e => e.ResponseDisplayOrder).HasColumnName("response_display_order").HasColumnType("int").IsRequired();
+            builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime(6)").IsRequired()
+                .HasConversion(value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+            builder.HasIndex(e => new { e.JobSeekerId, e.OperationType, e.IdempotencyKey })
+                .IsUnique()
+                .HasDatabaseName("uq_portfolio_idempotency_owner_op_key");
+            builder.HasOne(e => e.JobSeeker).WithMany()
+                .HasForeignKey(e => e.JobSeekerId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_portfolio_idempotency_js");
+        });
+
         modelBuilder.Entity<JobSeekerPreference>(builder =>
         {
             builder.ToTable("jobseeker_preferences");

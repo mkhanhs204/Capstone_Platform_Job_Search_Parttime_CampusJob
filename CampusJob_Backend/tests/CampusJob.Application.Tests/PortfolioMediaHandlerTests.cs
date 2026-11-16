@@ -128,6 +128,105 @@ public class PortfolioMediaHandlerTests
         Assert.Equal(1, unitOfWork.SaveCalls);
     }
 
+    [Fact]
+    public async Task AddLink_WithIdempotencyKey_ReplaysSamePayloadAndRejectsDifferentPayloadWith409()
+    {
+        var jobSeeker = JobSeekerWith();
+        var repository = new FakePortfolioRepository(jobSeeker);
+        var unitOfWork = new FakeUnitOfWork();
+        var handler = LinkHandler(repository, unitOfWork);
+
+        var first = await handler.HandleAsync(
+            new AddPortfolioLinkCommand("https://example.com/work", "My work"),
+            "op-link-1");
+        var replay = await handler.HandleAsync(
+            new AddPortfolioLinkCommand("  https://example.com/work  ", "  My work  "),
+            "op-link-1");
+
+        Assert.Equal(first.Value, replay.Value);
+        Assert.Single(jobSeeker.JobSeekerPortfolioMedia);
+        Assert.Single(repository.IdempotencyRecords);
+
+        var conflictUrl = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(
+            new AddPortfolioLinkCommand("https://example.com/other", "My work"),
+            "op-link-1"));
+        Assert.Same(ErrorCode.PortfolioIdempotencyConflict, conflictUrl.ErrorCode);
+
+        var conflictCaption = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(
+            new AddPortfolioLinkCommand("https://example.com/work", "Edited caption"),
+            "op-link-1"));
+        Assert.Same(ErrorCode.PortfolioIdempotencyConflict, conflictCaption.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Upload_WithIdempotencyKey_ReplaysWithoutReUploadingAndRejectsDifferentFileOrCaption()
+    {
+        var jobSeeker = JobSeekerWith();
+        var repository = new FakePortfolioRepository(jobSeeker);
+        var storage = new FakeFileStorage { UploadedUrl = "https://cdn.example/first.jpg" };
+        var unitOfWork = new FakeUnitOfWork();
+        var handler = UploadHandler(repository, storage, unitOfWork);
+
+        using var stream1 = new MemoryStream([1, 2, 3, 4]);
+        var first = await handler.HandleAsync(
+            new UploadPortfolioMediaCommand(stream1, "photo.jpg", "image/jpeg", stream1.Length, PortfolioMediaType.Image, "Cap"),
+            "op-file-1");
+
+        using var stream2 = new MemoryStream([1, 2, 3, 4]);
+        var replay = await handler.HandleAsync(
+            new UploadPortfolioMediaCommand(stream2, "renamed.jpg", "image/jpeg", stream2.Length, PortfolioMediaType.Image, "  Cap "),
+            "op-file-1");
+
+        Assert.Equal(first.Value, replay.Value);
+        Assert.Equal(1, storage.UploadCalls);
+        Assert.Single(jobSeeker.JobSeekerPortfolioMedia);
+
+        using var differentStream = new MemoryStream([9, 9, 9, 9]);
+        var conflict = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(
+            new UploadPortfolioMediaCommand(differentStream, "photo.jpg", "image/jpeg", differentStream.Length, PortfolioMediaType.Image, "Cap"),
+            "op-file-1"));
+        Assert.Same(ErrorCode.PortfolioIdempotencyConflict, conflict.ErrorCode);
+        Assert.Equal(1, storage.UploadCalls);
+    }
+
+    [Fact]
+    public async Task Upload_WhenCommitFailsAmbiguously_RetainsUploadedFile()
+    {
+        var repository = new FakePortfolioRepository(JobSeekerWith());
+        var storage = new FakeFileStorage { UploadedUrl = "https://cdn.example/uncertain.jpg" };
+        var unitOfWork = new FakeUnitOfWork { CommitException = new TimeoutException("Commit outcome unknown") };
+        var logger = new RecordingLogger<UploadPortfolioMediaHandler>();
+        using var stream = new MemoryStream([1, 2, 3]);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => UploadHandler(repository, storage, unitOfWork, logger: logger)
+            .HandleAsync(new UploadPortfolioMediaCommand(stream, "proof.jpg", "image/jpeg", stream.Length, PortfolioMediaType.Image, null), "op-ambiguous"));
+
+        Assert.Empty(storage.DeletedUrls);
+        Assert.NotEmpty(logger.Warnings);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("bad key with spaces")]
+    public async Task CreatePortfolio_WithMalformedIdempotencyKey_ThrowsValidationErrorBeforeStorageOrDb(string badKey)
+    {
+        var repository = new FakePortfolioRepository(JobSeekerWith());
+        var storage = new FakeFileStorage();
+        var unitOfWork = new FakeUnitOfWork();
+
+        var linkEx = await Assert.ThrowsAsync<AppException>(() => LinkHandler(repository, unitOfWork)
+            .HandleAsync(new AddPortfolioLinkCommand("https://example.com", null), badKey));
+        Assert.Same(ErrorCode.PortfolioIdempotencyKeyInvalid, linkEx.ErrorCode);
+
+        using var stream = new MemoryStream([1]);
+        var fileEx = await Assert.ThrowsAsync<AppException>(() => UploadHandler(repository, storage, unitOfWork)
+            .HandleAsync(new UploadPortfolioMediaCommand(stream, "a.jpg", "image/jpeg", 1, PortfolioMediaType.Image, null), badKey));
+        Assert.Same(ErrorCode.PortfolioIdempotencyKeyInvalid, fileEx.ErrorCode);
+        Assert.Equal(0, repository.GetCalls);
+        Assert.Equal(0, storage.UploadCalls);
+    }
+
     [Theory]
     [MemberData(nameof(InvalidLinks))]
     public async Task AddLink_ShouldReturnFirstValidationErrorBeforeRepository(
@@ -610,6 +709,7 @@ public class PortfolioMediaHandlerTests
     private sealed class FakePortfolioRepository : IJobSeekerPortfolioMediaRepository
     {
         private readonly JobSeeker? _jobSeeker;
+        private readonly List<JobSeekerPortfolioIdempotencyRecord> _idempotencyRecords = [];
 
         public FakePortfolioRepository(JobSeeker? jobSeeker) => _jobSeeker = jobSeeker;
 
@@ -618,6 +718,7 @@ public class PortfolioMediaHandlerTests
         public CancellationToken GetToken { get; private set; }
         public JobSeekerPortfolioMedia? Removed { get; private set; }
         public Action? OnMutationRead { get; init; }
+        public IReadOnlyList<JobSeekerPortfolioIdempotencyRecord> IdempotencyRecords => _idempotencyRecords;
 
         public Task<bool> ExistsAsync(string jobSeekerId, CancellationToken cancellationToken = default)
         {
@@ -634,6 +735,30 @@ public class PortfolioMediaHandlerTests
             RequestedJobSeekerId = jobSeekerId;
             GetToken = cancellationToken;
             return Task.FromResult(_jobSeeker);
+        }
+
+        public Task<JobSeekerPortfolioIdempotencyRecord?> FindIdempotencyRecordAsync(
+            string jobSeekerId,
+            PortfolioCreationOperationType operationType,
+            string idempotencyKey,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(_idempotencyRecords.SingleOrDefault(record =>
+                record.JobSeekerId == jobSeekerId
+                && record.OperationType == operationType
+                && record.IdempotencyKey == idempotencyKey));
+
+        public void AddIdempotencyRecord(JobSeekerPortfolioIdempotencyRecord record)
+        {
+            if (record.MediaId == 0 && _jobSeeker is not null)
+            {
+                var created = _jobSeeker.JobSeekerPortfolioMedia.LastOrDefault();
+                if (created is not null && created.Id == 0)
+                {
+                    created.Id = _jobSeeker.JobSeekerPortfolioMedia.Count;
+                    record.MediaId = created.Id;
+                }
+            }
+            _idempotencyRecords.Add(record);
         }
 
         public void Remove(JobSeekerPortfolioMedia portfolioMedia) => Removed = portfolioMedia;

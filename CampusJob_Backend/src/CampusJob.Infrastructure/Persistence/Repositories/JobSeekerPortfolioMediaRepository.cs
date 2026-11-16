@@ -1,5 +1,6 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
@@ -40,6 +41,24 @@ public class JobSeekerPortfolioMediaRepository : IJobSeekerPortfolioMediaReposit
             .AsTracking().Where(media => media.JobSeekerId == jobSeekerId)
             .OrderBy(media => media.DisplayOrder).ThenBy(media => media.Id).ToListAsync(cancellationToken);
         return profile;
+    }
+
+    public Task<JobSeekerPortfolioIdempotencyRecord?> FindIdempotencyRecordAsync(
+        string jobSeekerId,
+        PortfolioCreationOperationType operationType,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        _dbContext.JobSeekerPortfolioIdempotencyRecords
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                record => record.JobSeekerId == jobSeekerId
+                    && record.OperationType == operationType
+                    && record.IdempotencyKey == idempotencyKey,
+                cancellationToken);
+
+    public void AddIdempotencyRecord(JobSeekerPortfolioIdempotencyRecord record)
+    {
+        _dbContext.JobSeekerPortfolioIdempotencyRecords.Add(record);
     }
 
     public void Remove(JobSeekerPortfolioMedia portfolioMedia)

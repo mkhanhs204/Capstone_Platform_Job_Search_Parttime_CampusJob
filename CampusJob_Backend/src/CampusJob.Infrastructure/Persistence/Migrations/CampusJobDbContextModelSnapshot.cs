@@ -831,6 +831,75 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("jobseeker_cv", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerPortfolioIdempotencyRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("JobSeekerId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("jobseeker_id");
+
+                    b.Property<long>("MediaId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("media_id");
+
+                    b.Property<string>("OperationType")
+                        .IsRequired()
+                        .HasColumnType("enum('LINK','FILE')")
+                        .HasColumnName("operation_type");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("char(64)")
+                        .HasColumnName("request_fingerprint");
+
+                    b.Property<string>("ResponseCaption")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("response_caption");
+
+                    b.Property<int>("ResponseDisplayOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("response_display_order");
+
+                    b.Property<string>("ResponseMediaType")
+                        .IsRequired()
+                        .HasColumnType("enum('IMAGE','VIDEO','LINK')")
+                        .HasColumnName("response_media_type");
+
+                    b.Property<string>("ResponseMediaUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("response_media_url");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobSeekerId", "OperationType", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_portfolio_idempotency_owner_op_key");
+
+                    b.ToTable("jobseeker_portfolio_idempotency", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerPortfolioMedia", b =>
                 {
                     b.Property<long>("Id")
@@ -2678,6 +2747,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_cv_jobseeker");
+
+                    b.Navigation("JobSeeker");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerPortfolioIdempotencyRecord", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.JobSeeker", "JobSeeker")
+                        .WithMany()
+                        .HasForeignKey("JobSeekerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_portfolio_idempotency_js");
 
                     b.Navigation("JobSeeker");
                 });

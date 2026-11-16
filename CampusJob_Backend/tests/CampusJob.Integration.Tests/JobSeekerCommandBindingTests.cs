@@ -742,6 +742,15 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
             return Task.FromResult<JobSeeker?>(jobSeekerId == Profile.Id ? Profile : null);
         }
 
+        public Task<JobSeekerPortfolioIdempotencyRecord?> FindIdempotencyRecordAsync(
+            string jobSeekerId,
+            PortfolioCreationOperationType operationType,
+            string idempotencyKey,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<JobSeekerPortfolioIdempotencyRecord?>(null);
+
+        public void AddIdempotencyRecord(JobSeekerPortfolioIdempotencyRecord record) { }
+
         public void Remove(JobSeekerPortfolioMedia portfolioMedia) => Profile.JobSeekerPortfolioMedia.Remove(portfolioMedia);
         public void Remove(JobSeekerCv cv) => Profile.JobSeekerCv = null;
 

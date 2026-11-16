@@ -239,6 +239,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode PortfolioFileTooLarge =
         new(2037, "Uploaded portfolio file exceeds the maximum allowed size (10 MB for images, 50 MB for videos).", ErrorType.Validation);
 
+    public static readonly ErrorCode PortfolioIdempotencyKeyInvalid =
+        new(2038, "Idempotency-Key must contain 1 to 128 printable characters without control characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioIdempotencyConflict =
+        new(2039, "Idempotency-Key was already used with a different portfolio payload.", ErrorType.Conflict);
+
     // Work experience (04.05)
     public static readonly ErrorCode WorkExperienceNotFound =
         new(2040, "Work experience was not found.", ErrorType.NotFound);
