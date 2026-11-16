@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
-import { Card, Empty, Modal, areaCls, initials } from "../../components/seeker"
+import { Card, Modal, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import {
   formatDaysOfWeekVi,
@@ -55,7 +55,10 @@ export default function Candidates() {
   // Filters
   const [statusFilter, setStatusFilter] = useState<string>("ALL")
   const [aiFilter, setAiFilter] = useState<string>("ALL")
+  const [jobTypeFilter, setJobTypeFilter] = useState<"ALL" | JobType>("ALL")
+  const [sortBy, setSortBy] = useState<"NEWEST" | "AI_SCORE_DESC" | "RATING_DESC" | "COMPLETED_DESC">("NEWEST")
   const [keyword, setKeyword] = useState<string>("")
+  const [debouncedKeyword, setDebouncedKeyword] = useState<string>("")
   const [selectedCriterionIds, setSelectedCriterionIds] = useState<number[]>([])
   const [matchMode, setMatchMode] = useState<"AND" | "OR">("AND")
   const [onlyRequiredMatched, setOnlyRequiredMatched] = useState<boolean>(false)
@@ -151,6 +154,16 @@ export default function Candidates() {
     }
   }, [selectedJobId])
 
+  useEffect(() => {
+    const next = keyword.trim()
+    if (next === debouncedKeyword) return
+    const timer = setTimeout(() => {
+      setPage(1)
+      setDebouncedKeyword(next)
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [keyword, debouncedKeyword])
+
   // 3. Fetch candidates for current filters
   const fetchCandidates = async () => {
     if (loadingJobs) return
@@ -168,7 +181,6 @@ export default function Candidates() {
               ? selectedRecurringShiftId
               : undefined,
           status: statusFilter !== "ALL" ? statusFilter : undefined,
-          keyword: keyword.trim() || undefined,
           aiScreeningStatus: aiFilter !== "ALL" ? aiFilter : undefined,
           matchedCriterionIds: selectedCriterionIds.length > 0 ? selectedCriterionIds : undefined,
           matchMode: selectedCriterionIds.length > 0 ? matchMode : undefined,
@@ -196,7 +208,6 @@ export default function Candidates() {
             recruitersApi
               .getJobCandidates(j.id, {
                 status: statusFilter !== "ALL" ? statusFilter : undefined,
-                keyword: keyword.trim() || undefined,
                 aiScreeningStatus: aiFilter !== "ALL" ? aiFilter : undefined,
                 onlyRequiredCriteriaMatched: onlyRequiredMatched ? true : undefined,
                 pageNumber: 1,
@@ -265,8 +276,157 @@ export default function Candidates() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
     setPage(1)
-    void fetchCandidates()
+    setDebouncedKeyword(keyword.trim())
   }
+
+  const resetAllFilters = () => {
+    setSelectedJobId(0)
+    setSelectedShiftId(0)
+    setSelectedRecurringShiftId(0)
+    setStatusFilter("ALL")
+    setAiFilter("ALL")
+    setJobTypeFilter("ALL")
+    setSortBy("NEWEST")
+    setKeyword("")
+    setDebouncedKeyword("")
+    setSelectedCriterionIds([])
+    setOnlyRequiredMatched(false)
+    setPage(1)
+  }
+
+  const filteredCandidates = useMemo(() => {
+    const seen = new Set<string>()
+    let list = allMatchedCandidates.filter((item) => {
+      const key = `${item.jobId || selectedJobId}_${item.jobSeekerId}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+
+    if (selectedJobId === 0 && jobTypeFilter !== "ALL") {
+      list = list.filter((c) => {
+        const job = jobs.find((j) => j.id === (c.jobId || selectedJobId))
+        return normalizeJobType(c.jobType ?? job?.jobType) === jobTypeFilter
+      })
+    }
+
+    const q = debouncedKeyword.trim().toLowerCase()
+    if (q) {
+      list = list.filter((c) => {
+        const jobTitle = jobs.find((j) => j.id === (c.jobId || selectedJobId))?.title || ""
+        const skillsText = (c.skills || []).join(" ")
+        return (
+          (c.fullName || "").toLowerCase().includes(q) ||
+          skillsText.toLowerCase().includes(q) ||
+          jobTitle.toLowerCase().includes(q)
+        )
+      })
+    }
+
+    const getAiRatio = (c: JobCandidateItemDto) =>
+      c.totalCriteriaCount > 0 ? c.matchedCriteriaCount / c.totalCriteriaCount : -1
+
+    list = [...list].sort((a, b) => {
+      if (sortBy === "AI_SCORE_DESC") {
+        const diff = getAiRatio(b) - getAiRatio(a)
+        if (diff !== 0) return diff
+        return (b.matchedCriteriaCount ?? 0) - (a.matchedCriteriaCount ?? 0)
+      }
+      if (sortBy === "RATING_DESC") {
+        return (b.averageRating ?? -1) - (a.averageRating ?? -1)
+      }
+      if (sortBy === "COMPLETED_DESC") {
+        return (b.completedShiftsCount ?? 0) - (a.completedShiftsCount ?? 0)
+      }
+      return (Date.parse(b.appliedAtUtc || "") || 0) - (Date.parse(a.appliedAtUtc || "") || 0)
+    })
+
+    return list
+  }, [allMatchedCandidates, jobs, selectedJobId, jobTypeFilter, debouncedKeyword, sortBy])
+
+  const computedTotalCount = filteredCandidates.length
+  const computedTotalPages = Math.max(1, Math.ceil(computedTotalCount / pageSize))
+  const safePage = Math.min(page, computedTotalPages)
+  const displayedCandidates = useMemo(
+    () => filteredCandidates.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredCandidates, safePage, pageSize]
+  )
+
+  const activeFilterChips = useMemo(() => {
+    const chips: { key: string; label: string; onRemove: () => void }[] = []
+    if (selectedJobId > 0) {
+      const jobTitle = jobs.find((j) => j.id === selectedJobId)?.title || `Tin #${selectedJobId}`
+      chips.push({
+        key: "job",
+        label: `Tin: ${jobTitle}`,
+        onRemove: () => {
+          setSelectedJobId(0)
+          setSelectedShiftId(0)
+          setSelectedRecurringShiftId(0)
+          setPage(1)
+        },
+      })
+    }
+    if (selectedShiftId > 0 || selectedRecurringShiftId > 0) {
+      chips.push({
+        key: "shift",
+        label: "Đang lọc theo ca cụ thể",
+        onRemove: () => {
+          setSelectedShiftId(0)
+          setSelectedRecurringShiftId(0)
+          setPage(1)
+        },
+      })
+    }
+    if (statusFilter !== "ALL") {
+      const allStatuses = [...PRIMARY_STATUS_TABS, ...SECONDARY_STATUS_OPTIONS]
+      const label = allStatuses.find(([k]) => k === statusFilter)?.[1] ?? statusFilter
+      chips.push({
+        key: "status",
+        label: `Trạng thái: ${label}`,
+        onRemove: () => { setStatusFilter("ALL"); setPage(1) },
+      })
+    }
+    if (aiFilter !== "ALL") {
+      chips.push({
+        key: "ai",
+        label: aiFilter === "Completed" ? "AI: Đã có đánh giá" : "AI: Đang đối chiếu",
+        onRemove: () => { setAiFilter("ALL"); setPage(1) },
+      })
+    }
+    if (selectedJobId === 0 && jobTypeFilter !== "ALL") {
+      const jtLabels: Record<string, string> = {
+        [JobType.SpecificShift]: "Loại hình: Theo ca cụ thể",
+        [JobType.RecurringParttime]: "Loại hình: Part-time định kỳ",
+        [JobType.ProjectDeadline]: "Loại hình: Dự án / Freelance",
+      }
+      chips.push({
+        key: "jobType",
+        label: jtLabels[jobTypeFilter] ?? `Loại hình: ${jobTypeFilter}`,
+        onRemove: () => { setJobTypeFilter("ALL"); setPage(1) },
+      })
+    }
+    if (sortBy !== "NEWEST") {
+      const sortLabels: Record<string, string> = {
+        AI_SCORE_DESC: "Sắp xếp: Điểm AI cao → thấp",
+        RATING_DESC: "Sắp xếp: Đánh giá sao cao → thấp",
+        COMPLETED_DESC: "Sắp xếp: Số ca hoàn thành nhiều → ít",
+      }
+      chips.push({
+        key: "sort",
+        label: sortLabels[sortBy] ?? sortBy,
+        onRemove: () => setSortBy("NEWEST"),
+      })
+    }
+    if (debouncedKeyword) {
+      chips.push({
+        key: "keyword",
+        label: `Từ khóa: "${debouncedKeyword}"`,
+        onRemove: () => { setKeyword(""); setDebouncedKeyword(""); setPage(1) },
+      })
+    }
+    return chips
+  }, [selectedJobId, jobs, selectedShiftId, selectedRecurringShiftId, statusFilter, aiFilter, jobTypeFilter, sortBy, debouncedKeyword])
 
   const handleModalComplete = async () => {
     if (!actionModal) return
@@ -302,10 +462,10 @@ export default function Candidates() {
         )
       )
       const okCount = results.filter((r) => r.status === "fulfilled").length
-      const failItem = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
+      const failedResults = results.filter((r): r is PromiseRejectedResult => r.status === "rejected")
 
-      if (okCount === 0 && failItem) {
-        setModalError(getErrorMessage(failItem.reason))
+      if (okCount === 0 && failedResults.length > 0) {
+        setModalError(getErrorMessage(failedResults[0].reason))
         return
       }
 
@@ -313,6 +473,10 @@ export default function Candidates() {
       setBatchSuccessMsg(
         `✓ Đã gửi lời mời nhận việc đồng loạt cho ${okCount}/${targets.length} ca của ứng viên ${actionModal.cand.fullName}.`
       )
+      if (failedResults.length > 0) {
+        const reasons = Array.from(new Set(failedResults.map((r) => getErrorMessage(r.reason))))
+        setErrorMsg(`Có ${failedResults.length} ca gửi lời mời thất bại: ${reasons.join(" | ")}`)
+      }
       void fetchCandidates()
     } catch (e) {
       setModalError(getErrorMessage(e))
@@ -334,16 +498,20 @@ export default function Candidates() {
         )
       )
       const okCount = results.filter((r) => r.status === "fulfilled").length
-      const failItem = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
+      const failedResults = results.filter((r): r is PromiseRejectedResult => r.status === "rejected")
 
-      if (okCount === 0 && failItem) {
-        setModalError(getErrorMessage(failItem.reason))
+      if (okCount === 0 && failedResults.length > 0) {
+        setModalError(getErrorMessage(failedResults[0].reason))
         return
       }
 
       setBatchSuccessMsg(
         `✓ Đã xác nhận hoàn thành đồng loạt ${okCount}/${targets.length} ca của ứng viên ${actionModal.cand.fullName}.`
       )
+      if (failedResults.length > 0) {
+        const reasons = Array.from(new Set(failedResults.map((r) => getErrorMessage(r.reason))))
+        setErrorMsg(`Có ${failedResults.length} ca xác nhận hoàn thành thất bại: ${reasons.join(" | ")}`)
+      }
       // Chuyển sang bước chấm sao đánh giá
       setActionModal((prev) => (prev ? { ...prev, type: "review" } : null))
       setRating(5)
@@ -507,11 +675,26 @@ export default function Candidates() {
               </span>
               <input
                 type="text"
-                placeholder="Tìm tên ứng viên..."
+                placeholder="Tìm tên, kỹ năng, tên tin..."
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                className="w-full h-9 rounded-xl border border-rule bg-snow pl-8 pr-3 text-xs text-navy outline-none focus:border-brand focus:bg-white"
+                className="w-full h-9 rounded-xl border border-rule bg-snow pl-8 pr-8 text-xs text-navy outline-none focus:border-brand focus:bg-white"
               />
+              {keyword && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKeyword("")
+                    setDebouncedKeyword("")
+                    setPage(1)
+                  }}
+                  title="Xóa từ khóa"
+                  aria-label="Xóa từ khóa"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 flex size-4 items-center justify-center rounded-full bg-white text-ink-soft hover:bg-rule hover:text-ink text-[10px] font-bold"
+                >
+                  ×
+                </button>
+              )}
             </div>
             <Button type="submit" variant="ghost" className="h-9 !px-3.5 text-xs font-bold shrink-0">
               Tìm
@@ -538,13 +721,13 @@ export default function Candidates() {
                     setStatusFilter(k)
                     setPage(1)
                   }}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     statusFilter === k
                       ? "bg-navy text-white shadow-xs"
                       : "bg-snow text-ink-soft hover:bg-mist hover:text-navy"
                   }`}
                 >
-                  {label}
+                  <span>{label}</span>
                 </button>
               )
             })}
@@ -572,6 +755,38 @@ export default function Candidates() {
 
           <div className="flex flex-wrap items-center gap-2">
             <select
+              value={jobTypeFilter}
+              disabled={selectedJobId > 0}
+              onChange={(e) => {
+                setJobTypeFilter(e.target.value as "ALL" | JobType)
+                setPage(1)
+              }}
+              aria-label="Lọc theo loại hình công việc"
+              title={selectedJobId > 0 ? "Đang lọc theo 1 tin cụ thể" : "Lọc theo loại hình công việc"}
+              className="rounded-full border border-rule bg-white px-3 py-1 text-xs font-semibold text-ink-soft outline-none hover:border-brand transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <option value="ALL">Loại hình: Tất cả</option>
+              <option value={JobType.SpecificShift}>Theo ca cụ thể</option>
+              <option value={JobType.RecurringParttime}>Part-time định kỳ</option>
+              <option value={JobType.ProjectDeadline}>Dự án / Freelance</option>
+            </select>
+
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value as "NEWEST" | "AI_SCORE_DESC" | "RATING_DESC" | "COMPLETED_DESC")
+                setPage(1)
+              }}
+              aria-label="Sắp xếp ứng viên"
+              className="rounded-full border border-rule bg-white px-3 py-1 text-xs font-semibold text-ink-soft outline-none hover:border-brand transition-colors cursor-pointer"
+            >
+              <option value="NEWEST">Sắp xếp: Nộp mới nhất</option>
+              <option value="AI_SCORE_DESC">Điểm AI cao → thấp</option>
+              <option value="RATING_DESC">Đánh giá sao cao → thấp</option>
+              <option value="COMPLETED_DESC">Số ca hoàn thành nhiều → ít</option>
+            </select>
+
+            <select
               value={aiFilter}
               onChange={(e) => {
                 setAiFilter(e.target.value)
@@ -585,6 +800,35 @@ export default function Candidates() {
             </select>
           </div>
         </div>
+
+        {activeFilterChips.length > 0 && (
+          <div className="pt-2.5 border-t border-rule/70 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-ink-soft">Đang lọc:</span>
+            {activeFilterChips.map((chip) => (
+              <span
+                key={chip.key}
+                className="inline-flex items-center gap-1.5 rounded-full bg-sky/35 border border-sky/60 px-2.5 py-1 text-[11px] font-semibold text-navy"
+              >
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  onClick={chip.onRemove}
+                  aria-label={`Gỡ bộ lọc ${chip.label}`}
+                  className="flex size-3.5 items-center justify-center rounded-full hover:bg-navy/10 text-[10px] font-bold"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="ml-auto text-[11px] font-bold text-brand hover:underline"
+            >
+              Đặt lại bộ lọc
+            </button>
+          </div>
+        )}
 
         {/* Hàng 3: Bộ lọc Tiêu chí AI tinh gọn 1 hàng mỏng (Single-row inline bar) */}
         {jobCriteria.length > 0 && (
@@ -698,10 +942,10 @@ export default function Candidates() {
       {/* DANH SÁCH ỨNG VIÊN — BỐ CỤC GỌN GÀNG, MẬT ĐỘ CAO */}
       {loadingCandidates || loadingJobs ? (
         <div className="py-20 text-center text-ink-soft">Đang tải danh sách ứng viên...</div>
-      ) : candidates.length > 0 ? (
+      ) : displayedCandidates.length > 0 ? (
         <div className="space-y-3">
           <ul className="space-y-2.5">
-            {candidates.map((c) => {
+            {displayedCandidates.map((c) => {
               const effectiveJobId = c.jobId || selectedJobId
               const siblingApps = allMatchedCandidates
                 .filter(
@@ -750,17 +994,17 @@ export default function Candidates() {
               return (
                 <li key={c.applicationId}>
                   <Card className="!p-3.5 transition-shadow hover:shadow-md">
-                    <div className="grid gap-3 lg:grid-cols-[1fr_260px_195px] items-center">
+                    <div className="grid gap-3 lg:grid-cols-[1fr_250px_235px] items-center">
                       {/* CỘT 1: Hồ sơ ứng viên & Uy tín */}
-                      <div className="flex items-start gap-3 min-w-0">
+                      <div className="flex items-center gap-4 min-w-0">
                         {c.avatarUrl ? (
                           <img
                             src={c.avatarUrl}
                             alt={c.fullName}
-                            className="size-10 shrink-0 rounded-xl object-cover border border-rule"
+                            className="size-16 sm:size-[72px] shrink-0 rounded-2xl object-cover border border-rule shadow-2xs"
                           />
                         ) : (
-                          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sun font-display text-sm font-bold text-navy">
+                          <span className="grid size-16 sm:size-[72px] shrink-0 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy shadow-2xs">
                             {initials(c.fullName)}
                           </span>
                         )}
@@ -946,8 +1190,9 @@ export default function Candidates() {
                       </div>
 
                       {/* CỘT 3: Trạng thái đơn & Hành động nhanh (Hỗ trợ duyệt trọn gói nhiều ca) */}
-                      <div className="flex flex-row lg:flex-col items-center lg:items-end justify-between gap-2 border-t border-rule pt-2.5 lg:border-t-0 lg:pt-0">
-                        <Pill t={pill} />
+                      <div className="flex items-center justify-between lg:flex-col lg:items-end lg:justify-center gap-2 border-t border-rule pt-2.5 lg:border-t-0 lg:pt-0">
+                        <div className="flex flex-col items-end gap-1.5 min-w-0">
+                          <Pill t={pill} />
 
                         {pendingSiblings.length >= 2 ? (
                           <div className="flex flex-col items-end gap-1">
@@ -1061,6 +1306,7 @@ export default function Candidates() {
                             Xem hồ sơ →
                           </a>
                         )}
+                        </div>
                       </div>
                     </div>
                   </Card>
@@ -1072,24 +1318,24 @@ export default function Candidates() {
           {/* Phân trang */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-sm text-ink-soft">
             <span>
-              Hiển thị <b>{candidates.length}</b> / <b>{totalCount}</b> ứng viên
+              Hiển thị <b>{displayedCandidates.length}</b> / <b>{computedTotalCount}</b> ứng viên
             </span>
 
             <div className="flex items-center gap-2">
               <Button
                 variant="ghost"
-                disabled={page <= 1}
+                disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="!py-1.5 !px-3.5 text-xs"
               >
                 Trang trước
               </Button>
               <span className="font-bold text-navy text-xs px-2">
-                {page} / {totalPages || 1}
+                {safePage} / {computedTotalPages || 1}
               </span>
               <Button
                 variant="ghost"
-                disabled={page >= totalPages}
+                disabled={safePage >= computedTotalPages}
                 onClick={() => setPage((p) => p + 1)}
                 className="!py-1.5 !px-3.5 text-xs"
               >
@@ -1099,12 +1345,24 @@ export default function Candidates() {
           </div>
         </div>
       ) : (
-        <Empty
-          title="Chưa có ứng viên nào"
-          text="Không có hồ sơ nào phù hợp với bộ lọc hiện tại."
-          href="#/r/jobs"
-          cta="Quay lại danh sách tin tuyển dụng"
-        />
+        <div className="rounded-3xl border border-dashed border-sky bg-white p-8 text-center shadow-2xs space-y-4">
+          <div className="space-y-1.5 max-w-md mx-auto">
+            <h3 className="font-display text-lg font-extrabold text-navy">
+              Chưa có ứng viên nào ở trạng thái này
+            </h3>
+            <p className="text-xs sm:text-sm text-ink-soft leading-relaxed">
+              Không có hồ sơ nào phù hợp với bộ lọc hoặc từ khóa hiện tại. Hãy thử đổi bộ lọc hoặc quay lại xem các tin tuyển dụng khác.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <a
+              href="#/r/jobs"
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-hover transition"
+            >
+              Quay lại danh sách tin tuyển dụng
+            </a>
+          </div>
+        </div>
       )}
       {/* MODAL HÀNH ĐỘNG NHANH: DUYỆT TRỌN GÓI NHIỀU CA, HOÀN THÀNH CA & ĐÁNH GIÁ */}
       {actionModal && (

@@ -30,6 +30,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            if (query.Keyword?.Trim().Length > 200)
+                throw new ValidationException(nameof(query.Keyword), "Search keyword cannot exceed 200 characters.");
+
             var pageNumber = query.PageNumber <1 ? 1: query.PageNumber;
             var pageSize = query.PageSize switch
             {

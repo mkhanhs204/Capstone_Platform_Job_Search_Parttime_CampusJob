@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
-import { Card, Empty } from "../../components/seeker"
+import { Card } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
 import {
   getAiModerationBadge,
@@ -20,6 +20,8 @@ export default function RJobs() {
   const [filter, setFilter] = useState<string>("ALL")
   const [visibilityFilter, setVisibilityFilter] = useState<"ALL" | "VISIBLE" | "HIDDEN">("ALL")
   const [modFilter, setModFilter] = useState<RecruiterJobModerationFilter | "ALL">("ALL")
+  const [jobTypeFilter, setJobTypeFilter] = useState<"ALL" | JobType>("ALL")
+  const [sortBy, setSortBy] = useState<"NEWEST" | "DEADLINE_ASC" | "MOST_CANDIDATES" | "LOWEST_FILL">("NEWEST")
   const [keyword, setKeyword] = useState("")
   const [page, setPage] = useState(1)
   const [searchKeyword, setSearchKeyword] = useState("")
@@ -89,6 +91,116 @@ export default function RJobs() {
     setSearchKeyword(keyword.trim())
   }
 
+  const resetAllFilters = () => {
+    setFilter("ALL")
+    setVisibilityFilter("ALL")
+    setModFilter("ALL")
+    setJobTypeFilter("ALL")
+    setSortBy("NEWEST")
+    setKeyword("")
+    setSearchKeyword("")
+    setPage(1)
+  }
+
+  const displayedJobs = useMemo(() => {
+    let list = [...jobs]
+    if (jobTypeFilter !== "ALL") {
+      list = list.filter((j) => normalizeJobType(j.jobType) === jobTypeFilter)
+    }
+    const getFillRatio = (j: RecruiterJobSummaryDto) => {
+      const total = j.totalVacancies || j.vacancies || 0
+      return total > 0 ? (j.totalConfirmed ?? 0) / total : 1
+    }
+    const getDeadlineMs = (j: RecruiterJobSummaryDto) => {
+      const raw = j.expiredAtUtc || j.deadline
+      if (!raw) return Number.MAX_SAFE_INTEGER
+      const ms = Date.parse(raw)
+      return Number.isNaN(ms) ? Number.MAX_SAFE_INTEGER : ms
+    }
+    list.sort((a, b) => {
+      if (sortBy === "DEADLINE_ASC") {
+        return getDeadlineMs(a) - getDeadlineMs(b)
+      }
+      if (sortBy === "MOST_CANDIDATES") {
+        return (b.totalApplications ?? 0) - (a.totalApplications ?? 0)
+      }
+      if (sortBy === "LOWEST_FILL") {
+        return getFillRatio(a) - getFillRatio(b)
+      }
+      return (Date.parse(b.createdAtUtc) || 0) - (Date.parse(a.createdAtUtc) || 0)
+    })
+    return list
+  }, [jobs, jobTypeFilter, sortBy])
+
+  const activeFilterChips = useMemo(() => {
+    const chips: { key: string; label: string; onRemove: () => void }[] = []
+    const statusLabels: Record<string, string> = {
+      Open: "Trạng thái: Đang tuyển",
+      Draft: "Trạng thái: Bản nháp",
+      Closed: "Trạng thái: Đã đóng",
+      Expired: "Trạng thái: Hết hạn",
+    }
+    if (filter !== "ALL") {
+      chips.push({
+        key: "status",
+        label: statusLabels[filter] ?? `Trạng thái: ${filter}`,
+        onRemove: () => { setFilter("ALL"); setPage(1) },
+      })
+    }
+    if (visibilityFilter !== "ALL") {
+      chips.push({
+        key: "visibility",
+        label: visibilityFilter === "VISIBLE" ? "Hiển thị: Đang hiển thị" : "Hiển thị: Đang ẩn",
+        onRemove: () => { setVisibilityFilter("ALL"); setPage(1) },
+      })
+    }
+    const modLabels: Record<string, string> = {
+      ChangesRequested: "Kiểm duyệt: Cần chỉnh sửa",
+      Pending: "Kiểm duyệt: Chờ duyệt",
+      Approved: "Kiểm duyệt: Đã phê duyệt",
+      Rejected: "Kiểm duyệt: Bị từ chối",
+    }
+    if (modFilter !== "ALL") {
+      chips.push({
+        key: "mod",
+        label: modLabels[modFilter] ?? `Kiểm duyệt: ${modFilter}`,
+        onRemove: () => { setModFilter("ALL"); setPage(1) },
+      })
+    }
+    const jobTypeLabels: Record<string, string> = {
+      [JobType.SpecificShift]: "Loại hình: Theo ca cụ thể",
+      [JobType.RecurringParttime]: "Loại hình: Part-time định kỳ",
+      [JobType.ProjectDeadline]: "Loại hình: Dự án / Freelance",
+    }
+    if (jobTypeFilter !== "ALL") {
+      chips.push({
+        key: "jobType",
+        label: jobTypeLabels[jobTypeFilter] ?? `Loại hình: ${jobTypeFilter}`,
+        onRemove: () => setJobTypeFilter("ALL"),
+      })
+    }
+    const sortLabels: Record<string, string> = {
+      DEADLINE_ASC: "Sắp xếp: Sắp hết hạn nộp",
+      MOST_CANDIDATES: "Sắp xếp: Nhiều ứng viên nhất",
+      LOWEST_FILL: "Sắp xếp: Tỷ lệ tuyển thấp nhất",
+    }
+    if (sortBy !== "NEWEST") {
+      chips.push({
+        key: "sort",
+        label: sortLabels[sortBy] ?? sortBy,
+        onRemove: () => setSortBy("NEWEST"),
+      })
+    }
+    if (searchKeyword) {
+      chips.push({
+        key: "keyword",
+        label: `Từ khóa: "${searchKeyword}"`,
+        onRemove: () => { setKeyword(""); setSearchKeyword(""); setPage(1) },
+      })
+    }
+    return chips
+  }, [filter, visibilityFilter, modFilter, jobTypeFilter, sortBy, searchKeyword])
+
   const handleConfirmToggleHide = async () => {
     if (!confirmModal) return
     const { job, nextHidden } = confirmModal
@@ -155,7 +267,7 @@ export default function RJobs() {
       title="Tin tuyển dụng"
       intro="Quản lý danh sách tin đăng, theo dõi số lượng hồ sơ ứng tuyển và điều chỉnh trạng thái hiển thị."
       action={
-        <a href="#/r/new" className={linkBtn("accent")}>
+        <a href="#/r/new" className={`${linkBtn("accent")} shrink-0`}>
           + Đăng tin mới
         </a>
       }
@@ -219,6 +331,30 @@ export default function RJobs() {
               <option value="Rejected">⛔ Bị từ chối</option>
             </select>
 
+            <select
+              value={jobTypeFilter}
+              onChange={(e) => setJobTypeFilter(e.target.value as "ALL" | JobType)}
+              aria-label="Lọc theo loại hình công việc"
+              className="rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-semibold text-ink-soft outline-none"
+            >
+              <option value="ALL">Loại hình: Tất cả</option>
+              <option value={JobType.SpecificShift}>Theo ca cụ thể</option>
+              <option value={JobType.RecurringParttime}>Part-time định kỳ</option>
+              <option value={JobType.ProjectDeadline}>Dự án / Freelance</option>
+            </select>
+
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "NEWEST" | "DEADLINE_ASC" | "MOST_CANDIDATES" | "LOWEST_FILL")}
+              aria-label="Sắp xếp tin tuyển dụng"
+              className="rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-semibold text-ink-soft outline-none"
+            >
+              <option value="NEWEST">Sắp xếp: Mới nhất</option>
+              <option value="DEADLINE_ASC">Sắp hết hạn nộp</option>
+              <option value="MOST_CANDIDATES">Nhiều ứng viên nhất</option>
+              <option value="LOWEST_FILL">Tỷ lệ tuyển thấp nhất</option>
+            </select>
+
             <form onSubmit={handleSearch} className="flex gap-2">
               <div className="relative flex items-center">
                 <input
@@ -249,6 +385,35 @@ export default function RJobs() {
             </form>
           </div>
         </div>
+
+        {activeFilterChips.length > 0 && (
+          <div className="mt-3 pt-3 border-t border-rule/70 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-ink-soft">Đang lọc:</span>
+            {activeFilterChips.map((chip) => (
+              <span
+                key={chip.key}
+                className="inline-flex items-center gap-1.5 rounded-full bg-sky/35 border border-sky/60 px-2.5 py-1 text-[11px] font-semibold text-navy"
+              >
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  onClick={chip.onRemove}
+                  aria-label={`Gỡ bộ lọc ${chip.label}`}
+                  className="flex size-3.5 items-center justify-center rounded-full hover:bg-navy/10 text-[10px] font-bold"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="ml-auto text-[11px] font-bold text-brand hover:underline"
+            >
+              Xóa tất cả
+            </button>
+          </div>
+        )}
       </div>
 
       {successMsg && (
@@ -283,10 +448,10 @@ export default function RJobs() {
             <Button type="button" onClick={() => setReloadVersion((version) => version + 1)}>Thử lại</Button>
           </div>
         </Card>
-      ) : jobs.length > 0 ? (
+      ) : displayedJobs.length > 0 ? (
           <div className="space-y-4">
             <ul className="space-y-4">
-              {jobs.map((p) => {
+              {displayedJobs.map((p) => {
                 const normStatus = normalizeJobStatus(p.status)
                 const jobType = normalizeJobType(p.jobType)
                 const badge = getJobStatusBadge(p.status)
@@ -458,25 +623,12 @@ export default function RJobs() {
                       {(() => {
                         const vac = (p.totalVacancies && p.totalVacancies > 0) ? p.totalVacancies : (p.vacancies || 1)
                         const confirmed = p.totalConfirmed ?? 0
-                        const fillPct = vac > 0 ? Math.min(100, Math.round((confirmed / vac) * 100)) : 0
-                        const isDone = confirmed >= vac && vac > 0
 
                         return (
                           <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-ink-soft">
-                            {/* Tiến độ tuyển dụng trực quan */}
-                            <div className="inline-flex items-center gap-1.5 rounded-lg bg-snow border border-rule/80 px-2.5 py-1">
-                              <span className="text-ink-soft">Đã tuyển:</span>
-                              <b className={isDone ? "text-[#12793a]" : "text-navy"}>
-                                {confirmed}/{vac}
-                              </b>
-                              <span
-                                className={`text-[10px] font-bold rounded px-1.5 py-0.2 ${
-                                  isDone ? "bg-mint text-[#12793a]" : "bg-sky text-brand"
-                                }`}
-                              >
-                                {fillPct}%
-                              </span>
-                            </div>
+                            <span>
+                              Đã tuyển: <b className="text-navy">{confirmed}/{vac}</b>
+                            </span>
 
                             <span>·</span>
 
@@ -642,7 +794,7 @@ export default function RJobs() {
           {/* Phân trang */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm text-ink-soft">
             <span>
-              Hiển thị <b>{jobs.length}</b> tin tuyển dụng
+              Hiển thị <b>{displayedJobs.length}</b> tin tuyển dụng
             </span>
 
             <div className="flex items-center gap-2">
@@ -669,17 +821,22 @@ export default function RJobs() {
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
-          <Empty
-            title="Không tìm thấy tin tuyển dụng nào"
-            text={
-              keyword || filter !== "ALL" || visibilityFilter !== "ALL" || modFilter !== "ALL"
-                ? "Không có tin nào khớp với bộ lọc hoặc từ khóa hiện tại."
-                : "Bạn chưa có tin tuyển dụng nào."
-            }
-            href="#/r/new"
-            cta="Đăng tin tuyển dụng mới ngay"
-          />
+        <div className="rounded-3xl border border-dashed border-sky bg-white p-8 text-center shadow-2xs space-y-4">
+          <div className="space-y-1.5 max-w-md mx-auto">
+            <h3 className="font-display text-lg font-extrabold text-navy">
+              Không tìm thấy tin tuyển dụng nào
+            </h3>
+            <p className="text-xs sm:text-sm text-ink-soft leading-relaxed">
+              {keyword || filter !== "ALL" || visibilityFilter !== "ALL" || modFilter !== "ALL"
+                ? "Không có tin nào khớp với bộ lọc hoặc từ khóa hiện tại. Bạn có thể xóa bộ lọc hoặc tạo tin mới."
+                : "Bạn chưa có tin tuyển dụng nào. Hãy đăng tin đầu tiên để tiếp cận hàng trăm sinh viên!"}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <a href="#/r/new" className={linkBtn("accent")}>
+              + Tạo tin tuyển dụng ngay
+            </a>
+          </div>
           {(keyword || filter !== "ALL" || visibilityFilter !== "ALL" || modFilter !== "ALL") && (
             <div className="flex justify-center">
               <button

@@ -20,6 +20,17 @@ public interface IJobShiftInput
     int Vacancies { get; }
 }
 
+public interface IRecurringShiftInput
+{
+    string ShiftName { get; }
+    string DaysOfWeek { get; }
+    TimeSpan StartTime { get; }
+    TimeSpan EndTime { get; }
+    DateOnly StartDate { get; }
+    DateOnly EndDate { get; }
+    int Vacancies { get; }
+}
+
 public record CreateJobShiftInput(
     DateOnly WorkDate = default,
     TimeSpan StartTime = default,
@@ -60,7 +71,7 @@ public record CreateRecurringShiftInput(
     DateOnly StartDate = default,
     DateOnly EndDate = default,
     int Vacancies = 1
-);
+) : IRecurringShiftInput;
 
 public record UpdateRecurringShiftInput(
     long? Id = null,
@@ -71,7 +82,7 @@ public record UpdateRecurringShiftInput(
     DateOnly StartDate = default,
     DateOnly EndDate = default,
     int Vacancies = 1
-);
+) : IRecurringShiftInput;
 
 public record JobRecurringShiftDto(
     long Id,

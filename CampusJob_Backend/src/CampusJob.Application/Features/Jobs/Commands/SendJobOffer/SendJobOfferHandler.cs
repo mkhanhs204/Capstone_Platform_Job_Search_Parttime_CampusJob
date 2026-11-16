@@ -21,6 +21,7 @@ public class SendJobOfferHandler(ICurrentUser currentUser, IJobRepository jobs, 
     {
         var recruiter = currentUser.UserId;
         if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiter)) throw new AppException(ErrorCode.AuthenticationRequired);
+        JobPostingValidationRules.EnsurePositiveJobAndApplicationId(command.JobId, command.ApplicationId);
         var job = await jobs.GetByIdAsync(command.JobId, cancellationToken);
         if (job is null) throw new AppException(ErrorCode.JobNotFound);
         if (!string.Equals(job.RecruiterId, recruiter, StringComparison.OrdinalIgnoreCase)) throw new AppException(ErrorCode.JobForbidden);

@@ -253,8 +253,19 @@ export function RecruiterShell({
         </div>
 
         {/* User Card */}
-        <div className="m-3 rounded-[22px] bg-snow p-4 ring-1 ring-rule">
-          <div className="flex items-center gap-3">
+        <div className="relative overflow-hidden m-3 rounded-[22px] bg-snow p-4 ring-1 ring-rule">
+          <svg
+            viewBox="0 0 180 90"
+            className="pointer-events-none absolute -right-4 -top-2 h-24 w-40 opacity-[0.09] text-brand"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="M10 70c30-28 65-28 95 0s60 28 85 0" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
+            <path d="M25 46c28-24 58-24 85 0s52 24 75 0" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+            <circle cx="148" cy="22" r="8" fill="#F59E0B" />
+            <circle cx="122" cy="18" r="4" fill="currentColor" />
+          </svg>
+          <div className="relative flex items-center gap-3">
             {user?.avatarUrl ? (
               <img src={user.avatarUrl} alt={companyName} className="size-10 shrink-0 rounded-full object-cover shadow-xs" />
             ) : (

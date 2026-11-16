@@ -41,6 +41,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
             var recruiterId = _currentUser.UserId;
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
+            JobPostingValidationRules.EnsurePositiveJobAndApplicationId(command.JobId, command.ApplicationId);
             var job = await _jobRepository.GetByIdAsync(command.JobId, cancellationToken);
             if (job is null)
                 throw new AppException(ErrorCode.JobNotFound);

@@ -53,8 +53,10 @@ function formatStatusReason(reason: string | null | undefined): string | null {
   if (r === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
   if (r === "RECRUITER_REJECTED") return "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển."
   if (r === "RECRUITER_SENT_OFFER") return "Đã gửi lời mời nhận việc cho ứng viên."
-  if (r === "CANDIDATE_ACCEPTED") return "Ứng viên đã đồng ý nhận việc."
-  if (r === "CANDIDATE_DECLINED") return "Ứng viên đã từ chối lời mời nhận việc."
+  if (r === "CANDIDATE_ACCEPTED" || r === "OFFER_ACCEPTED") return "Ứng viên đã đồng ý nhận việc."
+  if (r === "CANDIDATE_DECLINED" || r === "OFFER_DECLINED") return "Ứng viên đã từ chối lời mời nhận việc."
+  if (r === "JOBSEEKER_APPLIED") return "Ứng viên đã nộp đơn ứng tuyển."
+  if (r === "MANUAL_WITHDRAWAL") return "Ứng viên đã tự rút đơn ứng tuyển."
   return reason
 }
 
@@ -96,6 +98,10 @@ function formatHistoryDetails(details?: string | null, reasonCode?: string | nul
   if (reasonCode === "RECRUITER_SENT_OFFER") return text || "Nhà tuyển dụng đã gửi lời mời nhận việc."
   if (reasonCode === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
   if (reasonCode === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
+  if (reasonCode === "OFFER_ACCEPTED" || reasonCode === "CANDIDATE_ACCEPTED") return text || "Ứng viên đã đồng ý nhận việc."
+  if (reasonCode === "OFFER_DECLINED" || reasonCode === "CANDIDATE_DECLINED") return text || "Ứng viên đã từ chối lời mời nhận việc."
+  if (reasonCode === "JOBSEEKER_APPLIED") return text || "Ứng viên đã nộp đơn ứng tuyển."
+  if (reasonCode === "MANUAL_WITHDRAWAL") return text || "Ứng viên đã tự rút đơn ứng tuyển."
 
   return text
 }

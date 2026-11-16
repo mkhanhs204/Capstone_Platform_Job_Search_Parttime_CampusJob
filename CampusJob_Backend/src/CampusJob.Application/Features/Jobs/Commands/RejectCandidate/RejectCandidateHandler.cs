@@ -39,6 +39,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.RejectCandidate
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            JobPostingValidationRules.EnsurePositiveJobAndApplicationId(command.JobId, command.ApplicationId);
+
             var normalizedReason = string.IsNullOrWhiteSpace(command.Reason) ? null : command.Reason.Trim();
             if (normalizedReason is { Length: > 500 })
                 throw new AppException(ErrorCode.RejectionReasonTooLong);
