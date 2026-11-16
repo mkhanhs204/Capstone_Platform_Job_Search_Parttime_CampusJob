@@ -9,6 +9,7 @@ using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
+using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
 using System;
 using System.Collections.Generic;
@@ -28,6 +29,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         private readonly IUnitOfWork _unitOfWork;
         private readonly UpdateJobPostingValidator _validator;
         private readonly AnalyzeJobHandler _analyzeJobHandler;
+        private readonly ILogger<UpdateJobPostingHandler>? _logger;
         public UpdateJobPostingHandler(
         ICurrentUser currentUser,
         IJobRepository jobRepository,
@@ -36,7 +38,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         IUnitOfWork unitOfWork,
         UpdateJobPostingValidator validator,
         AnalyzeJobHandler analyzeJobHandler,
-        IModerationNotificationService? moderationNotifications = null)
+        IModerationNotificationService? moderationNotifications = null,
+        ILogger<UpdateJobPostingHandler>? logger = null)
         {
             _moderationNotifications = moderationNotifications;
             _currentUser = currentUser;
@@ -46,6 +49,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             _unitOfWork = unitOfWork;
             _validator = validator;
             _analyzeJobHandler = analyzeJobHandler;
+            _logger = logger;
         }
 
         public async Task<Result<RecruiterJobDetailDto>> HandleAsync(UpdateJobPostingCommand command, CancellationToken cancellationToken = default)
@@ -183,7 +187,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                                 existingRec.EndTime != recInput.EndTime ||
                                 existingRec.StartDate != recInput.StartDate ||
                                 existingRec.EndDate != recInput.EndDate ||
-                                existingRec.DaysOfWeek != recInput.DaysOfWeek)
+                                JobPostingValidationRules.NormalizeRecurringDays(existingRec.DaysOfWeek) != JobPostingValidationRules.NormalizeRecurringDays(recInput.DaysOfWeek))
                             {
                                 throw new AppException(ErrorCode.AppliedShiftTimeCannotBeChanged);
                             }
@@ -197,7 +201,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                         existingRec.ShiftName = !string.IsNullOrWhiteSpace(recInput.ShiftName)
                             ? recInput.ShiftName.Trim()
                             : JobPostingValidationRules.GenerateDefaultShiftName(recInput.StartTime, recInput.EndTime);
-                        existingRec.DaysOfWeek = recInput.DaysOfWeek.Trim();
+                        existingRec.DaysOfWeek = JobPostingValidationRules.NormalizeRecurringDays(recInput.DaysOfWeek);
                         existingRec.StartTime = recInput.StartTime;
                         existingRec.EndTime = recInput.EndTime;
                         existingRec.StartDate = recInput.StartDate;
@@ -212,7 +216,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                             ShiftName = !string.IsNullOrWhiteSpace(recInput.ShiftName)
                                 ? recInput.ShiftName.Trim()
                                 : JobPostingValidationRules.GenerateDefaultShiftName(recInput.StartTime, recInput.EndTime),
-                            DaysOfWeek = recInput.DaysOfWeek.Trim(),
+                            DaysOfWeek = JobPostingValidationRules.NormalizeRecurringDays(recInput.DaysOfWeek),
                             StartTime = recInput.StartTime,
                             EndTime = recInput.EndTime,
                             StartDate = recInput.StartDate,
@@ -362,20 +366,30 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     job.Urgent = command.Urgent;
                 }
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
-                
-                if (previousModerationStatus != JobManagerModerationStatus.Pending && job.ManagerModerationStatus == JobManagerModerationStatus.Pending && _moderationNotifications is not null)
-                {
-                    await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
-                    await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
-                }
-                var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
-                return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob));
             }
             catch
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 throw;
             }
+
+            if (previousModerationStatus != JobManagerModerationStatus.Pending
+                && job.ManagerModerationStatus == JobManagerModerationStatus.Pending
+                && _moderationNotifications is not null)
+            {
+                try
+                {
+                    await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                    await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "Failed to dispatch pending moderation notifications for Job {JobId}.", job.Id);
+                }
+            }
+
+            var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
+            return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob));
         }
     }
 }

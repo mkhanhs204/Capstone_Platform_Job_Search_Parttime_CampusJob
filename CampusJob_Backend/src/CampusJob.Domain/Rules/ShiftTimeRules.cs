@@ -9,7 +9,7 @@ namespace CampusJob.Domain.Rules;
 public static class ShiftTimeRules
 {
     public static readonly TimeSpan MinShiftDuration = TimeSpan.FromHours(1);
-    public static readonly TimeSpan MaxShiftDuration = TimeSpan.FromHours(12);
+    public static readonly TimeSpan MaxShiftDuration = TimeSpan.FromHours(10);
     public static readonly TimeSpan NightWindowStart = TimeSpan.FromHours(22);
     public static readonly TimeSpan NightWindowEnd = TimeSpan.FromHours(6);
 

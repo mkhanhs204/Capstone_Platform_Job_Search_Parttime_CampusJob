@@ -11,6 +11,22 @@ namespace CampusJob.Infrastructure.Persistence.Repositories;
 
 public class JobRepository : IJobRepository
 {
+    public async Task<bool> HasActiveOffersForJobForUpdateAsync(long jobId, DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        if (_dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Active offer checks require an active transaction.");
+
+        await _dbContext.Jobs
+            .FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {jobId} FOR UPDATE")
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        return await _dbContext.Applications.AsNoTracking()
+            .AnyAsync(a => a.JobId == jobId
+                && a.Status == ApplicationStatus.Offered
+                && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc > nowUtc), cancellationToken);
+    }
+
     public async Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         if (_dbContext.Database.CurrentTransaction is null) throw new InvalidOperationException("Shift changes require an active transaction.");
@@ -19,18 +35,68 @@ public class JobRepository : IJobRepository
         var parent = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {job.Id} FOR UPDATE")
             .AsNoTracking().ToListAsync(cancellationToken);
         if (parent.Count == 0) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.JobNotFound);
-        var recurringRows = await _dbContext.JobRecurringShifts.AsNoTracking().Where(r => r.JobId == job.Id).ToArrayAsync(cancellationToken);
-        foreach (var current in recurringRows)
+
+        var activeOfferExpiries = await _dbContext.Applications.AsNoTracking()
+            .Where(a => a.JobId == job.Id
+                && a.Status == ApplicationStatus.Offered
+                && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc > nowUtc))
+            .Select(a => a.OfferExpiresAtUtc)
+            .ToListAsync(cancellationToken);
+        if (activeOfferExpiries.Count > 0)
         {
-            var requested = job.RecurringShifts.SingleOrDefault(r => r.Id == current.Id);
-            var applications = _dbContext.Applications.AsNoTracking().Where(a => a.JobRecurringShiftId == current.Id);
-            var any = await applications.AnyAsync(cancellationToken);
-            if (requested is null && any) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftCannotBeDeleted);
-            if (requested is null) continue;
-            if (any && (requested.StartDate != current.StartDate || requested.EndDate != current.EndDate || requested.StartTime != current.StartTime || requested.EndTime != current.EndTime || requested.DaysOfWeek != current.DaysOfWeek))
-                throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftTimeCannotBeChanged);
-            var used = await applications.CountAsync(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed || a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc > nowUtc), cancellationToken);
-            if (requested.Vacancies < used) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesBelowReservedCount);
+            var hasMaxExpiry = activeOfferExpiries.Any(e => e.HasValue);
+            var maxActiveOfferExpiry = hasMaxExpiry
+                ? activeOfferExpiries.Where(e => e.HasValue).Select(e => DateTime.SpecifyKind(e!.Value, DateTimeKind.Utc)).Max()
+                : default;
+
+            if (job.ExpiredAtUtc.HasValue)
+            {
+                var expiredAt = DateTime.SpecifyKind(job.ExpiredAtUtc.Value, DateTimeKind.Utc);
+                if (expiredAt <= nowUtc || (hasMaxExpiry && expiredAt < maxActiveOfferExpiry))
+                    throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.JobDeadlineCannotPrecedeActiveOffers);
+            }
+
+            if (job.JobType == JobType.ProjectDeadline && job.Deadline.HasValue)
+            {
+                var deadlineUtc = DateTime.SpecifyKind(job.Deadline.Value, DateTimeKind.Utc);
+                if (deadlineUtc <= nowUtc || (hasMaxExpiry && deadlineUtc < maxActiveOfferExpiry))
+                    throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.JobDeadlineCannotPrecedeActiveOffers);
+            }
+        }
+        var recurringRows = await _dbContext.JobRecurringShifts.AsNoTracking().Where(r => r.JobId == job.Id).ToArrayAsync(cancellationToken);
+        if (recurringRows.Length > 0)
+        {
+            var recurringStats = await _dbContext.Applications.AsNoTracking()
+                .Where(a => a.JobId == job.Id && a.JobRecurringShiftId != null)
+                .GroupBy(a => a.JobRecurringShiftId!.Value)
+                .Select(g => new
+                {
+                    Id = g.Key,
+                    Total = g.Count(),
+                    Used = g.Count(a => a.Status == ApplicationStatus.Confirmed
+                        || a.Status == ApplicationStatus.Completed
+                        || (a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc > nowUtc)))
+                })
+                .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+            foreach (var current in recurringRows)
+            {
+                var requested = job.RecurringShifts.SingleOrDefault(r => r.Id == current.Id);
+                recurringStats.TryGetValue(current.Id, out var stats);
+                var any = (stats?.Total ?? 0) > 0;
+                if (requested is null && any) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftCannotBeDeleted);
+                if (requested is null) continue;
+                if (any && (requested.StartDate != current.StartDate
+                    || requested.EndDate != current.EndDate
+                    || requested.StartTime != current.StartTime
+                    || requested.EndTime != current.EndTime
+                    || CampusJob.Application.Features.Jobs.JobPostingValidationRules.NormalizeRecurringDays(requested.DaysOfWeek)
+                        != CampusJob.Application.Features.Jobs.JobPostingValidationRules.NormalizeRecurringDays(current.DaysOfWeek)))
+                {
+                    throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftTimeCannotBeChanged);
+                }
+                if (requested.Vacancies < (stats?.Used ?? 0)) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesBelowReservedCount);
+            }
         }
         if (job.JobType == JobType.ProjectDeadline)
         {
@@ -40,20 +106,34 @@ public class JobRepository : IJobRepository
         }
         var ids = await _dbContext.JobTimeSlots.AsNoTracking().Where(shift => shift.JobId == job.Id).Select(shift => shift.Id)
             .OrderBy(id => id).ToArrayAsync(cancellationToken);
-        foreach (var id in ids)
+        if (ids.Length > 0)
         {
-            var current = (await _dbContext.JobTimeSlots.FromSqlInterpolated($"SELECT * FROM job_time_slots WHERE id = {id} FOR UPDATE")
-                .AsNoTracking().ToListAsync(cancellationToken)).Single();
-            var requested = job.JobTimeSlots.SingleOrDefault(shift => shift.Id == id);
-            var applications = _dbContext.Applications.AsNoTracking().Where(item => item.JobTimeSlotId == id);
-            var any = await applications.AnyAsync(cancellationToken);
-            if (requested is null && any) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftCannotBeDeleted);
-            if (requested is null) continue;
-            if (any && (requested.WorkDate != current.WorkDate || requested.StartTime != current.StartTime || requested.EndTime != current.EndTime))
-                throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftTimeCannotBeChanged);
-            var used = await applications.CountAsync(item => item.Status == ApplicationStatus.Confirmed || item.Status == ApplicationStatus.Completed ||
-                item.Status == ApplicationStatus.Offered && (!item.OfferExpiresAtUtc.HasValue || item.OfferExpiresAtUtc > nowUtc), cancellationToken);
-            if (requested.Vacancies < used) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesBelowReservedCount);
+            var slotStats = await _dbContext.Applications.AsNoTracking()
+                .Where(item => item.JobId == job.Id && item.JobTimeSlotId != null)
+                .GroupBy(item => item.JobTimeSlotId!.Value)
+                .Select(g => new
+                {
+                    Id = g.Key,
+                    Total = g.Count(),
+                    Used = g.Count(item => item.Status == ApplicationStatus.Confirmed
+                        || item.Status == ApplicationStatus.Completed
+                        || (item.Status == ApplicationStatus.Offered && (!item.OfferExpiresAtUtc.HasValue || item.OfferExpiresAtUtc > nowUtc)))
+                })
+                .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+            foreach (var id in ids)
+            {
+                var current = (await _dbContext.JobTimeSlots.FromSqlInterpolated($"SELECT * FROM job_time_slots WHERE id = {id} FOR UPDATE")
+                    .AsNoTracking().ToListAsync(cancellationToken)).Single();
+                var requested = job.JobTimeSlots.SingleOrDefault(shift => shift.Id == id);
+                slotStats.TryGetValue(id, out var stats);
+                var any = (stats?.Total ?? 0) > 0;
+                if (requested is null && any) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftCannotBeDeleted);
+                if (requested is null) continue;
+                if (any && (requested.WorkDate != current.WorkDate || requested.StartTime != current.StartTime || requested.EndTime != current.EndTime))
+                    throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.AppliedShiftTimeCannotBeChanged);
+                if (requested.Vacancies < (stats?.Used ?? 0)) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesBelowReservedCount);
+            }
         }
     }
     private readonly CampusJobDbContext _dbContext;

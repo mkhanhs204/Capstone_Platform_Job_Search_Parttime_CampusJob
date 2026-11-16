@@ -42,6 +42,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            JobPostingValidationRules.EnsurePositiveJobAndApplicationId(command.JobId, command.ApplicationId);
+
             // Rangting 1 den 5, Cmt < 1000 ki tu
             if (command.Rating is < 1 or > 5)
                 throw new AppException(ErrorCode.ReviewRatingInvalid);

@@ -180,8 +180,11 @@ public partial class ApplicationRepository : IApplicationRepository
         if (alreadyTracked) await _dbContext.Entry(application).ReloadAsync(cancellationToken);
         await _dbContext.Entry(application).Reference(item => item.Job).LoadAsync(cancellationToken);
         await _dbContext.Entry(application).Reference(item => item.JobTimeSlot).LoadAsync(cancellationToken);
+        await _dbContext.Entry(application).Reference(item => item.JobRecurringShift).LoadAsync(cancellationToken);
         if (alreadyTracked && application.JobTimeSlot is not null)
             await _dbContext.Entry(application.JobTimeSlot).ReloadAsync(cancellationToken);
+        if (alreadyTracked && application.JobRecurringShift is not null)
+            await _dbContext.Entry(application.JobRecurringShift).ReloadAsync(cancellationToken);
         return application;
     }
 
@@ -456,19 +459,53 @@ public partial class ApplicationRepository : IApplicationRepository
         var cutoffTime = localCutoff.TimeOfDay;
         // Parameterize 24:00:00: this provider formats a one-day TimeSpan SQL literal as 00:00:00.
         var endOfDay = TimeSpan.FromDays(1);
-        return await _dbContext.Applications.AsNoTracking()
-            .Where(application => application.Status == ApplicationStatus.Confirmed &&
-                application.Id > afterApplicationId && application.JobTimeSlot != null &&
-                application.JobTimeSlot.WorkDate != DateOnly.MinValue &&
-                application.JobTimeSlot.StartTime >= TimeSpan.Zero &&
-                application.JobTimeSlot.StartTime < endOfDay && application.JobTimeSlot.EndTime >= TimeSpan.Zero &&
-                application.JobTimeSlot.EndTime <= endOfDay && application.JobTimeSlot.StartTime != application.JobTimeSlot.EndTime &&
-                (application.JobTimeSlot.WorkDate.AddDays(application.JobTimeSlot.EndTime < application.JobTimeSlot.StartTime ? 1 : 0) < cutoffDate ||
-                 (application.JobTimeSlot.WorkDate.AddDays(application.JobTimeSlot.EndTime < application.JobTimeSlot.StartTime ? 1 : 0) == cutoffDate && application.JobTimeSlot.EndTime <= cutoffTime)))
-            // Keyset continuation lets a scheduler advance past failed candidates within a scan.
-            .OrderBy(application => application.Id)
-            .Take(batchSize)
-            .ToListAsync(cancellationToken);
+        var recurringMaxEndDate = cutoffDate.AddDays(6);
+        var nowUtc = shiftEndedBeforeUtc.Add(CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications.ApplicationAutoCompletionPolicy.GracePeriod);
+        var eligible = new List<Domain.Entities.Application>(batchSize);
+        var cursor = afterApplicationId;
+
+        while (eligible.Count < batchSize)
+        {
+            var chunk = await _dbContext.Applications.AsNoTracking()
+                .Include(application => application.JobRecurringShift)
+                .Include(application => application.JobTimeSlot)
+                .Where(application => application.Status == ApplicationStatus.Confirmed &&
+                    application.Id > cursor &&
+                    ((application.JobTimeSlot != null &&
+                      application.JobTimeSlot.WorkDate != DateOnly.MinValue &&
+                      application.JobTimeSlot.StartTime >= TimeSpan.Zero &&
+                      application.JobTimeSlot.StartTime < endOfDay && application.JobTimeSlot.EndTime >= TimeSpan.Zero &&
+                      application.JobTimeSlot.EndTime <= endOfDay && application.JobTimeSlot.StartTime != application.JobTimeSlot.EndTime &&
+                      (application.JobTimeSlot.WorkDate.AddDays(application.JobTimeSlot.EndTime < application.JobTimeSlot.StartTime ? 1 : 0) < cutoffDate ||
+                       (application.JobTimeSlot.WorkDate.AddDays(application.JobTimeSlot.EndTime < application.JobTimeSlot.StartTime ? 1 : 0) == cutoffDate && application.JobTimeSlot.EndTime <= cutoffTime)))
+                     ||
+                     (application.JobRecurringShift != null &&
+                      application.JobRecurringShift.EndDate <= recurringMaxEndDate)))
+                // Keyset continuation lets a scheduler advance past failed candidates within a scan.
+                .OrderBy(application => application.Id)
+                .Take(batchSize)
+                .ToListAsync(cancellationToken);
+
+            if (chunk.Count == 0)
+                break;
+
+            foreach (var candidate in chunk)
+            {
+                cursor = candidate.Id;
+                if (candidate.JobTimeSlot != null ||
+                    CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications.ApplicationAutoCompletionPolicy.IsEligible(candidate, nowUtc))
+                {
+                    eligible.Add(candidate);
+                    if (eligible.Count == batchSize)
+                        break;
+                }
+            }
+
+            if (chunk.Count < batchSize)
+                break;
+        }
+
+        return eligible;
     }
 
     public async Task<IReadOnlyList<AiScreeningTask>> ClaimEligibleAiScreeningTasksAsync(string workerId, DateTime nowUtc, TimeSpan leaseDuration, int batchSize = 10, CancellationToken cancellationToken = default)

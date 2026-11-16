@@ -107,7 +107,7 @@ public class CreateJobPostingHandler(
                     ShiftName = !string.IsNullOrWhiteSpace(rs.ShiftName)
                         ? rs.ShiftName.Trim()
                         : JobPostingValidationRules.GenerateDefaultShiftName(rs.StartTime, rs.EndTime),
-                    DaysOfWeek = rs.DaysOfWeek.Trim(),
+                    DaysOfWeek = JobPostingValidationRules.NormalizeRecurringDays(rs.DaysOfWeek),
                     StartTime = rs.StartTime,
                     EndTime = rs.EndTime,
                     StartDate = rs.StartDate,

@@ -33,6 +33,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired); 
 
+            JobPostingValidationRules.EnsurePositiveJobId(query.JobId);
+
             var job = await _jobRepository.GetWithDetailsByIdAsync(query.JobId, cancellationToken);
             if(job is null)
                 throw new AppException(ErrorCode.JobNotFound);
@@ -132,7 +134,6 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 JobType = job.JobType,
                 Vacancies = job.Vacancies,
                 Deadline = job.Deadline,
-                CoverImageUrl = job.CoverImageUrl,
                 IsRemote = job.IsRemote,
                 TotalApplications = totalApplications,
                 TotalConfirmed = totalConfirmed,

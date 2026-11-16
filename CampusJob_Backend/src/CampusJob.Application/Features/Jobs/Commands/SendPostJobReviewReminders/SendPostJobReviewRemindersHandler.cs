@@ -62,6 +62,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminder
                         applicationId = app.Id,
                         jobId = app.JobId,
                         jobTimeSlotId = app.JobTimeSlotId,
+                        jobRecurringShiftId = app.JobRecurringShiftId,
                         jobSeekerId = app.JobSeekerId
                     }),
                     DeliveryStatus = NotificationOutboxDeliveryStatus.Pending,

@@ -224,7 +224,7 @@ public class CreateJobPostingHandlerTests
 
     private static CreateJobPostingCommand CreateValidCommand()
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         return new CreateJobPostingCommand
         {
             CategoryId = 1,
@@ -236,7 +236,7 @@ public class CreateJobPostingHandlerTests
             Latitude = 10.8015,
             Longitude = 106.7115,
             Salary = 30000,
-            ExpiredAtUtc = DateTime.UtcNow.AddDays(14),
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(6),
             PublishNow = false,
             Shifts = new List<CreateJobShiftInput>
             {

@@ -32,6 +32,6 @@ public sealed class DashboardsController(
     [HttpGet("recruiter")]
     [Authorize(Roles = "RECRUITER")]
     public async Task<ActionResult<RecruiterDashboardDto>> GetRecruiterDashboard(
-        CancellationToken cancellationToken) =>
-        Ok((await recruiterDashboard.HandleAsync(cancellationToken)).Value);
+        [FromQuery] string? range = null, CancellationToken cancellationToken = default) =>
+        Ok((await recruiterDashboard.HandleAsync(range, cancellationToken)).Value);
 }

@@ -181,7 +181,24 @@ public class CloseJobPostingHandlerTests
 
         Assert.NotNull(_jobRepo.UpdatedJob);
         Assert.Equal(JobStatus.Closed, _jobRepo.UpdatedJob.Status);
-        Assert.True(_unitOfWork.SaveChangesCallCount > 0);
+        Assert.True(_unitOfWork.CommitCallCount > 0);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppException_WhenJobHasActiveOffers()
+    {
+        const string recruiterId = "recruiter_test_1";
+        _currentUser.UserId = recruiterId;
+        _jobRepo.JobToReturn = CreateSampleJob(jobId: 100, recruiterId: recruiterId, status: JobStatus.Open);
+        _jobRepo.HasActiveOffers = true;
+
+        var handler = CreateHandler();
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new CloseJobPostingCommand(JobId: 100)));
+
+        Assert.Equal(ErrorCode.CannotCloseJobWithActiveOffers, ex.ErrorCode);
+        Assert.Equal(0, _jobRepo.UpdateCallCount);
+        Assert.Equal(0, _unitOfWork.CommitCallCount);
+        Assert.True(_unitOfWork.RollbackCallCount > 0);
     }
 
     // =========================================================================
@@ -201,6 +218,7 @@ public class CloseJobPostingHandlerTests
         public Job? JobToReturn { get; set; }
         public Job? UpdatedJob { get; private set; }
         public int UpdateCallCount { get; private set; }
+        public bool HasActiveOffers { get; set; }
 
         public Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
         {
@@ -216,6 +234,9 @@ public class CloseJobPostingHandlerTests
             return Task.CompletedTask;
         }
 
+        public Task<bool> HasActiveOffersForJobForUpdateAsync(long jobId, DateTime nowUtc, CancellationToken cancellationToken = default)
+            => Task.FromResult(HasActiveOffers);
+
         public Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
         public Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
         public Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
@@ -228,6 +249,8 @@ public class CloseJobPostingHandlerTests
     private sealed class FakeUnitOfWork : IUnitOfWork
     {
         public int SaveChangesCallCount { get; private set; }
+        public int CommitCallCount { get; private set; }
+        public int RollbackCallCount { get; private set; }
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
@@ -236,7 +259,7 @@ public class CloseJobPostingHandlerTests
         }
 
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) { CommitCallCount++; return Task.CompletedTask; }
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) { RollbackCallCount++; return Task.CompletedTask; }
     }
 }

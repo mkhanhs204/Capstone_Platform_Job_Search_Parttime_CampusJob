@@ -10,13 +10,15 @@ public sealed class GetRecruiterDashboardHandler(
     IAnalyticsRepository analyticsRepository,
     ICurrentUser currentUser)
 {
-    public async Task<Result<RecruiterDashboardDto>> HandleAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<RecruiterDashboardDto>> HandleAsync(
+        string? range = null,
+        CancellationToken cancellationToken = default)
     {
         var recruiterId = currentUser.UserId;
         if (string.IsNullOrWhiteSpace(recruiterId))
             throw new AppException(ErrorCode.AuthenticationRequired);
 
-        var result = await analyticsRepository.GetRecruiterDashboardAsync(recruiterId, cancellationToken);
+        var result = await analyticsRepository.GetRecruiterDashboardAsync(recruiterId, range, cancellationToken);
         return Result<RecruiterDashboardDto>.Success(result);
     }
 }

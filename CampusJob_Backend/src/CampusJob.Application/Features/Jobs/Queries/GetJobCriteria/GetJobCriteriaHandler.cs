@@ -32,6 +32,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
             var recruiterId = _currentUser.UserId;
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
+            JobPostingValidationRules.EnsurePositiveJobId(query.JobId);
             var job = await _jobRepository.GetWithDetailsByIdAsync(query.JobId, cancellationToken);
             if (job is null)
                 throw new AppException(ErrorCode.JobNotFound);

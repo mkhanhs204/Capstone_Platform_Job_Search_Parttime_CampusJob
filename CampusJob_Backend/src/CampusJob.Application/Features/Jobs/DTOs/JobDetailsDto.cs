@@ -55,5 +55,4 @@ public record JobDetailDto(
     public IReadOnlyList<JobRecurringShiftDto> RecurringShifts { get; init; } = [];
     public int Vacancies { get; init; }
     public int RemainingVacancies { get; init; }
-    public string? CoverImageUrl { get; init; }
 }

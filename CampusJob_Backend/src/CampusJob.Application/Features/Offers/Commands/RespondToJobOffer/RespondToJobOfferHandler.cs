@@ -50,6 +50,8 @@ public class RespondToJobOfferHandler(IApplicationRepository applications, ICurr
             var impact = OfferImpactCalculator.Calculate(selected, snapshot.Applications);
             if (confirm)
             {
+                if (selected.Job.Status != JobStatus.Open)
+                    throw new AppException(ErrorCode.JobNoLongerAcceptingOffers);
                 if (version is null || version.Length != 64 || !version.All(Uri.IsHexDigit))
                     throw new AppException(ErrorCode.OfferImpactVersionRequired);
                 if (!string.Equals(version, impact.ImpactVersion, StringComparison.Ordinal)) throw new AppException(ErrorCode.OfferImpactChanged);

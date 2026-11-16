@@ -9,7 +9,6 @@ namespace CampusJob.Application.Features.Jobs.DTOs;
 
 public record RecruiterJobSummaryDto
 {
-    public string? CoverImageUrl { get; init; }
     public long Id { get; init; }
     public int CategoryId { get; init; }
     public string CategoryName { get; init; } = string.Empty;
