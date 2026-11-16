@@ -1092,38 +1092,223 @@ export default function Home() {
 
       {/* ================= WHY CAMPUSJOB ================= */}
       <section className="mx-auto max-w-6xl px-5 pt-14">
-        <div className="flex items-center gap-3">
-          <span className="h-7 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
-          <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy sm:text-[1.7rem]">
-            Vì sao nên chọn <span className="text-brand">CampusJob?</span>
-          </h2>
+        <div className="mb-5">
+          <div className="flex items-center gap-3">
+            <span
+              className="h-7 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-[#2f6bff] to-brand"
+              aria-hidden="true"
+            />
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-navy sm:text-[1.75rem]">
+              Vì sao nên chọn{" "}
+              <span className="relative inline-block text-[#1a68ff]">
+                CampusJob?
+                {/* Curved underline */}
+                <svg
+                  viewBox="0 0 180 14"
+                  fill="none"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-2 left-0 h-3 w-full text-[#60a5fa]"
+                >
+                  <path
+                    d="M4 10C55 3 125 2 176 7"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                {/* Celebratory top-right rays */}
+                <svg
+                  viewBox="0 0 28 28"
+                  fill="none"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-6 -top-3.5 size-5 text-[#60a5fa]"
+                >
+                  <path
+                    d="M6 12L10 3M13 15l9-5M15 21l9 1"
+                    stroke="currentColor"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
+            </h2>
+          </div>
+          <p className="mt-2 pl-[18px] text-sm text-ink-soft">Lý do hàng nghìn sinh viên tin tưởng đồng hành cùng CampusJob</p>
         </div>
 
-        <div className="mt-4 grid items-center gap-6 lg:grid-cols-[1fr_190px]">
-          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {([
-              { icon: "shield", title: "An toàn & Uy tín", desc: "Nhà tuyển dụng được xác thực.", tint: "bg-[#e6f8ec] text-[#1f9d55]" },
-              { icon: "calendar", title: "Linh hoạt", desc: "Dễ sắp xếp theo lịch học.", tint: "bg-[#e6f0ff] text-[#2f6bff]" },
-              { icon: "award", title: "Đa dạng cơ hội", desc: "Nhiều ngành nghề, mức lương phù hợp.", tint: "bg-[#fff6d6] text-[#e0a800]" },
-              { icon: "users", title: "Hỗ trợ nhanh", desc: "Đội ngũ luôn đồng hành cùng sinh viên.", tint: "bg-[#efe8ff] text-[#7a55e6]" },
-            ] as Array<{ icon: IconName; title: string; desc: string; tint: string }>).map((f) => (
-              <li key={f.title} className="flex items-start gap-3.5">
-                <span className={`grid size-12 shrink-0 place-items-center rounded-full ${f.tint}`}>
-                  <Icon name={f.icon} className="size-6" strokeWidth={1.9} />
-                </span>
-                <div>
-                  <h3 className="font-display text-[15px] font-bold text-navy">{f.title}</h3>
-                  <p className="mt-0.5 text-[13px] leading-relaxed text-ink-soft">{f.desc}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <img
-            src="/images/home/student-mascot.jpg"
-            alt="Sinh viên vui vẻ vẫy tay bên laptop"
-            loading="lazy"
-            className="mx-auto hidden w-[190px] mix-blend-multiply lg:block"
+        <div className="relative overflow-hidden rounded-[28px] border border-[#e3ebfb] bg-gradient-to-br from-[#f2f7ff] via-[#f7faff] to-[#edf4ff] p-6 shadow-[0_18px_45px_-34px_rgba(29,78,216,0.35)] sm:p-8 lg:px-8 lg:py-7">
+          {/* Soft diagonal top-right pastel sweep (matches reference composition behind mascot) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 hidden w-[44%] bg-gradient-to-bl from-[#dbe9ff]/85 via-[#e7f0ff]/45 to-transparent lg:block"
+            style={{ clipPath: "polygon(34% 0, 100% 0, 100% 100%, 0% 100%)" }}
           />
+          {/* Subtle smooth bottom-left layered waves */}
+          <svg
+            viewBox="0 0 640 90"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 h-14 w-[58%] text-[#dce9ff]/80"
+          >
+            <path d="M0 16C110 8 220 56 360 72C470 84 560 88 640 90H0Z" fill="currentColor" />
+            <path d="M0 44C95 36 190 70 320 82C410 89 500 90 560 90H0Z" fill="#cfe0ff" opacity="0.55" />
+          </svg>
+          {/* Dashed paper plane trail */}
+          <svg
+            viewBox="0 0 130 56"
+            fill="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute right-[236px] top-3 hidden h-9 w-26 text-[#60a5fa] lg:block"
+          >
+            <path
+              d="M6 50C24 22 48 52 72 34C90 20 92 14 104 12"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeDasharray="4 4"
+              strokeLinecap="round"
+            />
+            <path
+              d="M98 11L124 4L112 22L107 15L98 11Z"
+              fill="#93c5fd"
+              stroke="#3b82f6"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <path d="M107 15L124 4L109 18" stroke="#2563eb" strokeWidth="1.2" />
+          </svg>
+          {/* Bottom-right dot matrix */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-2.5 right-5 hidden grid-cols-6 gap-1.5 opacity-45 lg:grid"
+          >
+            {Array.from({ length: 18 }).map((_, idx) => (
+              <span key={idx} className="size-1 rounded-full bg-[#60a5fa]" />
+            ))}
+          </div>
+
+          <div className="relative grid items-center gap-6 lg:grid-cols-[1fr_232px]">
+            <div>
+              {/* 4 White Elevated Cards */}
+              <ul className="grid items-stretch gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                {([
+                  {
+                    icon: "shield",
+                    title: "An toàn & Uy tín",
+                    desc: "Nhà tuyển dụng được xác thực.",
+                    tint: "bg-[#dcf7e3] text-[#17a34a]",
+                    wave: "#dcf7e3",
+                  },
+                  {
+                    icon: "calendar",
+                    title: "Linh hoạt",
+                    desc: "Dễ sắp xếp theo lịch học.",
+                    tint: "bg-[#e3eeff] text-[#2563eb]",
+                    wave: "#dbeafe",
+                  },
+                  {
+                    icon: "award",
+                    title: "Đa dạng cơ hội",
+                    desc: "Nhiều ngành nghề, mức lương phù hợp.",
+                    tint: "bg-[#fff4cc] text-[#eab308]",
+                    wave: "#fef3c7",
+                  },
+                  {
+                    icon: "users",
+                    title: "Hỗ trợ nhanh",
+                    desc: "Đội ngũ luôn đồng hành cùng sinh viên.",
+                    tint: "bg-[#efe6ff] text-[#8b5cf6]",
+                    wave: "#ede9fe",
+                  },
+                ] as Array<{ icon: IconName; title: string; desc: string; tint: string; wave: string }>).map((f) => (
+                  <li
+                    key={f.title}
+                    className="relative flex h-full flex-col overflow-hidden rounded-[20px] border border-white bg-white px-5 pb-6 pt-5 shadow-[0_14px_30px_-22px_rgba(29,78,216,0.3)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-22px_rgba(29,78,216,0.42)]"
+                  >
+                    {/* Bottom-right pastel accent wave */}
+                    <svg
+                      viewBox="0 0 110 46"
+                      fill="none"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-0 right-0 h-10 w-24"
+                    >
+                      <path
+                        d="M12 46C34 38 48 16 74 14C90 12 100 18 110 8V46H12Z"
+                        fill={f.wave}
+                        opacity="0.85"
+                      />
+                    </svg>
+
+                    <span className={`relative grid size-12 shrink-0 place-items-center rounded-full ${f.tint}`}>
+                      <Icon name={f.icon} className="size-6" strokeWidth={1.9} />
+                    </span>
+                    <h3 className="relative mt-3.5 font-display text-[15px] font-bold text-navy">{f.title}</h3>
+                    <p className="relative mt-1.5 text-[13px] leading-relaxed text-ink-soft">{f.desc}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Right Student Mascot + Speech Bubble + Books/Leaves */}
+            <div className="relative mx-auto hidden h-[222px] w-[232px] items-end justify-center lg:flex">
+              {/* Soft blue organic backdrop */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-3.5 left-5 size-44 rounded-[46%_54%_42%_58%/55%_44%_56%_45%] bg-[#d9e7ff]/75"
+              />
+              {/* Soft ground shadow */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-1.5 left-8 right-7 h-3.5 rounded-full bg-[#c5dafc]/70 blur-[2px]"
+              />
+
+              {/* CampusJob floating badge */}
+              <div className="pointer-events-none absolute right-1 top-0 z-20 flex items-start gap-0.5">
+                <div className="relative -rotate-6 rounded-full bg-gradient-to-r from-[#1a68ff] to-[#2563eb] px-3.5 py-1 font-display text-[12px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(26,104,255,0.65)]">
+                  CampusJob
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-1 left-3.5 size-2.5 rotate-45 bg-[#1d5cf4]"
+                  />
+                </div>
+                <svg viewBox="0 0 18 18" fill="none" aria-hidden="true" className="-mt-1.5 size-4 text-[#2563eb]">
+                  <path d="M4 7L6 2M9 10l5-3M10 14l5 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+              </div>
+
+              {/* Left green sprout leaf accent */}
+              <svg
+                viewBox="0 0 36 52"
+                fill="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-5 left-2.5 z-0 h-11 w-8"
+              >
+                <path d="M22 48C20 34 15 22 6 12" stroke="#16a34a" strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M18 32C10 30 6 24 8 18C14 19 18 25 18 32Z" fill="#86efac" />
+                <path d="M13 21C7 17 5 11 9 6C14 9 16 15 13 21Z" fill="#4ade80" />
+              </svg>
+
+              {/* Stacked books accent on right */}
+              <svg
+                viewBox="0 0 56 42"
+                fill="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-4 right-0 z-20 h-9 w-12"
+              >
+                <rect x="6" y="24" width="44" height="12" rx="3" fill="#2563eb" />
+                <rect x="10" y="27" width="36" height="6" rx="1.5" fill="#e0edff" />
+                <rect x="10" y="12" width="38" height="11" rx="3" fill="#3b82f6" />
+                <rect x="14" y="15" width="30" height="5" rx="1.5" fill="#f8fafc" />
+                <path d="M36 12C38 7 43 4 47 4C46 9 41 12 36 12Z" fill="#4ade80" />
+              </svg>
+
+              <img
+                src="/images/home/student-mascot.png?v=1"
+                alt="Sinh viên vui vẻ vẫy tay bên laptop"
+                loading="lazy"
+                className="relative z-10 h-[214px] w-auto object-contain select-none"
+              />
+            </div>
+          </div>
         </div>
       </section>
 

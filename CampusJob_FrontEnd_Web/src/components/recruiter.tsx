@@ -184,7 +184,7 @@ export function RecruiterShell({
     <div className="flex min-h-screen bg-snow">
       {/* Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rule bg-white lg:flex">
-        <a href="#/home" className="flex items-center gap-3 px-6 py-5">
+        <a href="/#/home" className="flex items-center gap-3 px-6 py-5">
           <img
             src="/images/campusjob-logo.png"
             alt=""
@@ -303,7 +303,7 @@ export function RecruiterShell({
         <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-4 px-5 lg:px-8">
             <p className="truncate text-sm text-ink-soft">
-              <a href="#/home" className="hover:text-brand">CampusJob</a>
+              <a href="/#/home" className="hover:text-brand">CampusJob</a>
               <span className="mx-2">/</span>
               <b className="font-semibold text-navy">{breadcrumbLabel}</b>
             </p>

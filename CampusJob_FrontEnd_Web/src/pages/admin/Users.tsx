@@ -1033,7 +1033,9 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
     if (!f.name.trim()) n.name = "Vui lòng nhập họ tên."
     if (!mail.test(f.email.trim())) n.email = "Email chưa đúng định dạng."
     if (f.phone.trim() && !/^(0|\+84)\d{9,10}$/.test(f.phone.replace(/\s/g, ""))) n.phone = "Số điện thoại chưa hợp lệ."
-    if (f.pw.length < 6) n.pw = "Mật khẩu ban đầu cần ít nhất 6 ký tự."
+    if (f.pw.length < 8 || !/\d/.test(f.pw) || !/[^\p{L}\p{N}]/u.test(f.pw)) {
+      n.pw = "Mật khẩu ban đầu cần ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt."
+    }
     setE(n)
     setServerError("")
     if (Object.keys(n).length) return
@@ -1106,16 +1108,16 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
         <div className="block">
           <span className="mb-1.5 block text-sm font-semibold text-ink">Trạng thái ban đầu</span>
           <div
-            aria-label="Trạng thái ban đầu: Xác minh qua email — Tài khoản sẽ được kích hoạt sau khi xác minh email."
-            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-amber-200/90 bg-amber-50/70 px-4 py-3 text-[15px] leading-[1.5] select-none"
+            aria-label="Trạng thái ban đầu: Hoạt động — Tài khoản do Admin tạo được kích hoạt đăng nhập ngay."
+            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-emerald-200/90 bg-emerald-50/70 px-4 py-3 text-[15px] leading-[1.5] select-none"
           >
-            <span className="flex min-w-0 items-center gap-2 font-semibold text-[#92400E]">
-              <span className="size-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
-              <span className="truncate">Xác minh qua email</span>
+            <span className="flex min-w-0 items-center gap-2 font-semibold text-emerald-800">
+              <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span className="truncate">Hoạt động</span>
             </span>
             <svg
               viewBox="0 0 20 20"
-              className="size-4 shrink-0 text-[#b45309]/80"
+              className="size-4 shrink-0 text-emerald-700/80"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.8"
@@ -1123,20 +1125,25 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
               strokeLinejoin="round"
               aria-hidden="true"
             >
-              <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
-              <path d="m3.5 6 6.5 4.5L16.5 6" />
+              <circle cx="10" cy="10" r="7.5" />
+              <path d="m7 10.2 2 2 4-4.2" />
             </svg>
           </div>
-          <span className="mt-1 block text-xs text-ink-soft">Kích hoạt sau khi xác minh email.</span>
+          <span className="mt-1 block text-xs text-ink-soft">
+            {f.role === "RECRUITER"
+              ? "Kích hoạt đăng nhập ngay (xác minh doanh nghiệp thực hiện sau)."
+              : "Tài khoản do Admin tạo được kích hoạt đăng nhập ngay."}
+          </span>
         </div>
         <div className="sm:col-span-2">
           <PasswordField
             label="Mật khẩu ban đầu *"
             autoComplete="new-password"
-            placeholder="Ít nhất 6 ký tự"
+            placeholder="Ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt"
             value={f.pw}
             onChange={(x) => setF({ ...f, pw: x.target.value })}
             error={e.pw}
+            hint="Ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt."
           />
         </div>
         <div className="mt-2 flex justify-end gap-3 border-t border-slate-100 pt-4 sm:col-span-2">
@@ -1322,7 +1329,7 @@ function StatusForm({
           <div className="space-y-1">
             <p className="font-bold">Xác nhận mở khóa tài khoản</p>
             <p>
-              Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng có thể đăng nhập và sử dụng hệ thống bình thường ngay sau khi xác nhận.
+              Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng sẽ nhận được thông báo kèm lý do và có thể đăng nhập lại ngay sau khi xác nhận.
             </p>
           </div>
         </div>
@@ -1334,7 +1341,7 @@ function StatusForm({
           <div className="space-y-1">
             <p className="font-bold">Xác nhận khóa tài khoản</p>
             <p>
-              Tài khoản sẽ bị <b>Khóa</b>. Người dùng sẽ bị thu hồi phiên đăng nhập hiện tại và không thể truy cập hệ thống cho đến khi được mở khóa.
+              Tài khoản sẽ bị <b>Khóa</b>. Người dùng sẽ bị thu hồi phiên đăng nhập hiện tại và nhận thông báo kèm lý do qua email cho đến khi được mở khóa.
             </p>
           </div>
         </div>

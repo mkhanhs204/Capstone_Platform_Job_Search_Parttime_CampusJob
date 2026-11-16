@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type Reac
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
   return (
-    <a href="#/home" className="inline-flex items-center gap-2.5" aria-label="CampusJob">
+    <a href="/#/home" className="inline-flex items-center gap-2.5" aria-label="CampusJob">
       <img
         src="/images/campusjob-logo.png"
         alt=""

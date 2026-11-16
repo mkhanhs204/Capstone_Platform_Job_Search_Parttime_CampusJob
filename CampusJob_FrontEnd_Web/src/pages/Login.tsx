@@ -31,7 +31,7 @@ export default function Login({ next }: { next: string | null }) {
     actions.setAuthSession(authResult)
     setDone(true)
 
-    const userRole = mapBackendRoleToFrontend(authResult.user.role)
+    const userRole = mapBackendRoleToFrontend(authResult.user?.role)
     const destinations: Record<string, string> = {
       home: "#/home",
       schedule: "#/schedule",
@@ -84,34 +84,8 @@ export default function Login({ next }: { next: string | null }) {
         clientType: "WEB",
       })
 
-      // 2. Lưu phiên đăng nhập & Access Token vào Store
-      actions.setAuthSession(authResult)
-      setDone(true)
-
-      const userRole = mapBackendRoleToFrontend(authResult.user?.role)
-      const map: Record<string, string> = {
-        home: "#/home",
-        schedule: "#/schedule",
-        applications: "#/applications",
-        saved: "#/applications?tab=saved",
-        preferences: "#/preferences",
-        notifications: "#/notifications",
-        account: "#/account",
-        me: "#/me",
-      }
-
-      const target =
-        userRole === "recruiter"
-          ? (next && map[next]) || "#/"
-          : userRole === "admin"
-            ? adminLoginDestination(next)
-            : userRole === "manager"
-              ? (next && map[next]) || managerLoginDestination(next)
-              : next?.startsWith("job/")
-                ? `#/${next}`
-                : (next && map[next]) || "#/home"
-
-      setTimeout(() => navigate(target), 800)
+      // 2. Lưu phiên đăng nhập & chuyển trang ngay lập tức
+      completeLogin(authResult)
     } catch (err: any) {
       setFormError(getErrorMessage(err))
     } finally {
