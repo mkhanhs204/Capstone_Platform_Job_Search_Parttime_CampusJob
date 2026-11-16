@@ -5,11 +5,13 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Realtime;
 using CampusJob.Application.Features.Notifications.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Infrastructure.BackgroundJobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -462,6 +464,110 @@ public class ModerationNotificationService : IModerationNotificationService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Lỗi gửi thông báo kết quả kiểm duyệt bài viết #{PostId} tới Author {AuthorId}", postId, authorId);
+        }
+    }
+
+    public async Task NotifyUserAccountStatusChangedAsync(
+        string userId,
+        string? recipientEmail,
+        string? recipientName,
+        AccountStatus newStatus,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return;
+
+        var reasonText = string.IsNullOrWhiteSpace(reason) ? "Theo quyết định từ quản trị viên hệ thống." : reason.Trim();
+        var (title, content, badgeLabel) = newStatus switch
+        {
+            AccountStatus.Blocked => (
+                "Tài khoản của bạn đã bị khóa",
+                $"Tài khoản CampusJob của bạn đã bị khóa bởi quản trị viên. Lý do: {reasonText}",
+                "TÀI KHOẢN BỊ KHÓA"
+            ),
+            AccountStatus.Suspended => (
+                "Tài khoản của bạn đã bị tạm đình chỉ",
+                $"Tài khoản CampusJob của bạn đang bị tạm đình chỉ hoạt động. Lý do: {reasonText}",
+                "TẠM ĐÌNH CHỈ"
+            ),
+            AccountStatus.Deactivated => (
+                "Tài khoản của bạn đã bị vô hiệu hóa",
+                $"Tài khoản CampusJob của bạn đã bị vô hiệu hóa. Lý do: {reasonText}",
+                "VÔ HIỆU HÓA"
+            ),
+            AccountStatus.Active => (
+                "Tài khoản của bạn đã được mở khóa",
+                $"Tài khoản CampusJob của bạn đã được mở khóa và có thể đăng nhập lại bình thường. Lý do: {reasonText}",
+                "MỞ KHÓA TÀI KHOẢN"
+            ),
+            _ => (
+                "Trạng thái tài khoản đã được cập nhật",
+                $"Trạng thái tài khoản CampusJob của bạn vừa được cập nhật. Lý do: {reasonText}",
+                "THÔNG BÁO TÀI KHOẢN"
+            )
+        };
+
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+            var emailSender = scope.ServiceProvider.GetService<IEmailSender>();
+
+            var now = DateTime.UtcNow;
+            var eventType = $"ACCOUNT_{newStatus.ToString().ToUpperInvariant()}";
+
+            var notification = new Notification
+            {
+                UserId = userId,
+                NotificationType = "ACCOUNT_STATUS",
+                Title = title,
+                Content = content,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = eventType,
+                SourceEventKey = $"ACCOUNT_STATUS:{userId}:{newStatus}:{now.Ticks}"
+            };
+
+            await context.Notifications.AddAsync(notification, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            await SendRealtimeSafelyAsync(
+                notifier,
+                userId,
+                notification,
+                new { status = newStatus.ToString().ToUpperInvariant(), reason = reasonText },
+                _logger,
+                cancellationToken);
+
+            if (emailSender is not null && !string.IsNullOrWhiteSpace(recipientEmail))
+            {
+                try
+                {
+                    var htmlBody = NotificationOutboxMessageFormatter.BuildHtmlEmail(
+                        recipientName ?? "bạn",
+                        title,
+                        content,
+                        badgeLabel);
+                    await emailSender.SendEmailAsync(
+                        recipientEmail.Trim(),
+                        $"[CampusJob] {title}",
+                        htmlBody,
+                        cancellationToken);
+                }
+                catch (Exception emailEx)
+                {
+                    _logger.LogWarning(
+                        emailEx,
+                        "Không thể gửi email thông báo trạng thái tài khoản ({Status}) tới {Email}",
+                        newStatus,
+                        recipientEmail);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo thay đổi trạng thái tài khoản tới User {UserId}", userId);
         }
     }
 }
