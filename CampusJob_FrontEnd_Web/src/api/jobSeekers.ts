@@ -83,11 +83,13 @@ export interface UploadPortfolioMediaPayload {
   file: File
   mediaType: Extract<PortfolioMediaType, "IMAGE" | "VIDEO">
   caption?: string | null
+  idempotencyKey?: string
 }
 
 export interface AddPortfolioLinkPayload {
   url: string
   caption?: string | null
+  idempotencyKey?: string
 }
 
 export interface ReorderPortfolioMediaPayload {
@@ -212,13 +214,18 @@ export const jobSeekersApi = {
       formData.append("caption", payload.caption)
     }
 
+    const headers: Record<string, string> = {
+      "Content-Type": "multipart/form-data",
+    }
+    if (payload.idempotencyKey) {
+      headers["Idempotency-Key"] = payload.idempotencyKey
+    }
+
     const { data } = await apiClient.post<any>(
       "/job-seekers/me/profile/portfolio-media/files",
       formData,
       {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
+        headers,
         timeout: 60000,
       },
     )
@@ -229,10 +236,16 @@ export const jobSeekersApi = {
    * 04.03 — Thêm liên kết ngoài (GitHub, Behance, Drive...) vào Portfolio Media (UC-32)
    */
   async addPortfolioLink(payload: AddPortfolioLinkPayload): Promise<PortfolioMediaDto> {
-    const { data } = await apiClient.post<any>("/job-seekers/me/profile/portfolio-media/links", {
-      url: payload.url,
-      caption: payload.caption ?? null,
-    })
+    const { data } = await apiClient.post<any>(
+      "/job-seekers/me/profile/portfolio-media/links",
+      {
+        url: payload.url,
+        caption: payload.caption ?? null,
+      },
+      payload.idempotencyKey
+        ? { headers: { "Idempotency-Key": payload.idempotencyKey } }
+        : undefined,
+    )
     return normalizePortfolioMediaDto(data)
   },
 

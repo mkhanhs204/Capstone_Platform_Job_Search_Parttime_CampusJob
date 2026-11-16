@@ -93,6 +93,8 @@ const recruiterErrors = [
 ] as const
 
 const mediaErrors = [
+  [2038, "Idempotency-Key must contain 1 to 128 printable characters without control characters.", "Mã định danh thao tác Portfolio không hợp lệ. Vui lòng thử lại."],
+  [2039, "Idempotency-Key was already used with a different portfolio payload.", "Thao tác này đã dùng mã cho một nội dung khác. Hệ thống đã tạo thao tác mới, vui lòng gửi lại."],
   [8201, "Media storage is not configured.", "Dịch vụ lưu trữ chưa được cấu hình. Vui lòng liên hệ quản trị viên."],
   [8202, "The media file could not be uploaded. Please try again later.", "Không thể tải tệp lên lúc này. Vui lòng thử lại sau."],
   [8203, "The media file could not be removed from storage.", "Chưa thể xóa tệp khỏi dịch vụ lưu trữ. Vui lòng thử lại sau."],

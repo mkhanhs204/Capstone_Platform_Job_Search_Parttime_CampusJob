@@ -52,6 +52,73 @@ type DeleteTarget =
   | { kind: "cv"; id: number; label: string }
   | { kind: "portfolio"; id: number; label: string }
 
+type PendingPortfolioCreation =
+  | {
+      kind: "file"
+      key: string
+      ownerUserId?: string
+      authSessionVersion: number
+      signature: string
+      uncertain: boolean
+      file: File
+      mediaType: "IMAGE" | "VIDEO"
+      caption: string | null
+    }
+  | {
+      kind: "link"
+      key: string
+      ownerUserId?: string
+      authSessionVersion: number
+      signature: string
+      uncertain: boolean
+      url: string
+      caption: string | null
+    }
+
+function createPortfolioIdempotencyKey(): string {
+  if (typeof globalThis !== "undefined" && typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID()
+  }
+  return `pf-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function buildPortfolioFileSignature(file: File, mediaType: "IMAGE" | "VIDEO", caption: string | null): string {
+  return `file:${mediaType}:${file.name}:${file.size}:${file.lastModified}:${caption ?? ""}`
+}
+
+function buildPortfolioLinkSignature(url: string, caption: string | null): string {
+  return `link:${url}:${caption ?? ""}`
+}
+
+function upsertPortfolioMediaById(items: PortfolioMediaDto[], created: PortfolioMediaDto): PortfolioMediaDto[] {
+  const filtered = items.filter((item) => item.id !== created.id)
+  return [...filtered, created].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
+}
+
+function getPortfolioErrorMeta(err: unknown): { uncertain: boolean; errorCode?: number } {
+  if (!err || typeof err !== "object") return { uncertain: false }
+  const candidate = err as {
+    name?: string
+    code?: string
+    __CANCEL__?: boolean
+    response?: { status?: number; data?: { code?: number; Code?: number } }
+  }
+  if (candidate.__CANCEL__ || candidate.name === "CanceledError" || candidate.code === "ERR_CANCELED") {
+    return { uncertain: false }
+  }
+  if (!candidate.response) {
+    return { uncertain: true }
+  }
+  const status = Number(candidate.response.status)
+  const rawCode = candidate.response.data?.code ?? candidate.response.data?.Code
+  const errorCode = rawCode !== undefined && rawCode !== null ? Number(rawCode) : NaN
+  const uncertain = Number.isFinite(status) ? status === 408 || status >= 500 : true
+  return {
+    uncertain,
+    errorCode: Number.isFinite(errorCode) ? errorCode : undefined,
+  }
+}
+
 export default function Me() {
   const { user } = useStore()
   const userId = user?.id
@@ -95,6 +162,13 @@ export default function Me() {
   const [portfolioError, setPortfolioError] = useState("")
   const [portfolioSuccess, setPortfolioSuccess] = useState("")
   const portfolioFileInputRef = useRef<HTMLInputElement>(null)
+  const pendingPortfolioOpRef = useRef<PendingPortfolioCreation | null>(null)
+  const [pendingPortfolioOp, setPendingPortfolioOp] = useState<PendingPortfolioCreation | null>(null)
+
+  const updatePendingPortfolioOp = useCallback((next: PendingPortfolioCreation | null) => {
+    pendingPortfolioOpRef.current = next
+    setPendingPortfolioOp(next)
+  }, [])
 
   // 04.04 — Skills states
   const [skillOptions, setSkillOptions] = useState<SkillOptionDto[]>([])
@@ -135,7 +209,8 @@ export default function Me() {
   // Delete confirmation modal target
   const [del, setDel] = useState<DeleteTarget | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const portfolioBusy = submittingPortfolio || reorderingPortfolio || syncingPortfolio || portfolioSyncRequired || (deleting && del?.kind === "portfolio")
+  const portfolioRetryBusy = submittingPortfolio || reorderingPortfolio || syncingPortfolio || (deleting && del?.kind === "portfolio")
+  const portfolioBusy = portfolioRetryBusy || portfolioSyncRequired
 
   const isCurrentRequest = useCallback(
     (scope: number) => requestScope.current === scope && actions.isCurrentUser(userId)
@@ -276,6 +351,7 @@ export default function Me() {
     setCvSuccess("")
     setPortfolioError("")
     setPortfolioSuccess("")
+    updatePendingPortfolioOp(null)
     setSubmittingPortfolio(false)
     setReorderingPortfolio(false)
     setDeleting(false)
@@ -284,7 +360,7 @@ export default function Me() {
     void loadWorkspace()
     void loadSkillOptions()
     return () => { requestScope.current++ }
-  }, [loadWorkspace, loadSkillOptions])
+  }, [loadWorkspace, loadSkillOptions, updatePendingPortfolioOp])
 
   useEffect(() => {
     if (tab === "Xem trước" && workspaceOwnerId === userId) {
@@ -389,26 +465,27 @@ export default function Me() {
     }
   }
 
-  const reconcilePortfolio = async (scope: number) => {
+  const reconcilePortfolio = async (scope: number): Promise<PortfolioMediaDto[] | null> => {
     const request = ++portfolioReadRequest.current
     const isLatest = () => isCurrentRequest(scope) && request === portfolioReadRequest.current
-    if (!isLatest()) return false
+    if (!isLatest()) return null
     setSyncingPortfolio(true)
     try {
       const workspace = await jobSeekersApi.getMyProfile()
-      if (!isLatest()) return false
+      if (!isLatest()) return null
       if (workspace.jobSeekerId !== userId) throw new Error("Không thể xác nhận danh sách hồ sơ thuộc tài khoản hiện tại.")
-      setPortfolioItems([...workspace.portfolioMedia].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id))
+      const sorted = [...workspace.portfolioMedia].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
+      setPortfolioItems(sorted)
       portfolioSyncRequiredRef.current = false
       setPortfolioSyncRequired(false)
-      return true
+      return sorted
     } catch (err) {
       if (isLatest()) {
         portfolioSyncRequiredRef.current = true
         setPortfolioSyncRequired(true)
         setPortfolioError(getErrorMessage(err))
       }
-      return false
+      return null
     } finally {
       if (isLatest()) setSyncingPortfolio(false)
     }
@@ -491,12 +568,110 @@ export default function Me() {
 
     setPortfolioFile(selected)
     setPortfolioMediaType(isVideo ? "VIDEO" : "IMAGE")
+    updatePendingPortfolioOp(null)
+  }
+
+  const findMatchingPendingPortfolioOp = (kind: PendingPortfolioCreation["kind"], signature: string) => {
+    const existing = pendingPortfolioOpRef.current
+    if (
+      existing &&
+      existing.kind === kind &&
+      existing.signature === signature &&
+      existing.ownerUserId === userId &&
+      existing.authSessionVersion === authSessionVersion
+    ) {
+      return existing
+    }
+    return null
+  }
+
+  const executePortfolioCreation = async (op: PendingPortfolioCreation) => {
+    const isRetry = op.uncertain
+    if (portfolioMutationScope.current === requestScope.current || (!isRetry && portfolioSyncRequiredRef.current) || !canEditProfile()) return
+    const scope = requestScope.current
+    const mustVerifyServerList = isRetry || portfolioSyncRequiredRef.current
+    setPortfolioError("")
+    setPortfolioSuccess("")
+
+    portfolioMutationScope.current = scope
+    portfolioReadRequest.current++
+    previewRequest.current++
+    setSubmittingPortfolio(true)
+    try {
+      const created =
+        op.kind === "file"
+          ? await jobSeekersApi.uploadPortfolioMediaFile({
+              file: op.file,
+              mediaType: op.mediaType,
+              caption: op.caption,
+              idempotencyKey: op.key,
+            })
+          : await jobSeekersApi.addPortfolioLink({
+              url: op.url,
+              caption: op.caption,
+              idempotencyKey: op.key,
+            })
+      if (!isCurrentRequest(scope)) return
+      updatePendingPortfolioOp(null)
+      setPortfolioFile(null)
+      setPortfolioLinkUrl("")
+      setPortfolioCaption("")
+      setPortfolioMode(null)
+
+      const successLabel =
+        op.kind === "link"
+          ? "Đã thêm liên kết vào hồ sơ thành công."
+          : op.mediaType === "VIDEO"
+            ? "Đã tải video giới thiệu bản thân thành công."
+            : "Đã tải hình ảnh / bằng cấp thành công."
+
+      if (mustVerifyServerList) {
+        // Retry replays an older operation result; fetch server state so items deleted elsewhere never reappear.
+        const serverItems = await reconcilePortfolio(scope)
+        if (!isCurrentRequest(scope)) return
+        if (serverItems !== null) {
+          setPortfolioSuccess(
+            serverItems.some((item) => item.id === created.id)
+              ? successLabel
+              : "Thao tác trước đó đã hoàn tất, nhưng mục này đã bị xóa khỏi hồ sơ.",
+          )
+          setTimeout(() => { if (isCurrentRequest(scope)) setPortfolioSuccess("") }, 2200)
+        }
+        return
+      }
+
+      setPortfolioItems((prev) => upsertPortfolioMediaById(prev, created))
+      setPortfolioSuccess(successLabel)
+      setTimeout(() => { if (isCurrentRequest(scope)) setPortfolioSuccess("") }, 2200)
+    } catch (err) {
+      if (!isCurrentRequest(scope)) return
+      const meta = getPortfolioErrorMeta(err)
+      if (meta.uncertain) {
+        updatePendingPortfolioOp({ ...op, uncertain: true })
+      } else if (pendingPortfolioOpRef.current?.key === op.key) {
+        updatePendingPortfolioOp(null)
+      }
+      setPortfolioError(getErrorMessage(err))
+      await reconcilePortfolio(scope)
+    } finally {
+      if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
+      if (isCurrentRequest(scope)) setSubmittingPortfolio(false)
+    }
+  }
+
+  const handleRetryPendingPortfolio = async () => {
+    const pending = pendingPortfolioOpRef.current
+    if (!pending) return
+    if (pending.ownerUserId !== userId || pending.authSessionVersion !== authSessionVersion) {
+      updatePendingPortfolioOp(null)
+      return
+    }
+    await executePortfolioCreation(pending)
   }
 
   const handleUploadPortfolioFile = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (portfolioMutationScope.current === requestScope.current || portfolioSyncRequiredRef.current || !canEditProfile()) return
-    const scope = requestScope.current
+    if (portfolioMutationScope.current === requestScope.current || !canEditProfile()) return
     setPortfolioError("")
     setPortfolioSuccess("")
 
@@ -508,49 +683,34 @@ export default function Me() {
       )
       return
     }
-    if (portfolioCaption.trim().length > MAX_CAPTION_LENGTH) {
+    const trimmedCaption = portfolioCaption.trim()
+    if (trimmedCaption.length > MAX_CAPTION_LENGTH) {
       setPortfolioError(`Chú thích không được vượt quá ${MAX_CAPTION_LENGTH} ký tự.`)
       return
     }
 
-    portfolioMutationScope.current = scope
-    portfolioReadRequest.current++
-    previewRequest.current++
-    setSubmittingPortfolio(true)
-    try {
-      const created = await jobSeekersApi.uploadPortfolioMediaFile({
-        file: portfolioFile,
-        mediaType: portfolioMediaType,
-        caption: portfolioCaption.trim() || null,
-      })
-      if (!isCurrentRequest(scope)) return
-      const nextItems = [...portfolioItems, created].sort(
-        (a, b) => a.displayOrder - b.displayOrder,
-      )
-      setPortfolioItems(nextItems)
-      setPortfolioFile(null)
-      setPortfolioCaption("")
-      setPortfolioMode(null)
-      setPortfolioSuccess(
-        portfolioMediaType === "VIDEO"
-          ? "Đã tải video giới thiệu bản thân thành công."
-          : "Đã tải hình ảnh / bằng cấp thành công.",
-      )
-      setTimeout(() => { if (isCurrentRequest(scope)) setPortfolioSuccess("") }, 2200)
-    } catch (err) {
-      if (!isCurrentRequest(scope)) return
-      setPortfolioError(getErrorMessage(err))
-      await reconcilePortfolio(scope)
-    } finally {
-      if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
-      if (isCurrentRequest(scope)) setSubmittingPortfolio(false)
+    const caption = trimmedCaption || null
+    const signature = buildPortfolioFileSignature(portfolioFile, portfolioMediaType, caption)
+    const existing = findMatchingPendingPortfolioOp("file", signature)
+    if (!existing?.uncertain && portfolioSyncRequiredRef.current) return
+    const op: PendingPortfolioCreation = existing ?? {
+      kind: "file",
+      key: createPortfolioIdempotencyKey(),
+      ownerUserId: userId,
+      authSessionVersion,
+      signature,
+      uncertain: false,
+      file: portfolioFile,
+      mediaType: portfolioMediaType,
+      caption,
     }
+    updatePendingPortfolioOp(op)
+    await executePortfolioCreation(op)
   }
 
   const handleAddPortfolioLink = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (portfolioMutationScope.current === requestScope.current || portfolioSyncRequiredRef.current || !canEditProfile()) return
-    const scope = requestScope.current
+    if (portfolioMutationScope.current === requestScope.current || !canEditProfile()) return
     setPortfolioError("")
     setPortfolioSuccess("")
 
@@ -563,38 +723,28 @@ export default function Me() {
       setPortfolioError("Liên kết phải bắt đầu bằng http:// hoặc https://.")
       return
     }
-    if (portfolioCaption.trim().length > MAX_CAPTION_LENGTH) {
+    const trimmedCaption = portfolioCaption.trim()
+    if (trimmedCaption.length > MAX_CAPTION_LENGTH) {
       setPortfolioError(`Chú thích không được vượt quá ${MAX_CAPTION_LENGTH} ký tự.`)
       return
     }
 
-    portfolioMutationScope.current = scope
-    portfolioReadRequest.current++
-    previewRequest.current++
-    setSubmittingPortfolio(true)
-    try {
-      const created = await jobSeekersApi.addPortfolioLink({
-        url: trimmedUrl,
-        caption: portfolioCaption.trim() || null,
-      })
-      if (!isCurrentRequest(scope)) return
-      const nextItems = [...portfolioItems, created].sort(
-        (a, b) => a.displayOrder - b.displayOrder,
-      )
-      setPortfolioItems(nextItems)
-      setPortfolioLinkUrl("")
-      setPortfolioCaption("")
-      setPortfolioMode(null)
-      setPortfolioSuccess("Đã thêm liên kết vào hồ sơ thành công.")
-      setTimeout(() => { if (isCurrentRequest(scope)) setPortfolioSuccess("") }, 2200)
-    } catch (err) {
-      if (!isCurrentRequest(scope)) return
-      setPortfolioError(getErrorMessage(err))
-      await reconcilePortfolio(scope)
-    } finally {
-      if (portfolioMutationScope.current === scope) portfolioMutationScope.current = null
-      if (isCurrentRequest(scope)) setSubmittingPortfolio(false)
+    const caption = trimmedCaption || null
+    const signature = buildPortfolioLinkSignature(trimmedUrl, caption)
+    const existing = findMatchingPendingPortfolioOp("link", signature)
+    if (!existing?.uncertain && portfolioSyncRequiredRef.current) return
+    const op: PendingPortfolioCreation = existing ?? {
+      kind: "link",
+      key: createPortfolioIdempotencyKey(),
+      ownerUserId: userId,
+      authSessionVersion,
+      signature,
+      uncertain: false,
+      url: trimmedUrl,
+      caption,
     }
+    updatePendingPortfolioOp(op)
+    await executePortfolioCreation(op)
   }
 
   const handleMovePortfolioItem = async (index: number, direction: -1 | 1) => {
@@ -849,6 +999,55 @@ export default function Me() {
   const previewIntro = previewData ? previewData.selfIntroduction : intro
   const previewSkills = previewData ? previewData.skills : selectedSkills
   const previewPortfolio = previewData ? previewData.portfolioMedia : portfolioItems
+
+  const handlePortfolioCaptionChange = (value: string) => {
+    setPortfolioCaption(value)
+    if (pendingPortfolioOpRef.current) updatePendingPortfolioOp(null)
+  }
+
+  const handlePortfolioLinkUrlChange = (value: string) => {
+    setPortfolioLinkUrl(value)
+    if (pendingPortfolioOpRef.current) updatePendingPortfolioOp(null)
+  }
+
+  const renderPortfolioModalFeedback = (target: "VIDEO" | "IMAGE" | "link") => {
+    const matchesPending =
+      pendingPortfolioOp?.uncertain &&
+      (pendingPortfolioOp.kind === "link"
+        ? target === "link"
+        : target !== "link" && pendingPortfolioOp.mediaType === target)
+    const showUncertainRetry = Boolean(matchesPending)
+    if (!portfolioError && !showUncertainRetry) return null
+    return (
+      <div className="space-y-2">
+        {portfolioError && (
+          <p
+            role="alert"
+            className="rounded-xl bg-danger/10 px-3 py-2 text-xs font-medium text-danger"
+          >
+            {portfolioError}
+          </p>
+        )}
+        {showUncertainRetry && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-butter px-3 py-2 text-xs text-navy"
+          >
+            <span>Chưa xác nhận được kết quả từ máy chủ. Bấm Thử lại để hoàn tất mà không tạo trùng.</span>
+            <Button
+              type="button"
+              variant="ghost"
+              className="!px-3 !py-1 !text-xs"
+              disabled={portfolioRetryBusy}
+              onClick={() => void handleRetryPendingPortfolio()}
+            >
+              {submittingPortfolio ? "Đang thử lại..." : "Thử lại"}
+            </Button>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <SeekerShell
@@ -1121,6 +1320,19 @@ export default function Me() {
                   </Button>
                 </div>
               )}
+              {pendingPortfolioOp?.uncertain && portfolioMode === null && (
+                <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-butter px-3.5 py-2.5 text-xs text-navy">
+                  <span>Chưa xác nhận được kết quả thêm mục Portfolio từ máy chủ. Bấm Thử lại để hoàn tất mà không tạo trùng.</span>
+                  <div className="flex items-center gap-2">
+                    <Button type="button" variant="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => void handleRetryPendingPortfolio()} disabled={portfolioRetryBusy}>
+                      {submittingPortfolio ? "Đang thử lại..." : "Thử lại"}
+                    </Button>
+                    <Button type="button" variant="ghost" className="!px-2.5 !py-1.5 !text-xs" onClick={() => updatePendingPortfolioOp(null)} disabled={submittingPortfolio}>
+                      Bỏ qua
+                    </Button>
+                  </div>
+                </div>
+              )}
               {portfolioSuccess && (
                 <p
                   role="status"
@@ -1204,8 +1416,9 @@ export default function Me() {
                       placeholder="Ví dụ: Clip 30s tự giới thiệu bản thân - Khánh Barista"
                       maxLength={MAX_CAPTION_LENGTH}
                       value={portfolioCaption}
-                      onChange={(e) => setPortfolioCaption(e.target.value)}
+                      onChange={(e) => handlePortfolioCaptionChange(e.target.value)}
                     />
+                    {renderPortfolioModalFeedback("VIDEO")}
 
                     <div className="flex justify-end gap-2 border-t border-rule/60 pt-3">
                       <Button
@@ -1305,8 +1518,9 @@ export default function Me() {
                       placeholder="Ví dụ: Chứng chỉ pha chế Cà phê Espresso cơ bản"
                       maxLength={MAX_CAPTION_LENGTH}
                       value={portfolioCaption}
-                      onChange={(e) => setPortfolioCaption(e.target.value)}
+                      onChange={(e) => handlePortfolioCaptionChange(e.target.value)}
                     />
+                    {renderPortfolioModalFeedback("IMAGE")}
 
                     <div className="flex justify-end gap-2 border-t border-rule/60 pt-3">
                       <Button
@@ -1356,7 +1570,7 @@ export default function Me() {
                       label="Đường dẫn liên kết (URL) *"
                       placeholder="https://youtube.com/... hoặc https://drive.google.com/..."
                       value={portfolioLinkUrl}
-                      onChange={(e) => setPortfolioLinkUrl(e.target.value)}
+                      onChange={(e) => handlePortfolioLinkUrlChange(e.target.value)}
                       required
                     />
                     <Field
@@ -1364,8 +1578,9 @@ export default function Me() {
                       placeholder="Ví dụ: Video TikTok biểu diễn kỹ thuật Latte Art"
                       maxLength={MAX_CAPTION_LENGTH}
                       value={portfolioCaption}
-                      onChange={(e) => setPortfolioCaption(e.target.value)}
+                      onChange={(e) => handlePortfolioCaptionChange(e.target.value)}
                     />
+                    {renderPortfolioModalFeedback("link")}
                     <div className="flex justify-end gap-2 border-t border-rule/60 pt-3">
                       <Button
                         type="button"
