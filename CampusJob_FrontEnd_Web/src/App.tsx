@@ -81,6 +81,7 @@ import MHistory from "./pages/manager/History"
 import Community from "./pages/Community"
 
 import Info from "./pages/Info"
+import ForRecruiters from "./pages/ForRecruiters"
 
 import MAccount from "./pages/manager/Account"
 
@@ -439,6 +440,11 @@ export default function App() {
 
     case "info":
       page = <Info slug={s.arg} />
+
+      break
+
+    case "for-recruiters":
+      page = <ForRecruiters />
 
       break
 
