@@ -47,7 +47,7 @@ public class RespondToJobOfferHandler(IApplicationRepository applications, ICurr
             var window = OfferDeadlinePolicy.Evaluate(selected, now);
             if (!window.HasValidOfferTerms || selected.OfferedAtUtc > now) throw new AppException(ErrorCode.OfferTermsInvalid);
             if (!window.CanRespond) throw new AppException(ErrorCode.OfferResponseExpired);
-            var impact = OfferImpactCalculator.Calculate(selected, snapshot.Applications);
+            var impact = OfferImpactCalculator.Calculate(selected, snapshot.Applications, now);
             if (confirm)
             {
                 if (version is null || version.Length != 64 || !version.All(Uri.IsHexDigit))

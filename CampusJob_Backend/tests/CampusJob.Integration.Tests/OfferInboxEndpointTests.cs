@@ -259,7 +259,7 @@ public class OfferInboxEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var detail = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var impact = detail.RootElement.GetProperty("impact");
-        Assert.Equal(new long[] { 3, 7, 9, 10 }, impact.GetProperty("affectedApplications").EnumerateArray().Select(item => item.GetProperty("applicationId").GetInt64()));
+        Assert.Equal(new long[] { 3, 10 }, impact.GetProperty("affectedApplications").EnumerateArray().Select(item => item.GetProperty("applicationId").GetInt64()));
         Assert.Equal(4, impact.GetProperty("blockingConfirmedApplications")[0].GetProperty("applicationId").GetInt64());
         Assert.False(detail.RootElement.GetProperty("canConfirm").GetBoolean());
         Assert.True(detail.RootElement.GetProperty("canDecline").GetBoolean());

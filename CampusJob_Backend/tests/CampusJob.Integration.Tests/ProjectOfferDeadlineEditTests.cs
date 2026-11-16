@@ -278,7 +278,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
         {
             var selected = (await new ApplicationRepository(mutating).GetMyApplicationDetailAsync(
                 data.ApplicationId, data.Scenario.Owner, timeout.Token))!;
-            var version = OfferImpactCalculator.Calculate(selected, [selected]).ImpactVersion;
+            var version = OfferImpactCalculator.Calculate(selected, [selected], _clock.UtcNow).ImpactVersion;
             mutation = new RespondToJobOfferHandler(new ApplicationRepository(mutating), new Actor(data.Scenario.Owner),
                 new UserRepository(mutating), gate, _clock, NullLogger<RespondToJobOfferHandler>.Instance)
                 .ConfirmAsync(data.ApplicationId, version, timeout.Token);
