@@ -295,6 +295,12 @@ public static class JobPostingValidationRules
     public static void ValidateApplicationDeadline(
         DateTime? expiredAtUtc,
         Dictionary<string, string[]> errors)
+        => ValidateApplicationDeadline(expiredAtUtc, DateTime.UtcNow, errors);
+
+    private static void ValidateApplicationDeadline(
+        DateTime? expiredAtUtc,
+        DateTime nowUtc,
+        Dictionary<string, string[]> errors)
     {
         if (!expiredAtUtc.HasValue)
         {
@@ -302,7 +308,6 @@ public static class JobPostingValidationRules
             return;
         }
 
-        var nowUtc = DateTime.UtcNow;
         if (expiredAtUtc.Value <= nowUtc)
         {
             errors["ExpiredAtUtc"] = ["Job expiration time must be in the future."];
@@ -492,14 +497,7 @@ public static class JobPostingValidationRules
         DateTime? expiredAtUtc,
         Dictionary<string, string[]> errors)
     {
-        if (!deadline.HasValue)
-        {
-            errors["Deadline"] = ["Deadline is required for project-based jobs."];
-        }
-        else if (deadline.Value <= DateTime.UtcNow)
-        {
-            errors["Deadline"] = ["Project deadline must be in the future."];
-        }
+        ValidateProjectDeliveryDeadline(deadline, DateTime.UtcNow, errors);
 
         if (vacancies < 1 || vacancies > 500)
         {
@@ -510,5 +508,21 @@ public static class JobPostingValidationRules
         {
             errors["ExpiredAtUtc"] = ["Application deadline cannot be after the project delivery deadline."];
         }
+    }
+
+    public static void ValidateProjectDeadlineTimes(DateTime? expiredAtUtc, DateTime? deadline, DateTime nowUtc,
+        Dictionary<string, string[]> errors)
+    {
+        ValidateApplicationDeadline(expiredAtUtc, nowUtc, errors);
+        ValidateProjectDeliveryDeadline(deadline, nowUtc, errors);
+    }
+
+    private static void ValidateProjectDeliveryDeadline(DateTime? deadline, DateTime nowUtc,
+        Dictionary<string, string[]> errors)
+    {
+        if (!deadline.HasValue)
+            errors["Deadline"] = ["Deadline is required for project-based jobs."];
+        else if (deadline.Value <= nowUtc)
+            errors["Deadline"] = ["Project deadline must be in the future."];
     }
 }

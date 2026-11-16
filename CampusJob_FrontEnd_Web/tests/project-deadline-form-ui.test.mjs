@@ -1,0 +1,120 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { createServer } from "vite"
+import react from "@vitejs/plugin-react"
+import puppeteer from "puppeteer-core"
+
+const chrome = process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+const entry = "/__project_deadline_form.js"
+const fixture = [
+  "import React from 'react'; import {createRoot} from 'react-dom/client';",
+  "import JobForm from '/src/pages/recruiter/JobForm.tsx';",
+  "import {categoriesApi,recruitersApi} from '/src/api/index.ts';",
+  "import {update,ractions} from '/src/store.ts';",
+  "import {AxiosError} from 'axios';",
+  "localStorage.setItem('cjs_access_token','test-token');",
+  "update(s=>({...s,user:{id:'recruiter',role:'recruiter',name:'Recruiter'}}));",
+  "ractions.fetchQuota=async()=>{}; ractions.fetchCompanyProfile=async()=>{};",
+  "categoriesApi.getCategories=async()=>[{id:1,name:'Test category'}];",
+  "const date = new Date(Date.now()+86400000);",
+  "const iso = hour=>new Date(date.getFullYear(),date.getMonth(),date.getDate(),hour).toISOString();",
+  "const job={id:10,title:'Deadline form fixture',description:'Complete this project by the agreed deadline.',address:'Online',isRemote:true,categoryId:1,salary:1000000,salaryType:'Project',jobType:'ProjectDeadline',status:1,vacancies:2,expiredAtUtc:iso(10),deadline:iso(12),shifts:[],recurringShifts:[],candidateCriteria:[]};",
+  "recruitersApi.getJobManageDetail=async()=>job;",
+  "window.deadlineRequests=[];",
+  "recruitersApi.updateJob=async(id,payload)=>{",
+  "  window.deadlineRequests.push(payload);",
+  "  if(window.deadlineRequests.length===1) throw new AxiosError('late update',undefined,undefined,undefined,{status:400,data:{Errors:{ExpiredAtUtc:['Job expiration time must be in the future.'],Deadline:['Project deadline must be in the future.']}}});",
+  "  if(window.deadlineRequests.length===2) throw new AxiosError('offer conflict',undefined,undefined,undefined,{status:409,data:{Code:4019}});",
+  "  return job;",
+  "};",
+  "createRoot(document.getElementById('root')).render(React.createElement(JobForm,{id:10}));",
+].join("\n")
+
+test("recruiter can correct both elapsed deadlines and retry from the same form", {
+  skip: process.env.CAMPUSJOB_PROJECT_DEADLINE_FORM_UI_TEST !== "1" || !existsSync(chrome),
+  timeout: 60000,
+}, async () => {
+  const cacheDir = mkdtempSync(join(tmpdir(), "campusjob-deadline-form-ui-"))
+  const server = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)), cacheDir, configFile: false, envDir: false,
+    server: { host: "127.0.0.1", port: 0 },
+    plugins: [react(), {
+      name: "project-deadline-form-fixture", enforce: "pre",
+      resolveId(source) { if (source === entry) return entry },
+      load(id) { if (id === entry) return fixture },
+      configureServer(vite) {
+        vite.middlewares.use(async (req, res, next) => {
+          if (req.url !== "/__project_deadline_form_test") return next()
+          res.setHeader("Content-Type", "text/html")
+          res.end(await vite.transformIndexHtml(req.url,
+            '<div id="root"></div><script type="module" src="' + entry + '"></script>'))
+        })
+      },
+    }],
+  })
+  let browser
+  try {
+    await server.listen()
+    browser = await puppeteer.launch({ executablePath: chrome, headless: true })
+    const page = await browser.newPage()
+    const errors = []
+    page.on("pageerror", error => errors.push(String(error)))
+    await page.goto("http://127.0.0.1:" + server.httpServer.address().port + "/__project_deadline_form_test")
+
+    const recruitmentTime = 'input[aria-label="Giờ chót nhận hồ sơ"]'
+    const deliveryTime = 'input[aria-label="Giờ chót bàn giao"]'
+    const recruitmentError = "#job-recruitment-deadline-error"
+    const deliveryError = "#job-project-deadline-error"
+    const setTime = (selector, value) => page.$eval(selector, (input, time) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, time)
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    }, value)
+    const submit = () => page.$eval(recruitmentTime, input => input.form.requestSubmit())
+
+    await page.waitForSelector(deliveryTime)
+    await setTime(recruitmentTime, "14:00")
+    await submit()
+    await page.waitForSelector(recruitmentError, { timeout: 5000 }).catch(async error => {
+      const formState = await page.evaluate(() => ({
+        times: [...document.querySelectorAll('input[type="time"]')].map(input => input.value),
+        requests: window.deadlineRequests,
+        alerts: [...document.querySelectorAll('[role="alert"]')].map(alert => alert.textContent),
+      }))
+      throw new Error(JSON.stringify({ formState, errors }), { cause: error })
+    })
+    assert.match(await page.$eval(recruitmentError, p => p.textContent), /không được muộn hơn/)
+    assert.equal(await page.evaluate(() => window.deadlineRequests.length), 0)
+
+    await setTime(recruitmentTime, "10:00")
+    await submit()
+    await page.waitForSelector(deliveryError)
+    assert.match(await page.$eval(recruitmentError, p => p.textContent), /đã qua trong lúc lưu/)
+    assert.match(await page.$eval(deliveryError, p => p.textContent), /đã qua trong lúc lưu/)
+    assert.equal(await page.$eval(recruitmentTime, input => input.value), "10:00")
+    assert.equal(await page.$eval(deliveryTime, input => input.value), "12:00")
+
+    await setTime(deliveryTime, "15:00")
+    await page.waitForSelector(deliveryError, { hidden: true })
+    assert.ok(await page.$(recruitmentError))
+    await setTime(recruitmentTime, "11:00")
+    await submit()
+    await page.waitForSelector(deliveryError)
+    assert.match(await page.$eval(deliveryError, p => p.textContent), /lời mời nhận việc đang chờ/)
+    assert.equal(await page.$(recruitmentError), null)
+
+    await setTime(deliveryTime, "16:00")
+    await submit()
+    await page.waitForFunction(() => location.hash === "#/r/job/10")
+    assert.equal(await page.evaluate(() => window.deadlineRequests.length), 3)
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser?.close()
+    await server.close()
+    rmSync(cacheDir, { recursive: true, force: true })
+  }
+})

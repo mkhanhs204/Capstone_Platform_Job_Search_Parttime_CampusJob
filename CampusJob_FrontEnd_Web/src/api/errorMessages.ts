@@ -1,8 +1,19 @@
 // API codes remain stable even when the server's English wording changes.
 /** Field keys used by the recruiter posting form for active-offer deadline conflicts. */
-export function getProjectDeadlineEditErrorField(code: unknown): "deadline" | "shift" | null {
+export function getProjectDeadlineEditErrorField(code: unknown): "deadline" | "projectDeadline" | null {
   const value = Number(code)
-  return value === 4018 ? "deadline" : value === 4019 ? "shift" : null
+  return value === 4018 ? "deadline" : value === 4019 ? "projectDeadline" : null
+}
+
+export function getProjectDeadlineValidationErrors(errors: Record<string, string>): Record<string, string> {
+  const fields: Record<string, string> = {}
+  if (errors.expiredatutc === "Job expiration time must be in the future.") {
+    fields.deadline = "Hạn đóng nhận hồ sơ đã qua trong lúc lưu. Vui lòng chọn thời điểm mới."
+  }
+  if (errors.deadline === "Project deadline must be in the future.") {
+    fields.projectDeadline = "Hạn bàn giao đã qua trong lúc lưu. Vui lòng chọn thời điểm mới."
+  }
+  return fields
 }
 
 const accountErrors = [

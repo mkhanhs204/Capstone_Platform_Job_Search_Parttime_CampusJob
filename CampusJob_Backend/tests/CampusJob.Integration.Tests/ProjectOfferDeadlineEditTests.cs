@@ -139,24 +139,87 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
         Assert.Single(await check.NotificationOutboxes.Where(o => o.ApplicationId == data.ApplicationId).ToArrayAsync());
     }
 
-    [ApplicationMySqlFact]
-    public async Task ClockIsReadAfterParentLockInsteadOfBeforeTheWait()
+    [ApplicationMySqlTheory]
+    [InlineData(0, false)] // recruitment deadline equals the new time
+    [InlineData(-2, true)] // both deadlines elapsed while waiting
+    public async Task HttpEditRejectsDeadlinesThatElapsedWhileWaitingForTheJobLock(int recruitmentOffset, bool deliveryElapsed)
     {
         var data = await SeedAsync(ApplicationStatus.Offered);
+        var original = await CommandAsync(data.Scenario.JobId);
+        var afterWait = data.Expires.AddSeconds(1);
+        var command = original with
+        {
+            Salary = original.Salary + 1000,
+            ExpiredAtUtc = afterWait.AddSeconds(recruitmentOffset),
+            Deadline = deliveryElapsed ? afterWait.AddSeconds(-1) : original.Deadline
+        };
+        using var response = await EditAfterWaitingAsync(data, command, afterWait);
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.BadRequest, json);
+        using var problem = JsonDocument.Parse(json);
+        var errors = problem.RootElement.GetProperty("Errors");
+        Assert.True(errors.TryGetProperty("ExpiredAtUtc", out _));
+        Assert.Equal(deliveryElapsed, errors.TryGetProperty("Deadline", out _));
+
+        await using (var read = database.Context())
+        {
+            var job = (await read.Jobs.FindAsync(original.JobId))!;
+            Assert.Equal(original.ExpiredAtUtc, job.ExpiredAtUtc);
+            Assert.Equal(original.Deadline, job.Deadline);
+            Assert.Equal(original.Salary, job.Salary);
+            var offer = (await read.Applications.FindAsync(data.ApplicationId))!;
+            Assert.Equal(ApplicationStatus.Offered, offer.Status);
+            Assert.Equal(data.Expires, offer.OfferExpiresAtUtc);
+        }
+
+        foreach (var expected in new[] { true, false })
+        {
+            await using var expiration = database.Context();
+            var result = await new ExpireJobOfferHandler(new ApplicationRepository(expiration), new EfUnitOfWork(expiration),
+                _clock, NullLogger<ExpireJobOfferHandler>.Instance).HandleAsync(new(data.ApplicationId, data.Scenario.Owner));
+            Assert.Equal(expected, result.Value);
+        }
+        await using var check = database.Context();
+        var expired = (await check.Applications.FindAsync(data.ApplicationId))!;
+        Assert.Equal(ApplicationStatus.OfferExpired, expired.Status);
+        Assert.Equal(data.Expires, expired.OfferExpiresAtUtc);
+        Assert.Equal("OFFER_EXPIRED", (await check.ApplicationStatusHistories.SingleAsync(h => h.ApplicationId == data.ApplicationId)).NewStatus);
+        Assert.Equal(2, await check.NotificationOutboxes.CountAsync(o => o.ApplicationId == data.ApplicationId));
+    }
+
+    [ApplicationMySqlFact]
+    public async Task HttpEditCanSaveFutureDeadlinesAfterOfferExpiresWhileWaiting()
+    {
+        var data = await SeedAsync(ApplicationStatus.Offered);
+        var afterWait = data.Expires.AddSeconds(1);
+        var command = (await CommandAsync(data.Scenario.JobId)) with { ExpiredAtUtc = afterWait.AddHours(1) };
+        using var response = await EditAfterWaitingAsync(data, command, afterWait);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        await using var check = database.Context();
+        Assert.Equal(command.ExpiredAtUtc, (await check.Jobs.FindAsync(command.JobId))!.ExpiredAtUtc);
+        Assert.Equal(data.Expires, (await check.Applications.FindAsync(data.ApplicationId))!.OfferExpiresAtUtc);
+    }
+
+    private async Task<HttpResponseMessage> EditAfterWaitingAsync(ProjectScenario data, UpdateJobPostingCommand command, DateTime afterWait)
+    {
+        var requestContext = new TaskCompletionSource<CampusJobDbContext>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = await HostAsync(db => requestContext.TrySetResult(db));
+        using var client = new HttpClient { BaseAddress = new(host.Urls.Single()) };
+        Authorize(client, data.Recruiter, "RECRUITER");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await using var holder = database.Context();
         await using var transaction = await holder.Database.BeginTransactionAsync();
-        await holder.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {data.Scenario.JobId} FOR UPDATE").AsNoTracking().ToListAsync();
-        await using var editing = database.Context();
-        var job = (await new JobRepository(editing, _clock).GetWithDetailsByIdAsync(data.Scenario.JobId))!;
-        job.ExpiredAtUtc = _clock.UtcNow.AddHours(4);
-        var unit = new EfUnitOfWork(editing);
-        await unit.BeginReadCommittedTransactionAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var validation = new JobRepository(editing, _clock).ValidateShiftChangesForUpdateAsync(job, _clock.UtcNow, timeout.Token);
-        try { await database.WaitForRowLockAsync(editing, timeout.Token, "jobs"); }
-        finally { _clock.Now = data.Expires.AddSeconds(1); await transaction.CommitAsync(timeout.Token); }
-        await validation; // the reservation elapsed during the wait and must not block this edit
-        await unit.RollbackTransactionAsync(timeout.Token);
+        await holder.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {command.JobId} FOR UPDATE")
+            .AsNoTracking().ToListAsync(timeout.Token);
+        var response = client.PutAsJsonAsync($"/api/jobs/{command.JobId}", command, timeout.Token);
+        try
+        {
+            var editing = await requestContext.Task.WaitAsync(timeout.Token);
+            await database.WaitForRowLockAsync(editing, timeout.Token, "jobs");
+            _clock.Now = afterWait;
+        }
+        finally { await transaction.RollbackAsync(CancellationToken.None); }
+        return await response;
     }
 
     [ApplicationMySqlFact]
@@ -274,7 +337,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
     private SendJobOfferHandler Send(CampusJobDbContext db, ProjectScenario data, IUnitOfWork? unit = null)
         => new(new Actor(data.Recruiter), new JobRepository(db, _clock), new ApplicationRepository(db), unit ?? new EfUnitOfWork(db), _clock);
 
-    private async Task<WebApplication> HostAsync()
+    private async Task<WebApplication> HostAsync(Action<CampusJobDbContext>? onContextCreated = null)
     {
         var builder = WebApplication.CreateBuilder(); builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0));
@@ -284,7 +347,13 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
         builder.Services.AddControllers().AddApplicationPart(typeof(JobsController).Assembly).AddControllersAsServices();
         builder.Services.AddJwtAuthentication(builder.Configuration); builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor(); builder.Services.AddScoped<ICurrentUser, CurrentUser>();
-        builder.Services.AddScoped(_ => database.Context()); builder.Services.AddScoped<IJobRepository, JobRepository>();
+        builder.Services.AddScoped(_ =>
+        {
+            var context = database.Context();
+            onContextCreated?.Invoke(context);
+            return context;
+        });
+        builder.Services.AddScoped<IJobRepository, JobRepository>();
         builder.Services.AddScoped<IRecruiterRepository, RecruiterRepository>(); builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         builder.Services.AddSingleton<IClock>(_clock); builder.Services.AddSingleton<ILocationService, Location>();
         builder.Services.AddSingleton(new AnalyzeJobHandler(new Ai(), new())); builder.Services.AddSingleton<UpdateJobPostingValidator>();

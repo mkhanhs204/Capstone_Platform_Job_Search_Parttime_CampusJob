@@ -7,6 +7,8 @@ using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using CampusJob.Domain.Rules;
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Jobs;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Infrastructure.Common;
 
@@ -27,6 +29,11 @@ public class JobRepository : IJobRepository
         nowUtc = _clock.UtcNow;
         if (job.JobType == JobType.ProjectDeadline)
         {
+            var errors = new Dictionary<string, string[]>();
+            JobPostingValidationRules.ValidateProjectDeadlineTimes(job.ExpiredAtUtc, job.Deadline, nowUtc, errors);
+            if (errors.Count > 0)
+                throw new ValidationException(errors);
+
             var offered = await _dbContext.Applications.AsNoTracking()
                 .Where(a => a.JobId == job.Id && a.Status == ApplicationStatus.Offered)
                 .Select(a => new ProjectOfferDeadlineTerms(a.OfferedAtUtc, a.OfferExpiresAtUtc))
