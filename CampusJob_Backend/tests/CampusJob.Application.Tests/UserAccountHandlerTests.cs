@@ -282,8 +282,8 @@ public class UserAccountHandlerTests
         Assert.NotNull(result.Value);
         Assert.Equal(1, uow.SaveChangesCalls);
         var created = Assert.Single(repo.Users, u => u.Username == "student_new");
-        Assert.Equal(AccountStatus.PendingVerification, created.AccountStatus);
-        Assert.Null(created.EmailVerifiedAtUtc);
+        Assert.Equal(AccountStatus.Active, created.AccountStatus);
+        Assert.NotNull(created.EmailVerifiedAtUtc);
     }
 
     [Fact]
@@ -537,5 +537,53 @@ public class UserAccountHandlerTests
         Assert.Empty(repo.ModerationActions);
         Assert.Empty(sessions.VersionChanges);
         Assert.Empty(sessions.RevokedUsers);
+    }
+
+    [Fact]
+    public async Task UpdateUserAccountStatus_BlockUser_SendsNotificationWithReason()
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        var notifications = new FakeModerationNotificationService();
+        var handler = new UpdateUserAccountStatusHandler(
+            repo, uow, currentUser, new UpdateUserAccountStatusValidator(), new FakeAuthSessions(), notifications);
+
+        var command = new UpdateUserAccountStatusCommand(
+            UserId: "target_recruiter_id",
+            Status: "BLOCKED",
+            Reason: "  Vi phạm quy định đăng tin lừa đảo  "
+        );
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        var sent = Assert.Single(notifications.AccountStatusNotifications);
+        Assert.Equal("target_recruiter_id", sent.UserId);
+        Assert.Equal("recruiter1@gmail.com", sent.Email);
+        Assert.Equal(AccountStatus.Blocked, sent.Status);
+        Assert.Equal("Vi phạm quy định đăng tin lừa đảo", sent.Reason);
+    }
+
+    private sealed class FakeModerationNotificationService : IModerationNotificationService
+    {
+        public List<(string UserId, string? Email, string? Name, AccountStatus Status, string Reason)> AccountStatusNotifications { get; } = new();
+
+        public Task NotifyManagersPendingJobAsync(long jobId, string jobTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobModeratedAsync(string recruiterId, long jobId, string jobTitle, string decision, string? note, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostModeratedAsync(string authorId, long postId, string contentSnippet, bool isHidden, string? reason, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task NotifyUserAccountStatusChangedAsync(
+            string userId,
+            string? recipientEmail,
+            string? recipientName,
+            AccountStatus newStatus,
+            string reason,
+            CancellationToken cancellationToken = default)
+        {
+            AccountStatusNotifications.Add((userId, recipientEmail, recipientName, newStatus, reason));
+            return Task.CompletedTask;
+        }
     }
 }

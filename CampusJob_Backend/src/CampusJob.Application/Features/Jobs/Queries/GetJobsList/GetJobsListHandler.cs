@@ -50,6 +50,9 @@ public class GetJobsListHandler
             categoryIdSet.Add(query.CategoryId.Value);
         }
 
+        var resolvedProvinceName = JobSearchLocation.ResolveProvinceName(query.ProvinceCode, query.ProvinceName);
+        var resolvedDistrictName = string.IsNullOrWhiteSpace(query.DistrictName) ? null : query.DistrictName.Trim();
+
         var criteria = new JobSearchCriteriaDto(
             Keyword: query.Keyword,
             CategoryId: query.CategoryId,
@@ -59,7 +62,9 @@ public class GetJobsListHandler
             Urgent: query.Urgent,
             WorkDate: query.WorkDate,
             StartTime: query.StartTime,
-            EndTime: query.EndTime
+            EndTime: query.EndTime,
+            ProvinceName: resolvedProvinceName,
+            DistrictName: resolvedDistrictName
         );
 
         var jobList = await _jobRepository.SearchActiveJobsAsync(criteria with { JobType=query.JobType, IsRemote=query.IsRemote }, cancellationToken);
@@ -82,6 +87,11 @@ public class GetJobsListHandler
 
         foreach (var job in jobList)
         {
+            if (!JobSearchLocation.Matches(job, criteria))
+            {
+                continue;
+            }
+
             double? distanceKm = null;
             if (userLoc is not null && job.Location is not null)
             {

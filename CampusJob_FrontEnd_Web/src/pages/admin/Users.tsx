@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { AdminShell, roleLabel, showAdminToast, statusLabel } from "../../components/admin"
 import { Pill } from "../../components/recruiter"
 import { Card, Modal, areaCls, initials } from "../../components/seeker"
@@ -34,6 +34,218 @@ const roleBadgeStyle: Record<SysUser["role"], string> = {
   RECRUITER: "bg-lilac text-[#5b34c9]",
   MANAGER: "bg-butter text-[#8a6a00]",
 }
+
+const roleDotStyle: Record<SysUser["role"], string> = {
+  JOBSEEKER: "bg-brand",
+  RECRUITER: "bg-[#7c3aed]",
+  MANAGER: "bg-[#d97706]",
+}
+
+type FormSelectOption<T extends string> = {
+  value: T
+  label: string
+  dotColor?: string
+}
+
+function FormSelectDropdown<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  hint,
+  error,
+}: {
+  label: string
+  value: T
+  options: FormSelectOption<T>[]
+  onChange: (val: T) => void
+  hint?: string
+  error?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [openUp, setOpenUp] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const labelId = useId()
+  const listboxId = useId()
+  const descId = error || hint ? `${listboxId}-desc` : undefined
+
+  const selectedOption = options.find((o) => o.value === value) ?? options[0]
+
+  useEffect(() => {
+    if (!open) return
+    const handleOutside = (e: Event) => {
+      if (e.target instanceof Node && !rootRef.current?.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault()
+        e.stopPropagation()
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    document.addEventListener("pointerdown", handleOutside)
+    document.addEventListener("focusin", handleOutside)
+    window.addEventListener("keydown", handleEscape, true)
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside)
+      document.removeEventListener("focusin", handleOutside)
+      window.removeEventListener("keydown", handleEscape, true)
+    }
+  }, [open])
+
+  const toggleMenu = () => {
+    if (!open && rootRef.current) {
+      const rect = rootRef.current.getBoundingClientRect()
+      const spaceBelow = window.innerHeight - rect.bottom
+      const estimatedHeight = options.length * 40 + 20
+      setOpenUp(spaceBelow < estimatedHeight && rect.top > spaceBelow)
+    }
+    setOpen((prev) => !prev)
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault()
+      if (!open) {
+        toggleMenu()
+        return
+      }
+      const currentIdx = options.findIndex((o) => o.value === value)
+      const delta = e.key === "ArrowDown" ? 1 : -1
+      const nextIdx = (currentIdx + delta + options.length) % options.length
+      onChange(options[nextIdx].value)
+    }
+  }
+
+  return (
+    <div className="block" ref={rootRef}>
+      <span id={labelId} className="mb-1.5 block text-sm font-semibold text-ink">
+        {label}
+      </span>
+      <div className="relative">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-labelledby={labelId}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={open ? listboxId : undefined}
+          aria-describedby={descId}
+          onClick={toggleMenu}
+          onKeyDown={handleKeyDown}
+          className={`flex w-full items-center justify-between gap-2.5 rounded-xl border-2 px-4 py-3 text-left text-[15px] leading-[1.5] text-ink transition-all cursor-pointer focus:outline-none focus-visible:outline-none ${
+            error
+              ? "border-danger bg-snow focus-visible:ring-4 focus-visible:ring-danger/10"
+              : open
+                ? "border-brand bg-white ring-4 ring-brand/10"
+                : "border-rule bg-snow hover:border-slate-300 hover:bg-white focus-visible:border-brand focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-brand/10"
+          }`}
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            {selectedOption?.dotColor && (
+              <span className={`size-2.5 shrink-0 rounded-full ${selectedOption.dotColor}`} aria-hidden="true" />
+            )}
+            <span className="truncate font-medium">{selectedOption?.label}</span>
+          </span>
+          <svg
+            viewBox="0 0 20 20"
+            className={`size-4 shrink-0 transition-transform duration-150 ${
+              open ? "rotate-180 text-brand" : "text-ink-soft"
+            }`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m5 7.5 5 5 5-5" />
+          </svg>
+        </button>
+
+        {open && (
+          <div
+            id={listboxId}
+            role="listbox"
+            aria-labelledby={labelId}
+            className={`absolute left-0 z-40 w-full rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] ring-1 ring-slate-900/5 ${
+              openUp ? "bottom-full mb-2" : "top-full mt-2"
+            }`}
+          >
+            {options.map((option) => {
+              const isSelected = option.value === value
+              return (
+                <button
+                  key={option.value || "__empty"}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    onChange(option.value)
+                    setOpen(false)
+                    triggerRef.current?.focus()
+                  }}
+                  className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
+                    isSelected
+                      ? "bg-sky/80 font-semibold text-brand"
+                      : "font-medium text-navy hover:bg-snow"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    {option.dotColor && (
+                      <span className={`size-2 shrink-0 rounded-full ${option.dotColor}`} aria-hidden="true" />
+                    )}
+                    <span className="truncate">{option.label}</span>
+                  </span>
+                  {isSelected && (
+                    <svg
+                      viewBox="0 0 20 20"
+                      className="size-4 shrink-0 text-brand"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+      {error ? (
+        <span id={descId} className="mt-1 block text-xs text-danger">
+          {error}
+        </span>
+      ) : hint ? (
+        <span id={descId} className="mt-1 block text-xs text-ink-soft">
+          {hint}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+const roleSelectOptions: FormSelectOption<UserAccountRole>[] = roles.map((r) => ({
+  value: r,
+  label: roleLabel[r],
+  dotColor: roleDotStyle[r],
+}))
+
+const genderSelectOptions: FormSelectOption<"" | UserGender>[] = [
+  { value: "", label: "Chưa cập nhật" },
+  { value: "MALE", label: "Nam" },
+  { value: "FEMALE", label: "Nữ" },
+  { value: "OTHER", label: "Khác" },
+]
 
 type SortKey = "name" | "role" | "createdAt" | "status"
 type SortDir = "asc" | "desc"
@@ -821,7 +1033,9 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
     if (!f.name.trim()) n.name = "Vui lòng nhập họ tên."
     if (!mail.test(f.email.trim())) n.email = "Email chưa đúng định dạng."
     if (f.phone.trim() && !/^(0|\+84)\d{9,10}$/.test(f.phone.replace(/\s/g, ""))) n.phone = "Số điện thoại chưa hợp lệ."
-    if (f.pw.length < 6) n.pw = "Mật khẩu ban đầu cần ít nhất 6 ký tự."
+    if (f.pw.length < 8 || !/\d/.test(f.pw) || !/[^\p{L}\p{N}]/u.test(f.pw)) {
+      n.pw = "Mật khẩu ban đầu cần ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt."
+    }
     setE(n)
     setServerError("")
     if (Object.keys(n).length) return
@@ -848,32 +1062,91 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
   }
 
   return (
-    <Modal title="Tạo tài khoản" onClose={onClose}>
+    <Modal title="Tạo tài khoản" onClose={onClose} className="max-w-[540px]">
       <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
         {serverError && (
           <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C] sm:col-span-2">
             {serverError}
           </p>
         )}
-        <Field label="Tên đăng nhập *" value={f.username} onChange={(x) => setF({ ...f, username: x.target.value })} error={e.username} />
-        <Field label="Họ và tên *" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} error={e.name} />
-        <Field label="Email *" type="email" value={f.email} onChange={(x) => setF({ ...f, email: x.target.value })} error={e.email} />
-        <Field label="Số điện thoại" value={f.phone} onChange={(x) => setF({ ...f, phone: x.target.value })} error={e.phone} />
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-semibold">Vai trò</span>
-          <select value={f.role} onChange={(x) => setF({ ...f, role: x.target.value as UserAccountRole })} className={areaCls}>
-            {roles.map((r) => (
-              <option key={r} value={r}>
-                {roleLabel[r]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Field label="Trạng thái ban đầu" value="Hoạt động" disabled hint="Tài khoản do Admin tạo được kích hoạt ngay." />
-        <div className="sm:col-span-2">
-          <PasswordField label="Mật khẩu ban đầu *" autoComplete="new-password" value={f.pw} onChange={(x) => setF({ ...f, pw: x.target.value })} error={e.pw} />
+        <Field
+          label="Tên đăng nhập *"
+          placeholder="vd: nguyen.van.a"
+          value={f.username}
+          onChange={(x) => setF({ ...f, username: x.target.value })}
+          error={e.username}
+        />
+        <Field
+          label="Họ và tên *"
+          placeholder="vd: Nguyễn Văn A"
+          value={f.name}
+          onChange={(x) => setF({ ...f, name: x.target.value })}
+          error={e.name}
+        />
+        <Field
+          label="Email *"
+          type="email"
+          placeholder="vd: email@campusjob.vn"
+          value={f.email}
+          onChange={(x) => setF({ ...f, email: x.target.value })}
+          error={e.email}
+        />
+        <Field
+          label="Số điện thoại"
+          placeholder="vd: 0912345678"
+          value={f.phone}
+          onChange={(x) => setF({ ...f, phone: x.target.value })}
+          error={e.phone}
+        />
+        <FormSelectDropdown
+          label="Vai trò"
+          value={f.role}
+          options={roleSelectOptions}
+          onChange={(val) => setF({ ...f, role: val })}
+          hint="Chọn quyền truy cập hệ thống."
+        />
+        <div className="block">
+          <span className="mb-1.5 block text-sm font-semibold text-ink">Trạng thái ban đầu</span>
+          <div
+            aria-label="Trạng thái ban đầu: Hoạt động — Tài khoản do Admin tạo được kích hoạt đăng nhập ngay."
+            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-emerald-200/90 bg-emerald-50/70 px-4 py-3 text-[15px] leading-[1.5] select-none"
+          >
+            <span className="flex min-w-0 items-center gap-2 font-semibold text-emerald-800">
+              <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span className="truncate">Hoạt động</span>
+            </span>
+            <svg
+              viewBox="0 0 20 20"
+              className="size-4 shrink-0 text-emerald-700/80"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="10" cy="10" r="7.5" />
+              <path d="m7 10.2 2 2 4-4.2" />
+            </svg>
+          </div>
+          <span className="mt-1 block text-xs text-ink-soft">
+            {f.role === "RECRUITER"
+              ? "Kích hoạt đăng nhập ngay (xác minh doanh nghiệp thực hiện sau)."
+              : "Tài khoản do Admin tạo được kích hoạt đăng nhập ngay."}
+          </span>
         </div>
-        <div className="flex justify-end gap-3 sm:col-span-2">
+        <div className="sm:col-span-2">
+          <PasswordField
+            label="Mật khẩu ban đầu *"
+            autoComplete="new-password"
+            placeholder="Ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt"
+            value={f.pw}
+            onChange={(x) => setF({ ...f, pw: x.target.value })}
+            error={e.pw}
+            hint="Ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt."
+          />
+        </div>
+        <div className="mt-2 flex justify-end gap-3 border-t border-slate-100 pt-4 sm:col-span-2">
           <Button type="button" variant="ghost" disabled={submitting} onClick={onClose}>
             Hủy
           </Button>
@@ -936,7 +1209,7 @@ function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: (
   const r = normalizeUserRole(u.role)
 
   return (
-    <Modal title="Chỉnh sửa tài khoản" onClose={onClose}>
+    <Modal title="Chỉnh sửa tài khoản" onClose={onClose} className="max-w-[540px]">
       <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
         {serverError && (
           <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C] sm:col-span-2">
@@ -948,19 +1221,33 @@ function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: (
         <Field label="Email *" type="email" value={f.email} onChange={(x) => setF({ ...f, email: x.target.value })} error={e.email} />
         <Field label="Số điện thoại" value={f.phone} onChange={(x) => setF({ ...f, phone: x.target.value })} error={e.phone} />
         <Field label="Ngày sinh" type="date" value={f.dateOfBirth} onChange={(x) => setF({ ...f, dateOfBirth: x.target.value })} />
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-semibold">Giới tính</span>
-          <select value={f.gender} onChange={(x) => setF({ ...f, gender: x.target.value as "" | UserGender })} className={areaCls}>
-            <option value="">Chưa cập nhật</option>
-            <option value="MALE">Nam</option>
-            <option value="FEMALE">Nữ</option>
-            <option value="OTHER">Khác</option>
-          </select>
-        </label>
-        <div className="sm:col-span-2">
-          <Field label="Vai trò" value={roleLabel[r]} disabled hint="Vai trò tài khoản không thể thay đổi sau khi tạo." />
+        <FormSelectDropdown
+          label="Giới tính"
+          value={f.gender}
+          options={genderSelectOptions}
+          onChange={(val) => setF({ ...f, gender: val })}
+        />
+        <div className="block sm:col-span-2">
+          <span className="mb-1.5 block text-sm font-semibold text-ink">Vai trò</span>
+          <div
+            aria-label={`Vai trò: ${roleLabel[r]} — Vai trò tài khoản không thể thay đổi sau khi tạo.`}
+            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-slate-200/90 bg-slate-100/75 px-4 py-3 text-[15px] leading-[1.5] select-none"
+          >
+            <span className="flex min-w-0 items-center gap-2.5 font-semibold text-navy">
+              <span className={`size-2.5 shrink-0 rounded-full ${roleDotStyle[r]}`} aria-hidden="true" />
+              <span className="truncate">{roleLabel[r]}</span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft ring-1 ring-slate-200">
+              <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
+                <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+              </svg>
+              Cố định
+            </span>
+          </div>
+          <span className="mt-1 block text-xs text-ink-soft">Vai trò tài khoản không thể thay đổi sau khi tạo.</span>
         </div>
-        <div className="flex justify-end gap-3 sm:col-span-2">
+        <div className="mt-2 flex justify-end gap-3 border-t border-slate-100 pt-4 sm:col-span-2">
           <Button type="button" variant="ghost" disabled={submitting} onClick={onClose}>
             Hủy
           </Button>
@@ -1042,7 +1329,7 @@ function StatusForm({
           <div className="space-y-1">
             <p className="font-bold">Xác nhận mở khóa tài khoản</p>
             <p>
-              Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng có thể đăng nhập và sử dụng hệ thống bình thường ngay sau khi xác nhận.
+              Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng sẽ nhận được thông báo kèm lý do và có thể đăng nhập lại ngay sau khi xác nhận.
             </p>
           </div>
         </div>
@@ -1054,7 +1341,7 @@ function StatusForm({
           <div className="space-y-1">
             <p className="font-bold">Xác nhận khóa tài khoản</p>
             <p>
-              Tài khoản sẽ bị <b>Khóa</b>. Người dùng sẽ bị thu hồi phiên đăng nhập hiện tại và không thể truy cập hệ thống cho đến khi được mở khóa.
+              Tài khoản sẽ bị <b>Khóa</b>. Người dùng sẽ bị thu hồi phiên đăng nhập hiện tại và nhận thông báo kèm lý do qua email cho đến khi được mở khóa.
             </p>
           </div>
         </div>

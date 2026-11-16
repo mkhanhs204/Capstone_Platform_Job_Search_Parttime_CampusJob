@@ -6,7 +6,10 @@ import '../core/network/api_client.dart';
 import '../models/community_model.dart';
 
 class CommunityProvider extends ChangeNotifier {
-  final ApiClient _apiClient = ApiClient();
+  CommunityProvider({Dio? dio}) : _dioOverride = dio;
+
+  final Dio? _dioOverride;
+  Dio get _dio => _dioOverride ?? ApiClient().dio;
 
   List<CommunityPost> _posts = [];
   List<CommunityComment> _comments = [];
@@ -25,20 +28,34 @@ class CommunityProvider extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
 
-  // Lấy danh sách bài viết diễn đàn sinh viên
-  Future<void> fetchPosts() async {
+  void clearState() {
+    _posts = [];
+    _comments = [];
+    _selectedPost = null;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  /// Lấy danh sách bài viết cộng đồng
+  Future<void> fetchPosts({String? typeFilter, bool mineOnly = false}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.get(
-        ApiEndpoints.communityPosts,
-        queryParameters: {'limit': 30},
+      final Map<String, dynamic> params = {'limit': 30};
+      if (typeFilter != null && typeFilter.isNotEmpty && typeFilter != 'ALL') {
+        params['type'] = typeFilter;
+      }
+
+      final response = await _dio.get(
+        mineOnly ? ApiEndpoints.myPosts : ApiEndpoints.communityPosts,
+        queryParameters: params,
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final items = (response.data['items'] ?? response.data) as List<dynamic>;
+        final items =
+            (response.data['items'] ?? response.data) as List<dynamic>;
         _posts = items
             .map((e) => CommunityPost.fromJson(e as Map<String, dynamic>))
             .toList();
@@ -52,20 +69,21 @@ class CommunityProvider extends ChangeNotifier {
     }
   }
 
-  // Lấy bình luận của một bài viết
+  /// Lấy bình luận của một bài viết
   Future<void> fetchComments(int postId) async {
     _isLoadingComments = true;
     _comments = [];
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.get(
+      final response = await _dio.get(
         ApiEndpoints.postComments(postId),
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final items = (response.data['items'] ?? response.data['value']?['items'] ?? response.data)
-            as List<dynamic>;
+        final items = (response.data['items'] ??
+            response.data['value']?['items'] ??
+            response.data) as List<dynamic>;
         _comments = items
             .map((e) => CommunityComment.fromJson(e as Map<String, dynamic>))
             .toList();
@@ -78,10 +96,11 @@ class CommunityProvider extends ChangeNotifier {
     }
   }
 
-  // Đăng bài viết mới (hỗ trợ ảnh đính kèm từ Camera)
+  /// Đăng bài viết mới (upload ảnh lên /upload-image trước nếu có, rồi POST JSON)
   Future<bool> createPost({
     String? title,
     required String content,
+    String postType = 'EXPERIENCE',
     File? imageFile,
   }) async {
     _isSubmitting = true;
@@ -89,27 +108,37 @@ class CommunityProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      dynamic payload;
+      String finalContent = content.trim();
+      if (title != null && title.trim().isNotEmpty) {
+        finalContent = '${title.trim()}\n\n$finalContent';
+      }
+
       if (imageFile != null) {
         final fileName = imageFile.path.split(Platform.pathSeparator).last;
-        payload = FormData.fromMap({
-          'title': title,
-          'content': content.trim(),
-          'image': await MultipartFile.fromFile(
+        final formData = FormData.fromMap({
+          'File': await MultipartFile.fromFile(
             imageFile.path,
             filename: fileName,
           ),
         });
-      } else {
-        payload = {
-          'title': title,
-          'content': content.trim(),
-        };
+        final imgRes = await _dio.post(
+          ApiEndpoints.uploadPostImage,
+          data: formData,
+        );
+        final imgUrl = (imgRes.data is Map<String, dynamic>)
+            ? (imgRes.data['imageUrl'] ?? imgRes.data['ImageUrl'])?.toString()
+            : null;
+        if (imgUrl != null && imgUrl.isNotEmpty) {
+          finalContent = '$finalContent\n\n$imgUrl';
+        }
       }
 
-      final response = await _apiClient.dio.post(
+      final response = await _dio.post(
         ApiEndpoints.communityPosts,
-        data: payload,
+        data: {
+          'content': finalContent,
+          'type': postType,
+        },
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
@@ -127,49 +156,48 @@ class CommunityProvider extends ChangeNotifier {
     return false;
   }
 
-  // Thích hoặc Bỏ thích bài viết
+  /// Thích hoặc Bỏ thích bài viết (PUT /like, DELETE /unlike theo CommunityPostsController)
   Future<void> toggleLikePost(CommunityPost post) async {
     final previousState = post.isLiked;
     final previousCount = post.likesCount;
 
-    // Optimistic UI update
     post.isLiked = !post.isLiked;
-    post.likesCount += post.isLiked ? 1 : -1;
+    post.likesCount = (post.likesCount + (post.isLiked ? 1 : -1)).clamp(0, 999999);
     notifyListeners();
 
     try {
       if (post.isLiked) {
-        await _apiClient.dio.post(ApiEndpoints.postLike(post.id));
+        await _dio.put(ApiEndpoints.postLike(post.id));
       } else {
-        await _apiClient.dio.post(ApiEndpoints.postUnlike(post.id));
+        await _dio.delete(ApiEndpoints.postUnlike(post.id));
       }
     } catch (_) {
-      // Rollback
       post.isLiked = previousState;
       post.likesCount = previousCount;
       notifyListeners();
     }
   }
 
-  // Thêm bình luận
+  /// Thêm bình luận
   Future<bool> addComment({
     required int postId,
     required String content,
   }) async {
     _isSubmitting = true;
+    _errorMessage = null;
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.post(
+      final response = await _dio.post(
         ApiEndpoints.postComments(postId),
         data: {'content': content.trim()},
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        // Tăng đếm comment trên post
-        final post = _posts.firstWhere((p) => p.id == postId, orElse: () => _selectedPost!);
-        post.commentsCount += 1;
-
+        final idx = _posts.indexWhere((p) => p.id == postId);
+        if (idx >= 0) {
+          _posts[idx].commentsCount += 1;
+        }
         await fetchComments(postId);
         _isSubmitting = false;
         notifyListeners();
