@@ -1,67 +1,121 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
 import '../core/storage/secure_storage.dart';
+import '../core/utils/external_url_opener.dart';
 import '../models/user_model.dart';
 
 class AuthProvider extends ChangeNotifier {
-  final ApiClient _apiClient = ApiClient();
-  final SecureStorage _storage = SecureStorage();
+  static const String roleNotAllowedMessage =
+      'Ứng dụng chỉ hỗ trợ đăng nhập tài khoản Người tìm kiếm việc làm và Nhà tuyển dụng.';
+
+  AuthProvider({
+    Dio? dio,
+    SecureStorage? storage,
+  })  : _dioOverride = dio,
+        _storage = storage ?? SecureStorage();
+
+  final Dio? _dioOverride;
+  final SecureStorage _storage;
+
+  Dio get _dio => _dioOverride ?? ApiClient().dio;
 
   UserAuthDto? _currentUser;
   bool _isLoading = false;
+  bool _isInitialized = false;
   String? _errorMessage;
+  HttpServer? _googleLoopbackServer;
+  Completer<Map<String, dynamic>?>? _googleCompleter;
+  String? _pendingGoogleAuthUrl;
 
   UserAuthDto? get currentUser => _currentUser;
-  bool get isAuthenticated => _currentUser != null;
   bool get isLoading => _isLoading;
+  bool get isInitialized => _isInitialized;
   String? get errorMessage => _errorMessage;
+  String? get pendingGoogleAuthUrl => _pendingGoogleAuthUrl;
+  bool get isAuthenticated =>
+      _currentUser != null && _currentUser!.isAllowedLoginRole;
 
-  void stopLoading() {
-    _isLoading = false;
-    notifyListeners();
-  }
-
-  // Khôi phục phiên làm việc khi mở ứng dụng (có timeout an toàn không bao giờ treo)
-  Future<void> tryAutoLogin() async {
-    try {
-      final token = await _storage.getAccessToken().timeout(
-            const Duration(seconds: 2),
-            onTimeout: () => null,
-          );
-
-      if (token == null || token.isEmpty) {
-        return;
-      }
-
-      // Đọc thông tin người dùng lưu tạm
-      final cachedUserStr = await _storage.getCachedUser().timeout(
-            const Duration(seconds: 2),
-            onTimeout: () => null,
-          );
-      if (cachedUserStr != null && cachedUserStr.isNotEmpty) {
-        _currentUser = UserAuthDto.fromJson(jsonDecode(cachedUserStr));
-        notifyListeners();
-      }
-
-      // Xác thực lại với backend (timeout tối đa 3 giây)
-      final response = await _apiClient.dio.get(ApiEndpoints.me).timeout(
-            const Duration(seconds: 3),
-          );
-      if (response.statusCode == 200 && response.data != null) {
-        _currentUser = UserAuthDto.fromJson(response.data);
-        await _storage.saveCachedUser(jsonEncode(_currentUser!.toJson()));
-        notifyListeners();
-      }
-    } catch (_) {
-      if (_currentUser == null) {
-        await _storage.clearAuthSession();
-      }
+  void clearError() {
+    if (_errorMessage != null) {
+      _errorMessage = null;
+      notifyListeners();
     }
   }
 
-  // Đăng nhập tài khoản
+  /// Khởi tạo & Auto-login từ Token đã lưu
+  Future<void> tryAutoLogin() async {
+    try {
+      final token = await _storage.getAccessToken();
+      if (token == null || token.isEmpty) {
+        _isInitialized = true;
+        notifyListeners();
+        return;
+      }
+
+      final cachedUserJson = await _storage.getCachedUser();
+      if (cachedUserJson != null) {
+        final decoded = jsonDecode(cachedUserJson) as Map<String, dynamic>;
+        final cachedUser = UserAuthDto.fromJson(decoded);
+        if (!cachedUser.isAllowedLoginRole) {
+          await _clearDisallowedSession();
+          _isInitialized = true;
+          notifyListeners();
+          return;
+        }
+        _currentUser = cachedUser;
+      }
+
+      try {
+        final response = await _dio.get(ApiEndpoints.me);
+        if (response.statusCode == 200 && response.data != null) {
+          final rawData = response.data as Map<String, dynamic>;
+          final userMap = rawData['user'] is Map<String, dynamic>
+              ? rawData['user'] as Map<String, dynamic>
+              : rawData;
+          final fetchedUser = UserAuthDto.fromJson(userMap);
+          if (!fetchedUser.isAllowedLoginRole) {
+            await _clearDisallowedSession();
+            _isInitialized = true;
+            notifyListeners();
+            return;
+          }
+          _currentUser = fetchedUser;
+          await _storage.saveCachedUser(jsonEncode(_currentUser!.toJson()));
+        }
+      } catch (e) {
+        if (e is DioException && e.response?.statusCode == 401) {
+          await _storage.clearAuthSession();
+          _currentUser = null;
+        }
+      }
+    } catch (_) {
+      await _safeClearAuthSession();
+      _currentUser = null;
+    } finally {
+      _isInitialized = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _safeClearAuthSession() async {
+    try {
+      await _storage.clearAuthSession();
+    } catch (_) {
+      // Bỏ qua nếu môi trường test chưa mock platform storage
+    }
+  }
+
+  Future<void> _clearDisallowedSession() async {
+    await _safeClearAuthSession();
+    _currentUser = null;
+  }
+
+  /// Đăng nhập (chỉ chấp nhận role JOBSEEKER hoặc RECRUITER)
   Future<bool> login({
     required String usernameOrEmail,
     required String password,
@@ -71,7 +125,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.post(
+      final response = await _dio.post(
         ApiEndpoints.login,
         data: {
           'usernameOrEmail': usernameOrEmail.trim(),
@@ -81,20 +135,31 @@ class AuthProvider extends ChangeNotifier {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final result = AuthTokensResultDto.fromJson(response.data);
+        final result = AuthTokensResultDto.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+
+        if (!result.user.isAllowedLoginRole) {
+          await _clearDisallowedSession();
+          _errorMessage = roleNotAllowedMessage;
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
+
         await _storage.saveAccessToken(result.accessToken);
         if (result.refreshToken != null) {
           await _storage.saveRefreshToken(result.refreshToken!);
         }
+        await _storage.saveCachedUser(jsonEncode(result.user.toJson()));
 
         _currentUser = result.user;
-        await _storage.saveCachedUser(jsonEncode(_currentUser!.toJson()));
         _isLoading = false;
         notifyListeners();
         return true;
       }
 
-      _errorMessage = 'Đăng nhập không thành công.';
+      _errorMessage = 'Đăng nhập thất bại. Vui lòng thử lại.';
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
     }
@@ -104,31 +169,356 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
-  // Đăng ký tài khoản Sinh viên
-  Future<bool> registerJobSeeker({
-    required String fullName,
-    required String username,
-    required String email,
-    required String password,
-    required String confirmPassword,
-    String? phoneNumber,
+  /// Lưu phiên đăng nhập từ Google Sign-In Session DTO (kèm kiểm tra role hợp lệ)
+  Future<bool> loginWithGoogleSessionData(
+    Map<String, dynamic> rawSession,
+  ) async {
+    final result = AuthTokensResultDto.fromJson(rawSession);
+
+    if (!result.user.isAllowedLoginRole) {
+      await _clearDisallowedSession();
+      _errorMessage = roleNotAllowedMessage;
+      notifyListeners();
+      return false;
+    }
+
+    await _storage.saveAccessToken(result.accessToken);
+    if (result.refreshToken != null) {
+      await _storage.saveRefreshToken(result.refreshToken!);
+    }
+    await _storage.saveCachedUser(jsonEncode(result.user.toJson()));
+
+    _currentUser = result.user;
+    _errorMessage = null;
+    notifyListeners();
+    return true;
+  }
+
+  /// Lấy Google Challenge & Cookie từ Backend (/api/auth/google/challenge)
+  Future<({String clientId, String nonce, String? cookie})?>
+      fetchGoogleChallenge() async {
+    try {
+      final response = await _dio.post(ApiEndpoints.googleChallenge);
+      if (response.statusCode == 200 &&
+          response.data is Map<String, dynamic>) {
+        final data = response.data as Map<String, dynamic>;
+        final setCookies = response.headers['set-cookie'] ?? [];
+        String? googleCookie;
+        for (final raw in setCookies) {
+          if (raw.contains('__Host-cjs_google=')) {
+            googleCookie = raw.split(';').first.trim();
+            break;
+          }
+        }
+        return (
+          clientId: (data['clientId'] ?? '').toString(),
+          nonce: (data['nonce'] ?? '').toString(),
+          cookie: googleCookie,
+        );
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    return null;
+  }
+
+  /// Gửi Google ID Token trực tiếp lên /api/auth/google/login (dùng cho Native Mobile / Test)
+  Future<({String status, String? ticket, String? email, String? fullName, String? message})>
+      authenticateWithGoogleIdToken({
+    required String idToken,
+    String? challengeCookie,
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.post(
+      final response = await _dio.post(
+        ApiEndpoints.googleLogin,
+        data: {'idToken': idToken},
+        options: challengeCookie != null
+            ? Options(headers: {'Cookie': challengeCookie})
+            : null,
+      );
+      final data = response.data as Map<String, dynamic>;
+      final status = (data['status'] ?? '').toString().toUpperCase();
+      if (status == 'AUTHENTICATED' && data['session'] is Map<String, dynamic>) {
+        final ok = await loginWithGoogleSessionData(
+          data['session'] as Map<String, dynamic>,
+        );
+        _isLoading = false;
+        notifyListeners();
+        return (
+          status: ok ? 'AUTHENTICATED' : 'ROLE_DENIED',
+          ticket: null,
+          email: null,
+          fullName: null,
+          message: ok ? null : _errorMessage,
+        );
+      }
+      _isLoading = false;
+      notifyListeners();
+      return (
+        status: status,
+        ticket: data['ticket'] as String?,
+        email: data['email'] as String?,
+        fullName: data['fullName'] as String?,
+        message: null,
+      );
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      _isLoading = false;
+      notifyListeners();
+      return (
+        status: 'ERROR',
+        ticket: null,
+        email: null,
+        fullName: null,
+        message: _errorMessage,
+      );
+    }
+  }
+
+  /// Hoàn tất đăng ký / liên kết Google (/api/auth/google/complete)
+  Future<bool> completeGoogleSignIn({
+    required String ticket,
+    String? fullName,
+    bool agreeTerms = true,
+    String? password,
+    String? challengeCookie,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.googleComplete,
+        data: {
+          'ticket': ticket,
+          'fullName': fullName?.trim(),
+          'agreeTerms': agreeTerms,
+          'password': password,
+        },
+        options: challengeCookie != null
+            ? Options(headers: {'Cookie': challengeCookie})
+            : null,
+      );
+      if (response.statusCode == 200 &&
+          response.data is Map<String, dynamic>) {
+        final data = response.data as Map<String, dynamic>;
+        if (data['session'] is Map<String, dynamic>) {
+          final ok = await loginWithGoogleSessionData(
+            data['session'] as Map<String, dynamic>,
+          );
+          _isLoading = false;
+          notifyListeners();
+          return ok;
+        }
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Đăng nhập Google qua trình duyệt (Windows Desktop / Loopback Bridge)
+  Future<({bool authenticated, bool cancelled, String? message})>
+      signInWithGoogleViaBrowser({
+    String webOrigin = 'http://localhost:8443',
+    Future<void> Function(String url)? urlLauncher,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      // Kiểm tra Backend đã cấu hình Google Auth chưa trước khi mở trình duyệt
+      final challenge = await fetchGoogleChallenge();
+      if (challenge == null || challenge.clientId.isEmpty) {
+        _errorMessage ??= 'Không thể kết nối xác thực Google trên máy chủ.';
+        _isLoading = false;
+        notifyListeners();
+        return (
+          authenticated: false,
+          cancelled: false,
+          message: _errorMessage,
+        );
+      }
+
+      await cancelGoogleSignIn(keepLoading: true);
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      _googleLoopbackServer = server;
+      final completer = Completer<Map<String, dynamic>?>();
+      _googleCompleter = completer;
+
+      final callbackUrl =
+          'http://127.0.0.1:${server.port}/google-callback';
+      final normalizedOrigin = webOrigin.replaceAll(RegExp(r'/+$'), '');
+      final authUrl =
+          '$normalizedOrigin/#/google-mobile-auth?callback=${Uri.encodeComponent(callbackUrl)}';
+      _pendingGoogleAuthUrl = authUrl;
+
+      server.listen((HttpRequest request) async {
+        if (request.uri.path != '/google-callback') {
+          request.response.statusCode = HttpStatus.notFound;
+          await request.response.close();
+          return;
+        }
+
+        try {
+          Map<String, dynamic>? sessionMap;
+          if (request.method == 'POST') {
+            final body = await utf8.decoder.bind(request).join();
+            final contentType =
+                request.headers.contentType?.mimeType ?? '';
+            if (contentType.contains('application/json')) {
+              sessionMap = jsonDecode(body) as Map<String, dynamic>?;
+            } else {
+              final form = Uri.splitQueryString(body);
+              final rawPayload = form['payload'];
+              if (rawPayload != null && rawPayload.isNotEmpty) {
+                sessionMap = jsonDecode(rawPayload) as Map<String, dynamic>?;
+              }
+            }
+          } else {
+            final rawPayload = request.uri.queryParameters['payload'];
+            if (rawPayload != null && rawPayload.isNotEmpty) {
+              sessionMap = jsonDecode(rawPayload) as Map<String, dynamic>?;
+            }
+          }
+
+          request.response.statusCode = HttpStatus.ok;
+          request.response.headers.contentType = ContentType.html;
+          request.response.write('''
+<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="utf-8"><title>CampusJob — Đăng nhập Google</title></head>
+<body style="font-family:sans-serif;background:#F6F9FF;color:#0B1A4A;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;">
+  <div style="background:#fff;border:1px solid #D9E3F7;border-radius:20px;padding:32px;max-width:420px;text-align:center;">
+    <h2 style="margin:0 0 8px;color:#1D4ED8;">Đăng nhập Google thành công!</h2>
+    <p style="margin:0;color:#4B5A85;font-size:14px;">Bạn có thể đóng tab trình duyệt này và quay lại ứng dụng CampusJob.</p>
+  </div>
+</body>
+</html>''');
+          await request.response.close();
+
+          if (!completer.isCompleted) {
+            completer.complete(sessionMap);
+          }
+        } catch (_) {
+          request.response.statusCode = HttpStatus.badRequest;
+          await request.response.close();
+          if (!completer.isCompleted) completer.complete(null);
+        }
+      });
+
+      if (urlLauncher != null) {
+        await urlLauncher(authUrl);
+      } else {
+        await launchExternalUrl(authUrl);
+      }
+
+      final received = await completer.future.timeout(
+        const Duration(minutes: 5),
+        onTimeout: () => null,
+      );
+
+      await _closeGoogleLoopback();
+
+      if (received == null) {
+        _isLoading = false;
+        notifyListeners();
+        return (
+          authenticated: false,
+          cancelled: true,
+          message: _errorMessage,
+        );
+      }
+
+      final ok = await loginWithGoogleSessionData(received);
+      _isLoading = false;
+      notifyListeners();
+      return (
+        authenticated: ok,
+        cancelled: false,
+        message: ok ? null : _errorMessage,
+      );
+    } catch (e) {
+      await _closeGoogleLoopback();
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      _isLoading = false;
+      notifyListeners();
+      return (
+        authenticated: false,
+        cancelled: false,
+        message: _errorMessage,
+      );
+    }
+  }
+
+  Future<void> launchExternalUrl(String url) async {
+    await ExternalUrlOpener.open(url);
+  }
+
+  Future<void> _closeGoogleLoopback() async {
+    _pendingGoogleAuthUrl = null;
+    try {
+      await _googleLoopbackServer?.close(force: true);
+    } catch (_) {}
+    _googleLoopbackServer = null;
+    if (_googleCompleter != null && !_googleCompleter!.isCompleted) {
+      _googleCompleter!.complete(null);
+    }
+    _googleCompleter = null;
+  }
+
+  Future<void> cancelGoogleSignIn({bool keepLoading = false}) async {
+    await _closeGoogleLoopback();
+    if (!keepLoading) {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Đăng ký tài khoản Sinh viên (JOBSEEKER) hoặc Nhà tuyển dụng (RECRUITER)
+  Future<bool> registerAccount({
+    required String fullName,
+    required String username,
+    required String email,
+    required String phoneNumber,
+    required String accountType,
+    String? companyName,
+    required String password,
+    required String confirmPassword,
+    bool agreeTerms = true,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final normalizedRole = accountType.trim().toUpperCase();
+      final response = await _dio.post(
         ApiEndpoints.register,
         data: {
           'fullName': fullName.trim(),
           'username': username.trim(),
           'email': email.trim(),
+          'phoneNumber':
+              phoneNumber.trim().isEmpty ? null : phoneNumber.trim(),
+          'accountType': normalizedRole,
+          'companyName': normalizedRole == 'RECRUITER'
+              ? (companyName?.trim() ?? '')
+              : null,
           'password': password,
           'confirmPassword': confirmPassword,
-          'phoneNumber': phoneNumber?.trim(),
-          'accountType': 'JOBSEEKER',
-          'agreeTerms': true,
+          'agreeTerms': agreeTerms,
+          'otpChannel': 'EMAIL',
         },
       );
 
@@ -137,7 +527,6 @@ class AuthProvider extends ChangeNotifier {
         notifyListeners();
         return true;
       }
-
       _errorMessage = 'Đăng ký không thành công.';
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
@@ -148,41 +537,165 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
-  // Quên mật khẩu
-  Future<bool> forgotPassword(String email) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-
-    try {
-      await _apiClient.dio.post(
-        ApiEndpoints.forgotPassword,
-        data: {'email': email.trim()},
-      );
-      _isLoading = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = ApiClient.extractErrorMessage(e);
-      _isLoading = false;
-      notifyListeners();
-      return false;
-    }
+  /// Tương thích ngược với helper đăng ký sinh viên
+  Future<bool> registerJobSeeker({
+    required String fullName,
+    required String username,
+    required String email,
+    required String phoneNumber,
+    required String password,
+    required String confirmPassword,
+  }) {
+    return registerAccount(
+      fullName: fullName,
+      username: username,
+      email: email,
+      phoneNumber: phoneNumber,
+      accountType: 'JOBSEEKER',
+      password: password,
+      confirmPassword: confirmPassword,
+      agreeTerms: true,
+    );
   }
 
-  // Đổi mật khẩu kèm tùy chọn duy trì phiên đăng nhập hiện tại
-  Future<({bool success, bool stayedSignedIn, String message})> changePassword({
-    required String currentPassword,
-    required String newPassword,
-    required String confirmNewPassword,
-    required bool staySignedIn,
+  /// Xác thực mã OTP Email sau khi đăng ký
+  Future<bool> verifyEmailOtp({
+    required String email,
+    required String otpCode,
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.post(
+      final response = await _dio.post(
+        ApiEndpoints.verifyEmail,
+        data: {
+          'email': email.trim(),
+          'otpCode': otpCode.trim(),
+        },
+      );
+
+      if (response.statusCode == 200) {
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      }
+      _errorMessage = 'Xác thực OTP thất bại.';
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Gửi lại mã OTP Email
+  Future<bool> resendEmailOtp(String email) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.resendOtp,
+        data: {
+          'email': email.trim(),
+          'otpChannel': 'EMAIL',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      }
+      _errorMessage = 'Không thể gửi lại mã OTP.';
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Quên mật khẩu (gửi OTP reset về email)
+  Future<bool> forgotPassword(String email) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.forgotPassword,
+        data: {'email': email.trim()},
+      );
+
+      if (response.statusCode == 200) {
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Đặt lại mật khẩu mới bằng OTP email
+  Future<bool> resetPassword({
+    required String email,
+    required String otpCode,
+    required String newPassword,
+    required String confirmNewPassword,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.resetPassword,
+        data: {
+          'email': email.trim(),
+          'otpCode': otpCode.trim(),
+          'newPassword': newPassword,
+          'confirmNewPassword': confirmNewPassword,
+        },
+      );
+
+      if (response.statusCode == 200) {
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Đổi mật khẩu (hỗ trợ giữ đăng nhập hoặc đăng xuất các phiên)
+  Future<({bool success, bool stayedSignedIn, String message})> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmNewPassword,
+    bool staySignedIn = true,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.post(
         ApiEndpoints.changePassword,
         data: {
           'currentPassword': currentPassword,
@@ -197,30 +710,30 @@ class AuthProvider extends ChangeNotifier {
             ? response.data as Map<String, dynamic>
             : <String, dynamic>{};
         final stayed = data['stayedSignedIn'] as bool? ?? staySignedIn;
-        final newAccessToken = data['accessToken'] as String?;
-        final newRefreshToken = data['refreshToken'] as String?;
-        final msg = (data['message'] as String?) ??
-            (stayed
-                ? 'Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất.'
-                : 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.');
+        final newAccess = data['accessToken'] as String?;
+        final newRefresh = data['refreshToken'] as String?;
 
-        if (stayed && newAccessToken != null && newAccessToken.isNotEmpty) {
-          await _storage.saveAccessToken(newAccessToken);
-          if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
-            await _storage.saveRefreshToken(newRefreshToken);
+        if (stayed) {
+          if (newAccess != null && newAccess.isNotEmpty) {
+            await _storage.saveAccessToken(newAccess);
           }
-          _isLoading = false;
-          notifyListeners();
-          return (success: true, stayedSignedIn: true, message: msg);
+          if (newRefresh != null && newRefresh.isNotEmpty) {
+            await _storage.saveRefreshToken(newRefresh);
+          }
         } else {
-          await logout();
-          _isLoading = false;
-          notifyListeners();
-          return (success: true, stayedSignedIn: false, message: msg);
+          await _storage.clearAuthSession();
+          _currentUser = null;
         }
-      }
 
-      _errorMessage = 'Đổi mật khẩu không thành công.';
+        _isLoading = false;
+        notifyListeners();
+        return (
+          success: true,
+          stayedSignedIn: stayed,
+          message: (data['message'] ?? 'Đổi mật khẩu thành công!').toString(),
+        );
+      }
+      _errorMessage = 'Đổi mật khẩu thất bại.';
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
     }
@@ -229,15 +742,111 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     return (
       success: false,
-      stayedSignedIn: staySignedIn,
-      message: _errorMessage ?? 'Đổi mật khẩu không thành công.',
+      stayedSignedIn: true,
+      message: _errorMessage ?? 'Đổi mật khẩu thất bại.',
     );
   }
 
-  // Đăng xuất
+  /// Cập nhật thông tin tài khoản chung (Họ tên, SĐT) dùng chung cho cả 2 role
+  Future<bool> updateAccountProfile({
+    required String fullName,
+    String? phoneNumber,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.put(
+        ApiEndpoints.accountProfile,
+        data: {
+          'fullName': fullName.trim(),
+          'phoneNumber':
+              phoneNumber?.trim().isEmpty == true ? null : phoneNumber?.trim(),
+          'dateOfBirth': null,
+          'gender': null,
+        },
+      );
+
+      if (response.statusCode == 200 && response.data != null) {
+        _currentUser = UserAuthDto.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+        await _storage.saveCachedUser(jsonEncode(_currentUser!.toJson()));
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Tải ảnh đại diện dùng API AccountController (/api/account/avatar)
+  Future<bool> uploadAccountAvatar(File imageFile) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final fileName = imageFile.path.split(Platform.pathSeparator).last;
+      final formData = FormData.fromMap({
+        'File': await MultipartFile.fromFile(
+          imageFile.path,
+          filename: fileName,
+        ),
+      });
+
+      final response = await _dio.post(
+        ApiEndpoints.uploadAvatar,
+        data: formData,
+      );
+
+      if (response.statusCode == 200) {
+        final avatarUrl = (response.data is Map<String, dynamic>)
+            ? (response.data['avatarUrl'] ?? response.data['AvatarUrl'])
+                ?.toString()
+            : null;
+        if (_currentUser != null && avatarUrl != null && avatarUrl.isNotEmpty) {
+          _currentUser = UserAuthDto(
+            id: _currentUser!.id,
+            username: _currentUser!.username,
+            email: _currentUser!.email,
+            fullName: _currentUser!.fullName,
+            role: _currentUser!.role,
+            accountStatus: _currentUser!.accountStatus,
+            avatarUrl: avatarUrl,
+            phoneNumber: _currentUser!.phoneNumber,
+          );
+          await _storage.saveCachedUser(jsonEncode(_currentUser!.toJson()));
+        }
+        _isLoading = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Đăng xuất & xóa Session
   Future<void> logout() async {
+    try {
+      await _dio.post(ApiEndpoints.logout);
+    } catch (_) {
+      // Bỏ qua lỗi mạng khi đăng xuất cục bộ
+    }
     await _storage.clearAuthSession();
     _currentUser = null;
+    _errorMessage = null;
     notifyListeners();
   }
 }

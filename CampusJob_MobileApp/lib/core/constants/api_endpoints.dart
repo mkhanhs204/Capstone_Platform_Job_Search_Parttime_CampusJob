@@ -17,56 +17,137 @@ class ApiEndpoints {
     }
   }
 
-  // Auth
+  // --- Auth ---
   static const String login = '/auth/login';
+  static const String logout = '/auth/logout';
+  static const String googleChallenge = '/auth/google/challenge';
+  static const String googleLogin = '/auth/google/login';
+  static const String googleComplete = '/auth/google/complete';
   static const String register = '/auth/register';
-  static const String me = '/auth/me';
+  static const String verifyEmail = '/auth/verify-email';
+  static const String resendOtp = '/auth/resend-otp';
+  static const String me = '/account/profile';
   static const String forgotPassword = '/auth/forgot-password';
-  static const String verifyOtp = '/auth/verify-otp';
+  static const String verifyOtp = '/auth/verify-email';
   static const String resetPassword = '/auth/reset-password';
   static const String changePassword = '/auth/change-password';
   static const String refreshToken = '/auth/refresh-token';
 
-  // Jobs
+  // --- Account (Shared: JobSeeker & Recruiter) ---
+  static const String accountProfile = '/account/profile';
+  static const String uploadAvatar = '/account/avatar';
+
+  // --- Common Lookup ---
+  static const String categories = '/categories';
+  static const String geocodeAddress = '/locations/geocode';
+
+  // --- Jobs (Discovery / Public / Detail) ---
   static const String jobs = '/jobs';
   static const String featuredJobs = '/jobs/featured';
   static const String matchingJobs = '/job-seekers/me/matching-jobs';
   static String jobDetail(int id) => '/jobs/$id';
 
-  // Saved Jobs
+  // --- Saved Jobs (JobSeeker) ---
   static const String savedJobs = '/job-seekers/me/saved-jobs';
   static String toggleSaveJob(int id) => '/job-seekers/me/saved-jobs/$id';
 
-  // Applications
+  // --- Applications & Offers (JobSeeker) ---
   static const String myApplications = '/applications/my-applications';
   static const String applyForShift = '/applications';
   static String applicationDetail(int id) => '/applications/$id';
+  static String withdrawApplication(int id) => '/applications/$id/withdraw';
+  static String applicationCvAccess(int id) => '/applications/$id/cv/access';
+  static const String myOffers = '/offers/my-offers';
+  static String offerDetail(int id) => '/offers/$id';
   static String confirmOffer(int id) => '/offers/$id/confirm';
   static String declineOffer(int id) => '/offers/$id/decline';
   static String qrCheckIn(int id) => '/applications/$id/check-in';
 
-  // Schedules & Preferences
+  // --- Schedules & Preferences (JobSeeker) ---
   static const String mySchedule = '/job-seekers/me/schedule';
   static const String updateWeeklySchedule = '/job-seekers/me/schedule/weekly';
-  static const String specificBusyDates = '/job-seekers/me/schedule/specific-dates';
+  static const String specificBusyDates =
+      '/job-seekers/me/schedule/specific-busy-dates';
+  static String deleteSpecificBusyDate(int busyDateId) =>
+      '/job-seekers/me/schedule/specific-busy-dates/$busyDateId';
   static const String myPreferences = '/job-seekers/me/preferences';
 
-  // Profile & eKYC
+  // --- JobSeeker Profile Workspace ---
   static const String profileWorkspace = '/job-seekers/me/profile';
-  static const String uploadAvatar = '/job-seekers/me/avatar';
-  static const String ekycUpload = '/job-seekers/me/ekyc';
-  static const String skills = '/skills';
+  static const String profileSelfIntroduction =
+      '/job-seekers/me/profile/self-introduction';
+  static const String profileVisibility = '/job-seekers/me/profile/visibility';
+  static const String profileAddress = '/job-seekers/me/address';
+  static const String profileSkillOptions =
+      '/job-seekers/me/profile/skills/options';
+  static const String profileSkills = '/job-seekers/me/profile/skills';
+  static const String profileCv = '/job-seekers/me/profile/cv';
+  static const String profileCvAccess = '/job-seekers/me/profile/cv/access';
+  static const String workExperiences =
+      '/job-seekers/me/profile/work-experiences';
+  static String workExperienceDetail(int id) =>
+      '/job-seekers/me/profile/work-experiences/$id';
+  static const String skills = '/job-seekers/me/profile/skills/options';
 
-  // Community
+  // --- Recruiter Role APIs ---
+  static const String recruiterDashboard = '/dashboards/recruiter';
+  static const String recruiterProfile = '/recruiters/me/profile';
+  static const String recruiterEkyc = '/recruiters/me/ekyc';
+  static const String recruiterQuota = '/recruiters/me/quota';
+  static const String recruiterQuotaHistory = '/recruiters/me/quota/history';
+
+  static const String recruiterMyJobs = '/jobs/my-jobs';
+  static String recruiterJobManage(int jobId) => '/jobs/$jobId/manage';
+  static String recruiterJobUpdate(int jobId) => '/jobs/$jobId';
+  static String recruiterJobVisibility(int jobId) => '/jobs/$jobId/visibility';
+  static String recruiterJobClose(int jobId) => '/jobs/$jobId/close';
+  static String recruiterJobCover(int jobId) => '/jobs/$jobId/cover-image';
+  static String recruiterJobCriteria(int jobId) => '/jobs/$jobId/criteria';
+
+  static String recruiterJobCandidates(int jobId) => '/jobs/$jobId/candidates';
+  static String recruiterCandidateDetail(int jobId, int appId) =>
+      '/jobs/$jobId/applications/$appId';
+  static String recruiterCandidateReEvaluateAi(int jobId, int appId) =>
+      '/jobs/$jobId/applications/$appId/re-evaluate-ai';
+  static String recruiterCandidateOffer(int jobId, int appId) =>
+      '/jobs/$jobId/applications/$appId/offer';
+  static String recruiterCandidateReject(int jobId, int appId) =>
+      '/jobs/$jobId/applications/$appId/reject';
+  static String recruiterCandidateComplete(int jobId, int appId) =>
+      '/jobs/$jobId/applications/$appId/complete';
+  static String recruiterCandidateNoShow(int jobId, int appId) =>
+      '/jobs/$jobId/applications/$appId/no-show';
+  static String recruiterCandidateReview(int jobId, int appId) =>
+      '/jobs/$jobId/applications/$appId/review';
+  static String recruiterCandidateHistoricalReviews(int jobId, int appId) =>
+      '/jobs/$jobId/applications/$appId/candidate-reviews';
+  static String recruiterCandidateCvAccess(int jobId, int appId) =>
+      '/jobs/$jobId/applications/$appId/cv/access';
+
+  // --- Packages & Payments (Recruiter) ---
+  static const String packages = '/packages';
+  static String packageDetail(int id) => '/packages/$id';
+  static const String paymentCheckout = '/payments/create-checkout';
+  static String paymentStatus(int orderCode) => '/payments/$orderCode/status';
+  static const String paymentHistory = '/payments/history';
+  static String paymentCancel(int orderCode) => '/payments/$orderCode/cancel';
+
+  // --- Community (Shared) ---
   static const String communityPosts = '/community/posts';
   static const String myPosts = '/community/posts/mine';
+  static const String uploadPostImage = '/community/posts/upload-image';
   static String postDetail(int id) => '/community/posts/$id';
   static String postComments(int id) => '/community/posts/$id/comments';
   static String postLike(int id) => '/community/posts/$id/like';
   static String postUnlike(int id) => '/community/posts/$id/unlike';
 
-  // Notifications
+  // --- Notifications (Shared) ---
   static const String notifications = '/notifications';
-  static String markNotificationRead(int id) => '/notifications/$id/read';
-  static const String markAllNotificationsRead = '/notifications/read-all';
+  static const String unreadNotificationsCount = '/notifications/unread-count';
+  static String markNotificationRead(int id) => '/notifications/$id/mark-read';
+  static const String markAllNotificationsRead = '/notifications/mark-all-read';
+
+  // --- Reports & Reviews ---
+  static const String reports = '/reports';
+  static const String reviews = '/reviews';
 }

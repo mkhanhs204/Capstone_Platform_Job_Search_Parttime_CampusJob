@@ -1,3 +1,5 @@
+import 'job_model.dart';
+
 String _parseApplicationStatus(dynamic val) {
   if (val == null) return 'PENDING';
   if (val is int) {
@@ -39,9 +41,16 @@ class ApplicationSummaryDto {
   final String startTime;
   final String endTime;
   final num? salary;
+  final String? salaryType;
   final String status;
   final String appliedAtUtc;
   final String? offerExpiresAtUtc;
+  final String? companyLogoUrl;
+  final String? address;
+  final int? jobType;
+  final String? recurringShiftName;
+  final String? deadline;
+  final bool isRemote;
 
   ApplicationSummaryDto({
     required this.id,
@@ -53,25 +62,39 @@ class ApplicationSummaryDto {
     required this.startTime,
     required this.endTime,
     this.salary,
+    this.salaryType,
     required this.status,
     required this.appliedAtUtc,
     this.offerExpiresAtUtc,
+    this.companyLogoUrl,
+    this.address,
+    this.jobType,
+    this.recurringShiftName,
+    this.deadline,
+    this.isRemote = false,
   });
 
   factory ApplicationSummaryDto.fromJson(Map<String, dynamic> json) {
     return ApplicationSummaryDto(
-      id: json['id'] as int? ?? 0,
-      jobId: json['jobId'] as int? ?? 0,
-      jobTimeSlotId: json['jobTimeSlotId'] as int? ?? 0,
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      jobId: (json['jobId'] as num?)?.toInt() ?? 0,
+      jobTimeSlotId: (json['jobTimeSlotId'] as num?)?.toInt() ?? 0,
       jobTitle: (json['jobTitle'] ?? '').toString(),
       companyName: (json['companyName'] ?? '').toString(),
       workDate: (json['workDate'] ?? '').toString(),
       startTime: (json['startTime'] ?? '').toString(),
       endTime: (json['endTime'] ?? '').toString(),
       salary: json['salary'] as num?,
+      salaryType: parseSalaryTypeValue(json['salaryType']),
       status: _parseApplicationStatus(json['status']),
       appliedAtUtc: (json['appliedAtUtc'] ?? '').toString(),
       offerExpiresAtUtc: json['offerExpiresAtUtc'] as String?,
+      companyLogoUrl: json['companyLogoUrl'] as String?,
+      address: json['address'] as String?,
+      jobType: json['jobType'] == null ? null : parseJobTypeInt(json['jobType']),
+      recurringShiftName: json['recurringShiftName'] as String?,
+      deadline: json['deadline'] as String?,
+      isRemote: json['isRemote'] as bool? ?? false,
     );
   }
 
@@ -94,12 +117,19 @@ class ApplicationDetailDto {
   final String startTime;
   final String endTime;
   final num? salaryPerHour;
+  final String? salaryType;
+  final String? coverNote;
   final String status;
   final String appliedAtUtc;
   final String? offerExpiresAtUtc;
   final String? rejectionReason;
   final bool hasCheckedIn;
   final String? checkedInAtUtc;
+  final bool hasCvSnapshot;
+  final String? aiScreeningStatus;
+  final String? recurringShiftName;
+  final String? deadline;
+  final bool isRemote;
 
   ApplicationDetailDto({
     required this.id,
@@ -114,19 +144,26 @@ class ApplicationDetailDto {
     required this.startTime,
     required this.endTime,
     this.salaryPerHour,
+    this.salaryType,
+    this.coverNote,
     required this.status,
     required this.appliedAtUtc,
     this.offerExpiresAtUtc,
     this.rejectionReason,
     this.hasCheckedIn = false,
     this.checkedInAtUtc,
+    this.hasCvSnapshot = false,
+    this.aiScreeningStatus,
+    this.recurringShiftName,
+    this.deadline,
+    this.isRemote = false,
   });
 
   factory ApplicationDetailDto.fromJson(Map<String, dynamic> json) {
     return ApplicationDetailDto(
-      id: json['id'] as int? ?? 0,
-      jobId: json['jobId'] as int? ?? 0,
-      jobTimeSlotId: json['jobTimeSlotId'] as int? ?? 0,
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      jobId: (json['jobId'] as num?)?.toInt() ?? 0,
+      jobTimeSlotId: (json['jobTimeSlotId'] as num?)?.toInt() ?? 0,
       jobTitle: (json['jobTitle'] ?? '').toString(),
       jobDescription: (json['jobDescription'] ?? '').toString(),
       address: (json['address'] ?? '').toString(),
@@ -135,13 +172,20 @@ class ApplicationDetailDto {
       workDate: (json['workDate'] ?? '').toString(),
       startTime: (json['startTime'] ?? '').toString(),
       endTime: (json['endTime'] ?? '').toString(),
-      salaryPerHour: json['salaryPerHour'] as num?,
+      salaryPerHour: (json['salaryPerHour'] ?? json['salary']) as num?,
+      salaryType: parseSalaryTypeValue(json['salaryType']),
+      coverNote: json['coverNote'] as String?,
       status: _parseApplicationStatus(json['status']),
       appliedAtUtc: (json['appliedAtUtc'] ?? '').toString(),
       offerExpiresAtUtc: json['offerExpiresAtUtc'] as String?,
       rejectionReason: json['rejectionReason'] as String?,
       hasCheckedIn: json['hasCheckedIn'] as bool? ?? false,
       checkedInAtUtc: json['checkedInAtUtc'] as String?,
+      hasCvSnapshot: json['hasCvSnapshot'] as bool? ?? false,
+      aiScreeningStatus: json['aiScreeningStatus']?.toString(),
+      recurringShiftName: json['recurringShiftName'] as String?,
+      deadline: json['deadline'] as String?,
+      isRemote: json['isRemote'] as bool? ?? false,
     );
   }
 }
