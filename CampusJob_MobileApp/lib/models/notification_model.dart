@@ -19,10 +19,10 @@ class NotificationDto {
 
   factory NotificationDto.fromJson(Map<String, dynamic> json) {
     return NotificationDto(
-      id: json['id'] as int? ?? 0,
+      id: (json['id'] as num?)?.toInt() ?? 0,
       title: (json['title'] ?? '').toString(),
       content: (json['content'] ?? '').toString(),
-      type: json['type'] as String?,
+      type: (json['type'] ?? json['notificationType'])?.toString(),
       targetUrl: json['targetUrl'] as String?,
       isRead: json['isRead'] as bool? ?? false,
       createdAtUtc: (json['createdAtUtc'] ?? '').toString(),

@@ -19,38 +19,43 @@ class JobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final logoUrl = job.coverImageUrl?.isNotEmpty == true
+        ? job.coverImageUrl
+        : job.companyAvatarUrl;
+
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
-          color: job.urgent ? AppColors.urgent.withValues(alpha: 0.5) : AppColors.border,
+          color: job.urgent
+              ? AppColors.urgent.withValues(alpha: 0.45)
+              : AppColors.border,
           width: job.urgent ? 1.5 : 1,
         ),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Hàng 1: Avatar công ty + Tên công việc + Icon Lưu
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: job.companyAvatarUrl != null &&
-                            job.companyAvatarUrl!.isNotEmpty
+                    borderRadius: BorderRadius.circular(12),
+                    child: logoUrl != null && logoUrl.isNotEmpty
                         ? CachedNetworkImage(
-                            imageUrl: job.companyAvatarUrl!,
-                            width: 44,
-                            height: 44,
+                            imageUrl: logoUrl,
+                            width: 48,
+                            height: 48,
                             fit: BoxFit.cover,
-                            errorWidget: (context, url, error) => _buildPlaceholderLogo(),
+                            errorWidget: (context, url, error) =>
+                                _buildPlaceholderLogo(),
                           )
                         : _buildPlaceholderLogo(),
                   ),
@@ -62,29 +67,50 @@ class JobCard extends StatelessWidget {
                         Text(
                           job.title,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 15.5,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
+                            height: 1.25,
                           ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          job.companyName,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                            fontWeight: FontWeight.w500,
-                          ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                job.companyName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            if (job.isCompanyVerified) ...[
+                              const SizedBox(width: 4),
+                              const Icon(
+                                Icons.verified_rounded,
+                                size: 15,
+                                color: AppColors.primary,
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                     ),
                   ),
                   IconButton(
                     icon: Icon(
-                      job.isSaved ? Icons.bookmark : Icons.bookmark_border,
-                      color: job.isSaved ? AppColors.primary : AppColors.textMuted,
+                      job.isSaved
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      color: job.isSaved
+                          ? AppColors.primary
+                          : AppColors.textMuted,
                     ),
                     onPressed: onToggleSave,
                     padding: EdgeInsets.zero,
@@ -92,24 +118,24 @@ class JobCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-
-              // Hàng 2: Tags (Tuyển gấp, Ngành nghề, Điểm Matching)
+              const SizedBox(height: 11),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: [
                   if (job.urgent)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
                       decoration: BoxDecoration(
                         color: AppColors.urgentLight,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.bolt, size: 14, color: AppColors.urgent),
+                          Icon(Icons.bolt_rounded,
+                              size: 13.5, color: AppColors.urgent),
                           SizedBox(width: 2),
                           Text(
                             'Tuyển gấp',
@@ -123,31 +149,50 @@ class JobCard extends StatelessWidget {
                       ),
                     ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 3.5),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(6),
+                      color: AppColors.mist,
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       job.categoryName,
-                      style: TextStyle(
-                        color: Colors.grey.shade700,
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
                         fontSize: 11,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
+                  if (job.isRemote)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.successLight,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Làm từ xa',
+                        style: TextStyle(
+                          color: AppColors.success,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   if (job.matchScore != null && job.matchScore! > 0)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
                       decoration: BoxDecoration(
                         color: AppColors.primaryContainer,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         'Phù hợp ${(job.matchScore! * 100).round()}%',
                         style: const TextStyle(
-                          color: AppColors.primaryDark,
+                          color: AppColors.primary,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -155,12 +200,9 @@ class JobCard extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
-
+              const SizedBox(height: 11),
               const Divider(height: 1, color: AppColors.divider),
               const SizedBox(height: 10),
-
-              // Hàng 3: Mức lương + Khoảng cách GPS thực tế (Mobile-Only)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -168,12 +210,17 @@ class JobCard extends StatelessWidget {
                     children: [
                       const Icon(Icons.payments_outlined,
                           size: 16, color: AppColors.primary),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 5),
                       Text(
-                        CurrencyFormatter.formatPerHour(job.salaryPerHour),
+                        CurrencyFormatter.formatSalaryDisplay(
+                          salaryDisplay: job.salaryDisplay,
+                          salaryType: job.salaryType,
+                          salary: job.salary,
+                          salaryPerHour: job.salaryPerHour,
+                        ),
                         style: const TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           color: AppColors.primary,
                         ),
                       ),
@@ -185,7 +232,13 @@ class JobCard extends StatelessWidget {
                           size: 15, color: AppColors.textMuted),
                       const SizedBox(width: 2),
                       Text(
-                        LocationService.formatDistance(job.distanceKm),
+                        job.distanceKm != null
+                            ? LocationService.formatDistance(job.distanceKm)
+                            : job.address.isNotEmpty
+                                ? job.address
+                                : 'Chưa rõ khoảng cách',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,
@@ -205,11 +258,11 @@ class JobCard extends StatelessWidget {
 
   Widget _buildPlaceholderLogo() {
     return Container(
-      width: 44,
-      height: 44,
-      color: AppColors.primaryContainer,
+      width: 48,
+      height: 48,
+      color: AppColors.sky,
       child: const Center(
-        child: Icon(Icons.business, color: AppColors.primary, size: 22),
+        child: Icon(Icons.business_rounded, color: AppColors.primary, size: 22),
       ),
     );
   }

@@ -6,10 +6,13 @@ import '../core/network/api_client.dart';
 import '../models/user_model.dart';
 
 class ProfileProvider extends ChangeNotifier {
-  final ApiClient _apiClient = ApiClient();
+  ProfileProvider({Dio? dio}) : _dioOverride = dio;
+
+  final Dio? _dioOverride;
+  Dio get _dio => _dioOverride ?? ApiClient().dio;
 
   JobSeekerProfileDto? _profile;
-  final List<ProfileSkillDto> _availableSkills = [];
+  List<ProfileSkillDto> _availableSkills = [];
 
   bool _isLoading = false;
   bool _isUploadingEkyc = false;
@@ -21,17 +24,27 @@ class ProfileProvider extends ChangeNotifier {
   bool get isUploadingEkyc => _isUploadingEkyc;
   String? get errorMessage => _errorMessage;
 
-  // Lấy hồ sơ sinh viên
+  void clearState() {
+    _profile = null;
+    _availableSkills = [];
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  /// Lấy hồ sơ sinh viên (/api/job-seekers/me/profile)
   Future<void> fetchProfile() async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.get(ApiEndpoints.profileWorkspace);
+      final response = await _dio.get(ApiEndpoints.profileWorkspace);
       if (response.statusCode == 200 && response.data != null) {
-        _profile = JobSeekerProfileDto.fromJson(response.data);
+        _profile = JobSeekerProfileDto.fromJson(
+          response.data as Map<String, dynamic>,
+        );
       }
+      await fetchSkillOptions();
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
@@ -40,7 +53,23 @@ class ProfileProvider extends ChangeNotifier {
     }
   }
 
-  // Cập nhật thông tin hồ sơ
+  /// Lấy danh sách kỹ năng hệ thống
+  Future<void> fetchSkillOptions() async {
+    try {
+      final response = await _dio.get(ApiEndpoints.profileSkillOptions);
+      if (response.statusCode == 200 && response.data is List<dynamic>) {
+        _availableSkills = (response.data as List<dynamic>)
+            .map((e) => ProfileSkillDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+    } catch (_) {}
+  }
+
+  /// Cập nhật hồ sơ sinh viên theo đúng API thật của Backend:
+  /// - /account/profile (Họ tên, SĐT)
+  /// - /job-seekers/me/address (Địa chỉ)
+  /// - /job-seekers/me/profile/self-introduction (Giới thiệu)
+  /// - /job-seekers/me/profile/skills (Kỹ năng nếu có)
   Future<bool> updateProfile({
     String? displayName,
     String? address,
@@ -54,20 +83,69 @@ class ProfileProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.put(
-        ApiEndpoints.profileWorkspace,
-        data: {
-          'displayName': displayName,
-          'address': address,
-          'selfIntroduction': selfIntroduction,
-          'location': {
-            'latitude': latitude ?? _profile?.latitude ?? 0.0,
-            'longitude': longitude ?? _profile?.longitude ?? 0.0,
+      if (displayName != null && displayName.trim().isNotEmpty) {
+        await _dio.put(
+          ApiEndpoints.accountProfile,
+          data: {
+            'fullName': displayName.trim(),
+            'phoneNumber': null,
+            'dateOfBirth': null,
+            'gender': null,
           },
-          'skillIds': skillIds,
-        },
-      );
+        );
+      }
 
+      if (address != null && address.trim().isNotEmpty) {
+        await _dio.put(
+          ApiEndpoints.profileAddress,
+          data: {
+            'address': address.trim(),
+            'latitude': latitude ?? _profile?.latitude,
+            'longitude': longitude ?? _profile?.longitude,
+          },
+        );
+      }
+
+      if (selfIntroduction != null) {
+        await _dio.put(
+          ApiEndpoints.profileSelfIntroduction,
+          data: {'selfIntroduction': selfIntroduction.trim()},
+        );
+      }
+
+      if (skillIds != null) {
+        await _dio.put(
+          ApiEndpoints.profileSkills,
+          data: {
+            'skills': skillIds
+                .map((id) => {'skillId': id, 'proficiencyLevel': 'INTERMEDIATE'})
+                .toList(),
+          },
+        );
+      }
+
+      await fetchProfile();
+      return true;
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Bật / tắt chế độ hiển thị công khai hồ sơ sinh viên
+  Future<bool> toggleProfileVisibility(bool isPublic) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.put(
+        ApiEndpoints.profileVisibility,
+        data: {'profileVisibility': isPublic ? 'PUBLIC' : 'HIDDEN'},
+      );
       if (response.statusCode == 200) {
         await fetchProfile();
         return true;
@@ -81,21 +159,22 @@ class ProfileProvider extends ChangeNotifier {
     return false;
   }
 
-  // Tải lên ảnh đại diện
+  /// Tải ảnh đại diện lên /api/account/avatar (trường multipart "File")
   Future<bool> uploadAvatar(File imageFile) async {
     _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
 
     try {
       final fileName = imageFile.path.split(Platform.pathSeparator).last;
       final formData = FormData.fromMap({
-        'avatar': await MultipartFile.fromFile(
+        'File': await MultipartFile.fromFile(
           imageFile.path,
           filename: fileName,
         ),
       });
 
-      final response = await _apiClient.dio.post(
+      final response = await _dio.post(
         ApiEndpoints.uploadAvatar,
         data: formData,
       );
@@ -113,7 +192,7 @@ class ProfileProvider extends ChangeNotifier {
     return false;
   }
 
-  // [Mobile-Only] Gửi hồ sơ eKYC chụp trực tiếp từ Camera
+  /// eKYC (chuyển sang RecruiterProvider hoặc dùng /recruiters/me/ekyc nếu là NTD)
   Future<bool> uploadEkyc({
     required File documentFront,
     File? documentBack,
@@ -129,34 +208,24 @@ class ProfileProvider extends ChangeNotifier {
       final selfieFileName =
           selfiePhoto.path.split(Platform.pathSeparator).last;
 
-      final Map<String, dynamic> formMap = {
-        'documentFront': await MultipartFile.fromFile(
+      final formData = FormData.fromMap({
+        'CardImage': await MultipartFile.fromFile(
           documentFront.path,
           filename: frontFileName,
         ),
-        'selfie': await MultipartFile.fromFile(
+        'SelfieImage': await MultipartFile.fromFile(
           selfiePhoto.path,
           filename: selfieFileName,
         ),
-      };
+        'AgreePrivacyPolicy': true,
+      });
 
-      if (documentBack != null) {
-        final backFileName =
-            documentBack.path.split(Platform.pathSeparator).last;
-        formMap['documentBack'] = await MultipartFile.fromFile(
-          documentBack.path,
-          filename: backFileName,
-        );
-      }
-
-      final formData = FormData.fromMap(formMap);
-      final response = await _apiClient.dio.post(
-        ApiEndpoints.ekycUpload,
+      final response = await _dio.post(
+        ApiEndpoints.recruiterEkyc,
         data: formData,
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        await fetchProfile();
         _isUploadingEkyc = false;
         notifyListeners();
         return true;

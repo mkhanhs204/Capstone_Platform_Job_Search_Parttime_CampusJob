@@ -1,16 +1,102 @@
 import 'shift_model.dart';
 
+String? parseSalaryTypeValue(dynamic val) {
+  if (val == null) return null;
+  if (val is int) {
+    switch (val) {
+      case 0:
+        return 'HOURLY';
+      case 1:
+        return 'SHIFT';
+      case 2:
+        return 'DAILY';
+      case 3:
+        return 'MONTHLY';
+      case 4:
+        return 'PROJECT';
+    }
+  }
+  return val.toString();
+}
+
+int parseJobTypeInt(dynamic val) {
+  if (val == null) return 1;
+  if (val is int) return val;
+  final s = val.toString().trim().toUpperCase();
+  if (s == '2' || s == 'RECURRING_PARTTIME' || s == 'RECURRINGPARTTIME') {
+    return 2;
+  }
+  if (s == '3' || s == 'PROJECT_DEADLINE' || s == 'PROJECTDEADLINE') {
+    return 3;
+  }
+  return 1;
+}
+
+class JobRecurringShiftDto {
+  final int id;
+  final int jobId;
+  final String shiftName;
+  final String daysOfWeek;
+  final String startTime;
+  final String endTime;
+  final String startDate;
+  final String endDate;
+  final int vacancies;
+  final int confirmedCount;
+  final int activeOfferedCount;
+  final int availableVacancies;
+
+  JobRecurringShiftDto({
+    required this.id,
+    this.jobId = 0,
+    required this.shiftName,
+    required this.daysOfWeek,
+    required this.startTime,
+    required this.endTime,
+    required this.startDate,
+    required this.endDate,
+    required this.vacancies,
+    this.confirmedCount = 0,
+    this.activeOfferedCount = 0,
+    this.availableVacancies = 0,
+  });
+
+  factory JobRecurringShiftDto.fromJson(Map<String, dynamic> json) {
+    final vac = (json['vacancies'] as num?)?.toInt() ?? 0;
+    final conf = (json['confirmedCount'] as num?)?.toInt() ?? 0;
+    final avail = (json['availableVacancies'] as num?)?.toInt() ?? (vac - conf).clamp(0, vac);
+    return JobRecurringShiftDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      jobId: (json['jobId'] as num?)?.toInt() ?? 0,
+      shiftName: (json['shiftName'] ?? 'Nhóm ca cố định').toString(),
+      daysOfWeek: (json['daysOfWeek'] ?? '[]').toString(),
+      startTime: (json['startTime'] ?? '').toString(),
+      endTime: (json['endTime'] ?? '').toString(),
+      startDate: (json['startDate'] ?? '').toString(),
+      endDate: (json['endDate'] ?? '').toString(),
+      vacancies: vac,
+      confirmedCount: conf,
+      activeOfferedCount: (json['activeOfferedCount'] as num?)?.toInt() ?? 0,
+      availableVacancies: avail,
+    );
+  }
+}
+
 class JobSummaryDto {
   final int id;
   final String title;
   final String companyName;
   final String? companyAvatarUrl;
+  final String? coverImageUrl;
   final int categoryId;
   final String categoryName;
   final String address;
   final double latitude;
   final double longitude;
   final num? salaryPerHour;
+  final String? salaryType;
+  final num? salary;
+  final String? salaryDisplay;
   final bool urgent;
   final double? distanceKm;
   final String? nextWorkDate;
@@ -19,6 +105,10 @@ class JobSummaryDto {
   final int availableShiftsCount;
   final double? matchScore;
   bool isSaved;
+  final bool isCompanyVerified;
+  final int jobType;
+  final bool isRemote;
+  final String? deadline;
   final String? createdAtUtc;
 
   JobSummaryDto({
@@ -26,12 +116,16 @@ class JobSummaryDto {
     required this.title,
     required this.companyName,
     this.companyAvatarUrl,
+    this.coverImageUrl,
     required this.categoryId,
     required this.categoryName,
     required this.address,
     required this.latitude,
     required this.longitude,
     this.salaryPerHour,
+    this.salaryType,
+    this.salary,
+    this.salaryDisplay,
     required this.urgent,
     this.distanceKm,
     this.nextWorkDate,
@@ -40,29 +134,41 @@ class JobSummaryDto {
     required this.availableShiftsCount,
     this.matchScore,
     this.isSaved = false,
+    this.isCompanyVerified = false,
+    this.jobType = 1,
+    this.isRemote = false,
+    this.deadline,
     this.createdAtUtc,
   });
 
   factory JobSummaryDto.fromJson(Map<String, dynamic> json) {
     return JobSummaryDto(
-      id: json['id'] as int? ?? 0,
+      id: (json['id'] as num?)?.toInt() ?? 0,
       title: (json['title'] ?? '').toString(),
       companyName: (json['companyName'] ?? '').toString(),
       companyAvatarUrl: json['companyAvatarUrl'] as String?,
-      categoryId: json['categoryId'] as int? ?? 0,
+      coverImageUrl: json['coverImageUrl'] as String?,
+      categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? 'Chưa phân loại').toString(),
       address: (json['address'] ?? '').toString(),
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
       salaryPerHour: json['salaryPerHour'] as num?,
+      salaryType: parseSalaryTypeValue(json['salaryType']),
+      salary: json['salary'] as num?,
+      salaryDisplay: json['salaryDisplay'] as String?,
       urgent: json['urgent'] as bool? ?? false,
       distanceKm: (json['distanceKm'] as num?)?.toDouble(),
       nextWorkDate: json['nextWorkDate'] as String?,
       nextStartTime: json['nextStartTime'] as String?,
       nextEndTime: json['nextEndTime'] as String?,
-      availableShiftsCount: json['availableShiftsCount'] as int? ?? 0,
+      availableShiftsCount: (json['availableShiftsCount'] as num?)?.toInt() ?? 0,
       matchScore: (json['matchScore'] as num?)?.toDouble(),
       isSaved: json['isSaved'] as bool? ?? false,
+      isCompanyVerified: json['isCompanyVerified'] as bool? ?? false,
+      jobType: parseJobTypeInt(json['jobType']),
+      isRemote: json['isRemote'] as bool? ?? false,
+      deadline: json['deadline'] as String?,
       createdAtUtc: json['createdAtUtc'] as String?,
     );
   }
@@ -73,12 +179,14 @@ class RecruiterSummaryDto {
   final String companyName;
   final String? companyAddress;
   final String? avatarUrl;
+  final bool isVerified;
 
   RecruiterSummaryDto({
     required this.id,
     required this.companyName,
     this.companyAddress,
     this.avatarUrl,
+    this.isVerified = false,
   });
 
   factory RecruiterSummaryDto.fromJson(Map<String, dynamic> json) {
@@ -87,6 +195,7 @@ class RecruiterSummaryDto {
       companyName: (json['companyName'] ?? '').toString(),
       companyAddress: json['companyAddress'] as String?,
       avatarUrl: json['avatarUrl'] as String?,
+      isVerified: json['isVerified'] as bool? ?? false,
     );
   }
 }
@@ -104,7 +213,7 @@ class JobSkillDto {
 
   factory JobSkillDto.fromJson(Map<String, dynamic> json) {
     return JobSkillDto(
-      skillId: json['skillId'] as int? ?? 0,
+      skillId: (json['skillId'] as num?)?.toInt() ?? 0,
       skillName: (json['skillName'] ?? '').toString(),
       minimumLevel: json['minimumLevel'] as String?,
     );
@@ -126,7 +235,7 @@ class JobCriterionDto {
 
   factory JobCriterionDto.fromJson(Map<String, dynamic> json) {
     return JobCriterionDto(
-      id: json['id'] as int? ?? 0,
+      id: (json['id'] as num?)?.toInt() ?? 0,
       criterionName: (json['criterionName'] ?? '').toString(),
       criterionValue: (json['criterionValue'] ?? '').toString(),
       isRequired: json['isRequired'] as bool? ?? false,
@@ -144,14 +253,24 @@ class JobDetailDto {
   final double latitude;
   final double longitude;
   final num? salaryPerHour;
+  final String? salaryType;
+  final num? salary;
+  final String? salaryDisplay;
   final String? createdAtUtc;
   final String? expiredAtUtc;
   final int categoryId;
   final String categoryName;
   final RecruiterSummaryDto recruiter;
   final List<JobShiftDetailDto> shifts;
+  final List<JobRecurringShiftDto> recurringShifts;
   final List<JobSkillDto> requiredSkills;
   final List<JobCriterionDto> candidateCriteria;
+  final int jobType;
+  final int vacancies;
+  final int remainingVacancies;
+  final String? deadline;
+  final bool isRemote;
+  final String? coverImageUrl;
   bool isSaved;
   final bool hasApplied;
 
@@ -165,14 +284,24 @@ class JobDetailDto {
     required this.latitude,
     required this.longitude,
     this.salaryPerHour,
+    this.salaryType,
+    this.salary,
+    this.salaryDisplay,
     this.createdAtUtc,
     this.expiredAtUtc,
     required this.categoryId,
     required this.categoryName,
     required this.recruiter,
     required this.shifts,
+    this.recurringShifts = const [],
     required this.requiredSkills,
     required this.candidateCriteria,
+    this.jobType = 1,
+    this.vacancies = 1,
+    this.remainingVacancies = 1,
+    this.deadline,
+    this.isRemote = false,
+    this.coverImageUrl,
     this.isSaved = false,
     this.hasApplied = false,
   });
@@ -180,6 +309,10 @@ class JobDetailDto {
   factory JobDetailDto.fromJson(Map<String, dynamic> json) {
     final shiftsList = (json['shifts'] as List<dynamic>?)
             ?.map((e) => JobShiftDetailDto.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [];
+    final recurringList = (json['recurringShifts'] as List<dynamic>?)
+            ?.map((e) => JobRecurringShiftDto.fromJson(e as Map<String, dynamic>))
             .toList() ??
         [];
     final skillsList = (json['requiredSkills'] as List<dynamic>?)
@@ -192,7 +325,7 @@ class JobDetailDto {
         [];
 
     return JobDetailDto(
-      id: json['id'] as int? ?? 0,
+      id: (json['id'] as num?)?.toInt() ?? 0,
       title: (json['title'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       requirements: json['requirements'] as String?,
@@ -201,15 +334,25 @@ class JobDetailDto {
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
       salaryPerHour: json['salaryPerHour'] as num?,
+      salaryType: parseSalaryTypeValue(json['salaryType']),
+      salary: json['salary'] as num?,
+      salaryDisplay: json['salaryDisplay'] as String?,
       createdAtUtc: json['createdAtUtc'] as String?,
       expiredAtUtc: json['expiredAtUtc'] as String?,
-      categoryId: json['categoryId'] as int? ?? 0,
+      categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? 'Khác').toString(),
       recruiter: RecruiterSummaryDto.fromJson(
           json['recruiter'] as Map<String, dynamic>? ?? {}),
       shifts: shiftsList,
+      recurringShifts: recurringList,
       requiredSkills: skillsList,
       candidateCriteria: criteriaList,
+      jobType: parseJobTypeInt(json['jobType']),
+      vacancies: (json['vacancies'] as num?)?.toInt() ?? 1,
+      remainingVacancies: (json['remainingVacancies'] as num?)?.toInt() ?? 1,
+      deadline: json['deadline'] as String?,
+      isRemote: json['isRemote'] as bool? ?? false,
+      coverImageUrl: json['coverImageUrl'] as String?,
       isSaved: json['isSaved'] as bool? ?? false,
       hasApplied: json['hasApplied'] as bool? ?? false,
     );
@@ -222,9 +365,18 @@ class MatchingJobDto {
   final String companyName;
   final String category;
   final num salaryPerHour;
+  final String? salaryType;
+  final num? salary;
+  final String? salaryDisplay;
   final double distanceKm;
   final double matchScore;
   final List<String> highlights;
+  final bool urgent;
+  final String? address;
+  final String? companyAvatarUrl;
+  final int availableShiftsCount;
+  final int jobType;
+  final bool isRemote;
 
   MatchingJobDto({
     required this.jobId,
@@ -232,9 +384,18 @@ class MatchingJobDto {
     required this.companyName,
     required this.category,
     required this.salaryPerHour,
+    this.salaryType,
+    this.salary,
+    this.salaryDisplay,
     required this.distanceKm,
     required this.matchScore,
     required this.highlights,
+    this.urgent = false,
+    this.address,
+    this.companyAvatarUrl,
+    this.availableShiftsCount = 0,
+    this.jobType = 1,
+    this.isRemote = false,
   });
 
   factory MatchingJobDto.fromJson(Map<String, dynamic> json) {
@@ -245,14 +406,23 @@ class MatchingJobDto {
         [];
 
     return MatchingJobDto(
-      jobId: json['jobId'] as int? ?? 0,
+      jobId: (json['jobId'] as num?)?.toInt() ?? 0,
       title: (json['title'] ?? '').toString(),
       companyName: (json['companyName'] ?? '').toString(),
       category: (json['category'] ?? '').toString(),
       salaryPerHour: json['salaryPerHour'] as num? ?? 0,
+      salaryType: parseSalaryTypeValue(json['salaryType']),
+      salary: json['salary'] as num?,
+      salaryDisplay: json['salaryDisplay'] as String?,
       distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
       matchScore: (json['matchScore'] as num?)?.toDouble() ?? 0.0,
       highlights: highlightsList,
+      urgent: json['urgent'] as bool? ?? false,
+      address: json['address'] as String?,
+      companyAvatarUrl: json['companyAvatarUrl'] as String?,
+      availableShiftsCount: (json['availableShiftsCount'] as num?)?.toInt() ?? 0,
+      jobType: parseJobTypeInt(json['jobType']),
+      isRemote: json['isRemote'] as bool? ?? false,
     );
   }
 }

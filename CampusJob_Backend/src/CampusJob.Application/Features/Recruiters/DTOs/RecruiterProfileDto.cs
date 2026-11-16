@@ -11,7 +11,6 @@ public record RecruiterProfileDto(
     string? CitizenIdMasked,
     string? VerifiedFullName,
     DateOnly? CccdExpiryDate,
-    decimal? FaceMatchScore,
     DateTime? VerifiedAtUtc,
     DateTime? PrivacyConsentAtUtc
 );
@@ -22,7 +21,6 @@ public record RecruiterEkycVerificationResultDto(
     string? CitizenIdMasked,
     string? VerifiedFullName,
     DateOnly? CccdExpiryDate,
-    decimal? FaceMatchScore,
     DateTime? VerifiedAtUtc,
     DateTime? PrivacyConsentAtUtc
 );

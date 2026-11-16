@@ -1396,11 +1396,7 @@ export default function Home() {
               </svg>
               <PhoneMockup className="left-6 top-6 -rotate-[10deg]">
                 <div className="flex h-full flex-col items-center justify-center bg-gradient-to-b from-white to-[#eef3ff]">
-                  <svg viewBox="0 0 40 32" className="h-10 w-12" aria-hidden="true">
-                    <path d="M20 2 2 10l18 8 18-8z" fill="#1d4ed8" />
-                    <path d="M9 15v8c0 3 5 6 11 6s11-3 11-6v-8l-11 5z" fill="#2f6bff" />
-                    <path d="M36 11v11" stroke="#ffd426" strokeWidth="2.5" strokeLinecap="round" />
-                  </svg>
+                  <img src="/images/campusjob-logo.png" alt="" aria-hidden="true" className="size-12 object-contain" />
                   <p className="mt-2 font-display text-base font-bold text-navy">
                     Campus<span className="text-brand">Job</span>
                   </p>

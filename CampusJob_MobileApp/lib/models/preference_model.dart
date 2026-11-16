@@ -11,7 +11,7 @@ class CategoryOptionDto {
 
   factory CategoryOptionDto.fromJson(Map<String, dynamic> json) {
     return CategoryOptionDto(
-      categoryId: json['categoryId'] as int? ?? 0,
+      categoryId: (json['categoryId'] ?? json['id'] as num?)?.toInt() ?? 0,
       name: (json['name'] ?? '').toString(),
       description: json['description'] as String?,
     );
@@ -29,7 +29,7 @@ class PreferredCategoryItemDto {
 
   factory PreferredCategoryItemDto.fromJson(Map<String, dynamic> json) {
     return PreferredCategoryItemDto(
-      categoryId: json['categoryId'] as int? ?? 0,
+      categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? '').toString(),
     );
   }
@@ -42,6 +42,7 @@ class JobSeekerPreferencesDto {
   final double weightDistance;
   final double weightSalary;
   final double weightCategory;
+  final double weightSchedule;
   final List<PreferredCategoryItemDto> preferredCategories;
   final List<CategoryOptionDto> availableCategories;
 
@@ -52,6 +53,7 @@ class JobSeekerPreferencesDto {
     required this.weightDistance,
     required this.weightSalary,
     required this.weightCategory,
+    this.weightSchedule = 0.0,
     required this.preferredCategories,
     required this.availableCategories,
   });
@@ -74,6 +76,7 @@ class JobSeekerPreferencesDto {
       weightDistance: (json['weightDistance'] as num?)?.toDouble() ?? 0.35,
       weightSalary: (json['weightSalary'] as num?)?.toDouble() ?? 0.35,
       weightCategory: (json['weightCategory'] as num?)?.toDouble() ?? 0.30,
+      weightSchedule: (json['weightSchedule'] as num?)?.toDouble() ?? 0.0,
       preferredCategories: preferred,
       availableCategories: available,
     );

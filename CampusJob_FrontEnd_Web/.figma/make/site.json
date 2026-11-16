@@ -1,5 +1,10 @@
 {
-  "description": "Extract and read images embedded in Word documents quickly and accurately, enabling users to access visual content without manual searching.",
+  "title": "CampusJob — Việc làm part-time cho sinh viên",
+  "description": "Nền tảng kết nối việc làm part-time dành cho sinh viên và nhà tuyển dụng.",
+  "language": "vi",
+  "icons": {
+    "icon": "/favicon.png"
+  },
   "robots": {
     "index": false
   },
