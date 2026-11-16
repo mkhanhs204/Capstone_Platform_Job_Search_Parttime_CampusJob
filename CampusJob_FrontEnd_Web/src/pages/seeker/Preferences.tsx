@@ -77,10 +77,10 @@ export default function Preferences() {
         setWeightDistance(Number(data.weightDistance ?? 1.0))
         setWeightSalary(Number(data.weightSalary ?? 1.0))
         setWeightCategory(Number(data.weightCategory ?? 1.0))
-        if (savedScheduleWeight !== null && !isNaN(Number(savedScheduleWeight))) {
-          setWeightSchedule(Number(savedScheduleWeight))
-        } else if (data.weightSchedule != null) {
+        if (data.weightSchedule != null) {
           setWeightSchedule(Number(data.weightSchedule))
+        } else if (savedScheduleWeight !== null && !isNaN(Number(savedScheduleWeight))) {
+          setWeightSchedule(Number(savedScheduleWeight))
         }
       })
       .catch((err) => {

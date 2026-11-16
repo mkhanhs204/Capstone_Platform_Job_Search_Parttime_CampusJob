@@ -54,7 +54,6 @@ public class VerifyPhoneOtpHandler
 
         var nowUtc = DateTime.UtcNow;
         user.PhoneNumber = normalizedPhone;
-        user.PhoneVerifiedAtUtc = nowUtc;
         if (user.AccountStatus == AccountStatus.PendingVerification)
         {
             user.AccountStatus = AccountStatus.Active;
