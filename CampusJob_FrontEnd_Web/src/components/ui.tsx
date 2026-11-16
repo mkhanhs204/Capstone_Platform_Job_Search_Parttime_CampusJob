@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type Reac
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
   return (
-    <a href="#/home" className="inline-flex items-center gap-2" aria-label="CampusJob">
+    <a href="/#/home" className="inline-flex items-center gap-2" aria-label="CampusJob">
       <svg viewBox="0 0 40 32" className="h-7 w-9" aria-hidden>
         <path d="M20 2 2 10l18 8 18-8z" fill="#1d4ed8" />
         <path d="M9 15v8c0 3 5 6 11 6s11-3 11-6v-8l-11 5z" fill={light ? "#7aa2ff" : "#2f6bff"} />

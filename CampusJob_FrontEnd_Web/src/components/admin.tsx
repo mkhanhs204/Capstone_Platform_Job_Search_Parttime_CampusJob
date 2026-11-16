@@ -154,7 +154,7 @@ export function AdminShell({
     <div className="manager-shell flex min-h-screen bg-white">
       <AdminToast />
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rule bg-white lg:flex">
-        <a href="/admin" className="flex items-center gap-3 px-6 py-5">
+        <a href="/#/home" className="flex items-center gap-3 px-6 py-5">
           <span className="grid size-10 place-items-center rounded-2xl bg-navy text-sun">
             <svg viewBox="0 0 40 32" className="h-5 w-6" aria-hidden>
               <path d="M20 2 2 10l18 8 18-8z" fill="currentColor" />
@@ -262,7 +262,7 @@ export function AdminShell({
         <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-3 px-5 lg:px-8">
             <p className="min-w-0 truncate text-sm text-ink-soft">
-              <a href="/admin" className="hover:text-brand">
+              <a href="/#/home" className="hover:text-brand">
                 CampusJob
               </a>
               <span className="mx-2">/</span>

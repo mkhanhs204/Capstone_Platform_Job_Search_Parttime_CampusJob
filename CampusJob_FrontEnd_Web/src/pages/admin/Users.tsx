@@ -821,7 +821,9 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
     if (!f.name.trim()) n.name = "Vui lòng nhập họ tên."
     if (!mail.test(f.email.trim())) n.email = "Email chưa đúng định dạng."
     if (f.phone.trim() && !/^(0|\+84)\d{9,10}$/.test(f.phone.replace(/\s/g, ""))) n.phone = "Số điện thoại chưa hợp lệ."
-    if (f.pw.length < 6) n.pw = "Mật khẩu ban đầu cần ít nhất 6 ký tự."
+    if (f.pw.length < 8 || !/\d/.test(f.pw) || !/[^\p{L}\p{N}]/u.test(f.pw)) {
+      n.pw = "Mật khẩu ban đầu cần ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt."
+    }
     setE(n)
     setServerError("")
     if (Object.keys(n).length) return
@@ -869,9 +871,25 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
             ))}
           </select>
         </label>
-        <Field label="Trạng thái ban đầu" value="Hoạt động" disabled hint="Tài khoản do Admin tạo được kích hoạt ngay." />
+        <Field
+          label="Trạng thái ban đầu"
+          value="Hoạt động"
+          disabled
+          hint={
+            f.role === "RECRUITER"
+              ? "Kích hoạt đăng nhập ngay (xác minh doanh nghiệp thực hiện sau)."
+              : "Tài khoản do Admin tạo được kích hoạt đăng nhập ngay."
+          }
+        />
         <div className="sm:col-span-2">
-          <PasswordField label="Mật khẩu ban đầu *" autoComplete="new-password" value={f.pw} onChange={(x) => setF({ ...f, pw: x.target.value })} error={e.pw} />
+          <PasswordField
+            label="Mật khẩu ban đầu *"
+            autoComplete="new-password"
+            value={f.pw}
+            onChange={(x) => setF({ ...f, pw: x.target.value })}
+            error={e.pw}
+            hint="Ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt."
+          />
         </div>
         <div className="flex justify-end gap-3 sm:col-span-2">
           <Button type="button" variant="ghost" disabled={submitting} onClick={onClose}>
@@ -1042,7 +1060,7 @@ function StatusForm({
           <div className="space-y-1">
             <p className="font-bold">Xác nhận mở khóa tài khoản</p>
             <p>
-              Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng có thể đăng nhập và sử dụng hệ thống bình thường ngay sau khi xác nhận.
+              Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng sẽ nhận được thông báo kèm lý do và có thể đăng nhập lại ngay sau khi xác nhận.
             </p>
           </div>
         </div>
@@ -1054,7 +1072,7 @@ function StatusForm({
           <div className="space-y-1">
             <p className="font-bold">Xác nhận khóa tài khoản</p>
             <p>
-              Tài khoản sẽ bị <b>Khóa</b>. Người dùng sẽ bị thu hồi phiên đăng nhập hiện tại và không thể truy cập hệ thống cho đến khi được mở khóa.
+              Tài khoản sẽ bị <b>Khóa</b>. Người dùng sẽ bị thu hồi phiên đăng nhập hiện tại và nhận thông báo kèm lý do qua email cho đến khi được mở khóa.
             </p>
           </div>
         </div>
