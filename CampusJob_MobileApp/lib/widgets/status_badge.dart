@@ -12,15 +12,15 @@ class StatusBadge extends StatelessWidget {
     Color text;
     String label;
 
-    switch (status.toUpperCase()) {
+    switch (status.trim().toUpperCase()) {
       case 'PENDING':
         bg = AppColors.warningLight;
-        text = AppColors.warning;
+        text = AppColors.sunDeep;
         label = 'Đang chờ duyệt';
         break;
       case 'OFFERED':
         bg = AppColors.primaryContainer;
-        text = AppColors.primaryDark;
+        text = AppColors.primary;
         label = 'Đã nhận Offer';
         break;
       case 'CONFIRMED':
@@ -44,13 +44,77 @@ class StatusBadge extends StatelessWidget {
         label = 'Đã hoàn thành';
         break;
       case 'WITHDRAWN':
-        bg = Colors.grey.shade200;
-        text = Colors.grey.shade700;
+        bg = AppColors.mist;
+        text = AppColors.textSecondary;
         label = 'Đã rút đơn';
         break;
+      case 'OFFER_EXPIRED':
+      case 'OFFEREXPIRED':
+        bg = AppColors.urgentLight;
+        text = AppColors.urgent;
+        label = 'Hết hạn Offer';
+        break;
+      case 'CANCELLED_CONFLICT':
+      case 'CANCELLEDCONFLICT':
+        bg = AppColors.mist;
+        text = AppColors.textSecondary;
+        label = 'Trùng lịch';
+        break;
+      case 'NO_SHOW':
+      case 'NOSHOW':
+        bg = AppColors.errorLight;
+        text = AppColors.error;
+        label = 'Vắng mặt';
+        break;
+      case 'OPEN':
+        bg = AppColors.successLight;
+        text = AppColors.success;
+        label = 'Đang tuyển';
+        break;
+      case 'DRAFT':
+        bg = AppColors.mist;
+        text = AppColors.textSecondary;
+        label = 'Bản nháp';
+        break;
+      case 'CLOSED':
+        bg = Colors.grey.shade200;
+        text = AppColors.textSecondary;
+        label = 'Đã đóng';
+        break;
+      case 'EXPIRED':
+        bg = AppColors.urgentLight;
+        text = AppColors.urgent;
+        label = 'Hết hạn';
+        break;
+      case 'PAID':
+        bg = AppColors.successLight;
+        text = AppColors.success;
+        label = 'Đã thanh toán';
+        break;
+      case 'CANCELLED':
+        bg = Colors.grey.shade200;
+        text = AppColors.textSecondary;
+        label = 'Đã hủy';
+        break;
+      case 'FAILED':
+        bg = AppColors.errorLight;
+        text = AppColors.error;
+        label = 'Thất bại';
+        break;
+      case 'APPROVED':
+        bg = AppColors.successLight;
+        text = AppColors.success;
+        label = 'Đã duyệt';
+        break;
+      case 'CHANGES_REQUESTED':
+      case 'CHANGESREQUESTED':
+        bg = AppColors.warningLight;
+        text = AppColors.sunDeep;
+        label = 'Cần chỉnh sửa';
+        break;
       default:
-        bg = Colors.grey.shade100;
-        text = Colors.grey.shade800;
+        bg = AppColors.mist;
+        text = AppColors.textPrimary;
         label = status;
     }
 
@@ -64,8 +128,8 @@ class StatusBadge extends StatelessWidget {
         label,
         style: TextStyle(
           color: text,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

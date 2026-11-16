@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
@@ -5,12 +6,14 @@ import '../models/preference_model.dart';
 import '../models/schedule_model.dart';
 
 class ScheduleProvider extends ChangeNotifier {
-  final ApiClient _apiClient = ApiClient();
+  ScheduleProvider({Dio? dio}) : _dioOverride = dio;
+
+  final Dio? _dioOverride;
+  Dio get _dio => _dioOverride ?? ApiClient().dio;
 
   JobSeekerScheduleOverviewDto? _scheduleOverview;
   JobSeekerPreferencesDto? _preferences;
 
-  // Bản đồ trạng thái bận: Map<dayOfWeek, Set<slotId>>
   final Map<String, Set<int>> _weeklyBusyMap = {
     'MONDAY': {},
     'TUESDAY': {},
@@ -32,17 +35,23 @@ class ScheduleProvider extends ChangeNotifier {
   bool get isSaving => _isSaving;
   String? get errorMessage => _errorMessage;
 
+  void clearState() {
+    _scheduleOverview = null;
+    _preferences = null;
+    for (final key in _weeklyBusyMap.keys) {
+      _weeklyBusyMap[key]?.clear();
+    }
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   bool isSlotBusy(String dayOfWeek, int slotId) {
     return _weeklyBusyMap[dayOfWeek.toUpperCase()]?.contains(slotId) ?? false;
   }
 
-  // Chuyển đổi trạng thái bận/rảnh của ô giờ (Chạm vuốt trên màn hình cảm ứng)
   void toggleSlotBusy(String dayOfWeek, int slotId) {
     final key = dayOfWeek.toUpperCase();
-    if (!_weeklyBusyMap.containsKey(key)) {
-      _weeklyBusyMap[key] = {};
-    }
-
+    _weeklyBusyMap.putIfAbsent(key, () => {});
     if (_weeklyBusyMap[key]!.contains(slotId)) {
       _weeklyBusyMap[key]!.remove(slotId);
     } else {
@@ -51,18 +60,18 @@ class ScheduleProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Tải tổng quan thời khóa biểu
   Future<void> fetchMySchedule() async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.get(ApiEndpoints.mySchedule);
+      final response = await _dio.get(ApiEndpoints.mySchedule);
       if (response.statusCode == 200 && response.data != null) {
-        _scheduleOverview = JobSeekerScheduleOverviewDto.fromJson(response.data);
+        _scheduleOverview = JobSeekerScheduleOverviewDto.fromJson(
+          response.data as Map<String, dynamic>,
+        );
 
-        // Khởi tạo lại map
         for (final key in _weeklyBusyMap.keys) {
           _weeklyBusyMap[key]?.clear();
         }
@@ -81,7 +90,6 @@ class ScheduleProvider extends ChangeNotifier {
     }
   }
 
-  // Lưu cấu hình lịch bận hàng tuần
   Future<bool> saveWeeklySchedule() async {
     _isSaving = true;
     _errorMessage = null;
@@ -95,7 +103,7 @@ class ScheduleProvider extends ChangeNotifier {
         };
       }).toList();
 
-      final response = await _apiClient.dio.put(
+      final response = await _dio.put(
         ApiEndpoints.updateWeeklySchedule,
         data: {'days': daysPayload},
       );
@@ -114,7 +122,6 @@ class ScheduleProvider extends ChangeNotifier {
     return false;
   }
 
-  // Thêm ngày bận đột xuất
   Future<bool> addSpecificBusyDate({
     required String busyDate,
     required String startTime,
@@ -122,10 +129,11 @@ class ScheduleProvider extends ChangeNotifier {
     String? note,
   }) async {
     _isSaving = true;
+    _errorMessage = null;
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.post(
+      final response = await _dio.post(
         ApiEndpoints.specificBusyDates,
         data: {
           'busyDate': busyDate,
@@ -150,24 +158,49 @@ class ScheduleProvider extends ChangeNotifier {
     return false;
   }
 
-  // Tải cấu hình tiêu chí tìm việc cá nhân (Preferences & Trọng số Matching)
+  Future<bool> deleteSpecificBusyDate(int busyDateId) async {
+    _isSaving = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.delete(
+        ApiEndpoints.deleteSpecificBusyDate(busyDateId),
+      );
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        await fetchMySchedule();
+        _isSaving = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSaving = false;
+    notifyListeners();
+    return false;
+  }
+
   Future<void> fetchMyPreferences() async {
     try {
-      final response = await _apiClient.dio.get(ApiEndpoints.myPreferences);
+      final response = await _dio.get(ApiEndpoints.myPreferences);
       if (response.statusCode == 200 && response.data != null) {
-        _preferences = JobSeekerPreferencesDto.fromJson(response.data);
+        _preferences = JobSeekerPreferencesDto.fromJson(
+          response.data as Map<String, dynamic>,
+        );
         notifyListeners();
       }
     } catch (_) {}
   }
 
-  // Cập nhật tiêu chí & trọng số tìm việc
   Future<bool> updatePreferences({
     num? expectedSalaryMin,
     required double maxDistanceKm,
     required double weightDistance,
     required double weightSalary,
     required double weightCategory,
+    double weightSchedule = 0.0,
     required List<int> preferredCategoryIds,
   }) async {
     _isSaving = true;
@@ -175,7 +208,7 @@ class ScheduleProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await _apiClient.dio.put(
+      final response = await _dio.put(
         ApiEndpoints.myPreferences,
         data: {
           'expectedSalaryMin': expectedSalaryMin,
@@ -183,12 +216,15 @@ class ScheduleProvider extends ChangeNotifier {
           'weightDistance': weightDistance,
           'weightSalary': weightSalary,
           'weightCategory': weightCategory,
+          'weightSchedule': weightSchedule,
           'preferredCategoryIds': preferredCategoryIds,
         },
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        _preferences = JobSeekerPreferencesDto.fromJson(response.data);
+        _preferences = JobSeekerPreferencesDto.fromJson(
+          response.data as Map<String, dynamic>,
+        );
         _isSaving = false;
         notifyListeners();
         return true;

@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,10 +17,14 @@ class SecureStorage {
 
   // Dùng native SecureStorage (Keystore/Keychain) trên Android và iOS
   // Trên Windows Desktop / Web dùng SharedPreferences trực tiếp để đảm bảo ổn định 100%
-  bool get _isMobileDevice =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
+  bool get _isMobileDevice {
+    if (kIsWeb) return false;
+    try {
+      if (Platform.environment.containsKey('FLUTTER_TEST')) return false;
+    } catch (_) {}
+    return defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+  }
 
   // Access Token
   Future<void> saveAccessToken(String token) async {

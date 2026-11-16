@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import '../constants/api_endpoints.dart';
 import '../storage/secure_storage.dart';
@@ -41,21 +42,78 @@ class ApiClient {
     _storage.saveBaseUrl(newUrl);
   }
 
+  static bool _shouldSkipAuthRefresh(String path) {
+    final lower = path.toLowerCase();
+    return lower.contains('/auth/login') ||
+        lower.contains('/auth/register') ||
+        lower.contains('/auth/refresh-token') ||
+        lower.contains('/auth/google/') ||
+        lower.contains('/auth/verify-email') ||
+        lower.contains('/auth/resend-verification') ||
+        lower.contains('/auth/forgot-password') ||
+        lower.contains('/auth/reset-password');
+  }
+
+  static dynamic _lookupCaseInsensitive(Map map, List<String> candidates) {
+    final lowerTargets = candidates.map((e) => e.toLowerCase()).toSet();
+    for (final entry in map.entries) {
+      if (lowerTargets.contains(entry.key.toString().toLowerCase())) {
+        if (entry.value != null) return entry.value;
+      }
+    }
+    return null;
+  }
+
+  static Map<dynamic, dynamic>? _decodeErrorPayload(dynamic data) {
+    if (data is Map) return data;
+    if (data is String) {
+      final trimmed = data.trim();
+      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+        try {
+          final decoded = jsonDecode(trimmed);
+          if (decoded is Map) return decoded;
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  static String _localizeBackendErrorMessage(String raw, {int? appCode}) {
+    final trimmed = raw.trim();
+    final lower = trimmed.toLowerCase();
+    if (appCode == 1005 ||
+        lower.contains('not activated') ||
+        lower.contains('verify your account')) {
+      return 'Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email để xác thực OTP.';
+    }
+    if (lower.contains('invalid credentials') ||
+        lower.contains('invalid username or password') ||
+        lower.contains('invalid email or password') ||
+        lower.contains('wrong password')) {
+      return 'Tài khoản hoặc mật khẩu không chính xác.';
+    }
+    return trimmed;
+  }
+
   void _setupInterceptors() {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           try {
-            final token = await _storage.getAccessToken();
-            if (token != null && token.isNotEmpty) {
-              options.headers['Authorization'] = 'Bearer $token';
+            if (!options.headers.containsKey('Authorization') &&
+                !_shouldSkipAuthRefresh(options.path)) {
+              final token = await _storage.getAccessToken();
+              if (token != null && token.isNotEmpty) {
+                options.headers['Authorization'] = 'Bearer $token';
+              }
             }
           } catch (_) {}
           return handler.next(options);
         },
         onError: (DioException error, handler) async {
-          // Xử lý tự động refresh token khi gặp 401
-          if (error.response?.statusCode == 401) {
+          // Xử lý tự động refresh token khi gặp 401 (trừ các endpoint xác thực/đăng nhập)
+          if (error.response?.statusCode == 401 &&
+              !_shouldSkipAuthRefresh(error.requestOptions.path)) {
             try {
               final refreshToken = await _storage.getRefreshToken();
               if (refreshToken != null && refreshToken.isNotEmpty) {
@@ -67,14 +125,17 @@ class ApiClient {
 
                 if (refreshResponse.statusCode == 200 &&
                     refreshResponse.data != null) {
-                  final newAccessToken =
-                      refreshResponse.data['accessToken'] as String?;
-                  final newRefreshToken =
-                      refreshResponse.data['refreshToken'] as String?;
+                  final body = _decodeErrorPayload(refreshResponse.data);
+                  final newAccessToken = body != null
+                      ? _lookupCaseInsensitive(body, ['accessToken'])?.toString()
+                      : null;
+                  final newRefreshToken = body != null
+                      ? _lookupCaseInsensitive(body, ['refreshToken'])?.toString()
+                      : null;
 
-                  if (newAccessToken != null) {
+                  if (newAccessToken != null && newAccessToken.isNotEmpty) {
                     await _storage.saveAccessToken(newAccessToken);
-                    if (newRefreshToken != null) {
+                    if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
                       await _storage.saveRefreshToken(newRefreshToken);
                     }
 
@@ -104,24 +165,44 @@ class ApiClient {
     );
   }
 
-  // Tiện ích lấy thông báo lỗi tiếng Việt
+  /// Trích xuất thông báo lỗi dễ hiểu từ response Backend (PascalCase hoặc camelCase).
   static String extractErrorMessage(dynamic error) {
     if (error is DioException) {
-      if (error.response != null && error.response?.data != null) {
-        final data = error.response!.data;
-        if (data is Map) {
-          if (data['message'] != null) return data['message'].toString();
-          if (data['detail'] != null) return data['detail'].toString();
-          if (data['title'] != null) return data['title'].toString();
-          if (data['errors'] != null && data['errors'] is Map) {
-            final firstErrorList =
-                (data['errors'] as Map).values.firstOrNull;
-            if (firstErrorList is List && firstErrorList.isNotEmpty) {
-              return firstErrorList.first.toString();
-            }
+      final dataMap = _decodeErrorPayload(error.response?.data);
+      if (dataMap != null) {
+        final rawAppCode = _lookupCaseInsensitive(dataMap, ['code']);
+        final appCode = rawAppCode is num
+            ? rawAppCode.toInt()
+            : int.tryParse(rawAppCode?.toString() ?? '');
+
+        final message = _lookupCaseInsensitive(dataMap, ['message', 'detail']);
+        if (message != null && message.toString().trim().isNotEmpty) {
+          return _localizeBackendErrorMessage(
+            message.toString(),
+            appCode: appCode,
+          );
+        }
+
+        final errorsObj = _lookupCaseInsensitive(dataMap, ['errors']);
+        if (errorsObj is Map && errorsObj.values.isNotEmpty) {
+          final firstErrorList = errorsObj.values.firstOrNull;
+          if (firstErrorList is List && firstErrorList.isNotEmpty) {
+            return _localizeBackendErrorMessage(
+              firstErrorList.first.toString(),
+              appCode: appCode,
+            );
           }
         }
+
+        final title = _lookupCaseInsensitive(dataMap, ['title']);
+        if (title != null && title.toString().trim().isNotEmpty) {
+          return _localizeBackendErrorMessage(
+            title.toString(),
+            appCode: appCode,
+          );
+        }
       }
+
       switch (error.type) {
         case DioExceptionType.connectionTimeout:
         case DioExceptionType.sendTimeout:
@@ -131,7 +212,12 @@ class ApiClient {
           return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra địa chỉ API Backend.';
         case DioExceptionType.badResponse:
           final code = error.response?.statusCode;
-          if (code == 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+          if (code == 401) {
+            if (_shouldSkipAuthRefresh(error.requestOptions.path)) {
+              return 'Tài khoản hoặc mật khẩu không chính xác.';
+            }
+            return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+          }
           if (code == 403) return 'Bạn không có quyền thực hiện chức năng này.';
           if (code == 404) return 'Không tìm thấy dữ liệu yêu cầu.';
           if (code == 500) return 'Máy chủ gặp sự cố nội bộ. Vui lòng thử lại sau.';

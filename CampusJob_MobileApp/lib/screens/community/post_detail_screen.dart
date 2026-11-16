@@ -101,10 +101,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  if (widget.post.title != null &&
-                      widget.post.title!.isNotEmpty) ...[
+                  if (widget.post.displayTitle != null &&
+                      widget.post.displayTitle!.isNotEmpty) ...[
                     Text(
-                      widget.post.title!,
+                      widget.post.displayTitle!,
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -114,23 +114,24 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     const SizedBox(height: 6),
                   ],
 
-                  Text(
-                    widget.post.content,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: AppColors.textSecondary,
-                      height: 1.5,
+                  if (widget.post.displayContent.isNotEmpty)
+                    Text(
+                      widget.post.displayContent,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: AppColors.textSecondary,
+                        height: 1.5,
+                      ),
                     ),
-                  ),
 
-                  if (widget.post.imageUrl != null &&
-                      widget.post.imageUrl!.isNotEmpty) ...[
+                  for (final imgUrl in widget.post.displayImages) ...[
                     const SizedBox(height: 14),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: CachedNetworkImage(
-                        imageUrl: widget.post.imageUrl!,
+                        imageUrl: imgUrl,
                         fit: BoxFit.cover,
+                        errorWidget: (_, _, _) => const SizedBox.shrink(),
                       ),
                     ),
                   ],
@@ -206,11 +207,26 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         ),
                                       ),
                                       const SizedBox(height: 2),
-                                      Text(
-                                        c.content,
-                                        style: const TextStyle(
-                                            fontSize: 13, height: 1.3),
-                                      ),
+                                      if (c.displayContent.isNotEmpty)
+                                        Text(
+                                          c.displayContent,
+                                          style: const TextStyle(
+                                              fontSize: 13, height: 1.3),
+                                        ),
+                                      for (final cImg in c.displayImages) ...[
+                                        const SizedBox(height: 8),
+                                        ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          child: CachedNetworkImage(
+                                            imageUrl: cImg,
+                                            height: 140,
+                                            fit: BoxFit.cover,
+                                            errorWidget: (_, _, _) =>
+                                                const SizedBox.shrink(),
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),

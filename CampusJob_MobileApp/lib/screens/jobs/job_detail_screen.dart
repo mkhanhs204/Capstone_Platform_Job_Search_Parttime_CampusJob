@@ -1,10 +1,14 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/date_formatter.dart';
+import '../../models/job_model.dart';
 import '../../models/shift_model.dart';
 import '../../providers/application_provider.dart';
 import '../../providers/job_provider.dart';
+import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/shift_card.dart';
 
 class JobDetailScreen extends StatefulWidget {
@@ -18,6 +22,7 @@ class JobDetailScreen extends StatefulWidget {
 
 class _JobDetailScreenState extends State<JobDetailScreen> {
   JobShiftDetailDto? _selectedShift;
+  JobRecurringShiftDto? _selectedRecurring;
   final _coverLetterController = TextEditingController();
 
   @override
@@ -34,16 +39,34 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     super.dispose();
   }
 
-  void _showApplyDialog() {
-    if (_selectedShift == null) {
+  void _showApplyDialog(JobDetailDto job) {
+    final isProject = job.jobType == 3;
+    final isRecurring = job.jobType == 2;
+
+    if (!isProject && !isRecurring && _selectedShift == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Vui lòng chọn một ca làm việc để nộp đơn ứng tuyển!'),
+          content: Text('Vui lòng chọn một ca làm việc để ứng tuyển.'),
           backgroundColor: AppColors.warning,
         ),
       );
       return;
     }
+    if (isRecurring && _selectedRecurring == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vui lòng chọn một nhóm ca cố định để ứng tuyển.'),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+      return;
+    }
+
+    final targetSummary = isProject
+        ? 'Ứng tuyển công việc theo dự án (Hạn: ${DateFormatter.formatDate(job.deadline)})'
+        : isRecurring
+            ? 'Nhóm ca: ${_selectedRecurring!.shiftName} (${DateFormatter.formatShiftDuration(_selectedRecurring!.startTime, _selectedRecurring!.endTime)})'
+            : 'Ca làm: ${DateFormatter.formatDate(_selectedShift!.workDate)} (${DateFormatter.formatShiftDuration(_selectedShift!.startTime, _selectedShift!.endTime)})';
 
     showDialog(
       context: context,
@@ -53,16 +76,27 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Bạn đang đăng ký ca làm: ${_selectedShift!.workDate} (${_selectedShift!.startTime} - ${_selectedShift!.endTime})',
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.sky,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                targetSummary,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: AppColors.primaryDark,
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _coverLetterController,
               decoration: const InputDecoration(
-                labelText: 'Lời nhắn gửi nhà tuyển dụng (không bắt buộc)',
-                hintText: 'Giới thiệu ngắn gọn lý do bạn phù hợp...',
+                labelText: 'Lời nhắn gửi nhà tuyển dụng (tùy chọn)',
+                hintText: 'Giới thiệu ngắn gọn kinh nghiệm / lịch rảnh của bạn...',
               ),
               maxLines: 3,
             ),
@@ -79,20 +113,21 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               final appProvider = context.read<ApplicationProvider>();
               final success = await appProvider.applyForShift(
                 jobId: widget.jobId,
-                jobTimeSlotId: _selectedShift!.id,
+                jobTimeSlotId:
+                    (!isProject && !isRecurring) ? _selectedShift!.id : null,
+                jobRecurringShiftId:
+                    isRecurring ? _selectedRecurring!.id : null,
                 coverLetter: _coverLetterController.text,
               );
 
               if (!mounted) return;
-
               if (success) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('Nộp đơn ứng tuyển ca làm việc thành công!'),
+                    content: Text('Nộp đơn ứng tuyển thành công!'),
                     backgroundColor: AppColors.success,
                   ),
                 );
-                // Refresh detail
                 context.read<JobProvider>().fetchJobDetail(widget.jobId);
               } else if (appProvider.errorMessage != null) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -103,7 +138,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 );
               }
             },
-            child: const Text('Nộp đơn ngay'),
+            child: const Text('Gửi đơn'),
           ),
         ],
       ),
@@ -122,211 +157,356 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       );
     }
 
+    final salaryText = CurrencyFormatter.formatSalaryDisplay(
+      salaryDisplay: job.salaryDisplay,
+      salaryType: job.salaryType,
+      salary: job.salary,
+      salaryPerHour: job.salaryPerHour,
+    );
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          job.title,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
+        title: const Text('Chi tiết công việc'),
         actions: [
           IconButton(
             icon: Icon(
-              job.isSaved ? Icons.bookmark : Icons.bookmark_border,
-              color: job.isSaved ? AppColors.primary : null,
+              job.isSaved
+                  ? Icons.bookmark_rounded
+                  : Icons.bookmark_border_rounded,
+              color: job.isSaved ? AppColors.primary : AppColors.textPrimary,
             ),
-            onPressed: () {
-              jobProvider.toggleSaveJob(job.id);
-            },
+            onPressed: () => jobProvider.toggleSaveJob(job.id),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Tiêu đề & Công ty
-            Text(
-              job.title,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Row(
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: AppColors.rule)),
+          ),
+          child: ResponsiveContainer(
+            maxWidth: 960,
+            child: Row(
               children: [
-                const Icon(Icons.business, size: 16, color: AppColors.textMuted),
-                const SizedBox(width: 4),
-                Text(
-                  job.recruiter.companyName,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Mức lương',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                    ),
+                    Text(
+                      salaryText,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed:
+                        job.hasApplied ? null : () => _showApplyDialog(job),
+                    icon: Icon(
+                      job.hasApplied
+                          ? Icons.check_circle_outline
+                          : Icons.send_rounded,
+                    ),
+                    label: Text(
+                      job.hasApplied ? 'Đã ứng tuyển' : 'Ứng tuyển ngay',
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-
-            // Card thông tin lương & địa chỉ
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.primaryContainer.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.primaryContainer),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Mức lương:',
-                        style: TextStyle(
-                            fontSize: 14, color: AppColors.textSecondary),
-                      ),
-                      Text(
-                        CurrencyFormatter.formatSalaryDisplay(
-                          salaryDisplay: job.salaryDisplay,
-                          salaryType: job.salaryType,
-                          salary: job.salary,
-                          salaryPerHour: job.salaryPerHour,
-                        ),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primaryDark,
-                        ),
-                      ),
-                    ],
+          ),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: ResponsiveContainer(
+          maxWidth: 960,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (job.coverImageUrl != null && job.coverImageUrl!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: CachedNetworkImage(
+                      imageUrl: job.coverImageUrl!,
+                      height: 190,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, _, _) => const SizedBox.shrink(),
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  Row(
+                ),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.location_on,
-                          size: 16, color: AppColors.primary),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          job.address,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textPrimary,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          if (job.urgent)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.urgentLight,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'Tuyển gấp',
+                                style: TextStyle(
+                                  color: AppColors.urgent,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.sky,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              job.categoryName,
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11.5,
+                              ),
+                            ),
                           ),
+                          if (job.isRemote)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.successLight,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'Làm từ xa',
+                                style: TextStyle(
+                                  color: AppColors.success,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        job.title,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.business_rounded,
+                              size: 18, color: AppColors.primary),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              job.recruiter.companyName,
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          if (job.recruiter.isVerified)
+                            const Chip(
+                              avatar: Icon(Icons.verified_rounded,
+                                  size: 16, color: AppColors.primary),
+                              label: Text('Đã xác minh',
+                                  style: TextStyle(fontSize: 11)),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_outlined,
+                              size: 18, color: AppColors.textMuted),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              job.address,
+                              style: const TextStyle(
+                                  fontSize: 13.5,
+                                  color: AppColors.textSecondary),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Mô tả công việc
-            const Text(
-              'Mô tả công việc',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              job.description,
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textSecondary,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Yêu cầu công việc
-            if (job.requirements != null && job.requirements!.isNotEmpty) ...[
-              const Text(
-                'Yêu cầu công việc',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                job.requirements!,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppColors.textSecondary,
-                  height: 1.5,
                 ),
               ),
               const SizedBox(height: 16),
-            ],
-
-            // Danh sách ca làm việc (Chọn ca để ứng tuyển)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Chọn ca làm việc để ứng tuyển',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  '${job.shifts.length} ca',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textMuted,
+              if (job.jobType == 3) ...[
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.assignment_outlined,
+                        color: AppColors.primary),
+                    title: const Text('Hình thức: Việc theo dự án / Deadline',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                        'Hạn hoàn thành: ${DateFormatter.formatDate(job.deadline)} • Cần tuyển ${job.vacancies} bạn'),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-
-            if (job.shifts.isEmpty)
-              const Text(
-                'Hiện tại công việc này chưa có ca làm mở thêm.',
-                style: TextStyle(color: AppColors.textMuted),
-              )
-            else
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: job.shifts.length,
-                itemBuilder: (context, index) {
-                  final shift = job.shifts[index];
-                  final isSelected = _selectedShift?.id == shift.id;
-
-                  return ShiftCard(
-                    shift: shift,
-                    isSelected: isSelected,
-                    onSelect: () {
-                      setState(() {
-                        _selectedShift = shift;
-                      });
-                    },
+              ] else if (job.jobType == 2 &&
+                  job.recurringShifts.isNotEmpty) ...[
+                const Text(
+                  'Chọn nhóm ca làm cố định hàng tuần',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                ...job.recurringShifts.map((rs) {
+                  final selected = _selectedRecurring?.id == rs.id;
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
+                        color: selected ? AppColors.primary : AppColors.rule,
+                        width: selected ? 2 : 1,
+                      ),
+                    ),
+                    child: ListTile(
+                      onTap: rs.availableVacancies > 0
+                          ? () => setState(() => _selectedRecurring = rs)
+                          : null,
+                      leading: Icon(
+                        Icons.repeat_rounded,
+                        color: selected ? AppColors.primary : AppColors.navy,
+                      ),
+                      title: Text(
+                        rs.shiftName,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        '${DateFormatter.formatShiftDuration(rs.startTime, rs.endTime)} • ${DateFormatter.formatDate(rs.startDate)} - ${DateFormatter.formatDate(rs.endDate)}',
+                      ),
+                      trailing: Text(
+                        'Còn ${rs.availableVacancies}/${rs.vacancies}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: rs.availableVacancies > 0
+                              ? AppColors.success
+                              : AppColors.error,
+                        ),
+                      ),
+                    ),
                   );
-                },
+                }),
+              ] else ...[
+                const Text(
+                  'Chọn ca làm việc phù hợp',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                if (job.shifts.isEmpty)
+                  const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(14),
+                      child: Text('Hiện chưa có ca làm mở.'),
+                    ),
+                  )
+                else
+                  ...job.shifts.map(
+                    (s) => ShiftCard(
+                      shift: s,
+                      isSelected: _selectedShift?.id == s.id,
+                      onSelect: () => setState(() => _selectedShift = s),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Mô tả công việc',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        job.description,
+                        style: const TextStyle(height: 1.5),
+                      ),
+                      if (job.requirements != null &&
+                          job.requirements!.isNotEmpty) ...[
+                        const Divider(height: 24),
+                        const Text(
+                          'Yêu cầu ứng viên',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          job.requirements!,
+                          style: const TextStyle(height: 1.5),
+                        ),
+                      ],
+                      if (job.candidateCriteria.isNotEmpty) ...[
+                        const Divider(height: 24),
+                        const Text(
+                          'Tiêu chí AI sàng lọc',
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: job.candidateCriteria
+                              .map(
+                                (c) => Chip(
+                                  backgroundColor: c.isRequired
+                                      ? AppColors.sky
+                                      : AppColors.mist,
+                                  label: Text(
+                                    '${c.criterionName}: ${c.criterionValue}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
-            const SizedBox(height: 80),
-          ],
-        ),
-      ),
-      bottomSheet: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 10,
-              offset: const Offset(0, -3),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          child: ElevatedButton(
-            onPressed: job.hasApplied ? null : _showApplyDialog,
-            child: Text(
-              job.hasApplied ? 'Đã nộp đơn ứng tuyển' : 'Ứng tuyển ngay',
-            ),
+              const SizedBox(height: 20),
+            ],
           ),
         ),
       ),
