@@ -67,7 +67,7 @@
         <mxCell id="b2_repo_post" value="PostRepository" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
           <mxGeometry x="549" y="55" width="145" height="65" as="geometry" />
         </mxCell>
-        <mxCell id="b2_ext_adp" value="ExternalAdapters&#xa;(PayOS/TrackAsia/SpeedSMS)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
+        <mxCell id="b2_ext_adp" value="ExternalAdapters&#xa;(PayOS/TrackAsia/Gemini/Resend)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
           <mxGeometry x="717" y="55" width="150" height="65" as="geometry" />
         </mxCell>
         <mxCell id="b2_redis_sec" value="RedisAndSecurity" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
@@ -270,7 +270,7 @@
         <mxCell id="inf_security" value="Security" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
           <mxGeometry x="205" y="135" width="170" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="inf_workers" value="BackgroundJobs" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
+        <mxCell id="inf_workers" value="BackgroundJobs&#xa;&amp;amp; Backup/Restore" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
           <mxGeometry x="390" y="135" width="160" height="62" as="geometry" />
         </mxCell>
         <!-- Row 3: Integrations (5 Packages) -->
@@ -280,33 +280,14 @@
         <mxCell id="inf_gemini" value="Integrations.Gemini" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
           <mxGeometry x="123" y="215" width="98" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="inf_notify_int" value="Integrations.ResendSms&#xa;(Resend/SpeedSMS)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
+        <mxCell id="inf_notify_int" value="Integrations.Email&#xa;(Resend / SMTP)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
           <mxGeometry x="231" y="215" width="102" height="62" as="geometry" />
         </mxCell>
         <mxCell id="inf_cloud_maps" value="Integrations.TrackAsia&#xa;&amp;amp; Cloudinary" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
           <mxGeometry x="343" y="215" width="108" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="inf_ekyc" value="Integrations.Ekyc&#xa;(FastAPI Client)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
+        <mxCell id="inf_ekyc" value="Integrations.Google&#xa;(Google OAuth 2.0)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
           <mxGeometry x="461" y="215" width="94" height="62" as="geometry" />
-        </mxCell>
-
-        <!-- ==================== CAMPUSJOB_EKYC (PYTHON FASTAPI AI MICROSERVICE) ==================== -->
-        <mxCell id="ekyc_pkg" value="CampusJob_eKYC (FastAPI AI Microservice)" style="shape=folder;fontStyle=1;tabWidth=190;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#f8f9fa;strokeColor=#495057;fontColor=#212529;fontSize=11;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="1225" y="555" width="190" height="295" as="geometry" />
-        </mxCell>
-        <mxCell id="ekyc_api" value="app.api.v1&#xa;(EkycRouter)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#495057;fontColor=#212529;fontSize=11;strokeWidth=1.2;" vertex="1" parent="ekyc_pkg">
-          <mxGeometry x="20" y="55" width="150" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="ekyc_ocr" value="app.services.ocr&#xa;(PaddleOCR / VietOCR)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#495057;fontColor=#212529;fontSize=11;strokeWidth=1.2;" vertex="1" parent="ekyc_pkg">
-          <mxGeometry x="20" y="135" width="150" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="ekyc_face" value="app.services.face&#xa;(DeepFace ArcFace)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=35;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#495057;fontColor=#212529;fontSize=11;strokeWidth=1.2;" vertex="1" parent="ekyc_pkg">
-          <mxGeometry x="20" y="215" width="150" height="62" as="geometry" />
-        </mxCell>
-
-        <!-- Arrow from inf_ekyc to ekyc_pkg -->
-        <mxCell id="e_inf_ekyc" value="&amp;lt;&amp;lt;http/rest&amp;gt;&amp;gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;" edge="1" parent="1" source="inf_ekyc" target="ekyc_pkg">
-          <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <!-- ==================== DEPENDENCY ARROWS ==================== -->
