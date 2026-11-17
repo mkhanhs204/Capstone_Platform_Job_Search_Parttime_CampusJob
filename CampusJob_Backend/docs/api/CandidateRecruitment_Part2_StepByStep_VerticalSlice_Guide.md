@@ -1077,6 +1077,9 @@ Hãy nhìn vào những gì thành viên cùng nhóm đã làm ở **Task `10.11
      - `jobTitle`, `jobDescription`, `criteria` (`IReadOnlyList<CandidateCriterionInput>`)
      - `jobSeekerId`, `cvSnapshotUrl`, `coverLetter`, `portfolioSnapshot` (`IReadOnlyList<JobSeekerPortfolioMedia>`)
    - Nó tự động gọi `ICandidateDocumentReader` để tải file PDF CV từ Cloudinary (`cvSnapshotUrl`) và tối đa 3 ảnh Portfolio theo thứ tự `DisplayOrder`, cộng với `CoverLetter` và `Caption` của Portfolio để đóng gói thành `CandidateEvaluationInput`.
+   - **Cập nhật ổn định hóa (`try/catch` CV & Lịch cá nhân):**
+     - Nếu `documentReader.ReadCvAsync(...)` ném `AppException` (`ErrorCode.CvStorageReferenceInvalid` hoặc `ErrorCode.CvNotFound` ở dữ liệu cũ), `CandidateEvaluationInputBuilder` tự động bắt lỗi và thêm text source `"cv-notice"` để AI vẫn chấm dựa trên Hồ sơ hệ thống, Thư giới thiệu và Portfolio.
+     - Tạm tắt đọc `JobSeekerSchedules` & `JobSeekerSpecificBusyDates` khi chấm AI (vì sinh viên chủ động chọn ca khi ứng tuyển đã là cam kết cho ca đó, tránh đánh rớt oan nếu lịch cá nhân cũ chưa cập nhật).
 2. **Đầu gọi Gemini (`ICandidateEvaluationClient` từ Task `10.11`):**
    - Interface [`ICandidateEvaluationClient`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Abstractions/ExternalServices/ICandidateEvaluationClient.cs) có chữ ký:
      ```csharp

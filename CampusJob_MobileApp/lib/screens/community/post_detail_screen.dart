@@ -4,7 +4,10 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../models/community_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/community_provider.dart';
+import '../../widgets/auth_prompt_dialog.dart';
+import '../../widgets/report_dialog.dart';
 
 class PostDetailScreen extends StatefulWidget {
   final CommunityPost post;
@@ -33,6 +36,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   void _sendComment() async {
+    AuthProvider? authProvider;
+    try {
+      authProvider = context.read<AuthProvider>();
+    } catch (_) {
+      authProvider = null;
+    }
+    if (authProvider != null && !authProvider.isAuthenticated) {
+      showGuestAuthPrompt(context, actionLabel: 'gửi bình luận');
+      return;
+    }
     final text = _commentController.text.trim();
     if (text.isEmpty) return;
 
@@ -51,6 +64,31 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chi tiết bài viết'),
+        actions: [
+          IconButton(
+            tooltip: 'Báo cáo bài viết',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () {
+              AuthProvider? authProvider;
+              try {
+                authProvider = context.read<AuthProvider>();
+              } catch (_) {
+                authProvider = null;
+              }
+              if (authProvider != null && !authProvider.isAuthenticated) {
+                showGuestAuthPrompt(context, actionLabel: 'báo cáo bài viết');
+                return;
+              }
+              showReportDialog(
+                context,
+                targetType: 'COMMUNITY_POST',
+                targetId: '${widget.post.id}',
+                targetLabel:
+                    widget.post.displayTitle ?? 'Bài viết cộng đồng',
+              );
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [

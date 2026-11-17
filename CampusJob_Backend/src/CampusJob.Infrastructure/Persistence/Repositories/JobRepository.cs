@@ -11,6 +11,8 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Jobs;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Infrastructure.Common;
+using NetTopologySuite;
+using NetTopologySuite.Geometries;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
@@ -269,6 +271,105 @@ public class JobRepository : IJobRepository
             .Where(JobPublicationRules.ModerationApproved)
             .ToListAsync(cancellationToken);
         return jobs.Where(j => CampusJob.Application.Features.Jobs.JobAvailability.Count(j, now) > 0).ToArray();
+    }
+
+    public async Task<IReadOnlyList<Job>> GetCandidateJobsForMatchingAsync(
+        double seekerLatitude,
+        double seekerLongitude,
+        double maxDistanceKm,
+        int candidateLimit = 300,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_dbContext.Database.IsRelational())
+            return await GetActiveJobsAsync(cancellationToken);
+
+        var now = DateTime.UtcNow;
+        var effectiveLimit = candidateLimit > 0 ? candidateLimit : 300;
+        var effectiveRadiusKm = maxDistanceKm > 0 ? maxDistanceKm : 10.0;
+        var maxDistanceMeters = effectiveRadiusKm * 1000.0;
+        var hasSeekerCoords = seekerLatitude != 0 || seekerLongitude != 0;
+
+        var baseQuery = _dbContext.Jobs.AsNoTracking()
+            .Where(j => j.Status == JobStatus.Open && !j.IsHidden && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > now))
+            .Where(JobPublicationRules.ModerationApproved);
+
+        long[] candidateIds;
+        if (hasSeekerCoords)
+        {
+            var geometryFactory = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
+            var seekerPoint = geometryFactory.CreatePoint(new Coordinate(seekerLongitude, seekerLatitude));
+            var boundingBox = CreateBoundingBox(geometryFactory, seekerLatitude, seekerLongitude, effectiveRadiusKm);
+
+            // Pha 1a: Lọc ứng viên onsite qua Spatial Bounding Box (tận dụng SPATIAL INDEX) + ST_Distance chính xác
+            var onsiteCandidateIds = await baseQuery
+                .Where(j => !j.IsRemote && (
+                    (j.Location.X == 0 && j.Location.Y == 0) ||
+                    (boundingBox.Contains(j.Location) && j.Location.Distance(seekerPoint) <= maxDistanceMeters)))
+                .OrderByDescending(j => j.Urgent)
+                .ThenByDescending(j => j.FeaturedScore)
+                .ThenBy(j => j.Location.Distance(seekerPoint))
+                .Select(j => j.Id)
+                .Take(effectiveLimit)
+                .ToListAsync(cancellationToken);
+
+            // Pha 1b: Lấy riêng tập ứng viên Remote để không bị các tin Remote chiếm hết hạn mức của tin gần nhà
+            var remoteLimit = Math.Max(50, effectiveLimit / 3);
+            var remoteCandidateIds = await baseQuery
+                .Where(j => j.IsRemote)
+                .OrderByDescending(j => j.Urgent)
+                .ThenByDescending(j => j.FeaturedScore)
+                .ThenByDescending(j => j.CreatedAtUtc)
+                .Select(j => j.Id)
+                .Take(remoteLimit)
+                .ToListAsync(cancellationToken);
+
+            candidateIds = onsiteCandidateIds.Concat(remoteCandidateIds).Distinct().ToArray();
+        }
+        else
+        {
+            candidateIds = await baseQuery
+                .OrderByDescending(j => j.Urgent)
+                .ThenByDescending(j => j.FeaturedScore)
+                .ThenByDescending(j => j.CreatedAtUtc)
+                .Select(j => j.Id)
+                .Take(effectiveLimit)
+                .ToArrayAsync(cancellationToken);
+        }
+
+        if (candidateIds.Length == 0)
+            return Array.Empty<Job>();
+
+        // Pha 2: Chỉ tải graph chi tiết cho tập ID ứng viên đã lọc ở SQL
+        var jobs = await _dbContext.Jobs.AsNoTracking().AsSplitQuery()
+            .Where(j => candidateIds.Contains(j.Id))
+            .Include(j => j.Category)
+            .Include(j => j.Recruiter).ThenInclude(r => r.User)
+            .Include(j => j.JobTimeSlots).ThenInclude(s => s.Applications)
+            .Include(j => j.RecurringShifts).ThenInclude(s => s.Applications)
+            .Include(j => j.Applications)
+            .ToListAsync(cancellationToken);
+
+        return jobs.Where(j => CampusJob.Application.Features.Jobs.JobAvailability.Count(j, now) > 0).ToArray();
+    }
+
+    private static Geometry CreateBoundingBox(
+        GeometryFactory geometryFactory,
+        double latitude,
+        double longitude,
+        double radiusKm)
+    {
+        // Đệm 2% bán kính để không làm rơi các điểm sát biên do hình học elip WGS84
+        var paddedKm = radiusKm * 1.02;
+        var latDelta = Math.Min(80.0, paddedKm / 111.32);
+        var cosLat = Math.Max(0.1, Math.Cos(latitude * Math.PI / 180.0));
+        var lngDelta = Math.Min(170.0, paddedKm / (111.32 * cosLat));
+
+        var minLat = Math.Max(-85.0, latitude - latDelta);
+        var maxLat = Math.Min(85.0, latitude + latDelta);
+        var minLng = Math.Max(-179.9, longitude - lngDelta);
+        var maxLng = Math.Min(179.9, longitude + lngDelta);
+
+        return geometryFactory.ToGeometry(new Envelope(minLng, maxLng, minLat, maxLat));
     }
 
     public async Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)

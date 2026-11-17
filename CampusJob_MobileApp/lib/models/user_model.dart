@@ -7,6 +7,9 @@ class UserAuthDto {
   final String accountStatus;
   final String? avatarUrl;
   final String? phoneNumber;
+  final String? dateOfBirth;
+  final String? gender;
+  final bool isEmailVerified;
 
   UserAuthDto({
     required this.id,
@@ -17,6 +20,9 @@ class UserAuthDto {
     required this.accountStatus,
     this.avatarUrl,
     this.phoneNumber,
+    this.dateOfBirth,
+    this.gender,
+    this.isEmailVerified = false,
   });
 
   static const Set<String> allowedLoginRoles = {'JOBSEEKER', 'RECRUITER'};
@@ -31,6 +37,9 @@ class UserAuthDto {
       accountStatus: (json['accountStatus'] ?? 'ACTIVE').toString(),
       avatarUrl: json['avatarUrl'] as String?,
       phoneNumber: json['phoneNumber'] as String?,
+      dateOfBirth: json['dateOfBirth']?.toString(),
+      gender: json['gender']?.toString(),
+      isEmailVerified: json['isEmailVerified'] as bool? ?? false,
     );
   }
 
@@ -44,6 +53,9 @@ class UserAuthDto {
       'accountStatus': accountStatus,
       'avatarUrl': avatarUrl,
       'phoneNumber': phoneNumber,
+      'dateOfBirth': dateOfBirth,
+      'gender': gender,
+      'isEmailVerified': isEmailVerified,
     };
   }
 
@@ -76,6 +88,178 @@ class AuthTokensResultDto {
   }
 }
 
+class PortfolioMediaDto {
+  final int id;
+  final String mediaType; // IMAGE, VIDEO, LINK
+  final String mediaUrl;
+  final String? caption;
+  final int displayOrder;
+
+  PortfolioMediaDto({
+    required this.id,
+    required this.mediaType,
+    required this.mediaUrl,
+    this.caption,
+    this.displayOrder = 0,
+  });
+
+  factory PortfolioMediaDto.fromJson(Map<String, dynamic> json) {
+    return PortfolioMediaDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      mediaType: (json['mediaType'] ?? 'IMAGE').toString().toUpperCase(),
+      mediaUrl: (json['mediaUrl'] ?? '').toString(),
+      caption: json['caption'] as String?,
+      displayOrder: (json['displayOrder'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class CurrentCvDto {
+  final int id;
+  final String? originalFileName;
+  final DateTime? uploadedAtUtc;
+
+  CurrentCvDto({
+    required this.id,
+    this.originalFileName,
+    this.uploadedAtUtc,
+  });
+
+  factory CurrentCvDto.fromJson(Map<String, dynamic> json) {
+    return CurrentCvDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      originalFileName: json['originalFileName'] as String?,
+      uploadedAtUtc: json['uploadedAtUtc'] != null
+          ? DateTime.tryParse(json['uploadedAtUtc'].toString())
+          : null,
+    );
+  }
+}
+
+class WorkExperienceEvidenceDto {
+  final int id;
+  final String originalFileName;
+  final String contentType;
+  final DateTime? uploadedAtUtc;
+
+  WorkExperienceEvidenceDto({
+    required this.id,
+    required this.originalFileName,
+    required this.contentType,
+    this.uploadedAtUtc,
+  });
+
+  factory WorkExperienceEvidenceDto.fromJson(Map<String, dynamic> json) {
+    return WorkExperienceEvidenceDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      originalFileName: (json['originalFileName'] ?? '').toString(),
+      contentType: (json['contentType'] ?? '').toString(),
+      uploadedAtUtc: json['uploadedAtUtc'] != null
+          ? DateTime.tryParse(json['uploadedAtUtc'].toString())
+          : null,
+    );
+  }
+}
+
+class WorkExperienceDto {
+  final int id;
+  final String role;
+  final String organization;
+  final String employmentType;
+  final String startDate;
+  final String? endDate;
+  final bool isCurrent;
+  final String? recurringShift;
+  final String? description;
+  final String version;
+  final List<WorkExperienceEvidenceDto> evidence;
+
+  WorkExperienceDto({
+    required this.id,
+    required this.role,
+    required this.organization,
+    required this.employmentType,
+    required this.startDate,
+    this.endDate,
+    required this.isCurrent,
+    this.recurringShift,
+    this.description,
+    required this.version,
+    this.evidence = const [],
+  });
+
+  factory WorkExperienceDto.fromJson(Map<String, dynamic> json) {
+    final evidenceList = (json['evidence'] as List<dynamic>?)
+            ?.map(
+              (e) =>
+                  WorkExperienceEvidenceDto.fromJson(e as Map<String, dynamic>),
+            )
+            .toList() ??
+        [];
+    return WorkExperienceDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      role: (json['role'] ?? '').toString(),
+      organization: (json['organization'] ?? '').toString(),
+      employmentType: (json['employmentType'] ?? 'PART_TIME').toString(),
+      startDate: (json['startDate'] ?? '').toString(),
+      endDate: json['endDate']?.toString(),
+      isCurrent: json['isCurrent'] as bool? ?? false,
+      recurringShift: json['recurringShift'] as String?,
+      description: json['description'] as String?,
+      version: (json['version'] ?? '').toString(),
+      evidence: evidenceList,
+    );
+  }
+}
+
+class PublicProfilePreviewDto {
+  final String jobSeekerId;
+  final String? displayName;
+  final String? avatarUrl;
+  final String? address;
+  final String? selfIntroduction;
+  final List<ProfileSkillDto> skills;
+  final List<PortfolioMediaDto> portfolioMedia;
+  final List<WorkExperienceDto> workExperiences;
+
+  PublicProfilePreviewDto({
+    required this.jobSeekerId,
+    this.displayName,
+    this.avatarUrl,
+    this.address,
+    this.selfIntroduction,
+    this.skills = const [],
+    this.portfolioMedia = const [],
+    this.workExperiences = const [],
+  });
+
+  factory PublicProfilePreviewDto.fromJson(Map<String, dynamic> json) {
+    return PublicProfilePreviewDto(
+      jobSeekerId: (json['jobSeekerId'] ?? '').toString(),
+      displayName: json['displayName'] as String?,
+      avatarUrl: json['avatarUrl'] as String?,
+      address: json['address'] as String?,
+      selfIntroduction: json['selfIntroduction'] as String?,
+      skills: (json['skills'] as List<dynamic>?)
+              ?.map((e) => ProfileSkillDto.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
+      portfolioMedia: (json['portfolioMedia'] as List<dynamic>?)
+              ?.map(
+                (e) => PortfolioMediaDto.fromJson(e as Map<String, dynamic>),
+              )
+              .toList() ??
+          [],
+      workExperiences: (json['workExperiences'] as List<dynamic>?)
+              ?.map(
+                (e) => WorkExperienceDto.fromJson(e as Map<String, dynamic>),
+              )
+              .toList() ??
+          [],
+    );
+  }
+}
+
 class JobSeekerProfileDto {
   final String jobSeekerId;
   final String? displayName;
@@ -86,6 +270,9 @@ class JobSeekerProfileDto {
   final String? selfIntroduction;
   final List<ProfileSkillDto> skills;
   final bool hasEkycVerified;
+  final List<PortfolioMediaDto> portfolioMedia;
+  final CurrentCvDto? currentCv;
+  final List<WorkExperienceDto> workExperiences;
 
   JobSeekerProfileDto({
     required this.jobSeekerId,
@@ -97,6 +284,9 @@ class JobSeekerProfileDto {
     this.selfIntroduction,
     required this.skills,
     this.hasEkycVerified = false,
+    this.portfolioMedia = const [],
+    this.currentCv,
+    this.workExperiences = const [],
   });
 
   factory JobSeekerProfileDto.fromJson(Map<String, dynamic> json) {
@@ -105,6 +295,15 @@ class JobSeekerProfileDto {
             ?.map((e) => ProfileSkillDto.fromJson(e as Map<String, dynamic>))
             .toList() ??
         [];
+    final portfolioList = (json['portfolioMedia'] as List<dynamic>?)
+            ?.map((e) => PortfolioMediaDto.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [];
+    final expList = (json['workExperiences'] as List<dynamic>?)
+            ?.map((e) => WorkExperienceDto.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [];
+    final cvMap = json['currentCv'] as Map<String, dynamic>?;
 
     return JobSeekerProfileDto(
       jobSeekerId: (json['jobSeekerId'] ?? '').toString(),
@@ -116,6 +315,9 @@ class JobSeekerProfileDto {
       selfIntroduction: json['selfIntroduction'] as String?,
       skills: skillsList,
       hasEkycVerified: json['hasEkycVerified'] as bool? ?? false,
+      portfolioMedia: portfolioList,
+      currentCv: cvMap != null ? CurrentCvDto.fromJson(cvMap) : null,
+      workExperiences: expList,
     );
   }
 }
@@ -133,9 +335,49 @@ class ProfileSkillDto {
 
   factory ProfileSkillDto.fromJson(Map<String, dynamic> json) {
     return ProfileSkillDto(
-      skillId: json['skillId'] as int? ?? 0,
+      skillId: (json['skillId'] as num?)?.toInt() ?? 0,
       name: (json['name'] ?? '').toString(),
       proficiencyLevel: json['proficiencyLevel'] as String?,
+    );
+  }
+}
+
+class SeekerReviewDto {
+  final int id;
+  final int applicationId;
+  final int jobId;
+  final String jobTitle;
+  final String? companyName;
+  final String? recruiterName;
+  final int rating;
+  final String? comment;
+  final DateTime? createdAtUtc;
+
+  SeekerReviewDto({
+    required this.id,
+    required this.applicationId,
+    required this.jobId,
+    required this.jobTitle,
+    this.companyName,
+    this.recruiterName,
+    required this.rating,
+    this.comment,
+    this.createdAtUtc,
+  });
+
+  factory SeekerReviewDto.fromJson(Map<String, dynamic> json) {
+    return SeekerReviewDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      applicationId: (json['applicationId'] as num?)?.toInt() ?? 0,
+      jobId: (json['jobId'] as num?)?.toInt() ?? 0,
+      jobTitle: (json['jobTitle'] ?? '').toString(),
+      companyName: json['companyName'] as String?,
+      recruiterName: json['recruiterName'] as String?,
+      rating: (json['rating'] as num?)?.toInt() ?? 0,
+      comment: json['comment'] as String?,
+      createdAtUtc: json['createdAtUtc'] != null
+          ? DateTime.tryParse(json['createdAtUtc'].toString())
+          : null,
     );
   }
 }

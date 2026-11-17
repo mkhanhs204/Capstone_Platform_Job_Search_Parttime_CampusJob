@@ -76,7 +76,9 @@ flowchart LR
 - **Validation Rules ([JobPostingValidationRules.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/JobPostingValidationRules.cs)):**
   - Tách bạch logic kiểm tra hợp lệ thành các bộ quy tắc riêng biệt:
     + `ValidateCoreFields`: Hỗ trợ cờ `isRemote`. Khi `isRemote == true`, địa chỉ nơi làm việc và tọa độ GPS không bắt buộc.
-    + Khi sửa tin, API dùng `JobType` đã lưu để kiểm tra lương, lịch và hạn. Request có thể bỏ qua `JobType`; nếu gửi loại khác loại đã lưu, API trả `400 Bad Request` với lỗi tại trường `JobType`.
+    + Khi sửa tin đã xuất bản (`Open`), API dùng `JobType` đã lưu để kiểm tra lương, lịch và hạn (trả `400 Bad Request` nếu đổi `JobType`). **Riêng bản nháp (`Draft`)** cho phép đổi `JobType` và tự động dọn sạch `JobTimeSlots`, `JobRecurringShifts`, đặt lại `Vacancies = 1`, `Deadline = null` trước khi lưu dữ liệu mới.
+    + **Giới hạn vòng đời tối đa `60 ngày` (`MaxJobLifetimeDays = 60`):** `ValidateMaxJobLifetime` kiểm tra `ExpiredAtUtc` không vượt quá `60 ngày` kể từ thời điểm tạo/đăng tin (`CreatedAtUtc` khi sửa, `UtcNow` khi tạo mới), ngăn chặn lạm dụng gia hạn vô hạn để lách quota đăng tin.
+    + **Khóa toàn bộ tin `Open` đã có ứng viên (`4020` — `AppliedJobCannotBeModified`):** Khi `job.Status == JobStatus.Open && job.Applications.Count > 0 && job.ManagerModerationStatus != ChangesRequested`, API chặn toàn bộ cập nhật (JD, lương, ca làm, chỉ tiêu, hạn nộp `ExpiredAtUtc`). Chỉ mở lại ngoại lệ khi Quản trị viên yêu cầu chỉnh sửa (`ChangesRequested`).
     + `ValidateShifts` (`SpecificShift`): Tối đa `10` ca, thời lượng `1–10` giờ (hỗ trợ ca qua đêm), không trùng khung giờ giữa các ca, chỉ tiêu `1..20`/ca.
     + `ValidateRecurringShifts<T>` (qua `IRecurringShiftInput`): Tối đa `10` nhóm ca, thời lượng `1–10` giờ (hỗ trợ ca qua đêm), khoảng ngày, chỉ tiêu `1..20`/nhóm ca và `DaysOfWeek` khi tạo và sửa tin. `DaysOfWeek` phải là chuỗi chứa mảng JSON không rỗng gồm các số nguyên từ `1` (Thứ Hai) đến `7` (Chủ Nhật). API trả lỗi tại `RecurringShifts` và nêu số thứ tự nhóm ca không hợp lệ.
     + `ValidateProjectDeadline`: Kiểm tra hạn nộp trong tương lai (`ExpiredAtUtc <= Deadline`) và chỉ tiêu tuyển chuẩn hóa `1..20` (đồng bộ với `JobForm.tsx`).
@@ -107,16 +109,20 @@ flowchart LR
 Xuất dữ liệu tin cũ, đối chiếu yêu cầu cần giữ và kiểm tra luồng chỉnh sửa tin trước khi áp dụng migration xóa `job_required_skills`. Backend đang chạy cần gỡ cả hai truy vấn đọc bảng trước thời điểm xóa. Nếu rollback về backend cũ, tạo lại bảng và phục hồi các liên kết đã xuất.
 
 - **[JobForm.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/JobForm.tsx):**
-  - 3 Tab đăng tin riêng biệt kèm hướng dẫn (Hint Box) giải thích cơ chế rõ ràng.
+  - 3 Tab đăng tin riêng biệt kèm hướng dẫn (Hint Box) giải thích cơ chế rõ ràng. Cho phép chuyển đổi `JobType` khi chỉnh sửa bản nháp (`Draft`), và khóa cố định `JobType` khi tin đã xuất bản.
+  - Khóa toàn bộ form (`isLockedByApplications`) khi tin `Open` đã có ứng viên (`totalApplications > 0`) và không ở trạng thái `ChangesRequested` (hiện banner cảnh báo, disable `<fieldset>`, input hạn nộp và nút `"🔒 Đã có ứng viên - Khóa chỉnh sửa"`).
+  - Validate hạn nhận hồ sơ không vượt quá **60 ngày** trong `validateDeadlineField`.
   - Tùy chọn `Online / Từ xa` (`isRemote`): Khi BẬT, ô nhập địa chỉ và công cụ bản đồ được **ẩn hoàn toàn**, thay bằng khung trực quan: `🌐 Công việc trực tuyến (Online): Người tìm việc làm việc từ xa, không yêu cầu địa điểm vật lý.`
   - Khi làm việc tại chỗ (`isRemote = false`): Nút lấy địa chỉ hồ sơ đổi tên thành trung tính: `📍 Lấy Địa chỉ trong hồ sơ` (thay vì cố định `🏢 Địa chỉ công ty`).
   - Builder nhóm ca định kỳ với chip chọn thứ trong tuần (`T2, T3, T4, T5, T6, T7, CN`), tháng cam kết, sĩ số.
   - Tab Dự án hỗ trợ thiết lập hạn hoàn thành bàn giao (`projectDeadlineDate`) và chỉ tiêu tuyển (`vacancies`).
 - **[Jobs.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/Jobs.tsx):**
   - Badge trực quan: `Theo ca cụ thể` (Sky), `Part-time cố định` (Purple), `Dự án / Freelance` (Indigo), cùng tag `Online / Từ xa` (Emerald).
-  - Thẻ tóm tắt hiển thị đúng số nhóm ca định kỳ (`totalRecurringShifts`).
-- **[JobDetail.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/JobDetail.tsx):**
-  - 4 Key Metrics Bar thích ứng theo `JobType`. Bảng lịch trình hiển thị đúng theo loại ca hoặc banner dự án.
+  - Thẻ tóm tắt hiển thị đúng số nhóm ca định kỳ (`totalRecurringShifts`); đồng bộ `isEditable` dùng `totalApplications`.
+- **[JobDetail.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/JobDetail.tsx), [recruiter.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/components/recruiter.tsx) & [JobLocationMap.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/components/JobLocationMap.tsx):**
+  - Chuẩn hóa `RecruiterShell` header để cụm nút action cố định bên phải trên desktop (`lg:flex-row lg:items-end lg:justify-between`, `min-w-0 flex-1`), đồng bộ chiều cao nút `h-9` / `size-9`, thêm nút khóa `🔒 Đã có ứng viên (khóa sửa)`, CTA `Hoàn thiện & Đăng tin →` cho `Draft`.
+  - Skeleton loading, 4 thẻ KPI (Progress bar động, Chỉ tiêu còn trống / Offer, Đơn ứng tuyển click trực tiếp), banner gọn `Đang tạm ẩn` + nút `Mở hiển thị`, Live Pulse Dot, đếm ngược hạn nộp cho mọi loại tin, hiển thị gọn `Làm việc Online / Từ xa`.
+  - Nút `📍 Xem vị trí` mở modal `JobLocationMap` với prop `hideFooterActions` (giữ nguyên hoàn toàn hành vi mặc định của `cuong` cho Seeker, chỉ ẩn các nút trùng/link ngoài ở footer khi Recruiter dùng).
 - **[Candidates.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/Candidates.tsx) & [CandidateDetail.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/CandidateDetail.tsx):**
   - Dropdown lọc ca linh hoạt. Decision card thích ứng theo từng loại hình công việc.
   - Nút hành động đổi thành *"Nghiệm thu & Hoàn thành dự án"*, tự động ẩn nút *"Báo vắng mặt"* với tin Dự án.

@@ -2,7 +2,7 @@
 /** Field keys used by the recruiter posting form for active-offer deadline conflicts. */
 export function getProjectDeadlineEditErrorField(code: unknown): "deadline" | "projectDeadline" | null {
   const value = Number(code)
-  return value === 4020 ? "deadline" : value === 4021 ? "projectDeadline" : null
+  return value === 4022 ? "deadline" : value === 4021 ? "projectDeadline" : null
 }
 
 export function getProjectDeadlineValidationErrors(errors: Record<string, string>): Record<string, string> {
@@ -85,8 +85,9 @@ const recruiterErrors = [
   [4017, "Cannot close a job posting that is currently under moderation review or requires changes.", "Không thể đóng tin tuyển dụng đang trong quá trình kiểm duyệt hoặc đang yêu cầu chỉnh sửa."],
   [4018, "Cannot close this job posting while there are active offers awaiting candidate response.", "Không thể đóng tin tuyển dụng khi vẫn còn lời mời nhận việc đang chờ ứng viên phản hồi."],
   [4019, "Cannot shorten the job expiration or project deadline earlier than an active offer's response deadline.", "Không thể rút ngắn hạn tin tuyển dụng hoặc hạn nộp dự án sớm hơn thời hạn phản hồi của lời mời đang chờ."],
-  [4020, "The recruitment deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn nhận hồ sơ vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
+  [4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", "Không thể chỉnh sửa tin tuyển dụng vì đã có ứng viên nộp hồ sơ. Bạn có thể đóng tin hoặc tạo tin mới."],
   [4021, "The delivery deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn bàn giao vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
+  [4022, "The recruitment deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn nhận hồ sơ vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
 
   // --- 07: AI Moderation & Reviews (7001 - 7203) ---
   [7001, "The content was flagged by automated moderation for policy review.", "Nội dung tin tuyển dụng có dấu hiệu vi phạm chính sách cộng đồng, vui lòng kiểm tra lại."],

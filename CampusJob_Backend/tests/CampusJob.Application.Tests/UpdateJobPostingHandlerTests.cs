@@ -667,7 +667,7 @@ public class UpdateJobPostingHandlerTests
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
-        Assert.Equal(ErrorCode.AppliedJobCriteriaCannotBeModified, ex.ErrorCode);
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
     }
 
     [Fact]
@@ -690,7 +690,7 @@ public class UpdateJobPostingHandlerTests
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
-        Assert.Equal(ErrorCode.AppliedJobCriteriaCannotBeModified, ex.ErrorCode);
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
     }
 
     [Theory]
@@ -716,7 +716,7 @@ public class UpdateJobPostingHandlerTests
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
-        Assert.Equal(ErrorCode.AppliedJobCriteriaCannotBeModified, ex.ErrorCode);
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
     }
 
     [Fact]
@@ -1124,6 +1124,91 @@ public class UpdateJobPostingHandlerTests
         Assert.True(_unitOfWork.TransactionBegun);
         Assert.True(_unitOfWork.TransactionCommitted);
         Assert.False(_unitOfWork.TransactionRolledBack);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppliedJobCannotBeModified_WhenOpenJobHasApplications()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending));
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with { Title = "Tiêu đề mới sau khi có ứng viên" };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowUpdate_WhenOpenJobHasApplicationsAndChangesRequested()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending));
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with { Title = "Tiêu đề đã sửa theo yêu cầu kiểm duyệt" };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Tiêu đề đã sửa theo yêu cầu kiểm duyệt", job.Title);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowValidationException_WhenExpiredAtExceedsMaxJobLifetimeDays()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.CreatedAtUtc = DateTime.UtcNow.AddDays(-10);
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with
+        {
+            ExpiredAtUtc = job.CreatedAtUtc.AddDays(CampusJob.Application.Features.Jobs.JobPostingValidationRules.MaxJobLifetimeDays + 1)
+        };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<CampusJob.Application.Common.Exceptions.ValidationException>(() => handler.HandleAsync(command));
+        Assert.True(ex.Errors.ContainsKey("ExpiredAtUtc"));
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowJobTypeChangeAndClearOldShifts_WhenJobIsDraft()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        job.JobType = JobType.SpecificShift;
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline,
+            SalaryType = SalaryType.Project,
+            Vacancies = 5,
+            ExpiredAtUtc = DateTime.UtcNow.AddDays(5),
+            Deadline = DateTime.UtcNow.AddDays(10),
+            Shifts = new List<UpdateJobShiftInput>(),
+            RecurringShifts = new List<UpdateRecurringShiftInput>()
+        };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(JobType.ProjectDeadline, job.JobType);
+        Assert.Empty(job.JobTimeSlots);
+        Assert.Equal(5, job.Vacancies);
     }
 
     // =========================================================================

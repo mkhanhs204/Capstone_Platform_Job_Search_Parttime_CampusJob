@@ -14,11 +14,14 @@ import '../../providers/profile_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../applications/my_applications_screen.dart';
+import '../community/community_feed_screen.dart';
 import '../jobs/saved_jobs_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../schedule/preferences_screen.dart';
 import 'change_password_screen.dart';
-import 'edit_profile_screen.dart';
+import 'edit_account_screen.dart';
+import 'profile_workspace_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -161,7 +164,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ? profile!.displayName!
         : (user?.fullName?.isNotEmpty == true ? user!.fullName! : 'Sinh viên');
     final avatarUrl = profile?.avatarUrl ?? user?.avatarUrl;
-    final isPublic = profile?.profileVisibility.toUpperCase() == 'PUBLIC';
 
     return Scaffold(
       appBar: AppBar(
@@ -314,34 +316,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                 const SizedBox(height: 16),
 
-                // Visibility switch
-                if (profile != null)
-                  Card(
-                    child: SwitchListTile(
-                      secondary: Icon(
-                        isPublic
-                            ? Icons.visibility_rounded
-                            : Icons.visibility_off_rounded,
-                        color: isPublic ? AppColors.success : AppColors.textMuted,
-                      ),
-                      title: const Text(
-                        'Công khai hồ sơ cho Nhà tuyển dụng',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        isPublic
-                            ? 'Nhà tuyển dụng có thể tìm và xem hồ sơ năng lực của bạn'
-                            : 'Hồ sơ đang ẩn, chỉ hiện khi bạn chủ động ứng tuyển',
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
-                      value: isPublic,
-                      onChanged: profileProvider.isLoading
-                          ? null
-                          : (val) =>
-                              profileProvider.toggleProfileVisibility(val),
-                    ),
-                  ),
-
                 if (profile != null &&
                     (profile.skills.isNotEmpty ||
                         (profile.selfIntroduction?.isNotEmpty ?? false))) ...[
@@ -402,14 +376,64 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: Column(
                     children: [
                       ListTile(
-                        leading: const Icon(Icons.edit_note_rounded,
+                        leading: const Icon(Icons.work_history_outlined,
                             color: AppColors.primary),
-                        title: const Text('Chỉnh sửa thông tin & Địa chỉ'),
+                        title: const Text('Ca làm & Đơn ứng tuyển'),
+                        subtitle: const Text(
+                          'Theo dõi ứng tuyển, Offer & check-in QR',
+                          style: TextStyle(fontSize: 12),
+                        ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                              builder: (_) => const EditProfileScreen()),
+                              builder: (_) => const MyApplicationsScreen()),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.forum_outlined,
+                            color: AppColors.primary),
+                        title: const Text('Cộng đồng sinh viên'),
+                        subtitle: const Text(
+                          'Chia sẻ kinh nghiệm & đánh giá ca làm',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const CommunityFeedScreen()),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.badge_outlined,
+                            color: AppColors.primary),
+                        title: const Text('Hồ sơ năng lực (CV, Kỹ năng, Kinh nghiệm)'),
+                        subtitle: Text(
+                          profile == null
+                              ? 'Quản lý CV PDF, kỹ năng & kinh nghiệm'
+                              : '${profile.skills.length} kỹ năng · ${profile.workExperiences.length} kinh nghiệm · ${profile.currentCv != null ? "Đã có CV" : "Chưa có CV"}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ProfileWorkspaceScreen()),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.edit_note_rounded,
+                            color: AppColors.primary),
+                        title: const Text('Thông tin cá nhân & Địa chỉ GPS'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const EditAccountScreen()),
                         ),
                       ),
                       const Divider(height: 1),

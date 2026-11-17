@@ -44,11 +44,11 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
     private readonly MutableClock _clock = new();
 
     [ApplicationMySqlTheory]
-    [InlineData(false, 4020)]
+    [InlineData(false, 4022)]
     [InlineData(true, 4021)]
     public async Task HttpEditRejectsInvalidatingDeadlineAndRollsBackOtherChanges(bool delivery, int code)
     {
-        var data = await SeedAsync(ApplicationStatus.Offered);
+        var data = await SeedAsync(ApplicationStatus.Offered, allowAppliedJobEdit: true);
         var original = await CommandAsync(data.Scenario.JobId);
         var command = original with { Salary = original.Salary + 1000,
             ExpiredAtUtc = _clock.UtcNow.AddHours(3), Deadline = delivery ? _clock.UtcNow.AddHours(4) : original.Deadline };
@@ -78,7 +78,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
     [InlineData(30)] // extending a posting never extends its sent offer
     public async Task HttpEditAtOrAfterStoredExpiryLeavesOfferUnchanged(int hours)
     {
-        var data = await SeedAsync(ApplicationStatus.Offered);
+        var data = await SeedAsync(ApplicationStatus.Offered, allowAppliedJobEdit: true);
         var command = (await CommandAsync(data.Scenario.JobId)) with
             { ExpiredAtUtc = _clock.UtcNow.AddHours(hours), Deadline = _clock.UtcNow.AddHours(hours + 1) };
         await using var host = await HostAsync();
@@ -144,7 +144,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
     [InlineData(-2, true)] // both deadlines elapsed while waiting
     public async Task HttpEditRejectsDeadlinesThatElapsedWhileWaitingForTheJobLock(int recruitmentOffset, bool deliveryElapsed)
     {
-        var data = await SeedAsync(ApplicationStatus.Offered);
+        var data = await SeedAsync(ApplicationStatus.Offered, allowAppliedJobEdit: true);
         var original = await CommandAsync(data.Scenario.JobId);
         var afterWait = data.Expires.AddSeconds(1);
         var command = original with
@@ -190,7 +190,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
     [ApplicationMySqlFact]
     public async Task HttpEditCanSaveFutureDeadlinesAfterOfferExpiresWhileWaiting()
     {
-        var data = await SeedAsync(ApplicationStatus.Offered);
+        var data = await SeedAsync(ApplicationStatus.Offered, allowAppliedJobEdit: true);
         var afterWait = data.Expires.AddSeconds(1);
         var command = (await CommandAsync(data.Scenario.JobId)) with { ExpiredAtUtc = afterWait.AddHours(1) };
         using var response = await EditAfterWaitingAsync(data, command, afterWait);
@@ -309,7 +309,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
         Assert.Equal(2, await check.NotificationOutboxes.CountAsync(o => o.ApplicationId == data.ApplicationId));
     }
 
-    private async Task<ProjectScenario> SeedAsync(ApplicationStatus status)
+    private async Task<ProjectScenario> SeedAsync(ApplicationStatus status, bool allowAppliedJobEdit = false)
     {
         var scenario = await database.SeedAsync();
         await using var db = database.Context();
@@ -318,6 +318,9 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
         job.JobType = JobType.ProjectDeadline; job.IsRemote = true; job.SalaryType = SalaryType.Project; job.Salary = 1_000_000;
         job.Title = "Project deadline guard test"; job.Description = "Project description for deadline tests."; job.Address = "Online work";
         job.Vacancies = 3; job.ExpiredAtUtc = _clock.UtcNow.AddHours(10); job.Deadline = _clock.UtcNow.AddDays(2);
+        job.CreatedAtUtc = _clock.UtcNow.AddDays(-1);
+        if (allowAppliedJobEdit)
+            job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
         var expires = _clock.UtcNow.AddHours(8);
         var application = new JobApplication { JobId = job.Id, JobSeekerId = scenario.Owner };
         application.MoveToTestStatus(status);

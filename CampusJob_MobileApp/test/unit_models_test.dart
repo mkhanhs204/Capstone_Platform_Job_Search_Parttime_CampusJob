@@ -31,7 +31,7 @@ void main() {
       expect(serialized['role'], 'JOBSEEKER');
     });
 
-    test('JobSeekerProfileDto parses skills and location', () {
+    test('JobSeekerProfileDto parses skills, location and eKYC status', () {
       final json = {
         'jobSeekerId': 'usr-001',
         'displayName': 'Hiếu Dev',

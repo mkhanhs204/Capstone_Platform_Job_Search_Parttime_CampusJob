@@ -72,6 +72,12 @@ interface CriterionFormItem {
   isRequired: boolean
 }
 
+function parseDeadline(date: string, time: string): Date | null {
+  if (!date) return null
+  const value = new Date(`${date}T${time.trim() || "23:59"}`)
+  return Number.isNaN(value.getTime()) ? null : value
+}
+
 function generateAutoShiftName(startTime: string, endTime: string): string {
   const startHour = Number(startTime.slice(0, 2))
   const endHour = Number(endTime.slice(0, 2))
@@ -208,7 +214,7 @@ export default function JobForm({ id }: { id?: number }) {
     )
   }
   const [salary, setSalary] = useState<string>("")
-  const [salaryType, setSalaryType] = useState<SalaryType>("SHIFT")
+  const [salaryType, setSalaryType] = useState<SalaryType>("HOURLY")
   const [urgent, setUrgent] = useState(false)
   const [desc, setDesc] = useState("")
   const [req, setReq] = useState("")
@@ -453,6 +459,10 @@ export default function JobForm({ id }: { id?: number }) {
         (existingJob.expiredAtUtc && new Date(existingJob.expiredAtUtc).getTime() <= Date.now()))
   )
   const isExistingClosedOrExpired = normStatus === "Closed" || isExistingExpired
+  const isChangesRequested = existingJob
+    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa"
+    : false
+  const isLockedByApplications = isExistingOpenJob && jobHasApplications && !isChangesRequested
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
@@ -768,24 +778,184 @@ export default function JobForm({ id }: { id?: number }) {
     setCriteria((prev) => prev.filter((_, i) => i !== index))
   }
 
+  const setFieldError = (key: string, message?: string) => {
+    setErr((prev) => {
+      if (!message) {
+        if (!prev[key]) return prev
+        const next = { ...prev }
+        delete next[key]
+        return next
+      }
+      if (prev[key] === message) return prev
+      return { ...prev, [key]: message }
+    })
+  }
+
+  const validateTitleField = (val: string): string | undefined => {
+    const trimmed = val.trim()
+    if (!trimmed) return "Vui lòng nhập tiêu đề công việc."
+    if (trimmed.length < 5) return "Tiêu đề công việc cần ít nhất 5 ký tự."
+    if (trimmed.length > 150) return "Tiêu đề công việc không được vượt quá 150 ký tự."
+    return undefined
+  }
+
+  const validateDescField = (val: string): string | undefined => {
+    const trimmed = val.trim()
+    if (trimmed.length < 10) return "Mô tả công việc cần ít nhất 10 ký tự."
+    if (trimmed.length > 2000) return "Mô tả công việc không được vượt quá 2000 ký tự."
+    return undefined
+  }
+
+  const validateReqField = (val: string): string | undefined => {
+    if (val.trim().length > 2000) return "Yêu cầu công việc không được vượt quá 2000 ký tự."
+    return undefined
+  }
+
+  const validateAddressField = (val: string, remote: boolean): string | undefined => {
+    const trimmed = val.trim()
+    if (remote) {
+      if (trimmed.length > 255) return "Địa chỉ không được vượt quá 255 ký tự."
+      return undefined
+    }
+    if (!trimmed) return "Vui lòng nhập địa chỉ làm việc hoặc chọn vị trí trên bản đồ."
+    if (trimmed.length < 5) return "Địa chỉ làm việc cần ít nhất 5 ký tự."
+    if (trimmed.length > 255) return "Địa chỉ làm việc không được vượt quá 255 ký tự."
+    return undefined
+  }
+
+  const validateSalaryField = (
+    val: string,
+    sType: SalaryType,
+    sMode: "SPECIFIC" | "RECURRING" | "DEADLINE"
+  ): string | undefined => {
+    const parsedSalary = val.trim() === "" ? null : Number(val)
+    if (parsedSalary === null) return "Vui lòng nhập mức lương."
+    if (Number.isNaN(parsedSalary) || parsedSalary < 0) return "Mức lương phải là số dương hợp lệ."
+    if (!Number.isInteger(parsedSalary)) return "Mức lương phải là số nguyên (không có phần thập phân)."
+
+    const bounds = {
+      HOURLY: { min: 10000, max: 1000000, text: "theo giờ phải nằm trong khoảng từ 10.000 đến 1.000.000 VNĐ." },
+      SHIFT: { min: 50000, max: 5000000, text: "theo ca phải nằm trong khoảng từ 50.000 đến 5.000.000 VNĐ." },
+      DAILY: { min: 100000, max: 10000000, text: "theo ngày phải nằm trong khoảng từ 100.000 đến 10.000.000 VNĐ." },
+      MONTHLY: { min: 1000000, max: 50000000, text: "theo tháng phải nằm trong khoảng từ 1.000.000 đến 50.000.000 VNĐ." },
+      PROJECT: { min: 50000, max: 100000000, text: "theo dự án phải nằm trong khoảng từ 50.000 đến 100.000.000 VNĐ." },
+    }[sType] || { min: 10000, max: 1000000, text: "theo giờ phải nằm trong khoảng từ 10.000 đến 1.000.000 VNĐ." }
+
+    if (parsedSalary < bounds.min || parsedSalary > bounds.max) {
+      return `Mức lương ${bounds.text}`
+    }
+
+    if (sMode === "SPECIFIC" && (sType === "MONTHLY" || sType === "PROJECT")) {
+      return "Việc làm theo ca cụ thể không hỗ trợ mức lương theo tháng hoặc theo dự án."
+    }
+    if (sMode === "RECURRING" && sType === "PROJECT") {
+      return "Việc làm Part-time cố định không hỗ trợ mức lương theo dự án."
+    }
+    if (sMode === "DEADLINE" && sType !== "PROJECT") {
+      return "Công việc theo dự án / Deadline chỉ hỗ trợ mức lương theo dự án (VNĐ/dự án)."
+    }
+    return undefined
+  }
+
+  const validateScheduleStepField = (): string | undefined => {
+    if (scheduleMode === "SPECIFIC") {
+      if (shifts.length === 0) return "Vui lòng thêm ít nhất 1 ca làm việc cụ thể."
+      if (shifts.length > 10) return "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 10 ca làm việc."
+      for (const s of shifts) {
+        if (!s.vacancies || s.vacancies < 1 || s.vacancies > 20 || !Number.isInteger(s.vacancies)) {
+          return "Số lượng tuyển mỗi ca phải là số nguyên từ 1 đến 20 người."
+        }
+      }
+      const intervals = shifts
+        .map((s) => ({ shift: s, ...getShiftIntervalMs(s.workDate, s.startTime, s.endTime) }))
+        .sort((a, b) => a.startMs - b.startMs)
+      for (let i = 0; i < intervals.length - 1; i++) {
+        if (intervals[i].startMs < intervals[i + 1].endMs && intervals[i + 1].startMs < intervals[i].endMs) {
+          const s1 = intervals[i].shift
+          const s2 = intervals[i + 1].shift
+          return `Hai ca làm việc bị trùng khung giờ (${formatWorkDateVi(s1.workDate)} ${formatShiftTimeLabel(s1.startTime, s1.endTime)} và ${formatWorkDateVi(s2.workDate)} ${formatShiftTimeLabel(s2.startTime, s2.endTime)}).`
+        }
+      }
+      return undefined
+    }
+    if (scheduleMode === "RECURRING") {
+      if (recurringShifts.length === 0) return "Vui lòng thêm ít nhất 1 nhóm ca làm việc định kỳ."
+      if (recurringShifts.length > 10) return "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 10 nhóm ca lặp lại."
+      for (const r of recurringShifts) {
+        if (r.shiftName.trim().length > 100) return "Tên nhóm ca không được vượt quá 100 ký tự."
+        if (!r.daysOfWeek || r.daysOfWeek.length === 0) return "Vui lòng chọn ít nhất 1 ngày làm việc trong tuần cho mỗi nhóm ca."
+        if (!r.startDate || !r.endDate || r.endDate < r.startDate) return "Ngày kết thúc chu kỳ làm việc không được nhỏ hơn ngày bắt đầu."
+        if (!r.vacancies || r.vacancies < 1 || r.vacancies > 20 || !Number.isInteger(r.vacancies)) {
+          return "Số lượng tuyển mỗi nhóm ca phải là số nguyên từ 1 đến 20 người."
+        }
+      }
+      return undefined
+    }
+    const pVac = typeof projectVacancies === "number" ? projectVacancies : Number(projectVacancies)
+    if (!pVac || pVac < 1 || !Number.isInteger(pVac) || pVac > 20) {
+      return "Vui lòng nhập số lượng người cần tuyển (từ 1 đến 20 người)."
+    }
+    return undefined
+  }
+
+  const validateProjectDeadlineField = (): string | undefined => {
+    if (scheduleMode !== "DEADLINE") return undefined
+    if (!projectDeadlineDate) return "Vui lòng chọn ngày hạn chót bàn giao kết quả."
+    const delivery = parseDeadline(projectDeadlineDate, projectDeadlineTime)
+    if (!delivery) return "Định dạng ngày giờ bàn giao không hợp lệ."
+    if (delivery.getTime() <= Date.now()) return "Hạn chót bàn giao phải lớn hơn thời điểm hiện tại."
+    return undefined
+  }
+
+  const validateDeadlineField = (dDate: string, dTime: string): string | undefined => {
+    if (!dDate) return "Vui lòng chọn hạn đóng nhận hồ sơ."
+    const d = parseDeadline(dDate, dTime)
+    if (!d) return "Định dạng ngày giờ hạn nộp không hợp lệ."
+    if (d.getTime() <= Date.now()) return "Hạn đóng nhận hồ sơ phải lớn hơn thời điểm hiện tại."
+    const refMs =
+      isExistingOpenJob && existingJob?.createdAtUtc
+        ? new Date(existingJob.createdAtUtc).getTime()
+        : Date.now()
+    const maxLifetimeMs = refMs + 60 * 24 * 60 * 60 * 1000
+    if (d.getTime() > maxLifetimeMs) {
+      return "Hạn đóng nhận hồ sơ không được vượt quá 60 ngày kể từ ngày đăng tin."
+    }
+    if (scheduleMode === "SPECIFIC" && shifts.length > 0) {
+      const todayStr = new Date().toISOString().slice(0, 10)
+      const upcomingShiftDates = shifts.map((s) => s.workDate).filter((wd) => wd >= todayStr).sort()
+      const targetShiftDate = upcomingShiftDates[0] ?? shifts.map((s) => s.workDate).sort()[0]
+      if (targetShiftDate && targetShiftDate >= todayStr && dDate > targetShiftDate) {
+        const formattedEarliest = targetShiftDate.split("-").reverse().join("/")
+        return `Hạn đóng nhận hồ sơ không được muộn hơn ngày diễn ra ca làm việc sớm nhất (${formattedEarliest}).`
+      }
+    } else if (scheduleMode === "RECURRING" && recurringShifts.length > 0) {
+      const earliestStartDate = recurringShifts.map((r) => r.startDate).sort()[0]
+      if (dDate > earliestStartDate) {
+        const formattedEarliest = earliestStartDate.split("-").reverse().join("/")
+        return `Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc (${formattedEarliest}).`
+      }
+    } else if (scheduleMode === "DEADLINE") {
+      const delivery = parseDeadline(projectDeadlineDate, projectDeadlineTime)
+      if (delivery && d.getTime() > delivery.getTime()) {
+        return "Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án."
+      }
+    }
+    return undefined
+  }
+
   const validateCurrentStepAndAdvance = () => {
     if (activeStep === "INFO") {
       const stepErr: Record<string, string> = {}
-      if (!title.trim()) stepErr.title = "Vui lòng nhập tiêu đề công việc."
-      else if (title.trim().length < 5) stepErr.title = "Tiêu đề công việc cần ít nhất 5 ký tự."
-      else if (title.trim().length > 150) stepErr.title = "Tiêu đề công việc không được vượt quá 150 ký tự."
-
-      if (desc.trim().length < 10) stepErr.desc = "Mô tả công việc cần ít nhất 10 ký tự."
-      else if (desc.trim().length > 2000) stepErr.desc = "Mô tả công việc không được vượt quá 2000 ký tự."
-
-      if (!isRemote) {
-        if (!address.trim()) stepErr.address = "Vui lòng nhập địa chỉ làm việc hoặc chọn vị trí trên bản đồ."
-        else if (address.trim().length < 5) stepErr.address = "Địa chỉ làm việc cần ít nhất 5 ký tự."
-      }
-      const parsedSalary = salary.trim() === "" ? null : Number(salary)
-      if (parsedSalary === null || Number.isNaN(parsedSalary) || parsedSalary <= 0) {
-        stepErr.salary = "Vui lòng nhập mức lương hợp lệ."
-      }
+      const titleErr = validateTitleField(title)
+      if (titleErr) stepErr.title = titleErr
+      const descErr = validateDescField(desc)
+      if (descErr) stepErr.desc = descErr
+      const reqErr = validateReqField(req)
+      if (reqErr) stepErr.req = reqErr
+      const addrErr = validateAddressField(address, isRemote)
+      if (addrErr) stepErr.address = addrErr
+      const salErr = validateSalaryField(salary, salaryType, scheduleMode)
+      if (salErr) stepErr.salary = salErr
 
       if (Object.keys(stepErr).length > 0) {
         setErr((prev) => ({ ...prev, ...stepErr }))
@@ -797,6 +967,14 @@ export default function JobForm({ id }: { id?: number }) {
       return
     }
     if (activeStep === "SCHEDULE") {
+      const shiftErr = validateScheduleStepField()
+      const projectDeadlineErr = validateProjectDeadlineField()
+      setFieldError("shift", shiftErr)
+      setFieldError("projectDeadline", projectDeadlineErr)
+      if (shiftErr || projectDeadlineErr) {
+        scrollToFirstError()
+        return
+      }
       setActiveStep("CRITERIA")
       window.scrollTo({ top: 0, behavior: "smooth" })
     }
@@ -805,53 +983,16 @@ export default function JobForm({ id }: { id?: number }) {
   const submit = async (publish: boolean) => {
     if (submitting) return
     const n: Record<string, string> = {}
-    if (!title.trim()) n.title = "Vui lòng nhập tiêu đề công việc."
-    else if (title.trim().length < 5) n.title = "Tiêu đề công việc cần ít nhất 5 ký tự."
-    else if (title.trim().length > 150) n.title = "Tiêu đề công việc không được vượt quá 150 ký tự."
-
-    if (desc.trim().length < 10) n.desc = "Mô tả công việc cần ít nhất 10 ký tự."
-    else if (desc.trim().length > 2000) n.desc = "Mô tả công việc không được vượt quá 2000 ký tự."
-
-    if (req.trim().length > 2000) n.req = "Yêu cầu công việc không được vượt quá 2000 ký tự."
-
-    if (isRemote) {
-      if (address.trim().length > 255) n.address = "Địa chỉ không được vượt quá 255 ký tự."
-    } else {
-      if (!address.trim()) n.address = "Vui lòng nhập địa chỉ làm việc hoặc chọn vị trí trên bản đồ."
-      else if (address.trim().length < 5) n.address = "Địa chỉ làm việc cần ít nhất 5 ký tự."
-      else if (address.trim().length > 255) n.address = "Địa chỉ làm việc không được vượt quá 255 ký tự."
-    }
-
-    const parsedSalary = salary.trim() === "" ? null : Number(salary)
-    if (parsedSalary === null) {
-      n.salary = "Vui lòng nhập mức lương."
-    } else {
-      if (Number.isNaN(parsedSalary) || parsedSalary < 0) {
-        n.salary = "Mức lương phải là số dương hợp lệ."
-      } else if (!Number.isInteger(parsedSalary)) {
-        n.salary = "Mức lương phải là số nguyên (không có phần thập phân)."
-      } else {
-        const bounds = {
-          HOURLY: { min: 10000, max: 1000000, text: "theo giờ phải nằm trong khoảng từ 10.000 đến 1.000.000 VNĐ." },
-          SHIFT: { min: 50000, max: 5000000, text: "theo ca phải nằm trong khoảng từ 50.000 đến 5.000.000 VNĐ." },
-          DAILY: { min: 100000, max: 10000000, text: "theo ngày phải nằm trong khoảng từ 100.000 đến 10.000.000 VNĐ." },
-          MONTHLY: { min: 1000000, max: 50000000, text: "theo tháng phải nằm trong khoảng từ 1.000.000 đến 50.000.000 VNĐ." },
-          PROJECT: { min: 50000, max: 100000000, text: "theo dự án phải nằm trong khoảng từ 50.000 đến 100.000.000 VNĐ." },
-        }[salaryType] || { min: 10000, max: 1000000, text: "theo giờ phải nằm trong khoảng từ 10.000 đến 1.000.000 VNĐ." }
-
-        if (parsedSalary < bounds.min || parsedSalary > bounds.max) {
-          n.salary = `Mức lương ${bounds.text}`
-        }
-      }
-    }
-
-    if (scheduleMode === "SPECIFIC" && (salaryType === "MONTHLY" || salaryType === "PROJECT")) {
-      n.salary = "Việc làm theo ca cụ thể không hỗ trợ mức lương theo tháng hoặc theo dự án."
-    } else if (scheduleMode === "RECURRING" && salaryType === "PROJECT") {
-      n.salary = "Việc làm Part-time cố định không hỗ trợ mức lương theo dự án."
-    } else if (scheduleMode === "DEADLINE" && salaryType !== "PROJECT") {
-      n.salary = "Công việc theo dự án / Deadline chỉ hỗ trợ mức lương theo dự án (VNĐ/dự án)."
-    }
+    const titleErr = validateTitleField(title)
+    if (titleErr) n.title = titleErr
+    const descErr = validateDescField(desc)
+    if (descErr) n.desc = descErr
+    const reqErr = validateReqField(req)
+    if (reqErr) n.req = reqErr
+    const addrErr = validateAddressField(address, isRemote)
+    if (addrErr) n.address = addrErr
+    const salErr = validateSalaryField(salary, salaryType, scheduleMode)
+    if (salErr) n.salary = salErr
 
     let parsedLat: number | null = null
     let parsedLng: number | null = null
@@ -871,114 +1012,14 @@ export default function JobForm({ id }: { id?: number }) {
       }
     }
 
-    if (scheduleMode === "SPECIFIC") {
-      if (shifts.length === 0) {
-        n.shift = "Vui lòng thêm ít nhất 1 ca làm việc cụ thể."
-      } else if (shifts.length > 10) {
-        n.shift = "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 10 ca làm việc."
-      } else {
-        for (const s of shifts) {
-          if (!s.vacancies || s.vacancies < 1 || s.vacancies > 20 || !Number.isInteger(s.vacancies)) {
-            n.shift = "Số lượng tuyển mỗi ca phải là số nguyên từ 1 đến 20 người."
-            break
-          }
-        }
-        if (!n.shift) {
-          // Check overlap across all shifts using real time intervals (including overnight shifts)
-          const intervals = shifts
-            .map((s) => ({
-              shift: s,
-              ...getShiftIntervalMs(s.workDate, s.startTime, s.endTime),
-            }))
-            .sort((a, b) => a.startMs - b.startMs)
+    const shiftErr = validateScheduleStepField()
+    if (shiftErr) n.shift = shiftErr
 
-          for (let i = 0; i < intervals.length - 1; i++) {
-            if (intervals[i].startMs < intervals[i + 1].endMs && intervals[i + 1].startMs < intervals[i].endMs) {
-              const s1 = intervals[i].shift
-              const s2 = intervals[i + 1].shift
-              n.shift = `Hai ca làm việc bị trùng khung giờ (${formatWorkDateVi(s1.workDate)} ${formatShiftTimeLabel(s1.startTime, s1.endTime)} và ${formatWorkDateVi(s2.workDate)} ${formatShiftTimeLabel(s2.startTime, s2.endTime)}).`
-              break
-            }
-          }
-        }
-      }
-    } else if (scheduleMode === "RECURRING") {
-      if (recurringShifts.length === 0) {
-        n.shift = "Vui lòng thêm ít nhất 1 nhóm ca làm việc định kỳ."
-      } else if (recurringShifts.length > 10) {
-        n.shift = "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 10 nhóm ca lặp lại."
-      } else {
-        for (const r of recurringShifts) {
-          if (r.shiftName.trim().length > 100) {
-            n.shift = "Tên nhóm ca không được vượt quá 100 ký tự."
-            break
-          }
-          if (!r.daysOfWeek || r.daysOfWeek.length === 0) {
-            n.shift = "Vui lòng chọn ít nhất 1 ngày làm việc trong tuần cho mỗi nhóm ca."
-            break
-          }
-          if (!r.startDate || !r.endDate || r.endDate < r.startDate) {
-            n.shift = "Ngày kết thúc chu kỳ làm việc không được nhỏ hơn ngày bắt đầu."
-            break
-          }
-          if (!r.vacancies || r.vacancies < 1 || r.vacancies > 20 || !Number.isInteger(r.vacancies)) {
-            n.shift = "Số lượng tuyển mỗi nhóm ca phải là số nguyên từ 1 đến 20 người."
-            break
-          }
-        }
-      }
-    } else if (scheduleMode === "DEADLINE") {
-      const pVac = typeof projectVacancies === "number" ? projectVacancies : Number(projectVacancies)
-      if (!pVac || pVac < 1 || !Number.isInteger(pVac) || pVac > 20) {
-        n.shift = "Vui lòng nhập số lượng người cần tuyển (từ 1 đến 20 người)."
-      }
-      if (!projectDeadlineDate) {
-        n.projectDeadline = "Vui lòng chọn ngày hạn chót bàn giao kết quả."
-      } else {
-        const delivery = new Date(`${projectDeadlineDate}T${projectDeadlineTime.trim() || "23:59"}`)
-        if (Number.isNaN(delivery.getTime())) {
-          n.projectDeadline = "Định dạng ngày giờ bàn giao không hợp lệ."
-        } else if (delivery.getTime() <= Date.now()) {
-          n.projectDeadline = "Hạn chót bàn giao phải lớn hơn thời điểm hiện tại."
-        }
-      }
-    }
+    const projectDeadlineErr = validateProjectDeadlineField()
+    if (projectDeadlineErr) n.projectDeadline = projectDeadlineErr
 
-    // Bắt buộc nhập Hạn đóng nhận hồ sơ cho mọi loại hình tin tuyển dụng
-    if (!deadlineDate) {
-      n.deadline = "Vui lòng chọn hạn đóng nhận hồ sơ."
-    } else {
-      const time = deadlineTime && deadlineTime.trim() ? deadlineTime.trim() : "23:59"
-      const d = new Date(`${deadlineDate}T${time.length === 5 ? `${time}:00` : time}`)
-      if (isNaN(d.getTime())) {
-        n.deadline = "Định dạng ngày giờ hạn nộp không hợp lệ."
-      } else if (d.getTime() <= Date.now()) {
-        n.deadline = "Hạn đóng nhận hồ sơ phải lớn hơn thời điểm hiện tại."
-      } else if (scheduleMode === "SPECIFIC" && shifts.length > 0) {
-        const todayStr = new Date().toISOString().slice(0, 10)
-        const upcomingShiftDates = shifts
-          .map((s) => s.workDate)
-          .filter((wd) => wd >= todayStr)
-          .sort()
-        const targetShiftDate = upcomingShiftDates[0] ?? shifts.map((s) => s.workDate).sort()[0]
-        if (targetShiftDate && targetShiftDate >= todayStr && deadlineDate > targetShiftDate) {
-          const formattedEarliest = targetShiftDate.split("-").reverse().join("/")
-          n.deadline = `Hạn đóng nhận hồ sơ không được muộn hơn ngày diễn ra ca làm việc sớm nhất (${formattedEarliest}).`
-        }
-      } else if (scheduleMode === "RECURRING" && recurringShifts.length > 0) {
-        const sortedStartDates = recurringShifts.map((r) => r.startDate).sort()
-        const earliestStartDate = sortedStartDates[0]
-        if (deadlineDate > earliestStartDate) {
-          const formattedEarliest = earliestStartDate.split("-").reverse().join("/")
-          n.deadline = `Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc (${formattedEarliest}).`
-        }
-      } else if (scheduleMode === "DEADLINE" && projectDeadlineDate) {
-        const delivery = new Date(`${projectDeadlineDate}T${projectDeadlineTime.trim() || "23:59"}`)
-        if (d.getTime() > delivery.getTime()) {
-          n.deadline = "Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án."
-        }
-      }
-    }
+    const deadlineErr = validateDeadlineField(deadlineDate, deadlineTime)
+    if (deadlineErr) n.deadline = deadlineErr
 
     if (criteria.length > 5) {
       n.crit = "Tối đa 5 tiêu chí sàng lọc AI cho mỗi tin tuyển dụng."
@@ -1009,6 +1050,11 @@ export default function JobForm({ id }: { id?: number }) {
       scrollToMsg()
       return
     }
+    if (isLockedByApplications) {
+      setMsg("Tin tuyển dụng đã có ứng viên nộp hồ sơ nên không thể chỉnh sửa. Bạn chỉ có thể quản lý ứng viên hoặc đóng tin.")
+      scrollToMsg()
+      return
+    }
 
     if (publish && (!id || normStatus === "Draft")) {
       if (urgent && (r?.quota?.urgent ?? 0) <= 0) {
@@ -1027,7 +1073,7 @@ export default function JobForm({ id }: { id?: number }) {
     if (Object.keys(n).length > 0) {
       if (n.title || n.salary || n.address || n.gps || n.desc || n.req) {
         setActiveStep("INFO")
-      } else if (n.shift) {
+      } else if (n.shift || n.projectDeadline) {
         setActiveStep("SCHEDULE")
       } else if (n.crit) {
         setActiveStep("CRITERIA")
@@ -1040,30 +1086,20 @@ export default function JobForm({ id }: { id?: number }) {
     setMsg("")
 
     // Chuyển đổi hạn chót (Ngày + Giờ:Phút) sang UTC ISO string
-    let expiredIso: string | null = null
-    if (deadlineDate) {
-      const time = deadlineTime && deadlineTime.trim() ? deadlineTime.trim() : "23:59"
-      const d = new Date(`${deadlineDate}T${time.length === 5 ? `${time}:00` : time}`)
-      if (!isNaN(d.getTime())) {
-        expiredIso = d.toISOString()
-      }
-    }
+    const expiredIso = parseDeadline(deadlineDate, deadlineTime)?.toISOString() ?? null
 
     const jobTypeNumeric =
       scheduleMode === "SPECIFIC" ? 1 : scheduleMode === "RECURRING" ? 2 : 3
 
-    let projectDeadlineIso: string | null = null
-    if (jobTypeNumeric === 3 && projectDeadlineDate) {
-      const time = projectDeadlineTime && projectDeadlineTime.trim() ? projectDeadlineTime.trim() : "23:59"
-      const d = new Date(`${projectDeadlineDate}T${time.length === 5 ? `${time}:00` : time}`)
-      if (!isNaN(d.getTime())) {
-        projectDeadlineIso = d.toISOString()
-      }
-    }
+    const projectDeadlineIso = scheduleMode === "DEADLINE"
+      ? parseDeadline(projectDeadlineDate, projectDeadlineTime)?.toISOString() ?? null
+      : null
 
     const finalAddress = isRemote
       ? (address.trim() || "Làm việc trực tuyến (Online)")
       : address.trim()
+
+    const parsedSalary = salary.trim() === "" ? null : Number(salary)
 
     const payloadCommon = {
       jobType: jobTypeNumeric,
@@ -1154,12 +1190,12 @@ export default function JobForm({ id }: { id?: number }) {
     <RecruiterShell
       active={id ? "jobs" : "new"}
       title={id ? `Chỉnh sửa: ${existingJob?.title || title}` : "Đăng tin tuyển dụng mới"}
-      intro="Nhập thông tin chi tiết về vị trí, lịch làm việc, yêu cầu đối với sinh viên và tiêu chí sàng lọc tự động bằng AI."
+      intro="Nhập thông tin chi tiết về vị trí, lịch làm việc, yêu cầu đối với ứng viên và tiêu chí sàng lọc tự động bằng AI."
       action={
         <div className="flex items-center gap-4">
           <img
             src="/illustrations/hero-post-job.png"
-            alt="Kết nối sinh viên và nhà tuyển dụng CampusJob"
+            alt="Kết nối ứng viên và nhà tuyển dụng CampusJob"
             className="hidden md:block h-32 lg:h-36 w-auto object-contain select-none"
           />
           <a
@@ -1226,90 +1262,178 @@ export default function JobForm({ id }: { id?: number }) {
           </div>
         )}
 
+        {isLockedByApplications && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-2">
+            <div className="flex items-center gap-2 font-bold text-amber-900 text-sm">
+              <span>🔒</span>
+              <span>Tin tuyển dụng đã khóa chỉnh sửa do đã có ứng viên nộp hồ sơ</span>
+            </div>
+            <p className="text-amber-800 leading-relaxed">
+              Để đảm bảo công bằng và giữ nguyên cam kết thông tin công việc với các ứng viên đã ứng tuyển, hệ thống không cho phép thay đổi nội dung, ca làm việc hoặc hạn nộp. Bạn có thể duyệt ứng viên hoặc đóng tin nếu đã tuyển đủ.
+            </p>
+            <div className="flex flex-wrap items-center gap-4 pt-1">
+              <a
+                href={`#/r/candidates?jobId=${id}`}
+                className="inline-flex items-center gap-1 font-bold text-brand hover:underline"
+              >
+                Xem danh sách ứng viên →
+              </a>
+              <a
+                href={`#/r/job/${id}`}
+                className="inline-flex items-center gap-1 font-semibold text-navy hover:underline"
+              >
+                ← Quay lại chi tiết tin
+              </a>
+            </div>
+          </div>
+        )}
+
         <div className="pb-24 lg:pb-0 space-y-5">
-          {/* Thanh điều hướng 3 bước giúp giảm cuộn trang dài trên laptop 13" và mobile */}
-          <nav
-            ref={stepperRef}
-            aria-label="Các bước đăng tin tuyển dụng"
-            className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-2xl border border-rule bg-white p-2 shadow-2xs"
-          >
-            {(
-              [
-                {
-                  key: "INFO" as const,
-                  step: "1",
-                  label: "Thông tin & Địa điểm",
-                  sub: "Tiêu đề, lương, mô tả",
-                  errorCount: [err.title, err.salary, err.address, err.gps, err.desc, err.req].filter(Boolean).length,
-                },
-                {
-                  key: "SCHEDULE" as const,
-                  step: "2",
-                  label: scheduleMode === "DEADLINE" ? "Hạn bàn giao & Chỉ tiêu" : "Lịch làm việc & Ca",
-                  sub:
-                    scheduleMode === "SPECIFIC"
-                      ? `${shifts.length} ca · ${totalVacancies} người`
-                      : scheduleMode === "RECURRING"
-                      ? `${recurringShifts.length} nhóm ca · ${totalVacancies} người`
-                      : `${totalVacancies} người`,
-                  errorCount: err.shift ? 1 : 0,
-                },
-                {
-                  key: "CRITERIA" as const,
-                  step: "3",
-                  label: "Tiêu chí sàng lọc AI",
-                  sub: `${criteria.length}/5 tiêu chí`,
-                  errorCount: err.crit ? 1 : 0,
-                },
-              ]
-            ).map((tab) => {
-              const isActive = activeStep === tab.key
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveStep(tab.key)}
-                  className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left transition cursor-pointer ${
-                    isActive
-                      ? "bg-brand text-white shadow-sm"
-                      : "bg-snow/70 text-navy hover:bg-sky/30"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
-                        isActive ? "bg-white text-brand" : "bg-white border border-rule text-navy"
-                      }`}
-                    >
-                      {tab.step}
-                    </span>
-                    <div className="min-w-0">
-                      <span className="block truncate text-xs sm:text-sm font-bold">{tab.label}</span>
-                      <span
-                        className={`block truncate text-[11px] ${
-                          isActive ? "text-white/85" : "text-ink-soft"
+          {/* Thanh điều hướng 3 bước thông minh (Create: Bước 1-2-3 + Progress | Edit: 3 Tab phân mục) */}
+          {(() => {
+            const isEditMode = Boolean(id && !isExistingDraft)
+            const isInfoDone =
+              title.trim().length >= 5 &&
+              desc.trim().length >= 10 &&
+              Number(salary) > 0 &&
+              (isRemote || address.trim().length >= 5)
+            const isScheduleDone =
+              scheduleMode === "SPECIFIC"
+                ? shifts.length > 0
+                : scheduleMode === "RECURRING"
+                ? recurringShifts.length > 0
+                : Boolean(projectDeadlineDate.trim())
+            const completionPct =
+              (isInfoDone ? 50 : Math.min(40, [title.trim().length >= 5, desc.trim().length >= 10, Number(salary) > 0, isRemote || address.trim().length >= 5].filter(Boolean).length * 10)) +
+              (isScheduleDone ? 40 : 0) +
+              (criteria.length > 0 || activeStep === "CRITERIA" ? 10 : 0)
+
+            const stepItems = [
+              {
+                key: "INFO" as const,
+                step: "1",
+                label: "Thông tin & Địa điểm",
+                sub: "Tiêu đề, lương, mô tả",
+                isComplete: isInfoDone,
+                errorCount: [err.title, err.salary, err.address, err.gps, err.desc, err.req].filter(Boolean).length,
+                icon: (
+                  <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
+                  </svg>
+                ),
+              },
+              {
+                key: "SCHEDULE" as const,
+                step: "2",
+                label: scheduleMode === "DEADLINE" ? "Hạn bàn giao & Chỉ tiêu" : "Lịch làm việc & Ca",
+                sub:
+                  scheduleMode === "SPECIFIC"
+                    ? `${shifts.length} ca · ${totalVacancies} người`
+                    : scheduleMode === "RECURRING"
+                    ? `${recurringShifts.length} nhóm ca · ${totalVacancies} người`
+                    : `${totalVacancies} người`,
+                isComplete: isScheduleDone,
+                errorCount: err.shift ? 1 : 0,
+                icon: (
+                  <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
+                  </svg>
+                ),
+              },
+              {
+                key: "CRITERIA" as const,
+                step: "3",
+                label: "Tiêu chí sàng lọc AI",
+                sub: `${criteria.length}/5 tiêu chí`,
+                isComplete: criteria.length > 0,
+                errorCount: err.crit ? 1 : 0,
+                icon: (
+                  <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                    <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                  </svg>
+                ),
+              },
+            ]
+
+            return (
+              <nav
+                ref={stepperRef}
+                aria-label="Các bước đăng tin tuyển dụng"
+                className="rounded-2xl border border-rule bg-white p-2 shadow-2xs space-y-2"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {stepItems.map((tab) => {
+                    const isActive = activeStep === tab.key
+                    const showDoneCheck = !isEditMode && tab.isComplete && !isActive && tab.errorCount === 0
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setActiveStep(tab.key)}
+                        className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left transition-all duration-200 cursor-pointer ${
+                          isActive
+                            ? "bg-brand text-white shadow-sm"
+                            : showDoneCheck
+                            ? "bg-emerald-50/70 text-navy border border-emerald-200/80 hover:bg-emerald-50"
+                            : "bg-snow/70 text-navy hover:bg-sky/30"
                         }`}
                       >
-                        {tab.sub}
-                      </span>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-colors ${
+                              isActive
+                                ? "bg-white text-brand"
+                                : showDoneCheck
+                                ? "bg-[#12793a] text-white"
+                                : "bg-white border border-rule text-navy"
+                            }`}
+                          >
+                            {isEditMode ? tab.icon : showDoneCheck ? "✓" : tab.step}
+                          </span>
+                          <div className="min-w-0">
+                            <span className="block truncate text-xs sm:text-sm font-bold">{tab.label}</span>
+                            <span
+                              className={`block truncate text-[11px] ${
+                                isActive ? "text-white/85" : "text-ink-soft"
+                              }`}
+                            >
+                              {tab.sub}
+                            </span>
+                          </div>
+                        </div>
+                        {tab.errorCount > 0 && (
+                          <span className="shrink-0 rounded-full bg-danger px-2 py-0.5 text-[10px] font-extrabold text-white">
+                            {tab.errorCount} lỗi
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+                {!isEditMode && (
+                  <div className="px-1 pt-0.5">
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-snow">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          completionPct >= 90 ? "bg-[#12793a]" : "bg-brand"
+                        }`}
+                        style={{ width: `${Math.max(completionPct, 12)}%` }}
+                      />
                     </div>
                   </div>
-                  {tab.errorCount > 0 && (
-                    <span className="shrink-0 rounded-full bg-danger px-2 py-0.5 text-[10px] font-extrabold text-white">
-                      {tab.errorCount} lỗi
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </nav>
+                )}
+              </nav>
+            )
+          })()}
 
           <div className="grid gap-6 lg:grid-cols-[1fr_320px] xl:grid-cols-[1fr_360px] items-start">
             {/* ===================== CỘT CHÍNH (MAIN CONTENT) ===================== */}
             <div className="space-y-6">
-              <fieldset disabled={isExistingClosedOrExpired} className="space-y-6 min-w-0">
+              <fieldset disabled={isExistingClosedOrExpired || isLockedByApplications} className="space-y-6 min-w-0">
               {/* 1. Thông tin vị trí & Loại hình tuyển dụng */}
-              <div id="sec-info" className={activeStep === "INFO" ? "" : "hidden"}>
+              <div id="sec-info" className={activeStep === "INFO" ? "animate-in fade-in slide-in-from-bottom-1 duration-200" : "hidden"}>
               <Card title="1. Thông tin vị trí & Hình thức tuyển dụng">
                 <div className="space-y-5">
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -1318,7 +1442,12 @@ export default function JobForm({ id }: { id?: number }) {
                       placeholder="Nhập tiêu đề công việc..."
                       maxLength={150}
                       value={title}
-                      onChange={(e) => setTitle(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setTitle(val)
+                        if (err.title) setFieldError("title", validateTitleField(val))
+                      }}
+                      onBlur={() => setFieldError("title", validateTitleField(title))}
                       error={err.title}
                     />
 
@@ -1392,7 +1521,7 @@ export default function JobForm({ id }: { id?: number }) {
                                 setSalaryType("PROJECT")
                               } else if (tab.id === "SPECIFIC") {
                                 if (salaryType === "PROJECT" || salaryType === "MONTHLY") {
-                                  setSalaryType("SHIFT")
+                                  setSalaryType("HOURLY")
                                 }
                               } else if (tab.id === "RECURRING") {
                                 if (salaryType === "PROJECT" || salaryType === "DAILY") {
@@ -1412,7 +1541,7 @@ export default function JobForm({ id }: { id?: number }) {
                               setNewRecurEndDate("")
                               setNewRecurVacancies("")
                             }}
-                            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-all duration-200 ${
                               active
                                 ? "bg-brand text-white shadow-2xs cursor-default"
                                 : isLocked
@@ -1438,7 +1567,7 @@ export default function JobForm({ id }: { id?: number }) {
                       className={`group flex items-center rounded-2xl border-2 bg-snow transition-all duration-150 ${
                         err.salary
                           ? "border-danger ring-2 ring-danger/10 bg-danger/[0.02]"
-                          : "border-rule focus-within:border-brand focus-within:bg-white focus-within:ring-4 focus-within:ring-brand/10 hover:border-brand/40"
+                          : "border-rule focus-within:border-brand focus-within:bg-white focus-within:ring-2 focus-within:ring-brand/20 hover:border-brand/40"
                       }`}
                     >
                       {/* Ô nhập số tiền */}
@@ -1461,14 +1590,11 @@ export default function JobForm({ id }: { id?: number }) {
                         }
                         value={salary}
                         onChange={(e) => {
-                          setSalary(e.target.value)
-                          setErr((prev) => {
-                            if (!prev.salary) return prev
-                            const copy = { ...prev }
-                            delete copy.salary
-                            return copy
-                          })
+                          const val = e.target.value
+                          setSalary(val)
+                          if (err.salary) setFieldError("salary", validateSalaryField(val, salaryType, scheduleMode))
                         }}
+                        onBlur={() => setFieldError("salary", validateSalaryField(salary, salaryType, scheduleMode))}
                         className="w-full flex-1 border-0 bg-transparent pl-4 pr-1.5 py-3 text-[15px] font-semibold text-ink placeholder:font-normal placeholder:text-ink-soft/45 focus:outline-none focus:ring-0"
                       />
 
@@ -1489,7 +1615,13 @@ export default function JobForm({ id }: { id?: number }) {
                         <div className="relative shrink-0 pr-2">
                           <select
                             value={salaryType}
-                            onChange={(e) => setSalaryType(e.target.value as SalaryType)}
+                            onChange={(e) => {
+                              const nextType = e.target.value as SalaryType
+                              setSalaryType(nextType)
+                              if (salary.trim() !== "" || err.salary) {
+                                setFieldError("salary", validateSalaryField(salary, nextType, scheduleMode))
+                              }
+                            }}
                             className="cursor-pointer appearance-none border-0 bg-transparent py-3 pl-3 pr-7 text-xs font-bold uppercase tracking-wider text-navy focus:outline-none focus:ring-0"
                           >
                             {scheduleMode === "SPECIFIC" ? (
@@ -1513,22 +1645,20 @@ export default function JobForm({ id }: { id?: number }) {
                       )}
                     </div>
 
-                    {/* Khu vực phản hồi và hướng dẫn */}
-                    <div className="mt-2 min-h-[1.5rem] flex items-center">
-                      {err.salary ? (
-                        <span className="text-xs font-semibold text-danger flex items-center gap-1">
-                          ⚠️ {err.salary}
-                        </span>
-                      ) : scheduleMode === "DEADLINE" ? (
-                        <span className="text-xs text-ink-soft">
-                          Thù lao khoán trọn gói cho toàn bộ sản phẩm hoàn thành trước hạn nộp.
-                        </span>
-                      ) : (
-                        <span className="text-xs text-ink-soft">
-                          Nhập mức lương cụ thể (VNĐ) theo đơn vị tính đã chọn.
-                        </span>
-                      )}
-                    </div>
+                    {/* Khu vực phản hồi lỗi / ghi chú dự án */}
+                    {(err.salary || scheduleMode === "DEADLINE") && (
+                      <div className="mt-2 flex items-center">
+                        {err.salary ? (
+                          <span className="text-xs font-semibold text-danger flex items-center gap-1">
+                            ⚠️ {err.salary}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-ink-soft">
+                            Thù lao khoán trọn gói cho toàn bộ sản phẩm hoàn thành trước hạn nộp.
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1545,7 +1675,7 @@ export default function JobForm({ id }: { id?: number }) {
                           })
                         }
                       }}
-                      className={`mb-3.5 cursor-pointer rounded-2xl border-2 p-3.5 transition-all select-none ${
+                      className={`mb-3.5 cursor-pointer rounded-2xl border-2 p-3.5 transition-all duration-200 select-none ${
                         isRemote
                           ? "border-emerald-500 bg-emerald-50 shadow-sm ring-2 ring-emerald-500/20"
                           : "border-sky/50 bg-sky/15 hover:border-brand/60 hover:bg-sky/25"
@@ -1597,24 +1727,9 @@ export default function JobForm({ id }: { id?: number }) {
                       </div>
                     </div>
 
-                    {isRemote ? (
-                      /* KHUNG TRỰC QUAN KHI BẬT ONLINE THEO YÊU CẦU */
-                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-emerald-950">
-                        <div className="flex items-start gap-3">
-                          <span className="text-xl leading-none">🌐</span>
-                          <div className="space-y-0.5">
-                            <p className="text-sm font-bold text-emerald-950">
-                              Công việc trực tuyến (Online)
-                            </p>
-                            <p className="text-xs text-emerald-800 leading-relaxed">
-                              Người tìm việc làm việc từ xa, không yêu cầu địa điểm vật lý.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
+                    {!isRemote && (
                       /* KHỐI NHẬP ĐỊA CHỈ KHI LÀM TẠI CHỖ (KẾT HỢP ĐỀ XUẤT 1 + ĐỀ XUẤT 2) */
-                      <div>
+                      <div className="animate-in fade-in duration-200">
                         {/* Hàng nhãn + nút lấy địa chỉ hồ sơ */}
                         <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
                           <span className="text-sm font-semibold text-navy">Địa chỉ nơi làm việc *</span>
@@ -1644,6 +1759,7 @@ export default function JobForm({ id }: { id?: number }) {
                                 if (err.address) setErr((prev) => { const n = { ...prev }; delete n.address; return n })
                               }}
                               onBlur={() => {
+                                setFieldError("address", validateAddressField(address, isRemote))
                                 if (address.trim().length >= 5 && (!latitude || !longitude)) {
                                   void handleAutoGeocode()
                                 }
@@ -1669,7 +1785,7 @@ export default function JobForm({ id }: { id?: number }) {
 
                         {/* Thông điệp điều hướng khuyên chọn bản đồ */}
                         <p className="mt-1 text-[11px] text-ink-soft leading-snug">
-                          💡 Bạn có thể nhập địa chỉ để hệ thống tự tìm tọa độ, hoặc bấm <strong className="text-navy">"Chọn trên bản đồ"</strong> để ghim vị trí chính xác nhất, giúp sinh viên quanh trường tìm thấy việc làm dễ dàng.
+                          💡 Bạn có thể nhập địa chỉ để hệ thống tự tìm tọa độ, hoặc bấm <strong className="text-navy">"Chọn trên bản đồ"</strong> để ghim vị trí chính xác nhất, giúp ứng viên tìm thấy địa điểm làm việc dễ dàng.
                         </p>
 
                         {/* Thẻ đánh giá độ chính xác vị trí & Nudge kiểm tra (Đề xuất 1) */}
@@ -1725,7 +1841,7 @@ export default function JobForm({ id }: { id?: number }) {
                                     {address || "Đã ước tính vị trí"}
                                   </span>
                                   <span className="text-[11px] text-amber-800 leading-snug">
-                                    Tọa độ tự động có thể bị lệch số nhà/ngõ. Bạn nên kiểm tra lại trên bản đồ để sinh viên tìm đúng địa điểm.
+                                    Tọa độ tự động có thể bị lệch số nhà/ngõ. Bạn nên kiểm tra lại trên bản đồ để ứng viên tìm đúng địa điểm.
                                   </span>
                                 </div>
                               </div>
@@ -1770,9 +1886,14 @@ export default function JobForm({ id }: { id?: number }) {
                     <textarea
                       rows={4}
                       maxLength={2000}
-                      placeholder="Mô tả các công việc cụ thể sinh viên sẽ thực hiện..."
+                      placeholder="Mô tả các công việc cụ thể ứng viên sẽ thực hiện..."
                       value={desc}
-                      onChange={(e) => setDesc(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setDesc(val)
+                        if (err.desc) setFieldError("desc", validateDescField(val))
+                      }}
+                      onBlur={() => setFieldError("desc", validateDescField(desc))}
                       className={areaCls}
                     />
                     {err.desc && <span className="mt-1 block text-xs text-danger">{err.desc}</span>}
@@ -1780,14 +1901,19 @@ export default function JobForm({ id }: { id?: number }) {
 
                   <label className="block">
                     <div className="mb-1.5">
-                      <span className="text-sm font-semibold text-navy">Yêu cầu đối với sinh viên</span>
+                      <span className="text-sm font-semibold text-navy">Yêu cầu đối với ứng viên</span>
                     </div>
                     <textarea
                       rows={3}
                       maxLength={2000}
                       placeholder="Ví dụ: Biết sử dụng máy POS, có thể làm tối thứ Sáu."
                       value={req}
-                      onChange={(e) => setReq(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setReq(val)
+                        if (err.req) setFieldError("req", validateReqField(val))
+                      }}
+                      onBlur={() => setFieldError("req", validateReqField(req))}
                       className={areaCls}
                     />
                     {err.req && <span className="mt-1 block text-xs text-danger">{err.req}</span>}
@@ -1797,7 +1923,7 @@ export default function JobForm({ id }: { id?: number }) {
             </div>
 
             {/* 2. Lịch làm việc */}
-            <div id="sec-shifts" className={activeStep === "SCHEDULE" ? "" : "hidden"}>
+            <div id="sec-shifts" className={activeStep === "SCHEDULE" ? "animate-in fade-in slide-in-from-bottom-1 duration-200" : "hidden"}>
               <Card
                 title={
                   scheduleMode === "SPECIFIC"
@@ -1819,7 +1945,7 @@ export default function JobForm({ id }: { id?: number }) {
                 {err.shift && (
                   <p
                     data-field-error="true"
-                    className="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs font-bold text-danger"
+                    className="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs font-bold text-danger animate-in fade-in duration-150"
                   >
                     ⚠️ {err.shift}
                   </p>
@@ -2172,15 +2298,9 @@ export default function JobForm({ id }: { id?: number }) {
                       </div>
                     </div>
                     {err.projectDeadline && (
-                      <p id="job-project-deadline-error" role="alert" className="text-xs font-semibold text-danger">{err.projectDeadline}</p>
+                      <p id="job-project-deadline-error" role="alert" data-field-error="true" className="text-xs font-semibold text-danger">{err.projectDeadline}</p>
                     )}
                   </div>
-                )}
-
-                {err.shift && (
-                  <p className="mt-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-1.5 text-xs font-semibold text-danger">
-                    ⚠️ {err.shift}
-                  </p>
                 )}
 
                 {shiftBatchNotice && !err.shift && (
@@ -2279,7 +2399,7 @@ export default function JobForm({ id }: { id?: number }) {
                       <div className="space-y-1 max-w-sm">
                         <p className="text-sm font-bold text-navy">Lịch trống chờ lấp đầy</p>
                         <p className="text-xs text-ink-soft leading-relaxed">
-                          Chưa có ca làm việc nào. Hãy chọn ngày, khung giờ, số lượng sinh viên và bấm <b>"+ Thêm"</b> ở phía trên để tạo ca đầu tiên.
+                          Chưa có ca làm việc nào. Hãy chọn ngày, khung giờ, số lượng cần tuyển và bấm <b>"+ Thêm"</b> ở phía trên để tạo ca đầu tiên.
                         </p>
                       </div>
                     </div>
@@ -2409,7 +2529,7 @@ export default function JobForm({ id }: { id?: number }) {
             </div>
 
             {/* 3. Tiêu chí sàng lọc CV tự động bằng AI */}
-            <div id="sec-criteria" className={activeStep === "CRITERIA" ? "" : "hidden"}>
+            <div id="sec-criteria" className={activeStep === "CRITERIA" ? "animate-in fade-in slide-in-from-bottom-1 duration-200" : "hidden"}>
               <Card
                 title="3. Tiêu chí sàng lọc AI"
                 aside={
@@ -2536,7 +2656,7 @@ export default function JobForm({ id }: { id?: number }) {
                     <div className="space-y-1 text-center sm:text-left">
                       <p className="text-sm font-bold text-navy">Trợ lý AI sẵn sàng sàng lọc hồ sơ</p>
                       <p className="text-xs text-ink-soft leading-relaxed">
-                        Thêm tối đa 5 tiêu chí (bắt buộc hoặc ưu tiên) để hệ thống tự động đối chiếu CV, kỹ năng và kinh nghiệm của sinh viên khi nộp đơn.
+                        Thêm tối đa 5 tiêu chí (bắt buộc hoặc ưu tiên) để hệ thống tự động đối chiếu CV, kỹ năng và kinh nghiệm của ứng viên khi nộp đơn.
                       </p>
                     </div>
                     <AiAssistantIllustration />
@@ -2546,7 +2666,8 @@ export default function JobForm({ id }: { id?: number }) {
             </div>
               </fieldset>
 
-            {/* Điều hướng nhanh giữa 3 bước */}
+            {/* Điều hướng nhanh giữa 3 bước (chỉ hiện khi Đăng tin mới hoặc sửa Bản nháp) */}
+            {(!id || isExistingDraft) && (
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-rule bg-white px-4 py-3 shadow-2xs">
               <button
                 type="button"
@@ -2571,6 +2692,7 @@ export default function JobForm({ id }: { id?: number }) {
                 Bước tiếp theo →
               </button>
             </div>
+            )}
           </div>
 
           {/* ===================== CỘT PHẢI (STICKY PUBLISHING SIDEBAR) ===================== */}
@@ -2580,9 +2702,9 @@ export default function JobForm({ id }: { id?: number }) {
               <div className="space-y-4">
                 {/* Thông tin số dư lượt đăng hoặc chế độ sửa */}
                 {!id || isExistingDraft ? (
-                  <div className="rounded-2xl border border-rule/80 bg-snow/80 p-3.5 space-y-2.5">
+                  <div className="rounded-2xl border border-rule/80 bg-snow/80 p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-ink-soft">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                         Hạn ngạch khả dụng
                       </span>
                       <a
@@ -2592,24 +2714,14 @@ export default function JobForm({ id }: { id?: number }) {
                         + Mua thêm
                       </a>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 text-center">
-                      <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2.5">
-                        <span className="block text-[11px] font-semibold text-emerald-800">
-                          Tin thường
-                        </span>
-                        <b className="mt-0.5 block text-lg font-extrabold text-emerald-700">
-                          {r?.quota?.normal ?? 0}
-                        </b>
-                        <span className="text-[10px] text-emerald-600">lượt khả dụng</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="flex items-center justify-between rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2">
+                        <span className="text-xs font-semibold text-emerald-900">Tin thường</span>
+                        <b className="text-sm font-extrabold text-emerald-700">{r?.quota?.normal ?? 0}</b>
                       </div>
-                      <div className="rounded-xl border border-rose-200/80 bg-rose-50/70 p-2.5">
-                        <span className="block text-[11px] font-semibold text-rose-800">
-                          Tin gấp
-                        </span>
-                        <b className="mt-0.5 block text-lg font-extrabold text-rose-700">
-                          {r?.quota?.urgent ?? 0}
-                        </b>
-                        <span className="text-[10px] text-rose-600">lượt khả dụng</span>
+                      <div className="flex items-center justify-between rounded-xl border border-rose-200/80 bg-rose-50/70 px-3 py-2">
+                        <span className="text-xs font-semibold text-rose-900">Tin gấp</span>
+                        <b className="text-sm font-extrabold text-rose-700">{r?.quota?.urgent ?? 0}</b>
                       </div>
                     </div>
                   </div>
@@ -2626,7 +2738,7 @@ export default function JobForm({ id }: { id?: number }) {
 
                 {/* Đánh dấu Tin tuyển gấp */}
                 <div
-                  className={`relative overflow-visible rounded-2xl border-2 p-3.5 pb-6 transition-all duration-200 ${
+                  className={`relative rounded-2xl border-2 p-3.5 transition-all duration-200 ${
                     isExistingOpenJob
                       ? "cursor-not-allowed border-rule bg-snow/70 opacity-80"
                       : urgent
@@ -2688,13 +2800,6 @@ export default function JobForm({ id }: { id?: number }) {
                       </span>
                     </div>
                   </label>
-                  <img
-                    src="/illustrations/urgent-rocket.png"
-                    alt="Tin tuyển gấp tăng tốc"
-                    className={`pointer-events-none absolute -bottom-3 right-1 h-16 w-auto object-contain select-none transition-transform duration-300 ${
-                      urgent ? "scale-110 -translate-y-0.5" : "opacity-90"
-                    }`}
-                  />
                   {isExistingOpenJob && (
                     <p className="mt-1.5 pl-8 text-[11px] text-amber-700 italic">
                       🔒 Cố định loại tin khi bài đăng đang mở.
@@ -2745,15 +2850,14 @@ export default function JobForm({ id }: { id?: number }) {
                         aria-invalid={Boolean(err.deadline)}
                         aria-describedby={err.deadline ? "job-recruitment-deadline-error" : undefined}
                         onChange={(e) => {
-                          setDeadlineDate(e.target.value)
+                          const nextDate = e.target.value
+                          const nextTime = deadlineTime || "23:59"
+                          setDeadlineDate(nextDate)
                           if (!deadlineTime) setDeadlineTime("23:59")
-                          setErr((prev) => {
-                            const copy = { ...prev }
-                            delete copy.deadline
-                            return copy
-                          })
+                          if (err.deadline) setFieldError("deadline", validateDeadlineField(nextDate, nextTime))
                         }}
-                        disabled={isExistingClosedOrExpired}
+                        onBlur={() => setFieldError("deadline", validateDeadlineField(deadlineDate, deadlineTime))}
+                        disabled={isExistingClosedOrExpired || isLockedByApplications}
                         className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-60 disabled:cursor-not-allowed`}
                         title="Ngày hết hạn nhận hồ sơ"
                       />
@@ -2766,14 +2870,12 @@ export default function JobForm({ id }: { id?: number }) {
                         aria-invalid={Boolean(err.deadline)}
                         aria-describedby={err.deadline ? "job-recruitment-deadline-error" : undefined}
                         onChange={(e) => {
-                          setDeadlineTime(e.target.value)
-                          setErr((prev) => {
-                            const copy = { ...prev }
-                            delete copy.deadline
-                            return copy
-                          })
+                          const nextTime = e.target.value
+                          setDeadlineTime(nextTime)
+                          if (err.deadline) setFieldError("deadline", validateDeadlineField(deadlineDate, nextTime))
                         }}
-                        disabled={!deadlineDate || isExistingClosedOrExpired}
+                        onBlur={() => setFieldError("deadline", validateDeadlineField(deadlineDate, deadlineTime))}
+                        disabled={!deadlineDate || isExistingClosedOrExpired || isLockedByApplications}
                         className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-50 disabled:cursor-not-allowed`}
                         title="Giờ chót nhận hồ sơ"
                       />
@@ -2799,24 +2901,21 @@ export default function JobForm({ id }: { id?: number }) {
                       ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc ({[...recurringShifts.map((r) => r.startDate)].sort()[0].split("-").reverse().join("/")}).
                     </p>
                   )}
-                  {scheduleMode === "DEADLINE" && deadlineDate && projectDeadlineDate && deadlineDate > projectDeadlineDate && (
-                    <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
-                      ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án ({projectDeadlineDate.split("-").reverse().join("/")}).
-                    </p>
-                  )}
                 </div>
 
                 {/* Cụm nút bấm hành động duy nhất trên trang */}
                 <div className="space-y-2 pt-2">
                   <Button
                     type="submit"
-                    disabled={submitting || isExistingClosedOrExpired}
+                    disabled={submitting || isExistingClosedOrExpired || isLockedByApplications}
                     className="w-full !py-2.5 text-sm font-bold shadow-md hover:shadow-lg transition"
                   >
                     {submitting
                       ? "Đang xử lý..."
                       : isExistingClosedOrExpired
                       ? "🔒 Đã hết hạn nộp - Khóa chỉnh sửa"
+                      : isLockedByApplications
+                      ? "🔒 Đã có ứng viên - Khóa chỉnh sửa"
                       : id
                       ? isExistingOpenJob
                         ? "Lưu cập nhật tin"

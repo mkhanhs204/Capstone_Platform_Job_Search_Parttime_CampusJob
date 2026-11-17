@@ -20,6 +20,13 @@ public interface IJobRepository
 
     Task<IReadOnlyList<Job>> SearchActiveJobsAsync(JobSearchCriteriaDto criteria, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(Array.Empty<Job>());
     Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Job>> GetCandidateJobsForMatchingAsync(
+        double seekerLatitude,
+        double seekerLongitude,
+        double maxDistanceKm,
+        int candidateLimit = 300,
+        CancellationToken cancellationToken = default)
+        => GetActiveJobsAsync(cancellationToken);
     Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default);
     Task AddAsync(Job job, CancellationToken cancellationToken = default);
     Task UpdateAsync(Job job, CancellationToken cancellationToken = default);

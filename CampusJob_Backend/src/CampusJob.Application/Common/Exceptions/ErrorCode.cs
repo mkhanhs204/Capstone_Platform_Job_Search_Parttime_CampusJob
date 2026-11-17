@@ -414,11 +414,14 @@ public sealed class ErrorCode
     public static readonly ErrorCode JobDeadlineCannotPrecedeActiveOffers =
         new(4019, "Cannot shorten the job expiration or project deadline earlier than an active offer's response deadline.", ErrorType.Conflict);
 
-    public static readonly ErrorCode ProjectRecruitmentDeadlineConflictsWithOffer =
-        new(4020, "The recruitment deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
+    public static readonly ErrorCode AppliedJobCannotBeModified =
+        new(4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", ErrorType.Conflict);
 
     public static readonly ErrorCode ProjectDeliveryDeadlineConflictsWithOffer =
         new(4021, "The delivery deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ProjectRecruitmentDeadlineConflictsWithOffer =
+        new(4022, "The recruitment deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
 
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =

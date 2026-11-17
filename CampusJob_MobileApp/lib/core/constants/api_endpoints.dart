@@ -61,7 +61,6 @@ class ApiEndpoints {
   static String offerDetail(int id) => '/offers/$id';
   static String confirmOffer(int id) => '/offers/$id/confirm';
   static String declineOffer(int id) => '/offers/$id/decline';
-  static String qrCheckIn(int id) => '/applications/$id/check-in';
 
   // --- Schedules & Preferences (JobSeeker) ---
   static const String mySchedule = '/job-seekers/me/schedule';
@@ -74,19 +73,33 @@ class ApiEndpoints {
 
   // --- JobSeeker Profile Workspace ---
   static const String profileWorkspace = '/job-seekers/me/profile';
+  static const String profilePreview = '/job-seekers/me/profile/preview';
   static const String profileSelfIntroduction =
       '/job-seekers/me/profile/self-introduction';
-  static const String profileVisibility = '/job-seekers/me/profile/visibility';
   static const String profileAddress = '/job-seekers/me/address';
   static const String profileSkillOptions =
       '/job-seekers/me/profile/skills/options';
   static const String profileSkills = '/job-seekers/me/profile/skills';
   static const String profileCv = '/job-seekers/me/profile/cv';
   static const String profileCvAccess = '/job-seekers/me/profile/cv/access';
+  static const String portfolioMediaFiles =
+      '/job-seekers/me/profile/portfolio-media/files';
+  static const String portfolioMediaLinks =
+      '/job-seekers/me/profile/portfolio-media/links';
+  static const String portfolioMediaOrder =
+      '/job-seekers/me/profile/portfolio-media/order';
+  static String deletePortfolioMedia(int mediaId) =>
+      '/job-seekers/me/profile/portfolio-media/$mediaId';
   static const String workExperiences =
       '/job-seekers/me/profile/work-experiences';
   static String workExperienceDetail(int id) =>
       '/job-seekers/me/profile/work-experiences/$id';
+  static String workExperienceEvidence(int experienceId) =>
+      '/job-seekers/me/profile/work-experiences/$experienceId/evidence';
+  static String deleteWorkExperienceEvidence(int experienceId, int evidenceId) =>
+      '/job-seekers/me/profile/work-experiences/$experienceId/evidence/$evidenceId';
+  static String workExperienceEvidenceAccess(int experienceId, int evidenceId) =>
+      '/job-seekers/me/profile/work-experiences/$experienceId/evidence/$evidenceId/access';
   static const String skills = '/job-seekers/me/profile/skills/options';
 
   // --- Recruiter Role APIs ---
@@ -149,5 +162,6 @@ class ApiEndpoints {
 
   // --- Reports & Reviews ---
   static const String reports = '/reports';
+  static const String myReports = '/reports/mine';
   static const String reviews = '/reviews';
 }

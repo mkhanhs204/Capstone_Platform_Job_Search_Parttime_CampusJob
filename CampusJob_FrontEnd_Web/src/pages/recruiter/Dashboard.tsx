@@ -896,7 +896,7 @@ export default function Dashboard() {
               <div className="py-8">
                 <Empty
                   title="Chưa có tin tuyển dụng nào đang mở"
-                  text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn sinh viên năng động."
+                  text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn ứng viên phù hợp."
                   href="#/r/new"
                   cta="Đăng tin ngay →"
                 />
@@ -927,7 +927,7 @@ export default function Dashboard() {
               <div className="py-8">
                 <Empty
                   title="Chưa có tin tuyển dụng nào đang mở"
-                  text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn sinh viên năng động."
+                  text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn ứng viên phù hợp."
                   href="#/r/new"
                   cta="Đăng tin ngay →"
                 />

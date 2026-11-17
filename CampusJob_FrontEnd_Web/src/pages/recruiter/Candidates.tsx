@@ -165,6 +165,39 @@ export default function Candidates() {
     }
   }, [selectedJobId])
 
+  // Bổ sung các nhóm ca từ danh sách ứng viên đã tải để dropdown không bị mất lựa chọn khi lọc từng ca
+  useEffect(() => {
+    if (!selectedJobId || allMatchedCandidates.length === 0) return
+    setRecurringShifts((prev) => {
+      const seen = new Set(prev.map((r) => r.id))
+      const additions: JobRecurringShiftDto[] = []
+      for (const item of allMatchedCandidates) {
+        if (
+          (item.jobId || selectedJobId) === selectedJobId &&
+          item.jobRecurringShiftId &&
+          !seen.has(item.jobRecurringShiftId)
+        ) {
+          seen.add(item.jobRecurringShiftId)
+          additions.push({
+            id: item.jobRecurringShiftId,
+            jobId: selectedJobId,
+            shiftName: item.recurringShiftName || `Nhóm ca #${item.jobRecurringShiftId}`,
+            daysOfWeek: item.recurringDaysOfWeek || "",
+            startTime: item.startTime || "",
+            endTime: item.endTime || "",
+            startDate: item.workDate || "",
+            endDate: item.workDate || "",
+            vacancies: item.shiftVacancies || 0,
+            confirmedCount: item.shiftConfirmedCount || 0,
+            activeOfferedCount: 0,
+            availableVacancies: Math.max(0, (item.shiftVacancies || 0) - (item.shiftConfirmedCount || 0)),
+          })
+        }
+      }
+      return additions.length > 0 ? [...prev, ...additions] : prev
+    })
+  }, [selectedJobId, allMatchedCandidates])
+
   useEffect(() => {
     const next = keyword.trim()
     if (next === debouncedKeyword) return
@@ -664,7 +697,7 @@ export default function Candidates() {
                   </span>
                   <input
                     type="text"
-                    placeholder="Tìm tên, kỹ năng..."
+                    placeholder="Tìm theo tên ứng viên..."
                     value={keyword}
                     onChange={(e) => setKeyword(e.target.value)}
                     className="w-full h-9 rounded-xl border border-rule bg-snow pl-9 pr-8 text-xs text-navy outline-none focus:border-brand focus:bg-white transition-colors"
@@ -1598,7 +1631,7 @@ export default function Candidates() {
                 </p>
                 <div className="rounded-xl bg-mint/20 border border-[#12793a]/30 p-3 text-xs text-[#12793a]">
                   💡 Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét
-                  đánh giá uy tín cho sinh viên này.
+                  đánh giá uy tín cho ứng viên này.
                 </div>
                 <div className="flex items-center justify-end gap-2 pt-2">
                   <Button

@@ -11,12 +11,14 @@ const { getProjectDeadlineEditErrorField, getProjectDeadlineValidationErrors, lo
 )
 
 test("recruitment and delivery offer conflicts have localized messages at the corresponding form field", () => {
-  assert.equal(getProjectDeadlineEditErrorField(4020), "deadline")
+  assert.equal(getProjectDeadlineEditErrorField(4022), "deadline")
   assert.equal(getProjectDeadlineEditErrorField("4021"), "projectDeadline")
-  assert.match(localizeErrorCode(4020), /hạn nhận hồ sơ.*lời mời nhận việc/)
+  assert.match(localizeErrorCode(4022), /hạn nhận hồ sơ.*lời mời nhận việc/)
   assert.match(localizeErrorCode(4021), /hạn bàn giao.*lời mời nhận việc/)
   assert.equal(getProjectDeadlineEditErrorField(4018), null)
   assert.equal(getProjectDeadlineEditErrorField(4019), null)
+  assert.equal(getProjectDeadlineEditErrorField(4020), null)
+  assert.match(localizeErrorCode(4020), /đã có ứng viên nộp hồ sơ/)
 })
 
 test("elapsed timestamps map independently to the two recruiter form fields", () => {

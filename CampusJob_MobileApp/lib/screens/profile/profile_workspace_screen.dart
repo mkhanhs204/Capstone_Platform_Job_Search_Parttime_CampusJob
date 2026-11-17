@@ -1,0 +1,1221 @@
+import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/services/camera_service.dart';
+import '../../core/utils/date_formatter.dart';
+import '../../core/utils/external_url_opener.dart';
+import '../../models/user_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/profile_provider.dart';
+import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/empty_state.dart';
+
+/// Không gian Hồ sơ năng lực Sinh viên (4 tab đồng bộ seeker/Me.tsx trên Web App)
+class ProfileWorkspaceScreen extends StatefulWidget {
+  final int initialTab;
+
+  const ProfileWorkspaceScreen({super.key, this.initialTab = 0});
+
+  @override
+  State<ProfileWorkspaceScreen> createState() => _ProfileWorkspaceScreenState();
+}
+
+class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
+  final _introCtrl = TextEditingController();
+  bool _introLoaded = false;
+
+  int? _pickedSkillId;
+  String _pickedProficiency = 'INTERMEDIATE';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final profileProvider = context.read<ProfileProvider>();
+      final userId = context.read<AuthProvider>().currentUser?.id;
+      await profileProvider.fetchProfile();
+      await profileProvider.fetchPublicPreview();
+      if (userId != null && userId.isNotEmpty) {
+        await profileProvider.fetchMyReviews(userId);
+      }
+      if (mounted && !_introLoaded) {
+        _introCtrl.text = profileProvider.profile?.selfIntroduction ?? '';
+        _introLoaded = true;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _introCtrl.dispose();
+    super.dispose();
+  }
+
+  void _snack(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: error ? AppColors.error : AppColors.success,
+      ),
+    );
+  }
+
+  String _proficiencyLabel(String? level) {
+    switch ((level ?? '').toUpperCase()) {
+      case 'BEGINNER':
+        return 'Cơ bản';
+      case 'ADVANCED':
+        return 'Thành thạo';
+      default:
+        return 'Trung bình';
+    }
+  }
+
+  String _employmentTypeLabel(String type) {
+    switch (type.toUpperCase()) {
+      case 'INTERNSHIP':
+        return 'Thực tập';
+      case 'FREELANCE':
+        return 'Dự án / Freelance';
+      case 'FULL_TIME':
+        return 'Toàn thời gian';
+      case 'VOLUNTEER':
+        return 'Tình nguyện';
+      default:
+        return 'Bán thời gian';
+    }
+  }
+
+  // ---- Skills handlers ----
+  Future<void> _addOrUpdateSkill(JobSeekerProfileDto profile) async {
+    if (_pickedSkillId == null) return;
+    final current = List<Map<String, dynamic>>.from(
+      profile.skills.map((s) => {
+            'skillId': s.skillId,
+            'proficiencyLevel':
+                (s.proficiencyLevel ?? 'INTERMEDIATE').toUpperCase(),
+          }),
+    );
+    final idx = current.indexWhere((e) => e['skillId'] == _pickedSkillId);
+    if (idx >= 0) {
+      current[idx]['proficiencyLevel'] = _pickedProficiency;
+    } else {
+      current.add({
+        'skillId': _pickedSkillId,
+        'proficiencyLevel': _pickedProficiency,
+      });
+    }
+    final provider = context.read<ProfileProvider>();
+    final ok = await provider.updateSkills(current);
+    if (!mounted) return;
+    _snack(
+      ok
+          ? 'Đã cập nhật kỹ năng.'
+          : (provider.errorMessage ?? 'Cập nhật kỹ năng thất bại.'),
+      error: !ok,
+    );
+  }
+
+  Future<void> _removeSkill(JobSeekerProfileDto profile, int skillId) async {
+    final next = profile.skills
+        .where((s) => s.skillId != skillId)
+        .map((s) => {
+              'skillId': s.skillId,
+              'proficiencyLevel':
+                  (s.proficiencyLevel ?? 'INTERMEDIATE').toUpperCase(),
+            })
+        .toList();
+    final provider = context.read<ProfileProvider>();
+    final ok = await provider.updateSkills(next);
+    if (!mounted) return;
+    _snack(
+      ok
+          ? 'Đã gỡ kỹ năng.'
+          : (provider.errorMessage ?? 'Không thể gỡ.'),
+      error: !ok,
+    );
+  }
+
+  // ---- Work Experience modal ----
+  Future<void> _openExperienceDialog({WorkExperienceDto? existing}) async {
+    final roleCtrl = TextEditingController(text: existing?.role ?? '');
+    final orgCtrl = TextEditingController(text: existing?.organization ?? '');
+    final shiftCtrl =
+        TextEditingController(text: existing?.recurringShift ?? '');
+    final descCtrl = TextEditingController(text: existing?.description ?? '');
+    String empType =
+        existing?.employmentType.toUpperCase() ?? 'PART_TIME';
+    DateTime startDate = existing != null
+        ? (DateTime.tryParse(existing.startDate.split('T').first) ??
+            DateTime.now())
+        : DateTime(DateTime.now().year, DateTime.now().month, 1);
+    DateTime? endDate = existing?.endDate != null
+        ? DateTime.tryParse(existing!.endDate!.split('T').first)
+        : null;
+    bool isCurrent = existing?.isCurrent ?? false;
+
+    String fmtIso(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Text(
+            existing == null ? 'Thêm kinh nghiệm làm việc' : 'Sửa kinh nghiệm',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: roleCtrl,
+                  decoration: const InputDecoration(labelText: 'Vị trí / Vai trò *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: orgCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'Đơn vị / Cửa hàng *'),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: empType,
+                  decoration: const InputDecoration(labelText: 'Hình thức'),
+                  items: const [
+                    DropdownMenuItem(value: 'PART_TIME', child: Text('Bán thời gian')),
+                    DropdownMenuItem(value: 'INTERNSHIP', child: Text('Thực tập')),
+                    DropdownMenuItem(value: 'FREELANCE', child: Text('Dự án / Freelance')),
+                    DropdownMenuItem(value: 'FULL_TIME', child: Text('Toàn thời gian')),
+                    DropdownMenuItem(value: 'VOLUNTEER', child: Text('Tình nguyện')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => empType = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: startDate,
+                            firstDate: DateTime(2015),
+                            lastDate: DateTime.now(),
+                          );
+                          if (picked != null) {
+                            setModalState(() => startDate = picked);
+                          }
+                        },
+                        child: Text('Từ: ${fmtIso(startDate)}'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: isCurrent
+                            ? null
+                            : () async {
+                                final picked = await showDatePicker(
+                                  context: ctx,
+                                  initialDate: endDate ?? DateTime.now(),
+                                  firstDate: startDate,
+                                  lastDate: DateTime.now(),
+                                );
+                                if (picked != null) {
+                                  setModalState(() => endDate = picked);
+                                }
+                              },
+                        child: Text(isCurrent
+                            ? 'Hiện tại'
+                            : (endDate != null ? 'Đến: ${fmtIso(endDate!)}' : 'Chọn ngày kết thúc')),
+                      ),
+                    ),
+                  ],
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: isCurrent,
+                  onChanged: (v) => setModalState(() {
+                    isCurrent = v ?? false;
+                    if (isCurrent) endDate = null;
+                  }),
+                  title: const Text('Đang làm việc tại đây'),
+                ),
+                TextField(
+                  controller: shiftCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'Ca làm việc (tùy chọn)',
+                      hintText: 'VD: T2, T4, T6 tối'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 3,
+                  decoration:
+                      const InputDecoration(labelText: 'Mô tả công việc'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (roleCtrl.text.trim().isEmpty ||
+                    orgCtrl.text.trim().isEmpty) {
+                  _snack('Vui lòng nhập vị trí và tên đơn vị.', error: true);
+                  return;
+                }
+                final provider = context.read<ProfileProvider>();
+                bool ok;
+                if (existing == null) {
+                  ok = await provider.createWorkExperience(
+                    role: roleCtrl.text,
+                    organization: orgCtrl.text,
+                    employmentType: empType,
+                    startDate: fmtIso(startDate),
+                    endDate: endDate != null ? fmtIso(endDate!) : null,
+                    isCurrent: isCurrent,
+                    recurringShift: shiftCtrl.text,
+                    description: descCtrl.text,
+                  );
+                } else {
+                  ok = await provider.updateWorkExperience(
+                    id: existing.id,
+                    version: existing.version,
+                    role: roleCtrl.text,
+                    organization: orgCtrl.text,
+                    employmentType: empType,
+                    startDate: fmtIso(startDate),
+                    endDate: endDate != null ? fmtIso(endDate!) : null,
+                    isCurrent: isCurrent,
+                    recurringShift: shiftCtrl.text,
+                    description: descCtrl.text,
+                  );
+                }
+                if (!ctx.mounted) return;
+                if (ok) Navigator.pop(ctx);
+                _snack(
+                  ok
+                      ? 'Đã lưu kinh nghiệm làm việc.'
+                      : (provider.errorMessage ?? 'Không thể lưu kinh nghiệm.'),
+                  error: !ok,
+                );
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
+        ),
+      ),
+    );
+    roleCtrl.dispose();
+    orgCtrl.dispose();
+    shiftCtrl.dispose();
+    descCtrl.dispose();
+  }
+
+  // ---- CV PDF Upload ----
+  Future<void> _pickAndUploadCv() async {
+    final provider = context.read<ProfileProvider>();
+    final picked = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+    );
+    if (picked == null || picked.path == null) return;
+    final file = File(picked.path!);
+    final bytes = await file.length();
+    if (!mounted) return;
+    if (bytes > 5 * 1024 * 1024) {
+      _snack('File CV PDF không được vượt quá 5 MB.', error: true);
+      return;
+    }
+    final ok = await provider.uploadCv(file);
+    if (!mounted) return;
+    _snack(
+      ok
+          ? 'Đã tải lên CV PDF thành công!'
+          : (provider.errorMessage ?? 'Tải lên CV thất bại.'),
+      error: !ok,
+    );
+  }
+
+  // ---- Evidence Upload ----
+  Future<void> _pickAndUploadEvidence(WorkExperienceDto exp) async {
+    final provider = context.read<ProfileProvider>();
+    final picked = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+    );
+    if (picked == null || picked.path == null) return;
+    final file = File(picked.path!);
+    if (!mounted) return;
+    final ok = await provider.uploadWorkExperienceEvidence(
+      experienceId: exp.id,
+      version: exp.version,
+      file: file,
+    );
+    if (!mounted) return;
+    _snack(
+      ok
+          ? 'Đã đính kèm minh chứng!'
+          : (provider.errorMessage ?? 'Tải minh chứng thất bại.'),
+      error: !ok,
+    );
+  }
+
+  // ---- Portfolio ----
+  Future<void> _addPortfolioLinkDialog() async {
+    final urlCtrl = TextEditingController();
+    final captionCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Thêm liên kết Portfolio'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: urlCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Đường dẫn URL *',
+                hintText: 'https://github.com/... hoặc Behance/Drive',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: captionCtrl,
+              decoration: const InputDecoration(labelText: 'Mô tả ngắn'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final url = urlCtrl.text.trim();
+              final uri = Uri.tryParse(url);
+              if (uri == null ||
+                  !(uri.scheme == 'http' || uri.scheme == 'https')) {
+                _snack('URL phải bắt đầu bằng http:// hoặc https://',
+                    error: true);
+                return;
+              }
+              final provider = context.read<ProfileProvider>();
+              final ok = await provider.addPortfolioLink(
+                url: url,
+                caption: captionCtrl.text,
+              );
+              if (!ctx.mounted) return;
+              if (ok) Navigator.pop(ctx);
+              if (!mounted) return;
+              _snack(
+                ok
+                    ? 'Đã thêm liên kết Portfolio.'
+                    : (provider.errorMessage ?? 'Không thể thêm.'),
+                error: !ok,
+              );
+            },
+            child: const Text('Thêm'),
+          ),
+        ],
+      ),
+    );
+    urlCtrl.dispose();
+    captionCtrl.dispose();
+  }
+
+  Future<void> _uploadPortfolioImage() async {
+    final provider = context.read<ProfileProvider>();
+    final file = await CameraService().pickFromGallery();
+    if (file == null || !mounted) return;
+    final ok = await provider.uploadPortfolioFile(
+      file: file,
+      mediaType: 'IMAGE',
+    );
+    if (!mounted) return;
+    _snack(
+      ok
+          ? 'Đã tải ảnh Portfolio thành công!'
+          : (provider.errorMessage ?? 'Tải ảnh thất bại.'),
+      error: !ok,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profileProvider = context.watch<ProfileProvider>();
+    final profile = profileProvider.profile;
+
+    return DefaultTabController(
+      initialIndex: widget.initialTab,
+      length: 4,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Hồ sơ năng lực'),
+          bottom: const TabBar(
+            isScrollable: true,
+            labelColor: AppColors.primary,
+            unselectedLabelColor: AppColors.textSecondary,
+            indicatorColor: AppColors.primary,
+            tabs: [
+              Tab(text: 'Tổng quan & Đánh giá'),
+              Tab(text: 'Kỹ năng & Kinh nghiệm'),
+              Tab(text: 'CV & Portfolio'),
+              Tab(text: 'Xem trước'),
+            ],
+          ),
+        ),
+        body: profileProvider.isLoading && profile == null
+            ? const Center(child: CircularProgressIndicator())
+            : profile == null
+                ? EmptyState(
+                    icon: Icons.person_search_outlined,
+                    title: 'Không tải được hồ sơ',
+                    description: profileProvider.errorMessage ??
+                        'Vui lòng kiểm tra kết nối và thử lại.',
+                    buttonText: 'Thử lại',
+                    onButtonPressed: () => profileProvider.fetchProfile(),
+                  )
+                : ResponsiveContainer(
+                    maxWidth: 960,
+                    child: TabBarView(
+                      children: [
+                        _buildOverviewTab(profile, profileProvider),
+                        _buildSkillsAndExpTab(profile, profileProvider),
+                        _buildCvAndPortfolioTab(profile, profileProvider),
+                        _buildPreviewTab(profileProvider),
+                      ],
+                    ),
+                  ),
+      ),
+    );
+  }
+
+  Widget _buildOverviewTab(
+      JobSeekerProfileDto profile, ProfileProvider provider) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Giới thiệu bản thân',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Tóm tắt mục tiêu, lịch học linh hoạt hoặc thế mạnh giúp Nhà tuyển dụng chú ý đến bạn.',
+                  style:
+                      TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _introCtrl,
+                  maxLines: 5,
+                  maxLength: 1000,
+                  decoration: const InputDecoration(
+                    hintText:
+                        'VD: Sinh viên năm 3 ngành CNTT, có thể làm các buổi tối và cuối tuần...',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: provider.isMutating
+                      ? null
+                      : () async {
+                          final ok = await provider
+                              .updateSelfIntroduction(_introCtrl.text);
+                          _snack(
+                            ok
+                                ? 'Đã lưu giới thiệu bản thân!'
+                                : (provider.errorMessage ?? 'Lưu thất bại.'),
+                            error: !ok,
+                          );
+                        },
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Lưu giới thiệu'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Đánh giá từ Nhà tuyển dụng (${provider.reviews.length})',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (provider.reviews.isEmpty)
+                  const Text(
+                    'Chưa có đánh giá nào. Sau khi hoàn thành công việc (COMPLETED), đánh giá từ Nhà tuyển dụng sẽ hiển thị tại đây.',
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  )
+                else
+                  ...provider.reviews.map(
+                    (rev) => Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.snow,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.rule),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  rev.companyName ??
+                                      rev.recruiterName ??
+                                      rev.jobTitle,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                              ),
+                              Row(
+                                children: List.generate(
+                                  5,
+                                  (i) => Icon(
+                                    i < rev.rating
+                                        ? Icons.star_rounded
+                                        : Icons.star_border_rounded,
+                                    size: 16,
+                                    color: AppColors.sunDeep,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            rev.jobTitle,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          if ((rev.comment ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              rev.comment!,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSkillsAndExpTab(
+      JobSeekerProfileDto profile, ProfileProvider provider) {
+    final options = provider.availableSkills;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Skills card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Kỹ năng chuyên môn & mềm',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (profile.skills.isEmpty)
+                  const Text(
+                    'Bạn chưa thêm kỹ năng nào.',
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  )
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: profile.skills
+                        .map(
+                          (s) => Chip(
+                            backgroundColor: AppColors.sky,
+                            label: Text(
+                              '${s.name} (${_proficiencyLabel(s.proficiencyLevel)})',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.navy,
+                              ),
+                            ),
+                            onDeleted: provider.isMutating
+                                ? null
+                                : () => _removeSkill(profile, s.skillId),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                if (options.isNotEmpty) ...[
+                  const Divider(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: DropdownButtonFormField<int>(
+                          initialValue: _pickedSkillId,
+                          isExpanded: true,
+                          decoration:
+                              const InputDecoration(labelText: 'Chọn kỹ năng'),
+                          items: options
+                              .map(
+                                (o) => DropdownMenuItem<int>(
+                                  value: o.skillId,
+                                  child: Text(o.name,
+                                      overflow: TextOverflow.ellipsis),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) => setState(() => _pickedSkillId = v),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _pickedProficiency,
+                          isExpanded: true,
+                          decoration:
+                              const InputDecoration(labelText: 'Mức độ'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'BEGINNER', child: Text('Cơ bản')),
+                            DropdownMenuItem(
+                                value: 'INTERMEDIATE',
+                                child: Text('Trung bình')),
+                            DropdownMenuItem(
+                                value: 'ADVANCED', child: Text('Thành thạo')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() => _pickedProficiency = v);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ElevatedButton.icon(
+                    onPressed: (provider.isMutating || _pickedSkillId == null)
+                        ? null
+                        : () => _addOrUpdateSkill(profile),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Thêm / Cập nhật kỹ năng'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Work Experiences card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Kinh nghiệm làm việc',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: provider.isMutating
+                          ? null
+                          : () => _openExperienceDialog(),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Thêm'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (profile.workExperiences.isEmpty)
+                  const Text(
+                    'Chưa có kinh nghiệm làm việc nào. Thêm kinh nghiệm thực tế hoặc làm thêm giúp tăng tỷ lệ được chọn.',
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  )
+                else
+                  ...profile.workExperiences.map(
+                    (exp) => Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.snow,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.rule),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${exp.role} • ${exp.organization}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.edit_outlined, size: 19),
+                                onPressed: () =>
+                                    _openExperienceDialog(existing: exp),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline,
+                                    size: 19, color: AppColors.error),
+                                onPressed: () async {
+                                  final ok =
+                                      await provider.deleteWorkExperience(
+                                    id: exp.id,
+                                    version: exp.version,
+                                  );
+                                  _snack(
+                                    ok
+                                        ? 'Đã xóa kinh nghiệm.'
+                                        : (provider.errorMessage ??
+                                            'Xóa thất bại.'),
+                                    error: !ok,
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                          Text(
+                            '${_employmentTypeLabel(exp.employmentType)} • ${exp.startDate} → ${exp.isCurrent ? "Hiện tại" : (exp.endDate ?? "")}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          if ((exp.description ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(exp.description!,
+                                style: const TextStyle(fontSize: 13)),
+                          ],
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              ...exp.evidence.map(
+                                (ev) => ActionChip(
+                                  avatar: const Icon(Icons.attach_file, size: 15),
+                                  label: Text(
+                                    ev.originalFileName,
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  onPressed: () async {
+                                    final url = await provider
+                                        .getWorkExperienceEvidenceAccessUrl(
+                                      experienceId: exp.id,
+                                      evidenceId: ev.id,
+                                    );
+                                    if (url != null) {
+                                      await ExternalUrlOpener.open(url);
+                                    }
+                                  },
+                                ),
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.upload_file_outlined,
+                                    size: 15),
+                                label: const Text('Thêm minh chứng',
+                                    style: TextStyle(fontSize: 11.5)),
+                                onPressed: () => _pickAndUploadEvidence(exp),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCvAndPortfolioTab(
+      JobSeekerProfileDto profile, ProfileProvider provider) {
+    final cv = profile.currentCv;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // CV PDF Card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'CV đính kèm (PDF ≤ 5 MB)',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (cv == null)
+                  const Text(
+                    'Bạn chưa tải CV mặc định lên. Khi có CV, bạn có thể đính kèm nhanh vào mỗi đơn ứng tuyển.',
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.sky,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.picture_as_pdf_rounded,
+                            color: AppColors.primary, size: 28),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                cv.originalFileName ?? 'CV_CampusJob.pdf',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                              if (cv.uploadedAtUtc != null)
+                                Text(
+                                  'Tải lên: ${DateFormatter.formatDateTime(cv.uploadedAtUtc!.toIso8601String())}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed:
+                          provider.isMutating ? null : _pickAndUploadCv,
+                      icon: const Icon(Icons.upload_file_rounded, size: 18),
+                      label: Text(cv == null ? 'Tải CV PDF lên' : 'Thay CV mới'),
+                    ),
+                    if (cv != null) ...[
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final url =
+                              await provider.getCvAccessUrl(download: false);
+                          if (url != null) {
+                            await ExternalUrlOpener.open(url);
+                          } else {
+                            _snack(
+                              provider.errorMessage ?? 'Không thể mở CV.',
+                              error: true,
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: const Text('Xem CV'),
+                      ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          side: const BorderSide(color: AppColors.error),
+                        ),
+                        onPressed: provider.isMutating
+                            ? null
+                            : () async {
+                                final ok = await provider.deleteCv();
+                                _snack(
+                                  ok
+                                      ? 'Đã xóa CV.'
+                                      : (provider.errorMessage ??
+                                          'Xóa thất bại.'),
+                                  error: !ok,
+                                );
+                              },
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('Xóa CV'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Portfolio Media Card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Portfolio / Sản phẩm & Liên kết',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed:
+                          provider.isMutating ? null : _uploadPortfolioImage,
+                      icon: const Icon(Icons.add_photo_alternate_outlined,
+                          size: 18),
+                      label: const Text('Thêm ảnh'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed:
+                          provider.isMutating ? null : _addPortfolioLinkDialog,
+                      icon: const Icon(Icons.link_rounded, size: 18),
+                      label: const Text('Thêm liên kết'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (profile.portfolioMedia.isEmpty)
+                  const Text(
+                    'Chưa có mục Portfolio nào.',
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  )
+                else
+                  ...profile.portfolioMedia.map(
+                    (item) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: item.mediaType == 'IMAGE'
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: CachedNetworkImage(
+                                imageUrl: item.mediaUrl,
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, _, _) =>
+                                    const Icon(Icons.image_outlined),
+                              ),
+                            )
+                          : const CircleAvatar(
+                              backgroundColor: AppColors.sky,
+                              child: Icon(Icons.link_rounded,
+                                  color: AppColors.primary),
+                            ),
+                      title: Text(
+                        item.caption?.isNotEmpty == true
+                            ? item.caption!
+                            : item.mediaUrl,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(item.mediaType,
+                          style: const TextStyle(fontSize: 11.5)),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline,
+                            color: AppColors.error),
+                        onPressed: () =>
+                            provider.deletePortfolioMedia(item.id),
+                      ),
+                      onTap: () => ExternalUrlOpener.open(item.mediaUrl),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPreviewTab(ProfileProvider provider) {
+    final preview = provider.publicPreview;
+    final profile = provider.profile;
+    final name = preview?.displayName ?? profile?.displayName ?? 'Sinh viên';
+    final bio = preview?.selfIntroduction ?? profile?.selfIntroduction ?? '';
+    final skills = preview?.skills ?? profile?.skills ?? const [];
+    final experiences =
+        preview?.workExperiences ?? profile?.workExperiences ?? const [];
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+                if ((preview?.address ?? profile?.address ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    preview?.address ?? profile!.address!,
+                    style: const TextStyle(color: AppColors.textSecondary),
+                  ),
+                ],
+                if (bio.isNotEmpty) ...[
+                  const Divider(height: 24),
+                  const Text(
+                    'Giới thiệu',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(bio, style: const TextStyle(height: 1.45)),
+                ],
+                if (skills.isNotEmpty) ...[
+                  const Divider(height: 24),
+                  const Text(
+                    'Kỹ năng',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: skills
+                        .map(
+                          (s) => Chip(
+                            backgroundColor: AppColors.sky,
+                            label: Text(
+                              '${s.name} (${_proficiencyLabel(s.proficiencyLevel)})',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+                if (experiences.isNotEmpty) ...[
+                  const Divider(height: 24),
+                  const Text(
+                    'Kinh nghiệm làm việc',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  ...experiences.map(
+                    (e) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${e.role} — ${e.organization}',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            '${e.startDate} → ${e.isCurrent ? "Hiện tại" : (e.endDate ?? "")}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

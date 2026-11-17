@@ -3,8 +3,7 @@
 -- Database: campusjob
 -- Character Set: utf8mb4
 -- Nạp dữ liệu mẫu cho các chức năng chính sau khi chạy migration EF Core.
--- Lưu ý an toàn: Sử dụng dải ID 200+ và prefix 'usr-*' để KHÔNG BAO GIỜ xung đột
---               với dữ liệu thật hoặc tài khoản cá nhân của bạn hiện có trong DB!
+-- Chỉ chạy trên database kiểm thử. Script xóa dữ liệu theo dải ID và ghi đè một số dữ liệu seed.
 --
 -- MẬT KHẨU TẤT CẢ TÀI KHOẢN TEST: Password@123
 -- ============================================================================
@@ -15,55 +14,6 @@ SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 SET FOREIGN_KEY_CHECKS = 0;
 SET SQL_SAFE_UPDATES = 0;
-
--- ----------------------------------------------------------------------------
--- 0. TỰ ĐỘNG DỌN SẠCH DỮ LIỆU CÁC BẢNG TRƯỚC KHI NẠP LẠI (Giữ __EFMigrationsHistory)
--- ----------------------------------------------------------------------------
-TRUNCATE TABLE `restore_history`;
-TRUNCATE TABLE `backup_records`;
-TRUNCATE TABLE `system_logs`;
-TRUNCATE TABLE `moderation_actions`;
-TRUNCATE TABLE `moderation_rules`;
-TRUNCATE TABLE `notification_outbox`;
-TRUNCATE TABLE `notification`;
-TRUNCATE TABLE `daily_analytics_snapshots`;
-TRUNCATE TABLE `report`;
-TRUNCATE TABLE `post_likes`;
-TRUNCATE TABLE `post_comments`;
-TRUNCATE TABLE `posts`;
-TRUNCATE TABLE `review`;
-TRUNCATE TABLE `application_criteria_results`;
-TRUNCATE TABLE `ai_screening_tasks`;
-TRUNCATE TABLE `saved_job`;
-TRUNCATE TABLE `application_status_history`;
-TRUNCATE TABLE `applications`;
-TRUNCATE TABLE `job_candidate_criteria`;
-TRUNCATE TABLE `job_recurring_shifts`;
-TRUNCATE TABLE `job_time_slots`;
-TRUNCATE TABLE `jobs`;
-TRUNCATE TABLE `recruiter_quota_ledger`;
-TRUNCATE TABLE `payment_events`;
-TRUNCATE TABLE `recruiter_package_purchase`;
-TRUNCATE TABLE `recruiter_quotas`;
-TRUNCATE TABLE `package`;
-TRUNCATE TABLE `jobseeker_specific_busy_dates`;
-TRUNCATE TABLE `jobseeker_busy_slots`;
-TRUNCATE TABLE `jobseeker_schedules`;
-TRUNCATE TABLE `time_slots`;
-TRUNCATE TABLE `jobseeker_preferred_categories`;
-TRUNCATE TABLE `jobseeker_preferences`;
-TRUNCATE TABLE `work_experience_evidence_cleanup`;
-TRUNCATE TABLE `jobseeker_work_experience_evidence`;
-TRUNCATE TABLE `jobseeker_work_experiences`;
-TRUNCATE TABLE `jobseeker_portfolio_media`;
-TRUNCATE TABLE `jobseeker_cv`;
-TRUNCATE TABLE `jobseeker_skills`;
-TRUNCATE TABLE `jobseeker`;
-TRUNCATE TABLE `recruiter`;
-TRUNCATE TABLE `skills`;
-TRUNCATE TABLE `categories`;
-TRUNCATE TABLE `users`;
-TRUNCATE TABLE `roles`;
 
 -- ----------------------------------------------------------------------------
 -- 1. ROLES (4 Quyền chuẩn hệ thống)
@@ -155,12 +105,12 @@ ON DUPLICATE KEY UPDATE `start_time` = `new_row`.`start_time`, `end_time` = `new
 -- ----------------------------------------------------------------------------
 -- 5. PACKAGE (Các gói đăng tin của Nhà tuyển dụng)
 -- ----------------------------------------------------------------------------
-INSERT INTO `package` (`id`, `name`, `price`, `normal_post_limit`, `urgent_post_limit`, `duration_days`, `is_active`, `description`) VALUES
-(1, 'Gói Trải Nghiệm Khởi Đầu', 50000.00, 3, 0, 30, 1, 'Phù hợp quán nhỏ trải nghiệm đăng 3 tin thường trong 30 ngày.'),
-(2, 'Gói Tiêu Chuẩn Tuyển Dụng', 150000.00, 10, 2, 30, 1, 'Gói phổ biến nhất: 10 tin thường + 2 tin tuyển gấp gắn huy hiệu nổi bật.'),
-(3, 'Gói Tuyển Gấp Thần Tốc VIP', 300000.00, 20, 5, 30, 1, 'Ưu tiên hiển thị đầu trang với 5 tin khẩn cấp và 20 tin thường.'),
-(4, 'Gói Doanh Nghiệp Mở Rộng', 800000.00, 60, 15, 60, 1, 'Dành cho chuỗi cửa hàng tuyển số lượng lớn sinh viên liên tục trong 2 tháng.'),
-(5, 'Gói Khuyến Mãi Ngừng Bán', 10000.00, 1, 0, 7, 0, 'Gói khuyến mại cũ đã ngừng kinh doanh (dùng test kiểm tra bộ lọc active).')
+INSERT INTO `package` (`id`, `name`, `price`, `normal_post_limit`, `urgent_post_limit`, `is_active`, `description`) VALUES
+(1, 'Gói Trải Nghiệm Khởi Đầu', 50000.00, 3, 0, 1, 'Phù hợp quán nhỏ trải nghiệm đăng 3 tin thường trong 30 ngày.'),
+(2, 'Gói Tiêu Chuẩn Tuyển Dụng', 150000.00, 10, 2, 1, 'Gói phổ biến nhất: 10 tin thường + 2 tin tuyển gấp gắn huy hiệu nổi bật.'),
+(3, 'Gói Tuyển Gấp Thần Tốc VIP', 300000.00, 20, 5, 1, 'Ưu tiên hiển thị đầu trang với 5 tin khẩn cấp và 20 tin thường.'),
+(4, 'Gói Doanh Nghiệp Mở Rộng', 800000.00, 60, 15, 1, 'Dành cho chuỗi cửa hàng tuyển số lượng lớn sinh viên liên tục trong 2 tháng.'),
+(5, 'Gói Khuyến Mãi Ngừng Bán', 10000.00, 1, 0, 0, 'Gói khuyến mại cũ đã ngừng kinh doanh (dùng test kiểm tra bộ lọc active).')
 AS `new_row`
 ON DUPLICATE KEY UPDATE `name` = `new_row`.`name`, `price` = `new_row`.`price`, `is_active` = `new_row`.`is_active`;
 
@@ -168,35 +118,35 @@ ON DUPLICATE KEY UPDATE `name` = `new_row`.`name`, `price` = `new_row`.`price`, 
 -- 6. USERS (15 Tài khoản kiểm thử cho 4 Role + Edge Cases)
 -- BCrypt Hash: $2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO => Password@123
 -- ----------------------------------------------------------------------------
-INSERT INTO `users` (`id`, `username`, `email`, `google_subject`, `password_hash`, `full_name`, `date_of_birth`, `phone_number`, `gender`, `avatar_url`, `account_status`, `email_verified_at`, `phone_verified_at`, `role_id`, `created_at`, `updated_at`) VALUES
-('usr-admin-01', 'admin.campusjob', 'admin@campusjob.vn', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Ban Quản Trị Hệ Thống', '1990-01-01', '0900000001', 'MALE', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb', 'ACTIVE', NOW(), NOW(), 1, NOW(), NOW()),
-('usr-staff-01', 'moderator.hieu', 'moderator@campusjob.vn', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Nguyễn Minh Hiếu (Kiểm Duyệt Viên)', '1998-05-12', '0900000002', 'MALE', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d', 'ACTIVE', NOW(), NOW(), 2, NOW(), NOW()),
-('usr-rec-01', 'recruiter.coffeehouse', 'hr@thecoffeehouse.vn', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'The Coffee House Tuyển Dụng', '1992-04-15', '0901234501', 'MALE', 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-02', 'recruiter.phuclong', 'careers@phuclong.com.vn', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Phúc Long Coffee & Tea', '1991-08-20', '0901234502', 'FEMALE', 'https://images.unsplash.com/photo-1554118811-1e0d58224f24', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-03', 'recruiter.banhmicoba', 'banhmicoba@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Bánh Mì Chảo Cô Ba (Cửa hàng)', '1988-12-10', '0901234503', 'FEMALE', 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-04', 'recruiter.giasukhoitri', 'khoitri.edu@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Thầy Nguyễn Văn Khởi (Gia sư)', '1985-07-22', '0901234504', 'MALE', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-05', 'recruiter.fashion20s', 'shop20s.fashion@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Tiệm Thời Trang 20s (Hết Quota)', '1995-11-03', '0901234505', 'FEMALE', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330', 'ACTIVE', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-rec-06', 'recruiter.blocked', 'spammer.recruiter@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Đơn Vị Vi Phạm (Bị Khóa)', '1990-09-09', '0901234506', 'OTHER', NULL, 'BLOCKED', NOW(), NOW(), 4, NOW(), NOW()),
-('usr-sv-01', 'seeker.khanh', 'duykhanh.student@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Bùi Duy Khánh', '2004-03-15', '0981234501', 'MALE', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-02', 'seeker.hieu', 'minhhieu.student@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Nguyễn Minh Hiếu', '2004-07-20', '0981234502', 'MALE', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-03', 'seeker.cuong', 'vancuong.student@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Trần Văn Cường', '2003-10-12', '0981234503', 'MALE', 'https://images.unsplash.com/photo-1527980965255-d3b416303d12', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-04', 'seeker.hoang', 'huyhoang.student@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Nguyễn Huy Hoàng', '2004-12-05', '0981234504', 'MALE', 'https://images.unsplash.com/photo-1580489944761-15a19d654956', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-05', 'seeker.trang', 'thutrang.student@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Phạm Thu Trang', '2004-09-18', '0981234505', 'FEMALE', 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW()),
-('usr-sv-06', 'seeker.unverified', 'unverified.ghost@gmail.com', NULL, '$2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Tài Khoản Ảo Chưa Xác Thực', '2005-01-01', '0981234506', 'OTHER', NULL, 'PENDING_VERIFICATION', NULL, NULL, 3, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 3 DAY)),
-('usr-sv-07', 'seeker.google', 'google.user@gmail.com', 'google-oauth2|10987654321', NULL, 'Lê Hoàng Nam (Google Auth)', '2004-06-25', '0981234507', 'MALE', 'https://images.unsplash.com/photo-1628157582853-a796fa650a6a', 'ACTIVE', NOW(), NOW(), 3, NOW(), NOW())
+INSERT INTO `users` (`id`, `username`, `email`, `google_subject`, `password_hash`, `full_name`, `date_of_birth`, `phone_number`, `gender`, `avatar_url`, `account_status`, `email_verified_at`, `role_id`, `created_at`, `updated_at`) VALUES
+('usr-admin-01', 'admin.campusjob', 'admin@campusjob.vn', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Ban Quản Trị Hệ Thống', '1990-01-01', '0900000001', 'MALE', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb', 'ACTIVE', NOW(), 1, NOW(), NOW()),
+('usr-staff-01', 'moderator.hieu', 'moderator@campusjob.vn', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Nguyễn Minh Hiếu (Kiểm Duyệt Viên)', '1998-05-12', '0900000002', 'MALE', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d', 'ACTIVE', NOW(), 2, NOW(), NOW()),
+('usr-rec-01', 'recruiter.coffeehouse', 'hr@thecoffeehouse.vn', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'The Coffee House Tuyển Dụng', '1992-04-15', '0901234501', 'MALE', 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb', 'ACTIVE', NOW(), 4, NOW(), NOW()),
+('usr-rec-02', 'recruiter.phuclong', 'careers@phuclong.com.vn', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Phúc Long Coffee & Tea', '1991-08-20', '0901234502', 'FEMALE', 'https://images.unsplash.com/photo-1554118811-1e0d58224f24', 'ACTIVE', NOW(), 4, NOW(), NOW()),
+('usr-rec-03', 'recruiter.banhmicoba', 'banhmicoba@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Bánh Mì Chảo Cô Ba (Cửa hàng)', '1988-12-10', '0901234503', 'FEMALE', 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5', 'ACTIVE', NOW(), 4, NOW(), NOW()),
+('usr-rec-04', 'recruiter.giasukhoitri', 'khoitri.edu@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Thầy Nguyễn Văn Khởi (Gia sư)', '1985-07-22', '0901234504', 'MALE', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e', 'ACTIVE', NOW(), 4, NOW(), NOW()),
+('usr-rec-05', 'recruiter.fashion20s', 'shop20s.fashion@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Tiệm Thời Trang 20s (Hết Quota)', '1995-11-03', '0901234505', 'FEMALE', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330', 'ACTIVE', NOW(), 4, NOW(), NOW()),
+('usr-rec-06', 'recruiter.blocked', 'spammer.recruiter@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Đơn Vị Vi Phạm (Bị Khóa)', '1990-09-09', '0901234506', 'OTHER', NULL, 'BLOCKED', NOW(), 4, NOW(), NOW()),
+('usr-sv-01', 'seeker.khanh', 'duykhanh.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Bùi Duy Khánh', '2004-03-15', '0981234501', 'MALE', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde', 'ACTIVE', NOW(), 3, NOW(), NOW()),
+('usr-sv-02', 'seeker.hieu', 'minhhieu.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Nguyễn Minh Hiếu', '2004-07-20', '0981234502', 'MALE', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61', 'ACTIVE', NOW(), 3, NOW(), NOW()),
+('usr-sv-03', 'seeker.cuong', 'vancuong.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Trần Văn Cường', '2003-10-12', '0981234503', 'MALE', 'https://images.unsplash.com/photo-1527980965255-d3b416303d12', 'ACTIVE', NOW(), 3, NOW(), NOW()),
+('usr-sv-04', 'seeker.hoang', 'huyhoang.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Nguyễn Huy Hoàng', '2004-12-05', '0981234504', 'MALE', 'https://images.unsplash.com/photo-1580489944761-15a19d654956', 'ACTIVE', NOW(), 3, NOW(), NOW()),
+('usr-sv-05', 'seeker.trang', 'thutrang.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Phạm Thu Trang', '2004-09-18', '0981234505', 'FEMALE', 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80', 'ACTIVE', NOW(), 3, NOW(), NOW()),
+('usr-sv-06', 'seeker.unverified', 'unverified.ghost@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Tài Khoản Ảo Chưa Xác Thực', '2005-01-01', '0981234506', 'OTHER', NULL, 'PENDING_VERIFICATION', NULL, 3, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 3 DAY)),
+('usr-sv-07', 'seeker.google', 'google.user@gmail.com', 'google-oauth2|10987654321', NULL, 'Lê Hoàng Nam (Google Auth)', '2004-06-25', '0981234507', 'MALE', 'https://images.unsplash.com/photo-1628157582853-a796fa650a6a', 'ACTIVE', NOW(), 3, NOW(), NOW())
 AS `new_row`
-ON DUPLICATE KEY UPDATE `username` = `new_row`.`username`, `password_hash` = `new_row`.`password_hash`, `account_status` = `new_row`.`account_status`, `email_verified_at` = `new_row`.`email_verified_at`;
+ON DUPLICATE KEY UPDATE `username` = `new_row`.`username`, `account_status` = `new_row`.`account_status`, `email_verified_at` = `new_row`.`email_verified_at`;
 
 -- ----------------------------------------------------------------------------
 -- 7. RECRUITER (Hồ sơ Nhà tuyển dụng — Point GIS Hà Nội)
 -- ----------------------------------------------------------------------------
-INSERT INTO `recruiter` (`id`, `company_name`, `company_address`, `location`, `description`, `logo_url`, `website_url`, `is_verified`, `citizen_id_hash`, `citizen_id_masked`, `citizen_id_encrypted`, `verified_full_name`, `cccd_expiry_date`, `face_match_score`, `verified_at`, `privacy_consent_at`) VALUES
-('usr-rec-01', 'The Coffee House Hà Nội', 'Số 241 Xuân Thủy, Phường Dịch Vọng Hậu, Quận Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 'Chuỗi cà phê trải nghiệm hàng đầu với môi trường làm việc năng động, linh hoạt cho sinh viên.', 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb', 'https://thecoffeehouse.com', 1, 'hash_rec_01', '079***001', 'enc_001', 'Nguyễn Văn Thịnh', '2030-12-31', 96.50, NOW(), NOW()),
-('usr-rec-02', 'Phúc Long Tea & Coffee Chùa Bộc', 'Số 82 Chùa Bộc, Phường Quang Trung, Quận Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 'Thương hiệu trà và cà phê đậm vị Việt, hỗ trợ đăng ký ca làm linh hoạt theo lịch học.', 'https://images.unsplash.com/photo-1554118811-1e0d58224f24', 'https://phuclong.com.vn', 1, 'hash_rec_02', '079***002', 'enc_002', 'Trần Thị Thu Thảo', '2032-05-15', 98.20, NOW(), NOW()),
-('usr-rec-03', 'Quán Bánh Mì Chảo Cô Ba', 'Số 15 Ngõ 130 Xuân Thủy, Dịch Vọng Hậu, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 'Quán ăn phục vụ sinh viên khu vực Cầu Giấy, tuyển nhân viên chạy bàn và phụ bếp buổi sáng/trưa.', 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5', NULL, 1, 'hash_rec_03', '079***003', 'enc_003', 'Nguyễn Thị Ba', '2028-10-20', 94.00, NOW(), NOW()),
-('usr-rec-04', 'Trung Tâm Gia Sư Khởi Trí', 'Số 120 Nguyễn Trãi, Thượng Đình, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 'Kết nối gia sư sinh viên giỏi từ ĐH Quốc Gia, ĐH Bách Khoa dạy kèm Toán, Lý, Hóa, Tiếng Anh.', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e', 'https://khoitri.edu.vn', 1, 'hash_rec_04', '079***004', 'enc_004', 'Nguyễn Văn Khởi', '2029-08-30', 97.00, NOW(), NOW()),
-('usr-rec-05', 'Tiệm Thời Trang Nữ 20s', 'Số 45 Phố Huế, Hàng Bài, Hai Bà Trưng, Hà Nội', ST_GeomFromText('POINT(21.0112 105.8521)', 4326), 'Shop thời trang phong cách trẻ, cần tuyển nhân viên trực fanpage chốt đơn và bán hàng part-time.', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330', NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
-('usr-rec-06', 'Cửa Hàng Điện Tử FastTech (Vi phạm)', 'Số 10 Kim Mã, Giảng Võ, Ba Đình, Hà Nội', ST_GeomFromText('POINT(21.0355 105.8342)', 4326), 'Tài khoản giả mạo đăng tin thu phí ứng viên, đã bị hệ thống khóa.', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
+INSERT INTO `recruiter` (`id`, `company_name`, `company_address`, `location`, `description`, `logo_url`, `website_url`, `is_verified`, `citizen_id_hash`, `citizen_id_masked`, `citizen_id_encrypted`, `verified_full_name`, `cccd_expiry_date`, `verified_at`, `privacy_consent_at`) VALUES
+('usr-rec-01', 'The Coffee House Hà Nội', 'Số 241 Xuân Thủy, Phường Dịch Vọng Hậu, Quận Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0368 105.7832)', 4326), 'Chuỗi cà phê trải nghiệm hàng đầu với môi trường làm việc năng động, linh hoạt cho sinh viên.', 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb', 'https://thecoffeehouse.com', 1, 'hash_rec_01', '079***001', 'enc_001', 'Nguyễn Văn Thịnh', '2030-12-31', NOW(), NOW()),
+('usr-rec-02', 'Phúc Long Tea & Coffee Chùa Bộc', 'Số 82 Chùa Bộc, Phường Quang Trung, Quận Đống Đa, Hà Nội', ST_GeomFromText('POINT(21.0185 105.8272)', 4326), 'Thương hiệu trà và cà phê đậm vị Việt, hỗ trợ đăng ký ca làm linh hoạt theo lịch học.', 'https://images.unsplash.com/photo-1554118811-1e0d58224f24', 'https://phuclong.com.vn', 1, 'hash_rec_02', '079***002', 'enc_002', 'Trần Thị Thu Thảo', '2032-05-15', NOW(), NOW()),
+('usr-rec-03', 'Quán Bánh Mì Chảo Cô Ba', 'Số 15 Ngõ 130 Xuân Thủy, Dịch Vọng Hậu, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 'Quán ăn phục vụ sinh viên khu vực Cầu Giấy, tuyển nhân viên chạy bàn và phụ bếp buổi sáng/trưa.', 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5', NULL, 1, 'hash_rec_03', '079***003', 'enc_003', 'Nguyễn Thị Ba', '2028-10-20', NOW(), NOW()),
+('usr-rec-04', 'Trung Tâm Gia Sư Khởi Trí', 'Số 120 Nguyễn Trãi, Thượng Đình, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 'Kết nối gia sư sinh viên giỏi từ ĐH Quốc Gia, ĐH Bách Khoa dạy kèm Toán, Lý, Hóa, Tiếng Anh.', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e', 'https://khoitri.edu.vn', 1, 'hash_rec_04', '079***004', 'enc_004', 'Nguyễn Văn Khởi', '2029-08-30', NOW(), NOW()),
+('usr-rec-05', 'Tiệm Thời Trang Nữ 20s', 'Số 45 Phố Huế, Hàng Bài, Hai Bà Trưng, Hà Nội', ST_GeomFromText('POINT(21.0112 105.8521)', 4326), 'Shop thời trang phong cách trẻ, cần tuyển nhân viên trực fanpage chốt đơn và bán hàng part-time.', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330', NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+('usr-rec-06', 'Cửa Hàng Điện Tử FastTech (Vi phạm)', 'Số 10 Kim Mã, Giảng Võ, Ba Đình, Hà Nội', ST_GeomFromText('POINT(21.0355 105.8342)', 4326), 'Tài khoản giả mạo đăng tin thu phí ứng viên, đã bị hệ thống khóa.', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
 AS `new_row`
 ON DUPLICATE KEY UPDATE `company_name` = `new_row`.`company_name`, `company_address` = `new_row`.`company_address`, `is_verified` = `new_row`.`is_verified`;
 
@@ -406,8 +356,18 @@ AS `new_row`
 ON DUPLICATE KEY UPDATE `quantity_change` = `new_row`.`quantity_change`;
 
 -- ============================================================================
--- (Các bảng test đã được dọn sạch hoàn toàn ở bước 0 bằng TRUNCATE TABLE)
+-- Dọn dữ liệu trước khi nạp lại các tin và hồ sơ ứng tuyển mẫu.
 -- ============================================================================
+DELETE FROM `review` WHERE `id` >= 200;
+DELETE FROM `application_criteria_results` WHERE `id` >= 200;
+DELETE FROM `ai_screening_tasks` WHERE `id` >= 200;
+DELETE FROM `application_status_history` WHERE `id` >= 200;
+DELETE FROM `applications` WHERE `id` >= 200;
+DELETE FROM `saved_job` WHERE `job_id` >= 200;
+DELETE FROM `job_candidate_criteria` WHERE `id` >= 200;
+DELETE FROM `job_recurring_shifts` WHERE `id` >= 3000;
+DELETE FROM `job_time_slots` WHERE `id` >= 2000;
+DELETE FROM `jobs` WHERE `id` >= 200;
 
 -- ----------------------------------------------------------------------------
 -- 19. JOBS (28 Công việc đa dạng — Đầy đủ 3 Loại hình tuyển dụng, Phân trang, Trạng thái)

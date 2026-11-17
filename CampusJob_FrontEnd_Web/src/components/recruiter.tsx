@@ -384,7 +384,7 @@ export function RecruiterShell({
 
               <a
                 href="#/r/packages"
-                className="flex items-center gap-1.5 rounded-full bg-snow px-3.5 py-1.5 text-xs font-semibold text-navy hover:bg-mist lg:hidden"
+                className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-snow px-3.5 py-1.5 text-xs font-semibold text-navy hover:bg-mist lg:hidden"
               >
                 <span>Số dư:</span>
                 <b className="text-brand">{recruiter.quota.normal} thường</b>
@@ -405,7 +405,7 @@ export function RecruiterShell({
           </div>
 
           {/* Mobile Navigation */}
-          <nav className="flex gap-1 overflow-x-auto px-4 pb-3 lg:hidden" aria-label="Chức năng nhà tuyển dụng">
+          <nav className="flex gap-1 overflow-x-auto px-4 pb-3 lg:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Chức năng nhà tuyển dụng">
             {recruiterNav.map((n) => (
               <a
                 key={n.key}
@@ -425,8 +425,8 @@ export function RecruiterShell({
         {/* Content Canvas */}
         <main className={`min-w-0 flex-1 px-5 lg:px-8 ${compact ? "py-4" : "py-7"}`}>
           <div className="mx-auto max-w-[1280px]">
-            <div className={`${compact ? "mb-3.5" : "mb-7"} flex flex-wrap items-end justify-between gap-3`}>
-              <div>
+            <div className={`${compact ? "mb-3.5" : "mb-7"} flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between`}>
+              <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
                   {eyebrow[active] ?? "Nhà tuyển dụng"}
                 </p>
@@ -443,7 +443,7 @@ export function RecruiterShell({
                   </p>
                 )}
               </div>
-              {action}
+              {action && <div className="shrink-0">{action}</div>}
             </div>
             {children}
           </div>
