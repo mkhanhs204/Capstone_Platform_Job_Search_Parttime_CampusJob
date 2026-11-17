@@ -56,11 +56,18 @@ public class AutoCompleteOverdueApplicationsHandler(
 
             var jobTitle = string.IsNullOrWhiteSpace(application.Job?.Title)
                 ? $"Job #{application.JobId}" : application.Job.Title;
+            var completionContent = application.JobRecurringShift is { } recurring
+                ? string.IsNullOrWhiteSpace(recurring.ShiftName)
+                    ? $"Lịch làm việc định kỳ cho công việc '{jobTitle}' đã được hệ thống tự động hoàn thành sau 72 giờ."
+                    : $"Lịch làm việc định kỳ '{recurring.ShiftName}' cho công việc '{jobTitle}' đã được hệ thống tự động hoàn thành sau 72 giờ."
+                : application.JobTimeSlot is { } slot
+                    ? $"Ca làm việc ngày {slot.WorkDate:dd/MM/yyyy} cho công việc '{jobTitle}' đã được hệ thống tự động hoàn thành sau 72 giờ."
+                    : $"Công việc '{jobTitle}' đã được hệ thống tự động hoàn thành sau 72 giờ.";
             await applicationRepository.AddNotificationWithOutboxAsync(new Notification
             {
                 UserId = application.JobSeekerId, NotificationType = "SHIFT_COMPLETED",
-                Title = "Work shift automatically completed",
-                Content = $"Your shift for '{jobTitle}' on {application.JobTimeSlot.WorkDate:yyyy-MM-dd} was automatically completed after 72 hours.",
+                Title = "Tự động hoàn thành công việc",
+                Content = completionContent,
                 CreatedAtUtc = nowUtc
             }, new NotificationOutbox
             {
@@ -69,7 +76,9 @@ public class AutoCompleteOverdueApplicationsHandler(
                 Payload = JsonSerializer.Serialize(new
                 {
                     applicationId = application.Id, jobId = application.JobId,
-                    jobTimeSlotId = application.JobTimeSlotId, newStatus = "COMPLETED",
+                    jobTimeSlotId = application.JobTimeSlotId,
+                    jobRecurringShiftId = application.JobRecurringShiftId,
+                    newStatus = "COMPLETED",
                     completedAtUtc = nowUtc, autoCompleted = true
                 }),
                 DeliveryStatus = NotificationOutboxDeliveryStatus.Pending, CreatedAtUtc = nowUtc

@@ -30,7 +30,6 @@ public record JobCandidateCriterionDetailDto(
 
 public record RecruiterJobDetailDto
 {
-    public string? CoverImageUrl { get; init; }
     public long Id { get; init; }
     public string RecruiterId { get; init; } = string.Empty;
     public int CategoryId { get; init; }

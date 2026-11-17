@@ -11,7 +11,7 @@ import '../models/user_model.dart';
 
 class AuthProvider extends ChangeNotifier {
   static const String roleNotAllowedMessage =
-      'Ứng dụng chỉ hỗ trợ đăng nhập tài khoản Người tìm kiếm việc làm và Nhà tuyển dụng.';
+      'Ứng dụng di động chỉ hỗ trợ Người tìm kiếm việc làm và Nhà tuyển dụng. Quản lý vận hành & Quản trị viên vui lòng sử dụng Web App.';
 
   AuthProvider({
     Dio? dio,
@@ -25,6 +25,7 @@ class AuthProvider extends ChangeNotifier {
   Dio get _dio => _dioOverride ?? ApiClient().dio;
 
   UserAuthDto? _currentUser;
+  bool _isGuest = false;
   bool _isLoading = false;
   bool _isInitialized = false;
   String? _errorMessage;
@@ -33,12 +34,26 @@ class AuthProvider extends ChangeNotifier {
   String? _pendingGoogleAuthUrl;
 
   UserAuthDto? get currentUser => _currentUser;
+  bool get isGuest => _isGuest && !isAuthenticated;
   bool get isLoading => _isLoading;
   bool get isInitialized => _isInitialized;
   String? get errorMessage => _errorMessage;
   String? get pendingGoogleAuthUrl => _pendingGoogleAuthUrl;
   bool get isAuthenticated =>
       _currentUser != null && _currentUser!.isAllowedLoginRole;
+
+  void enterGuestMode() {
+    _isGuest = true;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  void exitGuestMode() {
+    if (_isGuest) {
+      _isGuest = false;
+      notifyListeners();
+    }
+  }
 
   void clearError() {
     if (_errorMessage != null) {
@@ -154,6 +169,7 @@ class AuthProvider extends ChangeNotifier {
         await _storage.saveCachedUser(jsonEncode(result.user.toJson()));
 
         _currentUser = result.user;
+        _isGuest = false;
         _isLoading = false;
         notifyListeners();
         return true;
@@ -189,6 +205,7 @@ class AuthProvider extends ChangeNotifier {
     await _storage.saveCachedUser(jsonEncode(result.user.toJson()));
 
     _currentUser = result.user;
+    _isGuest = false;
     _errorMessage = null;
     notifyListeners();
     return true;
@@ -747,10 +764,12 @@ class AuthProvider extends ChangeNotifier {
     );
   }
 
-  /// Cập nhật thông tin tài khoản chung (Họ tên, SĐT) dùng chung cho cả 2 role
+  /// Cập nhật thông tin tài khoản chung (Họ tên, SĐT, Ngày sinh, Giới tính) dùng chung cho cả 2 role
   Future<bool> updateAccountProfile({
     required String fullName,
     String? phoneNumber,
+    String? dateOfBirth,
+    String? gender,
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -763,8 +782,9 @@ class AuthProvider extends ChangeNotifier {
           'fullName': fullName.trim(),
           'phoneNumber':
               phoneNumber?.trim().isEmpty == true ? null : phoneNumber?.trim(),
-          'dateOfBirth': null,
-          'gender': null,
+          'dateOfBirth':
+              dateOfBirth?.trim().isEmpty == true ? null : dateOfBirth?.trim(),
+          'gender': gender?.trim().isEmpty == true ? null : gender?.trim(),
         },
       );
 
@@ -784,6 +804,20 @@ class AuthProvider extends ChangeNotifier {
     _isLoading = false;
     notifyListeners();
     return false;
+  }
+
+  /// Tải lại thông tin User hiện tại từ /api/account/profile
+  Future<void> refreshAccountProfile() async {
+    try {
+      final response = await _dio.get(ApiEndpoints.accountProfile);
+      if (response.statusCode == 200 && response.data != null) {
+        _currentUser = UserAuthDto.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+        await _storage.saveCachedUser(jsonEncode(_currentUser!.toJson()));
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   /// Tải ảnh đại diện dùng API AccountController (/api/account/avatar)
@@ -846,6 +880,7 @@ class AuthProvider extends ChangeNotifier {
     }
     await _storage.clearAuthSession();
     _currentUser = null;
+    _isGuest = false;
     _errorMessage = null;
     notifyListeners();
   }

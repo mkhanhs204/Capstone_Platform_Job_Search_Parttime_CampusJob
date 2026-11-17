@@ -11,10 +11,17 @@ public static class ApplicationAutoCompletionPolicy
 
     public static bool IsEligible(ApplicationEntity application, DateTime nowUtc)
     {
-        var shift = application.JobTimeSlot;
-        return application.Status == ApplicationStatus.Confirmed && IsValidShift(shift) &&
-            nowUtc >= DateTime.MinValue.Add(GracePeriod) &&
-            VietnamTimeHelper.GetShiftEndUtc(shift) <= nowUtc.Subtract(GracePeriod);
+        if (application.Status != ApplicationStatus.Confirmed || nowUtc < DateTime.MinValue.Add(GracePeriod))
+            return false;
+
+        var cutoffUtc = nowUtc.Subtract(GracePeriod);
+        if (application.JobTimeSlot is { } shift)
+            return IsValidShift(shift) && VietnamTimeHelper.GetShiftEndUtc(shift) <= cutoffUtc;
+
+        if (application.JobRecurringShift is { } recurring)
+            return VietnamTimeHelper.GetRecurringShiftWindowUtc(recurring) is { } window && window.EndUtc <= cutoffUtc;
+
+        return false;
     }
 
     // Shared with job posting and offer validation, including next-day end times.

@@ -34,11 +34,7 @@ public class MatchingCoordinator : IMatchingCoordinator
         GetMatchingJobsQuery query,
         CancellationToken cancellationToken = default)
     {
-        // 1. Tải danh sách công việc Active đã qua bộ lọc
-        var activeJobs = await _jobRepository.GetActiveJobsAsync(cancellationToken);
-        if (activeJobs.Count == 0) return Array.Empty<MatchingJobDto>();
-
-        // 2. Tải tùy chọn Preferences, lịch cá nhân và các ca đã chốt (CONFIRMED) của ứng viên
+        // 1. Tải tùy chọn Preferences, vị trí, lịch cá nhân và các ca đã chốt (CONFIRMED) của ứng viên trước
         JobSeekerPreference? prefs = null;
         var preferredCatIds = new HashSet<int>();
         var weeklySchedules = (IReadOnlyList<JobSeekerSchedule>)Array.Empty<JobSeekerSchedule>();
@@ -85,11 +81,22 @@ public class MatchingCoordinator : IMatchingCoordinator
 
         // Chuẩn bị thông số trọng số
         var maxDistanceKm = (double)(prefs?.MaxDistanceKm ?? 10.0m);
+        if (maxDistanceKm <= 0) maxDistanceKm = 10.0;
         var weightDist = (double)(prefs?.WeightDistance ?? 1.0m);
         var weightSal = (double)(prefs?.WeightSalary ?? 1.0m);
         var weightCat = (double)(prefs?.WeightCategory ?? 1.0m);
         var weightSched = (double)(prefs?.WeightSchedule ?? 1.0m);
         var expectedSalary = prefs?.ExpectedSalaryMin ?? query.PreferredSalary;
+
+        // 2. Tải danh sách công việc ứng viên (đã lọc không gian & giới hạn ứng viên ngay từ SQL trước khi Include graph)
+        var candidateLimit = Math.Clamp(query.Limit * 20, 200, 500);
+        var activeJobs = await _jobRepository.GetCandidateJobsForMatchingAsync(
+            seekerLocation.Latitude,
+            seekerLocation.Longitude,
+            maxDistanceKm,
+            candidateLimit,
+            cancellationToken);
+        if (activeJobs.Count == 0) return Array.Empty<MatchingJobDto>();
 
         var results = new List<MatchingJobDto>();
 
@@ -188,6 +195,11 @@ public class MatchingCoordinator : IMatchingCoordinator
             var equivalentHourlyRate = SalaryNormalizer.CalculateEquivalentHourlyRate(job);
             var salaryDisplay = SalaryNormalizer.FormatSalary(job.Salary, job.SalaryType);
             var effectiveJobLocation = isRemote ? seekerLocation : jobLocation;
+            var isFlexibleSchedule = job.JobType == JobType.ProjectDeadline;
+
+            // Giữ trọng số giảm nhẹ (0.5x) thay vì 0.0 để tránh thu hẹp mẫu số gây cực đoan điểm (100% hoặc 50%)
+            var effectiveWeightDistance = isRemote ? weightDist * 0.5 : weightDist;
+            var effectiveWeightSchedule = isFlexibleSchedule ? weightSched * 0.5 : weightSched;
 
             var scoreExp = _calculator.Calculate(
                 seekerLocation,
@@ -196,13 +208,15 @@ public class MatchingCoordinator : IMatchingCoordinator
                 expectedSalaryMin: expectedSalary,
                 isMatchingCategory: isCatMatch,
                 availabilityRatio: availabilityRatio,
-                weightDistance: isRemote ? 0.0 : weightDist,
+                weightDistance: effectiveWeightDistance,
                 weightSalary: weightSal,
                 weightCategory: weightCat,
-                weightSchedule: job.JobType == JobType.ProjectDeadline ? 0.0 : weightSched,
+                weightSchedule: effectiveWeightSchedule,
                 maxDistanceKm: maxDistanceKm,
                 salaryType: job.SalaryType,
-                originalSalary: job.Salary);
+                originalSalary: job.Salary,
+                isRemote: isRemote,
+                isFlexibleSchedule: isFlexibleSchedule);
 
             // Bổ sung highlight nếu là công việc Online / Từ xa
             if (isRemote)

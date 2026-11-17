@@ -39,6 +39,14 @@ public static class VietnamTimeHelper
             GetShiftEndUtc(workDates.Last, shift.StartTime, shift.EndTime));
     }
 
+    public static DateTime? GetRecurringFirstShiftEndUtc(JobRecurringShift shift)
+    {
+        var dates = GetRecurringWorkDates(shift.StartDate, shift.EndDate, shift.DaysOfWeek);
+        return dates is { } workDates
+            ? GetShiftEndUtc(workDates.First, shift.StartTime, shift.EndTime)
+            : null;
+    }
+
     public static (DateOnly First, DateOnly Last)? GetRecurringWorkDates(DateOnly startDate, DateOnly endDate, string? daysOfWeek)
     {
         if (endDate < startDate || string.IsNullOrWhiteSpace(daysOfWeek))

@@ -174,7 +174,7 @@ public class UpdateJobPostingHandlerTests
             Latitude = 10.8412,
             Longitude = 106.8099,
             Salary = 150000,
-            ExpiredAtUtc = DateTime.UtcNow.AddDays(10),
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(6),
             PublishNow = false,
             Shifts = new List<UpdateJobShiftInput>
             {

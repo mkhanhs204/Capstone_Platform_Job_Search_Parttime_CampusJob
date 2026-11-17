@@ -7,8 +7,12 @@ import '../../core/utils/date_formatter.dart';
 import '../../models/job_model.dart';
 import '../../models/shift_model.dart';
 import '../../providers/application_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/job_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/auth_prompt_dialog.dart';
+import '../../widgets/report_dialog.dart';
 import '../../widgets/shift_card.dart';
 
 class JobDetailScreen extends StatefulWidget {
@@ -30,6 +34,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<JobProvider>().fetchJobDetail(widget.jobId);
+      final auth = context.read<AuthProvider>();
+      if (auth.isAuthenticated && (auth.currentUser?.isJobSeeker ?? false)) {
+        final profileProvider = context.read<ProfileProvider>();
+        if (profileProvider.profile == null) {
+          profileProvider.fetchProfile();
+        }
+      }
     });
   }
 
@@ -40,6 +51,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   void _showApplyDialog(JobDetailDto job) {
+    final auth = context.read<AuthProvider>();
+    if (!auth.isAuthenticated) {
+      showGuestAuthPrompt(context, actionLabel: 'nộp đơn ứng tuyển việc làm');
+      return;
+    }
+
     final isProject = job.jobType == 3;
     final isRecurring = job.jobType == 2;
 
@@ -62,6 +79,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       return;
     }
 
+    final currentCv = context.read<ProfileProvider>().profile?.currentCv;
+    bool attachCurrentCv = currentCv != null;
+
     final targetSummary = isProject
         ? 'Ứng tuyển công việc theo dự án (Hạn: ${DateFormatter.formatDate(job.deadline)})'
         : isRecurring
@@ -70,77 +90,102 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Xác nhận ứng tuyển'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.sky,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                targetSummary,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: AppColors.primaryDark,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Xác nhận ứng tuyển'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.sky,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    targetSummary,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _coverLetterController,
+                  decoration: const InputDecoration(
+                    labelText: 'Lời nhắn gửi nhà tuyển dụng (tùy chọn)',
+                    hintText:
+                        'Giới thiệu ngắn gọn kinh nghiệm / lịch rảnh của bạn...',
+                  ),
+                  maxLines: 3,
+                ),
+                const SizedBox(height: 10),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: attachCurrentCv,
+                  onChanged: currentCv == null
+                      ? null
+                      : (v) => setDialogState(() => attachCurrentCv = v ?? false),
+                  title: const Text(
+                    'Đính kèm CV PDF mặc định',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    currentCv != null
+                        ? (currentCv.originalFileName ?? 'CV hiện tại.pdf')
+                        : 'Chưa có CV trong Hồ sơ (có thể bổ sung ở tab Tài khoản)',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _coverLetterController,
-              decoration: const InputDecoration(
-                labelText: 'Lời nhắn gửi nhà tuyển dụng (tùy chọn)',
-                hintText: 'Giới thiệu ngắn gọn kinh nghiệm / lịch rảnh của bạn...',
-              ),
-              maxLines: 3,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final appProvider = context.read<ApplicationProvider>();
+                final success = await appProvider.applyForShift(
+                  jobId: widget.jobId,
+                  jobTimeSlotId:
+                      (!isProject && !isRecurring) ? _selectedShift!.id : null,
+                  jobRecurringShiftId:
+                      isRecurring ? _selectedRecurring!.id : null,
+                  coverLetter: _coverLetterController.text,
+                  attachCurrentCv: attachCurrentCv,
+                );
+
+                if (!mounted) return;
+                if (success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Nộp đơn ứng tuyển thành công!'),
+                      backgroundColor: AppColors.success,
+                    ),
+                  );
+                  context.read<JobProvider>().fetchJobDetail(widget.jobId);
+                } else if (appProvider.errorMessage != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(appProvider.errorMessage!),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Gửi đơn'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final appProvider = context.read<ApplicationProvider>();
-              final success = await appProvider.applyForShift(
-                jobId: widget.jobId,
-                jobTimeSlotId:
-                    (!isProject && !isRecurring) ? _selectedShift!.id : null,
-                jobRecurringShiftId:
-                    isRecurring ? _selectedRecurring!.id : null,
-                coverLetter: _coverLetterController.text,
-              );
-
-              if (!mounted) return;
-              if (success) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Nộp đơn ứng tuyển thành công!'),
-                    backgroundColor: AppColors.success,
-                  ),
-                );
-                context.read<JobProvider>().fetchJobDetail(widget.jobId);
-              } else if (appProvider.errorMessage != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(appProvider.errorMessage!),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
-              }
-            },
-            child: const Text('Gửi đơn'),
-          ),
-        ],
       ),
     );
   }
@@ -169,13 +214,38 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         title: const Text('Chi tiết công việc'),
         actions: [
           IconButton(
+            tooltip: 'Báo cáo tin tuyển dụng',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () {
+              final auth = context.read<AuthProvider>();
+              if (!auth.isAuthenticated) {
+                showGuestAuthPrompt(context, actionLabel: 'báo cáo vi phạm');
+                return;
+              }
+              showReportDialog(
+                context,
+                targetType: 'JOB',
+                targetId: '${job.id}',
+                targetLabel: job.title,
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Lưu công việc',
             icon: Icon(
               job.isSaved
                   ? Icons.bookmark_rounded
                   : Icons.bookmark_border_rounded,
               color: job.isSaved ? AppColors.primary : AppColors.textPrimary,
             ),
-            onPressed: () => jobProvider.toggleSaveJob(job.id),
+            onPressed: () {
+              final auth = context.read<AuthProvider>();
+              if (!auth.isAuthenticated) {
+                showGuestAuthPrompt(context, actionLabel: 'lưu công việc này');
+                return;
+              }
+              jobProvider.toggleSaveJob(job.id);
+            },
           ),
         ],
       ),

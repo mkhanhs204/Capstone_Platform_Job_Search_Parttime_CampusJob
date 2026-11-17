@@ -54,12 +54,12 @@ export default function RAccount() {
     const file = e.target.files?.[0]
     if (!file) return
 
-    if (!file.type.startsWith("image/")) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setAvatarMsg({ type: "error", text: "Vui lòng chọn file hình ảnh hợp lệ (JPG, PNG, WebP)." })
       return
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setAvatarMsg({ type: "error", text: "Kích thước ảnh không được vượt quá 5MB." })
+    if (file.size > 2 * 1024 * 1024) {
+      setAvatarMsg({ type: "error", text: "Kích thước ảnh không được vượt quá 2MB." })
       return
     }
 
@@ -84,16 +84,22 @@ export default function RAccount() {
     e.preventDefault()
     const n: Record<string, string> = {}
     if (!f.name.trim()) n.name = "Vui lòng nhập họ và tên người phụ trách."
-    if (f.phone && !/^(0|\+84)\d{9,10}$/.test(f.phone.replace(/\s/g, ""))) {
-      n.phone = "Số điện thoại chưa hợp lệ."
+    else if (f.name.trim().length > 100) n.name = "Họ và tên không được vượt quá 100 ký tự."
+    const cleanedPhone = f.phone.trim().replace(/[\s-]/g, "")
+    if (cleanedPhone && !/^(0|\+84)(3|5|7|8|9)\d{8}$/.test(cleanedPhone)) {
+      n.phone = "Số điện thoại di động chưa hợp lệ (10 chữ số, VD: 0912345678 hoặc +84912345678)."
     }
     if (f.dateOfBirth) {
       const birth = new Date(f.dateOfBirth)
       const now = new Date()
-      let age = now.getFullYear() - birth.getFullYear()
-      const m = now.getMonth() - birth.getMonth()
-      if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--
-      if (age < 18 || age > 100) n.dateOfBirth = "Người đại diện tuyển dụng cần đủ 18 tuổi trở lên."
+      if (birth > now) {
+        n.dateOfBirth = "Ngày sinh không được ở tương lai."
+      } else {
+        let age = now.getFullYear() - birth.getFullYear()
+        const m = now.getMonth() - birth.getMonth()
+        if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--
+        if (age < 18 || age > 100) n.dateOfBirth = "Người đại diện tuyển dụng cần đủ 18 tuổi trở lên."
+      }
     }
 
     setPe(n)

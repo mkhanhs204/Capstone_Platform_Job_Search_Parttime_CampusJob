@@ -16,6 +16,8 @@ public sealed class GetRecruiterCandidateCvAccessHandler(ICurrentUser currentUse
     {
         if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.UserId))
             throw new AppException(ErrorCode.AuthenticationRequired);
+
+        JobPostingValidationRules.EnsurePositiveJobAndApplicationId(query.JobId, query.ApplicationId);
         var job = await jobs.GetByIdAsync(query.JobId, cancellationToken)
             ?? throw new AppException(ErrorCode.JobNotFound);
         if (!string.Equals(job.RecruiterId, currentUser.UserId, StringComparison.Ordinal))

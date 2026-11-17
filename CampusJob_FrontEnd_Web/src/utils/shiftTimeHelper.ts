@@ -4,7 +4,7 @@
  */
 
 export const MIN_SHIFT_DURATION_MINUTES = 60
-export const MAX_SHIFT_DURATION_MINUTES = 12 * 60
+export const MAX_SHIFT_DURATION_MINUTES = 10 * 60
 
 /**
  * Normalizes a time string ("HH:mm" or "HH:mm:ss") to "HH:mm".

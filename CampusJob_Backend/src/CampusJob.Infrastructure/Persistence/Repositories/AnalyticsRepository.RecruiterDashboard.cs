@@ -6,20 +6,35 @@ namespace CampusJob.Infrastructure.Persistence.Repositories;
 
 public sealed partial class AnalyticsRepository
 {
-    public async Task<RecruiterDashboardDto> GetRecruiterDashboardAsync(string recruiterId, CancellationToken cancellationToken = default)
+    public async Task<RecruiterDashboardDto> GetRecruiterDashboardAsync(
+        string recruiterId,
+        string? range = null,
+        CancellationToken cancellationToken = default)
     {
         var jobsQuery = context.Jobs.AsNoTracking().Where(j => j.RecruiterId == recruiterId);
         var appsQuery = context.Applications.AsNoTracking().Where(a => a.Job.RecruiterId == recruiterId);
+
+        var normalizedRange = (range ?? "7d").Trim().ToLowerInvariant();
+        var vnNow = DateTime.UtcNow.AddHours(7);
+        var todayVn = vnNow.Date;
+        var rangeStartUtc = normalizedRange switch
+        {
+            "today" => todayVn.AddHours(-7),
+            "30d" => todayVn.AddDays(-29).AddHours(-7),
+            _ => todayVn.AddDays(-6).AddHours(-7),
+        };
+        var rangeEndUtc = todayVn.AddDays(1).AddHours(-7);
+        var rangeAppsQuery = appsQuery.Where(a => a.AppliedAtUtc >= rangeStartUtc && a.AppliedAtUtc < rangeEndUtc);
 
         var openJobsCount = await jobsQuery.CountAsync(j => j.Status == JobStatus.Open, cancellationToken);
         var totalJobsCount = await jobsQuery.CountAsync(cancellationToken);
 
         var pendingCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
-        var offeredCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Offered, cancellationToken);
-        var confirmedCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Confirmed, cancellationToken);
-        var completedCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Completed, cancellationToken);
-        var rejectedCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Rejected || a.Status == ApplicationStatus.Declined || a.Status == ApplicationStatus.CancelledConflict || a.Status == ApplicationStatus.Withdrawn, cancellationToken);
-        var totalApplicationsCount = await appsQuery.CountAsync(cancellationToken);
+        var offeredCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Offered, cancellationToken);
+        var confirmedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Confirmed, cancellationToken);
+        var completedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Completed, cancellationToken);
+        var rejectedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Rejected || a.Status == ApplicationStatus.Declined || a.Status == ApplicationStatus.CancelledConflict || a.Status == ApplicationStatus.Withdrawn, cancellationToken);
+        var totalApplicationsCount = await rangeAppsQuery.CountAsync(cancellationToken);
 
         var quota = await context.RecruiterQuotas.AsNoTracking()
             .FirstOrDefaultAsync(q => q.RecruiterId == recruiterId, cancellationToken);
@@ -60,37 +75,88 @@ public sealed partial class AnalyticsRepository
             ))
             .ToListAsync(cancellationToken);
 
-        var todayUtc = DateTime.UtcNow.Date;
-        var sevenDaysAgoUtc = todayUtc.AddDays(-6);
-        var nextDayUtc = todayUtc.AddDays(1);
+        List<RecruiterDashboardTrendDto> weeklyTrends;
 
-        var appDates = await appsQuery
-            .Where(a => a.AppliedAtUtc >= sevenDaysAgoUtc && a.AppliedAtUtc < nextDayUtc)
-            .Select(a => a.AppliedAtUtc)
-            .ToListAsync(cancellationToken);
+        if (normalizedRange == "today")
+        {
+            var startUtc = todayVn.AddHours(-7);
+            var endUtc = startUtc.AddDays(1);
+            var appTimes = await appsQuery
+                .Where(a => a.AppliedAtUtc >= startUtc && a.AppliedAtUtc < endUtc)
+                .Select(a => a.AppliedAtUtc)
+                .ToListAsync(cancellationToken);
 
-        var trendGroups = appDates
-            .GroupBy(d => d.Date)
-            .ToDictionary(g => g.Key, g => g.Count());
+            var bucketCounts = appTimes
+                .GroupBy(t => t.AddHours(7).Hour / 4)
+                .ToDictionary(g => g.Key, g => g.Count());
 
-        var weeklyTrends = Enumerable.Range(0, 7)
-            .Select(offset =>
-            {
-                var date = sevenDaysAgoUtc.AddDays(offset);
-                var count = trendGroups.TryGetValue(date, out var c) ? c : 0;
-                var dayLabel = date.DayOfWeek switch
+            weeklyTrends = Enumerable.Range(0, 6)
+                .Select(bucket =>
                 {
-                    DayOfWeek.Monday => "T2",
-                    DayOfWeek.Tuesday => "T3",
-                    DayOfWeek.Wednesday => "T4",
-                    DayOfWeek.Thursday => "T5",
-                    DayOfWeek.Friday => "T6",
-                    DayOfWeek.Saturday => "T7",
-                    _ => "CN"
-                };
-                return new RecruiterDashboardTrendDto(date.ToString("yyyy-MM-dd"), dayLabel, count);
-            })
-            .ToList();
+                    var hour = bucket * 4;
+                    var count = bucketCounts.TryGetValue(bucket, out var c) ? c : 0;
+                    return new RecruiterDashboardTrendDto(todayVn.ToString("yyyy-MM-dd"), $"{hour:D2}h", count);
+                })
+                .ToList();
+        }
+        else if (normalizedRange == "30d")
+        {
+            var startVn = todayVn.AddDays(-29);
+            var startUtc = startVn.AddHours(-7);
+            var endUtc = todayVn.AddDays(1).AddHours(-7);
+
+            var appDates = await appsQuery
+                .Where(a => a.AppliedAtUtc >= startUtc && a.AppliedAtUtc < endUtc)
+                .Select(a => a.AppliedAtUtc)
+                .ToListAsync(cancellationToken);
+
+            var trendGroups = appDates
+                .GroupBy(d => d.AddHours(7).Date)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            weeklyTrends = Enumerable.Range(0, 30)
+                .Select(offset =>
+                {
+                    var date = startVn.AddDays(offset);
+                    var count = trendGroups.TryGetValue(date, out var c) ? c : 0;
+                    return new RecruiterDashboardTrendDto(date.ToString("yyyy-MM-dd"), date.ToString("dd/MM"), count);
+                })
+                .ToList();
+        }
+        else
+        {
+            var startVn = todayVn.AddDays(-6);
+            var startUtc = startVn.AddHours(-7);
+            var endUtc = todayVn.AddDays(1).AddHours(-7);
+
+            var appDates = await appsQuery
+                .Where(a => a.AppliedAtUtc >= startUtc && a.AppliedAtUtc < endUtc)
+                .Select(a => a.AppliedAtUtc)
+                .ToListAsync(cancellationToken);
+
+            var trendGroups = appDates
+                .GroupBy(d => d.AddHours(7).Date)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            weeklyTrends = Enumerable.Range(0, 7)
+                .Select(offset =>
+                {
+                    var date = startVn.AddDays(offset);
+                    var count = trendGroups.TryGetValue(date, out var c) ? c : 0;
+                    var dayLabel = date.DayOfWeek switch
+                    {
+                        DayOfWeek.Monday => "T2",
+                        DayOfWeek.Tuesday => "T3",
+                        DayOfWeek.Wednesday => "T4",
+                        DayOfWeek.Thursday => "T5",
+                        DayOfWeek.Friday => "T6",
+                        DayOfWeek.Saturday => "T7",
+                        _ => "CN"
+                    };
+                    return new RecruiterDashboardTrendDto(date.ToString("yyyy-MM-dd"), dayLabel, count);
+                })
+                .ToList();
+        }
 
         return new RecruiterDashboardDto(
             openJobsCount,
