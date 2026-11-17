@@ -160,6 +160,7 @@ export interface JobLocationMapProps {
   className?: string
   heightClass?: string
   hideTopBar?: boolean
+  hideFooterActions?: boolean
 }
 
 export function JobLocationMap(props: JobLocationMapProps) {
@@ -171,6 +172,7 @@ export function JobLocationMap(props: JobLocationMapProps) {
     className = "",
     heightClass = "h-52 sm:h-56",
     hideTopBar = false,
+    hideFooterActions = false,
   } = props
 
   const mapContainerRef = useRef<HTMLDivElement>(null)
@@ -422,34 +424,43 @@ export function JobLocationMap(props: JobLocationMapProps) {
         </div>
 
         {/* Map footer info */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 text-xs text-ink-soft border-t border-rule">
-          <span className="font-medium text-navy flex items-center gap-1.5">
-            <span>{address}</span>
-            <span className="text-gray-400">({latitude.toFixed(5)}, {longitude.toFixed(5)})</span>
-          </span>
-          <div className="flex items-center gap-3">
-            {webGlSupported && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleRecenter}
-                  className="font-medium text-brand hover:underline cursor-pointer"
-                >
-                  Xem lại vị trí trên bản đồ
-                </button>
-                <span>•</span>
-              </>
-            )}
-            <a
-              href={googleMapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-brand hover:underline"
-            >
-              Mở trên Google Maps ↗
-            </a>
+        {hideFooterActions ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 text-xs text-ink-soft border-t border-rule">
+            <span className="font-medium text-navy">{address}</span>
+            <span className="font-mono text-[11px] text-ink-soft">
+              {latitude.toFixed(5)}, {longitude.toFixed(5)}
+            </span>
           </div>
-        </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 text-xs text-ink-soft border-t border-rule">
+            <span className="font-medium text-navy flex items-center gap-1.5">
+              <span>{address}</span>
+              <span className="text-gray-400">({latitude.toFixed(5)}, {longitude.toFixed(5)})</span>
+            </span>
+            <div className="flex items-center gap-3">
+              {webGlSupported && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleRecenter}
+                    className="font-medium text-brand hover:underline cursor-pointer"
+                  >
+                    Xem lại vị trí trên bản đồ
+                  </button>
+                  <span>•</span>
+                </>
+              )}
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand hover:underline"
+              >
+                Mở trên Google Maps ↗
+              </a>
+            </div>
+          </div>
+        )}
       </div>
     </MapErrorBoundary>
   )

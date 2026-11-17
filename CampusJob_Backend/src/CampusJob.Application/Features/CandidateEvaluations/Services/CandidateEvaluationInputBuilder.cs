@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using CampusJob.Application.Abstractions.ExternalServices;
+using CampusJob.Application.Common.Exceptions;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Services;
@@ -33,12 +34,23 @@ public sealed class CandidateEvaluationInputBuilder(
 
         if (!string.IsNullOrWhiteSpace(effectiveCvUrl))
         {
-            var cv = await documentReader.ReadCvAsync(
-                effectiveCvUrl,
-                jobSeekerId,
-                cancellationToken);
+            try
+            {
+                var cv = await documentReader.ReadCvAsync(
+                    effectiveCvUrl,
+                    jobSeekerId,
+                    cancellationToken);
 
-            documents.Add(cv);
+                documents.Add(cv);
+            }
+            catch (AppException ex) when (
+                ex.ErrorCode == ErrorCode.CvStorageReferenceInvalid ||
+                ex.ErrorCode == ErrorCode.CvNotFound)
+            {
+                textSources.Add(new CandidateTextSource(
+                    "cv-notice",
+                    "Tệp CV đính kèm thuộc dữ liệu cũ hoặc không thể đọc trực tiếp; hãy đánh giá dựa trên đầy đủ Hồ sơ hệ thống, Thư giới thiệu và Minh chứng Portfolio."));
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(coverLetter))
@@ -265,6 +277,8 @@ public sealed class CandidateEvaluationInputBuilder(
                 $"- Ứng viên đã chủ động đăng ký Ca làm việc ngày: {timeSlot.WorkDate:dd/MM/yyyy} | Khung giờ: {timeSlot.StartTime:hh\\:mm} - {timeSlot.EndTime:hh\\:mm}");
         }
 
+        /* Tạm tắt đọc Lịch rảnh/bận cá nhân (JobSeekerSchedules & JobSeekerSpecificBusyDates) khi chấm AI:
+           Sinh viên chủ động nộp đơn vào ca nào đã là cam kết cho ca đó, tránh đánh rớt oan nếu lịch cá nhân cũ chưa cập nhật.
         var schedules = (seeker.JobSeekerSchedules ?? Array.Empty<JobSeekerSchedule>())
             .OrderBy(s => s.DayOfWeek)
             .ToList();
@@ -294,8 +308,28 @@ public sealed class CandidateEvaluationInputBuilder(
         }
         else
         {
-            scheduleSb.AppendLine("- Lịch tuần trên hệ thống: Không có lịch bận cố định (linh hoạt thời gian).");
+            scheduleSb.AppendLine(
+                "- Lịch tuần trên hệ thống: Chưa thiết lập lịch rảnh/bận cố định trên hệ thống (không mặc định là rảnh toàn thời gian; hãy đối chiếu thêm từ thư giới thiệu, CV hoặc cam kết ca đã chọn).");
         }
+
+        var specificBusyDates = (seeker.JobSeekerSpecificBusyDates ?? Array.Empty<JobSeekerSpecificBusyDate>())
+            .OrderBy(d => d.BusyDate)
+            .ThenBy(d => d.TimeSlot?.StartTime)
+            .ToList();
+
+        if (specificBusyDates.Count > 0)
+        {
+            scheduleSb.AppendLine("- Ngày nghỉ / bận đột xuất đã đăng ký:");
+            foreach (var item in specificBusyDates)
+            {
+                var slotStr = item.TimeSlot is not null
+                    ? $"{item.TimeSlot.StartTime:hh\\:mm}-{item.TimeSlot.EndTime:hh\\:mm}"
+                    : "Không rõ khung giờ";
+                var noteStr = !string.IsNullOrWhiteSpace(item.Note) ? $" (Ghi chú: {item.Note.Trim()})" : "";
+                scheduleSb.AppendLine($"  + Ngày {item.BusyDate:dd/MM/yyyy}: Bận khung giờ {slotStr}{noteStr}");
+            }
+        }
+        */
         sources.Add(new CandidateTextSource("profile:schedule-and-shift", scheduleSb.ToString().Trim()));
 
         // 5. Kỳ vọng công việc & Lịch sử uy tín trên CampusJob

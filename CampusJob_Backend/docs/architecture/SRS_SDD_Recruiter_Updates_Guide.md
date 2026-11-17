@@ -48,7 +48,11 @@ Yêu cầu bắt buộc:
 - **Bảo vệ Offer khi Đóng / Ẩn / Sửa hạn tin:**
   - **Đóng tin (`Closed`):** `CloseJobPostingHandler` khóa `jobs` (`FOR UPDATE`) và chặn đóng (`4018` — `CannotCloseJobWithActiveOffers`) khi tin còn đơn `Offered` chưa hết hạn. Đồng thời `RespondToJobOfferHandler` kiểm tra `job.Status == Open` khi Seeker bấm `Confirm` (`3035` — `JobNoLongerAcceptingOffers`), trong khi `Decline` vẫn được phép.
   - **Ẩn tin (`IsHidden = true`):** Chỉ ẩn khỏi danh sách công khai và chặn gửi Offer mới; các Offer đã gửi trước đó vẫn được phép `Confirm`.
-  - **Sửa hạn tin (`ExpiredAtUtc` / `Deadline`):** `UpdateJobPostingHandler` (`ValidateShiftChangesForUpdateAsync`) chặn rút ngắn `ExpiredAtUtc` hoặc `Deadline` (`ProjectDeadline`) xuống trước `nowUtc` hoặc sớm hơn `OfferExpiresAtUtc` của bất kỳ đơn `Offered` nào còn hiệu lực (`4019` — `JobDeadlineCannotPrecedeActiveOffers`).
+  - **Sửa tin khi đã có ứng viên, Giới hạn 60 ngày & Bản nháp (`UpdateJobPostingHandler` / `JobPostingValidationRules`):**
+    + **Khóa toàn bộ tin `Open` đã có ứng viên (`4020` — `AppliedJobCannotBeModified`):** Khi tin `Open` có `Applications.Count > 0` và `ManagerModerationStatus != ChangesRequested`, không cho phép sửa JD, lương, ca làm, chỉ tiêu hay gia hạn/rút ngắn `ExpiredAtUtc`.
+    + **Giới hạn vòng đời tối đa `60 ngày` (`MaxJobLifetimeDays = 60`):** `ExpiredAtUtc` không được vượt quá `60 ngày` kể từ lúc tạo/đăng tin (`CreatedAtUtc` khi sửa, `UtcNow` khi tạo mới).
+    + **Bản nháp (`Draft`) được phép đổi `JobType`:** Khi `Status == Draft`, Recruiter có thể chuyển đổi qua lại giữa 3 loại hình (`SpecificShift`, `RecurringParttime`, `ProjectDeadline`); hệ thống tự động dọn dữ liệu ca/deadline cũ trước khi lưu.
+    + **Sửa hạn tin khi có Offer (`ExpiredAtUtc` / `Deadline`):** Vẫn bảo vệ không rút ngắn xuống trước `nowUtc` hoặc sớm hơn `OfferExpiresAtUtc` của đơn `Offered` còn hiệu lực (`4019` — `JobDeadlineCannotPrecedeActiveOffers`).
 - **SRS/SDD, chờ tích hợp:** Quy tắc đã duyệt cho ca định kỳ và dự án nằm ở [mục 2.1.1 của tài liệu bàn giao](HANDOFF_JOB_TYPES_REFACTOR.md#211-phối-hợp-gửi-từ-chối-nhận-và-hết-hạn-offer-cho-ba-loại-công-việc). Cần có hợp đồng đọc và khóa cho ba loại đơn để mở rộng thao tác từ chối; gửi offer còn phụ thuộc vào khả năng phản hồi và hết hạn phía Seeker.
 
 1. **Giới hạn thời lượng ca làm việc `1–12 giờ` & Hỗ trợ Ca Đêm / Ca Qua Đêm (`ShiftTimeRules`):**

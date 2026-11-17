@@ -64,11 +64,11 @@ const TYPE_CONFIG: Record<
     websiteLabel: "Trang cá nhân / Mạng xã hội (không bắt buộc)",
     websitePlaceholder: "Link Facebook, Zalo hoặc LinkedIn cá nhân...",
     addressLabel: "Địa chỉ làm việc / Nơi làm việc *",
-    addressPlaceholder: "Số nhà, ngõ/đường, phường/xã, quận/huyện (nơi sinh viên đến làm)",
+    addressPlaceholder: "Số nhà, ngõ/đường, phường/xã, quận/huyện (nơi ứng viên đến làm)",
     addressError: "Vui lòng nhập địa chỉ nơi làm việc.",
     descLabel: "Giới thiệu gia đình & nhu cầu công việc",
-    descPlaceholder: "Mô tả ngắn gọn về nhu cầu công việc, thời gian cần người, sự hỗ trợ ăn uống/đi lại dành cho sinh viên...",
-    trustTip: "Với cá nhân / hộ gia đình, việc xác thực CCCD chính chủ là yếu tố then chốt giúp sinh viên hoàn toàn yên tâm đến làm việc. Tin đăng của bạn sẽ nhận huy hiệu ✓ Đã xác minh (Verified) uy tín.",
+    descPlaceholder: "Mô tả ngắn gọn về nhu cầu công việc, thời gian cần người, sự hỗ trợ ăn uống/đi lại dành cho ứng viên...",
+    trustTip: "Với cá nhân / hộ gia đình, việc xác thực CCCD chính chủ là yếu tố then chốt giúp ứng viên hoàn toàn yên tâm đến làm việc. Tin đăng của bạn sẽ nhận huy hiệu ✓ Đã xác minh (Verified) uy tín.",
   },
   STORE: {
     nameLabel: "Tên cửa hàng / Thương hiệu *",
@@ -80,8 +80,8 @@ const TYPE_CONFIG: Record<
     addressPlaceholder: "Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố",
     addressError: "Vui lòng nhập địa chỉ cửa hàng.",
     descLabel: "Giới thiệu cửa hàng & môi trường làm việc",
-    descPlaceholder: "Mô tả về quy mô quán, tính chất ca làm việc, hỗ trợ ăn uống hoặc thưởng chuyên cần cho sinh viên...",
-    trustTip: "Chủ quán / quản lý cửa hàng định danh CCCD chính chủ sẽ được cấp huy hiệu ✓ Đã xác minh (Verified), tăng 80% lượt sinh viên ứng tuyển ca làm.",
+    descPlaceholder: "Mô tả về quy mô quán, tính chất ca làm việc, hỗ trợ ăn uống hoặc thưởng chuyên cần cho ứng viên...",
+    trustTip: "Chủ quán / quản lý cửa hàng định danh CCCD chính chủ sẽ được cấp huy hiệu ✓ Đã xác minh (Verified), tăng 80% lượt ứng viên ứng tuyển ca làm.",
   },
   ENTERPRISE: {
     nameLabel: "Tên công ty / Doanh nghiệp *",
@@ -93,7 +93,7 @@ const TYPE_CONFIG: Record<
     addressPlaceholder: "Số nhà, tòa nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố",
     addressError: "Vui lòng nhập địa chỉ trụ sở/văn phòng.",
     descLabel: "Giới thiệu doanh nghiệp",
-    descPlaceholder: "Mô tả ngắn gọn về môi trường làm việc, văn hóa công ty và chế độ hỗ trợ dành cho sinh viên...",
+    descPlaceholder: "Mô tả ngắn gọn về môi trường làm việc, văn hóa công ty và chế độ hỗ trợ dành cho ứng viên...",
     trustTip: "Đại diện doanh nghiệp xác thực CCCD gắn chip hợp pháp sẽ giúp tin tuyển dụng được kiểm duyệt nhanh và hiển thị ưu tiên trên CampusJob.",
   },
 }
@@ -615,7 +615,7 @@ export default function Company() {
               💡 {activeCfg.trustTip}
             </p>
             <p className="mt-1.5 text-emerald-900/90">
-              Thông tin Căn cước công dân của bạn được bảo mật tuyệt đối, chỉ phục vụ cho mục đích định danh tài khoản Nhà tuyển dụng và phòng chống lừa đảo việc làm sinh viên.
+              Thông tin Căn cước công dân của bạn được bảo mật tuyệt đối, chỉ phục vụ cho mục đích định danh tài khoản Nhà tuyển dụng và phòng chống lừa đảo việc làm.
             </p>
           </div>
 

@@ -69,11 +69,39 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 throw new AppException(ErrorCode.JobForbidden);
 
             var previousModerationStatus = job.ManagerModerationStatus;
-            _validator.ValidateForStoredJobType(command, job.JobType);
 
-            // Chi cho phep chinh sua Job kji dang trang thai DRAFT hoac OPEN
+            // Chi cho phep chinh sua Job khi dang trang thai DRAFT hoac OPEN
             if (job.Status is JobStatus.Closed or JobStatus.Expired)
                 throw new AppException(ErrorCode.JobStatusNotEditable);
+
+            // Tin OPEN da co ung vien nop don thi khoa toan bo chinh sua (tru khi Manager yeu cau Can chinh sua)
+            if (job.Status == JobStatus.Open
+                && job.Applications.Count > 0
+                && job.ManagerModerationStatus != JobManagerModerationStatus.ChangesRequested)
+            {
+                throw new AppException(ErrorCode.AppliedJobCannotBeModified);
+            }
+
+            bool allowJobTypeChange = job.Status == JobStatus.Draft;
+            _validator.ValidateForStoredJobType(command, job.JobType, allowJobTypeChange);
+
+            if (job.Status == JobStatus.Open)
+            {
+                var lifetimeErrors = new Dictionary<string, string[]>();
+                var lifetimeRef = job.CreatedAtUtc;
+                JobPostingValidationRules.ValidateMaxJobLifetime(command.ExpiredAtUtc, lifetimeRef, lifetimeErrors);
+                if (lifetimeErrors.Count > 0)
+                    throw new ValidationException(lifetimeErrors);
+            }
+
+            if (allowJobTypeChange && command.JobType.HasValue && command.JobType.Value != job.JobType)
+            {
+                job.JobTimeSlots.Clear();
+                job.RecurringShifts.Clear();
+                job.Vacancies = 1;
+                job.Deadline = null;
+                job.JobType = command.JobType.Value;
+            }
 
             if (job.CategoryId != command.CategoryId)
             {
