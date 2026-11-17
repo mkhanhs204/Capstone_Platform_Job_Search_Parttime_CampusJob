@@ -135,14 +135,6 @@ test("portfolio creation reuses Idempotency-Key on retry, deduplicates by id and
     await server.listen()
     browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ["--no-sandbox"] })
     const root = "http://127.0.0.1:" + server.httpServer.address().port + "/__portfolio_idem_test"
-    const fresh = async () => {
-      const page = await browser.newPage()
-      page.setDefaultTimeout(10000)
-      page.on("pageerror", error => errors.push(String(error)))
-      await page.goto(root)
-      await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length === 2)
-      return page
-    }
     const click = async (page, text, scope = "body") => {
       await page.waitForFunction((label, sel) => [...document.querySelectorAll(sel + " button")].some(b => b.textContent.trim().includes(label) && !b.disabled), {}, text, scope)
       const ok = await page.evaluate((label, sel) => {
@@ -152,19 +144,30 @@ test("portfolio creation reuses Idempotency-Key on retry, deduplicates by id and
       }, text, scope)
       assert.equal(ok, true, `Button '${text}' not clicked`)
     }
+    const fresh = async () => {
+      const page = await browser.newPage()
+      page.setDefaultTimeout(10000)
+      page.on("pageerror", error => errors.push(String(error)))
+      await page.goto(root)
+      await page.waitForSelector('textarea[aria-label="Giới thiệu bản thân"]')
+      await click(page, "Kinh nghiệm & Minh chứng")
+      await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length === 2)
+      return page
+    }
 
     await t.test("link timeout + stale GET keeps same Idempotency-Key on retry and deduplicates item", async () => {
       const page = await fresh()
       try {
         await page.evaluate(() => { Object.assign(window.fixture, { timeoutNextPost: true, hideNextCommitFromGet: true }) })
-        await click(page, "Thêm Liên kết")
+        await click(page, "+ Thêm minh chứng")
+        await click(page, "Thêm Liên kết", '[role="dialog"]')
         await page.type('input[placeholder^="https://youtube.com/"]', "https://example.test/timeout-link")
-        await page.evaluate(() => document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"] form').requestSubmit())
+        await page.evaluate(() => document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form').requestSubmit())
         await page.waitForFunction(() => document.body.textContent.includes("Chưa xác nhận được kết quả từ máy chủ"))
         assert.equal(await page.$$eval('[aria-label="Xóa mục này"]', n => n.length), 2)
         await page.evaluate(() => { window.fixture.hideNextCommitFromGet = false })
         await click(page, "Thử lại", '[role="dialog"]')
-        await page.waitForFunction(() => !document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"]'))
+        await page.waitForFunction(() => !document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"]'))
         await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length === 3)
         const linkPosts = await page.evaluate(() => window.fixture.calls.filter(c => c.url.endsWith("/portfolio-media/links")))
         assert.equal(linkPosts.length, 2)
@@ -178,13 +181,13 @@ test("portfolio creation reuses Idempotency-Key on retry, deduplicates by id and
       const page = await fresh()
       try {
         await page.evaluate(() => { window.fixture.networkFailNextPost = true })
-        await click(page, "Ảnh / Bằng cấp")
+        await click(page, "+ Thêm minh chứng")
         const fileInput = await page.$('input[type="file"][accept="image/*"]')
         await fileInput.uploadFile(resolve(img))
-        await page.evaluate(() => document.querySelector('[aria-label="Tải Hình ảnh / Bằng cấp & Chứng chỉ"] form').requestSubmit())
+        await page.evaluate(() => document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form').requestSubmit())
         await page.waitForFunction(() => document.body.textContent.includes("Chưa xác nhận được kết quả từ máy chủ"))
         await click(page, "Thử lại", '[role="dialog"]')
-        await page.waitForFunction(() => !document.querySelector('[aria-label="Tải Hình ảnh / Bằng cấp & Chứng chỉ"]'))
+        await page.waitForFunction(() => !document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"]'))
         assert.equal(await page.$$eval('[aria-label="Xóa mục này"]', n => n.length), 3)
         const filePosts = await page.evaluate(() => window.fixture.calls.filter(c => c.url.endsWith("/portfolio-media/files")))
         assert.equal(filePosts.length, 2)
@@ -198,13 +201,14 @@ test("portfolio creation reuses Idempotency-Key on retry, deduplicates by id and
       const page = await fresh()
       try {
         await page.evaluate(() => { window.fixture.timeoutNextPost = true })
-        await click(page, "Thêm Liên kết")
+        await click(page, "+ Thêm minh chứng")
+        await click(page, "Thêm Liên kết", '[role="dialog"]')
         await page.type('input[placeholder^="https://youtube.com/"]', "https://example.test/first")
-        await page.evaluate(() => document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"] form').requestSubmit())
+        await page.evaluate(() => document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form').requestSubmit())
         await page.waitForFunction(() => document.body.textContent.includes("Chưa xác nhận được kết quả từ máy chủ"))
         await page.type('input[placeholder^="https://youtube.com/"]', "-edited")
-        await page.evaluate(() => document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"] form').requestSubmit())
-        await page.waitForFunction(() => !document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"]'))
+        await page.evaluate(() => document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form').requestSubmit())
+        await page.waitForFunction(() => !document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"]'))
         const linkPosts = await page.evaluate(() => window.fixture.calls.filter(c => c.url.endsWith("/portfolio-media/links")))
         assert.equal(linkPosts.length, 2)
         assert.notEqual(linkPosts[1].idemKey, linkPosts[0].idemKey)
@@ -215,9 +219,10 @@ test("portfolio creation reuses Idempotency-Key on retry, deduplicates by id and
       const page = await fresh()
       try {
         await page.evaluate(() => { window.fixture.holdLinkPost = true })
-        await click(page, "Thêm Liên kết")
+        await click(page, "+ Thêm minh chứng")
+        await click(page, "Thêm Liên kết", '[role="dialog"]')
         await page.type('input[placeholder^="https://youtube.com/"]', "https://example.test/owner-only")
-        await page.evaluate(() => document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"] form').requestSubmit())
+        await page.evaluate(() => document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form').requestSubmit())
         await page.waitForFunction(() => window.fixture.linkPostPending.length === 1)
         await page.evaluate(() => {
           window.swapSession("other")
@@ -234,14 +239,15 @@ test("portfolio creation reuses Idempotency-Key on retry, deduplicates by id and
       const page = await fresh()
       try {
         await page.evaluate(() => { window.fixture.timeoutNextPost = true })
-        await click(page, "Thêm Liên kết")
+        await click(page, "+ Thêm minh chứng")
+        await click(page, "Thêm Liên kết", '[role="dialog"]')
         await page.type('input[placeholder^="https://youtube.com/"]', "https://example.test/deleted-in-other-tab")
-        await page.evaluate(() => document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"] form').requestSubmit())
+        await page.evaluate(() => document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form').requestSubmit())
         await page.waitForFunction(() => document.body.textContent.includes("Chưa xác nhận được kết quả từ máy chủ"))
         // Item was committed and then deleted from another tab before retry
         await page.evaluate(() => { window.fixture.media = window.fixture.media.filter(m => !m.mediaUrl.includes("deleted-in-other-tab")) })
         await click(page, "Thử lại", '[role="dialog"]')
-        await page.waitForFunction(() => !document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"]'))
+        await page.waitForFunction(() => !document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"]'))
         await page.waitForFunction(() => document.body.textContent.includes("đã bị xóa khỏi hồ sơ"))
         assert.equal(await page.$$eval('[aria-label="Xóa mục này"]', n => n.length), 2)
         assert.equal(await page.evaluate(() => document.body.textContent.includes("deleted-in-other-tab")), false)
@@ -255,9 +261,10 @@ test("portfolio creation reuses Idempotency-Key on retry, deduplicates by id and
       const page = await fresh()
       try {
         await page.evaluate(() => { Object.assign(window.fixture, { timeoutNextPost: true, failProfile: true }) })
-        await click(page, "Thêm Liên kết")
+        await click(page, "+ Thêm minh chứng")
+        await click(page, "Thêm Liên kết", '[role="dialog"]')
         await page.type('input[placeholder^="https://youtube.com/"]', "https://example.test/get-failed-then-retried")
-        await page.evaluate(() => document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"] form').requestSubmit())
+        await page.evaluate(() => document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form').requestSubmit())
         await page.waitForFunction(() =>
           document.body.textContent.includes("Chưa xác nhận được danh sách mới nhất") &&
           document.body.textContent.includes("Chưa xác nhận được kết quả từ máy chủ"))
@@ -269,7 +276,7 @@ test("portfolio creation reuses Idempotency-Key on retry, deduplicates by id and
         }), true)
         await page.evaluate(() => { window.fixture.failProfile = false })
         await click(page, "Thử lại", '[role="dialog"]')
-        await page.waitForFunction(() => !document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"]'))
+        await page.waitForFunction(() => !document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"]'))
         await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length === 3 && !document.querySelector('[aria-label="Xóa mục này"]').disabled)
         const linkPosts = await page.evaluate(() => window.fixture.calls.filter(c => c.url.endsWith("/portfolio-media/links")))
         assert.equal(linkPosts.length, 2)

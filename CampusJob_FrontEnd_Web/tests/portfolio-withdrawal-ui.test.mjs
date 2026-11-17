@@ -87,12 +87,15 @@ test("portfolio mutations serialize and withdrawal dialogs preserve all three wo
     const galleryCount = count => page.waitForFunction(count => document.querySelectorAll('[aria-label="Xóa mục này"]').length === count, {}, count)
     const release = () => page.evaluate(() => { window.ui.delay = false; window.ui.pending.splice(0).forEach(resolve => resolve()) })
     await page.goto(root)
+    await page.waitForSelector('textarea[aria-label="Giới thiệu bản thân"]')
+    await click("Kinh nghiệm & Minh chứng")
     await galleryCount(2)
-    await click("Thêm Liên kết")
+    await click("+ Thêm minh chứng")
+    await click("Thêm Liên kết", '[role="dialog"]')
     await page.type('input[placeholder^="https://youtube.com/"]', "https://example.test/new")
     await page.evaluate(() => {
       window.ui.delay = true
-      const form = document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"] form')
+      const form = document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form')
       form.requestSubmit(); form.requestSubmit()
     })
     await page.waitForFunction(() => window.ui.pending.length === 1)

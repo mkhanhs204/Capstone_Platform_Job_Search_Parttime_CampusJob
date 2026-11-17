@@ -93,7 +93,7 @@ test("profile reconciliation preserves acknowledged writes, locks unknown state 
       page.setDefaultTimeout(10000)
       page.on("pageerror", error => errors.push(String(error)))
       await page.goto(root)
-      await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length === 2)
+      await page.waitForSelector('textarea[aria-label="Giới thiệu bản thân"]')
       return page
     }
     const click = async (page, text, scope = "body") => {
@@ -105,7 +105,7 @@ test("profile reconciliation preserves acknowledged writes, locks unknown state 
     await t.test("acknowledged CV PUT and DELETE survive an optional GET failure", async () => {
       const page = await fresh()
       try {
-        await click(page, "CV")
+        await click(page, "CV ứng tuyển")
         await page.evaluate(() => { window.fixture.failAfterCv = true })
         await upload(page)
         await page.waitForFunction(() => document.body.textContent.includes('CV_B.pdf') && [...document.querySelectorAll('[role="status"]')].some(n => n.textContent.includes('thành công')))
@@ -122,7 +122,7 @@ test("profile reconciliation preserves acknowledged writes, locks unknown state 
     await t.test("unknown CV outcome locks writes until an owned reload succeeds without replay", async () => {
       const page = await fresh()
       try {
-        await click(page, "CV")
+        await click(page, "CV ứng tuyển")
         await page.evaluate(() => { Object.assign(window.fixture, { cvLostResponse:true, failAfterCv:true }) })
         await upload(page)
         await page.waitForFunction(() => document.body.textContent.includes('Chưa xác nhận được trạng thái CV'))
@@ -143,19 +143,23 @@ test("profile reconciliation preserves acknowledged writes, locks unknown state 
       try {
         await page.type('textarea[aria-label="Giới thiệu bản thân"]', ' unsaved draft')
         const draft = await page.$eval('textarea[aria-label="Giới thiệu bản thân"]', n => n.value)
+        await click(page, "Kinh nghiệm & Minh chứng")
+        await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length === 2)
         await page.evaluate(() => { Object.assign(window.fixture, { portfolioLostResponse:true, failProfile:true }) })
-        await click(page, "Thêm Liên kết")
+        await click(page, "+ Thêm minh chứng")
+        await click(page, "Thêm Liên kết", '[role="dialog"]')
         await page.type('input[placeholder^="https://youtube.com/"]', 'https://example.test/new')
-        await page.evaluate(() => document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"] form').requestSubmit())
+        await page.evaluate(() => document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form').requestSubmit())
         await page.waitForFunction(() => document.body.textContent.includes('Chưa xác nhận được danh sách mới nhất'))
         assert.equal(await page.evaluate(() => [...document.querySelectorAll('[aria-label="Xóa mục này"], [aria-label="Đưa ra sau"]')].every(b => b.disabled)), true)
         await page.evaluate(() => { Object.assign(window.fixture, { failProfile:false, holdProfile:true }); })
         await click(page, "Tải lại danh sách")
         await page.waitForFunction(() => window.fixture.profilePending.length === 1)
-        await page.evaluate(() => document.querySelector('[aria-label="Thêm liên kết ngoài / Mạng xã hội"] form').requestSubmit())
+        await page.evaluate(() => document.querySelector('[aria-label="Thêm minh chứng vào Portfolio"] form').requestSubmit())
         assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.url.endsWith('/portfolio-media/links')).length), 1)
         await page.evaluate(() => { window.fixture.holdProfile=false;window.fixture.profilePending.splice(0).forEach(resolve=>resolve()) })
         await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length===3 && !document.querySelector('[aria-label="Xóa mục này"]').disabled)
+        await click(page, "Giới thiệu & Kỹ năng")
         assert.equal(await page.$eval('textarea[aria-label="Giới thiệu bản thân"]', n => n.value), draft)
       } finally { await page.close() }
     })
@@ -164,11 +168,11 @@ test("profile reconciliation preserves acknowledged writes, locks unknown state 
       const page = await fresh()
       try {
         await page.evaluate(() => { Object.assign(window.fixture, { holdPreview:true,previewText:'Old preview' }) })
-        await click(page, "Xem trước")
+        await click(page, "Xem như nhà tuyển dụng")
         await page.waitForFunction(() => window.fixture.previewPending.length===1)
-        await click(page, "Tổng quan")
+        await click(page, "Quay lại chỉnh sửa")
         await page.evaluate(() => { Object.assign(window.fixture, { holdPreview:false,previewText:'New preview' }) })
-        await click(page, "Xem trước")
+        await click(page, "Xem như nhà tuyển dụng")
         await page.waitForFunction(() => document.body.textContent.includes('New preview'))
         await page.evaluate(() => window.fixture.previewPending.splice(0).forEach(resolve=>resolve()))
         await page.waitForFunction(() => !document.querySelector('[aria-label="Làm mới bản xem trước"]').disabled)
@@ -185,7 +189,7 @@ test("profile reconciliation preserves acknowledged writes, locks unknown state 
     await t.test("new login retires an old write while token rotation in the same session is accepted", async () => {
       const page = await fresh()
       try {
-        await click(page, "CV")
+        await click(page, "CV ứng tuyển")
         await page.evaluate(() => { window.fixture.holdCv=true })
         await upload(page)
         await page.waitForFunction(() => window.fixture.cvPending.length===1)

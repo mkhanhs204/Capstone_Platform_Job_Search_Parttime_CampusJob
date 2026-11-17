@@ -185,7 +185,7 @@ test(
         assert.equal(await page.evaluate(() => window.ui.calls.some(c => c.url.endsWith("/profile/visibility"))), false)
       }
       await page.goto(root)
-      await click("Kỹ năng & kinh nghiệm")
+      await click("Kinh nghiệm & Minh chứng")
       await ready()
       await assertPublicationControlsAbsent()
       assert.equal(
@@ -233,7 +233,7 @@ test(
         1,
       )
       await page.reload()
-      await click("Kỹ năng & kinh nghiệm")
+      await click("Kinh nghiệm & Minh chứng")
       await ready()
       assert(
         await page.evaluate(() =>
@@ -293,12 +293,13 @@ test(
       await page.waitForFunction(() =>
         document.body.innerText.includes("Ảnh bằng chứng (2/3)"),
       )
-      await click("Xem trước")
+      await click("👁️ Xem như nhà tuyển dụng")
       await page.waitForFunction(() =>
         document.body.innerText.includes("Updated role"),
       )
       await assertPublicationControlsAbsent()
-      await click("Kỹ năng & kinh nghiệm")
+      await click("← Quay lại chỉnh sửa")
+      await click("Kinh nghiệm & Minh chứng")
       await ready()
       for (const width of [390, 768, 1440]) {
         await page.setViewport({ width, height: 1100 })
