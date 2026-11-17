@@ -4,6 +4,8 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Account.DTOs;
+using CampusJob.Application.Features.Authentication;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Account.Commands.UpdateProfile;
 
@@ -40,10 +42,12 @@ public class UpdateMyProfileHandler
         if (command.FullName.Trim().Length > 100)
             throw new ValidationException(nameof(command.FullName), "Full name must not exceed 100 characters.");
 
+        string? normalizedPhone = null;
         if (!string.IsNullOrWhiteSpace(command.PhoneNumber))
         {
-            var cleanedPhone = command.PhoneNumber.Trim().Replace(" ", "").Replace("-", "");
-            if (!VietnamPhoneRegex.IsMatch(cleanedPhone))
+            var cleanedInput = command.PhoneNumber.Trim().Replace(" ", "").Replace("-", "");
+            normalizedPhone = AuthValidationRules.NormalizeVietnamPhone(cleanedInput);
+            if (!VietnamPhoneRegex.IsMatch(normalizedPhone))
                 throw new ValidationException(nameof(command.PhoneNumber), "Phone number is invalid. It must be a 10-digit Vietnamese mobile number (e.g. 0901234567).");
         }
 
@@ -60,15 +64,16 @@ public class UpdateMyProfileHandler
                 throw new ValidationException(nameof(command.DateOfBirth), "Age must be between 15 and 100 years old.");
         }
 
+        if (command.Gender.HasValue && !Enum.IsDefined(typeof(Gender), command.Gender.Value))
+            throw new ValidationException(nameof(command.Gender), "Invalid gender value.");
+
         // 2. Lấy dữ liệu và Cập nhật
         var user = await _userRepository.GetByIdWithRoleAsync(userId, cancellationToken);
         if (user is null)
             throw new AppException(ErrorCode.AuthenticationRequired);
 
-        var newPhone = string.IsNullOrWhiteSpace(command.PhoneNumber) ? null : command.PhoneNumber.Trim();
-
         user.FullName = command.FullName.Trim();
-        user.PhoneNumber = newPhone;
+        user.PhoneNumber = normalizedPhone;
         user.DateOfBirth = command.DateOfBirth;
         user.Gender = command.Gender;
         user.UpdatedAtUtc = DateTime.UtcNow;
