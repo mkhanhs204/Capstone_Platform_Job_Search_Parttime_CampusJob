@@ -188,9 +188,7 @@ export function ManagerShell({
   const current = managerNav.find((n) => n.key === active)
 
   const logout = () => {
-    actions.logout()
-
-    window.location.hash = "#/home"
+    void actions.logout("/#/home")
   }
 
   return (

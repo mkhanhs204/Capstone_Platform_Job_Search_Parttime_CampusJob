@@ -498,6 +498,11 @@ export function Header({ route }: { route: string }) {
   const accountItems = user ? getAccountMenuItems(roleKey, unread) : []
 
   useEffect(() => {
+    setMenu(false)
+    setOpen(false)
+  }, [user?.id])
+
+  useEffect(() => {
     if (!menu) return
     function handlePointerDown(event: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
@@ -651,8 +656,7 @@ export function Header({ route }: { route: string }) {
                       role="menuitem"
                       onClick={() => {
                         setMenu(false)
-                        actions.logout()
-                        window.location.hash = "#/home"
+                        void actions.logout("/#/home")
                       }}
                       className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700"
                     >
@@ -717,7 +721,7 @@ export function Header({ route }: { route: string }) {
             </a>
           ))}
           {user && (
-            <button onClick={() => { actions.logout(); window.location.hash = "#/home" }} className="block w-full border-t border-rule py-2.5 text-left font-semibold text-danger">
+            <button onClick={() => { void actions.logout("/#/home") }} className="block w-full border-t border-rule py-2.5 text-left font-semibold text-danger">
               Đăng xuất
             </button>
           )}

@@ -273,17 +273,17 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Expanded(
-                          child: Text(
-                            'Các ca & mốc việc đã xác nhận',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.navy,
-                            ),
+                        const Text(
+                          'Các ca & mốc việc đã xác nhận',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.navy,
                           ),
                         ),
+                        const SizedBox(height: 8),
                         SegmentedButton<int>(
                           segments: const [
                             ButtonSegment(value: 7, label: Text('7 ngày')),

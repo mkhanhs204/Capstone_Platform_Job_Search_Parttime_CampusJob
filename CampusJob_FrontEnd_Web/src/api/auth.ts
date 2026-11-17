@@ -326,9 +326,15 @@ export const authApi = {
    * Đăng xuất khỏi hệ thống (UC-04)
    */
 
-  async logout(): Promise<{ message: string }> {
+  async logout(accessToken?: string): Promise<{ message: string }> {
     try {
-      const res = await apiClient.post<{ message: string }>("/Auth/logout")
+      const config = {
+        ...(accessToken
+          ? { headers: { Authorization: `Bearer ${accessToken}` } }
+          : {}),
+        _retry: true,
+      } as any
+      const res = await apiClient.post<{ message: string }>("/Auth/logout", undefined, config)
 
       return res.data
     } catch {

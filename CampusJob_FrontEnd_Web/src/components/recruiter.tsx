@@ -186,8 +186,7 @@ export function RecruiterShell({
       : [{ label: fallbackLabel }]
 
   const logout = () => {
-    actions.logout()
-    window.location.hash = "#/home"
+    void actions.logout("/#/home")
   }
 
   const companyName = recruiter.company.name || user.name

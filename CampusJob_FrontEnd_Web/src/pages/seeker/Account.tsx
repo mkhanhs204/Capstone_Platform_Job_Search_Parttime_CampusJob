@@ -490,10 +490,8 @@ export default function Account() {
             </div>
             <Button
               variant="ghost"
-              onClick={async () => {
-                await authApi.logout()
-                actions.logout()
-                window.location.hash = "#/home"
+              onClick={() => {
+                void actions.logout("/#/home")
               }}
             >
               Đăng xuất

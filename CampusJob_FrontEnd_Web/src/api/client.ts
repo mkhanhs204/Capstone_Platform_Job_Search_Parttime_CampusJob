@@ -32,10 +32,12 @@ apiClient.interceptors.request.use(
       throw new axios.CanceledError("Phiên đăng nhập đã thay đổi. Vui lòng tải lại.")
     }
 
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`
-    } else {
-      delete config.headers.Authorization
+    if (!config.headers.Authorization) {
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`
+      } else {
+        delete config.headers.Authorization
+      }
     }
 
     return config
@@ -87,6 +89,7 @@ apiClient.interceptors.response.use(
 
       if (
         authPath.includes("/auth/login") ||
+        authPath.includes("/auth/logout") ||
         authPath.includes("/auth/refresh-token") ||
         authPath.includes("/auth/google/")
       ) {

@@ -71,7 +71,7 @@ export default function Account() {
             <div><Button type="submit" disabled={saving}>{saving ? "Đang cập nhật..." : "Cập nhật mật khẩu"}</Button></div>
           </form>
         </Card>
-        <Card><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">Đăng xuất</p><p className="text-sm text-ink-soft">Kết thúc phiên làm việc trên thiết bị này.</p></div><Button variant="ghost" onClick={() => { actions.logout(); window.location.hash = "#/home" }}>Đăng xuất</Button></div></Card>
+        <Card><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">Đăng xuất</p><p className="text-sm text-ink-soft">Kết thúc phiên làm việc trên thiết bị này.</p></div><Button variant="ghost" onClick={() => { void actions.logout("/#/home") }}>Đăng xuất</Button></div></Card>
       </div>
     </ManagerShell>
   )
