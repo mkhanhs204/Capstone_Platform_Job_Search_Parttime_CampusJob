@@ -35,7 +35,7 @@ export function JobVisibilityConfirmModal({
         <p className="mt-4 text-xs leading-relaxed text-ink">
           {nextHidden
             ? "Tin tuyển dụng sẽ tạm thời không xuất hiện trên bảng tin tìm việc và ngừng tiếp nhận thêm hồ sơ ứng tuyển mới. Bạn có thể mở lại hiển thị bất cứ lúc nào."
-            : "Tin tuyển dụng sẽ được hiển thị công khai trở lại trên bảng tin để các ứng viên sinh viên tiếp tục nộp hồ sơ."}
+            : "Tin tuyển dụng sẽ được hiển thị công khai trở lại trên bảng tin để các ứng viên tiếp tục nộp hồ sơ."}
         </p>
 
         <div className="mt-6 flex justify-end gap-3">
@@ -92,7 +92,7 @@ export function JobCloseConfirmModal({
         </div>
 
         <p className="mt-4 text-xs leading-relaxed text-ink">
-          Khi đóng tin, tin tuyển dụng sẽ ngừng nhận thêm hồ sơ mới từ ứng viên sinh viên. Toàn bộ danh sách ứng viên và ca làm việc hiện tại vẫn được bảo toàn nguyên vẹn để bạn tiếp tục duyệt hồ sơ. Thao tác này không thể hoàn tác.
+          Khi đóng tin, tin tuyển dụng sẽ ngừng nhận thêm hồ sơ mới từ ứng viên. Toàn bộ danh sách ứng viên và ca làm việc hiện tại vẫn được bảo toàn nguyên vẹn để bạn tiếp tục duyệt hồ sơ. Thao tác này không thể hoàn tác.
         </p>
 
         <div className="mt-6 flex justify-end gap-3">

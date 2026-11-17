@@ -819,27 +819,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               })}
             </div>
 
-            {(totalCriteria > 0 || detail.cvSnapshotUrl) && (
+            {detail.cvSnapshotUrl && (
               <div className="hidden sm:flex items-center gap-2 pb-2">
-                {totalCriteria > 0 && (
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                      matchedCount === totalCriteria
-                        ? "bg-mint text-[#12793a]"
-                        : matchedCount > 0
-                        ? "bg-sky text-brand"
-                        : "bg-snow text-ink-soft border border-rule"
-                    }`}
-                  >
-                    <span className="size-1.5 rounded-full bg-current" />
-                    Đạt {matchedCount}/{totalCriteria} tiêu chí AI
-                  </span>
-                )}
-                {detail.cvSnapshotUrl && (
-                  <span className="rounded-full bg-sky/50 border border-brand/20 px-2.5 py-1 text-xs font-semibold text-brand">
-                    Có CV
-                  </span>
-                )}
+                <span className="rounded-full bg-sky/50 border border-brand/20 px-2.5 py-1 text-xs font-semibold text-brand">
+                  Có CV
+                </span>
               </div>
             )}
           </div>
@@ -1052,9 +1036,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               <div className="flex flex-wrap items-center gap-2">
                 {totalCriteria > 0 ? (
                   <>
-                    <span className="text-xs font-bold text-navy">
-                      Đạt {matchedCount}/{totalCriteria} tiêu chí
-                    </span>
                     <Pill t={aiStatusBadge} />
                     <button
                       type="button"
@@ -1075,46 +1056,118 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               </div>
             }
           >
-            {/* AI Match Snapshot: Highlight Pills + 2 dòng nhận định ngắn gọn */}
-            <div className="mb-4 rounded-2xl border border-brand/25 bg-gradient-to-br from-sky/40 via-white to-indigo-50/50 p-4 space-y-3">
-              <div className="flex flex-wrap gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 font-bold text-[#12793a]">
-                  ★ Uy tín: {detail.averageRating ? `${detail.averageRating.toFixed(1)}/5` : "Chưa có"} · {detail.completedShiftsCount ?? 0} ca · {detail.noShowCount ?? 0} vắng
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-brand/20 bg-sky/60 px-3 py-1.5 font-bold text-brand">
-                  {workExperiencesSummaryList.length} kinh nghiệm · {skillsSummaryList.length} kỹ năng
-                </span>
-                {(detail.cvSnapshotUrl || (detail.portfolioMedia?.length || 0) > 0) && (
-                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-1.5 font-bold text-indigo-700">
-                    {detail.cvSnapshotUrl ? "Có CV PDF" : ""}
-                    {detail.cvSnapshotUrl && (detail.portfolioMedia?.length || 0) > 0 ? " · " : ""}
-                    {(detail.portfolioMedia?.length || 0) > 0 ? `${detail.portfolioMedia.length} minh chứng` : ""}
-                  </span>
-                )}
-                {detail.address && (
-                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-white px-3 py-1.5 font-semibold text-navy">
-                    📍 {detail.address}
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-1.5 rounded-xl border border-brand/15 bg-white/90 p-3.5 text-xs leading-relaxed text-ink">
-                <p>
-                  <b className="text-navy">• Kỹ năng nổi bật:</b>{" "}
-                  {skillsSummaryList.length > 0
-                    ? skillsSummaryList.join(", ")
-                    : "Chưa khai báo kỹ năng trên hồ sơ."}
-                </p>
-                <p>
-                  <b className="text-navy">• Kinh nghiệm thực tế:</b>{" "}
-                  {workExperiencesSummaryList.length > 0
-                    ? workExperiencesSummaryList.join(" · ")
-                    : "Chưa khai báo kinh nghiệm làm việc."}
-                </p>
-              </div>
-            </div>
-
             {detail.criteriaEvaluations && detail.criteriaEvaluations.length > 0 ? (
+              (() => {
+                const noMatchCount = detail.criteriaEvaluations.filter(
+                  (cr) => normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status) === "NO_MATCH"
+                ).length
+                const unknownCount = Math.max(0, totalCriteria - matchedCount - noMatchCount)
+                const matchPct = totalCriteria > 0 ? Math.round((matchedCount / totalCriteria) * 100) : 0
+                return (
+                  <div className="mb-4 rounded-2xl border border-brand/20 bg-gradient-to-br from-sky/35 via-white to-indigo-50/40 p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-mint px-2.5 py-1 font-bold text-[#12793a]">
+                          ✓ {matchedCount} Đạt
+                        </span>
+                        {noMatchCount > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-pink px-2.5 py-1 font-bold text-[#b4235a]">
+                            ✕ {noMatchCount} Không đạt
+                          </span>
+                        )}
+                        {unknownCount > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-butter px-2.5 py-1 font-bold text-[#8a6a00]">
+                            ? {unknownCount} Chưa rõ
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-bold text-navy">{matchPct}% phù hợp</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-snow border border-rule/60">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          matchedCount === totalCriteria
+                            ? "bg-[#12793a]"
+                            : matchedCount > 0
+                            ? "bg-brand"
+                            : "bg-rose-400"
+                        }`}
+                        style={{ width: `${Math.max(matchPct, matchedCount > 0 ? 10 : 4)}%` }}
+                      />
+                    </div>
+                  </div>
+                )
+              })()
+            ) : (
+              <div className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {/* Thẻ trái: Kỹ năng trên hồ sơ */}
+                  <div className="rounded-2xl border border-brand/20 bg-sky/35 p-4 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="grid size-6 place-items-center rounded-lg bg-brand/15 text-brand">
+                        <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                        </svg>
+                      </span>
+                      <span className="font-display text-xs font-bold uppercase tracking-wider text-navy">
+                        Kỹ năng trên hồ sơ
+                      </span>
+                    </div>
+                    {skillsSummaryList.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {skillsSummaryList.map((skillText, idx) => (
+                          <span
+                            key={idx}
+                            className="rounded-lg border border-brand/20 bg-white/90 px-2.5 py-1 text-xs font-semibold text-navy"
+                          >
+                            {skillText}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs italic text-ink-soft">
+                        Ứng viên chưa khai báo kỹ năng.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Thẻ phải: Kinh nghiệm đã khai báo */}
+                  <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="grid size-6 place-items-center rounded-lg bg-indigo-500/15 text-indigo-700">
+                        <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                          <rect x="2" y="7" width="20" height="14" rx="2" />
+                          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+                        </svg>
+                      </span>
+                      <span className="font-display text-xs font-bold uppercase tracking-wider text-navy">
+                        Kinh nghiệm đã khai báo
+                      </span>
+                    </div>
+                    {workExperiencesSummaryList.length > 0 ? (
+                      <ul className="space-y-1.5 text-xs text-ink">
+                        {workExperiencesSummaryList.map((expText, idx) => (
+                          <li key={idx} className="flex items-start gap-2 leading-relaxed">
+                            <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-indigo-500" />
+                            <span className="font-medium text-navy">{expText}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs italic text-ink-soft">
+                        Ứng viên chưa khai báo kinh nghiệm làm việc.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <p className="rounded-xl border border-dashed border-rule bg-snow/80 px-3.5 py-2 text-xs text-ink-soft">
+                  Tin này không cài đặt tiêu chí sàng lọc AI khi đăng tin.
+                </p>
+              </div>
+            )}
+
+            {detail.criteriaEvaluations && detail.criteriaEvaluations.length > 0 && (
               <div className="space-y-3">
                 {detail.criteriaEvaluations.map((cr) => {
                   const normMatch = normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status)
@@ -1172,10 +1225,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   )
                 })}
               </div>
-            ) : (
-              <p className="rounded-xl border border-dashed border-rule bg-snow/60 px-3.5 py-2.5 text-xs text-ink-soft">
-                Tin tuyển dụng này chưa thiết lập tiêu chí sàng lọc AI riêng.
-              </p>
             )}
           </Card>
           </div>
@@ -1925,7 +1974,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         </h5>
                         <p className="mx-auto max-w-xs text-xs text-ink-soft leading-relaxed">
                           Hãy dành 1 phút để chấm sao và nhận xét. Điểm số sẽ được ghi nhận vào hồ sơ
-                          uy tín của sinh viên.
+                          uy tín của ứng viên.
                         </p>
                       </div>
                       <Button

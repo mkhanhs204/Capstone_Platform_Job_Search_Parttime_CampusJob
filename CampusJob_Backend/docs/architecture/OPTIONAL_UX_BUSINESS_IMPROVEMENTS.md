@@ -34,3 +34,14 @@ Tài liệu ghi nhận các đề xuất cải tiến tùy chọn về UI/UX và
   - `ReportCandidateNoShowHandler` chặn `ProjectDeadline` (`NoShowNotSupportedForProject`). Hiện chưa có trạng thái hoặc luồng riêng khi ứng viên đã `Confirmed` dự án nhưng không bàn giao sản phẩm hoặc sản phẩm không đạt.
 - **Đề xuất:**
   - Nếu sản phẩm yêu cầu xử lý case này, cần thống nhất trạng thái chuyển tiếp mới cùng module `Applications`/`Offers` (Seeker) và `Reputation`.
+
+---
+
+## 4. Recruiter — Khóa sửa tin có ứng viên, Giới hạn 60 ngày, Đổi `JobType` ở `Draft` & Tối ưu UI/UX `JobDetail` *(Đã triển khai)*
+
+- **Nghiệp vụ & Chống lách Quota:**
+  - Khóa chỉnh sửa toàn bộ tin `Open` đã có ứng viên (`4020` — `AppliedJobCannotBeModified`), trừ ngoại lệ `ManagerModerationStatus == ChangesRequested`.
+  - Giới hạn vòng đời tin tối đa **`60 ngày`** (`MaxJobLifetimeDays = 60`) tính từ `CreatedAtUtc` / `UtcNow`, ngăn lạm dụng gia hạn vô hạn để né quota.
+  - Cho phép đổi `JobType` khi tin còn ở trạng thái `Draft` ở cả Backend (`UpdateJobPostingValidator`, `UpdateJobPostingHandler`) và Frontend (`JobForm.tsx`).
+- **UI/UX & Bản đồ (`JobDetail.tsx`, `recruiter.tsx`, `JobLocationMap.tsx`):**
+  - Cố định cụm nút action ở `RecruiterShell` header (`h-9` đồng bộ), nút khóa rõ ràng khi đã có ứng viên, Skeleton loading, 4 KPI cards có Progress bar & đếm ngược hạn nộp, banner gọn `Đang tạm ẩn`, Live Pulse Dot, và modal `📍 Xem vị trí` dùng `JobLocationMap` với prop `hideFooterActions` (giữ nguyên behavior cho Seeker).

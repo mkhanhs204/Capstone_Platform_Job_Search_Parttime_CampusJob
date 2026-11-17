@@ -21,13 +21,20 @@ public class UpdateJobPostingValidator
         ThrowIfInvalid(errors);
     }
 
-    public void ValidateForStoredJobType(UpdateJobPostingCommand command, JobType storedJobType)
+    public void ValidateForStoredJobType(
+        UpdateJobPostingCommand command,
+        JobType storedJobType,
+        bool allowJobTypeChange = false)
     {
         var errors = new Dictionary<string, string[]>();
-        if (command.JobType.HasValue && command.JobType.Value != storedJobType)
+        if (!allowJobTypeChange && command.JobType.HasValue && command.JobType.Value != storedJobType)
             errors["JobType"] = ["The job type cannot be changed when editing a job posting."];
 
-        CollectJobTypeErrors(command, storedJobType, errors);
+        var effectiveJobType = allowJobTypeChange && command.JobType.HasValue
+            ? command.JobType.Value
+            : storedJobType;
+
+        CollectJobTypeErrors(command, effectiveJobType, errors);
         ThrowIfInvalid(errors);
     }
 

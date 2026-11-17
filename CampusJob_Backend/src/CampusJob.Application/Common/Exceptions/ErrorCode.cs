@@ -414,6 +414,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode JobDeadlineCannotPrecedeActiveOffers =
         new(4019, "Cannot shorten the job expiration or project deadline earlier than an active offer's response deadline.", ErrorType.Conflict);
 
+    public static readonly ErrorCode AppliedJobCannotBeModified =
+        new(4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", ErrorType.Conflict);
+
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =
         new(5001, "Recruiter profile not found.", ErrorType.NotFound);

@@ -48,6 +48,7 @@ public static class JobPostingValidationRules
     public const int MaxShiftVacancies = 20;
     public const int MaxShiftsPerJob = 10;
     public const int MaxRecurringShiftsPerJob = 10;
+    public const int MaxJobLifetimeDays = 60;
 
     public static void EnsurePositiveJobId(long jobId)
     {
@@ -331,6 +332,22 @@ public static class JobPostingValidationRules
         {
             errors["ExpiredAtUtc"] = ["Job expiration time must be in the future."];
             return;
+        }
+
+        ValidateMaxJobLifetime(expiredAtUtc, nowUtc, errors);
+    }
+
+    public static void ValidateMaxJobLifetime(
+        DateTime? expiredAtUtc,
+        DateTime referenceUtc,
+        Dictionary<string, string[]> errors)
+    {
+        if (!expiredAtUtc.HasValue)
+            return;
+
+        if (expiredAtUtc.Value > referenceUtc.AddDays(MaxJobLifetimeDays))
+        {
+            errors["ExpiredAtUtc"] = [$"Application deadline cannot exceed {MaxJobLifetimeDays} days from job publication."];
         }
     }
 

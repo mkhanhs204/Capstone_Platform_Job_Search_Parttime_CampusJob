@@ -168,6 +168,9 @@ Mở file `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs` và cập n
     public static readonly ErrorCode CannotUnhideRejectedJob =
         new(4011, "Cannot unhide a job posting that was rejected by AI or Manager moderation.", ErrorType.Validation);
 
+    public static readonly ErrorCode AppliedJobCannotBeModified =
+        new(4020, "Job posting cannot be edited once candidates have already applied.", ErrorType.Conflict);
+
     // =========================================================================
     // 05 — Payments, Packages & Posting Quota Error Codes (5000 - 5999)
     // =========================================================================
@@ -1531,13 +1534,20 @@ public class UpdateJobPostingValidator
         ThrowIfInvalid(errors);
     }
 
-    public void ValidateForStoredJobType(UpdateJobPostingCommand command, JobType storedJobType)
+    public void ValidateForStoredJobType(
+        UpdateJobPostingCommand command,
+        JobType storedJobType,
+        bool allowJobTypeChange = false)
     {
         var errors = new Dictionary<string, string[]>();
-        if (command.JobType.HasValue && command.JobType.Value != storedJobType)
+        if (!allowJobTypeChange && command.JobType.HasValue && command.JobType.Value != storedJobType)
             errors["JobType"] = ["The job type cannot be changed when editing a job posting."];
 
-        CollectJobTypeErrors(command, storedJobType, errors);
+        var effectiveJobType = allowJobTypeChange && command.JobType.HasValue
+            ? command.JobType.Value
+            : storedJobType;
+
+        CollectJobTypeErrors(command, effectiveJobType, errors);
         ThrowIfInvalid(errors);
     }
 
@@ -1659,11 +1669,35 @@ public class UpdateJobPostingHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
-        _validator.ValidateForStoredJobType(command, job.JobType);
-
         // 5. Chỉ cho phép chỉnh sửa khi Job đang ở trạng thái DRAFT hoặc OPEN (UC-54 Alternative Flow A2)
         if (job.Status is JobStatus.Closed or JobStatus.Expired)
             throw new AppException(ErrorCode.JobStatusNotEditable);
+
+        // 5b. Khóa chỉnh sửa toàn bộ tin OPEN đã có ứng viên nộp hồ sơ (trừ khi Quản trị viên yêu cầu chỉnh sửa)
+        if (job.Status == JobStatus.Open &&
+            job.Applications.Count > 0 &&
+            job.ManagerModerationStatus != JobManagerModerationStatus.ChangesRequested)
+            throw new AppException(ErrorCode.AppliedJobCannotBeModified);
+
+        // Cho phép đổi JobType khi đang là bản nháp (Draft)
+        var allowJobTypeChange = job.Status == JobStatus.Draft;
+        _validator.ValidateForStoredJobType(command, job.JobType, allowJobTypeChange);
+
+        // Giới hạn vòng đời tối đa 60 ngày kể từ ngày tạo/đăng tin (chống gia hạn vô hạn lách quota)
+        var lifetimeErrors = new Dictionary<string, string[]>();
+        JobPostingValidationRules.ValidateMaxJobLifetime(command.ExpiredAtUtc, job.CreatedAtUtc, lifetimeErrors);
+        if (lifetimeErrors.Count > 0)
+            throw new ValidationException(lifetimeErrors);
+
+        // Nếu Draft đổi JobType -> dọn sạch dữ liệu ca/deadline cũ trước khi gán lại
+        if (allowJobTypeChange && command.JobType.HasValue && command.JobType.Value != job.JobType)
+        {
+            job.JobType = command.JobType.Value;
+            job.JobTimeSlots.Clear();
+            job.RecurringShifts.Clear();
+            job.Vacancies = 1;
+            job.Deadline = null;
+        }
 
         // 6. Kiểm tra CategoryId tồn tại
         if (job.CategoryId != command.CategoryId)

@@ -525,7 +525,9 @@ export default function RJobs() {
                 const badge = getJobStatusBadge(p.status)
                 const aiBadge = getAiModerationBadge(p.aiModerationStatus)
                 const mgrBadge = getManagerModerationBadge(p.managerModerationStatus)
-                const isEditable = normStatus === "Draft" || normStatus === "Open"
+                const isEditable =
+                  normStatus === "Draft" ||
+                  (normStatus === "Open" && ((p.totalApplications ?? 0) === 0 || mgrBadge[0] === "Cần chỉnh sửa"))
 
                 const isExpired = Boolean(
                   normStatus === "Expired" ||
@@ -657,7 +659,7 @@ export default function RJobs() {
                           <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800">
                             <span className="text-sm">⏳</span>
                             <div>
-                              <span>Tin đã xuất bản nhưng <b>đang chờ Quản trị viên phê duyệt</b> trước khi hiển thị công khai tới sinh viên.</span>
+                              <span>Tin đã xuất bản nhưng <b>đang chờ Quản trị viên phê duyệt</b> trước khi hiển thị công khai tới ứng viên.</span>
                             </div>
                           </div>
                         )}
@@ -904,7 +906,7 @@ export default function RJobs() {
             <p className="text-xs sm:text-sm text-ink-soft leading-relaxed">
               {keyword || filter !== "ALL" || visibilityFilter !== "ALL" || modFilter !== "ALL" || jobTypeFilter !== "ALL" || sortBy !== "NEWEST"
                 ? "Không có tin nào khớp với bộ lọc hoặc từ khóa hiện tại. Bạn có thể xóa bộ lọc hoặc tạo tin mới."
-                : "Bạn chưa có tin tuyển dụng nào. Hãy đăng tin đầu tiên để tiếp cận hàng trăm sinh viên!"}
+                : "Bạn chưa có tin tuyển dụng nào. Hãy đăng tin đầu tiên để tiếp cận hàng nghìn ứng viên!"}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
