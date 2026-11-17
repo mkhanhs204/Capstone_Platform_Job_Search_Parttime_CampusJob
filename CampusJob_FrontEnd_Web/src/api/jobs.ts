@@ -109,6 +109,8 @@ export interface JobSearchQuery {
   keyword?: string
   provinceCode?: string
   districtCode?: string
+  provinceName?: string
+  districtName?: string
   categoryId?: number
   categoryIds?: number[]
   categories?: string

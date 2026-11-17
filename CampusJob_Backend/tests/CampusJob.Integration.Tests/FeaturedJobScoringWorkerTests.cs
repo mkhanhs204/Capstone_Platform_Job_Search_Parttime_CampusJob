@@ -43,7 +43,7 @@ public sealed class FeaturedJobScoringWorkerTests
         var job = new Job { Id=101,JobType=type,Status=JobStatus.Open,AiModerationStatus=JobAiModerationStatus.Flagged,
             ManagerModerationStatus=JobManagerModerationStatus.Approved,Vacancies=1,Deadline=now.AddDays(10),
             RecruiterId="score-recruiter",Recruiter=new(){Id="score-recruiter",IsVerified=true},CategoryId=1,
-            Category=new(){Id=1,Name="Score category"},Urgent=true,ViewCount=7,CreatedAtUtc=now.AddDays(-1) };
+            Category=new(){Id=1,Name="Score category"},Salary=30000m,Urgent=true,ViewCount=7,CreatedAtUtc=now.AddDays(-1) };
         if(type==JobType.SpecificShift)job.JobTimeSlots.Add(new(){Id=11,JobId=101,WorkDate=date,StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=1});
         if(type==JobType.RecurringParttime)job.RecurringShifts.Add(new(){Id=12,JobId=101,StartDate=date,EndDate=date.AddDays(7),DaysOfWeek="[1,2,3,4,5,6,7]",StartTime=TimeSpan.FromHours(8),EndTime=TimeSpan.FromHours(12),Vacancies=1});
         context.Jobs.Add(job);await context.SaveChangesAsync();

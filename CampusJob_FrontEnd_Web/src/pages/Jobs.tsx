@@ -104,6 +104,44 @@ function shuffleArray<T>(array: T[]): T[] {
   return arr
 }
 
+function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="border-t border-rule/70 py-3.5 first:border-0 first:pt-0">
+      <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+        {title}
+      </legend>
+      <div className="space-y-2 text-sm">{children}</div>
+    </fieldset>
+  )
+}
+
+function FilterCheck({
+  on,
+  onChange,
+  label,
+  right,
+  radio,
+}: {
+  on: boolean
+  onChange: () => void
+  label: string
+  right?: React.ReactNode
+  radio?: boolean
+}) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2.5 select-none">
+      <input
+        type={radio ? "radio" : "checkbox"}
+        checked={on}
+        onChange={onChange}
+        className="size-4 accent-[var(--color-brand)] cursor-pointer"
+      />
+      <span className="flex-1 text-slate-700">{label}</span>
+      {right}
+    </label>
+  )
+}
+
 export default function Jobs({ params }: { params: URLSearchParams }) {
   const { user, saved } = useStore()
   const userKey = user?.id || user?.email || "guest"
@@ -124,7 +162,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [q, setQ] = useState(initialQ)
   const [debouncedQ, setDebouncedQ] = useState(initialQ)
   const [provinceCode, setProvinceCode] = useState(
-    params.get("province") ?? (params.get("area") ? "01" : "01")
+    params.get("province") ?? ""
   )
   const [districtCode, setDistrictCode] = useState(params.get("district") ?? "")
   const parseCatParams = (sp: URLSearchParams) => {
@@ -307,6 +345,14 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       setPage(1)
     }
 
+    if (params.has("province") || params.has("district")) {
+      const nextProv = params.get("province") ?? ""
+      const nextDist = params.get("district") ?? ""
+      setProvinceCode(nextProv)
+      setDistrictCode(nextDist)
+      setPage(1)
+    }
+
     const parsed = parseCatParams(params)
     if (parsed.ids.length > 0 || parsed.names.length > 0) {
       if (parsed.names.length > 0) {
@@ -412,6 +458,46 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     return map
   }, [matchingJobs])
 
+  const selectedProvinceName = useMemo(() => {
+    if (!provinceCode || provinceCode === "all") return ""
+    const prov = getProvinceByCode(provinceCode)
+    return prov ? prov.name.replace(/^(Thành phố|Tỉnh)\s+/i, "").trim() : ""
+  }, [provinceCode])
+
+  const selectedDistrictName = useMemo(() => {
+    if (!provinceCode || !districtCode) return ""
+    const dist = getDistrictByCode(provinceCode, districtCode)
+    return dist
+      ? dist.name.replace(/^(Quận|Huyện|Thị xã|Thành phố|Phường|Xã|Thị trấn|Đặc khu)\s+/i, "").trim()
+      : ""
+  }, [provinceCode, districtCode])
+
+  const matchesLocationFilter = (address?: string | null) => {
+    if (!selectedProvinceName && !selectedDistrictName) return true
+    const addr = fold(address || "")
+    if (!addr) return false
+    if (selectedProvinceName) {
+      const prov = fold(selectedProvinceName)
+      const matchedProv =
+        addr.includes(prov) ||
+        (prov === "ho chi minh" &&
+          (addr.includes("tp hcm") || addr.includes("tp.hcm") || addr.includes("tphcm") || addr.includes("sai gon")))
+      if (!matchedProv) return false
+    }
+    if (selectedDistrictName) {
+      const dist = fold(selectedDistrictName)
+      const matchedDist =
+        addr.includes(dist) ||
+        ((dist.includes("-") || dist.includes("/")) &&
+          dist
+            .split(/[-/]/)
+            .map((p) => p.trim())
+            .some((p) => p.length >= 3 && addr.includes(p)))
+      if (!matchedDist) return false
+    }
+    return true
+  }
+
   // Tải danh sách việc làm chính
   useEffect(() => {
     if (activeTab === "matching" || activeTab === "saved") {
@@ -420,11 +506,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     }
 
     let isMounted = true
-
-    const selectedDist = getDistrictByCode(provinceCode, districtCode)
-    const distName = selectedDist
-      ? selectedDist.name.replace(/^Quận |^Huyện |^Thị xã |^Thành phố |^Phường |^Xã /, "")
-      : ""
 
     const isFeaturedTab = activeTab === "featured"
     const isUrgentTab = onlyUrgent || activeTab === "urgent"
@@ -435,6 +516,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       keyword: debouncedQ.trim() || undefined,
       provinceCode: provinceCode === "all" ? undefined : provinceCode || undefined,
       districtCode: districtCode || undefined,
+      provinceName: selectedProvinceName || undefined,
+      districtName: selectedDistrictName || undefined,
       categoryId: selectedCatIds.length === 1 ? selectedCatIds[0] : undefined,
       categoryIds: selectedCatIds.length > 0 ? selectedCatIds : undefined,
       categories: selectedCatIds.length > 0 ? selectedCatIds.join(",") : undefined,
@@ -546,7 +629,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const clear = () => {
     setQ("")
     setDebouncedQ("")
-    setProvinceCode("01")
+    setProvinceCode("")
     setDistrictCode("")
     setSelectedCatIds([])
     setOnlyUrgent(false)
@@ -623,12 +706,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
             },
           ] as [string, () => void],
         ]
-      : provinceCode && provinceCode !== "01" && provinceCode !== "all"
+      : provinceCode && provinceCode !== "all"
         ? [
             [
               `Tỉnh/Thành: ${getProvinceByCode(provinceCode)?.name ?? provinceCode}`,
               () => {
-                setProvinceCode("01")
+                setProvinceCode("")
                 setDistrictCode("")
                 setPage(1)
               },
@@ -702,6 +785,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       }
       if (jobKind && normalizeJobType(m.jobType) !== Number(jobKind)) return false
       if (remoteFilter === "remote" && !m.isRemote) return false
+      if (!matchesLocationFilter(m.address)) return false
       if (onlyUrgent && !m.urgent) return false
       const s = Number(m.salaryPerHour || 0)
       if (pay === "low" && s >= 25000) return false
@@ -709,7 +793,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       if (pay === "high" && s <= 40000) return false
       return true
     })
-  }, [matchingJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, jobKind, remoteFilter])
+  }, [matchingJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, jobKind, remoteFilter, selectedProvinceName, selectedDistrictName])
 
   // Lọc danh sách việc làm đã theo dõi (saved)
   const filteredSavedJobs = useMemo(() => {
@@ -771,6 +855,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         const jobCat = fold(j.categoryName)
         if (selectedNames.length > 0 && !selectedNames.some((sn) => jobCat.includes(sn) || sn.includes(jobCat))) return false
       }
+      if (!matchesLocationFilter(j.address)) return false
       if (onlyUrgent && !j.urgent) return false
       const s = Number(j.salaryPerHour || 0)
       if (pay === "low" && s >= 25000) return false
@@ -778,7 +863,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       if (pay === "high" && s <= 40000) return false
       return true
     })
-  }, [savedJobs, saved, jobItems, featuredJobs, urgentJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay])
+  }, [savedJobs, saved, jobItems, featuredJobs, urgentJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, selectedProvinceName, selectedDistrictName])
 
   // Danh sách công việc hiển thị ở Catalog theo tab hiện tại
   const currentCatalogItems = useMemo(() => {
@@ -963,41 +1048,6 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     )
   }
 
-  // Helper render Group và Check theo bộ lọc cũ
-  const Group = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <fieldset className="border-t border-rule/70 py-3.5 first:border-0 first:pt-0">
-      <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-        {title}
-      </legend>
-      <div className="space-y-2 text-sm">{children}</div>
-    </fieldset>
-  )
-
-  const Check = ({
-    on,
-    onChange,
-    label,
-    right,
-    radio,
-  }: {
-    on: boolean
-    onChange: () => void
-    label: string
-    right?: React.ReactNode
-    radio?: boolean
-  }) => (
-    <label className="flex cursor-pointer items-center gap-2.5 select-none">
-      <input
-        type={radio ? "radio" : "checkbox"}
-        checked={on}
-        onChange={onChange}
-        className="size-4 accent-[var(--color-brand)] cursor-pointer"
-      />
-      <span className="flex-1 text-slate-700">{label}</span>
-      {right}
-    </label>
-  )
-
   return (
     <div className="min-h-screen bg-[#F8FAFD] pb-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6">
@@ -1005,7 +1055,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         {/* HERO BANNER - THEO PHONG CÁCH FIGMA MOCKUP                      */}
         {/* ============================================================== */}
         <section className="relative z-30 rounded-[28px] border border-blue-100/70 bg-gradient-to-r from-[#eef4ff] via-[#f1f6ff] to-[#f7faff] p-6 sm:p-8 md:p-10 shadow-xs mb-8">
-          <div className="relative z-10 max-w-3xl lg:max-w-[640px] xl:max-w-[700px]">
+          <div className="relative z-10 max-w-3xl lg:max-w-[750px] xl:max-w-[830px]">
             <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-[28px] xl:text-[32px] font-extrabold tracking-tight text-[#0f172a] whitespace-normal sm:whitespace-nowrap">
               Tìm việc làm part-time phù hợp với sinh viên
               <span className="sr-only"> Việc làm part-time sinh viên</span>
@@ -1014,9 +1064,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               Hàng ngàn công việc linh hoạt, gần trường, phù hợp lịch học của bạn.
             </p>
 
-            {/* THANH TÌM KIẾM DẠNG VIÊN THUỐC TRẮNG (CAPSULE SEARCH BAR VỚI LỊCH SỬ & THỊNH HÀNH) */}
+            {/* THANH TÌM KIẾM GIỐNG TRANG CHỦ (TỪ KHÓA + TỈNH/THÀNH + PHƯỜNG/XÃ) */}
             <JobSearchBox
-              variant="figma"
+              variant="hero"
               value={q}
               onChange={(nextVal) => {
                 setQ(nextVal)
@@ -1038,9 +1088,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 setDebouncedQ(finalKeyword)
                 setPage(1)
               }}
+              featuredJobs={featuredJobs}
               categories={categoriesList}
-              placeholder="Tìm công việc, chức danh, công ty..."
-              submitLabel="Tìm việc"
+              placeholder="Nhập tên công việc, công ty…"
+              submitLabel="Tìm kiếm"
             />
 
             {/* Gợi ý tìm kiếm nhanh */}
@@ -1060,7 +1111,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           </div>
 
           {/* ẢNH SINH VIÊN BÊN PHẢI (STUDENT BANNER IMAGE) */}
-          <div className="pointer-events-none absolute right-0 top-0 bottom-0 hidden w-[430px] xl:w-[500px] lg:block overflow-hidden rounded-r-[28px]">
+          <div className="pointer-events-none absolute right-0 top-0 bottom-0 hidden w-[380px] xl:w-[490px] lg:block overflow-hidden rounded-r-[28px]">
             <img
               src="/banner-student.jpg?v=4"
               alt="Sinh viên CampusJob"
@@ -1089,8 +1140,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-1.5 pt-3 space-y-3.5 custom-scrollbar">
-              <Group title="Mức độ ưu tiên">
+            <div
+              className="flex-1 overflow-y-auto pr-1.5 pt-3 space-y-3.5 custom-scrollbar"
+              style={{ overflowAnchor: "none" }}
+            >
+              <FilterGroup title="Mức độ ưu tiên">
                 <label className="flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border border-red-200 bg-red-50/70 px-3 py-2.5 text-xs font-bold text-red-700">
                   <span className="flex items-center gap-2">
                     <input
@@ -1109,11 +1163,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     <span>Chỉ hiện tin tuyển gấp</span>
                   </span>
                 </label>
-              </Group>
+              </FilterGroup>
 
-              <Group title="Hình thức & Loại hình tuyển dụng">
+              <FilterGroup title="Hình thức & Loại hình tuyển dụng">
                 {jobKinds.map(([k, l]) => (
-                  <Check
+                  <FilterCheck
                     key={k}
                     radio
                     on={jobKind === k}
@@ -1124,9 +1178,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     label={l}
                   />
                 ))}
-              </Group>
+              </FilterGroup>
 
-              <Group title="Làm việc online từ xa">
+              <FilterGroup title="Làm việc online từ xa">
                 <label className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-xs font-bold transition ${
                   remoteFilter === "remote"
                     ? "border-emerald-300 bg-emerald-50 text-emerald-800 shadow-2xs"
@@ -1146,11 +1200,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     <span>Làm việc online từ xa</span>
                   </span>
                 </label>
-              </Group>
+              </FilterGroup>
 
-              <Group title="Ngành nghề">
+              <FilterGroup title="Ngành nghề">
                 {visibleCats.map((c) => (
-                  <Check
+                  <FilterCheck
                     key={c.id}
                     on={selectedCatIds.includes(c.id)}
                     onChange={() => toggleCategory(c)}
@@ -1167,11 +1221,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     + Xem thêm ({categoriesList.length - 6})
                   </button>
                 )}
-              </Group>
+              </FilterGroup>
 
-              <Group title="Mức lương theo giờ">
+              <FilterGroup title="Mức lương theo giờ">
                 {pays.map(([k, l]) => (
-                  <Check
+                  <FilterCheck
                     key={k}
                     radio
                     on={pay === k}
@@ -1182,7 +1236,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     label={l}
                   />
                 ))}
-              </Group>
+              </FilterGroup>
             </div>
           </aside>
 

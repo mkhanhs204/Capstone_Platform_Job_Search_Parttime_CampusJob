@@ -80,6 +80,12 @@ public class GetRecruiterDashboardHandlerTests
             return Task.FromResult(DashboardToReturn!);
         }
 
+        public Task<RecruiterDashboardDto> GetRecruiterDashboardAsync(string recruiterId, string? range = null, CancellationToken cancellationToken = default)
+        {
+            CapturedRecruiterId = recruiterId;
+            return Task.FromResult(DashboardToReturn!);
+        }
+
         public Task<AdminReportDto> GetAdminReportAsync(AnalyticsPeriod period, DateTime nowUtc, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<AnalyticsCounts> CalculateAsync(DateTime fromUtc, DateTime toUtcExclusive, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<Domain.Entities.DailyAnalyticsSnapshot>> GetSnapshotsAsync(DateOnly fromDate, DateOnly toDateExclusive, CancellationToken cancellationToken = default) => throw new NotImplementedException();

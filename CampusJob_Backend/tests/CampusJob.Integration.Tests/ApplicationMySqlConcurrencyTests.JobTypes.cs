@@ -171,11 +171,13 @@ public partial class ApplicationMySqlConcurrencyTests
             var recurringJob = new Job
             {
                 Title = "Recurring target", JobType = JobType.RecurringParttime,
+                Salary = 30_000m,
                 RecruiterId = oldJob.RecruiterId, CategoryId = oldJob.CategoryId, Location = oldJob.Location.Copy() as NetTopologySuite.Geometries.Point ?? oldJob.Location
             };
             var projectJob = new Job
             {
                 Title = "Project target", JobType = JobType.ProjectDeadline, Vacancies = 3,
+                Salary = 500_000m,
                 Deadline = ApplicationMySqlTestDatabase.Now.AddDays(10),
                 RecruiterId = oldJob.RecruiterId, CategoryId = oldJob.CategoryId, Location = oldJob.Location.Copy() as NetTopologySuite.Geometries.Point ?? oldJob.Location
             };

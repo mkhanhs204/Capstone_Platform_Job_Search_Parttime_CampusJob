@@ -491,11 +491,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasColumnName("category_id");
 
-                    b.Property<string>("CoverImageUrl")
-                        .HasMaxLength(2048)
-                        .HasColumnType("varchar(2048)")
-                        .HasColumnName("cover_image_url");
-
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp")
@@ -568,6 +563,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("requirements");
 
                     b.Property<decimal?>("Salary")
+                        .IsRequired()
                         .HasColumnType("decimal(12,2)")
                         .HasColumnName("salary");
 
@@ -629,6 +625,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasAnnotation("MySql:SpatialIndex", true);
 
                     b.HasIndex("RecruiterId");
+
+                    b.HasIndex("Status", "ExpiredAtUtc")
+                        .HasDatabaseName("idx_jobs_status_expired");
 
                     b.ToTable("jobs", (string)null);
                 });
@@ -729,7 +728,14 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.HasIndex("JobId")
                         .HasDatabaseName("idx_recurring_shifts_job_id");
 
-                    b.ToTable("job_recurring_shifts", (string)null);
+                    b.ToTable("job_recurring_shifts", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_recurring_shift_dates", "start_date <= end_date");
+
+                            t.HasCheckConstraint("chk_recurring_shift_time", "start_time <> end_time");
+
+                            t.HasCheckConstraint("chk_recurring_shift_vacancies", "vacancies > 0");
+                        });
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.JobSeeker", b =>

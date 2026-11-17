@@ -2,7 +2,7 @@
 /** Field keys used by the recruiter posting form for active-offer deadline conflicts. */
 export function getProjectDeadlineEditErrorField(code: unknown): "deadline" | "projectDeadline" | null {
   const value = Number(code)
-  return value === 4018 ? "deadline" : value === 4019 ? "projectDeadline" : null
+  return value === 4020 ? "deadline" : value === 4021 ? "projectDeadline" : null
 }
 
 export function getProjectDeadlineValidationErrors(errors: Record<string, string>): Record<string, string> {
@@ -63,6 +63,7 @@ const recruiterErrors = [
   [3010, "A rating and review can only be submitted after the application reaches COMPLETED status.", "Chỉ có thể gửi đánh giá và nhận xét sau khi ca làm việc đã hoàn thành."],
   [3011, "A review has already been submitted for this application.", "Hồ sơ ứng tuyển này đã được đánh giá rồi."],
   [3012, "The review comment cannot exceed 1000 characters.", "Nội dung nhận xét đánh giá không được vượt quá 1000 ký tự."],
+  [3035, "Cannot confirm this offer because the job posting is no longer open.", "Không thể xác nhận lời mời vì tin tuyển dụng đã đóng hoặc hết hạn."],
 
   // --- 04: Job Postings, Shifts & Screening Criteria Management (4001 - 4015) ---
   [4001, "The job posting was not found.", "Không tìm thấy tin tuyển dụng yêu cầu."],
@@ -82,8 +83,10 @@ const recruiterErrors = [
   [4015, "An active or draft job posting with this title already exists in your account.", "Tiêu đề tin tuyển dụng này đã tồn tại trong tài khoản của bạn."],
   [4016, "Only open job postings can be closed.", "Chỉ tin tuyển dụng đang ở trạng thái 'Đang tuyển' mới có thể đóng."],
   [4017, "Cannot close a job posting that is currently under moderation review or requires changes.", "Không thể đóng tin tuyển dụng đang trong quá trình kiểm duyệt hoặc đang yêu cầu chỉnh sửa."],
-  [4018, "The recruitment deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn nhận hồ sơ vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
-  [4019, "The delivery deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn bàn giao vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
+  [4018, "Cannot close this job posting while there are active offers awaiting candidate response.", "Không thể đóng tin tuyển dụng khi vẫn còn lời mời nhận việc đang chờ ứng viên phản hồi."],
+  [4019, "Cannot shorten the job expiration or project deadline earlier than an active offer's response deadline.", "Không thể rút ngắn hạn tin tuyển dụng hoặc hạn nộp dự án sớm hơn thời hạn phản hồi của lời mời đang chờ."],
+  [4020, "The recruitment deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn nhận hồ sơ vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
+  [4021, "The delivery deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn bàn giao vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
 
   // --- 07: AI Moderation & Reviews (7001 - 7203) ---
   [7001, "The content was flagged by automated moderation for policy review.", "Nội dung tin tuyển dụng có dấu hiệu vi phạm chính sách cộng đồng, vui lòng kiểm tra lại."],

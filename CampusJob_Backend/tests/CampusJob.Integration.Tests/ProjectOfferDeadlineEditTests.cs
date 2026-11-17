@@ -44,8 +44,8 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
     private readonly MutableClock _clock = new();
 
     [ApplicationMySqlTheory]
-    [InlineData(false, 4018)]
-    [InlineData(true, 4019)]
+    [InlineData(false, 4020)]
+    [InlineData(true, 4021)]
     public async Task HttpEditRejectsInvalidatingDeadlineAndRollsBackOtherChanges(bool delivery, int code)
     {
         var data = await SeedAsync(ApplicationStatus.Offered);

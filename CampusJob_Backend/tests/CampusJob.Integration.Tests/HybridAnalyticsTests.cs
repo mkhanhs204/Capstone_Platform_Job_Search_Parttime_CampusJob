@@ -52,7 +52,7 @@ public sealed class HybridAnalyticsTests
         Assert.Equal(1200, first.JobsCreated);
         Assert.Equal(80, first.ReportsCreated);
 
-        context.Jobs.Add(new Job { Id = 10, CreatedAtUtc = Now.AddMinutes(-1) });
+        context.Jobs.Add(new Job { Id = 10, Salary = 30000m, CreatedAtUtc = Now.AddMinutes(-1) });
         await context.SaveChangesAsync();
         var second = await Aggregator(context).GetOverviewAsync(Yesterday, Today);
         Assert.Equal(1201, second.JobsCreated);
@@ -94,7 +94,7 @@ public sealed class HybridAnalyticsTests
     public async Task StartupCatchup_FillsAllMissingDaysIncludingZeroActivity()
     {
         await using var context = CreateContext();
-        context.Jobs.Add(new Job { Id = 1, CreatedAtUtc = VietnamAnalyticsCalendar.StartUtc(Yesterday.AddDays(-2)) });
+        context.Jobs.Add(new Job { Id = 1, Salary = 30000m, CreatedAtUtc = VietnamAnalyticsCalendar.StartUtc(Yesterday.AddDays(-2)) });
         await context.SaveChangesAsync();
         await Rebuilder(context).RefreshHistoricalAsync();
         var rows = await context.DailyAnalyticsSnapshots.OrderBy(row => row.StatsDate).ToListAsync();
@@ -233,7 +233,7 @@ public sealed class HybridAnalyticsTests
         var start = VietnamAnalyticsCalendar.StartUtc(Yesterday);
         var today = VietnamAnalyticsCalendar.StartUtc(Today);
         var dates = new[] { start.AddSeconds(-1), start, today.AddSeconds(-1), today, Now.AddSeconds(-1), Now, today.AddDays(1) };
-        context.Jobs.AddRange(dates.Select((date, index) => new Job { Id = index + 1, CreatedAtUtc = date }));
+        context.Jobs.AddRange(dates.Select((date, index) => new Job { Id = index + 1, Salary = 30000m, CreatedAtUtc = date }));
         context.Reports.AddRange(new Report { Id = 1, CreatedAtUtc = start },
             new Report { Id = 2, CreatedAtUtc = today }, new Report { Id = 3, CreatedAtUtc = Now.AddSeconds(1) });
         await context.SaveChangesAsync();

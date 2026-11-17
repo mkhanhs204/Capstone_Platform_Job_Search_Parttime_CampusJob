@@ -1,5 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Abstractions.Persistence;
 
@@ -40,4 +41,16 @@ public interface IModerationNotificationService
     /// Gửi thông báo đến Tác giả bài viết (và Quản lý duyệt) khi bài viết cộng đồng đã được kiểm duyệt xong (Phê duyệt hoặc Từ chối/Ẩn).
     /// </summary>
     Task NotifyAuthorPostModeratedAsync(string authorId, long postId, string contentSnippet, bool isHidden, string? reason, string? managerId = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gửi thông báo trong hệ thống và email kèm lý do đến người dùng khi trạng thái tài khoản thay đổi (ví dụ bị khóa hoặc mở khóa).
+    /// </summary>
+    Task NotifyUserAccountStatusChangedAsync(
+        string userId,
+        string? recipientEmail,
+        string? recipientName,
+        AccountStatus newStatus,
+        string reason,
+        CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
 }

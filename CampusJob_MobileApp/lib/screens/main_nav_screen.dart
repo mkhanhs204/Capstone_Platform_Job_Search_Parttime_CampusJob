@@ -1,8 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/application_provider.dart';
+import '../providers/auth_provider.dart';
+import '../providers/notification_provider.dart';
+import '../providers/recruiter_provider.dart';
+import '../widgets/adaptive_role_shell.dart';
 import 'applications/my_applications_screen.dart';
 import 'community/community_feed_screen.dart';
 import 'jobs/job_discovery_screen.dart';
+import 'notifications/notifications_screen.dart';
 import 'profile/profile_screen.dart';
+import 'recruiter/recruiter_account_screen.dart';
+import 'recruiter/recruiter_candidates_screen.dart';
+import 'recruiter/recruiter_dashboard_screen.dart';
+import 'recruiter/recruiter_jobs_screen.dart';
 import 'schedule/weekly_schedule_screen.dart';
 
 class MainNavScreen extends StatefulWidget {
@@ -14,56 +25,120 @@ class MainNavScreen extends StatefulWidget {
 
 class _MainNavScreenState extends State<MainNavScreen> {
   int _currentIndex = 0;
-
-  final List<Widget> _screens = const [
-    JobDiscoveryScreen(),
-    WeeklyScheduleScreen(),
-    MyApplicationsScreen(),
-    CommunityFeedScreen(),
-    ProfileScreen(),
-  ];
+  String? _lastRole;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: _screens,
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.search_outlined),
-            activeIcon: Icon(Icons.search),
-            label: 'Việc làm',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_month_outlined),
-            activeIcon: Icon(Icons.calendar_month),
-            label: 'Lịch rảnh',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.assignment_outlined),
-            activeIcon: Icon(Icons.assignment),
-            label: 'Ứng tuyển',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.forum_outlined),
-            activeIcon: Icon(Icons.forum),
-            label: 'Cộng đồng',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
-            label: 'Cá nhân',
-          ),
-        ],
+    final user = context.watch<AuthProvider>().currentUser;
+    final unreadNotif = context.watch<NotificationProvider>().unreadCount;
+    final isRecruiter = user?.isRecruiter ?? false;
+    final roleKey = isRecruiter ? 'RECRUITER' : 'JOBSEEKER';
+
+    if (_lastRole != null && _lastRole != roleKey && _currentIndex != 0) {
+      _currentIndex = 0;
+    }
+    _lastRole = roleKey;
+
+    late final List<RoleNavItem> navItems;
+    late final List<Widget> screens;
+
+    if (isRecruiter) {
+      final pendingCount =
+          context.watch<RecruiterProvider>().dashboard?.pendingApplicationsCount ??
+              0;
+      navItems = [
+        const RoleNavItem(
+          label: 'Tổng quan',
+          icon: Icons.dashboard_outlined,
+          selectedIcon: Icons.dashboard_rounded,
+        ),
+        const RoleNavItem(
+          label: 'Tin tuyển',
+          icon: Icons.work_outline_rounded,
+          selectedIcon: Icons.work_rounded,
+        ),
+        RoleNavItem(
+          label: 'Ứng viên',
+          icon: Icons.people_outline_rounded,
+          selectedIcon: Icons.people_rounded,
+          badgeCount: pendingCount,
+        ),
+        const RoleNavItem(
+          label: 'Cộng đồng',
+          icon: Icons.forum_outlined,
+          selectedIcon: Icons.forum_rounded,
+        ),
+        const RoleNavItem(
+          label: 'Công ty',
+          icon: Icons.business_outlined,
+          selectedIcon: Icons.business_rounded,
+        ),
+      ];
+      screens = [
+        RecruiterDashboardScreen(
+          onGoToJobs: () => setState(() => _currentIndex = 1),
+          onGoToCandidates: () => setState(() => _currentIndex = 2),
+        ),
+        const RecruiterJobsScreen(),
+        const RecruiterCandidatesScreen(),
+        const CommunityFeedScreen(),
+        const RecruiterAccountScreen(),
+      ];
+    } else {
+      final offerCount = context
+          .watch<ApplicationProvider>()
+          .applications
+          .where((a) => a.isOffered)
+          .length;
+      navItems = [
+        const RoleNavItem(
+          label: 'Khám phá',
+          icon: Icons.explore_outlined,
+          selectedIcon: Icons.explore_rounded,
+        ),
+        const RoleNavItem(
+          label: 'Lịch rảnh',
+          icon: Icons.calendar_month_outlined,
+          selectedIcon: Icons.calendar_month_rounded,
+        ),
+        RoleNavItem(
+          label: 'Ca làm',
+          icon: Icons.work_history_outlined,
+          selectedIcon: Icons.work_history_rounded,
+          badgeCount: offerCount,
+        ),
+        const RoleNavItem(
+          label: 'Cộng đồng',
+          icon: Icons.forum_outlined,
+          selectedIcon: Icons.forum_rounded,
+        ),
+        const RoleNavItem(
+          label: 'Tài khoản',
+          icon: Icons.person_outline_rounded,
+          selectedIcon: Icons.person_rounded,
+        ),
+      ];
+      screens = const [
+        JobDiscoveryScreen(),
+        WeeklyScheduleScreen(),
+        MyApplicationsScreen(),
+        CommunityFeedScreen(),
+        ProfileScreen(),
+      ];
+    }
+
+    final safeIndex = _currentIndex.clamp(0, screens.length - 1);
+
+    return AdaptiveRoleShell(
+      user: user,
+      currentIndex: safeIndex,
+      onDestinationSelected: (idx) => setState(() => _currentIndex = idx),
+      items: navItems,
+      screens: screens,
+      notificationUnreadCount: unreadNotif,
+      onOpenNotifications: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const NotificationsScreen()),
       ),
     );
   }

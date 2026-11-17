@@ -19,13 +19,15 @@ class UserAuthDto {
     this.phoneNumber,
   });
 
+  static const Set<String> allowedLoginRoles = {'JOBSEEKER', 'RECRUITER'};
+
   factory UserAuthDto.fromJson(Map<String, dynamic> json) {
     return UserAuthDto(
       id: (json['id'] ?? '').toString(),
       username: (json['username'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
       fullName: json['fullName'] as String?,
-      role: (json['role'] ?? 'JOBSEEKER').toString(),
+      role: (json['role'] ?? '').toString(),
       accountStatus: (json['accountStatus'] ?? 'ACTIVE').toString(),
       avatarUrl: json['avatarUrl'] as String?,
       phoneNumber: json['phoneNumber'] as String?,
@@ -45,7 +47,10 @@ class UserAuthDto {
     };
   }
 
-  bool get isJobSeeker => role.toUpperCase() == 'JOBSEEKER';
+  String get normalizedRole => role.trim().toUpperCase();
+  bool get isJobSeeker => normalizedRole == 'JOBSEEKER';
+  bool get isRecruiter => normalizedRole == 'RECRUITER';
+  bool get isAllowedLoginRole => allowedLoginRoles.contains(normalizedRole);
 }
 
 class AuthTokensResultDto {

@@ -28,7 +28,7 @@ const fixture = [
   "recruitersApi.updateJob=async(id,payload)=>{",
   "  window.deadlineRequests.push(payload);",
   "  if(window.deadlineRequests.length===1) throw new AxiosError('late update',undefined,undefined,undefined,{status:400,data:{Errors:{ExpiredAtUtc:['Job expiration time must be in the future.'],Deadline:['Project deadline must be in the future.']}}});",
-  "  if(window.deadlineRequests.length===2) throw new AxiosError('offer conflict',undefined,undefined,undefined,{status:409,data:{Code:4019}});",
+  "  if(window.deadlineRequests.length===2) throw new AxiosError('offer conflict',undefined,undefined,undefined,{status:409,data:{Code:4021}});",
   "  return job;",
   "};",
   "createRoot(document.getElementById('root')).render(React.createElement(JobForm,{id:10}));",

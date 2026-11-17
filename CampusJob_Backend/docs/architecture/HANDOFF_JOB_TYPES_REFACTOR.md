@@ -42,7 +42,7 @@ flowchart LR
 | **Quản lý thời gian** | Ràng buộc theo từng ca: `Ngày X, từ hh:mm đến hh:mm`. | Khung giờ cố định theo các thứ trong tuần: `T2-T4-T6, từ hh:mm đến hh:mm`. | **Linh hoạt thời gian mỗi ngày**.<br>Chỉ ràng buộc thời điểm bàn giao cuối cùng: `Trước ngày DD/MM/YYYY hh:mm`. |
 | **Khả năng làm Online / Từ xa (`isRemote`)** | Hỗ trợ cả Onsite (sự kiện, hội chợ) và Remote (trực hỗ trợ online, trực giám thị ca). | Hỗ trợ cả Onsite (quán cafe, nhà hàng) và Remote (CSKH online, quản trị fanpage theo ca tuần). | Hỗ trợ cả Remote (thiết kế, lập trình, dịch thuật) và Onsite (chụp ảnh, khảo sát thực địa nộp báo cáo). |
 | **Quy tắc phân định** | Mỗi ca có sĩ số và theo dõi riêng biệt. Bất kỳ công việc nào cần điểm danh từng buổi đều thuộc loại này. | Ứng viên nộp 1 lần cho cả chu kỳ tuần, cam kết theo tháng. | Không có ca làm việc mỗi ngày, ứng viên tự chủ thời gian thực hiện miễn nộp bài đúng hạn. |
-| **Chấm công & Điểm danh** | Điểm danh theo ca. Hỗ trợ xác nhận hoàn thành và "Báo vắng mặt (No-show)" sau giờ ca kết thúc. | Điểm danh theo từng buổi tuần. Hỗ trợ xác nhận hoàn thành hoặc báo vắng. | Nghiệm thu sản phẩm nộp. **Không có ca để báo vắng**, chỉ có Hoàn thành hoặc Hủy đơn vì không đạt yêu cầu. |
+| **Chấm công & Điểm danh** | Điểm danh theo ca. Hỗ trợ xác nhận hoàn thành (sau giờ kết thúc) và "Báo vắng mặt (No-show)" từ khi ca bắt đầu; áp dụng auto-complete 72h sau khi ca kết thúc. | Một đơn cho cả chu kỳ tuần. Hỗ trợ xác nhận hoàn thành (sau khi kết thúc buổi làm đầu tiên) và báo vắng mặt (từ khi lần làm đầu bắt đầu); áp dụng auto-complete 72h sau khi buổi làm cuối cùng kết thúc (`EndUtc + 72h`). | Nghiệm thu sản phẩm nộp. **Không có ca để báo vắng**, chỉ có Hoàn thành hoặc Hủy đơn vì không đạt yêu cầu; không áp dụng auto-complete 72h. |
 
 ### 1.3 Thay đổi Cơ sở dữ liệu & EF Core Migration
 1. **Bảng `jobs` (Thêm 4 cột mới):**
@@ -77,8 +77,11 @@ flowchart LR
   - Tách bạch logic kiểm tra hợp lệ thành các bộ quy tắc riêng biệt:
     + `ValidateCoreFields`: Hỗ trợ cờ `isRemote`. Khi `isRemote == true`, địa chỉ nơi làm việc và tọa độ GPS không bắt buộc.
     + Khi sửa tin, API dùng `JobType` đã lưu để kiểm tra lương, lịch và hạn. Request có thể bỏ qua `JobType`; nếu gửi loại khác loại đã lưu, API trả `400 Bad Request` với lỗi tại trường `JobType`.
-    + `ValidateRecurringShifts` kiểm tra giờ, khoảng ngày, chỉ tiêu và `DaysOfWeek` khi tạo và sửa tin. `DaysOfWeek` phải là chuỗi chứa mảng JSON không rỗng gồm các số nguyên từ `1` (Thứ Hai) đến `7` (Chủ Nhật). API trả lỗi tại `RecurringShifts` và nêu số thứ tự nhóm ca không hợp lệ.
-    + `ValidateProjectDeadline`: Kiểm tra hạn nộp trong tương lai và chỉ tiêu tuyển > 0.
+    + `ValidateShifts` (`SpecificShift`): Tối đa `10` ca, thời lượng `1–10` giờ (hỗ trợ ca qua đêm), không trùng khung giờ giữa các ca, chỉ tiêu `1..20`/ca.
+    + `ValidateRecurringShifts<T>` (qua `IRecurringShiftInput`): Tối đa `10` nhóm ca, thời lượng `1–10` giờ (hỗ trợ ca qua đêm), khoảng ngày, chỉ tiêu `1..20`/nhóm ca và `DaysOfWeek` khi tạo và sửa tin. `DaysOfWeek` phải là chuỗi chứa mảng JSON không rỗng gồm các số nguyên từ `1` (Thứ Hai) đến `7` (Chủ Nhật). API trả lỗi tại `RecurringShifts` và nêu số thứ tự nhóm ca không hợp lệ.
+    + `ValidateProjectDeadline`: Kiểm tra hạn nộp trong tương lai (`ExpiredAtUtc <= Deadline`) và chỉ tiêu tuyển chuẩn hóa `1..20` (đồng bộ với `JobForm.tsx`).
+    + Toàn bộ handler vòng đời job/ứng viên (`CloseJobPosting`, `UpdateJobVisibility`, `GetRecruiterJobDetail`, `GetJobCriteria`, `GetJobCandidates`, `GetRecruiterCandidateDetail`, `GetRecruiterCandidateCvAccess`, `SendJobOffer`, `ConfirmJobCompletion`, `RejectCandidate`, `ReportCandidateNoShow`, `SubmitCandidateReview`) dùng chung `JobPostingValidationRules.EnsurePositiveJobId` / `EnsurePositiveJobAndApplicationId` trả `400 Bad Request` nếu `JobId <= 0` hoặc `ApplicationId <= 0`; `GetRecruiterJobs` giới hạn `Keyword <= 200` ký tự; `ValidateDeadline` / `ValidateRecurringDeadline` chặn `ExpiredAtUtc` sau ngày ca/ngày bắt đầu sớm nhất (đồng bộ FE & BE).
+    + DB schema bổ sung 3 check constraint cho `job_recurring_shifts` (`chk_recurring_shift_time`, `chk_recurring_shift_dates`, `chk_recurring_shift_vacancies`), composite index `idx_jobs_status_expired` trên `jobs`, và `ExpireOverdueJobsHandler` gửi thông báo `JOB_EXPIRED` cho NTD khi tin tự động hết hạn.
 - **Xử lý Địa chỉ & Tọa độ ([CreateJobPostingHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingHandler.cs)):**
   - Khi `isRemote == true` và không truyền địa chỉ cụ thể: Tự động gán `Address = "Làm việc trực tuyến (Online)"`, không gọi Geocoding tránh lỗi mạng/địa chỉ ảo, và gán tọa độ hồ sơ/mặc định đảm bảo toàn vẹn Spatial Point MySQL.
 - **Quyết định & Nghiệm thu ứng viên:**
@@ -87,22 +90,22 @@ flowchart LR
     + `RecurringParttime` & `ProjectDeadline`: Cho phép Recruiter nghiệm thu và bấm hoàn tất linh hoạt theo thỏa thuận hoặc sau khi bàn giao sản phẩm.
   - [ReportCandidateNoShowHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/Commands/ReportCandidateNoShow/ReportCandidateNoShowHandler.cs):
     + Với `ProjectDeadline`, giao diện ẩn nút **Báo vắng mặt** và API trả `409 Conflict` với mã `3032` (`NoShowNotSupportedForProject`). Đơn vẫn ở `CONFIRMED` và hệ thống không ghi lịch sử trạng thái hay thông báo.
+- **Đóng tin, Ẩn tin & Sửa hạn tin khi có Offer đang chờ (`Offered`):**
+  - [CloseJobPostingHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/Commands/CloseJobPosting/CloseJobPostingHandler.cs): Khóa dòng `jobs` (`FOR UPDATE`) trong transaction và chặn đóng tin (`4018` — `CannotCloseJobWithActiveOffers`) nếu còn ít nhất 1 đơn `Offered` đang còn hiệu lực (`OfferExpiresAtUtc == null || OfferExpiresAtUtc > nowUtc`).
+  - [UpdateJobPostingHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/UpdateJobPostingHandler.cs) & [JobRepository.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/Persistence/Repositories/JobRepository.cs): Trong `ValidateShiftChangesForUpdateAsync`, chặn rút ngắn `ExpiredAtUtc` hoặc `Deadline` (`ProjectDeadline`) xuống trước `nowUtc` hoặc sớm hơn `OfferExpiresAtUtc` của các đơn `Offered` còn hiệu lực (`4019` — `JobDeadlineCannotPrecedeActiveOffers`).
+  - [RespondToJobOfferHandler.cs](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Offers/Commands/RespondToJobOffer/RespondToJobOfferHandler.cs): Khi Seeker bấm `Confirm`, bắt buộc `job.Status == JobStatus.Open` (`3035` — `JobNoLongerAcceptingOffers`); riêng **ẩn tin (`IsHidden = true`)** vẫn cho phép Seeker xác nhận các Offer đã gửi trước đó, và `Decline` vẫn hoạt động kể cả khi tin đã đóng.
 - **Test Suites:**
   - 1,691 / 1,691 unit tests pass (100%).
 
 ### 1.5 Thay đổi Recruiter Frontend Web
 
 - Danh sách Recruiter gửi bộ lọc kiểm duyệt lên API trước khi phân trang. Tab **Đang tuyển** dùng điều kiện công khai hiện hành. Khi tải lỗi, giao diện hiển thị nút **Thử lại**.
-- Chi tiết ứng viên dùng `workStartsAtUtc` và `workEndsAtUtc` cho nhóm ca. Hai mốc tính theo thứ làm việc thực tế, gồm ca qua đêm. Báo vắng mở từ buổi đầu, xác nhận hoàn thành mở sau buổi cuối. Worker hết hạn tin dùng giờ Việt Nam cho ca. Mốc tự hoàn thành 72 giờ hiện áp dụng cho ca cụ thể.
+- Chi tiết ứng viên dùng `workStartsAtUtc` và `workEndsAtUtc` cho nhóm ca. Hai mốc tính theo thứ làm việc thực tế, gồm ca qua đêm. Báo vắng mở từ khi buổi đầu bắt đầu; xác nhận hoàn thành mở sau khi **buổi đầu tiên kết thúc** (cho phép hoàn thành sớm nếu hai bên kết thúc trước hạn; vẫn giữ ghế `Completed` và giải phóng lịch `Confirmed` còn lại của ứng viên). Worker hết hạn tin dùng giờ Việt Nam cho ca. Mốc tự hoàn thành 72 giờ áp dụng cho cả ca cụ thể (`SpecificShift`) và ca định kỳ (`RecurringParttime`, tính từ `EndUtc` của buổi làm cuối cùng + 72 giờ); không áp dụng cho `ProjectDeadline`.
 
 **Yêu cầu kỹ năng của tin tuyển dụng:** Recruiter nhập văn bản vào `jobs.requirements`. Trang công khai dùng trường này cho mục “Yêu cầu công việc” và ẩn mục khi trống. Bỏ thẻ kỹ năng, mức kỹ năng và nội dung dự phòng từ tiêu chí AI. Cường, Duy Khánh và Hồ Minh Khánh đã đồng ý phạm vi thay đổi Public API và Web. API chi tiết giữ `requiredSkills: []` để tương thích với client cũ trong đợt chuyển đổi. Hồ sơ sinh viên vẫn dùng `skills` và `jobseeker_skills`.
 
 Xuất dữ liệu tin cũ, đối chiếu yêu cầu cần giữ và kiểm tra luồng chỉnh sửa tin trước khi áp dụng migration xóa `job_required_skills`. Backend đang chạy cần gỡ cả hai truy vấn đọc bảng trước thời điểm xóa. Nếu rollback về backend cũ, tạo lại bảng và phục hồi các liên kết đã xuất.
 
-**Ảnh bìa tin tuyển dụng:** Recruiter có thể chọn một ảnh JPEG, PNG hoặc WebP tối đa 5 MB, xem trước, thay hoặc gỡ. Tin mới có ảnh được lưu nháp để lấy ID, tải ảnh lên rồi mới xuất bản nếu được yêu cầu. Nếu upload lỗi, bản nháp được giữ để thử lại. Danh sách và chi tiết tin phía Recruiter đọc `coverImageUrl` nullable; tin cũ vẫn hiển thị khi không có ảnh.
-
-- **Hợp đồng tích hợp:** `jobs.cover_image_url` có thể `NULL`. Chủ tin dùng `PUT /api/jobs/{jobId}/cover-image` với multipart field `file` để tải hoặc thay ảnh và `DELETE` cùng route để gỡ. Dùng storage hiện có và lưu URL ảnh vào tin.
-- **Trương Trần Cường** quyết định cách bổ sung ảnh vào dữ liệu và màn hình công khai phía sinh viên. **Nguyễn Minh Hiếu** quyết định cách kiểm duyệt ảnh và thời điểm hiển thị công khai, kể cả trường hợp ảnh của tin đã duyệt bị thay.
 - **[JobForm.tsx](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/pages/recruiter/JobForm.tsx):**
   - 3 Tab đăng tin riêng biệt kèm hướng dẫn (Hint Box) giải thích cơ chế rõ ràng.
   - Tùy chọn `Online / Từ xa` (`isRemote`): Khi BẬT, ô nhập địa chỉ và công cụ bản đồ được **ẩn hoàn toàn**, thay bằng khung trực quan: `🌐 Công việc trực tuyến (Online): Người tìm việc làm việc từ xa, không yêu cầu địa điểm vật lý.`
@@ -133,8 +136,9 @@ Sinh viên nộp đơn ứng tuyển, theo dõi đơn, phản hồi offer từ n
 
 #### 🔧 Các phần cần sửa đổi / bổ sung:
 
-1. **Lệnh nộp đơn ứng tuyển (`SubmitApplicationCommand` / `ApplyForJobHandler`):**
-   - **File cần sửa:** Command & Handler nộp đơn của Seeker trong `CampusJob.Application/Features/Applications/...`
+1. **Lệnh nộp đơn ứng tuyển (`ApplyForShiftCommand` / `ApplyForShiftHandler`):**
+   - **Trạng thái (đã tích hợp tại `814f05f`):** `ApplyForShiftCommand` và `ApplyForShiftHandler` đã hỗ trợ đủ cả 3 loại (`JobTimeSlotId`, `JobRecurringShiftId`, và `JobId` cho dự án).
+   - **File liên quan:** [ApplyForShiftCommand.cs](../../src/CampusJob.Application/Features/Applications/Commands/ApplyForShift/ApplyForShiftCommand.cs) và [ApplyForShiftHandler.cs](../../src/CampusJob.Application/Features/Applications/Commands/ApplyForShift/ApplyForShiftHandler.cs).
    - **Thay đổi cần làm:**
      + Bổ sung tham số `long? JobRecurringShiftId` vào Command/DTO.
      + Logic kiểm tra phân nhánh theo `job.JobType`:
@@ -290,21 +294,21 @@ Tính toán điểm tương thích (Match Score) giữa hồ sơ sinh viên và 
 
 ### 2.4 Nguyễn Minh Hiếu — Module: Quản Trị Viên & Phê Duyệt Tin Tuyển Dụng (Admin / Manager Moderation)
 
-**Bàn giao sau merge `develop`**
+**Trạng thái sau tích hợp `814f05f`**
 
-`CreateJobPostingHandler` gửi thông báo cho quản trị viên và Recruiter khi tin mới chuyển sang chờ duyệt. `UpdateJobPostingHandler` cũng có thể đưa tin vào trạng thái này khi xuất bản bản nháp hoặc duyệt lại nội dung. Tin có ảnh bìa luôn xuất bản qua bản nháp. Nguyễn Minh Hiếu phối hợp với Hoàng để dùng cùng quy tắc phát thông báo khi tin thực sự chuyển sang chờ duyệt, tránh gửi lặp khi chỉnh sửa hoặc thử lại. Kiểm thử cả đăng trực tiếp và xuất bản bản nháp có ảnh.
+`CreateJobPostingHandler` và `UpdateJobPostingHandler` đã phát thông báo cho quản trị viên và Recruiter khi tin chuyển sang chờ duyệt (`Pending`), kèm chống trùng theo `JobVersion`. [Tạo tin](../../src/CampusJob.Application/Features/Jobs/Commands/CreateJobPosting/CreateJobPostingHandler.cs) · [Xuất bản bản nháp](../../src/CampusJob.Application/Features/Jobs/Commands/UpdateJobPosting/UpdateJobPostingHandler.cs)
 
 #### 📝 Tóm tắt trách nhiệm:
 Quản trị viên kiểm duyệt nội dung tin tuyển dụng trước khi cho phép hiển thị công khai trên hệ thống.
 
 #### 🔧 Các phần cần sửa đổi / bổ sung:
 
-1. **Màn hình kiểm duyệt tin tuyển dụng (`GetModerationJobDetailQuery` / Admin Web):**
-   - **File cần sửa:** DTO và Handler lấy chi tiết tin cho Manager (`ManagerJobDetailDto`).
+1. **Màn hình kiểm duyệt tin tuyển dụng (Moderation API / Admin Web):**
+   - **Trạng thái:** `ModerationController` và màn hình Manager đã ánh xạ và hiển thị `JobType`, `IsRemote`, `Deadline`, `Vacancies`, `RecurringShifts` và `TimeSlots` ([ModerationController.cs](../../src/CampusJob.API/Controllers/ModerationController.cs)).
    - **Thay đổi cần làm:**
-     + Map thêm `JobType`, `IsRemote`, `Deadline`, và danh sách `RecurringShifts` vào DTO trả về cho Quản trị viên.
+     + Trả lịch theo loại tin và chỉ tiêu tuyển để quản trị viên xem được nội dung Recruiter đã gửi.
      + Trên giao diện duyệt tin:
-       * Nếu là tin `RecurringParttime`: Hiển thị bảng các nhóm ca định kỳ kèm thứ trong tuần, khung giờ và cam kết tháng để Quản trị viên kiểm tra xem thời gian có hợp lý không.
+       * Nếu là tin `RecurringParttime`: Hiển thị các nhóm ca định kỳ kèm thứ trong tuần, khoảng ngày, khung giờ và chỉ tiêu từng nhóm.
        * Nếu là tin `ProjectDeadline`: Hiển thị rõ hạn chót bàn giao và cờ Remote để Admin phát hiện các tin có dấu hiệu spam hoặc lừa đảo.
 2. **Báo cáo & Thống kê Quản trị:**
    - Cập nhật biểu đồ thống kê cơ cấu tin tuyển dụng trên hệ thống, phân loại theo 3 nhóm `JobType` để Admin theo dõi xu hướng việc làm sinh viên.

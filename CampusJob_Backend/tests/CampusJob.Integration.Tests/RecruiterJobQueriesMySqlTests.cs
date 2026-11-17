@@ -23,6 +23,7 @@ public sealed class RecruiterJobQueriesMySqlTests(ApplicationMySqlTestDatabase d
             CategoryId = approved.CategoryId,
             Location = approved.Location,
             Title = "Older pending job",
+            Salary = 30_000m,
             Status = JobStatus.Open,
             AiModerationStatus = JobAiModerationStatus.Flagged,
             ManagerModerationStatus = JobManagerModerationStatus.Pending,

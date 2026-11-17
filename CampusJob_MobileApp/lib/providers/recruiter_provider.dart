@@ -1,0 +1,829 @@
+import 'dart:io';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import '../core/constants/api_endpoints.dart';
+import '../core/network/api_client.dart';
+import '../models/preference_model.dart';
+import '../models/recruiter_model.dart';
+
+class RecruiterProvider extends ChangeNotifier {
+  RecruiterProvider({Dio? dio}) : _dioOverride = dio;
+
+  final Dio? _dioOverride;
+  Dio get _dio => _dioOverride ?? ApiClient().dio;
+
+  RecruiterDashboardDto? _dashboard;
+  RecruiterProfileDto? _profile;
+  RecruiterQuotaDto? _quota;
+  List<CategoryOptionDto> _categories = [];
+  List<RecruiterJobSummaryDto> _myJobs = [];
+  RecruiterJobDetailDto? _selectedJobDetail;
+  List<RecruiterCandidateItemDto> _candidates = [];
+  RecruiterCandidateDetailDto? _selectedCandidate;
+  List<PackageDto> _packages = [];
+  List<TransactionHistoryItemDto> _transactions = [];
+
+  bool _isLoadingDashboard = false;
+  bool _isLoadingJobs = false;
+  bool _isLoadingCandidates = false;
+  bool _isLoadingProfile = false;
+  bool _isLoadingPackages = false;
+  bool _isSubmitting = false;
+  String? _errorMessage;
+
+  RecruiterDashboardDto? get dashboard => _dashboard;
+  RecruiterProfileDto? get profile => _profile;
+  RecruiterQuotaDto? get quota => _quota ?? _dashboard?.quota;
+  List<CategoryOptionDto> get categories => _categories;
+  List<RecruiterJobSummaryDto> get myJobs => _myJobs;
+  RecruiterJobDetailDto? get selectedJobDetail => _selectedJobDetail;
+  List<RecruiterCandidateItemDto> get candidates => _candidates;
+  RecruiterCandidateDetailDto? get selectedCandidate => _selectedCandidate;
+  List<PackageDto> get packages => _packages;
+  List<TransactionHistoryItemDto> get transactions => _transactions;
+
+  bool get isLoadingDashboard => _isLoadingDashboard;
+  bool get isLoadingJobs => _isLoadingJobs;
+  bool get isLoadingCandidates => _isLoadingCandidates;
+  bool get isLoadingProfile => _isLoadingProfile;
+  bool get isLoadingPackages => _isLoadingPackages;
+  bool get isSubmitting => _isSubmitting;
+  String? get errorMessage => _errorMessage;
+
+  void clearState() {
+    _dashboard = null;
+    _profile = null;
+    _quota = null;
+    _myJobs = [];
+    _selectedJobDetail = null;
+    _candidates = [];
+    _selectedCandidate = null;
+    _transactions = [];
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  /// Tổng quan dashboard nhà tuyển dụng (/api/dashboards/recruiter)
+  Future<void> fetchDashboard() async {
+    _isLoadingDashboard = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res = await _dio.get(ApiEndpoints.recruiterDashboard);
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        _dashboard =
+            RecruiterDashboardDto.fromJson(res.data as Map<String, dynamic>);
+        _quota = _dashboard?.quota;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isLoadingDashboard = false;
+      notifyListeners();
+    }
+  }
+
+  /// Danh sách ngành nghề (/api/categories)
+  Future<void> fetchCategories() async {
+    try {
+      final res = await _dio.get(ApiEndpoints.categories);
+      if (res.statusCode == 200 && res.data is List<dynamic>) {
+        _categories = (res.data as List<dynamic>)
+            .map((e) => CategoryOptionDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  /// Lấy danh sách tin tuyển dụng của nhà tuyển dụng (/api/jobs/my-jobs)
+  Future<void> fetchMyJobs({String? keyword, String? status}) async {
+    _isLoadingJobs = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final params = <String, dynamic>{
+        'pageNumber': 1,
+        'pageSize': 50,
+      };
+      if (keyword != null && keyword.trim().isNotEmpty) {
+        params['keyword'] = keyword.trim();
+      }
+      if (status != null && status.isNotEmpty && status != 'ALL') {
+        params['status'] = status;
+      }
+
+      final res =
+          await _dio.get(ApiEndpoints.recruiterMyJobs, queryParameters: params);
+      if (res.statusCode == 200 && res.data != null) {
+        final items = (res.data['items'] ?? res.data) as List<dynamic>;
+        _myJobs = items
+            .map((e) =>
+                RecruiterJobSummaryDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      _myJobs = [];
+    } finally {
+      _isLoadingJobs = false;
+      notifyListeners();
+    }
+  }
+
+  /// Lấy chi tiết tin tuyển dụng để quản lý (/api/jobs/{id}/manage)
+  Future<RecruiterJobDetailDto?> fetchJobManageDetail(int jobId) async {
+    _errorMessage = null;
+    try {
+      final res = await _dio.get(ApiEndpoints.recruiterJobManage(jobId));
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        _selectedJobDetail =
+            RecruiterJobDetailDto.fromJson(res.data as Map<String, dynamic>);
+        notifyListeners();
+        return _selectedJobDetail;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      notifyListeners();
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>> _buildJobPayload({
+    required int categoryId,
+    required String title,
+    required String description,
+    String? requirements,
+    required bool urgent,
+    required String address,
+    double? latitude,
+    double? longitude,
+    required num salary,
+    required String salaryType,
+    required int jobType,
+    required int vacancies,
+    DateTime? deadline,
+    DateTime? expiredAtUtc,
+    required bool isRemote,
+    required bool publishNow,
+    required List<Map<String, dynamic>> shifts,
+    required List<Map<String, dynamic>> recurringShifts,
+    required List<Map<String, dynamic>> candidateCriteria,
+  }) async {
+    double? resolvedLat = latitude;
+    double? resolvedLng = longitude;
+    if (!isRemote &&
+        (resolvedLat == null || resolvedLng == null) &&
+        address.trim().isNotEmpty) {
+      try {
+        final geo = await _dio.post(
+          ApiEndpoints.geocodeAddress,
+          data: {'address': address.trim()},
+        );
+        if (geo.statusCode == 200 && geo.data is Map<String, dynamic>) {
+          resolvedLat = (geo.data['latitude'] as num?)?.toDouble();
+          resolvedLng = (geo.data['longitude'] as num?)?.toDouble();
+        }
+      } catch (_) {}
+    }
+
+    return <String, dynamic>{
+      'categoryId': categoryId,
+      'title': title.trim(),
+      'description': description.trim(),
+      'requirements':
+          requirements?.trim().isEmpty == true ? null : requirements?.trim(),
+      'urgent': urgent,
+      'address': address.trim(),
+      'latitude': resolvedLat ?? 21.0278,
+      'longitude': resolvedLng ?? 105.8342,
+      'salary': salary,
+      'salaryType': salaryType,
+      'jobType': jobType,
+      'vacancies': vacancies,
+      'deadline': deadline?.toUtc().toIso8601String(),
+      'expiredAtUtc': expiredAtUtc?.toUtc().toIso8601String(),
+      'isRemote': isRemote,
+      'publishNow': publishNow,
+      'shifts': shifts,
+      'recurringShifts': recurringShifts,
+      'candidateCriteria': candidateCriteria,
+    };
+  }
+
+  /// Tạo tin tuyển dụng mới (POST /api/jobs)
+  Future<bool> createJobPosting({
+    required int categoryId,
+    required String title,
+    required String description,
+    String? requirements,
+    required bool urgent,
+    required String address,
+    double? latitude,
+    double? longitude,
+    required num salary,
+    String salaryType = 'HOURLY',
+    int jobType = 1,
+    int vacancies = 1,
+    DateTime? deadline,
+    DateTime? expiredAtUtc,
+    bool isRemote = false,
+    bool publishNow = true,
+    List<Map<String, dynamic>> shifts = const [],
+    List<Map<String, dynamic>> recurringShifts = const [],
+    List<Map<String, dynamic>> candidateCriteria = const [],
+    File? coverImageFile,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final payload = await _buildJobPayload(
+        categoryId: categoryId,
+        title: title,
+        description: description,
+        requirements: requirements,
+        urgent: urgent,
+        address: address,
+        latitude: latitude,
+        longitude: longitude,
+        salary: salary,
+        salaryType: salaryType,
+        jobType: jobType,
+        vacancies: vacancies,
+        deadline: deadline,
+        expiredAtUtc: expiredAtUtc,
+        isRemote: isRemote,
+        publishNow: publishNow,
+        shifts: shifts,
+        recurringShifts: recurringShifts,
+        candidateCriteria: candidateCriteria,
+      );
+
+      final res = await _dio.post(ApiEndpoints.jobs, data: payload);
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final jobId = (res.data is Map<String, dynamic>)
+            ? (res.data['jobId'] as num?)?.toInt()
+            : null;
+        if (jobId != null && coverImageFile != null) {
+          await uploadJobCover(jobId, coverImageFile);
+        }
+        await fetchMyJobs();
+        await fetchDashboard();
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Cập nhật tin tuyển dụng (PUT /api/jobs/{id} - UC-54, hỗ trợ sửa lại khi CHANGES_REQUESTED)
+  Future<bool> updateJobPosting({
+    required int jobId,
+    required int categoryId,
+    required String title,
+    required String description,
+    String? requirements,
+    required bool urgent,
+    required String address,
+    double? latitude,
+    double? longitude,
+    required num salary,
+    String salaryType = 'HOURLY',
+    required int jobType,
+    int vacancies = 1,
+    DateTime? deadline,
+    DateTime? expiredAtUtc,
+    bool isRemote = false,
+    bool publishNow = true,
+    List<Map<String, dynamic>> shifts = const [],
+    List<Map<String, dynamic>> recurringShifts = const [],
+    List<Map<String, dynamic>> candidateCriteria = const [],
+    File? coverImageFile,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final payload = await _buildJobPayload(
+        categoryId: categoryId,
+        title: title,
+        description: description,
+        requirements: requirements,
+        urgent: urgent,
+        address: address,
+        latitude: latitude,
+        longitude: longitude,
+        salary: salary,
+        salaryType: salaryType,
+        jobType: jobType,
+        vacancies: vacancies,
+        deadline: deadline,
+        expiredAtUtc: expiredAtUtc,
+        isRemote: isRemote,
+        publishNow: publishNow,
+        shifts: shifts,
+        recurringShifts: recurringShifts,
+        candidateCriteria: candidateCriteria,
+      );
+
+      final res = await _dio.put(
+        ApiEndpoints.recruiterJobUpdate(jobId),
+        data: payload,
+      );
+      if (res.statusCode == 200) {
+        if (res.data is Map<String, dynamic>) {
+          _selectedJobDetail =
+              RecruiterJobDetailDto.fromJson(res.data as Map<String, dynamic>);
+        }
+        if (coverImageFile != null) {
+          await uploadJobCover(jobId, coverImageFile);
+        }
+        await fetchMyJobs();
+        await fetchDashboard();
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Tải ảnh bìa tin tuyển dụng (PUT /api/jobs/{jobId}/cover-image)
+  Future<bool> uploadJobCover(int jobId, File file) async {
+    try {
+      final name = file.path.split(Platform.pathSeparator).last;
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(file.path, filename: name),
+      });
+      final res = await _dio.put(
+        ApiEndpoints.recruiterJobCover(jobId),
+        data: formData,
+      );
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Ẩn / Hiện tin tuyển dụng (PATCH /api/jobs/{id}/visibility)
+  Future<bool> toggleJobVisibility(int jobId, bool isHidden) async {
+    _errorMessage = null;
+    try {
+      final res = await _dio.patch(
+        ApiEndpoints.recruiterJobVisibility(jobId),
+        data: {'isHidden': isHidden},
+      );
+      if (res.statusCode == 200) {
+        await fetchMyJobs();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Đóng tin tuyển dụng (POST /api/jobs/{id}/close)
+  Future<bool> closeJobPosting(int jobId) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final res = await _dio.post(ApiEndpoints.recruiterJobClose(jobId));
+      if (res.statusCode == 200) {
+        await fetchMyJobs();
+        await fetchDashboard();
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Lấy danh sách ứng viên cho 1 tin tuyển dụng (hoặc tất cả tin đang mở nếu jobId == null),
+  /// hỗ trợ lọc nâng cao theo Tiêu chí AI (AND / OR, tiêu chí bắt buộc *).
+  Future<void> fetchCandidates({
+    int? jobId,
+    String? status,
+    String? keyword,
+    String? aiScreeningStatus,
+    List<int> matchedCriterionIds = const [],
+    String matchMode = 'AND',
+    bool onlyRequiredCriteriaMatched = false,
+  }) async {
+    _isLoadingCandidates = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    Map<String, dynamic> buildCandidateParams(int pageSize) {
+      final params = <String, dynamic>{'pageNumber': 1, 'pageSize': pageSize};
+      if (status != null && status.isNotEmpty && status != 'ALL') {
+        params['status'] = status;
+      }
+      if (keyword != null && keyword.trim().isNotEmpty) {
+        params['keyword'] = keyword.trim();
+      }
+      if (aiScreeningStatus != null &&
+          aiScreeningStatus.isNotEmpty &&
+          aiScreeningStatus != 'ALL') {
+        params['aiScreeningStatus'] = aiScreeningStatus;
+      }
+      if (matchedCriterionIds.isNotEmpty) {
+        params['matchedCriterionIds'] = matchedCriterionIds;
+        params['matchMode'] = matchMode;
+      }
+      if (onlyRequiredCriteriaMatched) {
+        params['onlyRequiredCriteriaMatched'] = true;
+      }
+      return params;
+    }
+
+    try {
+      if (jobId != null) {
+        final res = await _dio.get(
+          ApiEndpoints.recruiterJobCandidates(jobId),
+          queryParameters: buildCandidateParams(50),
+          options: Options(listFormat: ListFormat.multi),
+        );
+        final items = (res.data['items'] ?? res.data) as List<dynamic>;
+        final jobTitle = _myJobs
+                .where((j) => j.id == jobId)
+                .map((j) => j.title)
+                .firstOrNull ??
+            (_selectedJobDetail?.id == jobId ? _selectedJobDetail?.title : null) ??
+            '';
+        _candidates = items
+            .map((e) => RecruiterCandidateItemDto.fromJson(
+                e as Map<String, dynamic>,
+                fallbackJobTitle: jobTitle))
+            .toList();
+      } else {
+        if (_myJobs.isEmpty) {
+          await fetchMyJobs();
+        }
+        final activeJobs = _myJobs.where((j) => j.totalApplications > 0).take(6);
+        final aggregated = <RecruiterCandidateItemDto>[];
+        for (final job in activeJobs) {
+          try {
+            final res = await _dio.get(
+              ApiEndpoints.recruiterJobCandidates(job.id),
+              queryParameters: buildCandidateParams(20),
+              options: Options(listFormat: ListFormat.multi),
+            );
+            final items = (res.data['items'] ?? res.data) as List<dynamic>;
+            aggregated.addAll(items.map((e) =>
+                RecruiterCandidateItemDto.fromJson(e as Map<String, dynamic>,
+                    fallbackJobTitle: job.title)));
+          } catch (_) {}
+        }
+        _candidates = aggregated;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      _candidates = [];
+    } finally {
+      _isLoadingCandidates = false;
+      notifyListeners();
+    }
+  }
+
+  /// Lấy chi tiết hồ sơ ứng viên của một đơn ứng tuyển
+  Future<void> fetchCandidateDetail(int jobId, int applicationId) async {
+    _selectedCandidate = null;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res =
+          await _dio.get(ApiEndpoints.recruiterCandidateDetail(jobId, applicationId));
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        _selectedCandidate = RecruiterCandidateDetailDto.fromJson(
+            res.data as Map<String, dynamic>);
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    notifyListeners();
+  }
+
+  /// Gửi Offer tuyển dụng cho ứng viên
+  Future<bool> sendCandidateOffer(int jobId, int applicationId) async {
+    return _performCandidateAction(
+      jobId: jobId,
+      applicationId: applicationId,
+      request: () =>
+          _dio.post(ApiEndpoints.recruiterCandidateOffer(jobId, applicationId)),
+    );
+  }
+
+  /// Từ chối ứng viên
+  Future<bool> rejectCandidate(
+      int jobId, int applicationId, String? reason) async {
+    return _performCandidateAction(
+      jobId: jobId,
+      applicationId: applicationId,
+      request: () => _dio.post(
+        ApiEndpoints.recruiterCandidateReject(jobId, applicationId),
+        data: {'reason': reason?.trim().isEmpty == true ? null : reason?.trim()},
+      ),
+    );
+  }
+
+  /// Xác nhận ứng viên hoàn thành công việc
+  Future<bool> confirmCandidateCompletion(int jobId, int applicationId) async {
+    return _performCandidateAction(
+      jobId: jobId,
+      applicationId: applicationId,
+      request: () => _dio
+          .post(ApiEndpoints.recruiterCandidateComplete(jobId, applicationId)),
+    );
+  }
+
+  /// Báo cáo ứng viên không đến (No-Show)
+  Future<bool> reportCandidateNoShow(
+      int jobId, int applicationId, String reason) async {
+    return _performCandidateAction(
+      jobId: jobId,
+      applicationId: applicationId,
+      request: () => _dio.post(
+        ApiEndpoints.recruiterCandidateNoShow(jobId, applicationId),
+        data: {'reason': reason.trim()},
+      ),
+    );
+  }
+
+  /// Đánh giá ứng viên sau khi hoàn thành
+  Future<bool> submitCandidateReview({
+    required int jobId,
+    required int applicationId,
+    required int rating,
+    String? comment,
+  }) async {
+    return _performCandidateAction(
+      jobId: jobId,
+      applicationId: applicationId,
+      request: () => _dio.post(
+        ApiEndpoints.recruiterCandidateReview(jobId, applicationId),
+        data: {
+          'rating': rating,
+          'comment': comment?.trim().isEmpty == true ? null : comment?.trim(),
+        },
+      ),
+    );
+  }
+
+  /// Yêu cầu AI chấm lại mức độ phù hợp của ứng viên
+  Future<bool> reEvaluateCandidateAi(int jobId, int applicationId) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final res = await _dio.post(
+        ApiEndpoints.recruiterCandidateReEvaluateAi(jobId, applicationId),
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        _selectedCandidate = RecruiterCandidateDetailDto.fromJson(
+            res.data as Map<String, dynamic>);
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  Future<bool> _performCandidateAction({
+    required int jobId,
+    required int applicationId,
+    required Future<Response<dynamic>> Function() request,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res = await request();
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        await fetchCandidateDetail(jobId, applicationId);
+        await fetchDashboard();
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Hồ sơ doanh nghiệp NTD (/api/recruiters/me/profile & /me/quota)
+  Future<void> fetchRecruiterProfile() async {
+    _isLoadingProfile = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final results = await Future.wait([
+        _dio.get(ApiEndpoints.recruiterProfile),
+        _dio.get(ApiEndpoints.recruiterQuota),
+      ]);
+      if (results[0].statusCode == 200 &&
+          results[0].data is Map<String, dynamic>) {
+        _profile = RecruiterProfileDto.fromJson(
+            results[0].data as Map<String, dynamic>);
+      }
+      if (results[1].statusCode == 200 &&
+          results[1].data is Map<String, dynamic>) {
+        _quota = RecruiterQuotaDto.fromJson(
+            results[1].data as Map<String, dynamic>);
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isLoadingProfile = false;
+      notifyListeners();
+    }
+  }
+
+  /// Cập nhật hồ sơ doanh nghiệp (PUT /api/recruiters/me/profile)
+  Future<bool> updateRecruiterProfile({
+    required String companyName,
+    String? companyAddress,
+    String? description,
+    String? websiteUrl,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res = await _dio.put(
+        ApiEndpoints.recruiterProfile,
+        data: {
+          'companyName': companyName.trim(),
+          'companyAddress': companyAddress?.trim().isEmpty == true
+              ? null
+              : companyAddress?.trim(),
+          'description':
+              description?.trim().isEmpty == true ? null : description?.trim(),
+          'websiteUrl':
+              websiteUrl?.trim().isEmpty == true ? null : websiteUrl?.trim(),
+          'logoUrl': _profile?.logoUrl,
+        },
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        _profile =
+            RecruiterProfileDto.fromJson(res.data as Map<String, dynamic>);
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Gửi xác minh eKYC doanh nghiệp (POST /api/recruiters/me/ekyc)
+  Future<bool> verifyRecruiterEkyc({
+    required File cardImage,
+    required File selfieImage,
+    String? declaredIdNumber,
+    String? declaredFullName,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final formData = FormData.fromMap({
+        'CardImage': await MultipartFile.fromFile(
+          cardImage.path,
+          filename: cardImage.path.split(Platform.pathSeparator).last,
+        ),
+        'SelfieImage': await MultipartFile.fromFile(
+          selfieImage.path,
+          filename: selfieImage.path.split(Platform.pathSeparator).last,
+        ),
+        'AgreePrivacyPolicy': true,
+        if (declaredIdNumber != null && declaredIdNumber.trim().isNotEmpty)
+          'DeclaredIdNumber': declaredIdNumber.trim(),
+        if (declaredFullName != null && declaredFullName.trim().isNotEmpty)
+          'DeclaredFullName': declaredFullName.trim(),
+      });
+
+      final res = await _dio.post(ApiEndpoints.recruiterEkyc, data: formData);
+      if (res.statusCode == 200) {
+        await fetchRecruiterProfile();
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Danh sách gói đăng tin & lịch sử giao dịch
+  Future<void> fetchPackagesAndHistory() async {
+    _isLoadingPackages = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final results = await Future.wait([
+        _dio.get(ApiEndpoints.packages),
+        _dio.get(
+          ApiEndpoints.paymentHistory,
+          queryParameters: {'pageNumber': 1, 'pageSize': 20},
+        ),
+      ]);
+      if (results[0].statusCode == 200 && results[0].data is List<dynamic>) {
+        _packages = (results[0].data as List<dynamic>)
+            .map((e) => PackageDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      if (results[1].statusCode == 200 && results[1].data != null) {
+        final items =
+            (results[1].data['items'] ?? results[1].data) as List<dynamic>;
+        _transactions = items
+            .map((e) =>
+                TransactionHistoryItemDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isLoadingPackages = false;
+      notifyListeners();
+    }
+  }
+
+  /// Tạo phiên thanh toán PayOS (POST /api/payments/create-checkout)
+  Future<PurchasePackageResultDto?> createPackageCheckout(int packageId) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res = await _dio.post(
+        ApiEndpoints.paymentCheckout,
+        data: {
+          'packageId': packageId,
+          'returnUrl': 'http://localhost:8443/#/recruiter/packages?status=success',
+          'cancelUrl': 'http://localhost:8443/#/recruiter/packages?status=cancel',
+        },
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        final checkout = PurchasePackageResultDto.fromJson(
+            res.data as Map<String, dynamic>);
+        await fetchPackagesAndHistory();
+        _isSubmitting = false;
+        notifyListeners();
+        return checkout;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return null;
+  }
+}

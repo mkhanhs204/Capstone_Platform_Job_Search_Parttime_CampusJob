@@ -15,6 +15,7 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
   late num? _minSalary;
   late bool _urgentOnly;
   late double? _radiusKm;
+  int? _selectedCategoryId;
 
   @override
   void initState() {
@@ -23,153 +24,150 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
     _minSalary = p.filterMinSalary;
     _urgentOnly = p.filterUrgentOnly;
     _radiusKm = p.filterRadiusKm ?? 10.0;
+    _selectedCategoryId = p.selectedCategoryId;
   }
 
   @override
   Widget build(BuildContext context) {
+    final categories = context.watch<JobProvider>().categories;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Bộ lọc tìm kiếm',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-          const Divider(),
-          const SizedBox(height: 10),
-
-          // Lọc tuyển gấp
-          SwitchListTile(
-            title: const Text(
-              'Chỉ việc tuyển gấp (Urgent)',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-            ),
-            subtitle: const Text(
-              'Các ca làm việc cần người ngay',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            value: _urgentOnly,
-            activeThumbColor: AppColors.urgent,
-            contentPadding: EdgeInsets.zero,
-            onChanged: (val) {
-              setState(() {
-                _urgentOnly = val;
-              });
-            },
-          ),
-          const SizedBox(height: 12),
-
-          // Lọc mức lương tối thiểu
-          Text(
-            'Mức lương tối thiểu: ${_minSalary != null && _minSalary! > 0 ? CurrencyFormatter.formatPerHour(_minSalary) : 'Tất cả'}',
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-          ),
-          Slider(
-            value: (_minSalary ?? 0).toDouble(),
-            min: 0,
-            max: 100000,
-            divisions: 10,
-            activeColor: AppColors.primary,
-            label: _minSalary != null && _minSalary! > 0
-                ? '${(_minSalary! / 1000).round()}k/h'
-                : 'Tất cả',
-            onChanged: (val) {
-              setState(() {
-                _minSalary = val > 0 ? val.round() : null;
-              });
-            },
-          ),
-          const SizedBox(height: 12),
-
-          // Lọc bán kính GPS "Gần tôi" (Mobile-Only)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Bán kính quanh tôi (GPS):',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryContainer,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '${_radiusKm?.round() ?? 10} km',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryDark,
-                    fontSize: 12,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Bộ lọc tìm việc',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
                   ),
                 ),
-              ),
-            ],
-          ),
-          Slider(
-            value: _radiusKm ?? 10.0,
-            min: 2,
-            max: 30,
-            divisions: 14,
-            activeColor: AppColors.secondary,
-            label: '${_radiusKm?.round() ?? 10} km',
-            onChanged: (val) {
-              setState(() {
-                _radiusKm = val;
-              });
-            },
-          ),
-          const SizedBox(height: 20),
-
-          // Nút hành động
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () {
-                    context.read<JobProvider>().resetFilters();
-                    Navigator.pop(context);
-                  },
-                  child: const Text('Đặt lại'),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
                 ),
+              ],
+            ),
+            const Divider(),
+            const SizedBox(height: 12),
+            if (categories.isNotEmpty) ...[
+              const Text(
+                'Ngành nghề',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () {
-                    context.read<JobProvider>().searchJobs(
-                          minSalary: _minSalary,
-                          urgentOnly: _urgentOnly,
-                          radiusKm: _radiusKm,
-                        );
-                    Navigator.pop(context);
-                  },
-                  child: const Text('Áp dụng'),
-                ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Tất cả'),
+                    selected: _selectedCategoryId == null,
+                    onSelected: (_) => setState(() => _selectedCategoryId = null),
+                  ),
+                  ...categories.map(
+                    (cat) => ChoiceChip(
+                      label: Text(cat.name),
+                      selected: _selectedCategoryId == cat.categoryId,
+                      onSelected: (_) =>
+                          setState(() => _selectedCategoryId = cat.categoryId),
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 16),
             ],
-          ),
-        ],
+            SwitchListTile(
+              title: const Text(
+                'Chỉ việc tuyển gấp (Urgent)',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+              ),
+              subtitle: const Text(
+                'Ưu tiên các ca làm cần nhân sự ngay',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+              value: _urgentOnly,
+              activeThumbColor: AppColors.urgent,
+              contentPadding: EdgeInsets.zero,
+              onChanged: (val) => setState(() => _urgentOnly = val),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Mức lương tối thiểu: ${_minSalary != null && _minSalary! > 0 ? CurrencyFormatter.formatPerHour(_minSalary) : 'Tất cả'}',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+            Slider(
+              value: (_minSalary ?? 0).toDouble().clamp(0, 100000),
+              min: 0,
+              max: 100000,
+              divisions: 10,
+              activeColor: AppColors.primary,
+              label: _minSalary != null && _minSalary! > 0
+                  ? '${(_minSalary! / 1000).round()}k/h'
+                  : 'Tất cả',
+              onChanged: (val) {
+                setState(() {
+                  _minSalary = val > 0 ? val.round() : null;
+                });
+              },
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Bán kính tìm kiếm: ${(_radiusKm ?? 10).round()} km',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+            Slider(
+              value: (_radiusKm ?? 10).clamp(1, 30),
+              min: 1,
+              max: 30,
+              divisions: 29,
+              activeColor: AppColors.primary,
+              label: '${(_radiusKm ?? 10).round()} km',
+              onChanged: (val) => setState(() => _radiusKm = val),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      context.read<JobProvider>().resetFilters();
+                      Navigator.pop(context);
+                    },
+                    child: const Text('Đặt lại'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      context.read<JobProvider>().searchJobs(
+                            categoryId: _selectedCategoryId ?? 0,
+                            minSalary: _minSalary ?? 0,
+                            urgentOnly: _urgentOnly,
+                            radiusKm: _radiusKm,
+                          );
+                      Navigator.pop(context);
+                    },
+                    child: const Text('Áp dụng lọc'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }

@@ -34,6 +34,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            JobPostingValidationRules.EnsurePositiveJobId(query.JobId);
+
             var pageNumber = query.PageNumber < 1 ? 1 : query.PageNumber;
             var pageSize = query.PageSize switch
             {

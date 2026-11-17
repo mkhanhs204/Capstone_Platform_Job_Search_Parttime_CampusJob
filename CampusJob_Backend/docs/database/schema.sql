@@ -373,7 +373,6 @@ CREATE TABLE jobs (
     title VARCHAR(150) NOT NULL,  
     description TEXT NOT NULL,  
     requirements TEXT NULL,  
-    cover_image_url VARCHAR(2048) NULL,
     -- REVISED: capacity is managed per job_time_slots.vacancies, not jobs.vacancies.  
     urgent BOOLEAN NOT NULL DEFAULT FALSE,  
     address VARCHAR(255) NOT NULL,  
@@ -382,7 +381,7 @@ CREATE TABLE jobs (
     vacancies INT NOT NULL DEFAULT 1,
     deadline DATETIME NULL,
     is_remote BOOLEAN NOT NULL DEFAULT FALSE,
-    salary DECIMAL(12,2) NULL,
+    salary DECIMAL(12,2) NOT NULL,
     salary_type VARCHAR(20) NOT NULL DEFAULT 'HOURLY',  -- HOURLY | SHIFT | DAILY | MONTHLY | PROJECT
     job_status ENUM('DRAFT','OPEN','CLOSED','EXPIRED') NOT NULL DEFAULT 'DRAFT',  
     is_hidden BOOLEAN NOT NULL DEFAULT FALSE,  
@@ -400,7 +399,8 @@ CREATE TABLE jobs (
     CONSTRAINT fk_jobs_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,  
     SPATIAL INDEX idx_jobs_location (location),
     INDEX idx_jobs_created_at (created_at),
-    INDEX idx_jobs_featured_score (featured_score)
+    INDEX idx_jobs_featured_score (featured_score),
+    INDEX idx_jobs_status_expired (job_status, expired_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE job_time_slots (  
@@ -414,7 +414,7 @@ CREATE TABLE job_time_slots (
     -- Compound referenced key ensures applications.job_id matches the selected shift's job.  
     UNIQUE KEY uq_shift_id_job (id, job_id),  
     INDEX idx_shift_job_date (job_id, work_date, start_time),  
-    CONSTRAINT chk_shift_time CHECK (start_time < end_time),  
+    CONSTRAINT chk_shift_time CHECK (start_time <> end_time),
     CONSTRAINT chk_shift_vacancies CHECK (vacancies > 0)  
 ) ENGINE=InnoDB;
 
@@ -430,7 +430,10 @@ CREATE TABLE job_recurring_shifts (
     vacancies INT NOT NULL DEFAULT 1,
     created_at_utc DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_recurring_shifts_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
-    INDEX idx_recurring_shifts_job_id (job_id)
+    INDEX idx_recurring_shifts_job_id (job_id),
+    CONSTRAINT chk_recurring_shift_time CHECK (start_time <> end_time),
+    CONSTRAINT chk_recurring_shift_dates CHECK (start_date <= end_date),
+    CONSTRAINT chk_recurring_shift_vacancies CHECK (vacancies > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE job_candidate_criteria (

@@ -33,6 +33,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            JobPostingValidationRules.EnsurePositiveJobId(command.JobId);
+
             var job = await _jobRepository.GetByIdAsync(command.JobId, cancellationToken);
             if (job is null)
                 throw new AppException(ErrorCode.JobNotFound);

@@ -5,12 +5,13 @@ import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type Reac
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
   return (
-    <a href="#/home" className="inline-flex items-center gap-2" aria-label="CampusJob">
-      <svg viewBox="0 0 40 32" className="h-7 w-9" aria-hidden>
-        <path d="M20 2 2 10l18 8 18-8z" fill="#1d4ed8" />
-        <path d="M9 15v8c0 3 5 6 11 6s11-3 11-6v-8l-11 5z" fill={light ? "#7aa2ff" : "#2f6bff"} />
-        <path d="M36 11v11" stroke="#ffd426" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
+    <a href="/#/home" className="inline-flex items-center gap-2.5" aria-label="CampusJob">
+      <img
+        src="/images/campusjob-logo.png"
+        alt=""
+        aria-hidden="true"
+        className={`size-9 shrink-0 object-contain ${light ? "rounded-xl bg-white p-1 shadow-xs" : ""}`}
+      />
       <span className={`font-display text-[22px] font-bold tracking-tight ${light ? "text-white" : "text-navy"}`}>
         Campus<span className={light ? "text-sun" : "text-brand"}>Job</span>
       </span>
@@ -19,7 +20,7 @@ export function Logo({ light = false }: { light?: boolean; caption?: boolean }) 
 }
 
 const btnBase =
-  "inline-flex whitespace-nowrap items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.98]"
+  "inline-flex cursor-pointer whitespace-nowrap items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.98]"
 
 const variants = {
   primary: "bg-brand text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,.7)] hover:-translate-y-0.5 hover:bg-[#1741b8]",
@@ -40,7 +41,7 @@ export function Button({
 export const linkBtn = (variant: "primary" | "ghost" | "accent" = "primary") => `${btnBase} ${variants[variant]}`
 
 const inputCls =
-  "w-full rounded-xl border-2 bg-snow px-4 py-3 text-[15px] text-ink transition-colors placeholder:text-ink-soft/55 focus:border-brand focus:bg-white focus:outline-none"
+  "w-full rounded-xl border-2 bg-snow px-4 py-3 text-[15px] text-ink transition-colors placeholder:text-ink-soft/55 focus:border-brand focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:border-slate-200/90 disabled:bg-slate-100/85 disabled:text-ink-soft"
 
 export function Field({
   label,
@@ -729,12 +730,12 @@ export function Footer() {
     { label: "Discord", color: "#5865F2", path: "M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.27 18.27 0 0 0-5.49 0 12.64 12.64 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.74 19.74 0 0 0-4.88 1.52.07.07 0 0 0-.04.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.78 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.84 19.84 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" },
   ]
   return (
-    <footer className="mt-auto border-t border-rule/70 bg-white text-ink-soft">
+    <footer className="mt-auto bg-navy text-white/80">
       <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 md:grid-cols-[1.3fr_1fr_1fr_1fr_1fr]">
         <div>
-          <Logo />
-          <p className="mt-3 max-w-[220px] text-sm leading-relaxed">Nền tảng kết nối việc làm part-time dành cho sinh viên.</p>
-          <p className="mt-4 text-[13px] leading-6">
+          <Logo light />
+          <p className="mt-3 max-w-[230px] text-sm leading-relaxed text-white/80">Nền tảng kết nối việc làm part-time dành cho sinh viên.</p>
+          <p className="mt-4 text-[13px] leading-6 text-white/85">
             hotro@campusjob.vn
             <br />
             Hotline 1900 6820 (8:00 – 18:00)
@@ -742,11 +743,11 @@ export function Footer() {
         </div>
         {cols.map((c) => (
           <div key={c.t}>
-            <h4 className="mb-3.5 text-sm font-bold text-navy">{c.t}</h4>
+            <h4 className="mb-3.5 text-sm font-bold text-white">{c.t}</h4>
             <ul className="space-y-2 text-[13px]">
               {c.l.map(([x, h]) => (
                 <li key={x}>
-                  <a href={h} className="transition-colors hover:text-brand">
+                  <a href={h} className="text-white/80 transition-colors hover:text-sun">
                     {x}
                   </a>
                 </li>
@@ -755,14 +756,14 @@ export function Footer() {
           </div>
         ))}
         <div>
-          <h4 className="mb-3.5 text-sm font-bold text-navy">Kết nối với chúng tôi</h4>
+          <h4 className="mb-3.5 text-sm font-bold text-white">Kết nối với chúng tôi</h4>
           <div className="flex items-center gap-3">
             {socials.map((s) => (
               <span
                 key={s.label}
                 title={s.label}
                 aria-label={s.label}
-                className="grid size-9 place-items-center rounded-full bg-snow transition-transform hover:-translate-y-0.5"
+                className="grid size-9 place-items-center rounded-full bg-white shadow-xs transition-transform hover:-translate-y-0.5"
               >
                 <svg viewBox="0 0 24 24" className="size-[18px]" fill={s.color} aria-hidden="true">
                   <path d={s.path} />
@@ -772,8 +773,8 @@ export function Footer() {
           </div>
         </div>
       </div>
-      <div className="border-t border-rule/70">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs text-ink-soft/80">
+      <div className="border-t border-white/15">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs text-white/65">
           <span>© 2026 CampusJob. Bản quyền thuộc về Hệ thống Hỗ trợ Việc làm Sinh viên.</span>
           <span>Phiên bản v2.4</span>
         </div>

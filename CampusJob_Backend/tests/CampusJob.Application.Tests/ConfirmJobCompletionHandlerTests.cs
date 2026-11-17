@@ -24,14 +24,15 @@ public class ConfirmJobCompletionHandlerTests
     private readonly FakeUnitOfWork _unitOfWork = new();
 
     [Theory]
-    [InlineData(-2, true)]
-    [InlineData(2, false)]
-    public async Task HandleAsync_RequiresRecurringGroupToEndBeforeCompletion(int endDayOffset, bool shouldSucceed)
+    [InlineData(-2, 5, true)]
+    [InlineData(2, 10, false)]
+    public async Task HandleAsync_RequiresRecurringFirstOccurrenceToEndBeforeCompletion(int startDayOffset, int endDayOffset, bool shouldSucceed)
     {
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(startDayOffset));
         var end = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(endDayOffset));
         var group = new JobRecurringShift
         {
-            Id = 21, ShiftName = "Ca đêm", StartDate = end.AddDays(-10), EndDate = end, DaysOfWeek = "[1,2,3,4,5,6,7]",
+            Id = 21, ShiftName = "Ca đêm", StartDate = start, EndDate = end, DaysOfWeek = "[1,2,3,4,5,6,7]",
             StartTime = TimeSpan.FromHours(22), EndTime = TimeSpan.FromHours(2), Vacancies = 2
         };
         var job = CreateSampleJob();

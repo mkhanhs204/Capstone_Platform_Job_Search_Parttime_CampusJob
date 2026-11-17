@@ -41,6 +41,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            JobPostingValidationRules.EnsurePositiveJobAndApplicationId(command.JobId, command.ApplicationId);
+
             if (string.IsNullOrWhiteSpace(command.Reason))
                 throw new AppException(ErrorCode.NoShowReasonRequired);
 

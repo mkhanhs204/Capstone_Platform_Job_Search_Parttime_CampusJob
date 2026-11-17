@@ -201,7 +201,7 @@ public class OfferInboxEndpointTests : IAsyncLifetime
         Assert.True(items[1].GetProperty("hasConfirmedShiftConflict").GetBoolean());
         Assert.Equal("Hidden job", items[1].GetProperty("jobTitle").GetString());
         Assert.Equal("Company", items[1].GetProperty("companyName").GetString());
-        Assert.Equal(JsonValueKind.Null, items[1].GetProperty("salary").ValueKind);
+        Assert.Equal(25000m, items[1].GetProperty("salary").GetDecimal());
         Assert.EndsWith("Z", items[1].GetProperty("effectiveDeadlineUtc").GetString());
         Assert.True(items[7].GetProperty("isExpired").GetBoolean());
         Assert.False(items[7].GetProperty("canConfirm").GetBoolean());
@@ -294,8 +294,8 @@ public class OfferInboxEndpointTests : IAsyncLifetime
         context.JobSeekers.AddRange(seekers);
         var recruiter = new Recruiter { Id = "recruiter", CompanyName = "Company", Location = Location(),
             User = new User { Id = "recruiter", Username = "recruiter", Email = "r@example.test", Role = recruiterRole, AccountStatus = AccountStatus.Active } };
-        var hiddenJob = new Job { Id = 1, Title = "Hidden job", Recruiter = recruiter, RecruiterId = recruiter.Id, Location = Location(), IsHidden = true, Status = JobStatus.Expired };
-        var visibleJob = new Job { Id = 2, Title = "Job", Recruiter = recruiter, RecruiterId = recruiter.Id, Location = Location(), Status = JobStatus.Open };
+        var hiddenJob = new Job { Id = 1, Title = "Hidden job", Salary = 25000m, Recruiter = recruiter, RecruiterId = recruiter.Id, Location = Location(), IsHidden = true, Status = JobStatus.Expired };
+        var visibleJob = new Job { Id = 2, Title = "Job", Salary = 30000m, Recruiter = recruiter, RecruiterId = recruiter.Id, Location = Location(), Status = JobStatus.Open };
         for (var id = 1; id <= 13; id++)
         {
             var job = id == 1 ? hiddenJob : visibleJob;

@@ -412,7 +412,6 @@ public static class DependencyInjection
         services.AddScoped<UpdateJobPostingHandler>();
         services.AddScoped<CreateJobPostingValidator>();
         services.AddScoped<CreateJobPostingHandler>();
-        services.AddScoped<CampusJob.Application.Features.Jobs.Commands.ManageJobCover.JobCoverHandler>();
         services.AddScoped<GetRecruiterJobsHandler>();
         services.AddScoped<GetRecruiterJobDetailHandler>();
         services.AddScoped<GetJobCandidatesHandler>();

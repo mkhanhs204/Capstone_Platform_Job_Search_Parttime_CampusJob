@@ -75,7 +75,7 @@ public class GetFeaturedJobsHandler
                 MatchScore: null,
                 isSaved,
                 job.CreatedAtUtc
-            ) { JobType = job.JobType, IsRemote = job.IsRemote, Deadline = CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline), SalaryType = job.SalaryType, CoverImageUrl = job.CoverImageUrl, IsCompanyVerified = job.Recruiter?.IsVerified ?? false });
+            ) { JobType = job.JobType, IsRemote = job.IsRemote, Deadline = CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline), SalaryType = job.SalaryType, IsCompanyVerified = job.Recruiter?.IsVerified ?? false });
         }
 
         return Result<IReadOnlyList<JobSummaryDto>>.Success(dtos);
