@@ -422,7 +422,7 @@ void main() {
       expect(auth.isGuest, isTrue);
     });
 
-    testWidgets('MainNavScreen in Guest mode shows 3 Guest tabs & hides Seeker/Recruiter tabs',
+    testWidgets('MainNavScreen in Guest mode opens Home & shows 5 Student/Guest tabs',
         (tester) async {
       final dio = _buildStubDio();
       final auth = AuthProvider(dio: dio, storage: _MemStorage())..enterGuestMode();
@@ -444,12 +444,13 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 120));
 
-      expect(find.text('Khám phá'), findsWidgets);
-      expect(find.text('Cộng đồng'), findsWidgets);
-      expect(find.text('Tuyển dụng'), findsWidgets);
+      expect(find.text('Trang chủ'), findsWidgets);
+      expect(find.text('Tìm việc'), findsWidgets);
+      expect(find.text('Lịch rảnh'), findsWidgets);
+      expect(find.text('Đã lưu'), findsWidgets);
+      expect(find.text('Cá nhân'), findsWidgets);
+      expect(find.text('Khám phá theo ngành nghề'), findsOneWidget);
 
-      expect(find.text('Lịch rảnh'), findsNothing);
-      expect(find.text('Ca làm'), findsNothing);
       expect(find.text('Tổng quan'), findsNothing);
     });
 

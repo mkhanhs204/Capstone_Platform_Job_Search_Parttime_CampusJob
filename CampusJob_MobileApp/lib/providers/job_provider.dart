@@ -28,10 +28,14 @@ class JobProvider extends ChangeNotifier {
   String _searchKeyword = '';
   int? _selectedCategoryId;
   num? _filterMinSalary;
+  num? _filterMaxSalary;
   bool _filterUrgentOnly = false;
+  bool _filterRemoteOnly = false;
+  int? _filterJobType;
   double? _filterRadiusKm;
   double? _userLatitude;
   double? _userLongitude;
+  String _sortBy = 'createdAt';
 
   // Getters
   List<JobSummaryDto> get featuredJobs => _featuredJobs;
@@ -49,8 +53,26 @@ class JobProvider extends ChangeNotifier {
   String get searchKeyword => _searchKeyword;
   int? get selectedCategoryId => _selectedCategoryId;
   num? get filterMinSalary => _filterMinSalary;
+  num? get filterMaxSalary => _filterMaxSalary;
   bool get filterUrgentOnly => _filterUrgentOnly;
+  bool get filterRemoteOnly => _filterRemoteOnly;
+  int? get filterJobType => _filterJobType;
   double? get filterRadiusKm => _filterRadiusKm;
+  double? get userLatitude => _userLatitude;
+  double? get userLongitude => _userLongitude;
+  String get sortBy => _sortBy;
+
+  int get activeFilterCount {
+    int count = 0;
+    if (_searchKeyword.isNotEmpty) count++;
+    if (_selectedCategoryId != null && _selectedCategoryId! > 0) count++;
+    if ((_filterMinSalary ?? 0) > 0 || (_filterMaxSalary ?? 0) > 0) count++;
+    if (_filterUrgentOnly) count++;
+    if (_filterRemoteOnly) count++;
+    if (_filterJobType != null && _filterJobType! > 0) count++;
+    if (_filterRadiusKm != null && _filterRadiusKm! > 0) count++;
+    return count;
+  }
 
   void clearState() {
     _featuredJobs = [];
@@ -132,21 +154,31 @@ class JobProvider extends ChangeNotifier {
     }
   }
 
-  /// Tìm kiếm việc làm & Bộ lọc đa tiêu chí
+  /// Tìm kiếm việc làm & Bộ lọc đa tiêu chí (đồng bộ Web Jobs.tsx)
   Future<void> searchJobs({
     String? keyword,
     int? categoryId,
     num? minSalary,
+    num? maxSalary,
     bool? urgentOnly,
+    bool? remoteOnly,
+    int? jobType,
     double? radiusKm,
+    String? sortBy,
   }) async {
     if (keyword != null) _searchKeyword = keyword;
     if (categoryId != null) {
       _selectedCategoryId = categoryId <= 0 ? null : categoryId;
     }
-    if (minSalary != null) _filterMinSalary = minSalary;
+    if (minSalary != null) _filterMinSalary = minSalary <= 0 ? null : minSalary;
+    if (maxSalary != null) _filterMaxSalary = maxSalary <= 0 ? null : maxSalary;
     if (urgentOnly != null) _filterUrgentOnly = urgentOnly;
-    if (radiusKm != null) _filterRadiusKm = radiusKm;
+    if (remoteOnly != null) _filterRemoteOnly = remoteOnly;
+    if (jobType != null) {
+      _filterJobType = jobType <= 0 ? null : jobType;
+    }
+    if (radiusKm != null) _filterRadiusKm = radiusKm <= 0 ? null : radiusKm;
+    if (sortBy != null && sortBy.isNotEmpty) _sortBy = sortBy;
 
     _isLoading = true;
     _errorMessage = null;
@@ -156,6 +188,8 @@ class JobProvider extends ChangeNotifier {
       final Map<String, dynamic> params = {
         'page': 1,
         'pageSize': 30,
+        'sortBy': _sortBy,
+        'sortOrder': 'desc',
       };
 
       if (_searchKeyword.isNotEmpty) params['keyword'] = _searchKeyword;
@@ -165,7 +199,14 @@ class JobProvider extends ChangeNotifier {
       if (_filterMinSalary != null && _filterMinSalary! > 0) {
         params['minSalary'] = _filterMinSalary;
       }
+      if (_filterMaxSalary != null && _filterMaxSalary! > 0) {
+        params['maxSalary'] = _filterMaxSalary;
+      }
       if (_filterUrgentOnly) params['urgent'] = true;
+      if (_filterRemoteOnly) params['isRemote'] = true;
+      if (_filterJobType != null && _filterJobType! > 0) {
+        params['jobType'] = _filterJobType;
+      }
 
       if (_userLatitude != null && _userLongitude != null) {
         params['latitude'] = _userLatitude;
@@ -295,8 +336,12 @@ class JobProvider extends ChangeNotifier {
     _searchKeyword = '';
     _selectedCategoryId = null;
     _filterMinSalary = null;
+    _filterMaxSalary = null;
     _filterUrgentOnly = false;
+    _filterRemoteOnly = false;
+    _filterJobType = null;
     _filterRadiusKm = null;
+    _sortBy = 'createdAt';
     notifyListeners();
     searchJobs();
   }
