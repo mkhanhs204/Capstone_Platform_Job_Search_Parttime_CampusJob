@@ -252,6 +252,48 @@ test("logout removes profile data even when the logout request fails", async () 
   assert.equal(snapshot().profile.intro, "")
 })
 
+test("logout clears user synchronously while logout API request is still pending and never refreshes on 401", async () => {
+  values.set("cjs_access_token", "active-token-123")
+  update((s) => ({ ...s, user: user("a") }))
+  let releaseRequest
+  let markStarted
+  const requestStarted = new Promise((resolve) => {
+    markStarted = resolve
+  })
+  const calledPaths = []
+  let authHeaderSent = null
+  adapter((config) => {
+    calledPaths.push(config.url)
+    if (String(config.url).toLowerCase().includes("/auth/logout")) {
+      authHeaderSent = config.headers?.Authorization ?? config.headers?.authorization ?? null
+      return new Promise((resolve, reject) => {
+        releaseRequest = () => {
+          try {
+            resolve(response(config, { code: "UNAUTHORIZED" }, 401))
+          } catch (err) {
+            reject(err)
+          }
+        }
+        markStarted()
+      })
+    }
+    return response(config, {}, 401)
+  })
+
+  const pendingLogout = actions.logout("/#/home")
+  // Immediately (before /Auth/logout HTTP response returns) header state & storage must be cleared
+  assert.equal(snapshot().user, null)
+  assert.equal(values.get("cjs_access_token"), undefined)
+
+  await requestStarted
+  releaseRequest()
+  await pendingLogout
+
+  assert.equal(snapshot().user, null)
+  assert.equal(authHeaderSent, "Bearer active-token-123")
+  assert.equal(calledPaths.some((p) => String(p).toLowerCase().includes("refresh-token")), false)
+})
+
 test("session expiry through the shared store also clears the profile", () => {
   actions.profile({ intro: "private A" }, "a")
   update((s) => ({ ...s, user: null }))

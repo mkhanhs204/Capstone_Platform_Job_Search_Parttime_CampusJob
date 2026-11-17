@@ -395,6 +395,49 @@ void main() {
           'hop_dong.pdf');
       expect(profile.portfolioMedia.single.mediaType, 'LINK');
     });
+
+    test('UserModel DTOs map ASP.NET integer enums cleanly', () {
+      final user = UserAuthDto.fromJson({
+        'id': 'usr-sv-01',
+        'username': 'seeker.khanh',
+        'email': 'duykhanh.student@gmail.com',
+        'role': 'JOBSEEKER',
+        'accountStatus': 'Active',
+        'gender': 0,
+      });
+      expect(user.gender, 'MALE');
+
+      final profile = JobSeekerProfileDto.fromJson({
+        'jobSeekerId': 'usr-sv-01',
+        'displayName': 'Bùi Duy Khánh',
+        'hasEkycVerified': true,
+        'skills': [
+          {'skillId': 2, 'name': 'Giao tiếp', 'proficiencyLevel': 2},
+          {'skillId': 5, 'name': 'Teamwork', 'proficiencyLevel': 1},
+        ],
+        'portfolioMedia': [
+          {'id': 201, 'mediaType': 0, 'mediaUrl': 'https://example.com/a.jpg'},
+          {'id': 202, 'mediaType': 2, 'mediaUrl': 'https://github.com/test'},
+        ],
+        'workExperiences': [
+          {
+            'id': 202,
+            'role': 'Barista',
+            'organization': 'Katinat',
+            'employmentType': 1,
+            'startDate': '2024-09-01',
+            'isCurrent': true,
+            'version': 'v1',
+          }
+        ],
+      });
+      expect(profile.hasEkycVerified, isTrue);
+      expect(profile.skills[0].proficiencyLevel, 'ADVANCED');
+      expect(profile.skills[1].proficiencyLevel, 'INTERMEDIATE');
+      expect(profile.portfolioMedia[0].mediaType, 'IMAGE');
+      expect(profile.portfolioMedia[1].mediaType, 'LINK');
+      expect(profile.workExperiences.single.employmentType, 'PART_TIME');
+    });
   });
 
   group('Guest Flow & Screens Widget Tests', () {

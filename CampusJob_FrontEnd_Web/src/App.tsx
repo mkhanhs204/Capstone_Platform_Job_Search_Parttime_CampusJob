@@ -147,7 +147,13 @@ export default function App() {
 
       localStorage.removeItem("cjs_user")
 
-      update((state) => ({ ...state, user: null }))
+      update((state) => ({
+        ...state,
+        user: null,
+        saved: [],
+        savedItems: [],
+        removedSavedIds: [],
+      }))
 
       setAuthError("")
 
@@ -177,7 +183,7 @@ export default function App() {
       void authApi
         .getMyProfile(controller.signal)
         .then((profile) => {
-          if (controller.signal.aborted) return
+          if (controller.signal.aborted || !localStorage.getItem("cjs_access_token")) return
 
           const role = mapBackendRoleToFrontend(profile.role)
 

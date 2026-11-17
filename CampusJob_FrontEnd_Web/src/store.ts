@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 import { getErrorMessage } from "./api/client"
+import { navigate } from "./routing"
 import {
   authApi,
   mapBackendRoleToFrontend,
@@ -328,8 +329,10 @@ try {
     state.notifs = []
     state.unreadNotifs = []
     state.unreadNotificationCount = 0
-    // Old caches did not record ownership. Never reuse those profiles for a session.
-    if (!state.user?.id || state.profileOwnerId !== state.user.id || !localStorage.getItem("cjs_access_token")) {
+    // Old caches did not record ownership, and a missing access token means there is no active session.
+    if (!localStorage.getItem("cjs_access_token")) {
+      state = { ...state, user: null, profile: emptyProfile(), profileOwnerId: null }
+    } else if (!state.user?.id || state.profileOwnerId !== state.user.id) {
       state = { ...state, profile: emptyProfile(), profileOwnerId: state.user?.id ?? null }
     }
   }
@@ -347,6 +350,27 @@ function invalidateSavedSession() {
   savedRequestId++
   savedRevision++
   savedWrites.clear()
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (e: StorageEvent) => {
+    if (e.key === "cjs_access_token" && !e.newValue && state.user) {
+      update((s) => ({
+        ...s,
+        user: null,
+        saved: [],
+        savedItems: [],
+        removedSavedIds: [],
+      }))
+    } else if (e.key === null && state.user) {
+      update((s) => ({
+        ...s,
+        user: null,
+        saved: [],
+        savedItems: [],
+        removedSavedIds: [],
+      }))
+    }
+  })
 }
 let notificationSession = 0
 let notificationRevision = 0
@@ -475,22 +499,30 @@ export const actions = {
         : { role, name: "", phone: "", school: "", major: "", year: "" }
     update((s) => ({ ...s, user: { ...(s.user?.role === role ? s.user : demo), role, email } as State["user"] }))
   },
-  async logout() {
-    try {
-      await authApi.logout()
-    } catch {
-      // Ignore network errors during logout
-    } finally {
-      localStorage.removeItem("cjs_access_token")
-      localStorage.removeItem("cjs_user")
-      update((s) => ({
-        ...s,
-        user: null,
-        saved: [],
-        savedItems: [],
-        removedSavedIds: [],
-      }))
-      window.location.hash = "#/login"
+  async logout(redirectTo = "/#/login") {
+    const token = localStorage.getItem("cjs_access_token") ?? undefined
+    localStorage.removeItem("cjs_access_token")
+    localStorage.removeItem("cjs_user")
+    update((s) => ({
+      ...s,
+      user: null,
+      saved: [],
+      savedItems: [],
+      removedSavedIds: [],
+    }))
+    if (typeof window !== "undefined") {
+      if (window.location?.origin && typeof window.history?.pushState === "function") {
+        navigate(redirectTo, true)
+      } else {
+        window.location.hash = redirectTo.replace(/^\/#/, "#")
+      }
+    }
+    if (token) {
+      try {
+        await authApi.logout(token)
+      } catch {
+        // Ignore network errors during logout
+      }
     }
   },
   async fetchUserProfile() {

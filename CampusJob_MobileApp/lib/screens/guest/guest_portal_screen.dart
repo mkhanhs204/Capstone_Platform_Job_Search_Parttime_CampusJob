@@ -149,6 +149,7 @@ class _GuestPortalScreenState extends State<GuestPortalScreen> {
                           ),
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white.withValues(alpha: 0.12),
                               foregroundColor: Colors.white,
                               side: const BorderSide(color: Colors.white54),
                             ),

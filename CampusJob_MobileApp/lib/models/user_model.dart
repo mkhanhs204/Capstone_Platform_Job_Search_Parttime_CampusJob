@@ -1,3 +1,87 @@
+String? _parseGender(dynamic value) {
+  if (value == null) return null;
+  if (value is num) {
+    switch (value.toInt()) {
+      case 0:
+        return 'MALE';
+      case 1:
+        return 'FEMALE';
+      case 2:
+        return 'OTHER';
+      default:
+        return 'OTHER';
+    }
+  }
+  final s = value.toString().trim().toUpperCase();
+  return s.isEmpty ? null : s;
+}
+
+String _parsePortfolioMediaType(dynamic value) {
+  if (value == null) return 'IMAGE';
+  if (value is num) {
+    switch (value.toInt()) {
+      case 1:
+        return 'VIDEO';
+      case 2:
+        return 'LINK';
+      default:
+        return 'IMAGE';
+    }
+  }
+  final s = value.toString().trim().toUpperCase();
+  if (s == '1' || s == 'VIDEO') return 'VIDEO';
+  if (s == '2' || s == 'LINK') return 'LINK';
+  return 'IMAGE';
+}
+
+String _parseEmploymentType(dynamic value) {
+  if (value == null) return 'PART_TIME';
+  if (value is num) {
+    switch (value.toInt()) {
+      case 0:
+        return 'FULL_TIME';
+      case 1:
+        return 'PART_TIME';
+      case 2:
+        return 'INTERNSHIP';
+      case 3:
+        return 'VOLUNTEER';
+      case 4:
+        return 'OTHER';
+      default:
+        return 'PART_TIME';
+    }
+  }
+  final s = value.toString().trim().toUpperCase();
+  if (s == '0') return 'FULL_TIME';
+  if (s == '1') return 'PART_TIME';
+  if (s == '2') return 'INTERNSHIP';
+  if (s == '3') return 'VOLUNTEER';
+  if (s == '4') return 'OTHER';
+  return s.isEmpty ? 'PART_TIME' : s;
+}
+
+String? _parseProficiencyLevel(dynamic value) {
+  if (value == null) return null;
+  if (value is num) {
+    switch (value.toInt()) {
+      case 0:
+        return 'BEGINNER';
+      case 1:
+        return 'INTERMEDIATE';
+      case 2:
+        return 'ADVANCED';
+      default:
+        return 'INTERMEDIATE';
+    }
+  }
+  final s = value.toString().trim().toUpperCase();
+  if (s == '0') return 'BEGINNER';
+  if (s == '1') return 'INTERMEDIATE';
+  if (s == '2') return 'ADVANCED';
+  return s.isEmpty ? null : s;
+}
+
 class UserAuthDto {
   final String id;
   final String username;
@@ -38,7 +122,7 @@ class UserAuthDto {
       avatarUrl: json['avatarUrl'] as String?,
       phoneNumber: json['phoneNumber'] as String?,
       dateOfBirth: json['dateOfBirth']?.toString(),
-      gender: json['gender']?.toString(),
+      gender: _parseGender(json['gender']),
       isEmailVerified: json['isEmailVerified'] as bool? ?? false,
     );
   }
@@ -106,7 +190,7 @@ class PortfolioMediaDto {
   factory PortfolioMediaDto.fromJson(Map<String, dynamic> json) {
     return PortfolioMediaDto(
       id: (json['id'] as num?)?.toInt() ?? 0,
-      mediaType: (json['mediaType'] ?? 'IMAGE').toString().toUpperCase(),
+      mediaType: _parsePortfolioMediaType(json['mediaType']),
       mediaUrl: (json['mediaUrl'] ?? '').toString(),
       caption: json['caption'] as String?,
       displayOrder: (json['displayOrder'] as num?)?.toInt() ?? 0,
@@ -200,7 +284,7 @@ class WorkExperienceDto {
       id: (json['id'] as num?)?.toInt() ?? 0,
       role: (json['role'] ?? '').toString(),
       organization: (json['organization'] ?? '').toString(),
-      employmentType: (json['employmentType'] ?? 'PART_TIME').toString(),
+      employmentType: _parseEmploymentType(json['employmentType']),
       startDate: (json['startDate'] ?? '').toString(),
       endDate: json['endDate']?.toString(),
       isCurrent: json['isCurrent'] as bool? ?? false,
@@ -337,7 +421,7 @@ class ProfileSkillDto {
     return ProfileSkillDto(
       skillId: (json['skillId'] as num?)?.toInt() ?? 0,
       name: (json['name'] ?? '').toString(),
-      proficiencyLevel: json['proficiencyLevel'] as String?,
+      proficiencyLevel: _parseProficiencyLevel(json['proficiencyLevel']),
     );
   }
 }

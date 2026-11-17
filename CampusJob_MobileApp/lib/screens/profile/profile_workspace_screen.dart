@@ -703,52 +703,40 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                   ),
                 if (options.isNotEmpty) ...[
                   const Divider(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: DropdownButtonFormField<int>(
-                          initialValue: _pickedSkillId,
-                          isExpanded: true,
-                          decoration:
-                              const InputDecoration(labelText: 'Chọn kỹ năng'),
-                          items: options
-                              .map(
-                                (o) => DropdownMenuItem<int>(
-                                  value: o.skillId,
-                                  child: Text(o.name,
-                                      overflow: TextOverflow.ellipsis),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) => setState(() => _pickedSkillId = v),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _pickedProficiency,
-                          isExpanded: true,
-                          decoration:
-                              const InputDecoration(labelText: 'Mức độ'),
-                          items: const [
-                            DropdownMenuItem(
-                                value: 'BEGINNER', child: Text('Cơ bản')),
-                            DropdownMenuItem(
-                                value: 'INTERMEDIATE',
-                                child: Text('Trung bình')),
-                            DropdownMenuItem(
-                                value: 'ADVANCED', child: Text('Thành thạo')),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) {
-                              setState(() => _pickedProficiency = v);
-                            }
-                          },
-                        ),
-                      ),
+                  DropdownButtonFormField<int>(
+                    initialValue: _pickedSkillId,
+                    isExpanded: true,
+                    decoration:
+                        const InputDecoration(labelText: 'Chọn kỹ năng'),
+                    items: options
+                        .map(
+                          (o) => DropdownMenuItem<int>(
+                            value: o.skillId,
+                            child: Text(o.name,
+                                overflow: TextOverflow.ellipsis),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) => setState(() => _pickedSkillId = v),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: _pickedProficiency,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Mức độ'),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'BEGINNER', child: Text('Cơ bản')),
+                      DropdownMenuItem(
+                          value: 'INTERMEDIATE', child: Text('Trung bình')),
+                      DropdownMenuItem(
+                          value: 'ADVANCED', child: Text('Thành thạo')),
                     ],
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() => _pickedProficiency = v);
+                      }
+                    },
                   ),
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
@@ -1082,8 +1070,20 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                                 width: 48,
                                 height: 48,
                                 fit: BoxFit.cover,
-                                errorWidget: (_, _, _) =>
-                                    const Icon(Icons.image_outlined),
+                                placeholder: (_, _) => Container(
+                                  width: 48,
+                                  height: 48,
+                                  color: AppColors.sky,
+                                  child: const Icon(Icons.image_outlined,
+                                      color: AppColors.primary),
+                                ),
+                                errorWidget: (_, _, _) => Container(
+                                  width: 48,
+                                  height: 48,
+                                  color: AppColors.sky,
+                                  child: const Icon(Icons.broken_image_outlined,
+                                      color: AppColors.textMuted),
+                                ),
                               ),
                             )
                           : const CircleAvatar(
