@@ -1,7 +1,7 @@
 -- ============================================================================  
 -- CAMPUSJOB (CJS) - FULL REVISED DATABASE SCHEMA (MySQL 8.0+)  
 -- Date: 2026-10-11 | Status: PROPOSED, aligned with six user decisions  
--- Current schema: 45 application tables, including work experience, evidence, and evidence cleanup.
+-- Current schema: 46 application tables, including Portfolio creation idempotency.
 -- IMPORTANT: CREATE schema for a NEW/EMPTY deployment; NOT a migration for live data.  
 -- Decision 1: report.target_id required (polymorphic reference).  
 -- Decision 2: application PER SHIFT; job_time_slots.vacancies authoritative.  
@@ -65,8 +65,6 @@ CREATE TABLE users (
        NOT NULL DEFAULT 'PENDING_VERIFICATION' COMMENT 'Trạng thái tài khoản',
 
    email_verified_at DATETIME NULL,
-
-   phone_verified_at DATETIME NULL,
 
    role_id BIGINT NOT NULL,
 
@@ -150,8 +148,6 @@ CREATE TABLE recruiter (
 
    cccd_expiry_date DATE NULL,
 
-   face_match_score DECIMAL(5,2) NULL,
-
    verified_at DATETIME NULL,
 
    privacy_consent_at DATETIME NULL,
@@ -212,6 +208,22 @@ CREATE TABLE jobseeker_portfolio_media (
 
 ) ENGINE=InnoDB;
 
+CREATE TABLE jobseeker_portfolio_idempotency (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    jobseeker_id VARCHAR(50) NOT NULL,
+    operation_type ENUM('LINK','FILE') NOT NULL,
+    idempotency_key VARCHAR(128) NOT NULL,
+    request_fingerprint CHAR(64) NOT NULL,
+    media_id BIGINT NOT NULL,
+    response_media_type ENUM('IMAGE','VIDEO','LINK') NOT NULL,
+    response_media_url VARCHAR(500) NOT NULL,
+    response_caption VARCHAR(500) NULL,
+    response_display_order INT NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    CONSTRAINT fk_portfolio_idempotency_js FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_portfolio_idempotency_owner_op_key (jobseeker_id, operation_type, idempotency_key)
+) ENGINE=InnoDB;
+
 -- 4. RECOMMENDATION PREFERENCES
 
 CREATE TABLE jobseeker_work_experiences (
@@ -269,6 +281,8 @@ CREATE TABLE jobseeker_preferences (
    weight_salary DECIMAL(4,2) NOT NULL DEFAULT 1.00,
 
    weight_category DECIMAL(4,2) NOT NULL DEFAULT 1.00,
+
+   weight_schedule DECIMAL(4,2) NOT NULL DEFAULT 1.00,
 
    CONSTRAINT fk_pref_jobseeker FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE
 
