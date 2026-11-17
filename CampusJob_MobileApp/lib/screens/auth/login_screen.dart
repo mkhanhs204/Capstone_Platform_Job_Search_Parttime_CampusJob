@@ -461,6 +461,37 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              key: const Key('guest_browse_button'),
+                              onPressed: authProvider.isLoading
+                                  ? null
+                                  : () => context
+                                      .read<AuthProvider>()
+                                      .enterGuestMode(),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: const BorderSide(color: AppColors.rule),
+                                minimumSize: const Size.fromHeight(44),
+                              ),
+                              icon: const Icon(Icons.explore_outlined, size: 18),
+                              label: const Text(
+                                'Khám phá việc làm (Chế độ Khách)',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Manager & System Admin vui lòng đăng nhập trên Web App.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
                           ],
                         ),
                       ),

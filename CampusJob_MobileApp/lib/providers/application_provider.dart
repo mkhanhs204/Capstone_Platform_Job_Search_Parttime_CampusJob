@@ -11,21 +11,31 @@ class ApplicationProvider extends ChangeNotifier {
   Dio get _dio => _dioOverride ?? ApiClient().dio;
 
   List<ApplicationSummaryDto> _applications = [];
+  List<OfferInboxItemDto> _offers = [];
   ApplicationDetailDto? _selectedApplication;
+  OfferDetailDto? _selectedOfferDetail;
 
   bool _isLoading = false;
+  bool _isLoadingOffers = false;
+  bool _isLoadingOfferDetail = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
   List<ApplicationSummaryDto> get applications => _applications;
+  List<OfferInboxItemDto> get offers => _offers;
   ApplicationDetailDto? get selectedApplication => _selectedApplication;
+  OfferDetailDto? get selectedOfferDetail => _selectedOfferDetail;
   bool get isLoading => _isLoading;
+  bool get isLoadingOffers => _isLoadingOffers;
+  bool get isLoadingOfferDetail => _isLoadingOfferDetail;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
 
   void clearState() {
     _applications = [];
+    _offers = [];
     _selectedApplication = null;
+    _selectedOfferDetail = null;
     _errorMessage = null;
     notifyListeners();
   }
@@ -53,8 +63,12 @@ class ApplicationProvider extends ChangeNotifier {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final items =
-            (response.data['items'] ?? response.data) as List<dynamic>;
+        final raw = response.data;
+        final items = raw is List<dynamic>
+            ? raw
+            : (raw is Map<String, dynamic>
+                ? (raw['items'] as List<dynamic>? ?? [])
+                : <dynamic>[]);
         _applications = items
             .map((e) =>
                 ApplicationSummaryDto.fromJson(e as Map<String, dynamic>))
@@ -67,6 +81,70 @@ class ApplicationProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Lấy danh sách Hộp thư Offer (/api/offers/my-offers)
+  Future<void> fetchMyOffers({String? statusFilter}) async {
+    _isLoadingOffers = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final Map<String, dynamic> params = {
+        'pageNumber': 1,
+        'pageSize': 30,
+      };
+      if (statusFilter != null &&
+          statusFilter.isNotEmpty &&
+          statusFilter != 'ALL') {
+        params['status'] = statusFilter;
+      }
+
+      final response = await _dio.get(
+        ApiEndpoints.myOffers,
+        queryParameters: params,
+      );
+
+      if (response.statusCode == 200 && response.data != null) {
+        final raw = response.data;
+        final items = raw is List<dynamic>
+            ? raw
+            : (raw is Map<String, dynamic>
+                ? (raw['items'] as List<dynamic>? ?? [])
+                : <dynamic>[]);
+        _offers = items
+            .map((e) => OfferInboxItemDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      _offers = [];
+    } finally {
+      _isLoadingOffers = false;
+      notifyListeners();
+    }
+  }
+
+  /// Lấy chi tiết Offer + Impact xung đột lịch trước khi Confirm (/api/offers/{id})
+  Future<OfferDetailDto?> fetchOfferDetail(int applicationId) async {
+    _isLoadingOfferDetail = true;
+    _selectedOfferDetail = null;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.get(ApiEndpoints.offerDetail(applicationId));
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        _selectedOfferDetail =
+            OfferDetailDto.fromJson(response.data as Map<String, dynamic>);
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isLoadingOfferDetail = false;
+      notifyListeners();
+    }
+    return _selectedOfferDetail;
   }
 
   /// Lấy chi tiết đơn ứng tuyển
@@ -92,6 +170,27 @@ class ApplicationProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Lấy signed URL xem/tải CV snapshot đã đính kèm trong đơn ứng tuyển
+  Future<String?> fetchApplicationCvAccessUrl(
+    int applicationId, {
+    bool download = false,
+  }) async {
+    try {
+      final response = await _dio.get(
+        ApiEndpoints.applicationCvAccess(applicationId),
+        queryParameters: {'download': download},
+      );
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final data = response.data as Map<String, dynamic>;
+        return (data['accessUrl'] ?? data['url'])?.toString();
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      notifyListeners();
+    }
+    return null;
   }
 
   /// Nộp đơn ứng tuyển (hỗ trợ cả SpecificShift, RecurringParttime và ProjectDeadline)
@@ -167,7 +266,7 @@ class ApplicationProvider extends ChangeNotifier {
   Future<bool> respondToOffer({
     required int applicationId,
     required bool accept,
-    String? reason,
+    String? impactVersionOverride,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -175,14 +274,16 @@ class ApplicationProvider extends ChangeNotifier {
 
     try {
       if (accept) {
-        final offerDetailRes = await _dio.get(
-          ApiEndpoints.offerDetail(applicationId),
-        );
-        final impact = (offerDetailRes.data is Map<String, dynamic>)
-            ? (offerDetailRes.data['impact'] as Map<String, dynamic>?)
-            : null;
-        final impactVersion =
-            (impact?['impactVersion'] ?? '').toString();
+        String impactVersion = impactVersionOverride ?? '';
+        if (impactVersion.isEmpty) {
+          final offerDetailRes = await _dio.get(
+            ApiEndpoints.offerDetail(applicationId),
+          );
+          final impact = (offerDetailRes.data is Map<String, dynamic>)
+              ? (offerDetailRes.data['impact'] as Map<String, dynamic>?)
+              : null;
+          impactVersion = (impact?['impactVersion'] ?? '').toString();
+        }
 
         final response = await _dio.post(
           ApiEndpoints.confirmOffer(applicationId),
@@ -191,8 +292,11 @@ class ApplicationProvider extends ChangeNotifier {
         if (response.statusCode == 200) {
           _isSubmitting = false;
           notifyListeners();
-          await fetchApplicationDetail(applicationId);
-          await fetchMyApplications();
+          await Future.wait([
+            fetchApplicationDetail(applicationId),
+            fetchMyApplications(),
+            fetchMyOffers(),
+          ]);
           return true;
         }
       } else {
@@ -202,8 +306,11 @@ class ApplicationProvider extends ChangeNotifier {
         if (response.statusCode == 200) {
           _isSubmitting = false;
           notifyListeners();
-          await fetchApplicationDetail(applicationId);
-          await fetchMyApplications();
+          await Future.wait([
+            fetchApplicationDetail(applicationId),
+            fetchMyApplications(),
+            fetchMyOffers(),
+          ]);
           return true;
         }
       }
@@ -216,10 +323,11 @@ class ApplicationProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Điểm danh / Check-In bằng mã QR
-  Future<bool> checkInAttendance({
-    required int applicationId,
-    required String qrPayload,
+  /// Gửi báo cáo vi phạm (/api/reports) cho JOB / COMMUNITY_POST / USER
+  Future<bool> submitReport({
+    required String targetType,
+    required String targetId,
+    required String reason,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -227,15 +335,16 @@ class ApplicationProvider extends ChangeNotifier {
 
     try {
       final response = await _dio.post(
-        ApiEndpoints.qrCheckIn(applicationId),
-        data: {'qrData': qrPayload},
+        ApiEndpoints.reports,
+        data: {
+          'targetType': targetType,
+          'targetId': targetId,
+          'reason': reason.trim(),
+        },
       );
-
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         _isSubmitting = false;
         notifyListeners();
-        await fetchApplicationDetail(applicationId);
-        await fetchMyApplications();
         return true;
       }
     } catch (e) {

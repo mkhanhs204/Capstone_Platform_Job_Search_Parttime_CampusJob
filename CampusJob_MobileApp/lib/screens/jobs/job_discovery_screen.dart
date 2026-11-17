@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/job_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/auth_prompt_dialog.dart';
 import '../../widgets/campusjob_logo.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/job_card.dart';
@@ -36,11 +37,15 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
 
   void _loadData() {
     final jobProvider = context.read<JobProvider>();
+    final authProvider = context.read<AuthProvider>();
     jobProvider.fetchCategories();
     jobProvider.fetchFeaturedJobs();
-    jobProvider.fetchMatchingJobs();
+    if (authProvider.isAuthenticated &&
+        (authProvider.currentUser?.isJobSeeker ?? false)) {
+      jobProvider.fetchMatchingJobs();
+      context.read<NotificationProvider>().fetchNotifications();
+    }
     jobProvider.searchJobs();
-    context.read<NotificationProvider>().fetchNotifications();
   }
 
   void _detectCurrentLocation() async {
@@ -81,9 +86,12 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
     final authProvider = context.watch<AuthProvider>();
     final notifProvider = context.watch<NotificationProvider>();
     final isWide = MediaQuery.sizeOf(context).width >= 820;
-    final displayName = (authProvider.currentUser?.fullName?.isNotEmpty ?? false)
-        ? authProvider.currentUser!.fullName!
-        : 'Sinh viên CampusJob';
+    final isGuest = !authProvider.isAuthenticated;
+    final displayName = isGuest
+        ? 'Bạn'
+        : ((authProvider.currentUser?.fullName?.isNotEmpty ?? false)
+            ? authProvider.currentUser!.fullName!
+            : 'Sinh viên CampusJob');
 
     return Scaffold(
       appBar: AppBar(
@@ -93,7 +101,9 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                 children: [
                   const Text('Khám phá việc làm Part-time'),
                   Text(
-                    'Xin chào, $displayName',
+                    isGuest
+                        ? 'Chế độ Khách tham quan'
+                        : 'Xin chào, $displayName',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,
@@ -102,29 +112,43 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                   ),
                 ],
               )
-            : CampusJobLogo(size: 32, roleBadge: 'Sinh viên'),
+            : CampusJobLogo(
+                size: 32,
+                roleBadge: isGuest ? 'Khách' : 'Sinh viên',
+              ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.bookmark_outline_rounded),
-            tooltip: 'Việc làm đã lưu',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SavedJobsScreen()),
+          if (isGuest) ...[
+            TextButton.icon(
+              onPressed: () => authProvider.exitGuestMode(),
+              icon: const Icon(Icons.login_rounded, size: 18),
+              label: const Text(
+                'Đăng nhập',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Thông báo',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+          ] else ...[
+            IconButton(
+              icon: const Icon(Icons.bookmark_outline_rounded),
+              tooltip: 'Việc làm đã lưu',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SavedJobsScreen()),
+              ),
             ),
-            icon: notifProvider.unreadCount > 0
-                ? Badge(
-                    label: Text('${notifProvider.unreadCount}'),
-                    child: const Icon(Icons.notifications_none_rounded),
-                  )
-                : const Icon(Icons.notifications_none_rounded),
-          ),
+            IconButton(
+              tooltip: 'Thông báo',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+              ),
+              icon: notifProvider.unreadCount > 0
+                  ? Badge(
+                      label: Text('${notifProvider.unreadCount}'),
+                      child: const Icon(Icons.notifications_none_rounded),
+                    )
+                  : const Icon(Icons.notifications_none_rounded),
+            ),
+          ],
           const SizedBox(width: 6),
         ],
       ),
@@ -530,7 +554,14 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                             builder: (_) => JobDetailScreen(jobId: job.id),
                           ),
                         ),
-                        onToggleSave: () => jobProvider.toggleSaveJob(job.id),
+                        onToggleSave: () {
+                          if (isGuest) {
+                            showGuestAuthPrompt(context,
+                                actionLabel: 'lưu công việc này');
+                            return;
+                          }
+                          jobProvider.toggleSaveJob(job.id);
+                        },
                       );
                     },
                   )
@@ -549,7 +580,14 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                             builder: (_) => JobDetailScreen(jobId: job.id),
                           ),
                         ),
-                        onToggleSave: () => jobProvider.toggleSaveJob(job.id),
+                        onToggleSave: () {
+                          if (isGuest) {
+                            showGuestAuthPrompt(context,
+                                actionLabel: 'lưu công việc này');
+                            return;
+                          }
+                          jobProvider.toggleSaveJob(job.id);
+                        },
                       );
                     },
                   ),

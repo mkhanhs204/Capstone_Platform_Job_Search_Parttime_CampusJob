@@ -13,20 +13,26 @@ class ProfileProvider extends ChangeNotifier {
 
   JobSeekerProfileDto? _profile;
   List<ProfileSkillDto> _availableSkills = [];
+  List<SeekerReviewDto> _reviews = [];
+  PublicProfilePreviewDto? _publicPreview;
 
   bool _isLoading = false;
-  bool _isUploadingEkyc = false;
+  bool _isMutating = false;
   String? _errorMessage;
 
   JobSeekerProfileDto? get profile => _profile;
   List<ProfileSkillDto> get availableSkills => _availableSkills;
+  List<SeekerReviewDto> get reviews => _reviews;
+  PublicProfilePreviewDto? get publicPreview => _publicPreview;
   bool get isLoading => _isLoading;
-  bool get isUploadingEkyc => _isUploadingEkyc;
+  bool get isMutating => _isMutating;
   String? get errorMessage => _errorMessage;
 
   void clearState() {
     _profile = null;
     _availableSkills = [];
+    _reviews = [];
+    _publicPreview = null;
     _errorMessage = null;
     notifyListeners();
   }
@@ -65,11 +71,106 @@ class ProfileProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Cập nhật hồ sơ sinh viên theo đúng API thật của Backend:
-  /// - /account/profile (Họ tên, SĐT)
-  /// - /job-seekers/me/address (Địa chỉ)
-  /// - /job-seekers/me/profile/self-introduction (Giới thiệu)
-  /// - /job-seekers/me/profile/skills (Kỹ năng nếu có)
+  /// Cập nhật Giới thiệu bản thân
+  Future<bool> updateSelfIntroduction(String selfIntroduction) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _dio.put(
+        ApiEndpoints.profileSelfIntroduction,
+        data: {'selfIntroduction': selfIntroduction.trim()},
+      );
+      await fetchProfile();
+      return true;
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Cập nhật danh sách kỹ năng kèm trình độ (BEGINNER / INTERMEDIATE / ADVANCED)
+  Future<bool> updateSkills(List<Map<String, dynamic>> skillsPayload) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _dio.put(
+        ApiEndpoints.profileSkills,
+        data: {'skills': skillsPayload},
+      );
+      await fetchProfile();
+      return true;
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Geocode địa chỉ text thành tọa độ qua TrackAsia (/api/locations/geocode)
+  Future<({double latitude, double longitude, String formattedAddress})?>
+      geocodeAddress(String address) async {
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.geocodeAddress,
+        data: {'address': address.trim()},
+      );
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final data = response.data as Map<String, dynamic>;
+        final lat = (data['latitude'] as num?)?.toDouble();
+        final lng = (data['longitude'] as num?)?.toDouble();
+        if (lat != null && lng != null) {
+          return (
+            latitude: lat,
+            longitude: lng,
+            formattedAddress:
+                (data['formattedAddress'] ?? address.trim()).toString(),
+          );
+        }
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      notifyListeners();
+    }
+    return null;
+  }
+
+  /// Cập nhật địa chỉ nơi ở + tọa độ GPS (/api/job-seekers/me/address)
+  Future<bool> updateAddress({
+    required String address,
+    required double latitude,
+    required double longitude,
+  }) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _dio.put(
+        ApiEndpoints.profileAddress,
+        data: {
+          'address': address.trim(),
+          'latitude': latitude,
+          'longitude': longitude,
+        },
+      );
+      await fetchProfile();
+      return true;
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Cập nhật tổng hợp (giữ tương thích cho luồng đơn giản)
   Future<bool> updateProfile({
     String? displayName,
     String? address,
@@ -192,50 +293,353 @@ class ProfileProvider extends ChangeNotifier {
     return false;
   }
 
-  /// eKYC (chuyển sang RecruiterProvider hoặc dùng /recruiters/me/ekyc nếu là NTD)
-  Future<bool> uploadEkyc({
-    required File documentFront,
-    File? documentBack,
-    required File selfiePhoto,
-  }) async {
-    _isUploadingEkyc = true;
+  /// Upload CV PDF (tối đa 5MB) lên PUT /api/job-seekers/me/profile/cv
+  Future<bool> uploadCv(File pdfFile) async {
+    _isMutating = true;
     _errorMessage = null;
     notifyListeners();
-
     try {
-      final frontFileName =
-          documentFront.path.split(Platform.pathSeparator).last;
-      final selfieFileName =
-          selfiePhoto.path.split(Platform.pathSeparator).last;
-
+      final fileName = pdfFile.path.split(Platform.pathSeparator).last;
       final formData = FormData.fromMap({
-        'CardImage': await MultipartFile.fromFile(
-          documentFront.path,
-          filename: frontFileName,
+        'File': await MultipartFile.fromFile(
+          pdfFile.path,
+          filename: fileName,
+          contentType: DioMediaType('application', 'pdf'),
         ),
-        'SelfieImage': await MultipartFile.fromFile(
-          selfiePhoto.path,
-          filename: selfieFileName,
-        ),
-        'AgreePrivacyPolicy': true,
       });
-
-      final response = await _dio.post(
-        ApiEndpoints.recruiterEkyc,
-        data: formData,
-      );
-
+      final response = await _dio.put(ApiEndpoints.profileCv, data: formData);
       if (response.statusCode == 200 || response.statusCode == 201) {
-        _isUploadingEkyc = false;
-        notifyListeners();
+        await fetchProfile();
         return true;
       }
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
     }
-
-    _isUploadingEkyc = false;
-    notifyListeners();
     return false;
+  }
+
+  /// Lấy signed URL xem/tải CV hiện tại
+  Future<String?> getCvAccessUrl({bool download = false}) async {
+    try {
+      final response = await _dio.get(
+        ApiEndpoints.profileCvAccess,
+        queryParameters: {'download': download},
+      );
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final data = response.data as Map<String, dynamic>;
+        return (data['accessUrl'] ?? data['url'])?.toString();
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      notifyListeners();
+    }
+    return null;
+  }
+
+  /// Xóa CV PDF hiện tại
+  Future<bool> deleteCv() async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final response = await _dio.delete(ApiEndpoints.profileCv);
+      if (response.statusCode == 204 || response.statusCode == 200) {
+        await fetchProfile();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Thêm kinh nghiệm làm việc
+  Future<bool> createWorkExperience({
+    required String role,
+    required String organization,
+    required String employmentType,
+    required String startDate,
+    String? endDate,
+    required bool isCurrent,
+    String? recurringShift,
+    String? description,
+  }) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.workExperiences,
+        data: {
+          'role': role.trim(),
+          'organization': organization.trim(),
+          'employmentType': employmentType,
+          'startDate': startDate,
+          'endDate': isCurrent ? null : (endDate?.isEmpty == true ? null : endDate),
+          'isCurrent': isCurrent,
+          'recurringShift': recurringShift?.trim().isEmpty == true
+              ? null
+              : recurringShift?.trim(),
+          'description':
+              description?.trim().isEmpty == true ? null : description?.trim(),
+        },
+      );
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        await fetchProfile();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Cập nhật kinh nghiệm làm việc (optimistic concurrency với version)
+  Future<bool> updateWorkExperience({
+    required int id,
+    required String version,
+    required String role,
+    required String organization,
+    required String employmentType,
+    required String startDate,
+    String? endDate,
+    required bool isCurrent,
+    String? recurringShift,
+    String? description,
+  }) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final response = await _dio.put(
+        ApiEndpoints.workExperienceDetail(id),
+        data: {
+          'version': version,
+          'role': role.trim(),
+          'organization': organization.trim(),
+          'employmentType': employmentType,
+          'startDate': startDate,
+          'endDate': isCurrent ? null : (endDate?.isEmpty == true ? null : endDate),
+          'isCurrent': isCurrent,
+          'recurringShift': recurringShift?.trim().isEmpty == true
+              ? null
+              : recurringShift?.trim(),
+          'description':
+              description?.trim().isEmpty == true ? null : description?.trim(),
+        },
+      );
+      if (response.statusCode == 200) {
+        await fetchProfile();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Xóa kinh nghiệm làm việc
+  Future<bool> deleteWorkExperience({
+    required int id,
+    required String version,
+  }) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final response = await _dio.delete(
+        ApiEndpoints.workExperienceDetail(id),
+        queryParameters: {'version': version},
+      );
+      if (response.statusCode == 204 || response.statusCode == 200) {
+        await fetchProfile();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Upload minh chứng cho kinh nghiệm làm việc
+  Future<bool> uploadWorkExperienceEvidence({
+    required int experienceId,
+    required String version,
+    required File file,
+  }) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final fileName = file.path.split(Platform.pathSeparator).last;
+      final formData = FormData.fromMap({
+        'Version': version,
+        'File': await MultipartFile.fromFile(file.path, filename: fileName),
+      });
+      final response = await _dio.post(
+        ApiEndpoints.workExperienceEvidence(experienceId),
+        data: formData,
+      );
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        await fetchProfile();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Lấy URL xem minh chứng kinh nghiệm
+  Future<String?> getWorkExperienceEvidenceAccessUrl({
+    required int experienceId,
+    required int evidenceId,
+  }) async {
+    try {
+      final response = await _dio.get(
+        ApiEndpoints.workExperienceEvidenceAccess(experienceId, evidenceId),
+      );
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final data = response.data as Map<String, dynamic>;
+        return (data['accessUrl'] ?? data['url'])?.toString();
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      notifyListeners();
+    }
+    return null;
+  }
+
+  /// Thêm liên kết Portfolio ngoài
+  Future<bool> addPortfolioLink({
+    required String url,
+    String? caption,
+  }) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.portfolioMediaLinks,
+        data: {
+          'mediaUrl': url.trim(),
+          'caption': caption?.trim().isEmpty == true ? null : caption?.trim(),
+        },
+      );
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        await fetchProfile();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Upload ảnh/video Portfolio
+  Future<bool> uploadPortfolioFile({
+    required File file,
+    required String mediaType, // IMAGE | VIDEO
+    String? caption,
+  }) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final fileName = file.path.split(Platform.pathSeparator).last;
+      final formData = FormData.fromMap({
+        'MediaType': mediaType,
+        'Caption': caption?.trim().isEmpty == true ? null : caption?.trim(),
+        'File': await MultipartFile.fromFile(file.path, filename: fileName),
+      });
+      final response = await _dio.post(
+        ApiEndpoints.portfolioMediaFiles,
+        data: formData,
+      );
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        await fetchProfile();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Xóa mục Portfolio
+  Future<bool> deletePortfolioMedia(int mediaId) async {
+    _isMutating = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final response =
+          await _dio.delete(ApiEndpoints.deletePortfolioMedia(mediaId));
+      if (response.statusCode == 204 || response.statusCode == 200) {
+        await fetchProfile();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isMutating = false;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  /// Tải bản xem trước hồ sơ công khai
+  Future<void> fetchPublicPreview() async {
+    try {
+      final response = await _dio.get(ApiEndpoints.profilePreview);
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        _publicPreview = PublicProfilePreviewDto.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  /// Tải các đánh giá từ Nhà tuyển dụng dành cho sinh viên hiện tại
+  Future<void> fetchMyReviews(String jobSeekerId) async {
+    try {
+      final response = await _dio.get(
+        ApiEndpoints.reviews,
+        queryParameters: {'jobSeekerId': jobSeekerId, 'limit': 20},
+      );
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final items =
+            (response.data['items'] ?? response.data['reviews'] ?? [])
+                as List<dynamic>;
+        _reviews = items
+            .map((e) => SeekerReviewDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 }

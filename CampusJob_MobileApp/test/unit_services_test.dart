@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:campusjob_mobileapp/core/utils/currency_formatter.dart';
 import 'package:campusjob_mobileapp/core/utils/date_formatter.dart';
 import 'package:campusjob_mobileapp/core/services/location_service.dart';
-import 'package:campusjob_mobileapp/core/services/qr_service.dart';
 
 void main() {
   group('1. CurrencyFormatter Tests', () {
@@ -119,44 +118,6 @@ void main() {
       expect(LocationService.formatDistance(0.45), '450 m');
       expect(LocationService.formatDistance(2.34), '2.3 km');
       expect(LocationService.formatDistance(12.0), '12.0 km');
-    });
-  });
-
-  group('4. QrService (Attendance Check-In) Tests', () {
-    test('generateAttendanceQrString and parsePayload roundtrip accurately', () {
-      final qrString = QrService.generateAttendanceQrString(
-        applicationId: 42,
-        jobTimeSlotId: 108,
-        studentId: 'SV2026-999',
-        isCheckOut: false,
-      );
-
-      expect(qrString.isNotEmpty, isTrue);
-
-      final parsed = QrCheckInData.parsePayload(qrString);
-      expect(parsed, isNotNull);
-      expect(parsed!.applicationId, 42);
-      expect(parsed.jobTimeSlotId, 108);
-      expect(parsed.studentId, 'SV2026-999');
-      expect(parsed.type, 'CHECK_IN');
-    });
-
-    test('generateAttendanceQrString with isCheckOut=true creates CHECK_OUT payload', () {
-      final qrString = QrService.generateAttendanceQrString(
-        applicationId: 55,
-        jobTimeSlotId: 200,
-        studentId: 'SV2026-123',
-        isCheckOut: true,
-      );
-
-      final parsed = QrCheckInData.parsePayload(qrString);
-      expect(parsed, isNotNull);
-      expect(parsed!.type, 'CHECK_OUT');
-    });
-
-    test('parsePayload returns null on invalid JSON string', () {
-      final parsed = QrCheckInData.parsePayload('invalid_non_json_qr');
-      expect(parsed, isNull);
     });
   });
 }

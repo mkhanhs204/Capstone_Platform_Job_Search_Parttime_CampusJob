@@ -26,6 +26,7 @@ class AdaptiveRoleShell extends StatelessWidget {
   final List<Widget> screens;
   final VoidCallback? onOpenNotifications;
   final int notificationUnreadCount;
+  final VoidCallback? onGuestLogin;
 
   const AdaptiveRoleShell({
     super.key,
@@ -36,13 +37,16 @@ class AdaptiveRoleShell extends StatelessWidget {
     required this.screens,
     this.onOpenNotifications,
     this.notificationUnreadCount = 0,
+    this.onGuestLogin,
   });
 
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.sizeOf(context).width >= 820;
+    final isGuest = user == null;
     final isRecruiter = user?.isRecruiter ?? false;
-    final roleLabel = isRecruiter ? 'Nhà tuyển dụng' : 'Sinh viên';
+    final roleLabel =
+        isGuest ? 'Khách' : (isRecruiter ? 'Nhà tuyển dụng' : 'Sinh viên');
     final accentColor = isRecruiter ? AppColors.navy : AppColors.primary;
 
     if (!isWide) {
@@ -88,9 +92,11 @@ class AdaptiveRoleShell extends StatelessWidget {
     }
 
     // Desktop / Wide layout (Windows)
-    final displayName = (user?.fullName?.isNotEmpty ?? false)
-        ? user!.fullName!
-        : (user?.username ?? 'CampusJob');
+    final displayName = isGuest
+        ? 'Khách tham quan'
+        : ((user?.fullName?.isNotEmpty ?? false)
+            ? user!.fullName!
+            : (user?.username ?? 'CampusJob'));
 
     return Scaffold(
       backgroundColor: AppColors.snow,
@@ -190,7 +196,16 @@ class AdaptiveRoleShell extends StatelessWidget {
                     },
                   ),
                 ),
-                if (onOpenNotifications != null)
+                if (isGuest && onGuestLogin != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: ElevatedButton.icon(
+                      onPressed: onGuestLogin,
+                      icon: const Icon(Icons.login_rounded, size: 18),
+                      label: const Text('Đăng nhập'),
+                    ),
+                  )
+                else if (onOpenNotifications != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: OutlinedButton.icon(
