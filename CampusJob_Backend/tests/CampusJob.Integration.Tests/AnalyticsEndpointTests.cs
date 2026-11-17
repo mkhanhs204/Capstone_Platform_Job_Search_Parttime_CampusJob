@@ -398,7 +398,7 @@ public sealed class AnalyticsEndpointTests : IAsyncLifetime
             context.Jobs.AddRange(Enumerable.Range(1000, 10001).Select(id => new Job
             {
                 Id = id, RecruiterId = "recruiter", CategoryId = 99, Title = "Bulk job",
-                Status = JobStatus.Open, CreatedAtUtc = Now.Date
+                Status = JobStatus.Open, Salary = 30000m, CreatedAtUtc = Now.Date
             }));
             await context.SaveChangesAsync();
         }
@@ -483,11 +483,11 @@ public sealed class AnalyticsEndpointTests : IAsyncLifetime
         context.JobSeekers.Add(new JobSeeker { Id = "seeker" });
         context.Categories.AddRange(new Category { Id = 1, Name = "Cafe" }, new Category { Id = 2, Name = "Events" });
         context.Jobs.AddRange(
-            new Job { Id = 100, RecruiterId = "recruiter", CategoryId = 1, Title = "old job", Status = JobStatus.Open, CreatedAtUtc = Now.AddMonths(-1) },
+            new Job { Id = 100, RecruiterId = "recruiter", CategoryId = 1, Title = "old job", Status = JobStatus.Open, Salary = 30000m, CreatedAtUtc = Now.AddMonths(-1) },
             new Job { Id = 200, RecruiterId = "recruiter", CategoryId = 1, Title = "=SUM(1,2)", Status = JobStatus.Open,
-                ManagerModerationStatus = JobManagerModerationStatus.Pending, IsHidden = true, CreatedAtUtc = Now.Date.AddDays(-1) },
+                Salary = 30000m, ManagerModerationStatus = JobManagerModerationStatus.Pending, IsHidden = true, CreatedAtUtc = Now.Date.AddDays(-1) },
             new Job { Id = 300, RecruiterId = "recruiter", CategoryId = 2, Title = "expired job", Status = JobStatus.Expired,
-                CreatedAtUtc = Now.Date, ExpiredAtUtc = Now.AddHours(-1) });
+                Salary = 30000m, CreatedAtUtc = Now.Date, ExpiredAtUtc = Now.AddHours(-1) });
         context.JobTimeSlots.AddRange(new JobTimeSlot { Id = 1, JobId = 100, Vacancies = 2 },
             new JobTimeSlot { Id = 2, JobId = 200, Vacancies = 3 });
         var applications = new[]

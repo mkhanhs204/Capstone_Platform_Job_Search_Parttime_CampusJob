@@ -143,12 +143,12 @@ public class ThreeJobTypeOfferPolicyTests
     {
         var project = Project(1);
         var other = Recurring(2);
-        var impact = OfferImpactCalculator.Calculate(project, [other]);
+        var impact = OfferImpactCalculator.Calculate(project, [other], Now);
         Assert.Empty(impact.AffectedApplications);
         Assert.Empty(impact.BlockingConfirmedApplications);
-        Assert.Equal(impact.ImpactVersion, OfferImpactCalculator.Calculate(project, []).ImpactVersion);
+        Assert.Equal(impact.ImpactVersion, OfferImpactCalculator.Calculate(project, [], Now).ImpactVersion);
         project.Job.Deadline = project.Job.Deadline!.Value.AddHours(1);
-        Assert.NotEqual(impact.ImpactVersion, OfferImpactCalculator.Calculate(project, []).ImpactVersion);
+        Assert.NotEqual(impact.ImpactVersion, OfferImpactCalculator.Calculate(project, [], Now).ImpactVersion);
         Assert.False(OfferImpactCalculator.SeekerOverlaps(other, project));
     }
 
@@ -160,16 +160,16 @@ public class ThreeJobTypeOfferPolicyTests
         var confirmed = Specific(3, new(2026, 11, 9), 9, 10);
         confirmed.MoveToTestStatus(ApplicationStatus.Confirmed);
         var project = Project(4);
-        var impact = OfferImpactCalculator.Calculate(recurring, [pending, confirmed, project]);
+        var impact = OfferImpactCalculator.Calculate(recurring, [pending, confirmed, project], Now);
         Assert.Equal(2, Assert.Single(impact.AffectedApplications).ApplicationId);
         Assert.Equal(3, Assert.Single(impact.BlockingConfirmedApplications).ApplicationId);
         Assert.Equal(JobType.SpecificShift, impact.AffectedApplications[0].JobType);
         var version = impact.ImpactVersion;
         recurring.JobRecurringShift!.DaysOfWeek = "[1,3]";
-        Assert.NotEqual(version, OfferImpactCalculator.Calculate(recurring, [pending, confirmed, project]).ImpactVersion);
-        var canonical = OfferImpactCalculator.Calculate(recurring, [pending, confirmed]).ImpactVersion;
+        Assert.NotEqual(version, OfferImpactCalculator.Calculate(recurring, [pending, confirmed, project], Now).ImpactVersion);
+        var canonical = OfferImpactCalculator.Calculate(recurring, [pending, confirmed], Now).ImpactVersion;
         recurring.JobRecurringShift.DaysOfWeek = "[3,1,1]";
-        Assert.Equal(canonical, OfferImpactCalculator.Calculate(recurring, [confirmed, pending]).ImpactVersion);
+        Assert.Equal(canonical, OfferImpactCalculator.Calculate(recurring, [confirmed, pending], Now).ImpactVersion);
     }
 
     [Theory]

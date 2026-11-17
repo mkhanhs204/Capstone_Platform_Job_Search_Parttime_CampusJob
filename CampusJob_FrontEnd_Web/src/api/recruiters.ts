@@ -556,7 +556,6 @@ export interface RecruiterCandidateDetailDto {
   avatarUrl?: string | null
   address?: string | null
   selfIntroduction?: string | null
-  profileVisibility?: number | string
   // Uy tín và thống kê
   averageRating?: number | null
   totalReviewsCount: number

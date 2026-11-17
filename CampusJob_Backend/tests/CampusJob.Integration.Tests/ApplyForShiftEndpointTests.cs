@@ -258,7 +258,7 @@ public partial class ApplyForShiftEndpointTests : IAsyncLifetime
         context.JobSeekerCvs.Add(new JobSeekerCv { JobSeekerId = user.Id, FileUrl = CvReference() });
         var job = new Job
         {
-            Id = 10, Title = "Approved job", Status = JobStatus.Open, AiModerationStatus = JobAiModerationStatus.Approved,
+            Id = 10, Title = "Approved job", Salary = 30000m, Status = JobStatus.Open, AiModerationStatus = JobAiModerationStatus.Approved,
             Location = geometry.CreatePoint(new Coordinate(106, 10)), CategoryId = 1, Category = new Category { Id = 1, Name = "Service" },
             RecruiterId = "recruiter", Recruiter = new Recruiter { Id = "recruiter", Location = geometry.CreatePoint(new Coordinate(106, 10)) }
         };

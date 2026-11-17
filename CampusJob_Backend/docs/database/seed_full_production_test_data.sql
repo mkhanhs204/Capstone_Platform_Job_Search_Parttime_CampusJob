@@ -3,8 +3,7 @@
 -- Database: campusjob
 -- Character Set: utf8mb4
 -- Nạp dữ liệu mẫu cho các chức năng chính sau khi chạy migration EF Core.
--- Lưu ý an toàn: Sử dụng dải ID 200+ và prefix 'usr-*' để KHÔNG BAO GIỜ xung đột
---               với dữ liệu thật hoặc tài khoản cá nhân của bạn hiện có trong DB!
+-- Chỉ chạy trên database kiểm thử. Script xóa dữ liệu theo dải ID và ghi đè một số dữ liệu seed.
 --
 -- MẬT KHẨU TẤT CẢ TÀI KHOẢN TEST: Password@123
 -- ============================================================================
@@ -38,7 +37,8 @@ INSERT INTO `categories` (`id`, `name`, `description`) VALUES
 (6, 'Giao hàng & Logistics', 'Giao nhận bưu kiện chặng cuối, phân loại hàng hóa kho bãi, đóng gói đơn hàng thương mại điện tử.'),
 (7, 'Marketing & Sáng tạo nội dung', 'Viết bài fanpage, seeding diễn đàn, quay dựng video ngắn TikTok/Reels và hỗ trợ truyền thông.'),
 (8, 'Thiết kế đồ họa & Media', 'Thiết kế banner, poster sự kiện qua Canva/Photoshop, chụp ảnh sản phẩm và chỉnh sửa media cơ bản.')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `name` = `new_row`.`name`, `description` = `new_row`.`description`;
 
 -- ----------------------------------------------------------------------------
 -- 3. SKILLS (18 Kỹ năng sinh viên)
@@ -62,7 +62,8 @@ INSERT INTO `skills` (`id`, `name`, `description`) VALUES
 (16, 'Setup bàn tiệc & Phục vụ chu đáo', 'Bày trí bàn ăn theo tiêu chuẩn nhà hàng, bưng bê khéo léo, hỗ trợ khách dùng bữa.'),
 (17, 'Sắp xếp hàng hóa & Kiểm kê kho', 'Phân loại hàng hóa logic, đóng gói cẩn thận, hỗ trợ kiểm đếm tồn kho định kỳ.'),
 (18, 'Xử lý tình huống linh hoạt', 'Giữ bình tĩnh khi phát sinh sự cố, báo cáo quản lý kịp thời và đưa ra giải pháp thay thế.')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `description` = VALUES(`description`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `name` = `new_row`.`name`, `description` = `new_row`.`description`;
 
 -- ----------------------------------------------------------------------------
 -- 4. TIME_SLOTS (Khung giờ chuẩn & Lưới 24h hỗ trợ cả ca ngày và ca đêm)
@@ -98,22 +99,24 @@ INSERT INTO `time_slots` (`id`, `start_time`, `end_time`) VALUES
 (29, '10:00:00', '11:00:00'),
 (30, '11:00:00', '12:00:00'),
 (31, '23:00:00', '24:00:00')
-ON DUPLICATE KEY UPDATE `start_time` = VALUES(`start_time`), `end_time` = VALUES(`end_time`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `start_time` = `new_row`.`start_time`, `end_time` = `new_row`.`end_time`;
 
 -- ----------------------------------------------------------------------------
 -- 5. PACKAGE (Các gói đăng tin của Nhà tuyển dụng)
 -- ----------------------------------------------------------------------------
-INSERT INTO `package` (`id`, `name`, `price`, `normal_post_limit`, `urgent_post_limit`, `duration_days`, `is_active`, `description`) VALUES
-(1, 'Gói Trải Nghiệm Khởi Đầu', 50000.00, 3, 0, 30, 1, 'Phù hợp quán nhỏ trải nghiệm đăng 3 tin thường trong 30 ngày.'),
-(2, 'Gói Tiêu Chuẩn Tuyển Dụng', 150000.00, 10, 2, 30, 1, 'Gói phổ biến nhất: 10 tin thường + 2 tin tuyển gấp gắn huy hiệu nổi bật.'),
-(3, 'Gói Tuyển Gấp Thần Tốc VIP', 300000.00, 20, 5, 30, 1, 'Ưu tiên hiển thị đầu trang với 5 tin khẩn cấp và 20 tin thường.'),
-(4, 'Gói Doanh Nghiệp Mở Rộng', 800000.00, 60, 15, 60, 1, 'Dành cho chuỗi cửa hàng tuyển số lượng lớn sinh viên liên tục trong 2 tháng.'),
-(5, 'Gói Khuyến Mãi Ngừng Bán', 10000.00, 1, 0, 7, 0, 'Gói khuyến mại cũ đã ngừng kinh doanh (dùng test kiểm tra bộ lọc active).')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `price` = VALUES(`price`), `is_active` = VALUES(`is_active`);
+INSERT INTO `package` (`id`, `name`, `price`, `normal_post_limit`, `urgent_post_limit`, `is_active`, `description`) VALUES
+(1, 'Gói Trải Nghiệm Khởi Đầu', 50000.00, 3, 0, 1, 'Phù hợp quán nhỏ trải nghiệm đăng 3 tin thường trong 30 ngày.'),
+(2, 'Gói Tiêu Chuẩn Tuyển Dụng', 150000.00, 10, 2, 1, 'Gói phổ biến nhất: 10 tin thường + 2 tin tuyển gấp gắn huy hiệu nổi bật.'),
+(3, 'Gói Tuyển Gấp Thần Tốc VIP', 300000.00, 20, 5, 1, 'Ưu tiên hiển thị đầu trang với 5 tin khẩn cấp và 20 tin thường.'),
+(4, 'Gói Doanh Nghiệp Mở Rộng', 800000.00, 60, 15, 1, 'Dành cho chuỗi cửa hàng tuyển số lượng lớn sinh viên liên tục trong 2 tháng.'),
+(5, 'Gói Khuyến Mãi Ngừng Bán', 10000.00, 1, 0, 0, 'Gói khuyến mại cũ đã ngừng kinh doanh (dùng test kiểm tra bộ lọc active).')
+AS `new_row`
+ON DUPLICATE KEY UPDATE `name` = `new_row`.`name`, `price` = `new_row`.`price`, `is_active` = `new_row`.`is_active`;
 
 -- ----------------------------------------------------------------------------
 -- 6. USERS (15 Tài khoản kiểm thử cho 4 Role + Edge Cases)
--- BCrypt Hash: $2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO => Password@123
+-- BCrypt Hash: $2a$11$ccrgCrd59/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO => Password@123
 -- ----------------------------------------------------------------------------
 INSERT INTO `users` (`id`, `username`, `email`, `google_subject`, `password_hash`, `full_name`, `date_of_birth`, `phone_number`, `gender`, `avatar_url`, `account_status`, `email_verified_at`, `role_id`, `created_at`, `updated_at`) VALUES
 ('usr-admin-01', 'admin.campusjob', 'admin@campusjob.vn', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Ban Quản Trị Hệ Thống', '1990-01-01', '0900000001', 'MALE', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb', 'ACTIVE', NOW(), 1, NOW(), NOW()),
@@ -131,7 +134,8 @@ INSERT INTO `users` (`id`, `username`, `email`, `google_subject`, `password_hash
 ('usr-sv-05', 'seeker.trang', 'thutrang.student@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Phạm Thu Trang', '2004-09-18', '0981234505', 'FEMALE', 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80', 'ACTIVE', NOW(), 3, NOW(), NOW()),
 ('usr-sv-06', 'seeker.unverified', 'unverified.ghost@gmail.com', NULL, '$2a$11$gfbE3cqKJ/WLcgC0Dtq37u4UXyV7mMgE8kg1d1A3/Hl9cap1lWYDO', 'Tài Khoản Ảo Chưa Xác Thực', '2005-01-01', '0981234506', 'OTHER', NULL, 'PENDING_VERIFICATION', NULL, 3, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 3 DAY)),
 ('usr-sv-07', 'seeker.google', 'google.user@gmail.com', 'google-oauth2|10987654321', NULL, 'Lê Hoàng Nam (Google Auth)', '2004-06-25', '0981234507', 'MALE', 'https://images.unsplash.com/photo-1628157582853-a796fa650a6a', 'ACTIVE', NOW(), 3, NOW(), NOW())
-ON DUPLICATE KEY UPDATE `username` = VALUES(`username`), `account_status` = VALUES(`account_status`), `email_verified_at` = VALUES(`email_verified_at`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `username` = `new_row`.`username`, `account_status` = `new_row`.`account_status`, `email_verified_at` = `new_row`.`email_verified_at`;
 
 -- ----------------------------------------------------------------------------
 -- 7. RECRUITER (Hồ sơ Nhà tuyển dụng — Point GIS Hà Nội)
@@ -143,7 +147,8 @@ INSERT INTO `recruiter` (`id`, `company_name`, `company_address`, `location`, `d
 ('usr-rec-04', 'Trung Tâm Gia Sư Khởi Trí', 'Số 120 Nguyễn Trãi, Thượng Đình, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 'Kết nối gia sư sinh viên giỏi từ ĐH Quốc Gia, ĐH Bách Khoa dạy kèm Toán, Lý, Hóa, Tiếng Anh.', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e', 'https://khoitri.edu.vn', 1, 'hash_rec_04', '079***004', 'enc_004', 'Nguyễn Văn Khởi', '2029-08-30', NOW(), NOW()),
 ('usr-rec-05', 'Tiệm Thời Trang Nữ 20s', 'Số 45 Phố Huế, Hàng Bài, Hai Bà Trưng, Hà Nội', ST_GeomFromText('POINT(21.0112 105.8521)', 4326), 'Shop thời trang phong cách trẻ, cần tuyển nhân viên trực fanpage chốt đơn và bán hàng part-time.', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330', NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
 ('usr-rec-06', 'Cửa Hàng Điện Tử FastTech (Vi phạm)', 'Số 10 Kim Mã, Giảng Võ, Ba Đình, Hà Nội', ST_GeomFromText('POINT(21.0355 105.8342)', 4326), 'Tài khoản giả mạo đăng tin thu phí ứng viên, đã bị hệ thống khóa.', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
-ON DUPLICATE KEY UPDATE `company_name` = VALUES(`company_name`), `company_address` = VALUES(`company_address`), `is_verified` = VALUES(`is_verified`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `company_name` = `new_row`.`company_name`, `company_address` = `new_row`.`company_address`, `is_verified` = `new_row`.`is_verified`;
 
 -- ----------------------------------------------------------------------------
 -- 8. JOBSEEKER (Hồ sơ Sinh viên — Point GIS Hà Nội)
@@ -156,7 +161,8 @@ INSERT INTO `jobseeker` (`id`, `address`, `location`, `self_introduction`, `prof
 ('usr-sv-05', 'Số 88 Trần Phú, Mộ Lao, Hà Đông, Hà Nội', ST_GeomFromText('POINT(20.9725 105.7780)', 4326), 'Sinh viên Học viện Bưu chính Viễn thông. Có gu thẩm mỹ, biết viết content, sử dụng Canva và chỉnh sửa video ngắn.', 'PUBLIC', NOW()),
 ('usr-sv-06', 'Cầu Giấy, Hà Nội (Chưa kích hoạt)', ST_GeomFromText('POINT(21.0360 105.7820)', 4326), 'Tài khoản đăng ký thử chưa xác thực email.', 'HIDDEN', NULL),
 ('usr-sv-07', 'Số 50 Nguyễn Trãi, Thanh Xuân, Hà Nội', ST_GeomFromText('POINT(20.9995 105.8060)', 4326), 'Sinh viên ĐH Khoa học Tự nhiên. Tìm việc part-time phụ kho, giao hàng hoặc trợ giảng buổi tối.', 'PUBLIC', NOW())
-ON DUPLICATE KEY UPDATE `address` = VALUES(`address`), `self_introduction` = VALUES(`self_introduction`), `profile_visibility` = VALUES(`profile_visibility`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `address` = `new_row`.`address`, `self_introduction` = `new_row`.`self_introduction`, `profile_visibility` = `new_row`.`profile_visibility`;
 
 -- ----------------------------------------------------------------------------
 -- 9. JOBSEEKER_SKILLS (proficiency_level: BEGINNER, INTERMEDIATE, ADVANCED)
@@ -184,7 +190,8 @@ INSERT INTO `jobseeker_skills` (`jobseeker_id`, `skill_id`, `proficiency_level`)
 ('usr-sv-07', 5, 'INTERMEDIATE'),
 ('usr-sv-07', 15, 'ADVANCED'),
 ('usr-sv-07', 17, 'INTERMEDIATE')
-ON DUPLICATE KEY UPDATE `proficiency_level` = VALUES(`proficiency_level`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `proficiency_level` = `new_row`.`proficiency_level`;
 
 -- ----------------------------------------------------------------------------
 -- 10. JOBSEEKER_CV
@@ -195,7 +202,8 @@ INSERT INTO `jobseeker_cv` (`id`, `jobseeker_id`, `file_url`, `original_file_nam
 (203, 'usr-sv-03', '/sample_cv.pdf', 'CV_TranVanCuong_Sales.pdf', NOW()),
 (204, 'usr-sv-04', '/sample_cv.pdf', 'CV_NguyenHuyHoang_Events.pdf', NOW()),
 (205, 'usr-sv-05', '/sample_cv.pdf', 'CV_PhamThuTrang_Marketing.pdf', NOW())
-ON DUPLICATE KEY UPDATE `file_url` = VALUES(`file_url`), `original_file_name` = VALUES(`original_file_name`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `file_url` = `new_row`.`file_url`, `original_file_name` = `new_row`.`original_file_name`;
 
 -- ----------------------------------------------------------------------------
 -- 11. JOBSEEKER_PORTFOLIO_MEDIA
@@ -207,7 +215,8 @@ INSERT INTO `jobseeker_portfolio_media` (`id`, `jobseeker_id`, `media_type`, `me
 (204, 'usr-sv-03', 'IMAGE', 'https://images.unsplash.com/photo-1556740758-90de374c12ad', 'Hình ảnh hỗ trợ khách hàng tại quầy thu ngân', 1),
 (205, 'usr-sv-04', 'IMAGE', 'https://images.unsplash.com/photo-1511578314322-379afb476865', 'Check-in điều phối sự kiện Festival Thanh Niên 2025', 1),
 (206, 'usr-sv-05', 'IMAGE', 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe', 'Ấn phẩm poster truyền thông thiết kế bằng Canva', 1)
-ON DUPLICATE KEY UPDATE `media_url` = VALUES(`media_url`), `caption` = VALUES(`caption`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `media_url` = `new_row`.`media_url`, `caption` = `new_row`.`caption`;
 
 -- ----------------------------------------------------------------------------
 -- 12. JOBSEEKER_WORK_EXPERIENCES (Mới 10/11)
@@ -220,7 +229,8 @@ INSERT INTO `jobseeker_work_experiences` (`id`, `jobseeker_id`, `role`, `organiz
 (205, 'usr-sv-03', 'Nhân viên Thu ngân kiêm Bán hàng', 'Circle K Mỹ Đình', 'PART_TIME', '2024-01-15', '2024-07-20', 0, 'Ca xoay (06:00 - 14:00)', 'Thanh toán tiền mặt, kiểm hàng tồn kho, trưng bày sản phẩm kệ bánh kẹo.', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'e1a2b3c4-0001-4000-8000-000000000205'),
 (206, 'usr-sv-04', 'PG Sự kiện & Lễ tân đón khách', 'Vietnam Event Hub', 'VOLUNTEER', '2024-03-10', '2024-03-15', 0, 'Cả ngày (08:00 - 18:00)', 'Đón tiếp đại biểu tại Triển lãm Quốc tế Vietbuild 2024.', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'e1a2b3c4-0001-4000-8000-000000000206'),
 (207, 'usr-sv-05', 'Cộng tác viên Viết bài Fanpage', 'Báo Sinh Viên Việt Nam Online', 'PART_TIME', '2024-04-01', NULL, 1, 'Linh hoạt từ xa', 'Viết bài truyền thông chuyên mục kỹ năng sống và việc làm sinh viên.', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'e1a2b3c4-0001-4000-8000-000000000207')
-ON DUPLICATE KEY UPDATE `role` = VALUES(`role`), `organization` = VALUES(`organization`), `is_current` = VALUES(`is_current`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `role` = `new_row`.`role`, `organization` = `new_row`.`organization`, `is_current` = `new_row`.`is_current`;
 
 -- ----------------------------------------------------------------------------
 -- 13. JOBSEEKER_WORK_EXPERIENCE_EVIDENCE (Minh chứng kinh nghiệm — Mới 10/11)
@@ -231,7 +241,8 @@ INSERT INTO `jobseeker_work_experience_evidence` (`id`, `work_experience_id`, `s
 (203, 203, 'campusjob/evidence/evidence_exp3_feedback.png', 'DanhGiaPhuHuynh_Toan8.png', 'image/png', UTC_TIMESTAMP()),
 (204, 204, 'campusjob/evidence/evidence_exp4_internship.jpg', 'GiayXacNhan_ThucTap_SoHoaViet.jpg', 'image/jpeg', UTC_TIMESTAMP()),
 (205, 205, 'campusjob/evidence/evidence_exp5_circlek.jpg', 'TheNhanVien_CircleK.jpg', 'image/jpeg', UTC_TIMESTAMP())
-ON DUPLICATE KEY UPDATE `storage_reference` = VALUES(`storage_reference`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `storage_reference` = `new_row`.`storage_reference`;
 
 -- ----------------------------------------------------------------------------
 -- 14. WORK_EXPERIENCE_EVIDENCE_CLEANUP
@@ -239,7 +250,8 @@ ON DUPLICATE KEY UPDATE `storage_reference` = VALUES(`storage_reference`);
 INSERT INTO `work_experience_evidence_cleanup` (`id`, `owner_id`, `work_experience_id`, `storage_reference`, `attempts`, `next_attempt_at_utc`) VALUES
 (201, 'usr-sv-01', 201, 'campusjob/evidence/temp_deleted_contract.pdf', 0, UTC_TIMESTAMP()),
 (202, 'usr-sv-03', 205, 'campusjob/evidence/temp_corrupted_image.png', 1, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))
-ON DUPLICATE KEY UPDATE `attempts` = VALUES(`attempts`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `attempts` = `new_row`.`attempts`;
 
 -- ----------------------------------------------------------------------------
 -- 15. JOBSEEKER_PREFERENCES (Tiêu chí gợi ý AI: Lương, Khoảng cách & Trọng số)
@@ -251,7 +263,8 @@ INSERT INTO `jobseeker_preferences` (`jobseeker_id`, `expected_salary_min`, `max
 ('usr-sv-04', 35000.00, 15.00, 1.00, 1.30, 1.40),
 ('usr-sv-05', 28000.00, 10.00, 1.00, 1.00, 1.60),
 ('usr-sv-07', 22000.00, 10.00, 1.00, 1.00, 1.00)
-ON DUPLICATE KEY UPDATE `expected_salary_min` = VALUES(`expected_salary_min`), `max_distance_km` = VALUES(`max_distance_km`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `expected_salary_min` = `new_row`.`expected_salary_min`, `max_distance_km` = `new_row`.`max_distance_km`;
 
 -- ----------------------------------------------------------------------------
 -- 16. JOBSEEKER_PREFERRED_CATEGORIES
@@ -263,7 +276,8 @@ INSERT INTO `jobseeker_preferred_categories` (`jobseeker_id`, `category_id`) VAL
 ('usr-sv-04', 4), ('usr-sv-04', 7),
 ('usr-sv-05', 7), ('usr-sv-05', 8),
 ('usr-sv-07', 1), ('usr-sv-07', 6)
-ON DUPLICATE KEY UPDATE `category_id` = VALUES(`category_id`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `category_id` = `new_row`.`category_id`;
 
 -- ----------------------------------------------------------------------------
 -- 17. JOBSEEKER_SCHEDULES & BUSY SLOTS (day_of_week: MONDAY..SUNDAY)
@@ -297,7 +311,8 @@ INSERT INTO `jobseeker_specific_busy_dates` (`id`, `jobseeker_id`, `busy_date`, 
 (202, 'usr-sv-02', CURDATE() + INTERVAL 5 DAY, 2, 'Sinh nhật bạn cùng phòng'),
 (203, 'usr-sv-03', CURDATE() + INTERVAL 3 DAY, 4, 'Về quê ăn giỗ'),
 (204, 'usr-sv-04', CURDATE() + INTERVAL 7 DAY, 3, 'Tham gia hiến máu tình nguyện')
-ON DUPLICATE KEY UPDATE `note` = VALUES(`note`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `note` = `new_row`.`note`;
 
 -- ----------------------------------------------------------------------------
 -- 18. RECRUITER_QUOTAS, PURCHASES, PAYMENTS & LEDGER
@@ -309,7 +324,8 @@ INSERT INTO `recruiter_quotas` (`recruiter_id`, `normal_posts_remaining`, `urgen
 ('usr-rec-04', 2, 0),
 ('usr-rec-05', 0, 0),
 ('usr-rec-06', 0, 0)
-ON DUPLICATE KEY UPDATE `normal_posts_remaining` = VALUES(`normal_posts_remaining`), `urgent_posts_remaining` = VALUES(`urgent_posts_remaining`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `normal_posts_remaining` = `new_row`.`normal_posts_remaining`, `urgent_posts_remaining` = `new_row`.`urgent_posts_remaining`;
 
 INSERT INTO `recruiter_package_purchase` (`id`, `recruiter_id`, `package_id`, `order_code`, `payment_status`, `price_paid`, `purchased_at`) VALUES
 (201, 'usr-rec-01', 2, 20001, 'PAID', 150000.00, NOW() - INTERVAL 15 DAY),
@@ -317,7 +333,8 @@ INSERT INTO `recruiter_package_purchase` (`id`, `recruiter_id`, `package_id`, `o
 (203, 'usr-rec-03', 1, 20003, 'PAID', 50000.00, NOW() - INTERVAL 10 DAY),
 (204, 'usr-rec-04', 1, 20004, 'PAID', 50000.00, NOW() - INTERVAL 1 DAY),
 (205, 'usr-rec-05', 2, 20005, 'CANCELLED', 150000.00, NOW() - INTERVAL 2 DAY)
-ON DUPLICATE KEY UPDATE `payment_status` = VALUES(`payment_status`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `payment_status` = `new_row`.`payment_status`;
 
 INSERT INTO `payment_events` (`id`, `purchase_id`, `provider_event_id`, `payload`, `processed`, `created_at`) VALUES
 (201, 201, 'pay_evt_20001', '{"code":"00","desc":"Success","paymentLinkId":"pay_201"}', 1, NOW() - INTERVAL 15 DAY),
@@ -325,7 +342,8 @@ INSERT INTO `payment_events` (`id`, `purchase_id`, `provider_event_id`, `payload
 (203, 203, 'pay_evt_20003', '{"code":"00","desc":"Success","paymentLinkId":"pay_203"}', 1, NOW() - INTERVAL 10 DAY),
 (204, 204, 'pay_evt_20004', '{"code":"00","desc":"Success","paymentLinkId":"pay_204"}', 1, NOW() - INTERVAL 1 DAY),
 (205, 205, 'pay_evt_20005', '{"code":"01","desc":"User Cancelled","paymentLinkId":"pay_205"}', 1, NOW() - INTERVAL 2 DAY)
-ON DUPLICATE KEY UPDATE `processed` = VALUES(`processed`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `processed` = `new_row`.`processed`;
 
 INSERT INTO `recruiter_quota_ledger` (`id`, `recruiter_id`, `purchase_id`, `job_id`, `quota_type`, `quantity_change`, `reason`, `created_at`) VALUES
 (201, 'usr-rec-01', 201, NULL, 'NORMAL', 10, 'PACKAGE_PURCHASE', NOW() - INTERVAL 15 DAY),
@@ -334,24 +352,11 @@ INSERT INTO `recruiter_quota_ledger` (`id`, `recruiter_id`, `purchase_id`, `job_
 (204, 'usr-rec-02', 202, NULL, 'NORMAL', 20, 'PACKAGE_PURCHASE', NOW() - INTERVAL 5 DAY),
 (205, 'usr-rec-02', 202, NULL, 'URGENT', 5, 'PACKAGE_PURCHASE', NOW() - INTERVAL 5 DAY),
 (206, 'usr-rec-03', 203, NULL, 'NORMAL', 3, 'PACKAGE_PURCHASE', NOW() - INTERVAL 10 DAY)
-ON DUPLICATE KEY UPDATE `quantity_change` = VALUES(`quantity_change`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `quantity_change` = `new_row`.`quantity_change`;
 
 -- ============================================================================
--- DỌN DẸP DỮ LIỆU KIỂM THỬ TRƯỚC ĐÓ (Chỉ xóa dải test ID >= 200 an toàn tuyệt đối)
--- ============================================================================
-DELETE FROM `review` WHERE `id` >= 200;
-DELETE FROM `application_criteria_results` WHERE `id` >= 200;
-DELETE FROM `ai_screening_tasks` WHERE `id` >= 200;
-DELETE FROM `application_status_history` WHERE `id` >= 200;
-DELETE FROM `applications` WHERE `id` >= 200;
-DELETE FROM `saved_job` WHERE `job_id` >= 200;
-DELETE FROM `job_candidate_criteria` WHERE `id` >= 200;
-DELETE FROM `job_recurring_shifts` WHERE `id` >= 3000;
-DELETE FROM `job_time_slots` WHERE `id` >= 2000;
-DELETE FROM `jobs` WHERE `id` >= 200;
-
--- ============================================================================
--- DỌN DẸP DỮ LIỆU KIỂM THỬ TRƯỚC ĐÓ (Chỉ xóa dải test ID >= 200 an toàn tuyệt đối)
+-- Dọn dữ liệu trước khi nạp lại các tin và hồ sơ ứng tuyển mẫu.
 -- ============================================================================
 DELETE FROM `review` WHERE `id` >= 200;
 DELETE FROM `application_criteria_results` WHERE `id` >= 200;
@@ -410,7 +415,8 @@ INSERT INTO `jobs` (`id`, `recruiter_id`, `category_id`, `title`, `description`,
 (233, 'usr-rec-04', 2, '[Dự án / Freelance] Dịch Thuật & Hiệu Đính Tài Liệu Du Học 50 Trang', 'Dịch tài liệu cẩm nang du học từ tiếng Anh sang tiếng Việt, định dạng file word chuẩn chỉnh trước hạn nộp.', 'Tiếng Anh xuất sắc (IELTS 7.5+), hành văn tiếng Việt mượt mà, đúng thuật ngữ.', 0, 'Làm việc trực tuyến (Online)', ST_GeomFromText('POINT(20.9982 105.8085)', 4326), 2500000.00, 'PROJECT', 'PROJECT_DEADLINE', 2, NOW() + INTERVAL 25 DAY, 1, 'OPEN', 0, 'APPROVED', 97.00, 'APPROVED', UUID(), 140, 75.0, NOW() - INTERVAL 3 DAY, NOW() + INTERVAL 27 DAY),
 (234, 'usr-rec-03', 3, '[Dự án / Freelance] Chụp Ảnh Bộ Sưu Tập Bánh Mì & Món Ăn Sáng', 'Thực hiện 1 buổi chụp ảnh món ăn (Food Photography) tại quán để làm tư liệu đăng Fanpage và app giao hàng ShopeeFood.', 'Có máy ảnh DSLR/Mirrorless và lens khẩu độ lớn chụp món ăn, biết setup ánh sáng.', 0, 'Số 15 Ngõ 130 Xuân Thủy, Cầu Giấy, Hà Nội', ST_GeomFromText('POINT(21.0381 105.7925)', 4326), 2000000.00, 'PROJECT', 'PROJECT_DEADLINE', 1, NOW() + INTERVAL 10 DAY, 0, 'OPEN', 0, 'APPROVED', 96.00, 'APPROVED', UUID(), 115, 70.0, NOW() - INTERVAL 4 DAY, NOW() + INTERVAL 26 DAY),
 (235, 'usr-rec-05', 5, '[Dự án / Freelance] Thiết Kế Website Landing Page Giới Thiệu BST Mới', 'Xây dựng trang landing page tĩnh (HTML/Tailwind/React) giới thiệu bộ sưu tập thời trang mùa đông, tối ưu hiển thị Mobile.', 'Có kinh nghiệm cắt giao diện web responsive, code sạch, bàn giao đúng deadline.', 0, 'Làm việc trực tuyến (Online)', ST_GeomFromText('POINT(21.0112 105.8521)', 4326), 4500000.00, 'PROJECT', 'PROJECT_DEADLINE', 2, NOW() + INTERVAL 30 DAY, 1, 'OPEN', 0, 'APPROVED', 99.00, 'APPROVED', UUID(), 360, 97.0, NOW() - INTERVAL 2 DAY, NOW() + INTERVAL 28 DAY)
-ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `job_type` = VALUES(`job_type`), `salary` = VALUES(`salary`), `salary_type` = VALUES(`salary_type`), `vacancies` = VALUES(`vacancies`), `deadline` = VALUES(`deadline`), `is_remote` = VALUES(`is_remote`), `job_status` = VALUES(`job_status`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `title` = `new_row`.`title`, `job_type` = `new_row`.`job_type`, `salary` = `new_row`.`salary`, `salary_type` = `new_row`.`salary_type`, `vacancies` = `new_row`.`vacancies`, `deadline` = `new_row`.`deadline`, `is_remote` = `new_row`.`is_remote`, `job_status` = `new_row`.`job_status`;
 
 -- ----------------------------------------------------------------------------
 -- 20. JOB_TIME_SLOTS (Ca làm việc — Đầy đủ cho cả 3 Loại hình công việc)
@@ -511,7 +517,8 @@ INSERT INTO `job_time_slots` (`id`, `job_id`, `work_date`, `start_time`, `end_ti
 
 -- Job 235: Thiết Kế Website Landing Page (1 ca thiếu 1/2 - APPLY ĐƯỢC!)
 (2055, 235, CURDATE() + INTERVAL 30 DAY, '09:00:00', '18:00:00', 2)  -- 1 Confirmed -> ĐANG THIẾU (CÒN 1/2 SUẤT)
-ON DUPLICATE KEY UPDATE `work_date` = VALUES(`work_date`), `start_time` = VALUES(`start_time`), `end_time` = VALUES(`end_time`), `vacancies` = VALUES(`vacancies`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `work_date` = `new_row`.`work_date`, `start_time` = `new_row`.`start_time`, `end_time` = `new_row`.`end_time`, `vacancies` = `new_row`.`vacancies`;
 
 -- ----------------------------------------------------------------------------
 -- 20b. JOB_RECURRING_SHIFTS (Nhóm ca định kỳ tuần — Dành riêng cho RECURRING_PARTTIME)
@@ -536,7 +543,8 @@ INSERT INTO `job_recurring_shifts` (`id`, `job_id`, `shift_name`, `days_of_week`
 
 -- Job 225: CSKH Online T2-T6 (Nhóm 3008 ĐANG THIẾU)
 (3008, 225, 'Ca hành chính Online T2-T6 (08:30 - 12:30)', '[1,2,3,4,5]', '08:30:00', '12:30:00', CURDATE() + INTERVAL 5 DAY, CURDATE() + INTERVAL 90 DAY, 2, NOW()) -- 1 Confirmed -> ĐANG THIẾU (1/2 trống, 50%)
-ON DUPLICATE KEY UPDATE `shift_name` = VALUES(`shift_name`), `days_of_week` = VALUES(`days_of_week`), `start_time` = VALUES(`start_time`), `end_time` = VALUES(`end_time`), `vacancies` = VALUES(`vacancies`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `shift_name` = `new_row`.`shift_name`, `days_of_week` = `new_row`.`days_of_week`, `start_time` = `new_row`.`start_time`, `end_time` = `new_row`.`end_time`, `vacancies` = `new_row`.`vacancies`;
 
 -- ----------------------------------------------------------------------------
 -- 21. JOB_CANDIDATE_CRITERIA (Tiêu chí tuyển dụng cho đầy đủ 3 loại hình)
@@ -555,7 +563,8 @@ INSERT INTO `job_candidate_criteria` (`id`, `job_id`, `criterion_name`, `criteri
 (211, 231, 'Portfolio Thiết kế', 'Có sẵn portfolio mẫu menu hoặc ấn phẩm F&B', 1),
 (212, 232, 'Kỹ năng Dựng Video Short', 'Thành thạo CapCut/Premiere, có link video triệu view', 1),
 (213, 235, 'Kỹ năng Lập trình Web', 'Thành thạo React / Tailwind CSS, Responsive chuẩn', 1)
-ON DUPLICATE KEY UPDATE `criterion_name` = VALUES(`criterion_name`), `criterion_value` = VALUES(`criterion_value`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `criterion_name` = `new_row`.`criterion_name`, `criterion_value` = `new_row`.`criterion_value`;
 
 -- ----------------------------------------------------------------------------
 -- 22. SAVED_JOB (Lưu công việc cho sinh viên test trải nghiệm)
@@ -572,7 +581,8 @@ INSERT INTO `saved_job` (`jobseeker_id`, `job_id`, `saved_at`) VALUES
 ('usr-sv-04', 210, NOW() - INTERVAL 2 DAY),
 ('usr-sv-05', 223, NOW() - INTERVAL 1 DAY),
 ('usr-sv-05', 235, NOW() - INTERVAL 1 DAY)
-ON DUPLICATE KEY UPDATE `saved_at` = VALUES(`saved_at`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `saved_at` = `new_row`.`saved_at`;
 
 -- ----------------------------------------------------------------------------
 -- 23. APPLICATIONS & STATUS HISTORY
@@ -665,7 +675,8 @@ INSERT INTO `applications` (`id`, `jobseeker_id`, `job_id`, `job_time_slot_id`, 
 
 -- Job 235 (Slot 2055 chỉ tiêu 2, có 1 Confirmed -> CÒN 1/2 SUẤT - APPLY ĐƯỢC!)
 (244, 'usr-sv-02', 235, 2055, NULL, 'CONFIRMED', 'Em là sinh viên IT Bách Khoa, thành thạo React và Tailwind CSS.', '/sample_portfolio.pdf', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 10 HOUR, NOW() + INTERVAL 14 HOUR, NOW() - INTERVAL 4 HOUR, NOW() - INTERVAL 4 HOUR, NULL, 'CANDIDATE_CONFIRMED', NOW())
-ON DUPLICATE KEY UPDATE `status` = VALUES(`status`), `status_reason` = VALUES(`status_reason`), `job_time_slot_id` = VALUES(`job_time_slot_id`), `job_recurring_shift_id` = VALUES(`job_recurring_shift_id`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `status` = `new_row`.`status`, `status_reason` = `new_row`.`status_reason`, `job_time_slot_id` = `new_row`.`job_time_slot_id`, `job_recurring_shift_id` = `new_row`.`job_recurring_shift_id`;
 
 INSERT INTO `application_status_history` (`id`, `application_id`, `actor_user_id`, `old_status`, `new_status`, `reason_code`, `details`, `created_at`) VALUES
 (201, 201, 'usr-rec-01', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Mời ứng viên nhận ca làm', NOW() - INTERVAL 1 DAY),
@@ -683,7 +694,8 @@ INSERT INTO `application_status_history` (`id`, `application_id`, `actor_user_id
 (213, 241, 'usr-sv-01', 'OFFERED', 'CONFIRMED', 'CANDIDATE_CONFIRMED', 'Ứng viên nhận dự án và cam kết deadline', NOW() - INTERVAL 10 HOUR),
 (214, 242, 'usr-rec-02', 'PENDING', 'OFFERED', 'RECRUITER_INVITED', 'Giao dự án quay video TikTok', NOW() - INTERVAL 8 HOUR),
 (215, 242, 'usr-sv-02', 'OFFERED', 'CONFIRMED', 'CANDIDATE_CONFIRMED', 'Ứng viên xác nhận bắt đầu quay', NOW() - INTERVAL 2 HOUR)
-ON DUPLICATE KEY UPDATE `new_status` = VALUES(`new_status`), `reason_code` = VALUES(`reason_code`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `new_status` = `new_row`.`new_status`, `reason_code` = `new_row`.`reason_code`;
 
 -- ----------------------------------------------------------------------------
 -- 24. AI_SCREENING_TASKS & APPLICATION_CRITERIA_RESULTS
@@ -696,7 +708,8 @@ INSERT INTO `ai_screening_tasks` (`id`, `application_id`, `status`, `retry_count
 (205, 228, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
 (206, 241, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
 (207, 242, 'COMPLETED', 0, 'worker-ai-01', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY)
-ON DUPLICATE KEY UPDATE `status` = VALUES(`status`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `status` = `new_row`.`status`;
 
 INSERT INTO `application_criteria_results` (`id`, `application_id`, `criterion_id`, `match_status`, `ai_reason`, `evaluated_at`) VALUES
 (201, 201, 201, 'MATCH', 'Kinh nghiệm 1 năm pha chế tại chuỗi cà phê', NOW() - INTERVAL 2 DAY),
@@ -706,7 +719,8 @@ INSERT INTO `application_criteria_results` (`id`, `application_id`, `criterion_i
 (205, 228, 207, 'MATCH', 'Xác nhận cam kết làm việc cố định 3 tháng theo kỳ', NOW() - INTERVAL 2 DAY),
 (206, 241, 211, 'MATCH', 'Portfolio thể hiện kỹ năng Photoshop và Illustrator rất tốt', NOW() - INTERVAL 2 DAY),
 (207, 242, 212, 'MATCH', 'Có tài khoản TikTok 50k followers và phong cách năng động', NOW() - INTERVAL 1 DAY)
-ON DUPLICATE KEY UPDATE `match_status` = VALUES(`match_status`), `ai_reason` = VALUES(`ai_reason`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `match_status` = `new_row`.`match_status`, `ai_reason` = `new_row`.`ai_reason`;
 
 -- ----------------------------------------------------------------------------
 -- 25. REVIEW (Đánh giá sau hoàn thành ca làm / dự án)
@@ -714,7 +728,8 @@ ON DUPLICATE KEY UPDATE `match_status` = VALUES(`match_status`), `ai_reason` = V
 INSERT INTO `review` (`id`, `application_id`, `recruiter_id`, `jobseeker_id`, `rating`, `comment`, `is_hidden`, `created_at`) VALUES
 (201, 201, 'usr-rec-01', 'usr-sv-01', 5, 'Bạn Khánh làm việc rất nhanh nhẹn, pha chế chuẩn vị và thái độ tuyệt vời!', 0, NOW() - INTERVAL 1 DAY),
 (202, 206, 'usr-rec-02', 'usr-sv-01', 5, 'Phục vụ bàn chu đáo, order nhanh, khách hàng khen ngợi.', 0, NOW() - INTERVAL 1 DAY)
-ON DUPLICATE KEY UPDATE `rating` = VALUES(`rating`), `comment` = VALUES(`comment`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `rating` = `new_row`.`rating`, `comment` = `new_row`.`comment`;
 
 -- ----------------------------------------------------------------------------
 -- 26. POSTS, POST_COMMENTS & POST_LIKES (Diễn đàn Cộng đồng — Đủ phân trang)
@@ -732,7 +747,8 @@ INSERT INTO `posts` (`id`, `user_id`, `content`, `type`, `is_hidden`, `created_a
 (210, 'usr-sv-04', 'Review công tâm các quán cà phê có không gian tự học đỉnh nhất Cầu Giấy...', 'EXPERIENCE', 0, NOW() - INTERVAL 4 HOUR, 97.00, '{"safe":true}', 'PASSED'),
 (211, 'usr-rec-04', 'Tuyển dụng Gia sư Tiếng Anh dạy kèm học sinh cấp 2 khu vực Thanh Xuân, 200k/buổi.', 'TIP', 0, NOW() - INTERVAL 2 HOUR, 95.00, '{"safe":true}', 'PASSED'),
 (212, 'usr-rec-06', 'Tuyển người nộp tiền cọc nhận mã gõ captcha tại nhà lương 500k/ngày...', 'WARNING', 1, NOW() - INTERVAL 1 DAY, 15.00, '{"spam":true}', 'HIDDEN')
-ON DUPLICATE KEY UPDATE `content` = VALUES(`content`), `moderation_status` = VALUES(`moderation_status`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `content` = `new_row`.`content`, `moderation_status` = `new_row`.`moderation_status`;
 
 INSERT INTO `post_comments` (`id`, `post_id`, `user_id`, `content`, `is_deleted`, `created_at`) VALUES
 (201, 201, 'usr-sv-02', 'Bài viết rất hữu ích, cảm ơn bạn Khánh!', 0, NOW() - INTERVAL 4 DAY),
@@ -740,7 +756,8 @@ INSERT INTO `post_comments` (`id`, `post_id`, `user_id`, `content`, `is_deleted`
 (203, 201, 'usr-sv-01', '@usr-sv-03 Quán có sổ tay công thức đào tạo 3 ngày đầu bạn nhé!', 0, NOW() - INTERVAL 3 DAY),
 (204, 202, 'usr-sv-04', 'Chuẩn luôn, tuần trước bạn mình vừa suýt bị lừa ở khu Giải Phóng!', 0, NOW() - INTERVAL 3 DAY),
 (205, 203, 'usr-sv-01', 'Em vừa nộp hồ sơ ca sáng, mong sớm được anh/chị phản hồi ạ!', 0, NOW() - INTERVAL 2 DAY)
-ON DUPLICATE KEY UPDATE `content` = VALUES(`content`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `content` = `new_row`.`content`;
 
 INSERT INTO `post_likes` (`post_id`, `user_id`, `created_at`) VALUES
 (201, 'usr-sv-02', NOW() - INTERVAL 4 DAY),
@@ -750,7 +767,8 @@ INSERT INTO `post_likes` (`post_id`, `user_id`, `created_at`) VALUES
 (202, 'usr-sv-01', NOW() - INTERVAL 3 DAY),
 (202, 'usr-sv-03', NOW() - INTERVAL 3 DAY),
 (203, 'usr-sv-01', NOW() - INTERVAL 2 DAY)
-ON DUPLICATE KEY UPDATE `created_at` = VALUES(`created_at`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `created_at` = `new_row`.`created_at`;
 
 -- ----------------------------------------------------------------------------
 -- 27. REPORT, MODERATION_RULES & MODERATION_ACTIONS
@@ -760,18 +778,21 @@ INSERT INTO `report` (`id`, `reporter_id`, `target_type`, `target_id`, `reason`,
 (202, 'usr-sv-01', 'JOB', '218', 'Nhà tuyển dụng không trả lương đúng hẹn sau khi hoàn thành ca làm', 'IN_REVIEW', NOW() - INTERVAL 2 DAY),
 (203, 'usr-rec-01', 'USER', 'usr-sv-06', 'Tài khoản ảo spam đơn ứng tuyển liên tục', 'PENDING', NOW() - INTERVAL 6 HOUR),
 (204, 'usr-sv-03', 'USER', 'usr-rec-06', 'Đơn vị tuyển dụng có dấu hiệu quấy rối tin nhắn ứng viên', 'ACCEPTED', NOW() - INTERVAL 3 DAY)
-ON DUPLICATE KEY UPDATE `status` = VALUES(`status`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `status` = `new_row`.`status`;
 
 INSERT INTO `moderation_rules` (`id`, `rule_name`, `rule_scope`, `pattern`, `confidence_threshold`, `moderation_action`, `is_active`, `created_at`, `updated_at`) VALUES
 (1, 'Chặn từ khóa Lừa đảo / Đặt cọc tiền', 'ALL', 'đặt cọc|nộp cọc|phí giữ chỗ|việc nhẹ lương cao|gõ mã', 90.00, 'HIDE', 1, NOW(), NOW()),
 (2, 'Phát hiện số điện thoại nhạy cảm / Đa cấp', 'POST', '09[0-9]{8}|kết bạn zalo nhận việc', 85.00, 'FLAG', 1, NOW(), NOW()),
 (3, 'Kiểm duyệt ngôn từ xúc phạm thô tục', 'ALL', 'lừa đảo|chửi bậy|đồ tồi', 80.00, 'PENDING_REVIEW', 1, NOW(), NOW())
-ON DUPLICATE KEY UPDATE `rule_name` = VALUES(`rule_name`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `rule_name` = `new_row`.`rule_name`;
 
 INSERT INTO `moderation_actions` (`id`, `moderator_id`, `report_id`, `content_type`, `target_id`, `action`, `reason`, `previous_status`, `new_status`, `created_at`) VALUES
 (201, 'usr-staff-01', 201, 'POST', '212', 'HIDE', 'Nội dung spam lừa đảo sinh viên', 'ACTIVE', 'HIDDEN', NOW() - INTERVAL 12 HOUR),
 (202, 'usr-admin-01', 204, 'USER', 'usr-rec-06', 'BLOCK', 'Vi phạm điều khoản cộng đồng nghiêm trọng', 'ACTIVE', 'BLOCKED', NOW() - INTERVAL 2 DAY)
-ON DUPLICATE KEY UPDATE `reason` = VALUES(`reason`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `reason` = `new_row`.`reason`;
 
 -- ----------------------------------------------------------------------------
 -- 28. NOTIFICATION & NOTIFICATION_OUTBOX
@@ -782,14 +803,16 @@ INSERT INTO `notification` (`id`, `user_id`, `source_event_key`, `source_event_t
 (203, 'usr-rec-01', 'evt-new-app-201', 'NEW_APPLICATION', 201, 'APPLICATION', 'Có ứng viên mới ứng tuyển ca làm', 'Ứng viên Bùi Duy Khánh vừa nộp đơn ứng tuyển vị trí Nhân viên Pha chế.', 1, NOW() - INTERVAL 2 DAY),
 (204, 'usr-rec-02', 'evt-new-app-202', 'NEW_APPLICATION', 202, 'APPLICATION', 'Có ứng viên mới ứng tuyển ca làm', 'Ứng viên Bùi Duy Khánh vừa ứng tuyển ca tối phục vụ bàn.', 0, NOW() - INTERVAL 1 DAY),
 (205, 'usr-sv-02', 'evt-broadcast-201', 'SYSTEM_BROADCAST', NULL, 'BROADCAST', 'Bảo trì hệ thống định kỳ', 'CampusJob sẽ bảo trì nâng cấp máy chủ từ 02:00 đến 04:00 sáng Chủ nhật tuần này.', 0, NOW() - INTERVAL 1 DAY)
-ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `is_read` = VALUES(`is_read`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `title` = `new_row`.`title`, `is_read` = `new_row`.`is_read`;
 
 INSERT INTO `notification_outbox` (`id`, `event_key`, `event_type`, `recipient_user_id`, `application_id`, `notification_id`, `payload_version`, `notification_type`, `title`, `content`, `payload`, `delivery_status`, `attempt_count`, `next_attempt_at`, `delivered_at`, `last_error`, `claim_token`, `claimed_until`, `realtime_delivered_at`, `email_delivered_at`, `created_at`) VALUES
 (201, 'outbox-evt-201', 'APPLICATION_OFFERED', 'usr-sv-01', 202, 201, 1, 'OFFER', 'Lời mời làm việc mới', 'Bạn nhận được lời mời làm việc từ Phúc Long', '{"jobTitle":"Phục vụ bàn ca tối","company":"Phúc Long"}', 'SENT', 1, NULL, NOW() - INTERVAL 2 HOUR, NULL, NULL, NULL, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR),
 (202, 'outbox-evt-202', 'SYSTEM_BROADCAST', 'usr-sv-02', NULL, 205, 1, 'BROADCAST', 'Thông báo bảo trì', 'CampusJob sẽ bảo trì định kỳ', '{"scope":"ALL"}', 'PENDING', 0, NOW(), NULL, NULL, NULL, NULL, NULL, NULL, NOW() - INTERVAL 1 HOUR),
 (203, 'outbox-evt-203', 'APPLICATION_CONFIRMED', 'usr-sv-01', 201, 202, 1, 'CONFIRMATION', 'Xác nhận ca làm', 'Xác nhận thành công ca làm The Coffee House', '{"shiftId":2001}', 'SENT', 1, NULL, NOW() - INTERVAL 12 HOUR, NULL, NULL, NULL, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR),
 (204, 'outbox-evt-204', 'EMAIL_VERIFICATION', 'usr-sv-06', NULL, NULL, 1, 'SECURITY', 'Mã xác thực OTP', 'Mã OTP của bạn là 482910', '{"otp":"482910"}', 'FAILED', 3, DATE_ADD(NOW(), INTERVAL 1 HOUR), NULL, 'SMTP Timeout connection to mail server', NULL, NULL, NULL, NULL, NOW() - INTERVAL 2 DAY)
-ON DUPLICATE KEY UPDATE `delivery_status` = VALUES(`delivery_status`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `delivery_status` = `new_row`.`delivery_status`;
 
 -- ----------------------------------------------------------------------------
 -- 29. DAILY_ANALYTICS_SNAPSHOTS (14 ngày gần nhất để vẽ Dashboard)
@@ -809,7 +832,8 @@ INSERT INTO `daily_analytics_snapshots` (`stats_date`, `jobs_created`, `reports_
 (CURDATE() - INTERVAL 2 DAY, 22, 0, UTC_TIMESTAMP()),
 (CURDATE() - INTERVAL 1 DAY, 25, 2, UTC_TIMESTAMP()),
 (CURDATE(), 18, 1, UTC_TIMESTAMP())
-ON DUPLICATE KEY UPDATE `jobs_created` = VALUES(`jobs_created`), `reports_created` = VALUES(`reports_created`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `jobs_created` = `new_row`.`jobs_created`, `reports_created` = `new_row`.`reports_created`;
 
 -- ----------------------------------------------------------------------------
 -- 30. SYSTEM_LOGS (20 Audit Logs — Đủ phân trang Server-side)
@@ -835,21 +859,22 @@ INSERT INTO `system_logs` (`id`, `actor_user_id`, `actor_display_name`, `event_t
 (218, 'usr-rec-03', 'Bánh Mì Chảo Cô Ba', 'PAYMENT_STATUS_CHANGED', 'DATA_CHANGE', 'INFORMATION', 'Mua Gói Trải Nghiệm Khởi Đầu qua cổng thanh toán PayOS', 'PaymentService', 'trace-218', 'POST', '/api/packages/purchase', 200, 320, '{"orderCode":20003}', UTC_TIMESTAMP() - INTERVAL 30 MINUTE),
 (219, 'usr-admin-01', 'Ban Quản Trị Hệ Thống', 'REPORT_STATUS_CHANGED', 'DATA_CHANGE', 'INFORMATION', 'Xử lý hoàn tất khiếu nại báo cáo vi phạm #201', 'ReportService', 'trace-219', 'PUT', '/api/admin/reports/201', 200, 140, '{"reportId":201,"action":"RESOLVED"}', UTC_TIMESTAMP() - INTERVAL 15 MINUTE),
 (220, 'usr-sv-01', 'Bùi Duy Khánh', 'APPLICATION_COMPLETED', 'DATA_CHANGE', 'INFORMATION', 'Xác nhận hoàn thành ca làm việc: Trưởng ca Pha chế', 'WorkExperienceService', 'trace-220', 'POST', '/api/seeker/work-experiences', 201, 210, '{"experienceId":202}', UTC_TIMESTAMP() - INTERVAL 5 MINUTE)
+AS `new_row`
 ON DUPLICATE KEY UPDATE
-  `actor_user_id` = VALUES(`actor_user_id`),
-  `actor_display_name` = VALUES(`actor_display_name`),
-  `event_type` = VALUES(`event_type`),
-  `category` = VALUES(`category`),
-  `level` = VALUES(`level`),
-  `message` = VALUES(`message`),
-  `source` = VALUES(`source`),
-  `trace_id` = VALUES(`trace_id`),
-  `request_method` = VALUES(`request_method`),
-  `request_path` = VALUES(`request_path`),
-  `status_code` = VALUES(`status_code`),
-  `duration_milliseconds` = VALUES(`duration_milliseconds`),
-  `details_json` = VALUES(`details_json`),
-  `created_at` = VALUES(`created_at`);
+  `actor_user_id` = `new_row`.`actor_user_id`,
+  `actor_display_name` = `new_row`.`actor_display_name`,
+  `event_type` = `new_row`.`event_type`,
+  `category` = `new_row`.`category`,
+  `level` = `new_row`.`level`,
+  `message` = `new_row`.`message`,
+  `source` = `new_row`.`source`,
+  `trace_id` = `new_row`.`trace_id`,
+  `request_method` = `new_row`.`request_method`,
+  `request_path` = `new_row`.`request_path`,
+  `status_code` = `new_row`.`status_code`,
+  `duration_milliseconds` = `new_row`.`duration_milliseconds`,
+  `details_json` = `new_row`.`details_json`,
+  `created_at` = `new_row`.`created_at`;
 
 -- ----------------------------------------------------------------------------
 -- 31. BACKUP_RECORDS & RESTORE_HISTORY
@@ -859,12 +884,14 @@ INSERT INTO `backup_records` (`id`, `backup_name`, `status`, `created_at`, `requ
 (202, 'backup_campusjob_manual_pre_migration_20261109.sql.gz', 'COMPLETED', NOW() - INTERVAL 1 DAY, 'usr-admin-01', 'Sao lưu thủ công trước khi chạy Migration mới', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY + INTERVAL 3 MINUTE, 'backups/campusjob_20261109.sql.gz', 4680210, 'b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef01a', NULL, 'tok-202', NULL, 1),
 (203, 'backup_campusjob_scheduled_nightly_20261110.sql.gz', 'COMPLETED', NOW() - INTERVAL 5 HOUR, NULL, 'Sao lưu tự động lúc 02:00 sáng', NOW() - INTERVAL 5 HOUR, NOW() - INTERVAL 5 HOUR + INTERVAL 2 MINUTE, 'backups/campusjob_20261110.sql.gz', 4890120, 'c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef01a2b', NULL, 'tok-203', NULL, 1),
 (204, 'backup_campusjob_test_failure.sql.gz', 'FAILED', NOW() - INTERVAL 10 HOUR, 'usr-admin-01', 'Test kịch bản sao lưu bị lỗi đĩa đầy', NOW() - INTERVAL 10 HOUR, NOW() - INTERVAL 10 HOUR + INTERVAL 30 SECOND, NULL, 0, NULL, 'Disk space threshold exceeded (Error Code: DISK_FULL)', 'tok-204', NULL, 2)
-ON DUPLICATE KEY UPDATE `status` = VALUES(`status`), `error_message` = VALUES(`error_message`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `status` = `new_row`.`status`, `error_message` = `new_row`.`error_message`;
 
 INSERT INTO `restore_history` (`id`, `backup_id`, `status`, `requested_by_user_id`, `reason`, `requested_at`, `started_at`, `completed_at`, `error_message`, `target_database`) VALUES
 (201, 201, 'COMPLETED', 'usr-admin-01', 'Phục hồi kiểm tra tính toàn vẹn của bản sao lưu tuần trước', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY + INTERVAL 4 MINUTE, NULL, 'campusjob_staging'),
 (202, 202, 'COMPLETED', 'usr-admin-01', 'Thử nghiệm khôi phục môi trường Staging', NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 12 HOUR + INTERVAL 5 MINUTE, NULL, 'campusjob_test')
-ON DUPLICATE KEY UPDATE `status` = VALUES(`status`);
+AS `new_row`
+ON DUPLICATE KEY UPDATE `status` = `new_row`.`status`;
 
 SET SQL_SAFE_UPDATES = 1;
 SET FOREIGN_KEY_CHECKS = 1;

@@ -55,18 +55,19 @@ public class AutoCompleteOverdueApplicationsHandler(
             }, cancellationToken);
 
             var jobTitle = string.IsNullOrWhiteSpace(application.Job?.Title)
-                ? $"Job #{application.JobId}" : application.Job.Title;
+                ? $"Công việc #{application.JobId}" : application.Job.Title;
+            var isSpecificShift = application.JobRecurringShift is null && application.JobTimeSlot is not null;
             var completionContent = application.JobRecurringShift is { } recurring
                 ? string.IsNullOrWhiteSpace(recurring.ShiftName)
                     ? $"Lịch làm việc định kỳ cho công việc '{jobTitle}' đã được hệ thống tự động hoàn thành sau 72 giờ."
                     : $"Lịch làm việc định kỳ '{recurring.ShiftName}' cho công việc '{jobTitle}' đã được hệ thống tự động hoàn thành sau 72 giờ."
                 : application.JobTimeSlot is { } slot
-                    ? $"Ca làm việc ngày {slot.WorkDate:dd/MM/yyyy} cho công việc '{jobTitle}' đã được hệ thống tự động hoàn thành sau 72 giờ."
+                    ? $"Ca làm của công việc '{jobTitle}' ngày {slot.WorkDate:dd/MM/yyyy} đã được hệ thống tự động đánh dấu hoàn thành sau 72 giờ kể từ khi kết thúc ca."
                     : $"Công việc '{jobTitle}' đã được hệ thống tự động hoàn thành sau 72 giờ.";
             await applicationRepository.AddNotificationWithOutboxAsync(new Notification
             {
                 UserId = application.JobSeekerId, NotificationType = "SHIFT_COMPLETED",
-                Title = "Tự động hoàn thành công việc",
+                Title = isSpecificShift ? "Ca làm đã được tự động hoàn thành" : "Tự động hoàn thành công việc",
                 Content = completionContent,
                 CreatedAtUtc = nowUtc
             }, new NotificationOutbox

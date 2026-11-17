@@ -31,7 +31,7 @@ public class GetMyPublicProfilePreviewHandler
         if (jobSeeker is null)
             throw new AppException(ErrorCode.JobSeekerNotFound);
 
-        // An owner may preview a hidden profile; this query never publishes it.
+        // Owner-only preview of application profile content; this query does not publish it.
         // Project only the preview contract, not the private workspace or CV.
         var skills = jobSeeker.JobSeekerSkills
             .OrderBy(selection => selection.Skill.Name)

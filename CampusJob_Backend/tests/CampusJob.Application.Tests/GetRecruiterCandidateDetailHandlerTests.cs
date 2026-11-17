@@ -364,14 +364,13 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Equal("Tôi có kinh nghiệm làm việc 1 năm", dto.CoverLetter);
         Assert.Equal("https://storage.test/cv1.pdf", dto.CvSnapshotUrl);
         Assert.Equal("Nguyễn Văn A", dto.FullName);
-        Assert.Equal("vana@test.com", dto.Email);
-        Assert.Equal("0901234567", dto.PhoneNumber);
+        Assert.Null(dto.Email);
+        Assert.Null(dto.PhoneNumber);
         Assert.Equal(Gender.Male, dto.Gender);
         Assert.Equal(new DateOnly(2003, 5, 20), dto.DateOfBirth);
         Assert.Equal("https://storage.test/avatar.png", dto.AvatarUrl);
         Assert.Equal("123 Lê Văn Việt, TP Thủ Đức", dto.Address);
         Assert.Equal("Tôi là người chăm chỉ và có trách nhiệm", dto.SelfIntroduction);
-        Assert.Equal(ProfileVisibility.Public, dto.ProfileVisibility);
 
         // Uy tín
         Assert.Equal(4.85, dto.AverageRating);
@@ -529,7 +528,6 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Equal(0, result.Value.ShiftVacancies);
         Assert.Equal(0, result.Value.ShiftConfirmedCount);
         Assert.Equal(0, result.Value.ShiftActiveOfferedCount);
-        Assert.Equal(ProfileVisibility.Hidden, result.Value.ProfileVisibility); // Fallback to Hidden khi app.JobSeeker == null
         Assert.Equal("NOT_REQUIRED", result.Value.AiScreeningStatus); // Fallback khi jobCriteria rỗng
         Assert.Null(result.Value.Review);
         Assert.Empty(result.Value.Skills);

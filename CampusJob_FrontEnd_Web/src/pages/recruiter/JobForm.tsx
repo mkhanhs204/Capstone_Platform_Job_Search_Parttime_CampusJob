@@ -11,6 +11,7 @@ import {
   type CategoryDto,
   formatDaysOfWeekVi,
   getErrorMessage,
+  getValidationErrors,
   getManagerModerationBadge,
   JobType,
   normalizeJobStatus,
@@ -20,6 +21,7 @@ import {
   type SalaryType,
 } from "../../api"
 import { useStore, ractions } from "../../store"
+import { getProjectDeadlineEditErrorField, getProjectDeadlineValidationErrors } from "../../api/errorMessages"
 import {
   formatShiftDurationVi,
   formatShiftTimeRange,
@@ -68,6 +70,12 @@ interface CriterionFormItem {
   criterionName: string
   criterionValue: string
   isRequired: boolean
+}
+
+function parseDeadline(date: string, time: string): Date | null {
+  if (!date) return null
+  const value = new Date(`${date}T${time.trim() || "23:59"}`)
+  return Number.isNaN(value.getTime()) ? null : value
 }
 
 function generateAutoShiftName(startTime: string, endTime: string): string {
@@ -887,21 +895,22 @@ export default function JobForm({ id }: { id?: number }) {
     if (!pVac || pVac < 1 || !Number.isInteger(pVac) || pVac > 20) {
       return "Vui lòng nhập số lượng người cần tuyển (từ 1 đến 20 người)."
     }
-    if (!projectDeadlineDate) {
-      return "Vui lòng chọn ngày hạn chót bàn giao kết quả (Deadline)."
-    }
-    const todayStr = new Date().toISOString().slice(0, 10)
-    if (projectDeadlineDate < todayStr) {
-      return "Hạn chót bàn giao không được nằm trong quá khứ."
-    }
+    return undefined
+  }
+
+  const validateProjectDeadlineField = (): string | undefined => {
+    if (scheduleMode !== "DEADLINE") return undefined
+    if (!projectDeadlineDate) return "Vui lòng chọn ngày hạn chót bàn giao kết quả."
+    const delivery = parseDeadline(projectDeadlineDate, projectDeadlineTime)
+    if (!delivery) return "Định dạng ngày giờ bàn giao không hợp lệ."
+    if (delivery.getTime() <= Date.now()) return "Hạn chót bàn giao phải lớn hơn thời điểm hiện tại."
     return undefined
   }
 
   const validateDeadlineField = (dDate: string, dTime: string): string | undefined => {
     if (!dDate) return "Vui lòng chọn hạn đóng nhận hồ sơ."
-    const time = dTime && dTime.trim() ? dTime.trim() : "23:59"
-    const d = new Date(`${dDate}T${time.length === 5 ? `${time}:00` : time}`)
-    if (isNaN(d.getTime())) return "Định dạng ngày giờ hạn nộp không hợp lệ."
+    const d = parseDeadline(dDate, dTime)
+    if (!d) return "Định dạng ngày giờ hạn nộp không hợp lệ."
     if (d.getTime() <= Date.now()) return "Hạn đóng nhận hồ sơ phải lớn hơn thời điểm hiện tại."
     const refMs =
       isExistingOpenJob && existingJob?.createdAtUtc
@@ -925,8 +934,11 @@ export default function JobForm({ id }: { id?: number }) {
         const formattedEarliest = earliestStartDate.split("-").reverse().join("/")
         return `Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc (${formattedEarliest}).`
       }
-    } else if (scheduleMode === "DEADLINE" && projectDeadlineDate && dDate > projectDeadlineDate) {
-      return "Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án."
+    } else if (scheduleMode === "DEADLINE") {
+      const delivery = parseDeadline(projectDeadlineDate, projectDeadlineTime)
+      if (delivery && d.getTime() > delivery.getTime()) {
+        return "Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án."
+      }
     }
     return undefined
   }
@@ -956,12 +968,13 @@ export default function JobForm({ id }: { id?: number }) {
     }
     if (activeStep === "SCHEDULE") {
       const shiftErr = validateScheduleStepField()
-      if (shiftErr) {
-        setFieldError("shift", shiftErr)
+      const projectDeadlineErr = validateProjectDeadlineField()
+      setFieldError("shift", shiftErr)
+      setFieldError("projectDeadline", projectDeadlineErr)
+      if (shiftErr || projectDeadlineErr) {
         scrollToFirstError()
         return
       }
-      setFieldError("shift", undefined)
       setActiveStep("CRITERIA")
       window.scrollTo({ top: 0, behavior: "smooth" })
     }
@@ -1001,6 +1014,9 @@ export default function JobForm({ id }: { id?: number }) {
 
     const shiftErr = validateScheduleStepField()
     if (shiftErr) n.shift = shiftErr
+
+    const projectDeadlineErr = validateProjectDeadlineField()
+    if (projectDeadlineErr) n.projectDeadline = projectDeadlineErr
 
     const deadlineErr = validateDeadlineField(deadlineDate, deadlineTime)
     if (deadlineErr) n.deadline = deadlineErr
@@ -1057,7 +1073,7 @@ export default function JobForm({ id }: { id?: number }) {
     if (Object.keys(n).length > 0) {
       if (n.title || n.salary || n.address || n.gps || n.desc || n.req) {
         setActiveStep("INFO")
-      } else if (n.shift) {
+      } else if (n.shift || n.projectDeadline) {
         setActiveStep("SCHEDULE")
       } else if (n.crit) {
         setActiveStep("CRITERIA")
@@ -1070,26 +1086,14 @@ export default function JobForm({ id }: { id?: number }) {
     setMsg("")
 
     // Chuyển đổi hạn chót (Ngày + Giờ:Phút) sang UTC ISO string
-    let expiredIso: string | null = null
-    if (deadlineDate) {
-      const time = deadlineTime && deadlineTime.trim() ? deadlineTime.trim() : "23:59"
-      const d = new Date(`${deadlineDate}T${time.length === 5 ? `${time}:00` : time}`)
-      if (!isNaN(d.getTime())) {
-        expiredIso = d.toISOString()
-      }
-    }
+    const expiredIso = parseDeadline(deadlineDate, deadlineTime)?.toISOString() ?? null
 
     const jobTypeNumeric =
       scheduleMode === "SPECIFIC" ? 1 : scheduleMode === "RECURRING" ? 2 : 3
 
-    let projectDeadlineIso: string | null = null
-    if (jobTypeNumeric === 3 && projectDeadlineDate) {
-      const time = projectDeadlineTime && projectDeadlineTime.trim() ? projectDeadlineTime.trim() : "23:59"
-      const d = new Date(`${projectDeadlineDate}T${time.length === 5 ? `${time}:00` : time}`)
-      if (!isNaN(d.getTime())) {
-        projectDeadlineIso = d.toISOString()
-      }
-    }
+    const projectDeadlineIso = scheduleMode === "DEADLINE"
+      ? parseDeadline(projectDeadlineDate, projectDeadlineTime)?.toISOString() ?? null
+      : null
 
     const finalAddress = isRemote
       ? (address.trim() || "Làm việc trực tuyến (Online)")
@@ -1160,7 +1164,14 @@ export default function JobForm({ id }: { id?: number }) {
         window.location.hash = "#/r/jobs"
       }
     } catch (e) {
-      setMsg(getErrorMessage(e))
+      const error = getErrorMessage(e)
+      const field = getProjectDeadlineEditErrorField((e as any)?.response?.data?.code ?? (e as any)?.response?.data?.Code)
+      const deadlineErrors = id && scheduleMode === "DEADLINE" ? getProjectDeadlineValidationErrors(getValidationErrors(e)) : {}
+      if (field) deadlineErrors[field] = error
+      if (Object.keys(deadlineErrors).length > 0) {
+        setErr(previous => ({ ...previous, ...deadlineErrors }))
+      }
+      setMsg(Object.values(deadlineErrors).join(" ") || error)
       scrollToMsg()
     } finally {
       setSubmitting(false)
@@ -2232,11 +2243,14 @@ export default function JobForm({ id }: { id?: number }) {
                           type="date"
                           min={new Date().toISOString().slice(0, 10)}
                           value={projectDeadlineDate}
+                          aria-label="Ngày bàn giao"
+                          aria-invalid={Boolean(err.projectDeadline)}
+                          aria-describedby={err.projectDeadline ? "job-project-deadline-error" : undefined}
                           onChange={(e) => {
                             setProjectDeadlineDate(e.target.value)
                             setErr((prev) => {
                               const copy = { ...prev }
-                              delete copy.shift
+                              delete copy.projectDeadline
                               return copy
                             })
                           }}
@@ -2250,7 +2264,13 @@ export default function JobForm({ id }: { id?: number }) {
                         <input
                           type="time"
                           value={projectDeadlineTime}
-                          onChange={(e) => setProjectDeadlineTime(e.target.value)}
+                          aria-label="Giờ chót bàn giao"
+                          aria-invalid={Boolean(err.projectDeadline)}
+                          aria-describedby={err.projectDeadline ? "job-project-deadline-error" : undefined}
+                          onChange={(e) => {
+                            setProjectDeadlineTime(e.target.value)
+                            setErr(({ projectDeadline: _projectDeadline, ...remaining }) => remaining)
+                          }}
                           className={`${areaCls} !py-1.5 text-sm bg-white`}
                         />
                       </div>
@@ -2277,6 +2297,9 @@ export default function JobForm({ id }: { id?: number }) {
                         />
                       </div>
                     </div>
+                    {err.projectDeadline && (
+                      <p id="job-project-deadline-error" role="alert" data-field-error="true" className="text-xs font-semibold text-danger">{err.projectDeadline}</p>
+                    )}
                   </div>
                 )}
 
@@ -2823,6 +2846,9 @@ export default function JobForm({ id }: { id?: number }) {
                         type="date"
                         min={new Date().toISOString().slice(0, 10)}
                         value={deadlineDate}
+                        aria-label="Ngày đóng nhận hồ sơ"
+                        aria-invalid={Boolean(err.deadline)}
+                        aria-describedby={err.deadline ? "job-recruitment-deadline-error" : undefined}
                         onChange={(e) => {
                           const nextDate = e.target.value
                           const nextTime = deadlineTime || "23:59"
@@ -2840,6 +2866,9 @@ export default function JobForm({ id }: { id?: number }) {
                       <input
                         type="time"
                         value={deadlineTime}
+                        aria-label="Giờ chót nhận hồ sơ"
+                        aria-invalid={Boolean(err.deadline)}
+                        aria-describedby={err.deadline ? "job-recruitment-deadline-error" : undefined}
                         onChange={(e) => {
                           const nextTime = e.target.value
                           setDeadlineTime(nextTime)
@@ -2854,6 +2883,8 @@ export default function JobForm({ id }: { id?: number }) {
                   </div>
                   {err.deadline && (
                     <p
+                      id="job-recruitment-deadline-error"
+                      role="alert"
                       data-field-error="true"
                       className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger"
                     >
@@ -2868,11 +2899,6 @@ export default function JobForm({ id }: { id?: number }) {
                   {deadlineDate && recurringShifts.length > 0 && scheduleMode === "RECURRING" && deadlineDate > [...recurringShifts.map((r) => r.startDate)].sort()[0] && (
                     <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
                       ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc ({[...recurringShifts.map((r) => r.startDate)].sort()[0].split("-").reverse().join("/")}).
-                    </p>
-                  )}
-                  {scheduleMode === "DEADLINE" && deadlineDate && projectDeadlineDate && deadlineDate > projectDeadlineDate && (
-                    <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
-                      ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án ({projectDeadlineDate.split("-").reverse().join("/")}).
                     </p>
                   )}
                 </div>

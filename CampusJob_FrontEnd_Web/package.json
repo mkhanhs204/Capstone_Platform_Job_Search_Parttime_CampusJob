@@ -19,7 +19,9 @@
     "test:account-profile-e2e": "node scripts/test-account-profile-e2e.mjs",
     "test:frontend-browser": "node scripts/test-frontend-features-browser.mjs",
     "preview": "vite preview",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "test:saved-jobs": "node --test tests/saved-jobs-state.test.mjs tests/saved-jobs-ui.test.mjs",
+    "test:application-context": "node --test tests/application-context-api.test.mjs tests/application-context-ui.test.mjs"
   },
   "dependencies": {
     "@microsoft/signalr": "^10.0.11",

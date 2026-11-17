@@ -23,6 +23,7 @@ public partial class CampusJobDbContext : DbContext
     public DbSet<JobSeekerWorkExperienceEvidence> WorkExperienceEvidence => Set<JobSeekerWorkExperienceEvidence>();
     public DbSet<WorkExperienceEvidenceCleanup> WorkExperienceEvidenceCleanups => Set<WorkExperienceEvidenceCleanup>();
     public DbSet<JobSeekerPortfolioMedia> JobSeekerPortfolioMedia => Set<JobSeekerPortfolioMedia>();
+    public DbSet<JobSeekerPortfolioIdempotencyRecord> JobSeekerPortfolioIdempotencyRecords => Set<JobSeekerPortfolioIdempotencyRecord>();
     public DbSet<JobSeekerPreference> JobSeekerPreferences => Set<JobSeekerPreference>();
     public DbSet<JobSeekerPreferredCategory> JobSeekerPreferredCategories => Set<JobSeekerPreferredCategory>();
     public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();

@@ -220,10 +220,10 @@ public sealed class UserAccountDetailRepositoryTests
             new ModerationRule { Id = 3, RuleName = "Flag posts", IsActive = true });
         context.Categories.Add(new Category { Id = 1, Name = "Test" });
         context.Jobs.AddRange(
-            new Job { Id = 1, RecruiterId = "recruiter", CategoryId = 1, AiModerationStatus = JobAiModerationStatus.Flagged, ManagerModerationStatus = JobManagerModerationStatus.Pending, AiConfidenceScore = 95 },
-            new Job { Id = 2, RecruiterId = "recruiter", CategoryId = 1, AiModerationStatus = JobAiModerationStatus.Flagged, ManagerModerationStatus = JobManagerModerationStatus.Approved, AiConfidenceScore = 92 },
-            new Job { Id = 3, RecruiterId = "recruiter", CategoryId = 1, AiModerationStatus = JobAiModerationStatus.Approved },
-            new Job { Id = 4, RecruiterId = "recruiter", CategoryId = 1, AiModerationStatus = JobAiModerationStatus.Flagged, ManagerModerationStatus = JobManagerModerationStatus.Pending, AiConfidenceScore = 75 });
+            new Job { Id = 1, RecruiterId = "recruiter", CategoryId = 1, Salary = 30_000m, AiModerationStatus = JobAiModerationStatus.Flagged, ManagerModerationStatus = JobManagerModerationStatus.Pending, AiConfidenceScore = 95 },
+            new Job { Id = 2, RecruiterId = "recruiter", CategoryId = 1, Salary = 30_000m, AiModerationStatus = JobAiModerationStatus.Flagged, ManagerModerationStatus = JobManagerModerationStatus.Approved, AiConfidenceScore = 92 },
+            new Job { Id = 3, RecruiterId = "recruiter", CategoryId = 1, Salary = 30_000m, AiModerationStatus = JobAiModerationStatus.Approved },
+            new Job { Id = 4, RecruiterId = "recruiter", CategoryId = 1, Salary = 30_000m, AiModerationStatus = JobAiModerationStatus.Flagged, ManagerModerationStatus = JobManagerModerationStatus.Pending, AiConfidenceScore = 75 });
         context.ModerationActions.AddRange(new[]
         {
             (1L, ModerationActionContentType.Job, now.AddDays(-1)),

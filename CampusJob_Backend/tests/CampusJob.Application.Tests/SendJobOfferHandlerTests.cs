@@ -59,7 +59,7 @@ public class SendJobOfferHandlerTests
             JobId = jobId,
             WorkDate = DateOnly.FromDateTime(targetVn),
             StartTime = new TimeSpan(targetVn.Hour, targetVn.Minute, 0),
-            EndTime = new TimeSpan(Math.Min(targetVn.Hour + 4, 23), 59, 0),
+            EndTime = new TimeSpan((targetVn.Hour + 4) % 24, targetVn.Minute, 0),
             Vacancies = vacancies,
             Applications = new List<ApplicationEntity>()
         };
@@ -80,7 +80,7 @@ public class SendJobOfferHandlerTests
             JobId = jobId,
             WorkDate = DateOnly.FromDateTime(targetVn),
             StartTime = new TimeSpan(targetVn.Hour, targetVn.Minute, 0),
-            EndTime = new TimeSpan(Math.Min(targetVn.Hour + 4, 23), 59, 0),
+            EndTime = new TimeSpan((targetVn.Hour + 4) % 24, targetVn.Minute, 0),
             Vacancies = vacancies,
             Applications = new List<ApplicationEntity>()
         };

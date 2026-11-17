@@ -87,7 +87,6 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public string? AvatarUrl { get; init; }
         public string? Address { get; init; }
         public string? SelfIntroduction { get; init; }
-        public ProfileVisibility ProfileVisibility { get; init; }
         // Uy tin va thong ke
         public double? AverageRating { get; init; }
         public int TotalReviewsCount { get; init; }

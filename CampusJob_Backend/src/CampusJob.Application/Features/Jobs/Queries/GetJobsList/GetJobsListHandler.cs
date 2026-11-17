@@ -82,7 +82,6 @@ public class GetJobsListHandler
         }
 
         var now = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(now);
         var items = new List<JobSummaryDto>(jobList.Count);
 
         foreach (var job in jobList)
@@ -104,15 +103,8 @@ public class GetJobsListHandler
                 }
             }
 
-            var nextShift = job.JobTimeSlots
-                .Where(s => s.WorkDate >= today)
-                .OrderBy(s => s.WorkDate)
-                .ThenBy(s => s.StartTime)
-                .FirstOrDefault()
-                ?? job.JobTimeSlots
-                    .OrderBy(s => s.WorkDate)
-                    .ThenBy(s => s.StartTime)
-                    .FirstOrDefault();
+            var nextShift = JobSearchSchedule.NextAvailableOccurrence(job, criteria, now);
+            if (JobSearchSchedule.HasScheduleFilter(criteria) && !nextShift.HasValue) continue;
 
             var availableShiftsCount = JobAvailability.Count(job, now);
 

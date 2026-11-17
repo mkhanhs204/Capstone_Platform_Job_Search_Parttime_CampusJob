@@ -62,7 +62,7 @@ public sealed class ApplicationMySqlTestDatabase : IAsyncLifetime
         context.JobSeekers.Add(profile);
         var job = new Job
         {
-            Title = "Application concurrency test", Status = JobStatus.Open,
+            Title = "Application concurrency test", Salary = 30000m, Status = JobStatus.Open,
             AiModerationStatus = JobAiModerationStatus.Approved, Location = Location(),
             Category = new Category { Name = "test-" + suffix },
             RecruiterId = recruiterId,

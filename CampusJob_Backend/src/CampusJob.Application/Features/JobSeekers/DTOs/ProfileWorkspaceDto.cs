@@ -9,8 +9,6 @@ public sealed record ProfileWorkspaceDto(
     string? Address,
     ProfileLocationDto Location,
     string? SelfIntroduction,
-    ProfileVisibility ProfileVisibility,
-    DateTime? PublishedAtUtc,
     IReadOnlyList<ProfileSkillDto> Skills,
     IReadOnlyList<PortfolioMediaDto> PortfolioMedia,
     CurrentCvDto? CurrentCv)

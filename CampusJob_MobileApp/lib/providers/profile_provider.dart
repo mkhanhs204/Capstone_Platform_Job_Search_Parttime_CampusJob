@@ -236,30 +236,6 @@ class ProfileProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Bật / tắt chế độ hiển thị công khai hồ sơ sinh viên
-  Future<bool> toggleProfileVisibility(bool isPublic) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-
-    try {
-      final response = await _dio.put(
-        ApiEndpoints.profileVisibility,
-        data: {'profileVisibility': isPublic ? 'PUBLIC' : 'HIDDEN'},
-      );
-      if (response.statusCode == 200) {
-        await fetchProfile();
-        return true;
-      }
-    } catch (e) {
-      _errorMessage = ApiClient.extractErrorMessage(e);
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-    return false;
-  }
-
   /// Tải ảnh đại diện lên /api/account/avatar (trường multipart "File")
   Future<bool> uploadAvatar(File imageFile) async {
     _isLoading = true;
@@ -611,7 +587,7 @@ class ProfileProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Tải bản xem trước hồ sơ công khai
+  /// Tải bản xem trước hồ sơ
   Future<void> fetchPublicPreview() async {
     try {
       final response = await _dio.get(ApiEndpoints.profilePreview);

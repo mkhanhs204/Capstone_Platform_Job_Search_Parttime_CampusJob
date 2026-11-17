@@ -164,7 +164,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ? profile!.displayName!
         : (user?.fullName?.isNotEmpty == true ? user!.fullName! : 'Sinh viên');
     final avatarUrl = profile?.avatarUrl ?? user?.avatarUrl;
-    final isPublic = profile?.profileVisibility.toUpperCase() == 'PUBLIC';
 
     return Scaffold(
       appBar: AppBar(
@@ -316,34 +315,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
 
                 const SizedBox(height: 16),
-
-                // Visibility switch
-                if (profile != null)
-                  Card(
-                    child: SwitchListTile(
-                      secondary: Icon(
-                        isPublic
-                            ? Icons.visibility_rounded
-                            : Icons.visibility_off_rounded,
-                        color: isPublic ? AppColors.success : AppColors.textMuted,
-                      ),
-                      title: const Text(
-                        'Công khai hồ sơ cho Nhà tuyển dụng',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        isPublic
-                            ? 'Nhà tuyển dụng có thể tìm và xem hồ sơ năng lực của bạn'
-                            : 'Hồ sơ đang ẩn, chỉ hiện khi bạn chủ động ứng tuyển',
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
-                      value: isPublic,
-                      onChanged: profileProvider.isLoading
-                          ? null
-                          : (val) =>
-                              profileProvider.toggleProfileVisibility(val),
-                    ),
-                  ),
 
                 if (profile != null &&
                     (profile.skills.isNotEmpty ||

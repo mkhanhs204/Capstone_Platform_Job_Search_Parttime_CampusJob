@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react"
+import { getErrorMessage } from "./api/client"
 import {
   authApi,
   mapBackendRoleToFrontend,
@@ -122,12 +123,14 @@ export type State = {
   saved: number[]
   savedItems: SavedJobDto[]
   removedSavedIds: number[]
+  savedStatus: "idle" | "loading" | "ready" | "error"
+  savedError: string | null
   apps: Application[]
   busy: string[]
   scheduleOverview: JobSeekerScheduleOverviewDto | null
   seekerPreferences: JobSeekerPreferencesDto | null
   prefs: { cats: string[]; districts: string[]; minPay: number; shiftType: string; alert: boolean }
-  profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null; published: boolean }
+  profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null }
   profileOwnerId: string | null
   notifs: Notif[]
   unreadNotifs: Notif[]
@@ -271,7 +274,7 @@ const managerSeed: ManagerState = {
 }
 
 function emptyProfile(): State["profile"] {
-  return { intro: "", skills: [], exps: [], cvs: [], defaultCv: null, published: false }
+  return { intro: "", skills: [], exps: [], cvs: [], defaultCv: null }
 }
 
 const initial: State = {
@@ -282,6 +285,8 @@ const initial: State = {
   saved: [],
   savedItems: [],
   removedSavedIds: [],
+  savedStatus: "idle",
+  savedError: null,
   apps: [
     { jobId: 9014, status: "Mời phỏng vấn", at: "12/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
     { jobId: 8992, status: "Đã xem hồ sơ", at: "14/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
@@ -311,7 +316,14 @@ try {
     if (Array.isArray(parsed?.admin?.rules) && parsed.admin.rules.some((r: any) => !r?.moderationAction)) {
       parsed.admin.rules = []
     }
-    state = { ...initial, ...parsed }
+    state = { ...initial, ...parsed, savedStatus: "idle", savedError: null }
+    // Restore only active profile fields from caches written by older versions.
+    const cachedProfile = state.profile
+    state.profile = {
+      intro: cachedProfile?.intro ?? "", skills: cachedProfile?.skills ?? [],
+      exps: cachedProfile?.exps ?? [], cvs: cachedProfile?.cvs ?? [],
+      defaultCv: cachedProfile?.defaultCv ?? null,
+    }
     // Notifications must be reloaded for the authenticated session.
     state.notifs = []
     state.unreadNotifs = []
@@ -326,6 +338,16 @@ try {
 }
 
 const subs = new Set<() => void>()
+// Explicit auth sessions are distinct from automatic access-token refreshes.
+let authSessionVersion = 0
+let savedRequestId = 0
+let savedRevision = 0
+const savedWrites = new Map<number, symbol>()
+function invalidateSavedSession() {
+  savedRequestId++
+  savedRevision++
+  savedWrites.clear()
+}
 let notificationSession = 0
 let notificationRevision = 0
 let notificationRequests = new AbortController()
@@ -338,6 +360,8 @@ export function update(fn: (s: State) => State) {
     || next.user?.email !== state.user?.email
     || next.user?.role !== state.user?.role
   if (accountChanged) {
+    authSessionVersion++
+    invalidateSavedSession()
     notificationSession++
     notificationRevision++
     notificationRequests.abort()
@@ -350,6 +374,9 @@ export function update(fn: (s: State) => State) {
         profileOwnerId: ownerId,
         saved: [],
         savedItems: [],
+        removedSavedIds: [],
+        savedStatus: "idle",
+        savedError: null,
         scheduleOverview: null,
         seekerPreferences: null,
         busy: [],
@@ -378,10 +405,15 @@ export function useStore(): State {
 }
 
 export const actions = {
+  getAuthSessionVersion(): number {
+    return authSessionVersion
+  },
   isCurrentUser(userId: string | undefined): boolean {
     return Boolean(userId && state.user?.id === userId && state.profileOwnerId === userId)
   },
   setAuthSession(tokens: AuthTokensResultDto) {
+    authSessionVersion++
+    invalidateSavedSession()
     if (tokens.accessToken) {
       localStorage.setItem("cjs_access_token", tokens.accessToken)
     }
@@ -399,6 +431,8 @@ export const actions = {
     update((s) => ({
       ...s,
       removedSavedIds: [],
+      savedStatus: "idle",
+      savedError: null,
       user: {
         ...(s.user?.id === u.id && s.user?.role === role ? s.user : demo),
         id: u.id,
@@ -485,80 +519,96 @@ export const actions = {
     }
   },
   async fetchSavedJobs() {
+    const owner = state.user?.id
+    const session = authSessionVersion
+    if (!localStorage.getItem("cjs_access_token") || !actions.isCurrentUser(owner)) return
+    // The final writer always refreshes; never publish a snapshot taken during a write.
+    if (savedWrites.size > 0) return
+    const request = ++savedRequestId
+    const revision = savedRevision
+    const current = () => session === authSessionVersion && request === savedRequestId
+      && revision === savedRevision && savedWrites.size === 0 && actions.isCurrentUser(owner)
+      && !!localStorage.getItem("cjs_access_token")
+    update(s => ({ ...s, savedStatus: "loading", savedError: null }))
     try {
-      const token = localStorage.getItem("cjs_access_token")
-      const userId = state.user?.id
-      if (!token || !actions.isCurrentUser(userId)) return
-      const items: SavedJobDto[] = []
+      const items = new Map<number, SavedJobDto>()
       let page = 1
       while (true) {
         const result = await savedJobsApi.getMySavedJobs(page, 50)
-        if (!actions.isCurrentUser(userId)) return
-        items.push(...result.items)
-        if (!result.hasNextPage || result.items.length === 0) break
-        page += 1
+        if (!current()) return
+        if (!Array.isArray(result?.items) || (result.hasNextPage && result.items.length === 0))
+          throw new Error("Danh sách việc làm đã lưu trả về không hợp lệ. Vui lòng thử lại.")
+        const previousSize = items.size
+        for (const item of result.items) {
+          const id = Number(item.jobId)
+          if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Dữ liệu việc làm đã lưu không hợp lệ.")
+          items.set(id, item)
+        }
+        if (!result.hasNextPage) {
+          if (Number.isFinite(result.totalCount) && items.size < result.totalCount)
+            throw new Error("Chưa tải đủ danh sách việc làm đã lưu. Vui lòng thử lại.")
+          break
+        }
+        if (items.size === previousSize) throw new Error("Danh sách việc làm đã lưu không tiến sang trang tiếp theo.")
+        if (result.page != null && result.page !== page) throw new Error("Phân trang việc làm đã lưu không hợp lệ.")
+        page++
       }
-      const savedIds = items.map((item) => Number(item.jobId))
-      update((s) => ({
-        ...s,
-        saved: savedIds,
-        savedItems: items,
-        removedSavedIds: s.removedSavedIds.filter((id) => !savedIds.includes(id)),
+      if (!current()) return
+      const savedItems = [...items.values()]
+      const savedIds = savedItems.map(item => Number(item.jobId))
+      update(s => ({ ...s, saved: savedIds, savedItems, savedStatus: "ready", savedError: null,
+        removedSavedIds: s.removedSavedIds.filter(id => !savedIds.includes(id)),
       }))
-    } catch {
-      // Keep local mock if API fails
+    } catch (error) {
+      if (!current()) return
+      update(s => ({ ...s, savedStatus: "error", savedError: getErrorMessage(error) || "Không thể tải danh sách việc làm đã lưu." }))
     }
   },
   async toggleSave(id: number, forceCurrentSavedState?: boolean) {
-    const token = localStorage.getItem("cjs_access_token")
-    const userId = state.user?.id
-
-    const isCurrentlySaved = forceCurrentSavedState !== undefined
-      ? forceCurrentSavedState
-      : (state.saved.includes(id) && !state.removedSavedIds.includes(id))
-
-    if (isCurrentlySaved) {
-      // HỦY LƯU TIN (Unsave)
-      update((s) => ({
-        ...s,
-        saved: s.saved.filter((x) => x !== id),
-        savedItems: s.savedItems.filter((item) => Number(item.jobId) !== id),
-        removedSavedIds: s.removedSavedIds.includes(id) ? s.removedSavedIds : [...s.removedSavedIds, id],
+    const owner = state.user?.id
+    const session = authSessionVersion
+    if (!Number.isSafeInteger(id) || id <= 0 || !localStorage.getItem("cjs_access_token")
+      || !actions.isCurrentUser(owner) || savedWrites.has(id)) return
+    const operation = Symbol()
+    savedWrites.set(id, operation)
+    savedRevision++
+    savedRequestId++
+    const current = () => session === authSessionVersion && savedWrites.get(id) === operation
+      && actions.isCurrentUser(owner) && !!localStorage.getItem("cjs_access_token")
+    const wasSaved = forceCurrentSavedState ?? (state.saved.includes(id) && !state.removedSavedIds.includes(id))
+    const previousItem = state.savedItems.find(item => Number(item.jobId) === id)
+    const wasRemoved = state.removedSavedIds.includes(id)
+    update(s => ({ ...s,
+      saved: wasSaved ? s.saved.filter(x => x !== id) : [...new Set([id, ...s.saved])],
+      savedItems: wasSaved ? s.savedItems.filter(item => Number(item.jobId) !== id) : s.savedItems,
+      removedSavedIds: wasSaved ? [...new Set([...s.removedSavedIds, id])] : s.removedSavedIds.filter(x => x !== id),
+      savedStatus: "loading", savedError: null,
+    }))
+    let writeError: string | null = null
+    try {
+      if (wasSaved) await savedJobsApi.removeSavedJob(id)
+      else await savedJobsApi.saveJob(id)
+    } catch (error) {
+      if (!current()) return
+      writeError = getErrorMessage(error)
+      // Roll back only this job; another job's concurrent write must be preserved.
+      update(s => ({ ...s,
+        saved: wasSaved ? [...new Set([id, ...s.saved])] : s.saved.filter(x => x !== id),
+        savedItems: previousItem && !s.savedItems.some(item => Number(item.jobId) === id)
+          ? [...s.savedItems, previousItem] : s.savedItems,
+        removedSavedIds: wasRemoved ? [...new Set([...s.removedSavedIds, id])] : s.removedSavedIds.filter(x => x !== id),
       }))
-
-      if (token) {
-        try {
-          await savedJobsApi.removeSavedJob(id)
-        } catch {
-          if (!actions.isCurrentUser(userId)) return
-          // Rollback on server error
-          update((s) => ({
-            ...s,
-            saved: [id, ...s.saved.filter((x) => x !== id)],
-            removedSavedIds: s.removedSavedIds.filter((x) => x !== id),
-          }))
-          if (actions.isCurrentUser(userId)) void actions.fetchSavedJobs()
-        }
-      }
-    } else {
-      // LƯU TIN (Save)
-      update((s) => ({
-        ...s,
-        saved: s.saved.includes(id) ? s.saved : [id, ...s.saved],
-        removedSavedIds: s.removedSavedIds.filter((x) => x !== id),
-      }))
-
-      if (token) {
-        try {
-          await savedJobsApi.saveJob(id)
-          if (actions.isCurrentUser(userId)) void actions.fetchSavedJobs()
-        } catch {
-          if (!actions.isCurrentUser(userId)) return
-          // Rollback on server error
-          update((s) => ({
-            ...s,
-            saved: s.saved.filter((x) => x !== id),
-          }))
+    } finally {
+      if (current()) {
+        savedWrites.delete(id)
+        savedRevision++
+        savedRequestId++
+        if (savedWrites.size === 0) {
+          const completionRevision = savedRevision
+          await actions.fetchSavedJobs()
+          if (session === authSessionVersion && completionRevision === savedRevision && actions.isCurrentUser(owner)
+            && writeError && state.savedStatus === "ready")
+            update(s => ({ ...s, savedStatus: "error", savedError: writeError }))
         }
       }
     }

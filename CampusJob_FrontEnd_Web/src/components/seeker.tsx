@@ -89,7 +89,7 @@ export function SeekerNavIcon({ navKey }: { navKey: string }) {
 }
 
 export function SeekerShell({ active, title, intro, children, action }: { active: string; title: string; intro?: string; children: ReactNode; action?: ReactNode }) {
-  const { user, unreadNotificationCount, profile } = useStore()
+  const { user, unreadNotificationCount } = useStore()
   const unread = unreadNotificationCount
   if (!user) return null
   return (
@@ -105,12 +105,6 @@ export function SeekerShell({ active, title, intro, children, action }: { active
               )}
               <div className="min-w-0 flex-1">
                 <p className="truncate font-display text-[15px] font-bold text-navy">{user.name}</p>
-                <div className="mt-1 flex items-center gap-1.5">
-                  <span className={`size-2 shrink-0 rounded-full ${profile.published ? "bg-emerald-500" : "bg-slate-400"}`} />
-                  <p className="truncate text-xs font-medium text-ink-soft">
-                    {profile.published ? "Hồ sơ công khai" : "Hồ sơ đang ẩn"}
-                  </p>
-                </div>
               </div>
             </div>
             <nav className="-mx-1 mt-4 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:pb-0" aria-label="Chức năng người tìm việc">

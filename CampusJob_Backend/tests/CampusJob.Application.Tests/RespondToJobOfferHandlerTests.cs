@@ -23,7 +23,7 @@ public sealed class RespondToJobOfferHandlerTests
     public async Task ConfirmAsync_WhenJobIsNotOpen_ThrowsJobNoLongerAcceptingOffers(JobStatus jobStatus)
     {
         var store = new Store(CreateOfferedApplication(jobStatus, isHidden: false));
-        var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp]);
+        var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp], NowUtc);
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
             store.CreateHandler().ConfirmAsync(store.OfferedApp.Id, impact.ImpactVersion));
@@ -38,7 +38,7 @@ public sealed class RespondToJobOfferHandlerTests
     public async Task ConfirmAsync_WhenJobIsOpenAndHidden_Succeeds()
     {
         var store = new Store(CreateOfferedApplication(JobStatus.Open, isHidden: true));
-        var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp]);
+        var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp], NowUtc);
 
         var result = await store.CreateHandler().ConfirmAsync(store.OfferedApp.Id, impact.ImpactVersion);
 

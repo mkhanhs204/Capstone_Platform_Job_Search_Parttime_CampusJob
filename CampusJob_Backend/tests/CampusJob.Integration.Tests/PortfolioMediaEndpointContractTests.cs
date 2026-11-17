@@ -52,14 +52,14 @@ public class PortfolioMediaEndpointContractTests
             nameof(JobSeekersController.UploadPortfolioMedia),
             typeof(HttpPostAttribute),
             "me/profile/portfolio-media/files",
-            new[] { 201, 400, 401, 403, 404 }
+            new[] { 201, 400, 401, 403, 404, 409 }
         ];
         yield return
         [
             nameof(JobSeekersController.AddPortfolioLink),
             typeof(HttpPostAttribute),
             "me/profile/portfolio-media/links",
-            new[] { 201, 400, 401, 403, 404 }
+            new[] { 201, 400, 401, 403, 404, 409 }
         ];
         yield return
         [
@@ -97,6 +97,11 @@ public class PortfolioMediaEndpointContractTests
         Assert.NotNull(typeof(UploadPortfolioMediaRequest)
             .GetProperty(nameof(UploadPortfolioMediaRequest.MediaType))?
             .GetCustomAttribute<RequiredAttribute>());
+
+        var keyParameter = method.GetParameters().SingleOrDefault(p => p.Name == "idempotencyKey");
+        Assert.NotNull(keyParameter);
+        Assert.Equal("Idempotency-Key", keyParameter!.GetCustomAttribute<FromHeaderAttribute>()?.Name);
+        Assert.True(keyParameter.HasDefaultValue);
     }
 
     [Theory]
@@ -110,6 +115,13 @@ public class PortfolioMediaEndpointContractTests
         var commandParameter = Assert.Single(method!.GetParameters(),
             parameter => parameter.ParameterType == commandType);
         Assert.NotNull(commandParameter.GetCustomAttribute<FromBodyAttribute>());
+        if (methodName == nameof(JobSeekersController.AddPortfolioLink))
+        {
+            var keyParameter = method.GetParameters().SingleOrDefault(p => p.Name == "idempotencyKey");
+            Assert.NotNull(keyParameter);
+            Assert.Equal("Idempotency-Key", keyParameter!.GetCustomAttribute<FromHeaderAttribute>()?.Name);
+            Assert.True(keyParameter.HasDefaultValue);
+        }
     }
 
     [Fact]

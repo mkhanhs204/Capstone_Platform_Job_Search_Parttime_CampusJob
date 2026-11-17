@@ -107,7 +107,7 @@ public partial class MyApplicationHistoryTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("Hidden job", body.RootElement.GetProperty("jobTitle").GetString());
-        Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("salary").ValueKind);
+        Assert.Equal(25000m, body.RootElement.GetProperty("salary").GetDecimal());
         Assert.False(body.RootElement.GetProperty("hasCvSnapshot").GetBoolean());
         Assert.Empty(body.RootElement.GetProperty("statusHistory").EnumerateArray());
         Assert.Empty(body.RootElement.GetProperty("criteriaResults").EnumerateArray());

@@ -218,12 +218,6 @@ public sealed class ErrorCode
     public static readonly ErrorCode ProfileSkillNotInCatalogue =
         new(2028, "Every selected skill must exist in the skill catalogue.", ErrorType.Validation);
 
-    public static readonly ErrorCode ProfileVisibilityRequired =
-        new(2029, "Profile visibility is required.", ErrorType.Validation);
-
-    public static readonly ErrorCode ProfileVisibilityInvalid =
-        new(2030, "Profile visibility must be Public or Hidden.", ErrorType.Validation);
-
     public static readonly ErrorCode CvNotFound =
         new(2031, "Current CV was not found.", ErrorType.NotFound);
 
@@ -244,6 +238,12 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode PortfolioFileTooLarge =
         new(2037, "Uploaded portfolio file exceeds the maximum allowed size (10 MB for images, 50 MB for videos).", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioIdempotencyKeyInvalid =
+        new(2038, "Idempotency-Key must contain 1 to 128 printable characters without control characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioIdempotencyConflict =
+        new(2039, "Idempotency-Key was already used with a different portfolio payload.", ErrorType.Conflict);
 
     // Work experience (04.05)
     public static readonly ErrorCode WorkExperienceNotFound =
@@ -416,6 +416,12 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode AppliedJobCannotBeModified =
         new(4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ProjectDeliveryDeadlineConflictsWithOffer =
+        new(4021, "The delivery deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ProjectRecruitmentDeadlineConflictsWithOffer =
+        new(4022, "The recruitment deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
 
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =

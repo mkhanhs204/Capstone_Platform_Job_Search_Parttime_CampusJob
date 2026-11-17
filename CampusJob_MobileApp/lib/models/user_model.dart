@@ -218,8 +218,6 @@ class PublicProfilePreviewDto {
   final String? avatarUrl;
   final String? address;
   final String? selfIntroduction;
-  final String profileVisibility;
-  final DateTime? publishedAtUtc;
   final List<ProfileSkillDto> skills;
   final List<PortfolioMediaDto> portfolioMedia;
   final List<WorkExperienceDto> workExperiences;
@@ -230,8 +228,6 @@ class PublicProfilePreviewDto {
     this.avatarUrl,
     this.address,
     this.selfIntroduction,
-    required this.profileVisibility,
-    this.publishedAtUtc,
     this.skills = const [],
     this.portfolioMedia = const [],
     this.workExperiences = const [],
@@ -244,10 +240,6 @@ class PublicProfilePreviewDto {
       avatarUrl: json['avatarUrl'] as String?,
       address: json['address'] as String?,
       selfIntroduction: json['selfIntroduction'] as String?,
-      profileVisibility: (json['profileVisibility'] ?? 'HIDDEN').toString(),
-      publishedAtUtc: json['publishedAtUtc'] != null
-          ? DateTime.tryParse(json['publishedAtUtc'].toString())
-          : null,
       skills: (json['skills'] as List<dynamic>?)
               ?.map((e) => ProfileSkillDto.fromJson(e as Map<String, dynamic>))
               .toList() ??
@@ -276,9 +268,8 @@ class JobSeekerProfileDto {
   final double? latitude;
   final double? longitude;
   final String? selfIntroduction;
-  final String profileVisibility;
-  final DateTime? publishedAtUtc;
   final List<ProfileSkillDto> skills;
+  final bool hasEkycVerified;
   final List<PortfolioMediaDto> portfolioMedia;
   final CurrentCvDto? currentCv;
   final List<WorkExperienceDto> workExperiences;
@@ -291,9 +282,8 @@ class JobSeekerProfileDto {
     this.latitude,
     this.longitude,
     this.selfIntroduction,
-    required this.profileVisibility,
-    this.publishedAtUtc,
     required this.skills,
+    this.hasEkycVerified = false,
     this.portfolioMedia = const [],
     this.currentCv,
     this.workExperiences = const [],
@@ -323,11 +313,8 @@ class JobSeekerProfileDto {
       latitude: (locationMap?['latitude'] as num?)?.toDouble(),
       longitude: (locationMap?['longitude'] as num?)?.toDouble(),
       selfIntroduction: json['selfIntroduction'] as String?,
-      profileVisibility: (json['profileVisibility'] ?? 'PUBLIC').toString(),
-      publishedAtUtc: json['publishedAtUtc'] != null
-          ? DateTime.tryParse(json['publishedAtUtc'].toString())
-          : null,
       skills: skillsList,
+      hasEkycVerified: json['hasEkycVerified'] as bool? ?? false,
       portfolioMedia: portfolioList,
       currentCv: cvMap != null ? CurrentCvDto.fromJson(cvMap) : null,
       workExperiences: expList,

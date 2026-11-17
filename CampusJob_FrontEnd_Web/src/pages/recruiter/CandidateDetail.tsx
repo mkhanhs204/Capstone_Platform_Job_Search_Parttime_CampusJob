@@ -131,24 +131,6 @@ function formatDateVi(iso: string | null | undefined): string {
   }
 }
 
-function maskPhone(phone: string | null | undefined): string {
-  if (!phone) return "Chưa cập nhật"
-  const clean = phone.trim()
-  if (clean.length <= 6) return "••••••"
-  return `${clean.slice(0, 3)}••••${clean.slice(-3)}`
-}
-
-function maskEmail(email: string | null | undefined): string {
-  if (!email) return "Chưa cập nhật"
-  const clean = email.trim()
-  const atIdx = clean.indexOf("@")
-  if (atIdx <= 0) return "••••@••••"
-  const local = clean.slice(0, atIdx)
-  const domain = clean.slice(atIdx)
-  const visiblePrefix = local.slice(0, Math.min(2, local.length))
-  return `${visiblePrefix}••••${domain}`
-}
-
 function formatAiTaskStatus(status: unknown): [string, string] {
   const upper = String(status ?? "").toUpperCase()
   if (status === 0 || status === "0" || upper === "NOT_REQUIRED") {
@@ -854,13 +836,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     <p className="mt-1 text-sm font-semibold text-navy break-all">
                       {isContactUnlocked ? (
                         detail.email || "Chưa cập nhật"
-                      ) : detail.email ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="text-xs text-ink-soft">🔒</span>
-                          <span>{maskEmail(detail.email)}</span>
-                        </span>
                       ) : (
-                        "Chưa cập nhật"
+                        <span className="inline-flex items-center gap-1.5 text-ink-soft">
+                          <span aria-hidden="true">🔒</span>
+                          <span>Chưa mở quyền liên hệ</span>
+                        </span>
                       )}
                     </p>
                   </div>
@@ -872,13 +852,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     <p className="mt-1 text-sm font-semibold text-navy">
                       {isContactUnlocked ? (
                         detail.phoneNumber || "Chưa cập nhật"
-                      ) : detail.phoneNumber ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="text-xs text-ink-soft">🔒</span>
-                          <span>{maskPhone(detail.phoneNumber)}</span>
-                        </span>
                       ) : (
-                        "Chưa cập nhật"
+                        <span className="inline-flex items-center gap-1.5 text-ink-soft">
+                          <span aria-hidden="true">🔒</span>
+                          <span>Chưa mở quyền liên hệ</span>
+                        </span>
                       )}
                     </p>
                   </div>

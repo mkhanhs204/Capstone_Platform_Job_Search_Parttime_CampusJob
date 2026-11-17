@@ -163,10 +163,10 @@ Dio _buildStubDio() {
         'specificBusyDates': [],
       });
     }
-    if (path.contains('/job-seekers/me/profile-preview')) {
+    if (path.endsWith('/job-seekers/me/profile/preview')) {
       return _jsonResponse({
         'fullName': 'Nguyễn Văn Hiếu',
-        'displayName': 'Hiếu Dev',
+        'displayName': 'Hiếu xem trước',
         'address': 'TP. Thủ Đức',
         'selfIntroduction': 'Sinh viên năm 3 CNTT',
         'skills': [
@@ -182,8 +182,6 @@ Dio _buildStubDio() {
         'displayName': 'Hiếu Dev',
         'address': 'TP. Thủ Đức',
         'selfIntroduction': 'Sinh viên năm 3 CNTT',
-        'profileVisibility': 'PUBLIC',
-        'publishedAtUtc': '2026-11-10T08:00:00Z',
         'skills': [
           {'skillId': 1, 'name': 'Dart/Flutter', 'proficiencyLevel': 'ADVANCED'}
         ],
@@ -547,6 +545,14 @@ void main() {
       expect(find.text('CV & Portfolio'), findsOneWidget);
       expect(find.text('Xem trước'), findsOneWidget);
       expect(find.text('Quán Cà Phê Sáng'), findsOneWidget);
+
+      final previewTab = find.text('Xem trước');
+      await tester.ensureVisible(previewTab);
+      await tester.pumpAndSettle();
+      await tester.tap(previewTab);
+      await tester.pumpAndSettle();
+      expect(find.text('Hiếu xem trước'), findsOneWidget);
+      expect(find.textContaining('Hồ sơ của bạn đang ở chế độ'), findsNothing);
     });
   });
 }

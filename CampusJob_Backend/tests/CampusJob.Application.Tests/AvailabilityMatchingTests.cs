@@ -302,7 +302,7 @@ public class AvailabilityMatchingTests
                     DaysOfWeek = "[1,3,5]", // T2, T4, T6
                     StartTime = new TimeSpan(18, 0, 0),
                     EndTime = new TimeSpan(22, 0, 0),
-                    StartDate = today,
+                    StartDate = today.AddDays(2),
                     EndDate = today.AddDays(30),
                     Vacancies = 2
                 }
@@ -363,7 +363,7 @@ public class AvailabilityMatchingTests
                     DaysOfWeek = "[1]", // Chỉ làm Thứ Hai
                     StartTime = new TimeSpan(8, 0, 0),
                     EndTime = new TimeSpan(12, 0, 0),
-                    StartDate = today,
+                    StartDate = today.AddDays(2),
                     EndDate = today.AddDays(30),
                     Vacancies = 1
                 }

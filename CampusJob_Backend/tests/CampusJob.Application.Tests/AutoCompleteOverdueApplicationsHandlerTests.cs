@@ -51,6 +51,8 @@ public class AutoCompleteOverdueApplicationsHandlerTests
         Assert.Equal("seeker", notification.UserId);
         Assert.Equal("SHIFT_COMPLETED", notification.NotificationType);
         Assert.False(notification.IsRead);
+        Assert.Equal("Ca làm đã được tự động hoàn thành", notification.Title);
+        Assert.Equal("Ca làm của công việc 'Test job' ngày 01/11/2026 đã được hệ thống tự động đánh dấu hoàn thành sau 72 giờ kể từ khi kết thúc ca.", notification.Content);
         var outbox = Assert.Single(store.Outbox);
         Assert.Equal("APP_STATUS:42:COMPLETED", outbox.EventKey);
         Assert.Equal("APPLICATION_COMPLETED", outbox.EventType);

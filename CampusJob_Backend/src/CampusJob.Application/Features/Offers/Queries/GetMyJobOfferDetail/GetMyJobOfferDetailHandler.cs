@@ -26,7 +26,7 @@ public class GetMyJobOfferDetailHandler(IApplicationRepository applications, ICu
         var candidates = window.CanRespond
             ? await applications.GetSeekerApplicationsAsync(owner, cancellationToken)
             : [];
-        var impact = OfferImpactCalculator.Calculate(selected, candidates);
+        var impact = OfferImpactCalculator.Calculate(selected, candidates, now);
         return Result<OfferDetailDto>.Success(new OfferDetailDto(selected.Id, selected.JobId, selected.JobTimeSlotId, selected.Job?.Title ?? string.Empty,
             selected.Job?.Recruiter?.CompanyName ?? string.Empty, selected.Job?.Address ?? string.Empty,
             shift?.WorkDate ?? selected.JobRecurringShift?.StartDate ?? default, shift?.StartTime ?? selected.JobRecurringShift?.StartTime ?? default, shift?.EndTime ?? selected.JobRecurringShift?.EndTime ?? default, selected.Status, window.EffectiveDeadlineUtc, now,

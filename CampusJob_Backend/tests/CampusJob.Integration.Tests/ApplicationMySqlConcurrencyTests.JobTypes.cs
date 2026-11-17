@@ -171,11 +171,13 @@ public partial class ApplicationMySqlConcurrencyTests
             var recurringJob = new Job
             {
                 Title = "Recurring target", JobType = JobType.RecurringParttime,
+                Salary = 30_000m,
                 RecruiterId = oldJob.RecruiterId, CategoryId = oldJob.CategoryId, Location = oldJob.Location.Copy() as NetTopologySuite.Geometries.Point ?? oldJob.Location
             };
             var projectJob = new Job
             {
                 Title = "Project target", JobType = JobType.ProjectDeadline, Vacancies = 3,
+                Salary = 500_000m,
                 Deadline = ApplicationMySqlTestDatabase.Now.AddDays(10),
                 RecruiterId = oldJob.RecruiterId, CategoryId = oldJob.CategoryId, Location = oldJob.Location.Copy() as NetTopologySuite.Geometries.Point ?? oldJob.Location
             };
@@ -218,7 +220,7 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Null(project.JobRecurringShift);
         Assert.Equal((1, 1, 1), snapshot.Capacity(recurring, ApplicationMySqlTestDatabase.Now));
         Assert.Equal((1, 1, 1), snapshot.Capacity(project, ApplicationMySqlTestDatabase.Now));
-        Assert.Empty(OfferImpactCalculator.Calculate(project, snapshot.Applications).AffectedApplications);
+        Assert.Empty(OfferImpactCalculator.Calculate(project, snapshot.Applications, ApplicationMySqlTestDatabase.Now).AffectedApplications);
         Assert.True(OfferDeadlinePolicy.Evaluate(project, ApplicationMySqlTestDatabase.Now).CanRespond);
         await uow.RollbackTransactionAsync();
         // Recruiter integration is a handoff dependency; this suite verifies the seeker entrypoint only.

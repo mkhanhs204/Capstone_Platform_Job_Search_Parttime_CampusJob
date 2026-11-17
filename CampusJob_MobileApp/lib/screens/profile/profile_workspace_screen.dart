@@ -1125,32 +1125,10 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
     final skills = preview?.skills ?? profile?.skills ?? const [];
     final experiences =
         preview?.workExperiences ?? profile?.workExperiences ?? const [];
-    final isPublic =
-        (preview?.profileVisibility ?? profile?.profileVisibility ?? 'HIDDEN')
-                .toUpperCase() ==
-            'PUBLIC';
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isPublic ? AppColors.mint : AppColors.butter,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Text(
-            isPublic
-                ? 'Hồ sơ của bạn đang ở chế độ CÔNG KHAI — Nhà tuyển dụng có thể xem các thông tin bên dưới.'
-                : 'Hồ sơ của bạn đang ở chế độ ẨN — chỉ Nhà tuyển dụng nơi bạn nộp đơn mới xem được khi xét tuyển.',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: isPublic ? AppColors.success : AppColors.navy,
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),

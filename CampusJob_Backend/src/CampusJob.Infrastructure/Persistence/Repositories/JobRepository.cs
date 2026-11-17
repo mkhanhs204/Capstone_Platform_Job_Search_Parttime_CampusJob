@@ -6,6 +6,11 @@ using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using CampusJob.Domain.Rules;
+using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Jobs;
+using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
+using CampusJob.Infrastructure.Common;
 using NetTopologySuite;
 using NetTopologySuite.Geometries;
 
@@ -37,33 +42,32 @@ public class JobRepository : IJobRepository
         var parent = await _dbContext.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {job.Id} FOR UPDATE")
             .AsNoTracking().ToListAsync(cancellationToken);
         if (parent.Count == 0) throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.JobNotFound);
-
-        var activeOfferExpiries = await _dbContext.Applications.AsNoTracking()
-            .Where(a => a.JobId == job.Id
-                && a.Status == ApplicationStatus.Offered
-                && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc > nowUtc))
-            .Select(a => a.OfferExpiresAtUtc)
-            .ToListAsync(cancellationToken);
-        if (activeOfferExpiries.Count > 0)
+        // A request can wait for moderation or another writer. Re-evaluate live reservations only
+        // after obtaining the same parent lock used by send/confirm/expire offer transactions.
+        nowUtc = _clock.UtcNow;
+        if (job.JobType == JobType.ProjectDeadline)
         {
-            var hasMaxExpiry = activeOfferExpiries.Any(e => e.HasValue);
-            var maxActiveOfferExpiry = hasMaxExpiry
-                ? activeOfferExpiries.Where(e => e.HasValue).Select(e => DateTime.SpecifyKind(e!.Value, DateTimeKind.Utc)).Max()
-                : default;
+            var errors = new Dictionary<string, string[]>();
+            JobPostingValidationRules.ValidateProjectDeadlineTimes(job.ExpiredAtUtc, job.Deadline, nowUtc, errors);
+            if (errors.Count > 0)
+                throw new ValidationException(errors);
 
-            if (job.ExpiredAtUtc.HasValue)
-            {
-                var expiredAt = DateTime.SpecifyKind(job.ExpiredAtUtc.Value, DateTimeKind.Utc);
-                if (expiredAt <= nowUtc || (hasMaxExpiry && expiredAt < maxActiveOfferExpiry))
-                    throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.JobDeadlineCannotPrecedeActiveOffers);
-            }
-
-            if (job.JobType == JobType.ProjectDeadline && job.Deadline.HasValue)
-            {
-                var deadlineUtc = DateTime.SpecifyKind(job.Deadline.Value, DateTimeKind.Utc);
-                if (deadlineUtc <= nowUtc || (hasMaxExpiry && deadlineUtc < maxActiveOfferExpiry))
-                    throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.JobDeadlineCannotPrecedeActiveOffers);
-            }
+            var offered = await _dbContext.Applications.AsNoTracking()
+                .Where(a => a.JobId == job.Id && a.Status == ApplicationStatus.Offered)
+                .Select(a => new ProjectOfferDeadlineTerms(a.OfferedAtUtc, a.OfferExpiresAtUtc))
+                .ToArrayAsync(cancellationToken);
+            ProjectOfferDeadlineEditPolicy.Validate(parent[0].ExpiredAtUtc, parent[0].Deadline,
+                job.ExpiredAtUtc, job.Deadline, offered, nowUtc);
+        }
+        else if (job.ExpiredAtUtc is { } expiration)
+        {
+            var expiredAt = DateTime.SpecifyKind(expiration, DateTimeKind.Utc);
+            var conflictsWithOffer = await _dbContext.Applications.AsNoTracking().AnyAsync(a =>
+                a.JobId == job.Id && a.Status == ApplicationStatus.Offered &&
+                (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc > nowUtc) &&
+                (expiredAt <= nowUtc || a.OfferExpiresAtUtc > expiredAt), cancellationToken);
+            if (conflictsWithOffer)
+                throw new AppException(ErrorCode.JobDeadlineCannotPrecedeActiveOffers);
         }
         var recurringRows = await _dbContext.JobRecurringShifts.AsNoTracking().Where(r => r.JobId == job.Id).ToArrayAsync(cancellationToken);
         if (recurringRows.Length > 0)
@@ -139,10 +143,12 @@ public class JobRepository : IJobRepository
         }
     }
     private readonly CampusJobDbContext _dbContext;
+    private readonly IClock _clock;
 
-    public JobRepository(CampusJobDbContext dbContext)
+    public JobRepository(CampusJobDbContext dbContext, IClock? clock = null)
     {
         _dbContext = dbContext;
+        _clock = clock ?? new SystemClock();
     }
 
     public async Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
@@ -556,7 +562,7 @@ public class JobRepository : IJobRepository
         if (criteria.IsRemote.HasValue) jobsQuery = jobsQuery.Where(j => j.IsRemote == criteria.IsRemote.Value);
         var jobs = await jobsQuery.AsSplitQuery().ToListAsync(cancellationToken);
         return jobs.Where(job =>
-            CampusJob.Application.Features.Jobs.JobSearchSchedule.Matches(job, criteria) &&
+            CampusJob.Application.Features.Jobs.JobSearchSchedule.Matches(job, criteria, now) &&
             CampusJob.Application.Features.Jobs.JobSearchLocation.Matches(job, criteria)).ToArray();
     }
 

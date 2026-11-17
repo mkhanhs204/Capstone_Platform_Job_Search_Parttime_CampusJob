@@ -2,7 +2,6 @@ using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.AddPortf
 using CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.ReorderPortfolioMedia;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.CreateWorkExperience;
 using CampusJob.Application.Features.JobSeekers.Commands.WorkExperiences.UpdateWorkExperience;
 using CampusJob.Domain.Entities;
@@ -42,16 +41,11 @@ public sealed class JobSeekerCommandSchemaFilter : ISchemaFilter
                             ? "skillId"
                             : null;
 
-        if (context.Type == typeof(UpdateProfileVisibilityCommand))
-            requiredProperty = "profileVisibility";
-
         if (requiredProperty is not null)
             schema.Required.Add(requiredProperty);
 
         if (context.Type == typeof(UpdateProfileSkillsCommand) && schema.Properties.TryGetValue("skills", out var skills))
             skills.Nullable = false;
 
-        if (context.Type == typeof(UpdateProfileVisibilityCommand) && schema.Properties.TryGetValue("profileVisibility", out var visibility))
-            visibility.Nullable = false;
     }
 }

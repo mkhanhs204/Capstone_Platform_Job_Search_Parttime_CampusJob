@@ -203,19 +203,20 @@ public partial class ApplicationMySqlConcurrencyTests
                 other = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift))).Value;
                 await MakeOfferAsync(seed, other);
                 var row = (await seed.Applications.FindAsync(other))!;
-                row.OfferedAtUtc = ApplicationMySqlTestDatabase.Now.AddHours(-12);
-                row.OfferExpiresAtUtc = ApplicationMySqlTestDatabase.Now;
+                row.OfferedAtUtc = ApplicationMySqlTestDatabase.Now.AddHours(-11);
+                row.OfferExpiresAtUtc = ApplicationMySqlTestDatabase.Now.AddHours(1);
                 await seed.SaveChangesAsync();
             }
             await using var firstContext = database.Context();
             await using var secondContext = database.Context();
             var version = await OfferPreviewAsync(firstContext, a, id);
+            var expiryClock = new OfferClock(ApplicationMySqlTestDatabase.Now.AddHours(1));
             var gate = new GateUnitOfWork(new EfUnitOfWork(firstContext)) { Pause = true };
             using var timeout = Timeout();
             Task first = confirmFirst ? Respond(firstContext, a, gate).ConfirmAsync(id, version, timeout.Token) :
-                ExpireOffer(firstContext, gate).HandleAsync(new(other, a.Owner), timeout.Token);
+                ExpireOffer(firstContext, gate, expiryClock).HandleAsync(new(other, a.Owner), timeout.Token);
             await WaitFlushedAsync(first, gate, timeout.Token);
-            var expire = confirmFirst ? ExpireOffer(secondContext).HandleAsync(new(other, a.Owner), timeout.Token) : null;
+            var expire = confirmFirst ? ExpireOffer(secondContext, clock: expiryClock).HandleAsync(new(other, a.Owner), timeout.Token) : null;
             var confirm = !confirmFirst ? Respond(secondContext, a).ConfirmAsync(id, version, timeout.Token) : null;
             Task second = (Task?)expire ?? confirm!;
             try { await database.WaitForRowLockAsync(secondContext, timeout.Token); }

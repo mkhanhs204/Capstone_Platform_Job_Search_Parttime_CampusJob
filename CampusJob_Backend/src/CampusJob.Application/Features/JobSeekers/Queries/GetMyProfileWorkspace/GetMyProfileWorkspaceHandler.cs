@@ -65,8 +65,6 @@ public class GetMyProfileWorkspaceHandler
             jobSeeker.Address,
             new ProfileLocationDto(jobSeeker.Location.Y, jobSeeker.Location.X),
             jobSeeker.SelfIntroduction,
-            jobSeeker.ProfileVisibility,
-            jobSeeker.PublishedAtUtc,
             skills,
             portfolioMedia,
             currentCv)

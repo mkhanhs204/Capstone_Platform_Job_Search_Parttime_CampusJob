@@ -39,10 +39,13 @@ export default function JobDetail({ id }: { id: number }) {
   const { user, saved = [], removedSavedIds = [] } = useStore()
   const userId = user?.id
   const isSeeker = user?.role === "seeker"
+  const authSession = actions.getAuthSessionVersion()
 
   const requestScope = useRef(0)
   const jobRequestRef = useRef(0)
   const cvRequestRef = useRef(0)
+  const contextRequestRef = useRef(0)
+  const contextAbortRef = useRef<AbortController | null>(null)
   const applyRequestRef = useRef(0)
   const applyLockRef = useRef(false)
 
@@ -78,6 +81,11 @@ export default function JobDetail({ id }: { id: number }) {
   const [modal, setModal] = useState<null | "apply" | "report">(null)
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null)
   const [myApps, setMyApps] = useState<ApplicationSummaryDto[]>([])
+  const [loadingApplications, setLoadingApplications] = useState(true)
+  const [applicationsError, setApplicationsError] = useState("")
+  const [applicationsReadyKey, setApplicationsReadyKey] = useState("")
+  const contextKey = `${authSession}:${userId ?? ""}:${id}`
+  const seekerContextReady = isSeeker && applicationsReadyKey === contextKey
 
   // Optional CV attachment & Cover Note states
   const [currentCv, setCurrentCv] = useState<CurrentCvDto | null>(null)
@@ -98,8 +106,9 @@ export default function JobDetail({ id }: { id: number }) {
   const shifts: JobShiftOptionDto[] = useMemo(() => isRecurringJob ? (jobDetail?.recurringShifts ?? []).map(r=>({id:r.id,workDate:r.startDate,startTime:r.startTime,endTime:r.endTime,vacancies:r.vacancies,remainingVacancies:r.availableVacancies})) : jobDetail?.shifts ?? [], [jobDetail,isRecurringJob])
 
   const isCurrentRequest = useCallback(
-    (scope: number) => requestScope.current === scope && actions.isCurrentUser(userId),
-    [userId],
+    (scope: number) => requestScope.current === scope && actions.isCurrentUser(userId) &&
+      actions.getAuthSessionVersion() === authSession,
+    [userId, authSession],
   )
 
   const loadJobDetail = useCallback(async () => {
@@ -179,33 +188,46 @@ export default function JobDetail({ id }: { id: number }) {
     }
   }, [isCurrentRequest, isSeeker, userId])
 
-  const loadSeekerContext = useCallback(async () => {
+  const loadMyApplications = useCallback(async () => {
+    contextAbortRef.current?.abort()
+    const controller = new AbortController()
+    contextAbortRef.current = controller
+    const request = ++contextRequestRef.current
     if (!userId || !isSeeker || !actions.isCurrentUser(userId)) {
       setMyApps([])
-      setCurrentCv(null)
-      setCvLoadError("")
-      setConfirmApplyWithoutCvOnError(false)
-      setAttachCv(false)
+      setApplicationsReadyKey("")
+      setLoadingApplications(false)
+      setApplicationsError("")
       return
     }
     const scope = requestScope.current
-
-    const [appsOutcome] = await Promise.allSettled([
-      applicationsApi.getSeekerApplications({ pageNumber: 1, pageSize: 50 }),
-      loadCurrentCvOnly(),
-    ])
-
-    if (!isCurrentRequest(scope)) return
-
-    if (appsOutcome.status === "fulfilled") {
-      setMyApps(appsOutcome.value.items)
+    const current = () => isCurrentRequest(scope) && request === contextRequestRef.current && !controller.signal.aborted
+    setLoadingApplications(true)
+    setApplicationsReadyKey("")
+    setApplicationsError("")
+    setMyApps([])
+    try {
+      const items = await applicationsApi.getApplicationsForJob(id, controller.signal)
+      if (!current()) return
+      setMyApps(items)
+      setApplicationsReadyKey(contextKey)
+    } catch (error) {
+      if (!current()) return
+      setApplicationsError(getApplicationErrorMessage(error))
+    } finally {
+      if (current()) setLoadingApplications(false)
     }
-  }, [isCurrentRequest, isSeeker, loadCurrentCvOnly, userId])
+  }, [contextKey, id, isCurrentRequest, isSeeker, userId])
+
+  const loadSeekerContext = useCallback(async () => {
+    await Promise.all([loadMyApplications(), loadCurrentCvOnly()])
+  }, [loadMyApplications, loadCurrentCvOnly])
 
   useEffect(() => {
     requestScope.current += 1
     jobRequestRef.current += 1
     cvRequestRef.current += 1
+    contextRequestRef.current += 1
     applyRequestRef.current += 1
     applyLockRef.current = false
     setSubmittingApply(false)
@@ -218,10 +240,13 @@ export default function JobDetail({ id }: { id: number }) {
     setModal(null)
     setJobDetail(null)
     setSelectedShiftId(null)
+    setMyApps([])
+    setApplicationsReadyKey("")
     void loadJobDetail()
     void loadSeekerContext()
     return () => {
       requestScope.current += 1
+      contextAbortRef.current?.abort()
     }
   }, [id, userId, loadJobDetail, loadSeekerContext])
 
@@ -394,6 +419,7 @@ export default function JobDetail({ id }: { id: number }) {
   )
 
   const openApplyModal = (preferredShiftId?: number) => {
+    if (!seekerContextReady || loadingApplications) return
     setErr("")
     setDone("")
     if (
@@ -417,6 +443,7 @@ export default function JobDetail({ id }: { id: number }) {
   }
 
   const canSubmitApply =
+    seekerContextReady &&
     !submittingApply &&
     !loadingJob &&
     !jobLoadError &&
@@ -432,6 +459,11 @@ export default function JobDetail({ id }: { id: number }) {
   const submitApply = async () => {
     if (applyLockRef.current || submittingApply) return
     setErr("")
+
+    if (!seekerContextReady || loadingApplications) {
+      setErr("Chưa xác nhận đầy đủ các đơn đã nộp. Vui lòng tải lại trước khi ứng tuyển.")
+      return
+    }
 
     if (loadingJob || jobLoadError || (isProjectJob ? projectUnavailable : shifts.length === 0)) {
       setErr("Chưa tải được danh sách ca làm việc hợp lệ. Vui lòng thử tải lại trước khi gửi đơn.")
@@ -536,6 +568,17 @@ export default function JobDetail({ id }: { id: number }) {
             {jobTitle}
           </span>
         </nav>
+
+        {isSeeker && (loadingApplications || applicationsError) && (
+          <div role={applicationsError ? "alert" : "status"} className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm ${applicationsError ? "bg-danger/10 text-danger" : "bg-sky text-navy"}`}>
+            <span>{applicationsError || "Đang kiểm tra đầy đủ các đơn đã nộp cho tin này..."}</span>
+            {applicationsError && (
+              <button type="button" onClick={() => void loadMyApplications()} className="font-semibold underline cursor-pointer">
+                Thử lại kiểm tra đơn đã nộp
+              </button>
+            )}
+          </div>
+        )}
 
         {jobLoadError && (
           <div
@@ -961,7 +1004,7 @@ export default function JobDetail({ id }: { id: number }) {
                         <Button
                           type="button"
                           variant="ghost"
-                          disabled={loadingJob || Boolean(jobLoadError)}
+                          disabled={loadingJob || Boolean(jobLoadError) || !seekerContextReady}
                           onClick={() => openApplyModal()}
                           className="!px-4 !py-2 text-xs font-bold border border-brand/30 text-brand hover:bg-sky cursor-pointer"
                         >
@@ -1040,7 +1083,7 @@ export default function JobDetail({ id }: { id: number }) {
                               <Button
                                 type="button"
                                 variant="ghost"
-                                disabled={loadingJob || Boolean(jobLoadError)}
+                                disabled={loadingJob || Boolean(jobLoadError) || !seekerContextReady}
                                 onClick={() => openApplyModal(s.id)}
                                 className="!px-4 !py-2 text-xs font-bold border border-brand/30 text-brand hover:bg-sky cursor-pointer"
                               >
@@ -1125,12 +1168,16 @@ export default function JobDetail({ id }: { id: number }) {
                 ) : user ? (
                   <button
                     type="button"
-                    disabled={loadingJob || Boolean(jobLoadError) || (isProjectJob ? projectUnavailable : availableShiftsForApply.length === 0)}
+                    disabled={loadingJob || Boolean(jobLoadError) || !seekerContextReady || (isProjectJob ? projectUnavailable : availableShiftsForApply.length === 0)}
                     onClick={() => openApplyModal()}
                     className="w-full rounded-full bg-[#ffd426] hover:bg-[#fed012] text-gray-950 font-extrabold text-center py-3.5 px-6 shadow-md transition text-sm sm:text-base cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2"
                   >
                     <span>
-                      {loadingJob
+                      {loadingApplications && isSeeker
+                        ? "Đang kiểm tra đơn đã nộp..."
+                        : applicationsError
+                          ? "Chưa kiểm tra được đơn đã nộp"
+                          : loadingJob
                         ? "Đang tải ca làm..."
                         : (isProjectJob ? projectUnavailable : availableShiftsForApply.length === 0)
                           ? "Hiện chưa có ca trống"

@@ -1,4 +1,5 @@
-import { formatWorkSummary } from "../../api/applicationWork"
+import { filterSavedJobs, formatSavedSalary, SAVED_SALARY_UNITS, SAVED_SALARY_LABELS, type SavedSalaryUnit, type SavedSortOrder } from "../../utils/savedJobs"
+import { formatWorkSummary, formatWithdrawalWarning, type ApplicationWork } from "../../api/applicationWork"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AI_SCREENING_STATUS_META,
@@ -33,7 +34,7 @@ import { actions, useStore } from "../../store"
 
 const PAGE_SIZE = 10
 const SAVED_PAGE_SIZE = 6
-type SavedSortOrder = "newest" | "salary-desc" | "salary-asc" | "title"
+type WithdrawTarget = Pick<ApplicationSummaryDto, "id" | "jobTitle" | "companyName"> & ApplicationWork
 
 const QUICK_STATUS_FILTERS: ReadonlyArray<{ value: "" | ApplicationStatus; label: string }> = [
   { value: "", label: "Tất cả" },
@@ -49,7 +50,7 @@ export default function Applications({
 }: {
   initialTab: "applied" | "offers" | "saved"
 }) {
-  const { user, saved, savedItems } = useStore()
+  const { user, saved, savedItems, savedStatus, savedError } = useStore()
   const userId = user?.id
   const [tab, setTab] = useState<"applied" | "offers" | "saved">(initialTab)
 
@@ -91,14 +92,7 @@ export default function Applications({
   const [cvAccessError, setCvAccessError] = useState("")
 
   // 09.04 — Withdraw confirmation modal state
-  const [withdrawTarget, setWithdrawTarget] = useState<{
-    id: number
-    jobTitle: string
-    companyName: string
-    workDate: string
-    startTime: string
-    endTime: string
-  } | null>(null)
+  const [withdrawTarget, setWithdrawTarget] = useState<WithdrawTarget | null>(null)
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawError, setWithdrawError] = useState("")
 
@@ -130,6 +124,7 @@ export default function Applications({
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCat, setSelectedCat] = useState("all")
   const [minPayFilter, setMinPayFilter] = useState(0)
+  const [salaryUnitFilter, setSalaryUnitFilter] = useState<SavedSalaryUnit | "all">("all")
   const [sortOrder, setSortOrder] = useState<SavedSortOrder>("newest")
   const [currentPage, setCurrentPage] = useState(1)
 
@@ -339,6 +334,8 @@ export default function Applications({
     setOfferImpactReloadedNotice("")
     setAcknowledgedImpactVersion(null)
     setConfirmingDecline(false)
+    setSalaryUnitFilter("all")
+    setMinPayFilter(0)
 
     if (!userId) {
       setLoadingList(false)
@@ -594,14 +591,7 @@ export default function Applications({
     }
   }
 
-  const promptWithdraw = (target: {
-    id: number
-    jobTitle: string
-    companyName: string
-    workDate: string
-    startTime: string
-    endTime: string
-  }) => {
+  const promptWithdraw = (target: WithdrawTarget) => {
     setWithdrawError("")
     setWithdrawTarget(target)
   }
@@ -663,51 +653,12 @@ export default function Applications({
   // Reset page when filter changes
   useEffect(() => {
     setCurrentPage(1)
-  }, [userId, searchQuery, selectedCat, minPayFilter, sortOrder])
+  }, [userId, searchQuery, selectedCat, minPayFilter, salaryUnitFilter, sortOrder])
 
-  // Filter & Sort saved jobs
-  const filteredSavedJobs = useMemo(() => {
-    let list = [...savedJobs]
-
-    // 1. Text search
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim()
-      list = list.filter(
-        (j) =>
-          j.title.toLowerCase().includes(q) ||
-          j.companyName.toLowerCase().includes(q) ||
-          j.address.toLowerCase().includes(q) ||
-          j.categoryName?.toLowerCase().includes(q)
-      )
-    }
-
-    // 2. Category filter
-    if (selectedCat !== "all") {
-      list = list.filter((j) => j.categoryName === selectedCat)
-    }
-
-    // 3. Min pay filter
-    if (minPayFilter > 0) {
-      list = list.filter((j) => (j.salaryPerHour ?? 0) >= minPayFilter)
-    }
-
-    // 4. Sort
-    list.sort((a, b) => {
-      if (sortOrder === "salary-desc") {
-        return (b.salaryPerHour ?? 0) - (a.salaryPerHour ?? 0)
-      }
-      if (sortOrder === "salary-asc") {
-        return (a.salaryPerHour ?? 0) - (b.salaryPerHour ?? 0)
-      }
-      if (sortOrder === "title") {
-        return a.title.localeCompare(b.title, "vi")
-      }
-      // The saved-jobs endpoint returns the newest saves first.
-      return 0
-    })
-
-    return list
-  }, [savedJobs, searchQuery, selectedCat, minPayFilter, sortOrder])
+  // Amounts are comparable only within the same declared salary unit.
+  const filteredSavedJobs = useMemo(() => filterSavedJobs(savedJobs, {
+    query: searchQuery, category: selectedCat, salaryUnit: salaryUnitFilter, minPay: minPayFilter, sort: sortOrder,
+  }), [savedJobs, searchQuery, selectedCat, salaryUnitFilter, minPayFilter, sortOrder])
 
   // Pagination calculation
   const totalItems = filteredSavedJobs.length
@@ -716,12 +667,13 @@ export default function Applications({
   const savedPageOffset = (visibleSavedPage - 1) * SAVED_PAGE_SIZE
   const paginatedJobs = filteredSavedJobs.slice(savedPageOffset, savedPageOffset + SAVED_PAGE_SIZE)
 
-  const hasActiveFilters = searchQuery.trim() !== "" || selectedCat !== "all" || minPayFilter > 0 || sortOrder !== "newest"
+  const hasActiveFilters = searchQuery.trim() !== "" || selectedCat !== "all" || minPayFilter > 0 || salaryUnitFilter !== "all" || sortOrder !== "newest"
 
   const handleResetFilters = () => {
     setSearchQuery("")
     setSelectedCat("all")
     setMinPayFilter(0)
+    setSalaryUnitFilter("all")
     setSortOrder("newest")
     setCurrentPage(1)
   }
@@ -962,16 +914,7 @@ export default function Applications({
                               <button
                                 type="button"
                                 disabled={withdrawing}
-                                onClick={() =>
-                                  promptWithdraw({
-                                    id: item.id,
-                                    jobTitle: item.jobTitle,
-                                    companyName: item.companyName,
-                                    workDate: item.workDate,
-                                    startTime: item.startTime,
-                                    endTime: item.endTime,
-                                  })
-                                }
+                                onClick={() => promptWithdraw(item)}
                                 className="text-xs font-semibold text-danger hover:underline disabled:opacity-50"
                               >
                                 Rút hồ sơ
@@ -1300,7 +1243,16 @@ export default function Applications({
       {/* TAB 2: ĐÃ LƯU (SAVED JOBS WITH SEARCH, FILTERS & PAGINATION - SRS MỤC 5.7) */}
       {tab === "saved" && (
         <div>
-          {savedJobs.length === 0 ? (
+          {savedError && (
+            <div role="alert" className="mb-4 rounded-2xl border border-danger/25 bg-danger/5 p-4 text-sm text-danger">
+              <p>{savedError}</p>
+              {savedJobs.length > 0 && <p className="mt-1">Đang hiển thị dữ liệu đã tải trước đó; danh sách mới nhất chưa được xác nhận.</p>}
+              <Button type="button" variant="ghost" disabled={savedStatus === "loading"} onClick={() => void actions.fetchSavedJobs()} className="mt-2 !px-3 !py-1.5">Thử lại</Button>
+            </div>
+          )}
+          {savedJobs.length === 0 && (savedStatus === "idle" || savedStatus === "loading") ? (
+            <Card><p role="status" className="text-sm text-ink-soft">Đang tải danh sách việc làm đã lưu...</p></Card>
+          ) : savedJobs.length === 0 && savedStatus === "error" ? null : savedJobs.length === 0 ? (
             <Empty
               title="Chưa có tin nào được lưu"
               text="Nhấn biểu tượng bookmark “Lưu tin” trên trang việc làm hoặc chi tiết để xem lại sau."
@@ -1350,19 +1302,21 @@ export default function Applications({
                     </select>
                   </div>
 
-                  {/* Lọc mức lương tối thiểu */}
+                  {/* Chọn cùng đơn vị trước khi so sánh số tiền. */}
                   <div>
-                    <select
-                      value={minPayFilter}
-                      onChange={(e) => setMinPayFilter(Number(e.target.value))}
-                      className="w-full rounded-xl border border-rule bg-white px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-                    >
-                      <option value={0}>Mọi mức lương</option>
-                      <option value={20000}>Từ 20.000đ/giờ</option>
-                      <option value={25000}>Từ 25.000đ/giờ</option>
-                      <option value={30000}>Từ 30.000đ/giờ</option>
-                      <option value={35000}>Từ 35.000đ/giờ</option>
+                    <select aria-label="Đơn vị lương" value={salaryUnitFilter}
+                      onChange={e => { setSalaryUnitFilter(e.target.value as SavedSalaryUnit | "all"); setMinPayFilter(0) }}
+                      className="w-full rounded-xl border border-rule bg-white px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none">
+                      <option value="all">Tất cả đơn vị lương</option>
+                      {SAVED_SALARY_UNITS.map(unit => <option key={unit} value={unit}>Theo {SAVED_SALARY_LABELS[unit]}</option>)}
                     </select>
+                  </div>
+                  <div>
+                    <input aria-label="Mức lương tối thiểu" type="number" min="0" step="any" value={minPayFilter || ""}
+                      disabled={salaryUnitFilter === "all"}
+                      onChange={e => setMinPayFilter(Math.max(0, Number(e.target.value) || 0))}
+                      placeholder={salaryUnitFilter === "all" ? "Chọn đơn vị để lọc lương" : 'Tối thiểu (đ/' + SAVED_SALARY_LABELS[salaryUnitFilter] + ')'}
+                      className="w-full rounded-xl border border-rule bg-white px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none disabled:bg-snow disabled:text-ink-soft" />
                   </div>
 
                   {/* Sắp xếp */}
@@ -1380,6 +1334,9 @@ export default function Applications({
                   </div>
                 </div>
 
+                {salaryUnitFilter === "all" && (sortOrder === "salary-asc" || sortOrder === "salary-desc") && (
+                  <p className="mt-2 text-xs text-ink-soft">Nhóm theo đơn vị lương; chỉ so sánh số tiền trong cùng đơn vị.</p>
+                )}
                 {/* Dòng tóm tắt kết quả lọc */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule/60 pt-3 text-xs text-ink-soft">
                   <div className="flex items-center gap-2">
@@ -1416,10 +1373,10 @@ export default function Applications({
                   </button>
                 </div>
               ) : (
-                <ul className="grid gap-4 md:grid-cols-2">
+                <ul aria-label="Danh sách việc làm đã lưu" className="grid gap-4 md:grid-cols-2">
                   {paginatedJobs.map((j) => (
                     <li key={j.jobId} className="relative flex flex-col justify-between">
-                      <JobCard j={j} />
+                      <JobCard j={{ ...j, salaryDisplay: formatSavedSalary(j) }} />
                       <div className="mt-2 flex items-center justify-between px-3">
                         <button
                           type="button"
@@ -1778,16 +1735,7 @@ export default function Applications({
                       type="button"
                       variant="ghost"
                       disabled={withdrawing}
-                      onClick={() =>
-                        promptWithdraw({
-                          id: detail.id,
-                          jobTitle: detail.jobTitle,
-                          companyName: detail.companyName,
-                          workDate: detail.workDate,
-                          startTime: detail.startTime,
-                          endTime: detail.endTime,
-                        })
-                      }
+                      onClick={() => promptWithdraw(detail)}
                       className="!border-danger/30 !px-4 !py-2 text-xs !text-danger hover:!border-danger"
                     >
                       Rút hồ sơ
@@ -2154,19 +2102,16 @@ export default function Applications({
           <p className="text-sm leading-relaxed text-ink-soft">
             Bạn có chắc chắn muốn rút đơn ứng tuyển cho vị trí{" "}
             <strong className="text-navy">{withdrawTarget.jobTitle}</strong> tại{" "}
-            <strong className="text-navy">{withdrawTarget.companyName}</strong> (ca{" "}
+            <strong className="text-navy">{withdrawTarget.companyName}</strong> ({" "}
             <strong className="text-navy">
-              {formatShiftWindowVi(
-                withdrawTarget.workDate,
-                withdrawTarget.startTime,
-                withdrawTarget.endTime,
-              )}
+              {formatWorkSummary(withdrawTarget)}
             </strong>
             )?
           </p>
           <p className="mt-2 text-xs text-ink-soft">
             Sau khi rút, đơn ứng tuyển sẽ chuyển sang trạng thái <strong>Đã rút hồ sơ</strong> và
-            nhà tuyển dụng sẽ không còn tiếp tục xét duyệt đơn này.
+            nhà tuyển dụng sẽ không còn tiếp tục xét duyệt đơn này.{" "}
+            <strong>{formatWithdrawalWarning(withdrawTarget)}</strong>
           </p>
           {withdrawError && (
             <p

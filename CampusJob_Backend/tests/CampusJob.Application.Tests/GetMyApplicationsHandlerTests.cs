@@ -12,6 +12,34 @@ namespace CampusJob.Application.Tests;
 public class GetMyApplicationsHandlerTests
 {
     [Fact]
+    public async Task JobFilterIsAppliedBeforeCountingAndPagingAndIncludesWithdrawnOwnedRows()
+    {
+        var repository = new FakeApplicationRepository();
+        for (var id = 1; id <= 55; id++)
+            repository.Applications.Add(new ApplicationEntity { Id = id, JobSeekerId = "owner", JobId = 10 });
+        repository.Applications[50].MoveToTestStatus(ApplicationStatus.Withdrawn);
+        repository.Applications.Add(new ApplicationEntity { Id = 100, JobSeekerId = "other", JobId = 10 });
+        repository.Applications.Add(new ApplicationEntity { Id = 101, JobSeekerId = "owner", JobId = 20 });
+        var handler = new GetMyApplicationsHandler(repository, new FakeCurrentUser(true, "owner"));
+        var page = (await handler.HandleAsync(new(2, 50, JobId: 10))).Value;
+        Assert.Equal(55, page.TotalCount);
+        Assert.Equal(new long[] { 51, 52, 53, 54, 55 }, page.Items.Select(item => item.Id));
+        Assert.Equal(ApplicationStatus.Withdrawn, page.Items.First().Status);
+        Assert.All(page.Items, item => Assert.Equal("owner", item.JobSeekerId));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task InvalidJobFilterIsRejectedBeforeRepositoryRead(long jobId)
+    {
+        var handler = new GetMyApplicationsHandler(null!, new FakeCurrentUser(true, "owner"));
+        var error = await Assert.ThrowsAsync<CampusJob.Application.Common.Exceptions.AppException>(
+            () => handler.HandleAsync(new(JobId: jobId)));
+        Assert.Same(CampusJob.Application.Common.Exceptions.ErrorCode.ApplicationTargetInvalid, error.ErrorCode);
+    }
+
+    [Fact]
     public async Task HandleAsync_WhenApplicationsExist_ShouldMapAllFieldsIncludingJobAndRecruiter()
     {
         // Arrange
@@ -175,8 +203,13 @@ public class GetMyApplicationsHandlerTests
 
         public Task<(IReadOnlyList<ApplicationEntity> Items, int TotalCount)> GetMyApplicationsPagedAsync(
             string seekerId, ApplicationStatus? status, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+            => GetMyApplicationsPagedAsync(seekerId, status, pageNumber, pageSize, null, cancellationToken);
+
+        public Task<(IReadOnlyList<ApplicationEntity> Items, int TotalCount)> GetMyApplicationsPagedAsync(
+            string seekerId, ApplicationStatus? status, int pageNumber, int pageSize, long? jobId, CancellationToken cancellationToken = default)
         {
             var query = Applications.Where(a => a.JobSeekerId == seekerId);
+            if (jobId.HasValue) query = query.Where(a => a.JobId == jobId.Value || a.JobId == 0 && a.JobTimeSlot?.JobId == jobId.Value);
             if (status.HasValue) query = query.Where(a => a.Status == status.Value);
             var list = query.ToList();
             var paged = list.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();

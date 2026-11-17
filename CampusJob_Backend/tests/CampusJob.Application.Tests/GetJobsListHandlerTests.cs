@@ -217,8 +217,8 @@ public class GetJobsListHandlerTests
         Assert.True(result.IsSuccess);
         var items = result.Value.Items.ToList();
         Assert.Equal(1, items[0].AvailableShiftsCount);
-        // Next shift should be tomorrow's shift
-        Assert.Equal(fullShift.WorkDate, items[0].NextWorkDate);
+        // The displayed occurrence must still have available seats.
+        Assert.Equal(availableShift.WorkDate, items[0].NextWorkDate);
     }
 
     [Fact]

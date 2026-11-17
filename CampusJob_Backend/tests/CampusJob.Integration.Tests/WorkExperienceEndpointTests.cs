@@ -161,8 +161,6 @@ public partial class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase da
         Assert.Equal(6, preview.WorkExperiences.Count);
         Assert.Equal(new[] { "Role 0", "Role 5", "Role 4", "Role 3", "Role 2", "Role 1" }, workspace.WorkExperiences.Select(e => e.Role));
         Assert.Equal(workspace.WorkExperiences.Select(e => e.Id), preview.WorkExperiences.Select(e => e.Id));
-        Assert.Equal(ProfileVisibility.Hidden, workspace.ProfileVisibility);
-        Assert.Null(workspace.PublishedAtUtc);
         var repo = new JobSeekerWorkExperienceRepository(context);
         var (first, total) = await repo.ListOwnedAsync(scenario.Owner, 1, 2);
         var (second, _) = await repo.ListOwnedAsync(scenario.Owner, 2, 2);
@@ -221,7 +219,7 @@ public partial class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase da
         Assert.False(await context.JobSeekerWorkExperiences.AsNoTracking().AnyAsync(e => e.Id == item.Id));
     }
 
-    private async Task<WebApplication> HostAsync()
+    private async Task<WebApplication> HostAsync(CampusJob.Application.Abstractions.ExternalServices.IWorkExperienceEvidenceStorage? evidenceStorage = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
@@ -240,7 +238,7 @@ public partial class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase da
         builder.Services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
         builder.Services.AddScoped<IJobSeekerWorkExperienceRepository, JobSeekerWorkExperienceRepository>();
         builder.Services.AddScoped<IWorkExperienceEvidenceRepository, WorkExperienceEvidenceRepository>();
-        builder.Services.AddSingleton<CampusJob.Application.Abstractions.ExternalServices.IWorkExperienceEvidenceStorage>(_evidenceStorage);
+        builder.Services.AddSingleton<CampusJob.Application.Abstractions.ExternalServices.IWorkExperienceEvidenceStorage>(evidenceStorage ?? _evidenceStorage);
         builder.Services.AddScoped<IJobRepository, JobRepository>();
         builder.Services.AddScoped<IApplicationRepository, ApplicationRepository>();
         builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();

@@ -20,10 +20,11 @@ public static class OfferImpactCalculator
     public static bool SeekerOverlaps(JobApplication selected, JobApplication other) => other.Id != selected.Id &&
         other.JobSeekerId == selected.JobSeekerId && ApplicationWorkSchedule.Overlaps(selected, other);
 
-    public static OfferImpactDto Calculate(JobApplication selected, IReadOnlyList<JobApplication> candidates)
+    public static OfferImpactDto Calculate(JobApplication selected, IReadOnlyList<JobApplication> candidates, DateTime nowUtc)
     {
         var rows = candidates.Where(other => SeekerOverlaps(selected, other) &&
-            other.Status is ApplicationStatus.Pending or ApplicationStatus.Offered or ApplicationStatus.Confirmed)
+            (other.Status is ApplicationStatus.Pending or ApplicationStatus.Confirmed ||
+             other.Status == ApplicationStatus.Offered && OfferDeadlinePolicy.Evaluate(other, nowUtc).CanRespond))
             .OrderBy(other => other.Id).ToArray();
         var canonical = new
         {

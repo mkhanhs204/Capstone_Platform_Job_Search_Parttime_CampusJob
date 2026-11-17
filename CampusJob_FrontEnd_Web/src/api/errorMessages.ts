@@ -1,4 +1,21 @@
 // API codes remain stable even when the server's English wording changes.
+/** Field keys used by the recruiter posting form for active-offer deadline conflicts. */
+export function getProjectDeadlineEditErrorField(code: unknown): "deadline" | "projectDeadline" | null {
+  const value = Number(code)
+  return value === 4022 ? "deadline" : value === 4021 ? "projectDeadline" : null
+}
+
+export function getProjectDeadlineValidationErrors(errors: Record<string, string>): Record<string, string> {
+  const fields: Record<string, string> = {}
+  if (errors.expiredatutc === "Job expiration time must be in the future.") {
+    fields.deadline = "Hạn đóng nhận hồ sơ đã qua trong lúc lưu. Vui lòng chọn thời điểm mới."
+  }
+  if (errors.deadline === "Project deadline must be in the future.") {
+    fields.projectDeadline = "Hạn bàn giao đã qua trong lúc lưu. Vui lòng chọn thời điểm mới."
+  }
+  return fields
+}
+
 const accountErrors = [
   [6004, "The post was not found.", "Bài viết không còn tồn tại hoặc đã bị xóa."],
   [6012, "Post content must not exceed 1000 characters.", "Bài viết không được vượt quá 1.000 ký tự."],
@@ -68,6 +85,9 @@ const recruiterErrors = [
   [4017, "Cannot close a job posting that is currently under moderation review or requires changes.", "Không thể đóng tin tuyển dụng đang trong quá trình kiểm duyệt hoặc đang yêu cầu chỉnh sửa."],
   [4018, "Cannot close this job posting while there are active offers awaiting candidate response.", "Không thể đóng tin tuyển dụng khi vẫn còn lời mời nhận việc đang chờ ứng viên phản hồi."],
   [4019, "Cannot shorten the job expiration or project deadline earlier than an active offer's response deadline.", "Không thể rút ngắn hạn tin tuyển dụng hoặc hạn nộp dự án sớm hơn thời hạn phản hồi của lời mời đang chờ."],
+  [4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", "Không thể chỉnh sửa tin tuyển dụng vì đã có ứng viên nộp hồ sơ. Bạn có thể đóng tin hoặc tạo tin mới."],
+  [4021, "The delivery deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn bàn giao vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
+  [4022, "The recruitment deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn nhận hồ sơ vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
 
   // --- 07: AI Moderation & Reviews (7001 - 7203) ---
   [7001, "The content was flagged by automated moderation for policy review.", "Nội dung tin tuyển dụng có dấu hiệu vi phạm chính sách cộng đồng, vui lòng kiểm tra lại."],
@@ -77,6 +97,8 @@ const recruiterErrors = [
 ] as const
 
 const mediaErrors = [
+  [2038, "Idempotency-Key must contain 1 to 128 printable characters without control characters.", "Mã định danh thao tác Portfolio không hợp lệ. Vui lòng thử lại."],
+  [2039, "Idempotency-Key was already used with a different portfolio payload.", "Thao tác này đã dùng mã cho một nội dung khác. Hệ thống đã tạo thao tác mới, vui lòng gửi lại."],
   [8201, "Media storage is not configured.", "Dịch vụ lưu trữ chưa được cấu hình. Vui lòng liên hệ quản trị viên."],
   [8202, "The media file could not be uploaded. Please try again later.", "Không thể tải tệp lên lúc này. Vui lòng thử lại sau."],
   [8203, "The media file could not be removed from storage.", "Chưa thể xóa tệp khỏi dịch vụ lưu trữ. Vui lòng thử lại sau."],
@@ -97,7 +119,7 @@ const experienceErrors = [
   [2053, "An evidence image must not exceed 10 MB.", "Ảnh bằng chứng không được vượt quá 10 MB."],
   [2054, "Evidence must be JPEG, PNG, or WEBP with matching extension, content type, and file content.", "Bằng chứng phải là ảnh JPEG, PNG hoặc WEBP đúng định dạng."],
   [2055, "Evidence file name must contain 1 to 255 characters without control characters.", "Tên ảnh phải từ 1 đến 255 ký tự và không chứa ký tự điều khiển."],
-  [2056, "The evidence storage reference is invalid.", "Tham chiếu ảnh không hợp lệ. Vui lòng liên hệ quản trị viên."],
+  [2056, "The evidence storage reference is invalid.", "Tệp bằng chứng không hợp lệ. Vui lòng xóa mục ảnh lỗi và tải lại ảnh bằng chứng."],
 ] as const
 const allErrors = [...accountErrors, ...recruiterErrors, ...mediaErrors, ...experienceErrors]
 

@@ -76,7 +76,6 @@ class ApiEndpoints {
   static const String profilePreview = '/job-seekers/me/profile/preview';
   static const String profileSelfIntroduction =
       '/job-seekers/me/profile/self-introduction';
-  static const String profileVisibility = '/job-seekers/me/profile/visibility';
   static const String profileAddress = '/job-seekers/me/address';
   static const String profileSkillOptions =
       '/job-seekers/me/profile/skills/options';

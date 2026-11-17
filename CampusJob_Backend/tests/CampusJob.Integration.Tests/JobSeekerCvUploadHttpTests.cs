@@ -36,7 +36,7 @@ public partial class JobSeekerCommandBindingTests
         if (!replace) Assert.EndsWith(ProfilePath + "/cv", response.Headers.Location!.ToString());
         var dto = await response.Content.ReadFromJsonAsync<CurrentCvDto>();
         var cv = _store.Profile.JobSeekerCv!;
-        Assert.Equal(new CurrentCvDto(cv.Id, "CV.PDF", _visibilityClock.UtcNow), dto);
+        Assert.Equal(new CurrentCvDto(cv.Id, "CV.PDF", _profileClock.UtcNow), dto);
         if (replace) Assert.Same(oldCv, cv);
         Assert.Equal(_cvStorage.UploadedReference, cv.FileUrl);
         Assert.Equal("jobseeker-1", _cvStorage.Owner);
