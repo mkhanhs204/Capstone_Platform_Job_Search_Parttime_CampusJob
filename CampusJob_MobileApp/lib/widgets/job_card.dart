@@ -206,46 +206,59 @@ class JobCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.payments_outlined,
-                          size: 16, color: AppColors.primary),
-                      const SizedBox(width: 5),
-                      Text(
-                        CurrencyFormatter.formatSalaryDisplay(
-                          salaryDisplay: job.salaryDisplay,
-                          salaryType: job.salaryType,
-                          salary: job.salary,
-                          salaryPerHour: job.salaryPerHour,
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.payments_outlined,
+                            size: 16, color: AppColors.primary),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            CurrencyFormatter.formatSalaryDisplay(
+                              salaryDisplay: job.salaryDisplay,
+                              salaryType: job.salaryType,
+                              salary: job.salary,
+                              salaryPerHour: job.salaryPerHour,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
+                          ),
                         ),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined,
-                          size: 15, color: AppColors.textMuted),
-                      const SizedBox(width: 2),
-                      Text(
-                        job.distanceKm != null
-                            ? LocationService.formatDistance(job.distanceKm)
-                            : job.address.isNotEmpty
-                                ? job.address
-                                : 'Chưa rõ khoảng cách',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textMuted,
-                          fontWeight: FontWeight.w500,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        const Icon(Icons.location_on_outlined,
+                            size: 15, color: AppColors.textMuted),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: Text(
+                            job.distanceKm != null
+                                ? LocationService.formatDistance(job.distanceKm)
+                                : job.address.isNotEmpty
+                                    ? job.address
+                                    : 'Chưa rõ khoảng cách',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),

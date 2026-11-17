@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/application_provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/job_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/recruiter_provider.dart';
 import '../widgets/adaptive_role_shell.dart';
-import 'applications/my_applications_screen.dart';
 import 'community/community_feed_screen.dart';
-import 'guest/guest_portal_screen.dart';
+import 'guest/guest_account_screen.dart';
+import 'home/home_screen.dart';
 import 'jobs/job_discovery_screen.dart';
+import 'jobs/saved_jobs_screen.dart';
 import 'notifications/notifications_screen.dart';
 import 'profile/profile_screen.dart';
 import 'recruiter/recruiter_account_screen.dart';
@@ -27,6 +29,13 @@ class MainNavScreen extends StatefulWidget {
 class _MainNavScreenState extends State<MainNavScreen> {
   int _currentIndex = 0;
   String? _lastRole;
+
+  void _selectTab(int idx, {required bool isGuest, required bool isRecruiter}) {
+    setState(() => _currentIndex = idx);
+    if (!isGuest && !isRecruiter && idx == 3) {
+      context.read<JobProvider>().fetchSavedJobs();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,30 +56,7 @@ class _MainNavScreenState extends State<MainNavScreen> {
     late final List<RoleNavItem> navItems;
     late final List<Widget> screens;
 
-    if (isGuest) {
-      navItems = const [
-        RoleNavItem(
-          label: 'Khám phá',
-          icon: Icons.explore_outlined,
-          selectedIcon: Icons.explore_rounded,
-        ),
-        RoleNavItem(
-          label: 'Cộng đồng',
-          icon: Icons.forum_outlined,
-          selectedIcon: Icons.forum_rounded,
-        ),
-        RoleNavItem(
-          label: 'Tuyển dụng',
-          icon: Icons.business_center_outlined,
-          selectedIcon: Icons.business_center_rounded,
-        ),
-      ];
-      screens = const [
-        JobDiscoveryScreen(),
-        CommunityFeedScreen(),
-        GuestPortalScreen(),
-      ];
-    } else if (isRecruiter) {
+    if (isRecruiter) {
       final pendingCount =
           context.watch<RecruiterProvider>().dashboard?.pendingApplicationsCount ??
               0;
@@ -113,45 +99,77 @@ class _MainNavScreenState extends State<MainNavScreen> {
         const RecruiterAccountScreen(),
       ];
     } else {
-      final offerCount = context
-          .watch<ApplicationProvider>()
-          .applications
-          .where((a) => a.isOffered)
-          .length;
+      final offerCount = isGuest
+          ? 0
+          : context
+              .watch<ApplicationProvider>()
+              .applications
+              .where((a) => a.isOffered)
+              .length;
+
       navItems = [
         const RoleNavItem(
-          label: 'Khám phá',
-          icon: Icons.explore_outlined,
-          selectedIcon: Icons.explore_rounded,
+          label: 'Trang chủ',
+          icon: Icons.home_outlined,
+          selectedIcon: Icons.home_rounded,
+        ),
+        const RoleNavItem(
+          label: 'Tìm việc',
+          icon: Icons.search_rounded,
+          selectedIcon: Icons.search_rounded,
         ),
         const RoleNavItem(
           label: 'Lịch rảnh',
           icon: Icons.calendar_month_outlined,
           selectedIcon: Icons.calendar_month_rounded,
         ),
+        const RoleNavItem(
+          label: 'Đã lưu',
+          icon: Icons.bookmark_border_rounded,
+          selectedIcon: Icons.bookmark_rounded,
+        ),
         RoleNavItem(
-          label: 'Ca làm',
-          icon: Icons.work_history_outlined,
-          selectedIcon: Icons.work_history_rounded,
-          badgeCount: offerCount,
-        ),
-        const RoleNavItem(
-          label: 'Cộng đồng',
-          icon: Icons.forum_outlined,
-          selectedIcon: Icons.forum_rounded,
-        ),
-        const RoleNavItem(
-          label: 'Tài khoản',
+          label: 'Cá nhân',
           icon: Icons.person_outline_rounded,
           selectedIcon: Icons.person_rounded,
+          badgeCount: offerCount,
         ),
       ];
-      screens = const [
-        JobDiscoveryScreen(),
-        WeeklyScheduleScreen(),
-        MyApplicationsScreen(),
-        CommunityFeedScreen(),
-        ProfileScreen(),
+
+      screens = [
+        HomeScreen(
+          onOpenSearch: () => _selectTab(1, isGuest: isGuest, isRecruiter: false),
+          onOpenSchedule: () =>
+              _selectTab(2, isGuest: isGuest, isRecruiter: false),
+          onOpenSaved: () => _selectTab(3, isGuest: isGuest, isRecruiter: false),
+          onOpenProfile: () =>
+              _selectTab(4, isGuest: isGuest, isRecruiter: false),
+        ),
+        const JobDiscoveryScreen(),
+        if (isGuest)
+          const GuestGateScreen(
+            title: 'Lịch rảnh',
+            heading: 'Quản lý lịch rảnh thông minh',
+            description:
+                'Đăng nhập tài khoản sinh viên để đánh dấu khung giờ rảnh hàng tuần và nhận gợi ý ca làm khớp lịch học.',
+            illustrationAsset: 'assets/images/illustrations/empty_schedule.png',
+          )
+        else
+          const WeeklyScheduleScreen(),
+        if (isGuest)
+          const GuestGateScreen(
+            title: 'Việc đã lưu',
+            heading: 'Lưu giữ công việc yêu thích',
+            description:
+                'Đăng nhập để lưu lại các tin tuyển dụng phù hợp và dễ dàng ứng tuyển bất cứ lúc nào.',
+            illustrationAsset: 'assets/images/illustrations/jobs_radar.png',
+          )
+        else
+          SavedJobsScreen(
+            onExploreJobs: () =>
+                _selectTab(1, isGuest: false, isRecruiter: false),
+          ),
+        if (isGuest) const GuestAccountScreen() else const ProfileScreen(),
       ];
     }
 
@@ -160,7 +178,8 @@ class _MainNavScreenState extends State<MainNavScreen> {
     return AdaptiveRoleShell(
       user: user,
       currentIndex: safeIndex,
-      onDestinationSelected: (idx) => setState(() => _currentIndex = idx),
+      onDestinationSelected: (idx) =>
+          _selectTab(idx, isGuest: isGuest, isRecruiter: isRecruiter),
       items: navItems,
       screens: screens,
       notificationUnreadCount: isGuest ? 0 : unreadNotif,

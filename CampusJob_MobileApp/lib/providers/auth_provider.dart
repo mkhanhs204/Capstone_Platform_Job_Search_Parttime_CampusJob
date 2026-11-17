@@ -62,11 +62,12 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Khởi tạo & Auto-login từ Token đã lưu
+  /// Khởi tạo & Auto-login từ Token đã lưu (nếu chưa đăng nhập, vào thẳng Trang chủ ở chế độ Khách)
   Future<void> tryAutoLogin() async {
     try {
       final token = await _storage.getAccessToken();
       if (token == null || token.isEmpty) {
+        _isGuest = true;
         _isInitialized = true;
         notifyListeners();
         return;
@@ -78,6 +79,7 @@ class AuthProvider extends ChangeNotifier {
         final cachedUser = UserAuthDto.fromJson(decoded);
         if (!cachedUser.isAllowedLoginRole) {
           await _clearDisallowedSession();
+          _isGuest = true;
           _isInitialized = true;
           notifyListeners();
           return;
@@ -95,22 +97,26 @@ class AuthProvider extends ChangeNotifier {
           final fetchedUser = UserAuthDto.fromJson(userMap);
           if (!fetchedUser.isAllowedLoginRole) {
             await _clearDisallowedSession();
+            _isGuest = true;
             _isInitialized = true;
             notifyListeners();
             return;
           }
           _currentUser = fetchedUser;
+          _isGuest = false;
           await _storage.saveCachedUser(jsonEncode(_currentUser!.toJson()));
         }
       } catch (e) {
         if (e is DioException && e.response?.statusCode == 401) {
           await _storage.clearAuthSession();
           _currentUser = null;
+          _isGuest = true;
         }
       }
     } catch (_) {
       await _safeClearAuthSession();
       _currentUser = null;
+      _isGuest = true;
     } finally {
       _isInitialized = true;
       notifyListeners();

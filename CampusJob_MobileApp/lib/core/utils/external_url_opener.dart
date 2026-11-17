@@ -1,6 +1,6 @@
-import 'dart:io';
+import 'package:url_launcher/url_launcher.dart';
 
-/// Tiện ích mở URL ngoài (tài liệu PDF, liên kết Portfolio, trang web CampusJob).
+/// Tiện ích mở URL ngoài (Google Maps, tài liệu PDF, Portfolio, trang web CampusJob).
 class ExternalUrlOpener {
   ExternalUrlOpener._();
 
@@ -12,21 +12,10 @@ class ExternalUrlOpener {
       return false;
     }
 
-    final safeUrl = uri.toString();
     try {
-      if (Platform.isWindows) {
-        await Process.start('cmd', ['/c', 'start', '', safeUrl]);
-        return true;
-      }
-      if (Platform.isMacOS) {
-        await Process.start('open', [safeUrl]);
-        return true;
-      }
-      if (Platform.isLinux) {
-        await Process.start('xdg-open', [safeUrl]);
-        return true;
-      }
-    } catch (_) {}
-    return false;
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
   }
 }
