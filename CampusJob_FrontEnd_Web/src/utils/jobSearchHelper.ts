@@ -171,7 +171,9 @@ export function buildDiscoverySuggestions(params: {
 
   // 2. Công việc Nổi bật từ API `/api/jobs/featured` (được chấm điểm FeaturedScore dưới Backend)
   for (const fj of featuredJobs) {
-    const salaryPart = fj.salaryPerHour && fj.salaryPerHour > 0 ? ` • ${money(fj.salaryPerHour)}/h` : ""
+    const fjDisplay = (fj as { salaryDisplay?: string | null }).salaryDisplay
+    const salaryText = fjDisplay || (fj.salaryPerHour && fj.salaryPerHour > 0 ? `${money(fj.salaryPerHour)}/h` : "")
+    const salaryPart = salaryText ? ` • ${salaryText}` : ""
     addUnique({
       id: `feat-${fj.id}`,
       keyword: fj.title,
@@ -183,7 +185,9 @@ export function buildDiscoverySuggestions(params: {
 
   // 3. Các công việc đang mở thực tế khác trong DB (`/api/jobs`)
   for (const aj of activeJobs) {
-    const salaryPart = aj.salaryPerHour && aj.salaryPerHour > 0 ? ` • ${money(aj.salaryPerHour)}/h` : ""
+    const ajDisplay = (aj as { salaryDisplay?: string | null }).salaryDisplay
+    const salaryText = ajDisplay || (aj.salaryPerHour && aj.salaryPerHour > 0 ? `${money(aj.salaryPerHour)}/h` : "")
+    const salaryPart = salaryText ? ` • ${salaryText}` : ""
     const isFeatured = featuredIds.has(aj.id)
     addUnique({
       id: `active-${aj.id}`,
@@ -299,8 +303,11 @@ export function buildAutocompleteSuggestions(params: {
   const combinedJobs: QuickJobPreviewItem[] = []
   const seenJobIds = new Set<number>()
 
-  const formatApiJobSalary = (j: JobSummaryDto) =>
-    j.salaryPerHour && j.salaryPerHour > 0 ? `${money(j.salaryPerHour)}/giờ` : "Thỏa thuận"
+  const formatApiJobSalary = (j: JobSummaryDto) => {
+    const display = (j as { salaryDisplay?: string | null }).salaryDisplay
+    if (display) return display
+    return j.salaryPerHour && j.salaryPerHour > 0 ? `${money(j.salaryPerHour)}/giờ` : "Thỏa thuận"
+  }
 
   for (const j of [...apiJobs, ...featuredJobs, ...activeJobs]) {
     if (!seenJobIds.has(j.id)) {

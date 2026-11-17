@@ -10,6 +10,7 @@ import '../../providers/community_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/auth_prompt_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_dropdown_bar.dart';
 import 'create_post_screen.dart';
@@ -80,6 +81,16 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   void _openCreatePost() {
+    AuthProvider? authProvider;
+    try {
+      authProvider = context.read<AuthProvider>();
+    } catch (_) {
+      authProvider = null;
+    }
+    if (authProvider != null && !authProvider.isAuthenticated) {
+      showGuestAuthPrompt(context, actionLabel: 'đăng bài viết cộng đồng');
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const CreatePostScreen()),
@@ -420,7 +431,21 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
               Row(
                 children: [
                   InkWell(
-                    onTap: () => provider.toggleLikePost(post),
+                    onTap: () {
+                      AuthProvider? authProvider;
+                      try {
+                        authProvider = context.read<AuthProvider>();
+                      } catch (_) {
+                        authProvider = null;
+                      }
+                      if (authProvider != null &&
+                          !authProvider.isAuthenticated) {
+                        showGuestAuthPrompt(context,
+                            actionLabel: 'thích bài viết này');
+                        return;
+                      }
+                      provider.toggleLikePost(post);
+                    },
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(

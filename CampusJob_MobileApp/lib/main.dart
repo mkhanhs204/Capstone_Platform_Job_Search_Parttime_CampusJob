@@ -86,8 +86,9 @@ class _AuthWrapperState extends State<AuthWrapper> {
       );
     }
 
-    if (authProvider.isAuthenticated &&
-        (authProvider.currentUser?.isAllowedLoginRole ?? false)) {
+    if ((authProvider.isAuthenticated &&
+            (authProvider.currentUser?.isAllowedLoginRole ?? false)) ||
+        authProvider.isGuest) {
       return const MainNavScreen();
     }
 

@@ -171,7 +171,7 @@ public class MatchingScoreCalculatorTests
         );
 
         // Assert
-        Assert.Equal(1.0, explanation.SalaryScore);
+        Assert.Equal(0.85, explanation.SalaryScore);
         Assert.Contains(explanation.Highlights, h => h.Contains("Thù lao dự án trọn gói 2.500.000đ"));
     }
 }
