@@ -55,27 +55,47 @@ public class MatchingScoreCalculator
         double weightSchedule = 1.0,
         double maxDistanceKm = 10.0,
         SalaryType salaryType = SalaryType.Hourly,
-        decimal? originalSalary = null)
+        decimal? originalSalary = null,
+        bool isRemote = false,
+        bool isFlexibleSchedule = false)
     {
         var highlights = new List<string>();
 
         // 1. Tính điểm Khoảng cách
-        var distanceKm = seekerLocation.CalculateDistanceKm(jobLocation);
-        var distanceScore = NormalizeDistance(distanceKm, maxDistanceKm);
-        if (distanceKm <= 3.0)
-            highlights.Add($"Gần bạn ({distanceKm:F1} km)");
-        else if (distanceKm <= maxDistanceKm)
-            highlights.Add($"Trong bán kính di chuyển ({distanceKm:F1} km)");
+        double distanceKm;
+        double distanceScore;
+        if (isRemote)
+        {
+            distanceKm = 0.0;
+            distanceScore = 1.0;
+            highlights.Add("Làm việc trực tuyến (Online)");
+        }
+        else
+        {
+            distanceKm = seekerLocation.CalculateDistanceKm(jobLocation);
+            distanceScore = NormalizeDistance(distanceKm, maxDistanceKm);
+            if (distanceKm <= 3.0)
+                highlights.Add($"Gần bạn ({distanceKm:F1} km)");
+            else if (distanceKm <= maxDistanceKm)
+                highlights.Add($"Trong bán kính di chuyển ({distanceKm:F1} km)");
+        }
 
         // 2. Tính điểm Mức lương (hỗ trợ quy đổi và giải thích theo đơn vị thực tế)
         double salaryScore;
         if (salaryType == SalaryType.Project)
         {
-            salaryScore = 1.0;
             var projSalary = originalSalary ?? actualSalaryPerHour;
             if (projSalary > 0)
             {
+                // Thù lao trọn gói theo dự án không quy đổi trực tiếp ra đ/giờ để so với kỳ vọng,
+                // nên gán mức điểm khá (0.85) thay vì mặc định 1.0 tuyệt đối.
+                salaryScore = 0.85;
                 highlights.Add($"Thù lao dự án trọn gói {projSalary.ToString("N0", ViCulture)}đ");
+            }
+            else
+            {
+                // Dự án "Thỏa thuận" không có mức lương cụ thể -> điểm trung tính 0.7
+                salaryScore = 0.7;
             }
         }
         else
@@ -118,7 +138,9 @@ public class MatchingScoreCalculator
 
         // 4. Điểm Lịch rảnh
         var scheduleScore = Math.Clamp(availabilityRatio, 0.0, 1.0);
-        if (scheduleScore >= 0.99)
+        if (isFlexibleSchedule)
+            highlights.Add("Thời gian linh hoạt theo deadline");
+        else if (scheduleScore >= 0.99)
             highlights.Add("Khớp 100% lịch rảnh của bạn");
         else if (scheduleScore >= 0.70)
             highlights.Add("Khớp phần lớn thời gian rảnh");
