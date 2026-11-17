@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { getErrorMessage, recruitersApi } from "../../api"
+import { getErrorMessage, getValidationErrors, recruitersApi } from "../../api"
 import { RecruiterShell } from "../../components/recruiter"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
@@ -330,11 +330,36 @@ export default function Company() {
     }
   }
 
+  const isValidHttpUrl = (value: string) => {
+    try {
+      const url = new URL(value)
+      return url.protocol === "http:" || url.protocol === "https:"
+    } catch {
+      return false
+    }
+  }
+
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
     const n: Record<string, string> = {}
-    if (!f.name.trim()) n.name = activeCfg.nameError
-    if (!f.address.trim()) n.address = activeCfg.addressError
+    const trimmedName = f.name.trim()
+    const trimmedAddress = f.address.trim()
+    const trimmedWebsite = f.website.trim()
+    const trimmedDesc = f.desc.trim()
+
+    if (!trimmedName) n.name = activeCfg.nameError
+    else if (trimmedName.length > 255) n.name = "Tên đơn vị không được vượt quá 255 ký tự."
+
+    if (!trimmedAddress) n.address = activeCfg.addressError
+    else if (trimmedAddress.length > 255) n.address = "Địa chỉ không được vượt quá 255 ký tự."
+
+    if (trimmedWebsite) {
+      if (trimmedWebsite.length > 500) n.website = "Liên kết website không được vượt quá 500 ký tự."
+      else if (!isValidHttpUrl(trimmedWebsite)) n.website = "Liên kết phải bắt đầu bằng http:// hoặc https:// (VD: https://example.vn)."
+    }
+
+    if (trimmedDesc.length > 5000) n.desc = "Phần giới thiệu không được vượt quá 5000 ký tự."
+
     setE(n)
     setOk(false)
     if (Object.keys(n).length) return
@@ -344,10 +369,10 @@ export default function Company() {
       const token = localStorage.getItem("cjs_access_token")
       if (token) {
         const updated = await recruitersApi.updateMyProfile({
-          companyName: f.name.trim(),
-          companyAddress: f.address.trim(),
-          description: f.desc?.trim() || null,
-          websiteUrl: f.website?.trim() || null,
+          companyName: trimmedName,
+          companyAddress: trimmedAddress,
+          description: trimmedDesc || null,
+          websiteUrl: trimmedWebsite || null,
         })
         ractions.company({
           ...r.company,
@@ -369,7 +394,14 @@ export default function Company() {
       setOk(true)
       setTimeout(() => setOk(false), 3500)
     } catch (err) {
-      setE({ server: getErrorMessage(err) })
+      const fieldErrors = getValidationErrors(err)
+      const nextErrs: Record<string, string> = {}
+      if (fieldErrors.companyname) nextErrs.name = fieldErrors.companyname
+      if (fieldErrors.companyaddress) nextErrs.address = fieldErrors.companyaddress
+      if (fieldErrors.websiteurl) nextErrs.website = fieldErrors.websiteurl
+      if (fieldErrors.description) nextErrs.desc = fieldErrors.description
+      if (!Object.keys(nextErrs).length) nextErrs.server = getErrorMessage(err)
+      setE(nextErrs)
     } finally {
       setSavingCompany(false)
     }

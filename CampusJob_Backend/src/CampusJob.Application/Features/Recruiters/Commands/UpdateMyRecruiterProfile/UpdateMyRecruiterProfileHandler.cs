@@ -32,8 +32,44 @@ public class UpdateMyRecruiterProfileHandler
         if (string.IsNullOrWhiteSpace(userId))
             throw new AppException(ErrorCode.AuthenticationRequired);
 
-        if (string.IsNullOrWhiteSpace(command.CompanyName))
-            return Result<RecruiterProfileDto>.Failure("Vui lòng nhập tên cửa hàng / doanh nghiệp.");
+        var errors = new Dictionary<string, string[]>();
+
+        var companyName = command.CompanyName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(companyName))
+            errors[nameof(command.CompanyName)] = new[] { "Vui lòng nhập tên cửa hàng / doanh nghiệp." };
+        else if (companyName.Length > 255)
+            errors[nameof(command.CompanyName)] = new[] { "Tên cửa hàng / doanh nghiệp không được vượt quá 255 ký tự." };
+
+        var companyAddress = command.CompanyAddress?.Trim();
+        if (string.IsNullOrWhiteSpace(companyAddress))
+            errors[nameof(command.CompanyAddress)] = new[] { "Vui lòng nhập địa chỉ cửa hàng / doanh nghiệp." };
+        else if (companyAddress.Length > 255)
+            errors[nameof(command.CompanyAddress)] = new[] { "Địa chỉ không được vượt quá 255 ký tự." };
+
+        var description = string.IsNullOrWhiteSpace(command.Description) ? null : command.Description.Trim();
+        if (description is not null && description.Length > 5000)
+            errors[nameof(command.Description)] = new[] { "Phần giới thiệu không được vượt quá 5000 ký tự." };
+
+        var websiteUrl = string.IsNullOrWhiteSpace(command.WebsiteUrl) ? null : command.WebsiteUrl.Trim();
+        if (websiteUrl is not null)
+        {
+            if (websiteUrl.Length > 500)
+                errors[nameof(command.WebsiteUrl)] = new[] { "Liên kết website không được vượt quá 500 ký tự." };
+            else if (!IsValidHttpUrl(websiteUrl))
+                errors[nameof(command.WebsiteUrl)] = new[] { "Liên kết website phải bắt đầu bằng http:// hoặc https:// và đúng định dạng URL." };
+        }
+
+        var logoUrl = string.IsNullOrWhiteSpace(command.LogoUrl) ? null : command.LogoUrl.Trim();
+        if (logoUrl is not null)
+        {
+            if (logoUrl.Length > 500)
+                errors[nameof(command.LogoUrl)] = new[] { "Đường dẫn logo không được vượt quá 500 ký tự." };
+            else if (!IsValidHttpUrl(logoUrl))
+                errors[nameof(command.LogoUrl)] = new[] { "Đường dẫn logo phải bắt đầu bằng http:// hoặc https:// và đúng định dạng URL." };
+        }
+
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
 
         var recruiter = await _recruiterRepository.GetByIdAsync(userId, cancellationToken);
         if (recruiter is null)
@@ -41,11 +77,11 @@ public class UpdateMyRecruiterProfileHandler
             recruiter = new Recruiter
             {
                 Id = userId,
-                CompanyName = command.CompanyName.Trim(),
-                CompanyAddress = command.CompanyAddress?.Trim(),
-                Description = command.Description?.Trim(),
-                WebsiteUrl = command.WebsiteUrl?.Trim(),
-                LogoUrl = command.LogoUrl?.Trim(),
+                CompanyName = companyName,
+                CompanyAddress = companyAddress,
+                Description = description,
+                WebsiteUrl = websiteUrl,
+                LogoUrl = logoUrl,
                 Location = new Point(105.8342, 21.0278) { SRID = 4326 },
                 IsVerified = false
             };
@@ -53,12 +89,12 @@ public class UpdateMyRecruiterProfileHandler
         }
         else
         {
-            recruiter.CompanyName = command.CompanyName.Trim();
-            recruiter.CompanyAddress = string.IsNullOrWhiteSpace(command.CompanyAddress) ? null : command.CompanyAddress.Trim();
-            recruiter.Description = string.IsNullOrWhiteSpace(command.Description) ? null : command.Description?.Trim();
-            recruiter.WebsiteUrl = string.IsNullOrWhiteSpace(command.WebsiteUrl) ? null : command.WebsiteUrl?.Trim();
-            if (!string.IsNullOrWhiteSpace(command.LogoUrl))
-                recruiter.LogoUrl = command.LogoUrl.Trim();
+            recruiter.CompanyName = companyName;
+            recruiter.CompanyAddress = companyAddress;
+            recruiter.Description = description;
+            recruiter.WebsiteUrl = websiteUrl;
+            if (logoUrl is not null)
+                recruiter.LogoUrl = logoUrl;
 
             await _recruiterRepository.UpdateAsync(recruiter, cancellationToken);
         }
@@ -80,4 +116,8 @@ public class UpdateMyRecruiterProfileHandler
             PrivacyConsentAtUtc: recruiter.PrivacyConsentAtUtc
         ));
     }
+
+    private static bool IsValidHttpUrl(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 }
