@@ -80,6 +80,8 @@ import MHistory from "./pages/manager/History"
 
 import Community from "./pages/Community"
 
+import GoogleMobileAuth from "./pages/GoogleMobileAuth"
+
 import Info from "./pages/Info"
 import ForRecruiters from "./pages/ForRecruiters"
 
@@ -301,6 +303,11 @@ export default function App() {
 
     case "login":
       page = <Login next={s.params.get("next")} />
+
+      break
+
+    case "google-mobile-auth":
+      page = <GoogleMobileAuth callback={s.params.get("callback")} />
 
       break
 
@@ -545,6 +552,7 @@ export default function App() {
     isA ||
     isR ||
     isM ||
+    s.route === "google-mobile-auth" ||
     (s.route === "notifications" && !!user && user.role !== "seeker")
 
   return (

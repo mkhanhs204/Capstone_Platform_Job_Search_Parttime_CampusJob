@@ -158,7 +158,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Trọng số Matching AI (BF-05)',
+                    'Ưu tiên gợi ý việc làm phù hợp (AI)',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 15,

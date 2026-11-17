@@ -110,7 +110,7 @@ public class UpdateJobPostingValidatorTests
 
     private static UpdateJobPostingCommand CreateValidCommand()
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         return new UpdateJobPostingCommand
         {
             JobId = 1,
@@ -123,7 +123,7 @@ public class UpdateJobPostingValidatorTests
             Latitude = 10.8412,
             Longitude = 106.8099,
             Salary = 30000,
-            ExpiredAtUtc = DateTime.UtcNow.AddDays(7),
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(6),
             PublishNow = false,
             Shifts = new List<UpdateJobShiftInput>
             {
@@ -353,13 +353,14 @@ public class UpdateJobPostingValidatorTests
     }
 
     [Fact]
-    public void Validate_ShouldPass_WhenSalaryIsNull()
+    public void Validate_ShouldThrowValidationException_WhenSalaryIsNull()
     {
         // Arrange
         var command = CreateValidCommand() with { Salary = null };
 
         // Act & Assert
-        _validator.Validate(command);
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("Salary"));
     }
 
     [Fact]
@@ -505,7 +506,7 @@ public class UpdateJobPostingValidatorTests
         // Act & Assert
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Shifts"));
-        Assert.Contains("Shift duration cannot exceed 12 hours", ex.Errors["Shifts"][0]);
+        Assert.Contains("Shift duration cannot exceed 10 hours", ex.Errors["Shifts"][0]);
     }
 
     [Fact]

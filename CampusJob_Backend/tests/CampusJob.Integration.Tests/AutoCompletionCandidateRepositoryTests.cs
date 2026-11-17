@@ -69,6 +69,63 @@ public class AutoCompletionCandidateRepositoryTests
             .GetConfirmedApplicationsOverdueForCompletionAsync(Cutoff, size, afterApplicationId: after));
     }
 
+    [Fact]
+    public async Task ScanIncludesEligibleRecurringShiftAndFiltersOutNonOverdueRecurringInBatch()
+    {
+        await using var context = Context();
+        // Cutoff = 2026-11-01 08:00 UTC (2026-11-01 15:00+07), so nowUtc = 2026-11-04 08:00 UTC.
+        // App 101: Recurring Mon/Wed (DaysOfWeek=[1,3]), 2026-10-26..2026-11-02 (EndDate is +1 day after cutoff,
+        //   last occurrence is Wed 2026-10-28 08:00-12:00+07 -> ends 05:00 UTC <= Cutoff 08:00 UTC -> ELIGIBLE).
+        // App 102: Recurring Mon/Fri (DaysOfWeek=[1,5]), 2026-10-26..2026-11-02 (last occurrence is Mon 2026-11-02 -> NOT ELIGIBLE).
+        var eligibleRecurring = new JobApplication
+        {
+            Id = 101,
+            JobId = 10,
+            JobRecurringShiftId = 201,
+            JobSeekerId = "seeker-1",
+            JobRecurringShift = new JobRecurringShift
+            {
+                Id = 201,
+                JobId = 10,
+                DaysOfWeek = "[1,3]",
+                StartDate = new DateOnly(2026, 10, 26),
+                EndDate = new DateOnly(2026, 11, 1),
+                StartTime = TimeSpan.FromHours(8),
+                EndTime = TimeSpan.FromHours(12)
+            }
+        };
+        eligibleRecurring.MoveToTestStatus(ApplicationStatus.Confirmed);
+
+        var ineligibleRecurring = new JobApplication
+        {
+            Id = 102,
+            JobId = 10,
+            JobRecurringShiftId = 202,
+            JobSeekerId = "seeker-2",
+            JobRecurringShift = new JobRecurringShift
+            {
+                Id = 202,
+                JobId = 10,
+                DaysOfWeek = "[1,5]",
+                StartDate = new DateOnly(2026, 10, 26),
+                EndDate = new DateOnly(2026, 11, 2),
+                StartTime = TimeSpan.FromHours(8),
+                EndTime = TimeSpan.FromHours(12)
+            }
+        };
+        ineligibleRecurring.MoveToTestStatus(ApplicationStatus.Confirmed);
+
+        context.Applications.AddRange(ineligibleRecurring, eligibleRecurring);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var repository = new ApplicationRepository(context);
+        var results = await repository.GetConfirmedApplicationsOverdueForCompletionAsync(Cutoff, batchSize: 10);
+
+        Assert.Equal(new long[] { 101 }, results.Select(r => r.Id));
+        Assert.Empty(context.ChangeTracker.Entries());
+    }
+
     private static CampusJobDbContext Context() => new(new DbContextOptionsBuilder<CampusJobDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 

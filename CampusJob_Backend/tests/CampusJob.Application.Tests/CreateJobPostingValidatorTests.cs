@@ -47,7 +47,7 @@ public class CreateJobPostingValidatorTests
 
     private static CreateJobPostingCommand CreateValidCommand()
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         return new CreateJobPostingCommand
         {
             CategoryId = 1,
@@ -59,7 +59,7 @@ public class CreateJobPostingValidatorTests
             Latitude = 10.8412,
             Longitude = 106.8099,
             Salary = 150000,
-            ExpiredAtUtc = DateTime.UtcNow.AddDays(7),
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(6),
             PublishNow = true,
             Shifts = new List<CreateJobShiftInput>
             {
@@ -532,14 +532,15 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldPass_WhenCommandIsValidWithMinimalRequiredFields()
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         var command = new CreateJobPostingCommand
         {
             CategoryId = 2,
             Title = "Nhan vien phuc vu quan cafe",
             Description = "Bung be va chao don khach hang tai quan",
             Address = "456 Nguyen Thi Minh Khai, Q3, TP.HCM",
-            ExpiredAtUtc = DateTime.UtcNow.AddHours(12),
+            Salary = 30000,
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(6),
             Shifts = new List<CreateJobShiftInput>
             {
                 new()
@@ -721,6 +722,123 @@ public class CreateJobPostingValidatorTests
 
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Deadline"));
+    }
+
+    [Fact]
+    public void Validate_ThrowsValidationException_WhenProjectVacanciesExceeds20()
+    {
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline,
+            SalaryType = SalaryType.Project,
+            Salary = 2500000m,
+            Shifts = new(),
+            Deadline = DateTime.UtcNow.AddDays(14),
+            Vacancies = 21
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("Vacancies"));
+    }
+
+    [Fact]
+    public void Validate_Succeeds_WhenProjectVacanciesIs20()
+    {
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline,
+            SalaryType = SalaryType.Project,
+            Salary = 2500000m,
+            Shifts = new(),
+            Deadline = DateTime.UtcNow.AddDays(14),
+            Vacancies = 20
+        };
+
+        var exception = Record.Exception(() => _validator.Validate(command));
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void Validate_ThrowsValidationException_WhenRecurringShiftExceeds10Hours()
+    {
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime,
+            SalaryType = SalaryType.Hourly,
+            Shifts = new(),
+            RecurringShifts = new List<CreateRecurringShiftInput>
+            {
+                new("Ca dài", "[1,3]", new TimeSpan(8, 0, 0), new TimeSpan(19, 0, 0),
+                    DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)),
+                    DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)), 2)
+            }
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("RecurringShifts"));
+    }
+
+    [Fact]
+    public void Validate_ThrowsValidationException_WhenRecurringShiftsExceeds10Groups()
+    {
+        var startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var endDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14));
+        var groups = Enumerable.Range(1, 11)
+            .Select(i => new CreateRecurringShiftInput($"Ca {i}", "[1]", new TimeSpan(8, 0, 0), new TimeSpan(12, 0, 0), startDate, endDate, 1))
+            .ToList();
+
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime,
+            SalaryType = SalaryType.Hourly,
+            Shifts = new(),
+            RecurringShifts = groups
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("RecurringShifts"));
+    }
+
+    [Fact]
+    public void Validate_ThrowsValidationException_WhenSalaryIsNull()
+    {
+        var command = CreateValidCommand() with { Salary = null };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("Salary"));
+    }
+
+    [Fact]
+    public void Validate_ThrowsValidationException_WhenExpiredAtUtcIsAfterEarliestShiftDate()
+    {
+        var command = CreateValidCommand() with
+        {
+            ExpiredAtUtc = DateTime.UtcNow.AddDays(5)
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("ExpiredAtUtc"));
+    }
+
+    [Fact]
+    public void Validate_ThrowsValidationException_WhenExpiredAtUtcIsAfterEarliestRecurringStartDate()
+    {
+        var startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var endDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14));
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime,
+            SalaryType = SalaryType.Hourly,
+            ExpiredAtUtc = DateTime.UtcNow.AddDays(5),
+            Shifts = new(),
+            RecurringShifts = new List<CreateRecurringShiftInput>
+            {
+                new("Ca sáng", "[1,2,3,4,5,6,7]", new TimeSpan(8, 0, 0), new TimeSpan(12, 0, 0), startDate, endDate, 2)
+            }
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("ExpiredAtUtc"));
     }
 
     [Fact]

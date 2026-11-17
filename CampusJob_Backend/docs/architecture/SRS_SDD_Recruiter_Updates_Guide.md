@@ -27,22 +27,17 @@ Yêu cầu bắt buộc:
 
 ## 📋 Tóm Tắt Tất Cả Các Thay Đổi Đã Chuẩn Hóa Trong Code
 
-### WBS 08 — Ảnh bìa tùy chọn của tin tuyển dụng
-
-- **SRS (`Report3.md`, UC-53 và UC-54):** Chủ tin có thể chọn, xem trước, thay hoặc gỡ một ảnh bìa. Ảnh xuất hiện trong form, danh sách và chi tiết tin Recruiter. Với tin mới có ảnh, hệ thống lưu nháp, tải ảnh rồi xuất bản nếu được yêu cầu. Nếu upload lỗi, Recruiter có thể thử lại trên bản nháp.
-- **SDD (`Report4.md`, bảng `jobs` và API Recruiter):** `cover_image_url` là cột nullable. `PUT /api/jobs/{jobId}/cover-image` nhận multipart field `file` (JPEG, PNG hoặc WebP tối đa 5 MB); `DELETE` gỡ ảnh. API kiểm tra quyền sở hữu và dùng phiên bản tin để phát hiện ghi đồng thời. Dữ liệu ảnh trong các DTO Recruiter có thể `null`.
-
 ### WBS 08 — Kiểm tra loại công việc và lịch định kỳ
 
 - Khoảng ngày của nhóm ca phải có ít nhất một buổi trùng với thứ đã chọn. Khi tự đóng tin theo lịch, hệ thống dùng giờ Việt Nam và xét cả giờ kết thúc ngày hôm sau.
 - Danh sách tin áp dụng lọc kiểm duyệt trước khi phân trang. Tab Đang tuyển dùng điều kiện công khai hiện hành. Khi không tải được dữ liệu, hiển thị lỗi và thao tác Thử lại.
 
-- **SRS (`Report3.md`, UC-53 và UC-54):** Khi tạo hoặc sửa tin định kỳ, mỗi nhóm ca phải có ít nhất một ngày làm từ Thứ Hai đến Chủ Nhật. Luồng sửa tin giữ loại công việc đã chọn khi tạo.
-- **SDD (`Report4.md`, API tạo và sửa tin):** `DaysOfWeek` là chuỗi chứa mảng JSON không rỗng gồm số nguyên `1`–`7`. Khi sửa tin, loại đã lưu quyết định quy tắc lương, lịch và hạn. Request có thể bỏ qua `JobType`. Nếu gửi loại khác, API trả `400 Bad Request` với lỗi tại `JobType`. Lỗi ngày làm được trả tại `RecurringShifts` kèm số thứ tự nhóm ca.
+- **SRS (`Report3.md`, UC-53 và UC-54):** Khi tạo hoặc sửa tin định kỳ, mỗi nhóm ca phải có ít nhất một ngày làm từ Thứ Hai đến Chủ Nhật. Luồng sửa tin giữ loại công việc đã chọn khi tạo. Giới hạn chuẩn hóa cho cả 3 loại công việc: tối đa `10` ca (`SpecificShift`) / `10` nhóm ca (`RecurringParttime`), thời lượng ca `1–10` giờ (hỗ trợ ca qua đêm cho cả ca cụ thể và ca định kỳ), chỉ tiêu tuyển dụng (`Vacancies`) `1..20`, mức lương (`Salary`) **bắt buộc nhập (`NOT NULL`)**, và hạn nhận hồ sơ (`ExpiredAtUtc`) không được muộn hơn ngày ca/ngày bắt đầu sớm nhất (đồng bộ FE & BE).
+- **SDD (`Report4.md`, API tạo và sửa tin):** `DaysOfWeek` là chuỗi chứa mảng JSON không rỗng gồm số nguyên `1`–`7`. Khi sửa tin, loại đã lưu quyết định quy tắc lương, lịch và hạn. Request có thể bỏ qua `JobType`. Nếu gửi loại khác, API trả `400 Bad Request` với lỗi tại `JobType`. Lỗi ngày làm được trả tại `RecurringShifts` kèm số thứ tự nhóm ca. Toàn bộ API thao tác/truy vấn job và ứng viên (`CloseJobPosting`, `UpdateJobVisibility`, `GetRecruiterJobDetail`, `GetJobCriteria`, `GetJobCandidates`, `GetRecruiterCandidateDetail`, `GetRecruiterCandidateCvAccess`, `SendJobOffer`, `ConfirmJobCompletion`, `RejectCandidate`, `ReportCandidateNoShow`, `SubmitCandidateReview`) dùng helper `EnsurePositiveJobId` / `EnsurePositiveJobAndApplicationId` để trả `400 Bad Request` (`ValidationException`) nếu `JobId <= 0` hoặc `ApplicationId <= 0`; `GetRecruiterJobs` giới hạn `Keyword <= 200` ký tự. Bảng `job_recurring_shifts` có 3 check constraint (`chk_recurring_shift_time`, `chk_recurring_shift_dates`, `chk_recurring_shift_vacancies`), bảng `jobs` có index `idx_jobs_status_expired`, và `ExpireOverdueJobsHandler` gửi thông báo `JOB_EXPIRED` cho NTD khi tin hết hạn.
 
 ### WBS 09 — Giới hạn báo vắng theo loại công việc
 
-- Với nhóm định kỳ, báo vắng từ giờ bắt đầu buổi đầu và xác nhận hoàn thành sau giờ kết thúc buổi cuối thực tế. API chi tiết ứng viên trả hai mốc UTC để giao diện dùng cùng mốc với backend. Cửa sổ tự hoàn thành 72 giờ hiện áp dụng cho ca cụ thể.
+- Với nhóm định kỳ, báo vắng từ giờ bắt đầu buổi đầu và xác nhận hoàn thành sau giờ kết thúc **buổi làm đầu tiên** thực tế (hỗ trợ hoàn thành sớm nếu hai bên kết thúc trước hạn; vẫn giữ chỉ tiêu ghế đã tuyển và giải phóng lịch `Confirmed` tương lai của ứng viên). API chi tiết ứng viên trả hai mốc UTC để giao diện dùng cùng mốc với backend. Cửa sổ tự hoàn thành 72 giờ áp dụng cho cả ca cụ thể và ca định kỳ (tính từ mốc kết thúc buổi làm cuối cùng `EndUtc + 72h`, không áp dụng cho `ProjectDeadline`).
 
 - **SRS (`Report3.md`, UC-48 và mục 9.4):** Dự án theo deadline (`ProjectDeadline`) không có ca để ghi nhận vắng mặt. Giao diện không hiển thị hành động **Báo vắng mặt** cho loại tin này.
 - **SDD (`Report4.md`, mục IV.3.3):** Điều kiện chuyển từ `CONFIRMED` sang `NO_SHOW` loại trừ `ProjectDeadline`. API báo vắng trả `409 Conflict` với mã `3032` (`NoShowNotSupportedForProject`) trước khi mở transaction. Đơn vẫn ở `CONFIRMED` và không phát sinh lịch sử trạng thái, thông báo hay outbox.
@@ -50,6 +45,10 @@ Yêu cầu bắt buộc:
 ### WBS 09 — Gửi offer và từ chối ứng viên theo loại công việc
 
 - **SDD, luồng ca cụ thể đã triển khai:** API từ chối đọc lại trạng thái, quyền sở hữu và ca sau khi lấy khóa. Nếu đơn đã rút hoặc ca không còn hợp lệ, luồng dừng trước khi ghi trạng thái, lịch sử hoặc thông báo. Hạn phản hồi offer dùng thời lượng chung 12 giờ và được chặn tại giờ bắt đầu ca.
+- **Bảo vệ Offer khi Đóng / Ẩn / Sửa hạn tin:**
+  - **Đóng tin (`Closed`):** `CloseJobPostingHandler` khóa `jobs` (`FOR UPDATE`) và chặn đóng (`4018` — `CannotCloseJobWithActiveOffers`) khi tin còn đơn `Offered` chưa hết hạn. Đồng thời `RespondToJobOfferHandler` kiểm tra `job.Status == Open` khi Seeker bấm `Confirm` (`3035` — `JobNoLongerAcceptingOffers`), trong khi `Decline` vẫn được phép.
+  - **Ẩn tin (`IsHidden = true`):** Chỉ ẩn khỏi danh sách công khai và chặn gửi Offer mới; các Offer đã gửi trước đó vẫn được phép `Confirm`.
+  - **Sửa hạn tin (`ExpiredAtUtc` / `Deadline`):** `UpdateJobPostingHandler` (`ValidateShiftChangesForUpdateAsync`) chặn rút ngắn `ExpiredAtUtc` hoặc `Deadline` (`ProjectDeadline`) xuống trước `nowUtc` hoặc sớm hơn `OfferExpiresAtUtc` của bất kỳ đơn `Offered` nào còn hiệu lực (`4019` — `JobDeadlineCannotPrecedeActiveOffers`).
 - **SRS/SDD, chờ tích hợp:** Quy tắc đã duyệt cho ca định kỳ và dự án nằm ở [mục 2.1.1 của tài liệu bàn giao](HANDOFF_JOB_TYPES_REFACTOR.md#211-phối-hợp-gửi-từ-chối-nhận-và-hết-hạn-offer-cho-ba-loại-công-việc). Cần có hợp đồng đọc và khóa cho ba loại đơn để mở rộng thao tác từ chối; gửi offer còn phụ thuộc vào khả năng phản hồi và hết hạn phía Seeker.
 
 1. **Giới hạn thời lượng ca làm việc `1–12 giờ` & Hỗ trợ Ca Đêm / Ca Qua Đêm (`ShiftTimeRules`):**

@@ -252,7 +252,6 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Title).HasColumnName("title").HasColumnType("varchar(150)").IsRequired().HasMaxLength(150);
             builder.Property(e => e.Description).HasColumnName("description").HasColumnType("text").IsRequired();
             builder.Property(e => e.Requirements).HasColumnName("requirements").HasColumnType("text");
-            builder.Property(e => e.CoverImageUrl).HasColumnName("cover_image_url").HasColumnType("varchar(2048)").HasMaxLength(2048);
             builder.Property(e => e.Urgent).HasColumnName("urgent").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
             builder.Property(e => e.Address).HasColumnName("address").HasColumnType("varchar(255)").IsRequired().HasMaxLength(255);
             builder.Property(e => e.Location).HasColumnName("location").HasColumnType("point").IsRequired().HasSpatialReferenceSystem(4326);
@@ -261,7 +260,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Vacancies).HasColumnName("vacancies").HasColumnType("int").IsRequired().HasDefaultValue(1);
             builder.Property(e => e.Deadline).HasColumnName("deadline").HasColumnType("datetime");
             builder.Property(e => e.IsRemote).HasColumnName("is_remote").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
-            builder.Property(e => e.Salary).HasColumnName("salary").HasColumnType("decimal(12,2)");
+            builder.Property(e => e.Salary).HasColumnName("salary").HasColumnType("decimal(12,2)").IsRequired();
             builder.Property(e => e.SalaryType).HasColumnName("salary_type").HasColumnType("varchar(20)").IsRequired().HasConversion(new DatabaseEnumConverter<SalaryType>()).HasDefaultValue(SalaryType.Hourly);
             builder.Property(e => e.Status).HasColumnName("job_status").HasColumnType("enum('DRAFT','OPEN','CLOSED','EXPIRED')").IsRequired().HasConversion(new DatabaseEnumConverter<JobStatus>()).HasDefaultValue(JobStatus.Draft);
             builder.Property(e => e.IsHidden).HasColumnName("is_hidden").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
@@ -278,6 +277,7 @@ public static class SchemaModelConfiguration
             builder.HasIndex(e => e.Location).HasDatabaseName("idx_jobs_location");
             builder.HasIndex(e => e.CreatedAtUtc).HasDatabaseName("idx_jobs_created_at");
             builder.HasIndex(e => e.FeaturedScore).HasDatabaseName("idx_jobs_featured_score");
+            builder.HasIndex(e => new { e.Status, e.ExpiredAtUtc }).HasDatabaseName("idx_jobs_status_expired");
             builder.HasOne(e => e.Recruiter).WithMany(e => e.Jobs)
                 .HasForeignKey(e => e.RecruiterId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_jobs_recruiter");
             builder.HasOne(e => e.Category).WithMany(e => e.Jobs)
@@ -324,6 +324,12 @@ public static class SchemaModelConfiguration
             builder.HasIndex(e => e.JobId).HasDatabaseName("idx_recurring_shifts_job_id");
             builder.HasOne(e => e.Job).WithMany(e => e.RecurringShifts)
                 .HasForeignKey(e => e.JobId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_recurring_shifts_job");
+            builder.ToTable(table =>
+            {
+                table.HasCheckConstraint("chk_recurring_shift_time", "start_time <> end_time");
+                table.HasCheckConstraint("chk_recurring_shift_dates", "start_date <= end_date");
+                table.HasCheckConstraint("chk_recurring_shift_vacancies", "vacancies > 0");
+            });
         });
 
         modelBuilder.Entity<JobCandidateCriterion>(builder =>

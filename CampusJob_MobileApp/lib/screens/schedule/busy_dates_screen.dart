@@ -155,6 +155,12 @@ class _BusyDatesScreenState extends State<BusyDatesScreen> {
                     subtitle: Text(
                       '${DateFormatter.formatTime(date.startTime)} - ${DateFormatter.formatTime(date.endTime)} ${date.note != null ? "• ${date.note}" : ""}',
                     ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline, color: AppColors.error),
+                      tooltip: 'Xóa ngày bận',
+                      onPressed: () =>
+                          scheduleProvider.deleteSpecificBusyDate(date.id),
+                    ),
                   ),
                 );
               },

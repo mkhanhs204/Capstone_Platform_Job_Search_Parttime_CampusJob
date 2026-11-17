@@ -41,6 +41,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
             var recruiterId = _currentUser.UserId;
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
+            JobPostingValidationRules.EnsurePositiveJobAndApplicationId(command.JobId, command.ApplicationId);
             var job = await _jobRepository.GetByIdAsync(command.JobId, cancellationToken);
             if (job is null)
                 throw new AppException(ErrorCode.JobNotFound);
@@ -63,15 +64,10 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
             if (application.JobRecurringShift != null)
             {
                 var rec = application.JobRecurringShift;
-                var schedule = VietnamTimeHelper.GetRecurringShiftWindowUtc(rec)
+                shiftEndUtc = VietnamTimeHelper.GetRecurringFirstShiftEndUtc(rec)
                     ?? throw new AppException(ErrorCode.JobShiftNotFound);
-                shiftEndUtc = schedule.EndUtc;
                 shiftDesc = $"Nhóm ca: {rec.ShiftName}";
                 vacancies = rec.Vacancies;
-                var stats = rec.GetCapacityStats(nowUtc);
-                confirmedCount = stats.ConfirmedCount;
-                activeOfferedCount = stats.ActiveOfferedCount;
-                availableVacancies = stats.AvailableVacancies;
             }
             else if (application.JobTimeSlot != null)
             {
@@ -79,21 +75,12 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
                 shiftEndUtc = VietnamTimeHelper.GetShiftEndUtc(s);
                 shiftDesc = $"Ngày {s.WorkDate:yyyy-MM-dd}";
                 vacancies = s.Vacancies;
-                var stats = s.GetCapacityStats(nowUtc);
-                confirmedCount = stats.ConfirmedCount;
-                activeOfferedCount = stats.ActiveOfferedCount;
-                availableVacancies = stats.AvailableVacancies;
             }
             else if (job.JobType == JobType.ProjectDeadline)
             {
                 shiftEndUtc = DateTime.MinValue;
                 shiftDesc = "Dự án";
                 vacancies = job.Vacancies;
-                var confirmed = job.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
-                var offered = job.Applications.Count(a => a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
-                confirmedCount = confirmed;
-                activeOfferedCount = offered;
-                availableVacancies = Math.Max(0, vacancies - (confirmed + offered));
             }
             else
             {

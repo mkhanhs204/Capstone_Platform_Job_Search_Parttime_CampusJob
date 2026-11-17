@@ -359,7 +359,6 @@ CREATE TABLE jobs (
     title VARCHAR(150) NOT NULL,  
     description TEXT NOT NULL,  
     requirements TEXT NULL,  
-    cover_image_url VARCHAR(2048) NULL,
     -- REVISED: capacity is managed per job_time_slots.vacancies, not jobs.vacancies.  
     urgent BOOLEAN NOT NULL DEFAULT FALSE,  
     address VARCHAR(255) NOT NULL,  
@@ -368,7 +367,7 @@ CREATE TABLE jobs (
     vacancies INT NOT NULL DEFAULT 1,
     deadline DATETIME NULL,
     is_remote BOOLEAN NOT NULL DEFAULT FALSE,
-    salary DECIMAL(12,2) NULL,
+    salary DECIMAL(12,2) NOT NULL,
     salary_type VARCHAR(20) NOT NULL DEFAULT 'HOURLY',  -- HOURLY | SHIFT | DAILY | MONTHLY | PROJECT
     job_status ENUM('DRAFT','OPEN','CLOSED','EXPIRED') NOT NULL DEFAULT 'DRAFT',  
     is_hidden BOOLEAN NOT NULL DEFAULT FALSE,  

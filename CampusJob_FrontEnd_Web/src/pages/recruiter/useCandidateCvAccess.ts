@@ -42,7 +42,14 @@ export function useCandidateCvAccess(jobId: number, applicationId: number) {
       else setPreview({ key, url: access.accessUrl })
     } catch (error) {
       tab?.close()
-      if (isCurrent()) setError(getErrorMessage(error))
+      if (isCurrent()) {
+        const rawMsg = getErrorMessage(error)
+        const friendlyMsg =
+          /protected storage|migrated|2032/i.test(rawMsg)
+            ? "CV này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật mới nên không thể xem trực tiếp."
+            : rawMsg
+        setError(friendlyMsg)
+      }
     } finally {
       if (pending.current === request) { pending.current = null; setLoading(false) }
     }

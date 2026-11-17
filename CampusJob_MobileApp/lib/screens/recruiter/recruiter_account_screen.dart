@@ -1,0 +1,487 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
+import '../../core/services/camera_service.dart';
+import '../../core/storage/secure_storage.dart';
+import '../../providers/application_provider.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/community_provider.dart';
+import '../../providers/job_provider.dart';
+import '../../providers/notification_provider.dart';
+import '../../providers/profile_provider.dart';
+import '../../providers/recruiter_provider.dart';
+import '../../providers/schedule_provider.dart';
+import '../../widgets/adaptive_role_shell.dart';
+import '../notifications/notifications_screen.dart';
+import '../profile/change_password_screen.dart';
+import 'recruiter_ekyc_screen.dart';
+import 'recruiter_packages_screen.dart';
+
+class RecruiterAccountScreen extends StatefulWidget {
+  const RecruiterAccountScreen({super.key});
+
+  @override
+  State<RecruiterAccountScreen> createState() => _RecruiterAccountScreenState();
+}
+
+class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<RecruiterProvider>().fetchRecruiterProfile();
+      context.read<NotificationProvider>().fetchNotifications();
+    });
+  }
+
+  void _pickAvatar() async {
+    final file = await CameraService().pickFromGallery();
+    if (file != null && mounted) {
+      final ok = await context.read<AuthProvider>().uploadAccountAvatar(file);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ok
+                  ? 'Đã cập nhật ảnh đại diện!'
+                  : (context.read<AuthProvider>().errorMessage ??
+                      'Không thể cập nhật ảnh.'),
+            ),
+            backgroundColor: ok ? AppColors.success : AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
+  void _showEditCompanyDialog() {
+    final rec = context.read<RecruiterProvider>();
+    final profile = rec.profile;
+    final nameCtrl = TextEditingController(text: profile?.companyName ?? '');
+    final addrCtrl = TextEditingController(text: profile?.companyAddress ?? '');
+    final webCtrl = TextEditingController(text: profile?.websiteUrl ?? '');
+    final descCtrl = TextEditingController(text: profile?.description ?? '');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cập nhật hồ sơ Công ty'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration:
+                    const InputDecoration(labelText: 'Tên công ty / Cửa hàng'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: addrCtrl,
+                decoration: const InputDecoration(labelText: 'Địa chỉ'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: webCtrl,
+                decoration: const InputDecoration(labelText: 'Website'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: descCtrl,
+                decoration: const InputDecoration(labelText: 'Giới thiệu'),
+                maxLines: 3,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final ok = await rec.updateRecruiterProfile(
+                companyName: nameCtrl.text,
+                companyAddress: addrCtrl.text,
+                websiteUrl: webCtrl.text,
+                description: descCtrl.text,
+              );
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? 'Đã lưu thông tin doanh nghiệp!'
+                        : (rec.errorMessage ?? 'Cập nhật thất bại.'),
+                  ),
+                  backgroundColor: ok ? AppColors.success : AppColors.error,
+                ),
+              );
+            },
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showServerSettingsDialog() async {
+    final storage = SecureStorage();
+    final savedUrl = await storage.getBaseUrl();
+    final ctrl = TextEditingController(
+      text: savedUrl ?? ApiClient().dio.options.baseUrl,
+    );
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cấu hình máy chủ API'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            labelText: 'Base URL',
+            hintText: 'http://localhost:5042/api',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (ctrl.text.trim().isNotEmpty) {
+                ApiClient().updateBaseUrl(ctrl.text.trim());
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Áp dụng'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _logout() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Đăng xuất tài khoản'),
+        content: const Text(
+            'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Nhà tuyển dụng?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              context.read<JobProvider>().clearState();
+              context.read<ApplicationProvider>().clearState();
+              context.read<ScheduleProvider>().clearState();
+              context.read<ProfileProvider>().clearState();
+              context.read<RecruiterProvider>().clearState();
+              context.read<CommunityProvider>().clearState();
+              context.read<NotificationProvider>().clearState();
+              await context.read<AuthProvider>().logout();
+            },
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final rec = context.watch<RecruiterProvider>();
+    final notif = context.watch<NotificationProvider>();
+
+    final user = auth.currentUser;
+    final profile = rec.profile;
+    final quota = rec.quota;
+    final companyName = (profile?.companyName.isNotEmpty ?? false)
+        ? profile!.companyName
+        : (user?.fullName ?? 'Nhà tuyển dụng');
+    final avatarUrl = profile?.logoUrl ?? user?.avatarUrl;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Công ty & Tài khoản NTD'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Cấu hình API Server',
+            onPressed: _showServerSettingsDialog,
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await rec.fetchRecruiterProfile();
+          await notif.fetchNotifications();
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          child: ResponsiveContainer(
+            maxWidth: 880,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Company Banner
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppColors.navy, AppColors.primary],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Row(
+                    children: [
+                      GestureDetector(
+                        onTap: _pickAvatar,
+                        child: Stack(
+                          alignment: Alignment.bottomRight,
+                          children: [
+                            CircleAvatar(
+                              radius: 38,
+                              backgroundColor: Colors.white,
+                              child: avatarUrl != null && avatarUrl.isNotEmpty
+                                  ? ClipOval(
+                                      child: CachedNetworkImage(
+                                        imageUrl: avatarUrl,
+                                        width: 72,
+                                        height: 72,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    )
+                                  : Text(
+                                      companyName.isNotEmpty
+                                          ? companyName[0].toUpperCase()
+                                          : 'N',
+                                      style: const TextStyle(
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.navy,
+                                      ),
+                                    ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.all(5),
+                              decoration: const BoxDecoration(
+                                color: AppColors.sun,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.camera_alt_rounded,
+                                  size: 14, color: AppColors.navy),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'NHÀ TUYỂN DỤNG',
+                                style: TextStyle(
+                                  color: AppColors.sun,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              companyName,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              user?.email ?? '',
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 13),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // eKYC Status Card
+                Card(
+                  color: profile?.isVerified == true
+                      ? AppColors.successLight
+                      : AppColors.warningLight,
+                  child: ListTile(
+                    leading: Icon(
+                      profile?.isVerified == true
+                          ? Icons.verified_user_rounded
+                          : Icons.shield_outlined,
+                      color: profile?.isVerified == true
+                          ? AppColors.success
+                          : AppColors.sunDeep,
+                    ),
+                    title: Text(
+                      profile?.isVerified == true
+                          ? 'Doanh nghiệp đã xác minh eKYC'
+                          : 'Chưa xác minh danh tính Nhà tuyển dụng',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      profile?.isVerified == true
+                          ? 'CCCD ${profile?.citizenIdMasked ?? "đã xác thực"}'
+                          : 'Xác minh eKYC để tăng độ tin cậy với ứng viên',
+                    ),
+                    trailing: profile?.isVerified == true
+                        ? null
+                        : ElevatedButton(
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const RecruiterEkycScreen(),
+                              ),
+                            ),
+                            child: const Text('Xác minh'),
+                          ),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Quota Card
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: AppColors.sky,
+                      child: Icon(Icons.confirmation_number_outlined,
+                          color: AppColors.primary),
+                    ),
+                    title: const Text(
+                      'Hạn mức tin tuyển dụng',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      'Tin thường: ${quota?.normalPostsRemaining ?? 0} • Tin gấp: ${quota?.urgentPostsRemaining ?? 0}',
+                    ),
+                    trailing: FilledButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const RecruiterPackagesScreen(),
+                        ),
+                      ),
+                      child: const Text('Mua gói'),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.storefront_outlined,
+                            color: AppColors.primary),
+                        title: const Text('Chỉnh sửa thông tin Công ty'),
+                        subtitle: Text(profile?.companyAddress ??
+                            'Cập nhật địa chỉ, mô tả, website'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _showEditCompanyDialog,
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.workspace_premium_outlined,
+                            color: AppColors.primary),
+                        title: const Text('Gói dịch vụ & Lịch sử thanh toán'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const RecruiterPackagesScreen()),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.notifications_outlined,
+                            color: AppColors.primary),
+                        title: const Text('Thông báo'),
+                        trailing: notif.unreadCount > 0
+                            ? CircleAvatar(
+                                radius: 11,
+                                backgroundColor: AppColors.error,
+                                child: Text(
+                                  '${notif.unreadCount}',
+                                  style: const TextStyle(
+                                      fontSize: 11, color: Colors.white),
+                                ),
+                              )
+                            : const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const NotificationsScreen()),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.lock_reset_rounded,
+                            color: AppColors.primary),
+                        title: const Text('Đổi mật khẩu'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ChangePasswordScreen()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  onPressed: _logout,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(color: AppColors.error),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('Đăng xuất'),
+                ),
+                const SizedBox(height: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

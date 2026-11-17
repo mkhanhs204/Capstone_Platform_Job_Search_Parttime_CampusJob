@@ -59,6 +59,17 @@ public class GetJobCriteriaHandlerTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task HandleAsync_ShouldThrowValidationException_WhenJobIdIsNotPositive(long invalidJobId)
+    {
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(new GetJobCriteriaQuery(invalidJobId)));
+        Assert.True(ex.Errors.ContainsKey("JobId"));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
