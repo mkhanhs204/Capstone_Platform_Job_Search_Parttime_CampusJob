@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/date_formatter.dart';
+import '../../core/utils/external_url_opener.dart';
+import '../../models/application_model.dart';
 import '../../providers/application_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/report_dialog.dart';
 import '../../widgets/status_badge.dart';
-import 'qr_checkin_screen.dart';
-import 'qr_scanner_screen.dart';
 
 class ApplicationDetailScreen extends StatefulWidget {
   final int applicationId;
@@ -19,27 +20,58 @@ class ApplicationDetailScreen extends StatefulWidget {
 }
 
 class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
+  int? _loadedOfferForAppId;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context
-          .read<ApplicationProvider>()
-          .fetchApplicationDetail(widget.applicationId);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final provider = context.read<ApplicationProvider>();
+      await provider.fetchApplicationDetail(widget.applicationId);
+      if (!mounted) return;
+      final detail = provider.selectedApplication;
+      if (detail != null && detail.status.toUpperCase() == 'OFFERED') {
+        _loadedOfferForAppId = detail.id;
+        await provider.fetchOfferDetail(detail.id);
+      }
     });
   }
 
-  void _respondOffer(bool accept) {
+  void _respondOffer(bool accept, OfferDetailDto? offerDetail) {
+    final affected = offerDetail?.affectedApplications ?? const [];
     final title = accept ? 'Đồng ý nhận việc?' : 'Từ chối lời mời?';
     final desc = accept
-        ? 'Bạn xác nhận sẽ tham gia làm việc? Hệ thống sẽ chốt lịch tự động.'
+        ? (affected.isNotEmpty
+            ? 'Xác nhận nhận Offer này sẽ tự động rút/hủy ${affected.length} đơn trùng lịch bên dưới. Bạn chắc chắn muốn tiếp tục?'
+            : 'Bạn xác nhận sẽ tham gia làm việc? Hệ thống sẽ chốt lịch tự động.')
         : 'Bạn có chắc chắn muốn từ chối Offer này không?';
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: Text(desc),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(desc),
+            if (accept && affected.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              ...affected.take(4).map(
+                    (c) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        '• ${c.jobTitle} (${DateFormatter.formatDate(c.workDate)})',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+            ],
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -55,6 +87,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
               final success = await appProvider.respondToOffer(
                 applicationId: widget.applicationId,
                 accept: accept,
+                impactVersionOverride: offerDetail?.impactVersion,
               );
               if (!mounted) return;
               if (success) {
@@ -123,10 +156,43 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     );
   }
 
+  Future<void> _openCvSnapshot(bool download) async {
+    final provider = context.read<ApplicationProvider>();
+    final url = await provider.fetchApplicationCvAccessUrl(
+      widget.applicationId,
+      download: download,
+    );
+    if (!mounted) return;
+    if (url == null || url.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            provider.errorMessage ?? 'Không thể mở CV đã đính kèm.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+    await ExternalUrlOpener.open(url);
+  }
+
   @override
   Widget build(BuildContext context) {
     final appProvider = context.watch<ApplicationProvider>();
     final app = appProvider.selectedApplication;
+
+    if (app != null &&
+        app.status.toUpperCase() == 'OFFERED' &&
+        _loadedOfferForAppId != app.id &&
+        !appProvider.isLoadingOfferDetail) {
+      _loadedOfferForAppId = app.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<ApplicationProvider>().fetchOfferDetail(app.id);
+        }
+      });
+    }
 
     if (appProvider.isLoading || app == null) {
       return Scaffold(
@@ -135,15 +201,38 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
       );
     }
 
+    final isProject = app.jobType == 3;
+    final isRecurring = app.jobType == 2;
+    final offerDetail = appProvider.selectedOfferDetail;
+    final hasBlockingConflict =
+        (offerDetail?.blockingConfirmedApplications.isNotEmpty ?? false);
+    final canConfirmOffer =
+        offerDetail == null ? true : (offerDetail.canConfirm && !hasBlockingConflict);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Chi tiết đơn ứng tuyển')),
+      appBar: AppBar(
+        title: const Text('Chi tiết đơn ứng tuyển'),
+        actions: [
+          IconButton(
+            tooltip: 'Báo cáo tin tuyển dụng',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () => showReportDialog(
+              context,
+              targetType: 'JOB',
+              targetId: '${app.jobId}',
+              targetLabel: app.jobTitle,
+            ),
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: ResponsiveContainer(
-          maxWidth: 860,
+          maxWidth: 880,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Thông tin chính
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(18),
@@ -153,50 +242,60 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          StatusBadge(status: app.status),
-                          Text(
-                            'Nộp ngày ${DateFormatter.formatDate(app.appliedAtUtc)}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textMuted,
+                          Expanded(
+                            child: Text(
+                              app.jobTitle,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.navy,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          StatusBadge(status: app.status),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        app.jobTitle,
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       Text(
                         app.companyName,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w600,
                           color: AppColors.textSecondary,
                         ),
                       ),
                       const Divider(height: 24),
-                      Row(
-                        children: [
-                          const Icon(Icons.calendar_month,
-                              size: 16, color: AppColors.primary),
-                          const SizedBox(width: 8),
-                          Text(
-                            app.deadline != null
-                                ? 'Hạn dự án: ${DateFormatter.formatDate(app.deadline)}'
-                                : 'Ngày làm: ${DateFormatter.formatDate(app.workDate)}',
-                            style: const TextStyle(
-                                fontSize: 13.5, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                      if (app.startTime.isNotEmpty) ...[
+                      if (isProject) ...[
+                        Row(
+                          children: [
+                            const Icon(Icons.flag_outlined,
+                                size: 16, color: AppColors.primary),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Hạn bàn giao dự án: ${DateFormatter.formatDate(app.deadline)}',
+                              style: const TextStyle(
+                                  fontSize: 13.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ] else ...[
+                        Row(
+                          children: [
+                            const Icon(Icons.calendar_today,
+                                size: 16, color: AppColors.primary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isRecurring
+                                    ? 'Nhóm định kỳ: ${app.recurringShiftName ?? "Lịch tuần"}'
+                                    : 'Ngày làm: ${DateFormatter.formatDate(app.workDate)}',
+                                style: const TextStyle(
+                                    fontSize: 13.5, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 8),
                         Row(
                           children: [
@@ -214,12 +313,19 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          const Icon(Icons.location_on_outlined,
-                              size: 16, color: AppColors.textMuted),
+                          Icon(
+                            app.isRemote
+                                ? Icons.laptop_mac_rounded
+                                : Icons.location_on_outlined,
+                            size: 16,
+                            color: AppColors.textMuted,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              app.address,
+                              app.isRemote
+                                  ? 'Làm việc từ xa (Online)'
+                                  : app.address,
                               style: const TextStyle(
                                   fontSize: 13.5,
                                   color: AppColors.textSecondary),
@@ -227,6 +333,34 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                           ),
                         ],
                       ),
+                      if (app.hasCvSnapshot) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () => _openCvSnapshot(false),
+                          icon: const Icon(Icons.picture_as_pdf_outlined,
+                              size: 18),
+                          label: const Text('Xem CV đã nộp theo đơn này'),
+                        ),
+                      ],
+                      if (app.rejectionReason != null &&
+                          app.rejectionReason!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.errorLight,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            'Lý do / Ghi chú: ${app.rejectionReason}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -259,21 +393,92 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                           children: [
                             Icon(Icons.celebration, color: AppColors.primary),
                             SizedBox(width: 8),
-                            Text(
-                              'Bạn nhận được lời mời làm việc!',
-                              style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
+                            Expanded(
+                              child: Text(
+                                'Bạn nhận được lời mời làm việc!',
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.navy,
+                                ),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 8),
-                        const Text(
-                          'Nhà tuyển dụng đã chấp thuận đơn của bạn. Vui lòng phản hồi trước khi Offer hết hạn.',
-                          style: TextStyle(color: AppColors.textSecondary),
+                        Text(
+                          offerDetail?.effectiveDeadlineUtc != null
+                              ? 'Hạn phản hồi: ${DateFormatter.formatDateTime(offerDetail!.effectiveDeadlineUtc)}'
+                              : 'Nhà tuyển dụng đã chấp thuận đơn của bạn. Vui lòng phản hồi trước khi Offer hết hạn.',
+                          style: const TextStyle(color: AppColors.textSecondary),
                         ),
+                        if (hasBlockingConflict) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppColors.errorLight,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Không thể nhận do trùng với ca đã chốt:',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.error,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                ...offerDetail!.blockingConfirmedApplications
+                                    .map(
+                                  (b) => Text(
+                                    '• ${b.jobTitle} (${DateFormatter.formatDate(b.workDate)})',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppColors.error,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else if (offerDetail != null &&
+                            offerDetail.affectedApplications.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppColors.butter,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Lưu ý: Khi xác nhận nhận Offer, ${offerDetail.affectedApplications.length} đơn trùng lịch dưới đây sẽ tự động được rút/hủy:',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                ...offerDetail.affectedApplications.map(
+                                  (a) => Text(
+                                    '• ${a.jobTitle} (${DateFormatter.formatDate(a.workDate)})',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         Row(
                           children: [
@@ -283,65 +488,20 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                                   foregroundColor: AppColors.error,
                                   side: const BorderSide(color: AppColors.error),
                                 ),
-                                onPressed: () => _respondOffer(false),
+                                onPressed: appProvider.isSubmitting
+                                    ? null
+                                    : () => _respondOffer(false, offerDetail),
                                 child: const Text('Từ chối'),
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: ElevatedButton(
-                                onPressed: () => _respondOffer(true),
+                                onPressed: (!canConfirmOffer ||
+                                        appProvider.isSubmitting)
+                                    ? null
+                                    : () => _respondOffer(true, offerDetail),
                                 child: const Text('Đồng ý nhận ca'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
-              if (app.status.toUpperCase() == 'CONFIRMED') ...[
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Thao tác ca làm đã xác nhận',
-                          style: TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton.icon(
-                                onPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        QrScannerScreen(applicationId: app.id),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.qr_code_scanner),
-                                label: const Text('Quét QR Check-in'),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        QrCheckInScreen(application: app),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.qr_code_2),
-                                label: const Text('Mã QR của tôi'),
                               ),
                             ),
                           ],

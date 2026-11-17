@@ -420,11 +420,11 @@ void main() {
         (tester) async {
       await pumpMainNavForRole(tester, 'JOBSEEKER');
 
-      expect(find.text('Khám phá'), findsWidgets);
+      expect(find.text('Trang chủ'), findsWidgets);
+      expect(find.text('Tìm việc'), findsWidgets);
       expect(find.text('Lịch rảnh'), findsWidgets);
-      expect(find.text('Ca làm'), findsWidgets);
-      expect(find.text('Cộng đồng'), findsWidgets);
-      expect(find.text('Tài khoản'), findsWidgets);
+      expect(find.text('Đã lưu'), findsWidgets);
+      expect(find.text('Cá nhân'), findsWidgets);
 
       expect(find.text('Tổng quan'), findsNothing);
       expect(find.text('Tin tuyển'), findsNothing);
@@ -441,7 +441,7 @@ void main() {
       expect(find.text('Cộng đồng'), findsWidgets);
       expect(find.text('Công ty'), findsWidgets);
 
-      expect(find.text('Khám phá'), findsNothing);
+      expect(find.text('Trang chủ'), findsNothing);
       expect(find.text('Lịch rảnh'), findsNothing);
     });
 

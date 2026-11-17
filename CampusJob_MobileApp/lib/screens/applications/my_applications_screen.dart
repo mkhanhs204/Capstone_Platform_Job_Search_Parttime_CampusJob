@@ -32,8 +32,13 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadApplications();
+      _loadAll();
     });
+  }
+
+  void _loadAll() {
+    _loadApplications();
+    context.read<ApplicationProvider>().fetchMyOffers();
   }
 
   void _loadApplications() {
@@ -45,149 +50,334 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
   @override
   Widget build(BuildContext context) {
     final appProvider = context.watch<ApplicationProvider>();
+    final activeOfferCount = appProvider.offers
+        .where((o) => o.status.toUpperCase() == 'OFFERED' && !o.isExpired)
+        .length;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ca làm & Ứng tuyển'),
-      ),
-      body: ResponsiveContainer(
-        maxWidth: 980,
-        child: Column(
-          children: [
-            SizedBox(
-              height: 54,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                itemCount: _statusFilters.length,
-                itemBuilder: (context, index) {
-                  final filter = _statusFilters[index];
-                  final isSelected = filter['key'] == _selectedStatus;
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Ca làm & Ứng tuyển'),
+          bottom: TabBar(
+            labelColor: AppColors.primary,
+            unselectedLabelColor: AppColors.textSecondary,
+            indicatorColor: AppColors.primary,
+            tabs: [
+              const Tab(text: 'Đã ứng tuyển'),
+              Tab(
+                text: activeOfferCount > 0
+                    ? 'Hộp thư Offer ($activeOfferCount)'
+                    : 'Hộp thư Offer',
+              ),
+            ],
+          ),
+        ),
+        body: ResponsiveContainer(
+          maxWidth: 980,
+          child: TabBarView(
+            children: [
+              // Tab 1: Danh sách đơn ứng tuyển
+              Column(
+                children: [
+                  SizedBox(
+                    height: 54,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      itemCount: _statusFilters.length,
+                      itemBuilder: (context, index) {
+                        final filter = _statusFilters[index];
+                        final isSelected = filter['key'] == _selectedStatus;
 
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      selected: isSelected,
-                      selectedColor: AppColors.primary,
-                      backgroundColor: Colors.white,
-                      label: Text(
-                        filter['label']!,
-                        style: TextStyle(
-                          color:
-                              isSelected ? Colors.white : AppColors.textPrimary,
-                          fontSize: 12.5,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                      ),
-                      onSelected: (_) {
-                        setState(() => _selectedStatus = filter['key']!);
-                        _loadApplications();
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            selected: isSelected,
+                            selectedColor: AppColors.primary,
+                            backgroundColor: Colors.white,
+                            label: Text(
+                              filter['label']!,
+                              style: TextStyle(
+                                color: isSelected
+                                    ? Colors.white
+                                    : AppColors.textPrimary,
+                                fontSize: 12.5,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            onSelected: (_) {
+                              setState(() => _selectedStatus = filter['key']!);
+                              _loadApplications();
+                            },
+                          ),
+                        );
                       },
                     ),
-                  );
-                },
+                  ),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: () async => _loadAll(),
+                      child: appProvider.isLoading
+                          ? const Center(child: CircularProgressIndicator())
+                          : appProvider.applications.isEmpty
+                              ? EmptyState(
+                                  icon: Icons.assignment_outlined,
+                                  title: 'Chưa có đơn ứng tuyển',
+                                  description:
+                                      'Hãy tìm một ca làm việc phù hợp ở mục Khám phá và ứng tuyển ngay!',
+                                  buttonText: 'Tải lại',
+                                  onButtonPressed: _loadApplications,
+                                )
+                              : ListView.builder(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                                  itemCount: appProvider.applications.length,
+                                  itemBuilder: (context, index) {
+                                    final app = appProvider.applications[index];
+                                    return Card(
+                                      margin: const EdgeInsets.only(bottom: 12),
+                                      child: InkWell(
+                                        onTap: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                ApplicationDetailScreen(
+                                              applicationId: app.id,
+                                            ),
+                                          ),
+                                        ),
+                                        borderRadius: BorderRadius.circular(18),
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(16),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      app.jobTitle,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        fontSize: 15.5,
+                                                        color:
+                                                            AppColors.navy,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  StatusBadge(
+                                                      status: app.status),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                app.companyName,
+                                                style: const TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w500,
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 10),
+                                              Row(
+                                                children: [
+                                                  const Icon(
+                                                    Icons.calendar_today,
+                                                    size: 14,
+                                                    color: AppColors.textMuted,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Expanded(
+                                                    child: Text(
+                                                      app.jobType == 3
+                                                          ? 'Hạn dự án: ${DateFormatter.formatDate(app.deadline)}'
+                                                          : '${DateFormatter.formatDate(app.workDate)} (${DateFormatter.formatShiftDuration(app.startTime, app.endTime)})',
+                                                      style: const TextStyle(
+                                                        fontSize: 12.5,
+                                                        color: AppColors
+                                                            .textSecondary,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (app.salary != null)
+                                                    Text(
+                                                      CurrencyFormatter
+                                                          .formatSalaryDisplay(
+                                                        salaryType:
+                                                            app.salaryType,
+                                                        salary: app.salary,
+                                                      ),
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color:
+                                                            AppColors.primary,
+                                                        fontSize: 13,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () async => _loadApplications(),
-                child: appProvider.isLoading
+
+              // Tab 2: Hộp thư Offer Inbox (/api/offers/my-offers)
+              RefreshIndicator(
+                onRefresh: () async =>
+                    context.read<ApplicationProvider>().fetchMyOffers(),
+                child: appProvider.isLoadingOffers
                     ? const Center(child: CircularProgressIndicator())
-                    : appProvider.applications.isEmpty
+                    : appProvider.offers.isEmpty
                         ? EmptyState(
-                            icon: Icons.assignment_outlined,
-                            title: 'Chưa có đơn ứng tuyển nào',
+                            icon: Icons.mark_email_unread_outlined,
+                            title: 'Chưa có lời mời làm việc (Offer)',
                             description:
-                                'Tìm việc phù hợp ở mục Khám phá và đăng ký ca làm ngay.',
-                            buttonText: 'Làm mới',
-                            onButtonPressed: _loadApplications,
+                                'Khi Nhà tuyển dụng duyệt hồ sơ và gửi lời mời, Offer sẽ xuất hiện tại đây kèm thời hạn xác nhận.',
+                            buttonText: 'Tải lại',
+                            onButtonPressed: () => context
+                                .read<ApplicationProvider>()
+                                .fetchMyOffers(),
                           )
                         : ListView.builder(
                             padding: const EdgeInsets.all(16),
-                            itemCount: appProvider.applications.length,
+                            itemCount: appProvider.offers.length,
                             itemBuilder: (context, index) {
-                              final app = appProvider.applications[index];
+                              final offer = appProvider.offers[index];
+                              final isActiveOffer =
+                                  offer.status.toUpperCase() == 'OFFERED' &&
+                                      !offer.isExpired;
                               return Card(
                                 margin: const EdgeInsets.only(bottom: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                  side: BorderSide(
+                                    color: isActiveOffer
+                                        ? AppColors.primary
+                                        : AppColors.rule,
+                                    width: isActiveOffer ? 1.5 : 1,
+                                  ),
+                                ),
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(18),
                                   onTap: () => Navigator.push(
                                     context,
                                     MaterialPageRoute(
                                       builder: (_) => ApplicationDetailScreen(
-                                        applicationId: app.id,
+                                        applicationId: offer.applicationId,
                                       ),
                                     ),
                                   ),
                                   child: Padding(
-                                    padding: const EdgeInsets.all(15),
+                                    padding: const EdgeInsets.all(16),
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
                                         Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
                                           children: [
-                                            StatusBadge(status: app.status),
-                                            Text(
-                                              CurrencyFormatter.formatSalaryDisplay(
-                                                salary: app.salary,
-                                                salaryType: app.salaryType,
-                                              ),
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
-                                                color: AppColors.primary,
+                                            Expanded(
+                                              child: Text(
+                                                offer.jobTitle,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 15.5,
+                                                  color: AppColors.navy,
+                                                ),
                                               ),
                                             ),
+                                            const SizedBox(width: 8),
+                                            StatusBadge(status: offer.status),
                                           ],
                                         ),
-                                        const SizedBox(height: 10),
+                                        const SizedBox(height: 4),
                                         Text(
-                                          app.jobTitle,
+                                          offer.companyName,
                                           style: const TextStyle(
-                                            fontSize: 15.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.textPrimary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          app.companyName,
-                                          style: const TextStyle(
-                                            fontSize: 13,
+                                            fontSize: 13.5,
                                             color: AppColors.textSecondary,
                                           ),
                                         ),
                                         const SizedBox(height: 10),
-                                        const Divider(),
-                                        const SizedBox(height: 8),
                                         Row(
                                           children: [
                                             const Icon(
-                                                Icons.calendar_today_outlined,
-                                                size: 15,
-                                                color: AppColors.primary),
+                                              Icons.schedule_rounded,
+                                              size: 14,
+                                              color: AppColors.textMuted,
+                                            ),
                                             const SizedBox(width: 6),
                                             Expanded(
                                               child: Text(
-                                                app.jobType == 3
-                                                    ? 'Dự án • Hạn: ${DateFormatter.formatDate(app.deadline)}'
-                                                    : '${DateFormatter.formatDate(app.workDate)} • ${DateFormatter.formatShiftDuration(app.startTime, app.endTime)}',
+                                                offer.jobType == 3
+                                                    ? 'Hạn dự án: ${DateFormatter.formatDate(offer.deadline)}'
+                                                    : '${DateFormatter.formatDate(offer.workDate)} (${DateFormatter.formatShiftDuration(offer.startTime, offer.endTime)})',
                                                 style: const TextStyle(
                                                   fontSize: 12.5,
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                            if (offer.effectiveDeadlineUtc !=
+                                                null)
+                                              Text(
+                                                offer.isExpired
+                                                    ? 'Đã hết hạn'
+                                                    : 'Hạn: ${DateFormatter.formatDateTime(offer.effectiveDeadlineUtc)}',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: offer.isExpired
+                                                      ? AppColors.error
+                                                      : AppColors.warning,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                        if (offer.hasConfirmedShiftConflict)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(top: 8),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 6,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.errorLight,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              child: const Text(
+                                                'Trùng lịch với một ca đã chốt của bạn',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: AppColors.error,
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                               ),
                                             ),
-                                            const Icon(
-                                              Icons.chevron_right_rounded,
-                                              color: AppColors.textMuted,
-                                            ),
-                                          ],
-                                        ),
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -196,8 +386,8 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
                             },
                           ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

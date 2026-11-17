@@ -39,7 +39,7 @@ void main() {
         'location': {'latitude': 10.87, 'longitude': 106.80},
         'selfIntroduction': 'Sinh viên CNTT nhiệt huyết',
         'profileVisibility': 'PUBLIC',
-        'hasEkycVerified': true,
+        'publishedAtUtc': '2026-11-01T08:00:00Z',
         'skills': [
           {'skillId': 1, 'name': 'Giao tiếp', 'proficiencyLevel': 'ADVANCED'},
           {'skillId': 2, 'name': 'Pha chế', 'proficiencyLevel': 'INTERMEDIATE'},
@@ -48,7 +48,7 @@ void main() {
 
       final profile = JobSeekerProfileDto.fromJson(json);
       expect(profile.jobSeekerId, 'usr-001');
-      expect(profile.hasEkycVerified, isTrue);
+      expect(profile.publishedAtUtc, isNotNull);
       expect(profile.latitude, 10.87);
       expect(profile.longitude, 106.80);
       expect(profile.skills.length, 2);

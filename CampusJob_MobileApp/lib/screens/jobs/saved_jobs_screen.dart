@@ -6,7 +6,9 @@ import '../../widgets/job_card.dart';
 import 'job_detail_screen.dart';
 
 class SavedJobsScreen extends StatefulWidget {
-  const SavedJobsScreen({super.key});
+  final VoidCallback? onExploreJobs;
+
+  const SavedJobsScreen({super.key, this.onExploreJobs});
 
   @override
   State<SavedJobsScreen> createState() => _SavedJobsScreenState();
@@ -40,7 +42,13 @@ class _SavedJobsScreenState extends State<SavedJobsScreen> {
                     description:
                         'Nhấn vào biểu tượng bookmark trên thẻ việc làm để lưu lại và ứng tuyển sau.',
                     buttonText: 'Khám phá ngay',
-                    onButtonPressed: () => Navigator.pop(context),
+                    onButtonPressed: () {
+                      if (widget.onExploreJobs != null) {
+                        widget.onExploreJobs!();
+                      } else if (Navigator.canPop(context)) {
+                        Navigator.pop(context);
+                      }
+                    },
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.symmetric(
