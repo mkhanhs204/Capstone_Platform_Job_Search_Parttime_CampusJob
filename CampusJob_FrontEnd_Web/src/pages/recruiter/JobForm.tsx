@@ -463,6 +463,7 @@ export default function JobForm({ id }: { id?: number }) {
     ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa"
     : false
   const isLockedByApplications = isExistingOpenJob && jobHasApplications && !isChangesRequested
+  const isRestrictedChangesRequested = isExistingOpenJob && jobHasApplications && isChangesRequested
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
@@ -989,10 +990,12 @@ export default function JobForm({ id }: { id?: number }) {
     if (descErr) n.desc = descErr
     const reqErr = validateReqField(req)
     if (reqErr) n.req = reqErr
-    const addrErr = validateAddressField(address, isRemote)
-    if (addrErr) n.address = addrErr
-    const salErr = validateSalaryField(salary, salaryType, scheduleMode)
-    if (salErr) n.salary = salErr
+    if (!isRestrictedChangesRequested) {
+      const addrErr = validateAddressField(address, isRemote)
+      if (addrErr) n.address = addrErr
+      const salErr = validateSalaryField(salary, salaryType, scheduleMode)
+      if (salErr) n.salary = salErr
+    }
 
     let parsedLat: number | null = null
     let parsedLng: number | null = null
@@ -1000,26 +1003,32 @@ export default function JobForm({ id }: { id?: number }) {
       const hasLat = latitude.trim() !== ""
       const hasLng = longitude.trim() !== ""
       if (hasLat !== hasLng) {
-        n.gps = "Vui lòng nhập đầy đủ cả Vĩ độ (Latitude) và Kinh độ (Longitude), hoặc để trống cả hai."
+        if (!isRestrictedChangesRequested) {
+          n.gps = "Vui lòng nhập đầy đủ cả Vĩ độ (Latitude) và Kinh độ (Longitude), hoặc để trống cả hai."
+        }
       } else if (hasLat && hasLng) {
         parsedLat = Number(latitude)
         parsedLng = Number(longitude)
-        if (Number.isNaN(parsedLat) || parsedLat < -90 || parsedLat > 90) {
-          n.gps = "Vĩ độ (Latitude) phải nằm trong khoảng từ -90 đến 90."
-        } else if (Number.isNaN(parsedLng) || parsedLng < -180 || parsedLng > 180) {
-          n.gps = "Kinh độ (Longitude) phải nằm trong khoảng từ -180 đến 180."
+        if (!isRestrictedChangesRequested) {
+          if (Number.isNaN(parsedLat) || parsedLat < -90 || parsedLat > 90) {
+            n.gps = "Vĩ độ (Latitude) phải nằm trong khoảng từ -90 đến 90."
+          } else if (Number.isNaN(parsedLng) || parsedLng < -180 || parsedLng > 180) {
+            n.gps = "Kinh độ (Longitude) phải nằm trong khoảng từ -180 đến 180."
+          }
         }
       }
     }
 
-    const shiftErr = validateScheduleStepField()
-    if (shiftErr) n.shift = shiftErr
+    if (!isRestrictedChangesRequested) {
+      const shiftErr = validateScheduleStepField()
+      if (shiftErr) n.shift = shiftErr
 
-    const projectDeadlineErr = validateProjectDeadlineField()
-    if (projectDeadlineErr) n.projectDeadline = projectDeadlineErr
+      const projectDeadlineErr = validateProjectDeadlineField()
+      if (projectDeadlineErr) n.projectDeadline = projectDeadlineErr
 
-    const deadlineErr = validateDeadlineField(deadlineDate, deadlineTime)
-    if (deadlineErr) n.deadline = deadlineErr
+      const deadlineErr = validateDeadlineField(deadlineDate, deadlineTime)
+      if (deadlineErr) n.deadline = deadlineErr
+    }
 
     if (criteria.length > 5) {
       n.crit = "Tối đa 5 tiêu chí sàng lọc AI cho mỗi tin tuyển dụng."
@@ -1113,10 +1122,16 @@ export default function JobForm({ id }: { id?: number }) {
       longitude: isRemote && !parsedLng ? undefined : (parsedLng ?? undefined),
       salary: parsedSalary,
       salaryType: salaryType,
-      expiredAtUtc: expiredIso,
+      expiredAtUtc:
+        isRestrictedChangesRequested && existingJob
+          ? (existingJob.expiredAtUtc ?? expiredIso)
+          : expiredIso,
       publishNow: publish,
       vacancies: jobTypeNumeric === 3 ? (projectVacancies ? Number(projectVacancies) : 1) : undefined,
-      deadline: projectDeadlineIso,
+      deadline:
+        isRestrictedChangesRequested && existingJob
+          ? (existingJob.deadline ?? projectDeadlineIso)
+          : projectDeadlineIso,
       isRemote: Boolean(isRemote),
       shifts:
         jobTypeNumeric === 1
@@ -1231,7 +1246,9 @@ export default function JobForm({ id }: { id?: number }) {
           </div>
         )}
 
-        {existingJob && getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa" && (
+        {existingJob &&
+          getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa" &&
+          !isRestrictedChangesRequested && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-1.5">
             <p className="font-bold text-amber-900 text-sm">
               Tin tuyển dụng đang được Quản trị viên yêu cầu chỉnh sửa
@@ -1271,20 +1288,18 @@ export default function JobForm({ id }: { id?: number }) {
             <p className="text-amber-800 leading-relaxed">
               Để đảm bảo công bằng và giữ nguyên cam kết thông tin công việc với các ứng viên đã ứng tuyển, hệ thống không cho phép thay đổi nội dung, ca làm việc hoặc hạn nộp. Bạn có thể duyệt ứng viên hoặc đóng tin nếu đã tuyển đủ.
             </p>
-            <div className="flex flex-wrap items-center gap-4 pt-1">
-              <a
-                href={`#/r/candidates?jobId=${id}`}
-                className="inline-flex items-center gap-1 font-bold text-brand hover:underline"
-              >
-                Xem danh sách ứng viên →
-              </a>
-              <a
-                href={`#/r/job/${id}`}
-                className="inline-flex items-center gap-1 font-semibold text-navy hover:underline"
-              >
-                ← Quay lại chi tiết tin
-              </a>
+          </div>
+        )}
+
+        {isRestrictedChangesRequested && (
+          <div className="rounded-2xl border border-orange-300 bg-orange-50 p-4 text-xs space-y-1.5">
+            <div className="flex items-center gap-2 font-bold text-orange-900 text-sm">
+              <span>✏️</span>
+              <span>Tin đang được yêu cầu chỉnh sửa (Chế độ giới hạn do đã có ứng viên)</span>
             </div>
+            <p className="text-orange-800 leading-relaxed">
+              Để bảo vệ quyền lợi ứng viên đã ứng tuyển, bạn chỉ có thể chỉnh sửa <strong>Tiêu đề, Mô tả công việc và Yêu cầu</strong> rồi bấm <b>Lưu cập nhật tin</b>; các điều kiện cốt lõi (ngành nghề, lương, địa điểm, ca làm, hạn nộp) đã được khóa. Ứng viên đang ứng tuyển sẽ nhận được thông báo khi nội dung được cập nhật.
+            </p>
           </div>
         )}
 
@@ -1465,8 +1480,9 @@ export default function JobForm({ id }: { id?: number }) {
                         <span className="mb-1.5 block text-sm font-semibold text-navy">Ngành nghề tuyển dụng *</span>
                         <select
                           value={categoryId}
+                          disabled={isRestrictedChangesRequested}
                           onChange={(e) => setCategoryId(Number(e.target.value))}
-                          className={`${areaCls} sm:pr-16`}
+                          className={`${areaCls} h-[46px] truncate whitespace-nowrap sm:pr-16 disabled:opacity-60 disabled:cursor-not-allowed`}
                         >
                         {categoriesList.length > 0
                           ? categoriesList.map((c) => (
@@ -1575,6 +1591,7 @@ export default function JobForm({ id }: { id?: number }) {
                         type="number"
                         min={0}
                         step={1000}
+                        disabled={isRestrictedChangesRequested}
                         placeholder={
                           scheduleMode === "DEADLINE"
                             ? "Ví dụ: 2.500.000 (thù lao trọn gói khi bàn giao)..."
@@ -1615,6 +1632,7 @@ export default function JobForm({ id }: { id?: number }) {
                         <div className="relative shrink-0 pr-2">
                           <select
                             value={salaryType}
+                            disabled={isRestrictedChangesRequested}
                             onChange={(e) => {
                               const nextType = e.target.value as SalaryType
                               setSalaryType(nextType)
@@ -1622,7 +1640,7 @@ export default function JobForm({ id }: { id?: number }) {
                                 setFieldError("salary", validateSalaryField(salary, nextType, scheduleMode))
                               }
                             }}
-                            className="cursor-pointer appearance-none border-0 bg-transparent py-3 pl-3 pr-7 text-xs font-bold uppercase tracking-wider text-navy focus:outline-none focus:ring-0"
+                            className="cursor-pointer appearance-none border-0 bg-transparent py-3 pl-3 pr-7 text-xs font-bold uppercase tracking-wider text-navy focus:outline-none focus:ring-0 disabled:opacity-60 disabled:cursor-not-allowed"
                           >
                             {scheduleMode === "SPECIFIC" ? (
                               <>
@@ -1638,9 +1656,6 @@ export default function JobForm({ id }: { id?: number }) {
                               </>
                             )}
                           </select>
-                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-ink-soft font-bold">
-                            ▼
-                          </span>
                         </div>
                       )}
                     </div>
@@ -1665,6 +1680,7 @@ export default function JobForm({ id }: { id?: number }) {
                     {/* Tùy chọn làm việc Online / Từ xa NỔI BẬT & ĐIỀU HƯỚNG NGẮN GỌN */}
                     <div
                       onClick={() => {
+                        if (isRestrictedChangesRequested) return
                         const next = !isRemote
                         setIsRemote(next)
                         if (next && err.address) {
@@ -1675,7 +1691,9 @@ export default function JobForm({ id }: { id?: number }) {
                           })
                         }
                       }}
-                      className={`mb-3.5 cursor-pointer rounded-2xl border-2 p-3.5 transition-all duration-200 select-none ${
+                      className={`mb-3.5 rounded-2xl border-2 p-3.5 transition-all duration-200 select-none ${
+                        isRestrictedChangesRequested ? "opacity-60 cursor-not-allowed " : "cursor-pointer "
+                      }${
                         isRemote
                           ? "border-emerald-500 bg-emerald-50 shadow-sm ring-2 ring-emerald-500/20"
                           : "border-sky/50 bg-sky/15 hover:border-brand/60 hover:bg-sky/25"
@@ -1735,8 +1753,9 @@ export default function JobForm({ id }: { id?: number }) {
                           <span className="text-sm font-semibold text-navy">Địa chỉ nơi làm việc *</span>
                           <button
                             type="button"
+                            disabled={isRestrictedChangesRequested}
                             onClick={handleUseCompanyAddress}
-                            className="inline-flex items-center gap-1 rounded-xl border border-rule bg-snow hover:bg-mist px-2.5 py-1 text-xs font-semibold text-navy transition cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-xl border border-rule bg-snow hover:bg-mist px-2.5 py-1 text-xs font-semibold text-navy transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             title="Tự động điền địa chỉ bạn đã đăng ký trong hồ sơ vào tin tuyển dụng này"
                           >
                             <span>📍</span>
@@ -1750,6 +1769,7 @@ export default function JobForm({ id }: { id?: number }) {
                             <input
                               ref={addressInputRef}
                               type="text"
+                              disabled={isRestrictedChangesRequested}
                               placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
                               maxLength={255}
                               value={address}
@@ -1764,14 +1784,15 @@ export default function JobForm({ id }: { id?: number }) {
                                   void handleAutoGeocode()
                                 }
                               }}
-                              className={`${areaCls} !py-2.5 text-sm ${err.address ? "!border-danger" : ""}`}
+                              className={`${areaCls} !py-2.5 text-sm disabled:opacity-60 disabled:cursor-not-allowed ${err.address ? "!border-danger" : ""}`}
                             />
                           </div>
 
                           <button
                             type="button"
+                            disabled={isRestrictedChangesRequested}
                             onClick={() => setIsMapModalOpen(true)}
-                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand text-white hover:bg-brand-hover px-4 py-2.5 text-xs font-bold shadow-xs hover:shadow transition cursor-pointer shrink-0"
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand text-white hover:bg-brand-hover px-4 py-2.5 text-xs font-bold shadow-xs hover:shadow transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                             title="Mở bản đồ tương tác để chọn chính xác vị trí cơ sở làm việc"
                           >
                             <span>🗺️</span>
@@ -1809,21 +1830,23 @@ export default function JobForm({ id }: { id?: number }) {
                               <div className="flex items-center gap-2 shrink-0">
                                 <button
                                   type="button"
+                                  disabled={isRestrictedChangesRequested}
                                   onClick={() => setIsMapModalOpen(true)}
-                                  className="font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer"
+                                  className="font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
                                 >
                                   Đổi vị trí
                                 </button>
                                 <span className="text-emerald-300">·</span>
                                 <button
                                   type="button"
+                                  disabled={isRestrictedChangesRequested}
                                   onClick={() => {
                                     setLatitude("")
                                     setLongitude("")
                                     setIsMapVerified(false)
                                     setGeocodeNotice("")
                                   }}
-                                  className="font-semibold text-danger hover:underline cursor-pointer"
+                                  className="font-semibold text-danger hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
                                 >
                                   Xóa
                                 </button>
@@ -1924,6 +1947,10 @@ export default function JobForm({ id }: { id?: number }) {
 
             {/* 2. Lịch làm việc */}
             <div id="sec-shifts" className={activeStep === "SCHEDULE" ? "animate-in fade-in slide-in-from-bottom-1 duration-200" : "hidden"}>
+              <fieldset
+                disabled={isRestrictedChangesRequested}
+                className={isRestrictedChangesRequested ? "opacity-75 pointer-events-none min-w-0" : "min-w-0"}
+              >
               <Card
                 title={
                   scheduleMode === "SPECIFIC"
@@ -1942,6 +1969,11 @@ export default function JobForm({ id }: { id?: number }) {
                   </span>
                 }
               >
+                {isRestrictedChangesRequested && (
+                  <div className="mb-4 rounded-xl border border-butter bg-butter/20 p-3 text-xs font-semibold text-[#8a6a00]">
+                    🔒 Lịch làm việc, ca làm và số lượng tuyển đã khóa vì tin đã có ứng viên nộp đơn.
+                  </div>
+                )}
                 {err.shift && (
                   <p
                     data-field-error="true"
@@ -2526,6 +2558,7 @@ export default function JobForm({ id }: { id?: number }) {
                   </div>
                 )}
               </Card>
+              </fieldset>
             </div>
 
             {/* 3. Tiêu chí sàng lọc CV tự động bằng AI */}
@@ -2857,7 +2890,7 @@ export default function JobForm({ id }: { id?: number }) {
                           if (err.deadline) setFieldError("deadline", validateDeadlineField(nextDate, nextTime))
                         }}
                         onBlur={() => setFieldError("deadline", validateDeadlineField(deadlineDate, deadlineTime))}
-                        disabled={isExistingClosedOrExpired || isLockedByApplications}
+                        disabled={isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested}
                         className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-60 disabled:cursor-not-allowed`}
                         title="Ngày hết hạn nhận hồ sơ"
                       />
@@ -2875,7 +2908,7 @@ export default function JobForm({ id }: { id?: number }) {
                           if (err.deadline) setFieldError("deadline", validateDeadlineField(deadlineDate, nextTime))
                         }}
                         onBlur={() => setFieldError("deadline", validateDeadlineField(deadlineDate, deadlineTime))}
-                        disabled={!deadlineDate || isExistingClosedOrExpired || isLockedByApplications}
+                        disabled={!deadlineDate || isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested}
                         className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-50 disabled:cursor-not-allowed`}
                         title="Giờ chót nhận hồ sơ"
                       />
@@ -2891,12 +2924,12 @@ export default function JobForm({ id }: { id?: number }) {
                       ⚠️ {err.deadline}
                     </p>
                   )}
-                  {deadlineDate && shifts.length > 0 && scheduleMode === "SPECIFIC" && deadlineDate > [...shifts.map((s) => s.workDate)].sort()[0] && (
+                  {!(isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested) && deadlineDate && shifts.length > 0 && scheduleMode === "SPECIFIC" && deadlineDate > [...shifts.map((s) => s.workDate)].sort()[0] && (
                     <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
                       ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn ngày diễn ra ca làm việc sớm nhất ({[...shifts.map((s) => s.workDate)].sort()[0].split("-").reverse().join("/")}).
                     </p>
                   )}
-                  {deadlineDate && recurringShifts.length > 0 && scheduleMode === "RECURRING" && deadlineDate > [...recurringShifts.map((r) => r.startDate)].sort()[0] && (
+                  {!(isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested) && deadlineDate && recurringShifts.length > 0 && scheduleMode === "RECURRING" && deadlineDate > [...recurringShifts.map((r) => r.startDate)].sort()[0] && (
                     <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
                       ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc ({[...recurringShifts.map((r) => r.startDate)].sort()[0].split("-").reverse().join("/")}).
                     </p>

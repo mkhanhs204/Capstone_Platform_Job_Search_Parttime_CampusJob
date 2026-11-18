@@ -423,6 +423,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode ProjectRecruitmentDeadlineConflictsWithOffer =
         new(4022, "The recruitment deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
 
+    public static readonly ErrorCode AppliedJobCoreTermsCannotBeModified =
+        new(4023, "Cannot modify core job terms (category, salary, location, deadlines, vacancies, or shifts) after candidates have applied. Only title, description, and requirements can be updated.", ErrorType.Conflict);
+
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =
         new(5001, "Recruiter profile not found.", ErrorType.NotFound);
