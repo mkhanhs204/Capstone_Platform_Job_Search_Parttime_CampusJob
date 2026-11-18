@@ -643,4 +643,22 @@ new(
         new(9009, "This notification event already exists. Reload the committed state before retrying.", ErrorType.Conflict);
     public static readonly ErrorCode NotificationOutboxNotDispatchable =
         new(9010, "This outbox record requires review before it can be dispatched.", ErrorType.Conflict);
+
+    // --- 9100-9199: Recruiter Verification ---
+    public static readonly ErrorCode RecruiterVerificationRequestNotFound =
+        new(9101, "Recruiter verification request was not found.", ErrorType.NotFound);
+    public static readonly ErrorCode RecruiterVerificationAlreadyPending =
+        new(9102, "You already have a verification request pending manager review.", ErrorType.Conflict);
+    public static readonly ErrorCode RecruiterVerificationDocumentNotFound =
+        new(9103, "Verification document was not found.", ErrorType.NotFound);
+    public static readonly ErrorCode RecruiterVerificationDocumentFormatInvalid =
+        new(9104, "Verification documents only support JPG, PNG, WEBP, or PDF up to 5 MB.", ErrorType.Validation);
+    public static readonly ErrorCode RecruiterVerificationDocumentForbidden =
+        new(9105, "You do not have permission to access this verification document.", ErrorType.Forbidden);
+    public static readonly ErrorCode RecruiterVerificationInvalidDecision =
+        new(9106, "Verification review decision must be APPROVED, CHANGES_REQUESTED, REJECTED, or REVOKED.", ErrorType.Validation);
+    public static readonly ErrorCode RecruiterVerificationReasonRequired =
+        new(9107, "A reason or feedback note is required when requesting changes, rejecting, or revoking verification.", ErrorType.Validation);
+    public static readonly ErrorCode RecruiterVerificationInvalidTransition =
+        new(9108, "This verification request cannot transition from its current status.", ErrorType.Conflict);
 }

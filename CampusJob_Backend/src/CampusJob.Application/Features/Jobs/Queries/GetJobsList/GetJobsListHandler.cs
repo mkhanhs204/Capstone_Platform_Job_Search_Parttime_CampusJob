@@ -4,6 +4,7 @@ using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using CampusJob.Domain.ValueObjects;
 
 namespace CampusJob.Application.Features.Jobs.Queries.GetJobsList;
@@ -133,7 +134,15 @@ public class GetJobsListHandler
                 AvailableShiftsCount: availableShiftsCount,
                 MatchScore: null,
                 IsSaved: savedJobIds.Contains(job.Id),
-                CreatedAtUtc: job.CreatedAtUtc) { JobType=job.JobType, IsRemote=job.IsRemote, Deadline=CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline), SalaryType=job.SalaryType, IsCompanyVerified=job.Recruiter?.IsVerified ?? false });
+                CreatedAtUtc: job.CreatedAtUtc) {
+                JobType=job.JobType,
+                IsRemote=job.IsRemote,
+                Deadline=CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline),
+                SalaryType=job.SalaryType,
+                IsCompanyVerified=job.Recruiter?.IsVerified ?? false,
+                VerifiedEmployerType=RecruiterVerificationRules.ToEmployerTypeCode(job.Recruiter?.VerifiedEmployerType),
+                VerificationBadgeLabel=RecruiterVerificationRules.GetBadgeLabel(job.Recruiter?.IsVerified ?? false, job.Recruiter?.VerifiedEmployerType)
+            });
         }
 
         var isAsc = string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);

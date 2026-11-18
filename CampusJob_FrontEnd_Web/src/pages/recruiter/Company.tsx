@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { getErrorMessage, getValidationErrors, recruitersApi } from "../../api"
+import { getErrorMessage, getValidationErrors, recruitersApi, type RecruiterEmployerType } from "../../api"
 import { RecruiterShell } from "../../components/recruiter"
+import { RecruiterVerificationSection } from "../../components/RecruiterVerificationSection"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { ractions, useStore } from "../../store"
@@ -175,6 +176,14 @@ export default function Company() {
       website: r.company.website || "",
       desc: r.company.desc || "",
     })
+    const backendType = r.company.verifiedEmployerType || r.company.employerType
+    if (backendType === "INDIVIDUAL" || backendType === "ENTERPRISE") {
+      setEmployerType(backendType)
+      localStorage.setItem("cjs_recruiter_type", backendType)
+    } else if (backendType === "HOUSEHOLD_STORE") {
+      setEmployerType("STORE")
+      localStorage.setItem("cjs_recruiter_type", "STORE")
+    }
     if (!r.company.citizenIdMasked) {
       setShowEkycForm(true)
     } else {
@@ -457,14 +466,17 @@ export default function Company() {
     }
   }
 
-  const isEkycVerified = Boolean(r.company.verified && r.company.citizenIdMasked)
-  const isPendingReview = Boolean(!r.company.verified && r.company.citizenIdMasked)
+  const isEkycVerified = Boolean(r.company.citizenIdMasked)
+  const isVerifiedBadge = Boolean(r.company.verified)
+  const verificationStatus = r.company.verificationStatus ?? (isVerifiedBadge ? "VERIFIED" : "UNVERIFIED")
+  const syncedEmployerType: RecruiterEmployerType =
+    employerType === "STORE" ? "HOUSEHOLD_STORE" : employerType
 
   return (
     <RecruiterShell
       active="company"
-      title="Hồ sơ nhà tuyển dụng & Xác minh CCCD"
-      intro="Thông tin nhà tuyển dụng (cá nhân, hộ gia đình, cửa hàng hoặc doanh nghiệp) hiển thị trên tin tuyển dụng và trạng thái xác minh Căn cước công dân."
+      title="Hồ sơ nhà tuyển dụng & Xác minh uy tín"
+      intro="Quản lý thông tin nhà tuyển dụng (cá nhân, hộ gia đình, cửa hàng hoặc doanh nghiệp) và gửi hồ sơ để Manager thẩm định, cấp dấu xác minh uy tín."
     >
       <div className="space-y-6">
         {/* Card 1: Thông tin cửa hàng / doanh nghiệp */}
@@ -473,10 +485,18 @@ export default function Company() {
           aside={
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold ${
-                isEkycVerified ? "bg-mint text-[#12793a]" : "bg-butter text-[#8a6a00]"
+                isVerifiedBadge
+                  ? "bg-mint text-[#12793a]"
+                  : verificationStatus === "PENDING_REVIEW"
+                    ? "bg-butter text-[#8a6a00]"
+                    : "bg-[#f2f4f7] text-[#475467]"
               }`}
             >
-              {isEkycVerified ? "✓ Đã xác minh eKYC" : "Chờ xác minh eKYC"}
+              {isVerifiedBadge
+                ? `✓ ${r.company.verifiedBadgeLabel || "Đã xác minh"}`
+                : verificationStatus === "PENDING_REVIEW"
+                  ? "Chờ Manager duyệt xác minh"
+                  : "Chưa xác minh"}
             </span>
           }
         >
@@ -594,9 +614,20 @@ export default function Company() {
           )}
         </Card>
 
-        {/* Card 2: Xác minh danh tính qua CCCD */}
+        {/* Card 2: Đăng ký xác minh Nhà tuyển dụng theo loại hình (Manager duyệt) */}
+        <RecruiterVerificationSection
+          syncedEmployerType={syncedEmployerType}
+          companyName={f.name}
+          companyAddress={f.address}
+          companyWebsite={f.website}
+          onSyncEmployerType={(t) =>
+            handleTypeChange(t === "HOUSEHOLD_STORE" ? "STORE" : t)
+          }
+        />
+
+        {/* Card 3: Xác minh danh tính qua CCCD */}
         <Card
-          title="Xác minh danh tính Nhà tuyển dụng (CCCD)"
+          title="Định danh cá nhân bổ sung qua CCCD (Tùy chọn / Hỗ trợ Cá nhân)"
           aside={
             isEkycVerified && !showEkycForm ? (
               <Button variant="ghost" onClick={() => setShowEkycForm(true)}>

@@ -26,4 +26,6 @@ public record MatchingJobDto(
     string? SalaryDisplay = null
 ) {
     public bool IsCompanyVerified { get; init; }
+    public string? VerifiedEmployerType { get; init; }
+    public string? VerificationBadgeLabel { get; init; }
 }

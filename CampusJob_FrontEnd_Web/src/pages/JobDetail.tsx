@@ -360,6 +360,8 @@ export default function JobDetail({ id }: { id: number }) {
   const jobTitle = jobDetail.title || `Tin tuyển dụng #${jobDetail.id}`
   const companyName = jobDetail.recruiter.companyName || "Nhà tuyển dụng CampusJob"
   const isRecruiterVerified = Boolean(jobDetail.recruiter.isVerified)
+  const verificationBadgeLabel =
+    jobDetail.recruiter.verificationBadgeLabel || "Đã xác minh"
   const companyTagline = jobDetail.categoryName || "Đối tác tuyển dụng trên CampusJob"
   const jobAddress =
     jobDetail.address || jobDetail.recruiter.companyAddress || "Chưa cập nhật địa chỉ cụ thể"
@@ -624,7 +626,7 @@ export default function JobDetail({ id }: { id: number }) {
                   {isRecruiterVerified && (
                     <span
                       className="inline-flex size-4 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white shadow-2xs"
-                      title="Nhà tuyển dụng đã xác minh"
+                      title={verificationBadgeLabel}
                     >
                       ✓
                     </span>
@@ -634,9 +636,12 @@ export default function JobDetail({ id }: { id: number }) {
                 {/* Badges row */}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {isRecruiterVerified && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700"
+                      title="Thông tin định danh/pháp nhân và kênh liên hệ đã được Manager CampusJob thẩm định thủ công."
+                    >
                       <span className="text-[11px] font-bold">✓</span>
-                      <span>Đã xác minh</span>
+                      <span>{verificationBadgeLabel}</span>
                     </span>
                   )}
                   {jobDetail.urgent && (

@@ -69,6 +69,11 @@ export type Company = {
   desc: string
   website: string
   verified: boolean
+  employerType?: string | null
+  verificationStatus?: string
+  verifiedEmployerType?: string | null
+  verifiedBadgeLabel?: string | null
+  verifiedTaxCode?: string | null
   citizenIdMasked?: string | null
   verifiedFullName?: string | null
   cccdExpiryDate?: string | null
@@ -898,6 +903,11 @@ export const ractions = {
           desc: dto.description ?? "",
           website: dto.websiteUrl ?? "",
           verified: Boolean(dto.isVerified),
+          employerType: dto.employerType ?? null,
+          verificationStatus: dto.verificationStatus ?? (dto.isVerified ? "VERIFIED" : "UNVERIFIED"),
+          verifiedEmployerType: dto.verifiedEmployerType ?? null,
+          verifiedBadgeLabel: dto.verifiedBadgeLabel ?? null,
+          verifiedTaxCode: dto.verifiedTaxCode ?? null,
           citizenIdMasked: dto.citizenIdMasked ?? null,
           verifiedFullName: dto.verifiedFullName ?? null,
           cccdExpiryDate: dto.cccdExpiryDate ?? null,

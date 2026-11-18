@@ -21,6 +21,8 @@ export type HomeStyleJobItem = Pick<
       | "matchScore"
       | "isSaved"
       | "isCompanyVerified"
+      | "verifiedEmployerType"
+      | "verificationBadgeLabel"
       | "categoryName"
       | "distanceKm"
     >
@@ -74,12 +76,21 @@ function formatViDateShort(iso?: string | null): string | null {
   return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" })
 }
 
-export function VerifiedCompanyBadge({ className = "size-4" }: { className?: string }) {
+export function VerifiedCompanyBadge({
+  className = "size-4",
+  label = "Đã xác thực",
+}: {
+  className?: string
+  label?: string | null
+}) {
+  const title = label?.trim() || "Đã xác thực"
   return (
-    <svg viewBox="0 0 24 24" className={`${className} shrink-0`} aria-label="Đã xác thực">
-      <path fill="#1d7bf2" d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
-      <path d="m9 12 2 2 4-4" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <span className="inline-flex shrink-0 items-center" title={title}>
+      <svg viewBox="0 0 24 24" className={`${className} shrink-0`} aria-label={title}>
+        <path fill="#1d7bf2" d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+        <path d="m9 12 2 2 4-4" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
   )
 }
 
@@ -175,7 +186,9 @@ export function HomeStyleJobCard({
 
         <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-ink-soft">
           <span className="truncate">{job.companyName || "Doanh nghiệp"}</span>
-          {Boolean(job.isCompanyVerified) && <VerifiedCompanyBadge className="size-3.5" />}
+          {Boolean(job.isCompanyVerified) && (
+            <VerifiedCompanyBadge className="size-3.5" label={job.verificationBadgeLabel} />
+          )}
         </p>
 
         {job.highlights && job.highlights.length > 0 && (
@@ -289,7 +302,10 @@ export function JobQuickPreviewPopover({
             <p className="mt-0.5 flex items-center gap-1 text-[13px] text-ink-soft">
               <span className="truncate">{detail?.recruiter?.companyName || job.companyName}</span>
               {(detail ? Boolean(detail.recruiter?.isVerified) : Boolean(job.isCompanyVerified)) && (
-                <VerifiedCompanyBadge className="size-3.5" />
+                <VerifiedCompanyBadge
+                  className="size-3.5"
+                  label={detail?.recruiter?.verificationBadgeLabel ?? job.verificationBadgeLabel}
+                />
               )}
             </p>
             <p className="mt-1.5 font-display text-[16px] font-extrabold text-brand">{formatJobSalary(job)}</p>

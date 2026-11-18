@@ -288,7 +288,11 @@ export function RecruiterShell({
               <b className="block truncate text-sm text-navy">{companyName}</b>
               <small className="flex items-center gap-1 text-xs text-ink-soft">
                 {recruiter.company.verified ? (
-                  <span className="font-medium text-[#12793a]">✓ Đã xác minh</span>
+                  <span className="font-medium text-[#12793a]">
+                    ✓ {recruiter.company.verifiedBadgeLabel || "Đã xác minh"}
+                  </span>
+                ) : recruiter.company.verificationStatus === "PENDING_REVIEW" ? (
+                  <span className="font-medium text-[#8a6a00]">Đang chờ duyệt xác minh</span>
                 ) : (
                   <span>Chưa xác minh</span>
                 )}

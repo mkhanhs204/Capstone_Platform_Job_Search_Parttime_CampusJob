@@ -17,6 +17,8 @@ public partial class CampusJobDbContext : DbContext
     public DbSet<Skill> Skills => Set<Skill>();
     public DbSet<JobSeeker> JobSeekers => Set<JobSeeker>();
     public DbSet<Recruiter> Recruiters => Set<Recruiter>();
+    public DbSet<RecruiterVerificationRequest> RecruiterVerificationRequests => Set<RecruiterVerificationRequest>();
+    public DbSet<RecruiterVerificationDocument> RecruiterVerificationDocuments => Set<RecruiterVerificationDocument>();
     public DbSet<JobSeekerSkill> JobSeekerSkills => Set<JobSeekerSkill>();
     public DbSet<JobSeekerCv> JobSeekerCvs => Set<JobSeekerCv>();
     public DbSet<JobSeekerWorkExperience> JobSeekerWorkExperiences => Set<JobSeekerWorkExperience>();
@@ -66,5 +68,7 @@ public partial class CampusJobDbContext : DbContext
         modelBuilder.ApplyConfiguration(new JobSeekerWorkExperienceConfiguration());
         modelBuilder.ApplyConfiguration<JobSeekerWorkExperienceEvidence>(new WorkExperienceEvidenceConfiguration());
         modelBuilder.ApplyConfiguration<WorkExperienceEvidenceCleanup>(new WorkExperienceEvidenceConfiguration());
+        modelBuilder.ApplyConfiguration<RecruiterVerificationRequest>(new RecruiterVerificationConfiguration());
+        modelBuilder.ApplyConfiguration<RecruiterVerificationDocument>(new RecruiterVerificationConfiguration());
     }
 }

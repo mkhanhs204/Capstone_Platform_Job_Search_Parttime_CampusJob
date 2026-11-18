@@ -53,19 +53,7 @@ public class GetMyRecruiterProfileHandler
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return Result<RecruiterProfileDto>.Success(new RecruiterProfileDto(
-            Id: recruiter.Id,
-            CompanyName: recruiter.CompanyName,
-            CompanyAddress: recruiter.CompanyAddress,
-            Description: recruiter.Description,
-            LogoUrl: recruiter.LogoUrl,
-            WebsiteUrl: recruiter.WebsiteUrl,
-            IsVerified: recruiter.IsVerified,
-            CitizenIdMasked: recruiter.CitizenIdMasked,
-            VerifiedFullName: recruiter.VerifiedFullName,
-            CccdExpiryDate: recruiter.CccdExpiryDate,
-            VerifiedAtUtc: recruiter.VerifiedAtUtc,
-            PrivacyConsentAtUtc: recruiter.PrivacyConsentAtUtc
-        ));
+        return Result<RecruiterProfileDto>.Success(
+            CampusJob.Application.Features.Recruiters.Verification.RecruiterVerificationMapping.ToProfileDto(recruiter));
     }
 }

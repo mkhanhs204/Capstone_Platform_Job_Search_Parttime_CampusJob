@@ -22,6 +22,8 @@ export interface JobSummaryDto extends ApplicationWork {
   matchScore?: number | null
   isSaved: boolean
   isCompanyVerified?: boolean
+  verifiedEmployerType?: string | null
+  verificationBadgeLabel?: string | null
   createdAtUtc: string
 }
 
@@ -31,6 +33,8 @@ export interface RecruiterSummaryDto {
   companyAddress?: string | null
   avatarUrl?: string | null
   isVerified?: boolean
+  verifiedEmployerType?: string | null
+  verificationBadgeLabel?: string | null
 }
 
 export interface JobShiftDetailDto {
@@ -101,6 +105,8 @@ export interface MatchingJobDto {
   salary?: number | null
   salaryDisplay?: string | null
   isCompanyVerified?: boolean
+  verifiedEmployerType?: string | null
+  verificationBadgeLabel?: string | null
 }
 
 export interface JobSearchQuery {
