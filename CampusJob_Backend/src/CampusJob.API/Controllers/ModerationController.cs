@@ -13,6 +13,9 @@ using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
 using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Application.Features.Moderation.Queries.GetHistoryJobs;
 using CampusJob.Application.Features.Moderation.Queries.GetPendingJobs;
+using CampusJob.Application.Features.Recruiters.Verification.Commands.ReviewRecruiterVerification;
+using CampusJob.Application.Features.Recruiters.Verification.Queries.GetRecruiterVerificationDocumentAccess;
+using CampusJob.Application.Features.Recruiters.Verification.Queries.GetRecruiterVerifications;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
@@ -26,6 +29,13 @@ namespace CampusJob.API.Controllers;
 public sealed record ModerateJobDecisionRequest(
     string Decision,
     string? Note = null
+);
+
+public sealed record ReviewRecruiterVerificationRequest(
+    string Decision,
+    string? ReviewNotes = null,
+    string? RejectionReason = null,
+    Guid? ExpectedVersion = null
 );
 
 public sealed record ModerationJobTimeSlotDto(
@@ -81,19 +91,28 @@ public class ModerationController : ControllerBase
     private readonly GetHistoryJobsHandler _historyJobsHandler;
     private readonly CampusJobDbContext _context;
     private readonly IModerationNotificationService? _moderationNotificationService;
+    private readonly GetRecruiterVerificationsHandler _getRecruiterVerificationsHandler;
+    private readonly ReviewRecruiterVerificationHandler _reviewRecruiterVerificationHandler;
+    private readonly GetRecruiterVerificationDocumentAccessHandler _getRecruiterVerificationDocAccessHandler;
 
     public ModerationController(
         ModerationJobContentHandler moderationJobContentHandler,
         GetPendingJobsHandler pendingJobsHandler,
         GetHistoryJobsHandler getHistoryJobsHandler,
         CampusJobDbContext context,
-        IModerationNotificationService? moderationNotificationService = null)
+        IModerationNotificationService? moderationNotificationService = null,
+        GetRecruiterVerificationsHandler getRecruiterVerificationsHandler = null!,
+        ReviewRecruiterVerificationHandler reviewRecruiterVerificationHandler = null!,
+        GetRecruiterVerificationDocumentAccessHandler getRecruiterVerificationDocAccessHandler = null!)
     {
         _moderationJobContentHandler = moderationJobContentHandler;
         _pendingJobsHandler = pendingJobsHandler;
         _historyJobsHandler = getHistoryJobsHandler;
         _context = context;
         _moderationNotificationService = moderationNotificationService;
+        _getRecruiterVerificationsHandler = getRecruiterVerificationsHandler;
+        _reviewRecruiterVerificationHandler = reviewRecruiterVerificationHandler;
+        _getRecruiterVerificationDocAccessHandler = getRecruiterVerificationDocAccessHandler;
     }
 
     private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -443,5 +462,55 @@ public class ModerationController : ControllerBase
     {
         var result = await _moderationJobContentHandler.HandleAsync(id, command, CurrentUserId, CanManage, cancellationToken);
         return Ok(new { Id = result.Value });
+    }
+
+    /// <summary>Hàng đợi xác minh hồ sơ Nhà tuyển dụng dành cho Manager/Admin.</summary>
+    [HttpGet("recruiter-verifications")]
+    public async Task<IActionResult> GetRecruiterVerifications(
+        [FromQuery] string? status = null,
+        [FromQuery] string? employerType = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _getRecruiterVerificationsHandler.HandleAsync(
+            new GetRecruiterVerificationsQuery(status, employerType, search, page, pageSize),
+            CanManage,
+            cancellationToken);
+        return Ok(result.Value);
+    }
+
+    /// <summary>Manager phê duyệt, yêu cầu bổ sung, từ chối hoặc thu hồi xác minh Nhà tuyển dụng.</summary>
+    [HttpPost("recruiter-verifications/{requestId:long}/review")]
+    public async Task<IActionResult> ReviewRecruiterVerification(
+        long requestId,
+        [FromBody] ReviewRecruiterVerificationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _reviewRecruiterVerificationHandler.HandleAsync(
+            new ReviewRecruiterVerificationCommand(
+                requestId,
+                request.Decision,
+                request.ReviewNotes,
+                request.RejectionReason,
+                request.ExpectedVersion),
+            CanManage,
+            cancellationToken);
+        return Ok(result.Value);
+    }
+
+    /// <summary>Tạo signed URL tạm thời cho Manager xem chứng từ xác minh Nhà tuyển dụng.</summary>
+    [HttpGet("recruiter-verifications/documents/{documentId:long}/access")]
+    public async Task<IActionResult> GetRecruiterVerificationDocumentAccess(
+        long documentId,
+        [FromQuery] bool download = false,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _getRecruiterVerificationDocAccessHandler.HandleAsync(
+            new GetRecruiterVerificationDocumentAccessQuery(documentId, download),
+            CanManage,
+            cancellationToken);
+        return Ok(result.Value);
     }
 }

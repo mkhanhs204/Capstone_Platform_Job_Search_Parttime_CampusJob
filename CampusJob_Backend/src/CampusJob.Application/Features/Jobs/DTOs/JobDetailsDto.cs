@@ -5,7 +5,9 @@ public record RecruiterSummaryDto(
     string CompanyName,
     string? CompanyAddress,
     string? AvatarUrl,
-    bool IsVerified = false
+    bool IsVerified = false,
+    string? VerifiedEmployerType = null,
+    string? VerificationBadgeLabel = null
 );
 
 public record JobShiftDetailDto(

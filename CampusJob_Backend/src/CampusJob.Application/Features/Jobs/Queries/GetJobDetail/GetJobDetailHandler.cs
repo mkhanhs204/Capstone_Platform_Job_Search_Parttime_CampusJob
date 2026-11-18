@@ -76,7 +76,9 @@ public class GetJobDetailHandler
             job.Recruiter.CompanyName,
             job.Recruiter.CompanyAddress,
             job.Recruiter.LogoUrl ?? job.Recruiter.User?.AvatarUrl,
-            job.Recruiter.IsVerified
+            job.Recruiter.IsVerified,
+            RecruiterVerificationRules.ToEmployerTypeCode(job.Recruiter.VerifiedEmployerType),
+            RecruiterVerificationRules.GetBadgeLabel(job.Recruiter.IsVerified, job.Recruiter.VerifiedEmployerType)
         );
 
         var dto = new JobDetailDto(

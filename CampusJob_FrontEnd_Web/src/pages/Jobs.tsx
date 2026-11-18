@@ -807,6 +807,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       urgent: boolean
       categoryName?: string | null
       isCompanyVerified?: boolean
+      verifiedEmployerType?: string | null
+      verificationBadgeLabel?: string | null
     }> = []
 
     if (savedJobs.length > 0) {
@@ -820,6 +822,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         urgent: s.urgent,
         categoryName: s.categoryName,
         isCompanyVerified: Boolean(s.isCompanyVerified),
+        verifiedEmployerType: s.verifiedEmployerType ?? null,
+        verificationBadgeLabel: s.verificationBadgeLabel ?? null,
       }))
     } else if (saved.length > 0) {
       const allKnown = [...jobItems, ...featuredJobs, ...urgentJobs]
@@ -834,6 +838,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         urgent: j.urgent,
         categoryName: j.categoryName,
         isCompanyVerified: Boolean(j.isCompanyVerified),
+        verifiedEmployerType: j.verifiedEmployerType ?? null,
+        verificationBadgeLabel: j.verificationBadgeLabel ?? null,
       }))
     }
 
@@ -888,6 +894,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         availableShiftsCount: m.availableShiftsCount,
         categoryName: m.category,
         isCompanyVerified: Boolean(m.isCompanyVerified),
+        verifiedEmployerType: m.verifiedEmployerType ?? null,
+        verificationBadgeLabel: m.verificationBadgeLabel ?? null,
       }))
     }
 
@@ -912,6 +920,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         availableShiftsCount: (s as any).availableShiftsCount,
         categoryName: (s as any).categoryName,
         isCompanyVerified: Boolean(s.isCompanyVerified),
+        verifiedEmployerType: s.verifiedEmployerType ?? null,
+        verificationBadgeLabel: s.verificationBadgeLabel ?? null,
       }))
     }
 
@@ -935,6 +945,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       availableShiftsCount: j.availableShiftsCount,
       categoryName: j.categoryName,
       isCompanyVerified: Boolean(j.isCompanyVerified),
+      verifiedEmployerType: j.verifiedEmployerType ?? null,
+      verificationBadgeLabel: j.verificationBadgeLabel ?? null,
     }))
   }, [activeTab, page, filteredMatchingJobs, filteredSavedJobs, enrichedJobItems, matchingMap])
 

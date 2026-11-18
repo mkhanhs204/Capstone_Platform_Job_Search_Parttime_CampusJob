@@ -84,7 +84,7 @@ export function managerLoginDestination(next: string | null): string {
     next,
     /^m(?=\/|\?|$)/,
     "manager",
-    /^manager(?:\/(?:jobs|analytics|reports|packages|tx|reviews|users|community|history|notifications|account))?$/,
+    /^manager(?:\/(?:jobs|verifications|analytics|reports|packages|tx|reviews|users|community|history|notifications|account))?$/,
     "/#/home",
   )
 }

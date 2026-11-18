@@ -137,6 +137,8 @@ export interface PublicJobRecruiterSummaryDto {
   companyAddress: string | null
   avatarUrl: string | null
   isVerified?: boolean
+  verifiedEmployerType?: string | null
+  verificationBadgeLabel?: string | null
 }
 
 export interface PublicJobDetailDto extends ApplicationWork {

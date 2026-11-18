@@ -26,4 +26,6 @@ public record JobSummaryDto(
     public DateTime? Deadline { get; init; }
     public CampusJob.Domain.Enums.SalaryType SalaryType { get; init; }
     public bool IsCompanyVerified { get; init; }
+    public string? VerifiedEmployerType { get; init; }
+    public string? VerificationBadgeLabel { get; init; }
 }

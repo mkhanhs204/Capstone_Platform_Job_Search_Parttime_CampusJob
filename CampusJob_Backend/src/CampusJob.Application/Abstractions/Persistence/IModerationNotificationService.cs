@@ -53,4 +53,22 @@ public interface IModerationNotificationService
         string reason,
         CancellationToken cancellationToken = default)
         => Task.CompletedTask;
+
+    Task NotifyManagersRecruiterVerificationSubmittedAsync(
+        long requestId,
+        string recruiterId,
+        string displayName,
+        RecruiterEmployerType employerType,
+        CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    Task NotifyRecruiterVerificationReviewedAsync(
+        string recruiterId,
+        long requestId,
+        RecruiterVerificationStatus status,
+        RecruiterEmployerType employerType,
+        string? reason,
+        string? managerId = null,
+        CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
 }

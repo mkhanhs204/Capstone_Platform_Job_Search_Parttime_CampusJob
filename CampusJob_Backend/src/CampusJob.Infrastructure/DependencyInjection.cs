@@ -61,6 +61,9 @@ public static class DependencyInjection
         services.AddScoped<IPackageRepository, PackageRepository>();
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
+        services.AddScoped<IRecruiterVerificationRepository, RecruiterVerificationRepository>();
+        services.AddHttpClient<CloudinaryRecruiterVerificationDocumentStorage>();
+        services.AddScoped<IRecruiterVerificationDocumentStorage>(provider => provider.GetRequiredService<CloudinaryRecruiterVerificationDocumentStorage>());
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();

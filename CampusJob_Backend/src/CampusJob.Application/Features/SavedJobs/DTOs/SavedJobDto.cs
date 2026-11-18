@@ -15,4 +15,6 @@ public record SavedJobDto(
 ) : CampusJob.Application.Features.Applications.DTOs.ApplicationWorkDetailsDto
 {
     public bool IsCompanyVerified { get; init; }
+    public string? VerifiedEmployerType { get; init; }
+    public string? VerificationBadgeLabel { get; init; }
 }

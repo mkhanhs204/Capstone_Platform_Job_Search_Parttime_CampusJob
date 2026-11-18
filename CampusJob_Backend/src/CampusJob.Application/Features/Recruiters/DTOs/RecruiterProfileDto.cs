@@ -12,7 +12,12 @@ public record RecruiterProfileDto(
     string? VerifiedFullName,
     DateOnly? CccdExpiryDate,
     DateTime? VerifiedAtUtc,
-    DateTime? PrivacyConsentAtUtc
+    DateTime? PrivacyConsentAtUtc,
+    string? EmployerType = null,
+    string VerificationStatus = "UNVERIFIED",
+    string? VerifiedEmployerType = null,
+    string? VerifiedBadgeLabel = null,
+    string? VerifiedTaxCode = null
 );
 
 public record RecruiterEkycVerificationResultDto(
@@ -22,5 +27,10 @@ public record RecruiterEkycVerificationResultDto(
     string? VerifiedFullName,
     DateOnly? CccdExpiryDate,
     DateTime? VerifiedAtUtc,
-    DateTime? PrivacyConsentAtUtc
+    DateTime? PrivacyConsentAtUtc,
+    string? EmployerType = null,
+    string VerificationStatus = "UNVERIFIED",
+    string? VerifiedEmployerType = null,
+    string? VerifiedBadgeLabel = null,
+    string? VerifiedTaxCode = null
 );

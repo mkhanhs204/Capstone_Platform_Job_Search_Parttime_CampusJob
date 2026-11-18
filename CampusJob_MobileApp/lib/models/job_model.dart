@@ -106,6 +106,8 @@ class JobSummaryDto {
   final double? matchScore;
   bool isSaved;
   final bool isCompanyVerified;
+  final String? verifiedEmployerType;
+  final String? verificationBadgeLabel;
   final int jobType;
   final bool isRemote;
   final String? deadline;
@@ -135,6 +137,8 @@ class JobSummaryDto {
     this.matchScore,
     this.isSaved = false,
     this.isCompanyVerified = false,
+    this.verifiedEmployerType,
+    this.verificationBadgeLabel,
     this.jobType = 1,
     this.isRemote = false,
     this.deadline,
@@ -166,6 +170,8 @@ class JobSummaryDto {
       matchScore: (json['matchScore'] as num?)?.toDouble(),
       isSaved: json['isSaved'] as bool? ?? false,
       isCompanyVerified: json['isCompanyVerified'] as bool? ?? false,
+      verifiedEmployerType: json['verifiedEmployerType'] as String?,
+      verificationBadgeLabel: json['verificationBadgeLabel'] as String?,
       jobType: parseJobTypeInt(json['jobType']),
       isRemote: json['isRemote'] as bool? ?? false,
       deadline: json['deadline'] as String?,
@@ -180,6 +186,8 @@ class RecruiterSummaryDto {
   final String? companyAddress;
   final String? avatarUrl;
   final bool isVerified;
+  final String? verifiedEmployerType;
+  final String? verificationBadgeLabel;
 
   RecruiterSummaryDto({
     required this.id,
@@ -187,6 +195,8 @@ class RecruiterSummaryDto {
     this.companyAddress,
     this.avatarUrl,
     this.isVerified = false,
+    this.verifiedEmployerType,
+    this.verificationBadgeLabel,
   });
 
   factory RecruiterSummaryDto.fromJson(Map<String, dynamic> json) {
@@ -196,6 +206,8 @@ class RecruiterSummaryDto {
       companyAddress: json['companyAddress'] as String?,
       avatarUrl: json['avatarUrl'] as String?,
       isVerified: json['isVerified'] as bool? ?? false,
+      verifiedEmployerType: json['verifiedEmployerType'] as String?,
+      verificationBadgeLabel: json['verificationBadgeLabel'] as String?,
     );
   }
 }

@@ -62,6 +62,8 @@ import MDash from "./pages/manager/Dashboard"
 
 import MJobs from "./pages/manager/Jobs"
 
+import MVerifications from "./pages/manager/RecruiterVerifications"
+
 import MReports from "./pages/manager/Reports"
 
 import MCommunity from "./pages/manager/Community"
@@ -481,6 +483,10 @@ export default function App() {
 
         case "packages":
           page = <MPackages />
+          break
+
+        case "verifications":
+          page = <MVerifications />
           break
 
         case "tx":
