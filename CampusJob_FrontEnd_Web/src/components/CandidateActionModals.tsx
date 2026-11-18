@@ -53,9 +53,6 @@ export interface CandidateCompleteConfirmModalProps {
   noteText: string
   submitting: boolean
   error?: string
-  siblingShiftCount?: number
-  applyToAllSiblings?: boolean
-  onToggleApplyToAllSiblings?: (checked: boolean) => void
   onClose: () => void
   onConfirm: () => void
 }
@@ -70,20 +67,12 @@ export function CandidateCompleteConfirmModal({
   noteText,
   submitting,
   error,
-  siblingShiftCount = 0,
-  applyToAllSiblings = false,
-  onToggleApplyToAllSiblings,
   onClose,
   onConfirm,
 }: CandidateCompleteConfirmModalProps) {
   if (!isOpen) return null
 
-  const showBatchCheckbox = siblingShiftCount > 0 && Boolean(onToggleApplyToAllSiblings)
-  const confirmLabel = submitting
-    ? "Đang xử lý..."
-    : showBatchCheckbox && applyToAllSiblings
-    ? `✓ Hoàn thành cả ${siblingShiftCount + 1} ca`
-    : "✓ Xác nhận hoàn thành"
+  const confirmLabel = submitting ? "Đang xử lý..." : "✓ Xác nhận hoàn thành"
 
   return (
     <Modal
@@ -108,20 +97,6 @@ export function CandidateCompleteConfirmModal({
         <div className="rounded-xl bg-mint/20 border border-[#12793a]/30 p-3 text-xs text-[#12793a] leading-relaxed">
           💡 {noteText}
         </div>
-
-        {showBatchCheckbox && (
-          <label className="flex items-center gap-2 rounded-xl border border-[#12793a]/30 bg-white p-3 text-xs font-semibold text-navy cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={applyToAllSiblings}
-              onChange={(e) => onToggleApplyToAllSiblings?.(e.target.checked)}
-              className="size-3.5 rounded accent-[#12793a] cursor-pointer"
-            />
-            <span>
-              Áp dụng hoàn thành cho cả <b className="text-[#12793a]">{siblingShiftCount + 1} ca</b> đã chốt
-            </span>
-          </label>
-        )}
 
         <div className="flex items-center justify-end gap-2 pt-2">
           <Button type="button" variant="ghost" onClick={onClose} disabled={submitting}>
