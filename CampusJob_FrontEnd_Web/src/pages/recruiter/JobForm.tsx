@@ -2553,7 +2553,7 @@ export default function JobForm({ id }: { id?: number }) {
                       </div>
                       <div>
                         <span className="font-semibold text-navy">Địa điểm: </span>
-                        {isRemote ? "🌐 Làm việc trực tuyến (Online)" : address || "Tại địa chỉ làm việc"}
+                        {isRemote ? "🌐 Làm việc trực tuyến (Online)" : address || "Chưa nhập địa chỉ"}
                       </div>
                     </div>
                   </div>

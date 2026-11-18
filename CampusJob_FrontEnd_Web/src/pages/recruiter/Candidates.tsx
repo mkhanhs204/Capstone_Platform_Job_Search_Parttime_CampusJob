@@ -326,8 +326,19 @@ export default function Candidates() {
 
   const filteredCandidates = useMemo(() => {
     const groupedMap = new Map<string, JobCandidateItemDto>()
+    const groupMaxAppliedAt = new Map<string, number>()
+    const groupMinAppliedAt = new Map<string, number>()
     for (const item of allMatchedCandidates) {
       const key = `${item.jobId || selectedJobId}_${item.jobSeekerId}`
+      const appliedMs = Date.parse(item.appliedAtUtc || "") || 0
+      const prevMax = groupMaxAppliedAt.get(key)
+      if (prevMax === undefined || appliedMs > prevMax) {
+        groupMaxAppliedAt.set(key, appliedMs)
+      }
+      const prevMin = groupMinAppliedAt.get(key)
+      if (prevMin === undefined || (appliedMs > 0 && appliedMs < prevMin)) {
+        groupMinAppliedAt.set(key, appliedMs)
+      }
       const existing = groupedMap.get(key)
       if (!existing) {
         groupedMap.set(key, item)
@@ -377,9 +388,13 @@ export default function Candidates() {
         return (b.completedShiftsCount ?? 0) - (a.completedShiftsCount ?? 0)
       }
       if (sortBy === "OLDEST") {
-        return (Date.parse(a.appliedAtUtc || "") || 0) - (Date.parse(b.appliedAtUtc || "") || 0)
+        const keyA = `${a.jobId || selectedJobId}_${a.jobSeekerId}`
+        const keyB = `${b.jobId || selectedJobId}_${b.jobSeekerId}`
+        return (groupMinAppliedAt.get(keyA) ?? 0) - (groupMinAppliedAt.get(keyB) ?? 0)
       }
-      return (Date.parse(b.appliedAtUtc || "") || 0) - (Date.parse(a.appliedAtUtc || "") || 0)
+      const keyA = `${a.jobId || selectedJobId}_${a.jobSeekerId}`
+      const keyB = `${b.jobId || selectedJobId}_${b.jobSeekerId}`
+      return (groupMaxAppliedAt.get(keyB) ?? 0) - (groupMaxAppliedAt.get(keyA) ?? 0)
     })
 
     return list
