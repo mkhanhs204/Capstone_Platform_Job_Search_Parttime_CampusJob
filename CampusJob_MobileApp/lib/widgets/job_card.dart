@@ -92,10 +92,13 @@ class JobCard extends StatelessWidget {
                             ),
                             if (job.isCompanyVerified) ...[
                               const SizedBox(width: 4),
-                              const Icon(
-                                Icons.verified_rounded,
-                                size: 15,
-                                color: AppColors.primary,
+                              Tooltip(
+                                message: job.verificationBadgeLabel ?? 'Đã xác minh',
+                                child: const Icon(
+                                  Icons.verified_rounded,
+                                  size: 15,
+                                  color: AppColors.primary,
+                                ),
                               ),
                             ],
                           ],

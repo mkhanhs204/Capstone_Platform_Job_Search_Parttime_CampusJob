@@ -2,6 +2,23 @@ import { apiClient } from "./client"
 import { normalizeProfileWorkExperience, type ProfileWorkExperienceDto } from "./workExperiences"
 import type { PaginatedResult } from "./savedJobs"
 
+export type RecruiterEmployerType = "INDIVIDUAL" | "HOUSEHOLD_STORE" | "ENTERPRISE"
+
+export type RecruiterVerificationStatus =
+  | "UNVERIFIED"
+  | "PENDING_REVIEW"
+  | "VERIFIED"
+  | "CHANGES_REQUESTED"
+  | "REJECTED"
+  | "REVOKED"
+
+export type RecruiterVerificationDocumentType =
+  | "BUSINESS_LICENSE"
+  | "STOREFRONT_PHOTO"
+  | "AUTHORIZATION_LETTER"
+  | "REPRESENTATIVE_ID_CARD"
+  | "OTHER_PROOF"
+
 export interface RecruiterProfileDto {
   id: string
   companyName: string
@@ -10,12 +27,128 @@ export interface RecruiterProfileDto {
   logoUrl?: string | null
   websiteUrl?: string | null
   isVerified: boolean
+  employerType?: RecruiterEmployerType | null
+  verificationStatus?: RecruiterVerificationStatus | string
+  verifiedEmployerType?: RecruiterEmployerType | null
+  verifiedBadgeLabel?: string | null
+  verifiedTaxCode?: string | null
   citizenIdMasked?: string | null
   verifiedFullName?: string | null
   cccdExpiryDate?: string | null
   faceMatchScore?: number | null
   verifiedAtUtc?: string | null
   privacyConsentAtUtc?: string | null
+}
+
+export interface RecruiterVerificationDocumentDto {
+  id: number
+  documentType: RecruiterVerificationDocumentType | string
+  originalFileName: string
+  contentType: string
+  fileSizeBytes: number
+  uploadedAtUtc: string
+}
+
+export interface RecruiterVerificationRequestDto {
+  id: number
+  recruiterId: string
+  companyName: string
+  companyLogoUrl?: string | null
+  recruiterEmail?: string | null
+  employerType: RecruiterEmployerType
+  status: RecruiterVerificationStatus
+  badgeLabel?: string | null
+  contactPersonName: string
+  contactPersonRole: string
+  contactPhone: string
+  contactEmail: string
+  workplaceAddress: string
+  relationToJob?: string | null
+  recruitmentPurpose?: string | null
+  socialProfileUrl?: string | null
+  backupContactPhone?: string | null
+  citizenIdMaskedSnapshot?: string | null
+  storeName?: string | null
+  ownerOrManagerName?: string | null
+  householdTaxCode?: string | null
+  storefrontPublicUrl?: string | null
+  legalCompanyName?: string | null
+  brandName?: string | null
+  enterpriseTaxCode?: string | null
+  registeredHeadquartersAddress?: string | null
+  branchAddress?: string | null
+  legalRepresentativeName?: string | null
+  companyWebsiteUrl?: string | null
+  privacyConsentAtUtc: string
+  submittedAtUtc: string
+  reviewedByManagerId?: string | null
+  reviewedAtUtc?: string | null
+  reviewNotes?: string | null
+  rejectionReason?: string | null
+  version: string
+  hasEkycVerified: boolean
+  verifiedFullName?: string | null
+  documents: RecruiterVerificationDocumentDto[]
+}
+
+export interface RecruiterVerificationSummaryDto {
+  isVerified: boolean
+  employerType?: RecruiterEmployerType | null
+  verificationStatus: RecruiterVerificationStatus
+  verifiedEmployerType?: RecruiterEmployerType | null
+  verifiedBadgeLabel?: string | null
+  verifiedTaxCode?: string | null
+  verifiedAtUtc?: string | null
+  citizenIdMasked?: string | null
+  verifiedFullName?: string | null
+  latestRequest?: RecruiterVerificationRequestDto | null
+  history: RecruiterVerificationRequestDto[]
+}
+
+export interface RecruiterVerificationQueueResponseDto {
+  items: RecruiterVerificationRequestDto[]
+  totalCount: number
+  page: number
+  pageSize: number
+  pendingCount: number
+  verifiedCount: number
+  changesRequestedCount: number
+  rejectedCount: number
+  revokedCount: number
+}
+
+export interface SubmitRecruiterVerificationPayload {
+  employerType: RecruiterEmployerType
+  agreePrivacyPolicy: boolean
+  contactPersonName: string
+  contactPersonRole: string
+  contactPhone: string
+  contactEmail: string
+  workplaceAddress: string
+  relationToJob?: string
+  recruitmentPurpose?: string
+  socialProfileUrl?: string
+  backupContactPhone?: string
+  declaredCitizenId?: string
+  storeName?: string
+  ownerOrManagerName?: string
+  householdTaxCode?: string
+  storefrontPublicUrl?: string
+  legalCompanyName?: string
+  brandName?: string
+  enterpriseTaxCode?: string
+  registeredHeadquartersAddress?: string
+  branchAddress?: string
+  legalRepresentativeName?: string
+  companyWebsiteUrl?: string
+  documents?: Array<{ file: File; documentType: RecruiterVerificationDocumentType }>
+}
+
+export interface ReviewRecruiterVerificationPayload {
+  decision: "APPROVED" | "CHANGES_REQUESTED" | "REJECTED" | "REVOKED"
+  reviewNotes?: string | null
+  rejectionReason?: string | null
+  expectedVersion?: string | null
 }
 
 export interface UpdateRecruiterProfilePayload {
@@ -1069,6 +1202,102 @@ export const recruitersApi = {
       targetId: String(dto.targetId),
       reason: dto.reason,
     })
+    return data
+  },
+
+  async getMyVerification(): Promise<RecruiterVerificationSummaryDto> {
+    const { data } = await apiClient.get<RecruiterVerificationSummaryDto>("/recruiters/me/verification")
+    return data
+  },
+
+  async submitVerification(payload: SubmitRecruiterVerificationPayload): Promise<RecruiterVerificationRequestDto> {
+    const formData = new FormData()
+    formData.append("EmployerType", payload.employerType)
+    formData.append("AgreePrivacyPolicy", String(payload.agreePrivacyPolicy))
+    formData.append("ContactPersonName", payload.contactPersonName)
+    formData.append("ContactPersonRole", payload.contactPersonRole)
+    formData.append("ContactPhone", payload.contactPhone)
+    formData.append("ContactEmail", payload.contactEmail)
+    formData.append("WorkplaceAddress", payload.workplaceAddress)
+
+    const appendOpt = (key: string, val?: string) => {
+      if (val !== undefined && val !== null && val.trim() !== "") {
+        formData.append(key, val.trim())
+      }
+    }
+
+    appendOpt("RelationToJob", payload.relationToJob)
+    appendOpt("RecruitmentPurpose", payload.recruitmentPurpose)
+    appendOpt("SocialProfileUrl", payload.socialProfileUrl)
+    appendOpt("BackupContactPhone", payload.backupContactPhone)
+    appendOpt("DeclaredCitizenId", payload.declaredCitizenId)
+
+    appendOpt("StoreName", payload.storeName)
+    appendOpt("OwnerOrManagerName", payload.ownerOrManagerName)
+    appendOpt("HouseholdTaxCode", payload.householdTaxCode)
+    appendOpt("StorefrontPublicUrl", payload.storefrontPublicUrl)
+
+    appendOpt("LegalCompanyName", payload.legalCompanyName)
+    appendOpt("BrandName", payload.brandName)
+    appendOpt("EnterpriseTaxCode", payload.enterpriseTaxCode)
+    appendOpt("RegisteredHeadquartersAddress", payload.registeredHeadquartersAddress)
+    appendOpt("BranchAddress", payload.branchAddress)
+    appendOpt("LegalRepresentativeName", payload.legalRepresentativeName)
+    appendOpt("CompanyWebsiteUrl", payload.companyWebsiteUrl)
+
+    for (const item of payload.documents ?? []) {
+      formData.append("Documents", item.file)
+      formData.append("DocumentTypes", item.documentType)
+    }
+
+    const { data } = await apiClient.post<RecruiterVerificationRequestDto>(
+      "/recruiters/me/verification",
+      formData,
+      { headers: { "Content-Type": "multipart/form-data" } },
+    )
+    return data
+  },
+
+  async getMyVerificationDocumentAccess(documentId: number, download = false): Promise<{ url: string; expiresAtUtc: string }> {
+    const { data } = await apiClient.get<{ url: string; expiresAtUtc: string }>(
+      `/recruiters/me/verification/documents/${documentId}/access`,
+      { params: { download } },
+    )
+    return data
+  },
+}
+
+export const recruiterVerificationModerationApi = {
+  async listRequests(params?: {
+    status?: string
+    employerType?: string
+    search?: string
+    page?: number
+    pageSize?: number
+  }): Promise<RecruiterVerificationQueueResponseDto> {
+    const { data } = await apiClient.get<RecruiterVerificationQueueResponseDto>(
+      "/moderation/recruiter-verifications",
+      { params },
+    )
+    return data
+  },
+
+  async reviewRequest(
+    requestId: number,
+    payload: ReviewRecruiterVerificationPayload,
+  ): Promise<RecruiterVerificationRequestDto> {
+    const { data } = await apiClient.post<RecruiterVerificationRequestDto>(
+      `/moderation/recruiter-verifications/${requestId}/review`,
+      payload,
+    )
+    return data
+  },
+
+  async getDocumentAccess(documentId: number, download = false): Promise<{ url: string; expiresAtUtc: string }> {
+    const { data } = await apiClient.get<{ url: string; expiresAtUtc: string }>(
+      `/moderation/recruiter-verifications/documents/${documentId}/access`,
+      { params: { download } },
+    )
     return data
   },
 }

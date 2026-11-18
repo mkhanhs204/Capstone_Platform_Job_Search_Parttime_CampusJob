@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react"
 import { useStore } from "../store"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 export const seekerNav = [
   { key: "me", label: "Hồ sơ của tôi", href: "#/me", hint: "Giới thiệu, kỹ năng, CV" },
@@ -192,14 +193,15 @@ export function Modal({
   children: ReactNode
   className?: string
 }) {
+  useBodyScrollLock(true)
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose()
     window.addEventListener("keydown", k)
     return () => window.removeEventListener("keydown", k)
   }, [onClose])
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-navy/50 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-[90vh] w-full ${className} overflow-y-auto rounded-[28px] bg-white p-7 shadow-2xl`}>
+    <div className="fixed inset-0 z-50 grid place-items-center overscroll-contain bg-navy/50 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`custom-scrollbar overscroll-contain max-h-[90vh] w-full ${className} overflow-y-auto rounded-[28px] bg-white p-7 shadow-2xl`}>
         <div className="mb-5 flex items-start justify-between gap-4">
           <h2 className="font-display text-2xl font-bold text-navy">{title}</h2>
           <button

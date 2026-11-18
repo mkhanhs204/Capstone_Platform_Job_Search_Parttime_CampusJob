@@ -134,26 +134,27 @@ public class VerifyRecruiterEkycHandler
                 Id = userId,
                 CompanyName = string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName,
                 Location = new Point(105.8342, 21.0278) { SRID = 4326 },
-                IsVerified = true,
+                IsVerified = false,
                 CitizenIdHash = citizenIdHash,
                 CitizenIdMasked = citizenIdMasked,
                 CitizenIdEncrypted = citizenIdEncrypted,
                 VerifiedFullName = verifiedFullName,
                 CccdExpiryDate = expiryDate,
-                VerifiedAtUtc = nowUtc,
                 PrivacyConsentAtUtc = consentAtUtc
             };
             await _recruiterRepository.AddAsync(recruiter, cancellationToken);
         }
         else
         {
-            recruiter.IsVerified = true;
             recruiter.CitizenIdHash = citizenIdHash;
             recruiter.CitizenIdMasked = citizenIdMasked;
             recruiter.CitizenIdEncrypted = citizenIdEncrypted;
             recruiter.VerifiedFullName = verifiedFullName;
             recruiter.CccdExpiryDate = expiryDate;
-            recruiter.VerifiedAtUtc = nowUtc;
+            if (recruiter.IsVerified)
+            {
+                recruiter.VerifiedAtUtc ??= nowUtc;
+            }
             recruiter.PrivacyConsentAtUtc = consentAtUtc;
             await _recruiterRepository.UpdateAsync(recruiter, cancellationToken);
         }
@@ -170,12 +171,14 @@ public class VerifyRecruiterEkycHandler
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<RecruiterEkycVerificationResultDto>.Success(new RecruiterEkycVerificationResultDto(
-            IsVerified: true,
-            Message: "Xác thực thông tin CCCD thành công.",
+            IsVerified: recruiter.IsVerified,
+            Message: recruiter.IsVerified
+                ? "Cập nhật thông tin CCCD thành công."
+                : "Đã lưu thông tin CCCD chính chủ. Vui lòng hoàn tất biểu mẫu xác thực để Manager kiểm tra và cấp dấu đã xác minh.",
             CitizenIdMasked: citizenIdMasked,
             VerifiedFullName: verifiedFullName,
             CccdExpiryDate: expiryDate,
-            VerifiedAtUtc: nowUtc,
+            VerifiedAtUtc: recruiter.VerifiedAtUtc,
             PrivacyConsentAtUtc: consentAtUtc
         ));
     }

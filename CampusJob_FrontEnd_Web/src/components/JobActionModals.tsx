@@ -1,4 +1,5 @@
 import { Button } from "./ui"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 export function JobVisibilityConfirmModal({
   open,
@@ -15,10 +16,11 @@ export function JobVisibilityConfirmModal({
   onClose: () => void
   onConfirm: () => void
 }) {
+  useBodyScrollLock(open)
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/40 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-navy/40 p-4 backdrop-blur-sm">
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
         <div className="flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-2xl bg-amber-100 text-xl text-amber-800">
@@ -74,10 +76,11 @@ export function JobCloseConfirmModal({
   onClose: () => void
   onConfirm: () => void
 }) {
+  useBodyScrollLock(open)
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/40 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-navy/40 p-4 backdrop-blur-sm">
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
         <div className="flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-2xl bg-danger/10 text-xl text-danger">

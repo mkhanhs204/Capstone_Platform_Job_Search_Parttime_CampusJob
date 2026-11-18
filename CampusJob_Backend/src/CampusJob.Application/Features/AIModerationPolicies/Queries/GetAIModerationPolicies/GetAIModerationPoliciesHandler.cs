@@ -52,7 +52,7 @@ public class GetAIModerationPoliciesHandler
         // 3. Kiểm tra điều kiện tìm kiếm và phân trang.
         _validator.Validate(query);
 
-        // 4. Chuyển scope từ chuỗi sang enum.
+        // 4. Chuyển scope và hành động từ chuỗi sang enum.
         ModerationRuleRuleScope? scope = null;
 
         if (!string.IsNullOrWhiteSpace(query.Scope))
@@ -68,11 +68,25 @@ public class GetAIModerationPoliciesHandler
             };
         }
 
+        ModerationRuleModerationAction? moderationAction = null;
+
+        if (!string.IsNullOrWhiteSpace(query.ModerationAction))
+        {
+            moderationAction = query.ModerationAction.Trim().ToUpperInvariant() switch
+            {
+                "FLAG" => ModerationRuleModerationAction.Flag,
+                "HIDE" => ModerationRuleModerationAction.Hide,
+                "PENDING_REVIEW" => ModerationRuleModerationAction.PendingReview,
+                _ => throw new InvalidOperationException("Invalid moderation action after validation.")
+            };
+        }
+
         // 5. Lấy danh sách policy.
         var result = await _policyRepository.GetPageAsync(
             query.Search?.Trim(),
             scope,
             query.IsActive,
+            moderationAction,
             query.PageNumber,
             query.PageSize,
             cancellationToken);

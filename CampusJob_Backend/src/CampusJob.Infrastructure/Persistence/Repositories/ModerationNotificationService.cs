@@ -570,4 +570,148 @@ public class ModerationNotificationService : IModerationNotificationService
             _logger.LogError(ex, "Lỗi gửi thông báo thay đổi trạng thái tài khoản tới User {UserId}", userId);
         }
     }
+
+    public async Task NotifyManagersRecruiterVerificationSubmittedAsync(
+        long requestId,
+        string recruiterId,
+        string displayName,
+        RecruiterEmployerType employerType,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var managerIds = await context.Users
+                .AsNoTracking()
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Select(u => u.Id)
+                .ToListAsync(cancellationToken);
+
+            if (managerIds.Count == 0) return;
+
+            var typeLabel = employerType switch
+            {
+                RecruiterEmployerType.Individual => "Cá nhân / Hộ gia đình",
+                RecruiterEmployerType.HouseholdStore => "Cửa hàng / Hộ kinh doanh",
+                RecruiterEmployerType.Enterprise => "Doanh nghiệp / Công ty",
+                _ => "Nhà tuyển dụng"
+            };
+            var now = DateTime.UtcNow;
+            var title = "Hồ sơ xác minh Nhà tuyển dụng mới";
+            var content = $"Nhà tuyển dụng \"{CleanSnippet(displayName, 80)}\" ({typeLabel}) vừa gửi hồ sơ xác minh uy tín #{requestId}.";
+
+            var notifications = managerIds.Select(uid => new Notification
+            {
+                UserId = uid,
+                NotificationType = "RECRUITER_VERIFICATION",
+                Title = title,
+                Content = content,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = "RECRUITER_VERIFICATION_SUBMITTED",
+                SourceEventKey = $"REC_VERIF:{requestId}:SUBMITTED:{uid}"
+            }).ToList();
+
+            var keys = notifications.Select(n => n.SourceEventKey).ToArray();
+            var existing = await context.Notifications.AsNoTracking()
+                .Where(n => keys.Contains(n.SourceEventKey))
+                .Select(n => n.SourceEventKey)
+                .ToArrayAsync(cancellationToken);
+            notifications = notifications.Where(n => !existing.Contains(n.SourceEventKey)).ToList();
+            if (notifications.Count == 0) return;
+
+            await context.Notifications.AddRangeAsync(notifications, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            foreach (var n in notifications)
+            {
+                await SendRealtimeSafelyAsync(
+                    notifier,
+                    n.UserId,
+                    n,
+                    new { requestId, recruiterId, target = "recruiter_verification", status = "PENDING_REVIEW" },
+                    _logger,
+                    cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể gửi thông báo hồ sơ xác minh NTD mới #{RequestId} tới Manager.", requestId);
+        }
+    }
+
+    public async Task NotifyRecruiterVerificationReviewedAsync(
+        string recruiterId,
+        long requestId,
+        RecruiterVerificationStatus status,
+        RecruiterEmployerType employerType,
+        string? reason,
+        string? managerId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(recruiterId)) return;
+
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var badgeLabel = CampusJob.Domain.Rules.RecruiterVerificationRules.GetBadgeLabel(true, employerType) ?? "Đã xác minh";
+            var (title, content, statusCode) = status switch
+            {
+                RecruiterVerificationStatus.Verified => (
+                    "Hồ sơ xác minh Nhà tuyển dụng đã được duyệt",
+                    $"Chúc mừng! Hồ sơ #{requestId} của bạn đã được Manager phê duyệt. Tài khoản và tin tuyển dụng của bạn hiện hiển thị huy hiệu \"{badgeLabel}\".",
+                    "VERIFIED"
+                ),
+                RecruiterVerificationStatus.ChangesRequested => (
+                    "Hồ sơ xác minh cần bổ sung thông tin",
+                    $"Hồ sơ xác minh #{requestId} cần chỉnh sửa/bổ sung: {(string.IsNullOrWhiteSpace(reason) ? "Vui lòng kiểm tra lại thông tin đã khai báo." : reason.Trim())}",
+                    "CHANGES_REQUESTED"
+                ),
+                RecruiterVerificationStatus.Revoked => (
+                    "Dấu xác minh Nhà tuyển dụng đã bị thu hồi",
+                    $"Dấu xác minh từ hồ sơ #{requestId} đã bị thu hồi. Lý do: {(string.IsNullOrWhiteSpace(reason) ? "Thông tin không còn đáp ứng điều kiện xác thực." : reason.Trim())}",
+                    "REVOKED"
+                ),
+                _ => (
+                    "Hồ sơ xác minh Nhà tuyển dụng bị từ chối",
+                    $"Hồ sơ xác minh #{requestId} chưa được phê duyệt. Lý do: {(string.IsNullOrWhiteSpace(reason) ? "Thông tin cung cấp chưa đủ điều kiện đối soát." : reason.Trim())}",
+                    "REJECTED"
+                )
+            };
+
+            var now = DateTime.UtcNow;
+            var notification = new Notification
+            {
+                UserId = recruiterId,
+                NotificationType = "RECRUITER_VERIFICATION",
+                Title = title,
+                Content = content,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = $"RECRUITER_VERIFICATION_{statusCode}",
+                SourceEventKey = $"REC_VERIF:{requestId}:{statusCode}:{now.Ticks}"
+            };
+
+            await context.Notifications.AddAsync(notification, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            await SendRealtimeSafelyAsync(
+                notifier,
+                recruiterId,
+                notification,
+                new { requestId, status = statusCode, target = "recruiter_verification" },
+                _logger,
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể gửi thông báo kết quả xác minh NTD #{RequestId} tới {RecruiterId}.", requestId, recruiterId);
+        }
+    }
 }

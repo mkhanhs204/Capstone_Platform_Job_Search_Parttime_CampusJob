@@ -147,7 +147,7 @@ public class CreateJobPostingHandler(
                         JobType.ProjectDeadline => true,
                         _ => job.JobTimeSlots.Count > 0
                     },
-                    RecruiterIsVerified: true,
+                    RecruiterIsVerified: recruiter.IsVerified,
                     ConfirmedReportCount: 0,
                     PendingReportCount: 0),
                 job.CreatedAtUtc,

@@ -20,6 +20,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             string? search,
             ModerationRuleRuleScope? scope,
             bool? isActive,
+            ModerationRuleModerationAction? moderationAction,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default)
@@ -46,13 +47,19 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 query = query.Where(rule => rule.IsActive == isActive.Value);
             }
 
+            // 4b. Lọc theo hành động kiểm duyệt.
+            if (moderationAction.HasValue)
+            {
+                query = query.Where(rule => rule.ModerationAction == moderationAction.Value);
+            }
+
             // 5. Đếm tổng số bản ghi sau khi lọc, trước khi phân trang.
             var totalCount = await query.CountAsync(cancellationToken);
 
-            // 6. Lấy dữ liệu của trang được yêu cầu.
+            // 6. Lấy dữ liệu của trang được yêu cầu (quy tắc tạo trước đứng trước).
             var policies = await query
-                .OrderByDescending(rule => rule.CreatedAtUtc)
-                .ThenByDescending(rule => rule.Id)
+                .OrderBy(rule => rule.CreatedAtUtc)
+                .ThenBy(rule => rule.Id)
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
                 .Select(rule => new

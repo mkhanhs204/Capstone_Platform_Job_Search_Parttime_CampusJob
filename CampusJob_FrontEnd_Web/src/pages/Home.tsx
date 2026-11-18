@@ -529,6 +529,8 @@ export default function Home() {
         highlights: m.explanation?.highlights ?? [],
         isSaved: false,
         isCompanyVerified: Boolean(m.isCompanyVerified),
+        verifiedEmployerType: m.verifiedEmployerType ?? null,
+        verificationBadgeLabel: m.verificationBadgeLabel ?? null,
         createdAtUtc: new Date().toISOString(),
       }) as JobSummaryDto),
     [matchingJobs],

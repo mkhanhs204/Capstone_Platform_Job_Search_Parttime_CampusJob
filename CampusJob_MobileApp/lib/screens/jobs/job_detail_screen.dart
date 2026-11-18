@@ -943,7 +943,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                         children: [
                           if (job.recruiter.isVerified)
                             _TagBadge(
-                              label: '✓ Đã xác minh',
+                              label: '✓ ${job.recruiter.verificationBadgeLabel ?? 'Đã xác minh'}',
                               bgColor: AppColors.mint,
                               textColor: AppColors.success,
                             ),

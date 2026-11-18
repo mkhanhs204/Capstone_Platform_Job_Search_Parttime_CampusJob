@@ -69,7 +69,7 @@ namespace CampusJob.Application.Features.Moderation.Commands.ModerationJobConten
                         SaveCount: 0,
                         ViewCount: job.ViewCount,
                         HasAvailableShift: true,
-                        RecruiterIsVerified: job.Recruiter?.IsVerified ?? true,
+                        RecruiterIsVerified: job.Recruiter?.IsVerified ?? false,
                         ConfirmedReportCount: 0,
                         PendingReportCount: 0),
                     nowUtc,

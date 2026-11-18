@@ -10,6 +10,7 @@ try {
 } catch {}
 import { recruitersApi, type GeocodeResultDto } from "../api"
 import { Button } from "./ui"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 export interface LocationPickerModalProps {
   isOpen: boolean
@@ -163,6 +164,7 @@ export default function LocationPickerModal({
   const [lng, setLng] = useState<number>(initialLongitude ?? 105.5253)
   const [displayAddress, setDisplayAddress] = useState(initialAddress)
   const [loading, setLoading] = useState(false)
+  useBodyScrollLock(isOpen)
   const [errorMsg, setErrorMsg] = useState("")
   const [successMsg, setSuccessMsg] = useState("")
   const [mapProvider, setMapProvider] = useState<"trackasia" | "google">("trackasia")

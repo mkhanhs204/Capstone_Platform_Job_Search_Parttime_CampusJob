@@ -394,6 +394,11 @@ public static class DependencyInjection
         services.AddScoped<GetMyRecruiterProfileHandler>();
         services.AddScoped<UpdateMyRecruiterProfileHandler>();
         services.AddScoped<VerifyRecruiterEkycHandler>();
+        services.AddScoped<CampusJob.Application.Features.Recruiters.Verification.Commands.SubmitRecruiterVerification.SubmitRecruiterVerificationHandler>();
+        services.AddScoped<CampusJob.Application.Features.Recruiters.Verification.Queries.GetMyRecruiterVerification.GetMyRecruiterVerificationHandler>();
+        services.AddScoped<CampusJob.Application.Features.Recruiters.Verification.Queries.GetRecruiterVerificationDocumentAccess.GetRecruiterVerificationDocumentAccessHandler>();
+        services.AddScoped<CampusJob.Application.Features.Recruiters.Verification.Queries.GetRecruiterVerifications.GetRecruiterVerificationsHandler>();
+        services.AddScoped<CampusJob.Application.Features.Recruiters.Verification.Commands.ReviewRecruiterVerification.ReviewRecruiterVerificationHandler>();
 
         // Jobs
         services.AddScoped<CandidateEvaluationInputBuilder>();

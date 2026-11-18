@@ -4,6 +4,7 @@ using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.Commands.RecalculateFeaturedScores;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Features.Jobs.Queries.GetFeaturedJobs;
 
@@ -75,7 +76,15 @@ public class GetFeaturedJobsHandler
                 MatchScore: null,
                 isSaved,
                 job.CreatedAtUtc
-            ) { JobType = job.JobType, IsRemote = job.IsRemote, Deadline = CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline), SalaryType = job.SalaryType, IsCompanyVerified = job.Recruiter?.IsVerified ?? false });
+            ) {
+                JobType = job.JobType,
+                IsRemote = job.IsRemote,
+                Deadline = CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline),
+                SalaryType = job.SalaryType,
+                IsCompanyVerified = job.Recruiter?.IsVerified ?? false,
+                VerifiedEmployerType = RecruiterVerificationRules.ToEmployerTypeCode(job.Recruiter?.VerifiedEmployerType),
+                VerificationBadgeLabel = RecruiterVerificationRules.GetBadgeLabel(job.Recruiter?.IsVerified ?? false, job.Recruiter?.VerifiedEmployerType)
+            });
         }
 
         return Result<IReadOnlyList<JobSummaryDto>>.Success(dtos);

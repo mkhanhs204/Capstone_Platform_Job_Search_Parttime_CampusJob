@@ -7,6 +7,7 @@ import {
   getErrorMessage,
   type BroadcastNotificationItem,
 } from "../../api"
+import { useBodyScrollLock } from "../../utils/useBodyScrollLock"
 
 const NOTIF_TYPES = [
   { key: "SYSTEM", label: "Hệ thống", badgeClass: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]" },
@@ -38,6 +39,8 @@ export default function AdminNotifications() {
   const [countLoading, setCountLoading] = useState(false)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState("")
+
+  useBodyScrollLock(showModal)
 
   const loadData = async () => {
     setLoading(true)
@@ -246,8 +249,13 @@ export default function AdminNotifications() {
 
       {/* Modal Tạo & Xem lại thông báo */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl transition-all">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/50 p-4 backdrop-blur-xs"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !sending) setShowModal(false)
+          }}
+        >
+          <div className="custom-scrollbar overscroll-contain max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl transition-all">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-4">
               <div className="flex items-center gap-2.5">

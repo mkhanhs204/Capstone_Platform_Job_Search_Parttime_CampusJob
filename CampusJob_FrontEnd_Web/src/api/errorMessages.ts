@@ -19,6 +19,11 @@ export function getProjectDeadlineValidationErrors(errors: Record<string, string
 const accountErrors = [
   [6004, "The post was not found.", "Bài viết không còn tồn tại hoặc đã bị xóa."],
   [6012, "Post content must not exceed 1000 characters.", "Bài viết không được vượt quá 1.000 ký tự."],
+  [6015, "Post is hidden.", "Bài viết hiện đang bị ẩn, không thể thao tác."],
+  [6020, "Comment content is required and must not be blank.", "Vui lòng nhập nội dung bình luận."],
+  [6021, "Comment content must not exceed 200 characters.", "Nội dung bình luận không được vượt quá 200 ký tự."],
+  [6022, "The comment was not found.", "Bình luận không còn tồn tại hoặc đã bị xóa."],
+  [6023, "You do not have permission to modify this comment.", "Bạn chỉ có thể chỉnh sửa hoặc xóa bình luận của chính mình."],
   [7405, "The content may violate community guidelines. Please review and revise it.", "Nội dung có dấu hiệu vi phạm quy tắc cộng đồng. Vui lòng kiểm tra và chỉnh sửa trước khi đăng."],
   [7406, "Content moderation is currently unavailable. Please try again later.", "Dịch vụ kiểm duyệt nội dung tạm thời không khả dụng. Bài viết chưa được đăng, vui lòng thử lại sau."],
   [1001, "Authentication is required to access this resource.", "Bạn cần đăng nhập để sử dụng chức năng này."],
