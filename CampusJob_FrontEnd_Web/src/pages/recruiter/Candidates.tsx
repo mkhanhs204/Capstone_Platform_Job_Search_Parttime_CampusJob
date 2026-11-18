@@ -980,6 +980,8 @@ export default function Candidates() {
                   : JobType.SpecificShift
 
               const primaryApp = siblingApps[0] || c
+              const hasMultiShifts =
+                candJobType !== JobType.ProjectDeadline && siblingApps.length > 1
               const pill = getApplicationStatusBadge(primaryApp.status, candJobType)
               const normStatus = normalizeApplicationStatus(primaryApp.status)
               const isContactUnlocked = siblingApps.some((item) => {
@@ -1084,7 +1086,7 @@ export default function Candidates() {
 
                       {/* CỘT 2: Ca làm việc & Thanh độ khớp AI trực quan */}
                       <div className="space-y-2.5 border-t border-rule pt-3 lg:border-t-0 lg:border-l lg:pl-5 lg:pt-0">
-                        {siblingApps.length > 1 ? (
+                        {hasMultiShifts ? (
                           <div className="space-y-2">
                             <div className="flex items-center justify-between text-[13px]">
                               <span className="font-bold text-navy">
@@ -1125,19 +1127,25 @@ export default function Candidates() {
                                   appItem.startTime && appItem.endTime
                                     ? `${toShortTime(appItem.startTime)}-${toShortTime(appItem.endTime)}`
                                     : ""
-                                const shiftLabel = appItem.recurringShiftName
+                                const shiftPrimary = appItem.recurringShiftName
                                   ? appItem.recurringShiftName
                                   : timeFormatted
                                   ? `${dateFormatted} · ${timeFormatted}`
                                   : dateFormatted
+                                const shiftSub = appItem.recurringShiftName ? timeFormatted : ""
                                 return (
                                   <a
                                     key={appItem.applicationId}
                                     href={`#/r/candidate/${effectiveJobId}/${appItem.applicationId}`}
                                     className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition ${badgeCls}`}
-                                    title={`Mở hồ sơ ca ${shiftLabel} (${itemPill[0]})`}
+                                    title={`Mở hồ sơ ca ${shiftPrimary}${shiftSub ? ` (${shiftSub})` : ""} (${itemPill[0]})`}
                                   >
-                                    <span className="font-semibold truncate">{shiftLabel}</span>
+                                    <div className="min-w-0">
+                                      <p className="font-semibold truncate">{shiftPrimary}</p>
+                                      {shiftSub && (
+                                        <p className="font-mono text-[10px] opacity-80">{shiftSub}</p>
+                                      )}
+                                    </div>
                                     <span className="shrink-0 font-bold text-[11px]">
                                       {itemPill[0]} →
                                     </span>
@@ -1205,7 +1213,7 @@ export default function Candidates() {
                           </div>
                         )}
 
-                        {siblingApps.length === 1 && (primaryApp.criteriaResults && primaryApp.criteriaResults.length > 0 ? (
+                        {!hasMultiShifts && (primaryApp.criteriaResults && primaryApp.criteriaResults.length > 0 ? (
                           (() => {
                             const total = primaryApp.criteriaResults.length
                             const matched = primaryApp.criteriaResults.filter(
@@ -1252,7 +1260,7 @@ export default function Candidates() {
                       {/* CỘT 3: Trạng thái đơn & Hành động */}
                       <div className="flex items-center justify-between lg:flex-col lg:items-end lg:justify-center gap-2.5 border-t border-rule pt-3 lg:border-t-0 lg:pt-0">
                         <div className="flex flex-col items-end gap-2 min-w-0">
-                        {siblingApps.length > 1 ? (
+                        {hasMultiShifts ? (
                           <div className="flex flex-col items-end gap-1.5 text-right">
                             <span className="text-[11px] font-medium text-ink-soft">
                               Chọn từng ca bên cạnh để duyệt

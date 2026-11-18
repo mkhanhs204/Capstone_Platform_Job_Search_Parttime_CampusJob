@@ -1498,8 +1498,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 )}
               </div>
 
-              {/* Danh sách các ca đã đăng ký - dạng pills ngang gọn gàng (chỉ cho Ca cụ thể) */}
-              {!isProject && !isRecurring && siblingApplications.length > 1 && (
+              {/* Danh sách các ca đã đăng ký - dạng pills ngang gọn gàng (Ca cụ thể & Part-time cố định) */}
+              {!isProject && siblingApplications.length > 1 && (
                 <div className="space-y-1.5 rounded-xl border border-indigo-100 bg-indigo-50/30 p-2.5 text-xs">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-indigo-900">
@@ -1534,13 +1534,14 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         sib.startTime && sib.endTime
                           ? formatShiftTimeRange(sib.startTime, sib.endTime)
                           : ""
-                      const pillLabel = timeRange ? `${dateLabel} (${timeRange})` : dateLabel
+                      const baseLabel = sib.recurringShiftName ? sib.recurringShiftName : dateLabel
+                      const pillLabel = timeRange ? `${baseLabel} (${timeRange})` : baseLabel
                       return (
                         <a
                           key={sib.applicationId}
                           href={`#/r/candidate/${jobId}/${sib.applicationId}`}
                           className={`rounded-md border px-2 py-0.5 text-[11px] transition ${badgeCls}`}
-                          title={`Ca ${dateLabel} (${timeRange}): ${sibStatus}`}
+                          title={`${baseLabel}${timeRange ? ` (${timeRange})` : ""}: ${sibStatus}`}
                         >
                           {pillLabel}
                         </a>
