@@ -88,6 +88,7 @@ const recruiterErrors = [
   [4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", "Không thể chỉnh sửa tin tuyển dụng vì đã có ứng viên nộp hồ sơ. Bạn có thể đóng tin hoặc tạo tin mới."],
   [4021, "The delivery deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn bàn giao vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
   [4022, "The recruitment deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn nhận hồ sơ vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
+  [4023, "Cannot modify core job terms (category, salary, location, deadlines, vacancies, or shifts) after candidates have applied. Only title, description, and requirements can be updated.", "Tin tuyển dụng đã có ứng viên nộp hồ sơ, bạn chỉ có thể chỉnh sửa Tiêu đề, Mô tả và Yêu cầu công việc."],
 
   // --- 07: AI Moderation & Reviews (7001 - 7203) ---
   [7001, "The content was flagged by automated moderation for policy review.", "Nội dung tin tuyển dụng có dấu hiệu vi phạm chính sách cộng đồng, vui lòng kiểm tra lại."],

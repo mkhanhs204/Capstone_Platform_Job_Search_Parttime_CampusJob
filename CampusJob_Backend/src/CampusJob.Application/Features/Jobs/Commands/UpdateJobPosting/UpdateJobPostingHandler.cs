@@ -15,6 +15,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
@@ -22,6 +23,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
     public class UpdateJobPostingHandler
     {
         private readonly IModerationNotificationService? _moderationNotifications;
+        private readonly INotificationOutboxRepository? _notificationOutboxRepository;
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
         private readonly IRecruiterRepository _recruiterRepository;
@@ -39,9 +41,11 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         UpdateJobPostingValidator validator,
         AnalyzeJobHandler analyzeJobHandler,
         IModerationNotificationService? moderationNotifications = null,
-        ILogger<UpdateJobPostingHandler>? logger = null)
+        ILogger<UpdateJobPostingHandler>? logger = null,
+        INotificationOutboxRepository? notificationOutboxRepository = null)
         {
             _moderationNotifications = moderationNotifications;
+            _notificationOutboxRepository = notificationOutboxRepository;
             _currentUser = currentUser;
             _jobRepository = jobRepository;
             _recruiterRepository = recruiterRepository;
@@ -112,6 +116,22 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             var previousCriteria = job.JobCandidateCriteria.Select(criterion =>
                 (criterion.CriterionName, criterion.CriterionValue, criterion.IsRequired)).ToHashSet();
+
+            var newTitle = command.Title.Trim();
+            var newDescription = command.Description.Trim();
+            var newRequirements = string.IsNullOrWhiteSpace(command.Requirements) ? null : command.Requirements.Trim();
+            var newAddress = command.IsRemote && string.IsNullOrWhiteSpace(command.Address)
+                ? "Làm việc trực tuyến (Online)"
+                : command.Address.Trim();
+
+            bool jobHasApplications = job.Applications.Count > 0;
+            bool isRestrictedChangesRequested = job.Status == JobStatus.Open
+                && jobHasApplications
+                && previousModerationStatus == JobManagerModerationStatus.ChangesRequested;
+            if (isRestrictedChangesRequested)
+            {
+                EnsureAppliedJobCoreTermsUnchanged(job, command, newAddress);
+            }
 
             // Xy ly dong bo danh sach ca lam
             var nowUtc = DateTime.UtcNow;
@@ -257,7 +277,6 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             // Xu ly tieu chi AI
             var incomingCriteria = command.CandidateCriteria ?? new List<UpdateJobCriterionInput>();
-            bool jobHasApplications = job.Applications.Count > 0;
 
             if (jobHasApplications)
             {
@@ -283,16 +302,12 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             // Cap nhat danh sach Ky nang yeu cau
             // Kiem tra xem noi dung van ban co thay doi khong de kich hoat AI Re-moderation
-            var newTitle = command.Title.Trim();
-            var newDescription = command.Description.Trim();
-            var newRequirements = string.IsNullOrWhiteSpace(command.Requirements) ? null : command.Requirements.Trim();
-            var newAddress = command.IsRemote && string.IsNullOrWhiteSpace(command.Address)
-                ? "Làm việc trực tuyến (Online)"
-                : command.Address.Trim();
-            bool contentChanged =
+            bool textContentChanged =
                 !string.Equals(job.Title, newTitle, StringComparison.Ordinal) ||
                 !string.Equals(job.Description, newDescription, StringComparison.Ordinal) ||
-                !string.Equals(job.Requirements, newRequirements, StringComparison.Ordinal) ||
+                !string.Equals(job.Requirements, newRequirements, StringComparison.Ordinal);
+            bool contentChanged =
+                textContentChanged ||
                 !string.Equals(job.Address, newAddress, StringComparison.Ordinal) ||
                 job.Salary != command.Salary ||
                 job.SalaryType != command.SalaryType ||
@@ -328,11 +343,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             job.Address = newAddress;
             job.Salary = command.Salary;
             job.SalaryType = command.SalaryType;
-            job.ExpiredAtUtc = command.ExpiredAtUtc;
-            if (job.JobType == JobType.ProjectDeadline)
+            if (!isRestrictedChangesRequested)
             {
-                job.Vacancies = command.Vacancies;
-                job.Deadline = command.Deadline;
+                job.ExpiredAtUtc = command.ExpiredAtUtc;
+                if (job.JobType == JobType.ProjectDeadline)
+                {
+                    job.Vacancies = command.Vacancies;
+                    job.Deadline = command.Deadline;
+                }
             }
             job.IsRemote = command.IsRemote;
 
@@ -393,6 +411,13 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     // Cho phep doi tu tin thuong va gap qua lai neu o trang thai DRAFT
                     job.Urgent = command.Urgent;
                 }
+
+                if (jobHasApplications && textContentChanged && _notificationOutboxRepository is not null)
+                {
+                    await EnqueueApplicantJobUpdatedNotificationsAsync(
+                        _notificationOutboxRepository, job, newTitle, nowUtc, cancellationToken);
+                }
+
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
             }
             catch
@@ -418,6 +443,134 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
             return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob));
+        }
+
+        private static void EnsureAppliedJobCoreTermsUnchanged(
+            Job job,
+            UpdateJobPostingCommand command,
+            string newAddress)
+        {
+            if (job.CategoryId != command.CategoryId
+                || job.Salary != command.Salary
+                || job.SalaryType != command.SalaryType
+                || job.IsRemote != command.IsRemote
+                || !string.Equals(job.Address, newAddress, StringComparison.Ordinal)
+                || TruncateToMinuteUtc(job.ExpiredAtUtc) != TruncateToMinuteUtc(command.ExpiredAtUtc))
+            {
+                throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+            }
+
+            if (job.JobType == JobType.ProjectDeadline)
+            {
+                if (job.Vacancies != command.Vacancies
+                    || TruncateToMinuteUtc(job.Deadline) != TruncateToMinuteUtc(command.Deadline))
+                {
+                    throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+                }
+            }
+            else if (job.JobType == JobType.SpecificShift)
+            {
+                if (command.Shifts.Count != job.JobTimeSlots.Count || command.Shifts.Any(s => !s.Id.HasValue))
+                    throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+
+                var existingById = job.JobTimeSlots.ToDictionary(s => s.Id);
+                foreach (var shift in command.Shifts)
+                {
+                    if (!existingById.TryGetValue(shift.Id!.Value, out var existing)
+                        || existing.WorkDate != shift.WorkDate
+                        || existing.StartTime != shift.StartTime
+                        || existing.EndTime != shift.EndTime
+                        || existing.Vacancies != shift.Vacancies)
+                    {
+                        throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+                    }
+                }
+            }
+            else if (job.JobType == JobType.RecurringParttime)
+            {
+                if (command.RecurringShifts.Count != job.RecurringShifts.Count || command.RecurringShifts.Any(r => !r.Id.HasValue))
+                    throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+
+                var existingById = job.RecurringShifts.ToDictionary(r => r.Id);
+                foreach (var rec in command.RecurringShifts)
+                {
+                    if (!existingById.TryGetValue(rec.Id!.Value, out var existing)
+                        || existing.StartDate != rec.StartDate
+                        || existing.EndDate != rec.EndDate
+                        || existing.StartTime != rec.StartTime
+                        || existing.EndTime != rec.EndTime
+                        || existing.Vacancies != rec.Vacancies
+                        || JobPostingValidationRules.NormalizeRecurringDays(existing.DaysOfWeek)
+                            != JobPostingValidationRules.NormalizeRecurringDays(rec.DaysOfWeek))
+                    {
+                        throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+                    }
+                }
+            }
+        }
+
+        private static DateTime? TruncateToMinuteUtc(DateTime? value)
+        {
+            if (value is null)
+                return null;
+
+            var utc = value.Value.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc)
+                : value.Value.ToUniversalTime();
+
+            return new DateTime(utc.Year, utc.Month, utc.Day, utc.Hour, utc.Minute, 0, DateTimeKind.Utc);
+        }
+
+        private static async Task EnqueueApplicantJobUpdatedNotificationsAsync(
+            INotificationOutboxRepository outboxRepository,
+            Job job,
+            string newTitle,
+            DateTime nowUtc,
+            CancellationToken cancellationToken)
+        {
+            var activeApplications = job.Applications
+                .Where(a => a.Status is ApplicationStatus.Pending or ApplicationStatus.Offered or ApplicationStatus.Confirmed
+                    && !string.IsNullOrWhiteSpace(a.JobSeekerId))
+                .GroupBy(a => a.JobSeekerId)
+                .Select(g => g.OrderBy(a => a.Id).First())
+                .ToList();
+
+            if (activeApplications.Count == 0)
+                return;
+
+            const string notificationType = "JOB_POSTING_UPDATED";
+            const string title = "Tin tuyển dụng bạn đã ứng tuyển vừa được cập nhật";
+            var content = $"Nhà tuyển dụng vừa cập nhật tiêu đề/mô tả của công việc \"{newTitle}\". Vui lòng kiểm tra lại chi tiết tin tuyển dụng.";
+
+            foreach (var app in activeApplications)
+            {
+                var notification = new Notification
+                {
+                    UserId = app.JobSeekerId,
+                    NotificationType = notificationType,
+                    Title = title,
+                    Content = content,
+                    CreatedAtUtc = nowUtc
+                };
+
+                var outbox = new NotificationOutbox
+                {
+                    EventKey = $"job-updated:{job.Id}:{nowUtc.Ticks}:app:{app.Id}",
+                    EventType = notificationType,
+                    RecipientUserId = app.JobSeekerId,
+                    ApplicationId = app.Id,
+                    CreatedAtUtc = nowUtc,
+                    Payload = JsonSerializer.Serialize(new
+                    {
+                        jobId = job.Id,
+                        applicationId = app.Id,
+                        jobTitle = newTitle,
+                        updatedAtUtc = nowUtc
+                    })
+                };
+
+                await outboxRepository.AddAsync(notification, outbox, cancellationToken);
+            }
         }
     }
 }

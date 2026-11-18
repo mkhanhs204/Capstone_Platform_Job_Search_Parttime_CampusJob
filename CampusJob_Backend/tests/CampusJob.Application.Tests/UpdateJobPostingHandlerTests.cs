@@ -22,6 +22,7 @@ public class UpdateJobPostingHandlerTests
     private readonly FakeRecruiterRepository _recruiterRepo = new();
     private readonly FakeLocationService _locationService = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeNotificationOutboxRepository _outboxRepo = new();
     private readonly UpdateJobPostingValidator _validator = new();
     private readonly JobAiClientStub _aiClient = new();
 
@@ -97,14 +98,20 @@ public class UpdateJobPostingHandlerTests
             _locationService,
             _unitOfWork,
             _validator,
-            new AnalyzeJobHandler(_aiClient, new()));
+            new AnalyzeJobHandler(_aiClient, new()),
+            notificationOutboxRepository: _outboxRepo);
     }
 
-    private static ApplicationEntity CreateApplication(long id, ApplicationStatus status, DateTime? offerExpiresAtUtc = null)
+    private static ApplicationEntity CreateApplication(
+        long id,
+        ApplicationStatus status,
+        DateTime? offerExpiresAtUtc = null,
+        string jobSeekerId = "seeker_1")
     {
         var app = new ApplicationEntity
         {
             Id = id,
+            JobSeekerId = jobSeekerId,
             OfferExpiresAtUtc = offerExpiresAtUtc
         };
 
@@ -1148,11 +1155,19 @@ public class UpdateJobPostingHandlerTests
         // Arrange
         var job = CreateSampleJob(status: JobStatus.Open);
         job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
-        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending));
+        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending, jobSeekerId: "seeker_pending"));
+        job.Applications.Add(CreateApplication(2, ApplicationStatus.Confirmed, jobSeekerId: "seeker_confirmed"));
+        job.Applications.Add(CreateApplication(3, ApplicationStatus.Confirmed, jobSeekerId: "seeker_confirmed")); // duplicate seeker -> 1 notification
+        job.Applications.Add(CreateApplication(4, ApplicationStatus.Rejected, jobSeekerId: "seeker_rejected"));
+        job.Applications.Add(CreateApplication(5, ApplicationStatus.Withdrawn, jobSeekerId: "seeker_withdrawn"));
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var command = CreateValidCommand() with { Title = "Tiêu đề đã sửa theo yêu cầu kiểm duyệt" };
+        var command = CreateValidCommand() with
+        {
+            Title = "Tiêu đề đã sửa theo yêu cầu kiểm duyệt"
+        };
+        job.ExpiredAtUtc = command.ExpiredAtUtc;
 
         // Act
         var result = await handler.HandleAsync(command);
@@ -1160,6 +1175,112 @@ public class UpdateJobPostingHandlerTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Equal("Tiêu đề đã sửa theo yêu cầu kiểm duyệt", job.Title);
+        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Equal(2, _outboxRepo.Added.Count);
+        Assert.All(_outboxRepo.Added, item =>
+        {
+            Assert.Equal("JOB_POSTING_UPDATED", item.Notification.NotificationType);
+            Assert.Equal("JOB_POSTING_UPDATED", item.Outbox.EventType);
+        });
+        Assert.Contains(_outboxRepo.Added, item => item.Notification.UserId == "seeker_pending");
+        Assert.Contains(_outboxRepo.Added, item => item.Notification.UserId == "seeker_confirmed");
+    }
+
+    [Theory]
+    [InlineData("Salary")]
+    [InlineData("Address")]
+    [InlineData("IsRemote")]
+    [InlineData("CategoryId")]
+    [InlineData("ExpiredAtUtc")]
+    [InlineData("AddShift")]
+    public async Task HandleAsync_ShouldThrowAppliedJobCoreTermsCannotBeModified_WhenChangesRequestedWithApplicationsModifiesCoreTerms(string field)
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending, jobSeekerId: "seeker_1"));
+        _jobRepo.JobToReturn = job;
+
+        var command = CreateValidCommand() with
+        {
+            Title = "Tiêu đề mới"
+        };
+        job.ExpiredAtUtc = command.ExpiredAtUtc;
+
+        command = field switch
+        {
+            "Salary" => command with { Salary = 90000 },
+            "Address" => command with { Address = "999 Đường Khác, Quận 1" },
+            "IsRemote" => command with { IsRemote = true },
+            "CategoryId" => command with { CategoryId = 2 },
+            "ExpiredAtUtc" => command with { ExpiredAtUtc = job.ExpiredAtUtc!.Value.AddHours(1) },
+            "AddShift" => command with
+            {
+                Shifts =
+                [
+                    .. command.Shifts,
+                    new UpdateJobShiftInput
+                    {
+                        WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+                        StartTime = new TimeSpan(13, 0, 0),
+                        EndTime = new TimeSpan(17, 0, 0),
+                        Vacancies = 1
+                    }
+                ]
+            },
+            _ => command
+        };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(command));
+        Assert.Equal(ErrorCode.AppliedJobCoreTermsCannotBeModified, ex.ErrorCode);
+        Assert.Empty(_outboxRepo.Added);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldNotEnqueueNotifications_WhenChangesRequestedWithApplicationsDoesNotChangeTextContent()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending, jobSeekerId: "seeker_1"));
+        _jobRepo.JobToReturn = job;
+
+        var command = CreateValidCommand();
+        job.ExpiredAtUtc = command.ExpiredAtUtc;
+
+        // Act
+        var result = await CreateHandler().HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Empty(_outboxRepo.Added);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowCoreTermChanges_WhenChangesRequestedAndNoApplications()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        _jobRepo.JobToReturn = job;
+
+        var command = CreateValidCommand() with
+        {
+            Salary = 220000,
+            Address = "456 Võ Văn Ngân, TP Thủ Đức",
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(8)
+        };
+
+        // Act
+        var result = await CreateHandler().HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(220000, job.Salary);
+        Assert.Equal("456 Võ Văn Ngân, TP Thủ Đức", job.Address);
+        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Empty(_outboxRepo.Added);
     }
 
     [Fact]
@@ -1337,5 +1458,26 @@ public class UpdateJobPostingHandlerTests
             TransactionRolledBack = true;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class FakeNotificationOutboxRepository : INotificationOutboxRepository
+    {
+        public List<(Notification Notification, NotificationOutbox Outbox)> Added { get; } = new();
+
+        public Task<bool> AddAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
+        {
+            CampusJob.Application.Features.Notifications.NotificationOutboxEvent.Bind(notification, outbox);
+            Added.Add((notification, outbox));
+            return Task.FromResult(true);
+        }
+
+        public Task<IReadOnlyList<long>> GetDispatchCandidateIdsAsync(DateTime nowUtc, int batchSize, long afterId = 0, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<long>>(Array.Empty<long>());
+
+        public Task<NotificationOutbox?> GetForUpdateAsync(long id, bool skipLocked, CancellationToken cancellationToken = default) =>
+            Task.FromResult<NotificationOutbox?>(null);
+
+        public Task<Notification?> GetNotificationForDispatchAsync(long id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Notification?>(null);
     }
 }
