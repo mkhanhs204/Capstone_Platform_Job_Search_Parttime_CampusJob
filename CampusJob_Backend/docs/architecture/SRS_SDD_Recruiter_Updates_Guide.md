@@ -65,8 +65,9 @@ Yêu cầu bắt buộc:
 2. **Quy tắc khóa Ca làm việc & Tiêu chí AI khi chỉnh sửa tin (`UC-54`, `UC-50`):**
    - Các ca làm việc đã có ứng viên nộp đơn (`totalApplications > 0`) không được xóa hoặc đổi ngày/giờ; chỉ được phép giữ nguyên hoặc tăng số lượng chỉ tiêu (`vacancies`).
    - Bộ tiêu chí sàng lọc AI (`job_candidate_criteria`) tự động **khóa cố định (freeze)** ngay khi bài đăng đã có ứng viên nộp đơn hoặc khi bài đăng ở trạng thái `Closed` / `Expired`.
-3. **Bộ lọc Quản lý & Sàng lọc Ứng viên (`UC-43`, `UC-51`, `Screen 9.1`):**
+3. **Bộ lọc & Hiển thị Quản lý Ứng viên (`UC-43`, `UC-51`, `Screen 9.1`):**
    - **Chế độ mặc định `"Tất cả tin tuyển dụng"`:** Khi mở trang Quản lý ứng viên từ menu, hệ thống mặc định hiển thị tổng hợp ứng viên từ tất cả các tin đã xuất bản (loại bỏ các tin `Draft`, sắp xếp các tin có nhiều hồ sơ lên đầu danh sách) và hiển thị tên bài đăng (`💼 Tên công việc`) trên từng thẻ ứng viên.
+   - **Gom nhóm ứng viên nộp nhiều ca trong cùng 1 tin (`Candidates.tsx`):** Gom thẻ theo `(jobId, jobSeekerId)`. Với ứng viên nộp $\ge 2$ ca trên cùng 1 tin: Cột 2 hiển thị danh sách từng ca (`Ngày · Giờ · Trạng thái`) bấm trực tiếp tới `applicationId` của ca đó (mặc định 3 ca ưu tiên nhất kèm nút `+ X ca khác ▾` mở rộng có thanh cuộn) và ẩn khối tiêu chí AI trên card nhiều ca; Cột 3 bỏ badge trạng thái đơn lẻ và giữ nút `Xem hồ sơ →` trỏ về ca ưu tiên nhất (`Pending` $\rightarrow$ `Offered` $\rightarrow$ `Confirmed` $\rightarrow$ `Completed`).
    - **Kết hợp nhiều tiêu chí AI:** Mặc định lọc theo chế độ **`AND`** (*Đạt tất cả tiêu chí đã chọn*) và cho phép Nhà tuyển dụng chuyển đổi linh hoạt giữa **`AND`** và **`OR`** (*Đạt ít nhất 1 tiêu chí*).
 4. **Bảo mật Số điện thoại & Email của Ứng viên trước khi chốt ca (`Screen 9.1`, `Screen 9.2`):**
    - **Khi chưa chốt ca (`PENDING`, `OFFERED`, `REJECTED`, `WITHDRAWN`, `OFFER_EXPIRED`, `CANCELLED_CONFLICT`, `DECLINED`):**
@@ -77,8 +78,8 @@ Yêu cầu bắt buộc:
    - Hỗ trợ chọn vị trí qua Bản đồ tương tác (`LocationPickerModal`) kèm mục thu gọn **`▼ Tùy chọn nâng cao: Nhập tọa độ thủ công`** (`Latitude` / `Longitude`) trên form tạo/sửa tin; ẩn dãy số tọa độ GPS thô và mã ID nội bộ (`#id`) trên các trang xem danh sách/chi tiết.
    - Ẩn nút `Xem ứng viên` / `Duyệt đơn ứng tuyển` đối với các tin đang ở trạng thái Bản nháp (`Draft`).
 6. **Quy chuẩn Modal & Panel trong Vòng đời Ứng viên (`Screen 9.1`, `Screen 9.2`, `CandidateActionModals.tsx`):**
-   - Trên danh sách (`Candidates.tsx`), nút thao tác nhanh dùng nhãn `Xác nhận hoàn thành` (hoặc `Nghiệm thu dự án`) và mở Modal `CandidateCompleteConfirmModal`.
-   - Trên chi tiết (`CandidateDetail.tsx`), `Gửi lời mời` & `Từ chối` giữ dạng **Panel inline** để duyệt nhanh; `Xác nhận hoàn thành ca/công việc` (`CandidateCompleteConfirmModal`) và `Báo cáo vắng mặt` (`CandidateNoShowModal` kèm 3 chip lý do nhanh) mở dạng **Modal** đồng bộ trước khi tự bật `ReviewCandidateModal`.
+   - Trên danh sách (`Candidates.tsx`), nút thao tác nhanh (cho ứng viên 1 ca đã `CONFIRMED` sau giờ kết thúc) dùng nhãn `Xác nhận hoàn thành` (hoặc `Nghiệm thu dự án`) và mở Modal `CandidateCompleteConfirmModal`. Không hỗ trợ duyệt/hoàn thành gộp nhiều ca (`batch_offer` / `batch_complete`) để đảm bảo đọc đúng CV, lời nhắn và kết quả AI của từng ca.
+   - Trên chi tiết (`CandidateDetail.tsx`), thanh `Các ca đã nộp (N)` hiển thị `Ngày (Giờ)` để chuyển nhanh giữa các đơn của cùng ứng viên; `Gửi lời mời` & `Từ chối` giữ dạng **Panel inline** để duyệt từng ca độc lập; `Xác nhận hoàn thành ca/công việc` (`CandidateCompleteConfirmModal`) và `Báo cáo vắng mặt` (`CandidateNoShowModal` kèm 3 chip lý do nhanh) mở dạng **Modal** đồng bộ trước khi tự bật `ReviewCandidateModal`.
 
 ---
 
@@ -292,7 +293,7 @@ Dưới đây là **9 vị trí** trong file [`Report3.md`](file:///C:/SEP490_G5
 
 #### Nội dung thay thế (After):
 ```markdown
-**Screen behavior:** Defaults to showing candidates across all published owned jobs (excluding DRAFT postings and prioritizing postings with applications) or scopes to a specific selected job and shift. Multi-criterion checkbox filtering defaults to AND with a recruiter-selectable AND/OR toggle. Direct contact details (phone/email) remain hidden on the summary card until the shift reaches CONFIRMED/COMPLETED/NO\_SHOW.
+**Screen behavior:** Defaults to showing candidates across all published owned jobs (excluding DRAFT postings and prioritizing postings with applications) or scopes to a specific selected job and shift. Multi-shift applications from the same applicant on one job are grouped into a single candidate card showing clickable per-shift links (3 priority shifts visible by default with an inline expand toggle) while hiding aggregate AI criteria and single-status pills to prevent cross-shift ambiguity; each shift is reviewed and acted on individually. Multi-criterion checkbox filtering defaults to AND with a recruiter-selectable AND/OR toggle. Direct contact details (phone/email) remain hidden on the summary card until at least one shift reaches CONFIRMED/COMPLETED/NO\_SHOW.
 
 **Related use cases:** UC-43, UC-44, UC-50, UC-51.
 
