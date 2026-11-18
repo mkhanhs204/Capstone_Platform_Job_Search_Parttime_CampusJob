@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import CommunityTopicMenu from "./CommunityTopicMenu"
 import RichTextEditor from "./RichTextEditor"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 interface CommunityCreateDialogProps {
   busy: boolean
@@ -14,13 +15,7 @@ export default function CommunityCreateDialog({ busy, onCancel, onSubmit }: Comm
   const [error, setError] = useState("")
   const root = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-    return () => {
-      document.body.style.overflow = overflow
-    }
-  }, [])
+  useBodyScrollLock(true)
 
   const handleSubmit = async (finalContent?: string) => {
     const raw = typeof finalContent === "string" ? finalContent : content

@@ -24,6 +24,17 @@ public class GetAIModerationPoliciesValidator
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(query.ModerationAction))
+        {
+            var action = query.ModerationAction.Trim().ToUpperInvariant();
+            var allowedActions = new[] { "FLAG", "HIDE", "PENDING_REVIEW" };
+
+            if (!allowedActions.Contains(action))
+            {
+                errors[nameof(query.ModerationAction)] = new[] { "ModerationAction must be FLAG, HIDE, or PENDING_REVIEW." };
+            }
+        }
+
         if (query.PageNumber < 1)
         {
             errors[nameof(query.PageNumber)] = new[] { "PageNumber must be greater than or equal to 1." };

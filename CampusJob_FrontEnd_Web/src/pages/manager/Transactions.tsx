@@ -11,7 +11,6 @@ import {
   type PackagePurchaseDetailDto,
   type PaymentStatus,
 } from "../../api"
-import { useStore } from "../../store"
 
 type TxIconName =
   | "receipt"
@@ -213,7 +212,6 @@ const statusOptions: { value: PaymentStatus | ""; label: string; dotCls?: string
 const PAGE_SIZE = 8
 
 export default function Transactions() {
-  const { manager: m, recruiter: r } = useStore()
   const [q, setQ] = useState("")
   const [debouncedQ, setDebouncedQ] = useState("")
   const [status, setStatus] = useState<PaymentStatus | "">("")
@@ -265,56 +263,15 @@ export default function Transactions() {
       } catch (err) {
         const msg = getErrorMessage(err)
         setError(msg)
-        // Fallback to local store data if API fails or backend is unreachable
-        const fallbackAll = [
-          ...r.purchases.map((p, idx) => ({
-            purchaseId: idx + 100,
-            orderCode: Number(p.order.replace(/\D/g, "")) || idx + 100,
-            recruiterId: "recruiter-demo",
-            companyName: r.company.name || "ABC Coffee",
-            packageId: 1,
-            packageName: p.pkg,
-            pricePaid: p.price,
-            status: p.status,
-            normalPostLimit: 5,
-            urgentPostLimit: 2,
-            purchasedAtUtc: new Date().toISOString(),
-          })),
-          ...m.tx.map((t, idx) => ({
-            purchaseId: idx + 1,
-            orderCode: Number(t.order.replace(/\D/g, "")) || idx + 1,
-            recruiterId: "recruiter-demo",
-            companyName: t.recruiter,
-            packageId: 1,
-            packageName: t.pkg,
-            pricePaid: t.price,
-            status: t.status,
-            normalPostLimit: 5,
-            urgentPostLimit: 2,
-            purchasedAtUtc: new Date().toISOString(),
-          })),
-        ]
-        const filtered = fallbackAll.filter(
-          (t) =>
-            (!status || t.status === status) &&
-            `${t.orderCode} ${t.companyName}`.toLowerCase().includes(debouncedQ.toLowerCase()),
-        )
-        const paidItems = filtered.filter((t) => t.status === "PAID")
-        setItems(filtered.slice((targetPage - 1) * PAGE_SIZE, targetPage * PAGE_SIZE))
-        setTotalCount(filtered.length)
-        setTotalPages(Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)))
-        setSummary({
-          totalCount: filtered.length,
-          paidCount: paidItems.length,
-          pendingCount: filtered.filter((t) => t.status === "PENDING").length,
-          cancelledCount: filtered.filter((t) => t.status === "CANCELLED").length,
-          totalRevenue: paidItems.reduce((acc, t) => acc + t.pricePaid, 0),
-        })
+        setItems([])
+        setSummary(null)
+        setTotalCount(0)
+        setTotalPages(1)
       } finally {
         setLoading(false)
       }
     },
-    [debouncedQ, status, page, r.purchases, r.company.name, m.tx],
+    [debouncedQ, status, page],
   )
 
   useEffect(() => {

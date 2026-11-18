@@ -51,15 +51,12 @@ const actionDescription: Record<PolicyModerationAction, string> = {
   HIDE: "tự động ẩn nội dung khỏi danh sách hiển thị công khai",
 }
 
-type SortBy = "active_newest" | "threshold_desc" | "threshold_asc" | "name_asc"
-
 export default function Moderation() {
   const [q, setQ] = useState("")
   const [debouncedQ, setDebouncedQ] = useState("")
   const [scope, setScope] = useState<"" | PolicyScope>("")
   const [actionFilter, setActionFilter] = useState<"" | PolicyModerationAction>("")
   const [activeFilter, setActiveFilter] = useState<"" | "true" | "false">("")
-  const [sortBy, setSortBy] = useState<SortBy>("active_newest")
   const [page, setPage] = useState(1)
   const PAGE_SIZE = 6
 
@@ -104,16 +101,6 @@ export default function Moderation() {
     [],
   )
 
-  const sortOptions: DropdownOption<SortBy>[] = useMemo(
-    () => [
-      { value: "active_newest", label: "Sắp xếp: Mới nhất" },
-      { value: "threshold_desc", label: "Ngưỡng AI: Cao → Thấp" },
-      { value: "threshold_asc", label: "Ngưỡng AI: Thấp → Cao" },
-      { value: "name_asc", label: "Tên quy tắc: A → Z" },
-    ],
-    [],
-  )
-
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQ(q.trim())
@@ -138,6 +125,7 @@ export default function Moderation() {
         const res = await aiModerationPoliciesApi.getPolicies({
           search: debouncedQ || undefined,
           scope: scope || undefined,
+          moderationAction: actionFilter || undefined,
           isActive: activeFilter === "" ? undefined : activeFilter === "true",
           pageNumber: targetPage,
           pageSize: PAGE_SIZE,
@@ -156,7 +144,7 @@ export default function Moderation() {
         setLoading(false)
       }
     },
-    [debouncedQ, scope, activeFilter, page],
+    [debouncedQ, scope, actionFilter, activeFilter, page],
   )
 
   useEffect(() => {
@@ -167,32 +155,7 @@ export default function Moderation() {
     loadSummary()
   }, [loadSummary])
 
-  const visibleRows = useMemo(() => {
-    const filtered = actionFilter
-      ? rows.filter((r) => normalizePolicyAction(r.moderationAction) === actionFilter)
-      : [...rows]
-
-    filtered.sort((a, b) => {
-      // Ưu tiên quy tắc đang bật
-      if (a.isActive !== b.isActive) {
-        return a.isActive ? -1 : 1
-      }
-      if (sortBy === "threshold_desc") {
-        return b.confidenceThreshold - a.confidenceThreshold || b.id - a.id
-      }
-      if (sortBy === "threshold_asc") {
-        return a.confidenceThreshold - b.confidenceThreshold || b.id - a.id
-      }
-      if (sortBy === "name_asc") {
-        return a.ruleName.localeCompare(b.ruleName, "vi")
-      }
-      const timeA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
-      const timeB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
-      return timeB - timeA || b.id - a.id
-    })
-
-    return filtered
-  }, [rows, actionFilter, sortBy])
+  const visibleRows = rows
 
   const activeCount = useMemo(() => rows.filter((r) => r.isActive).length, [rows])
   const inactiveCount = useMemo(() => rows.filter((r) => !r.isActive).length, [rows])
@@ -445,77 +408,64 @@ export default function Moderation() {
           </button>
         </div>
 
-        {/* Hàng 2: Bộ lọc (bên trái) và Sắp xếp (bên phải) */}
-        <div className="mt-3.5 flex flex-col gap-3 border-t border-rule pt-3.5 md:flex-row md:items-center md:justify-between">
-          {/* Cụm bộ lọc bên trái */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-ink-soft mr-0.5">
-              <svg viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2.5 5h15M5 10h10M7.5 15h5" />
+        {/* Hàng 2: Bộ lọc */}
+        <div className="mt-3.5 flex flex-wrap items-center gap-2.5 border-t border-rule pt-3.5">
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-ink-soft mr-0.5">
+            <svg viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2.5 5h15M5 10h10M7.5 15h5" />
+            </svg>
+            Bộ lọc:
+          </span>
+
+          {/* Dropdown Phạm vi */}
+          <AdminDropdown
+            ariaLabel="Lọc phạm vi"
+            value={scope}
+            onChange={(val) => {
+              setScope(val)
+              setPage(1)
+            }}
+            options={scopeFilterOptions}
+            menuWidth="w-56"
+          />
+
+          {/* Dropdown Hành động */}
+          <AdminDropdown
+            ariaLabel="Lọc hành động"
+            value={actionFilter}
+            onChange={(val) => {
+              setActionFilter(val)
+              setPage(1)
+            }}
+            options={actionFilterOptions}
+            menuWidth="w-56"
+          />
+
+          {/* Dropdown Trạng thái */}
+          <AdminDropdown
+            ariaLabel="Lọc trạng thái"
+            value={activeFilter}
+            onChange={(val) => {
+              setActiveFilter(val)
+              setPage(1)
+            }}
+            options={statusFilterOptions}
+            menuWidth="w-48"
+          />
+
+          {/* Nút Xóa bộ lọc */}
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-rose-200/90 bg-pink/40 px-3.5 text-xs font-semibold text-[#b4235a] transition hover:bg-pink/70 cursor-pointer"
+            >
+              <svg viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="m5 5 10 10M15 5 5 15" />
               </svg>
-              Bộ lọc:
-            </span>
-
-            {/* Dropdown Phạm vi */}
-            <AdminDropdown
-              ariaLabel="Lọc phạm vi"
-              value={scope}
-              onChange={(val) => {
-                setScope(val)
-                setPage(1)
-              }}
-              options={scopeFilterOptions}
-              menuWidth="w-56"
-            />
-
-            {/* Dropdown Hành động */}
-            <AdminDropdown
-              ariaLabel="Lọc hành động"
-              value={actionFilter}
-              onChange={(val) => {
-                setActionFilter(val)
-              }}
-              options={actionFilterOptions}
-              menuWidth="w-56"
-            />
-
-            {/* Dropdown Trạng thái */}
-            <AdminDropdown
-              ariaLabel="Lọc trạng thái"
-              value={activeFilter}
-              onChange={(val) => {
-                setActiveFilter(val)
-                setPage(1)
-              }}
-              options={statusFilterOptions}
-              menuWidth="w-48"
-            />
-
-            {/* Nút Xóa bộ lọc */}
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-rose-200/90 bg-pink/40 px-3.5 text-xs font-semibold text-[#b4235a] transition hover:bg-pink/70 cursor-pointer"
-              >
-                <svg viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="m5 5 10 10M15 5 5 15" />
-                </svg>
-                Xóa bộ lọc
-              </button>
-            )}
-          </div>
-
-          {/* Cụm Sắp xếp bên phải */}
-          <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
-            <AdminDropdown
-              ariaLabel="Sắp xếp quy tắc"
-              value={sortBy}
-              onChange={(val) => setSortBy(val)}
-              options={sortOptions}
-              menuWidth="w-56"
-            />
-          </div>
+              Xóa bộ lọc
+            </button>
+          )}
         </div>
       </div>
 
@@ -791,8 +741,8 @@ export default function Moderation() {
           onClose={() => setEdit(null)}
           onSaved={async (isNew) => {
             setEdit(null)
-            const nextPage = isNew ? 1 : page
-            if (isNew) setPage(1)
+            const nextPage = isNew && !hasFilters ? Math.max(1, Math.ceil((totalCount + 1) / PAGE_SIZE)) : page
+            if (nextPage !== page) setPage(nextPage)
             await Promise.all([loadPolicies(nextPage), aactions.fetchModerationPolicies()])
             loadSummary()
             showAdminToast(

@@ -211,4 +211,68 @@ class CommunityProvider extends ChangeNotifier {
     notifyListeners();
     return false;
   }
+
+  /// Chỉnh sửa bình luận của chính mình
+  Future<bool> updateComment({
+    required int postId,
+    required int commentId,
+    required String content,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.put(
+        ApiEndpoints.postCommentDetail(postId, commentId),
+        data: {'content': content.trim()},
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        await fetchComments(postId);
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Xóa bình luận của chính mình
+  Future<bool> deleteComment({
+    required int postId,
+    required int commentId,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.delete(
+        ApiEndpoints.postCommentDetail(postId, commentId),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        final idx = _posts.indexWhere((p) => p.id == postId);
+        if (idx >= 0 && _posts[idx].commentsCount > 0) {
+          _posts[idx].commentsCount -= 1;
+        }
+        await fetchComments(postId);
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
 }

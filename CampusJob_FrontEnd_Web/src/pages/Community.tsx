@@ -9,6 +9,7 @@ import CommunityCreateDialog from "../components/CommunityCreateDialog"
 import CommunityGuidelinesModal from "../components/CommunityGuidelinesModal"
 import { formatCommunityTime, formatRelativeTime, mergeCommunityPosts } from "../utils/communityPresentation"
 import { avatarTone, initials } from "../components/seeker"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 const reportOptions = [
   {
@@ -145,6 +146,8 @@ type CreatePostResultDto = {
   message: string
 }
 
+const commentEmojis = ["👍", "❤️", "😄", "🎉", "🔥", "👏", "🥰", "🤔"]
+
 const categories = [
   {
     id: "EXPERIENCE",
@@ -216,6 +219,9 @@ function Icon({
     | "dots"
     | "lock"
     | "check"
+    | "reply"
+    | "smile"
+    | "send"
   className?: string
   fill?: string
 }) {
@@ -286,6 +292,26 @@ function Icon({
       </>
     ),
     check: <path d="M20 6 9 17l-5-5" />,
+    reply: (
+      <>
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v2.5" />
+      </>
+    ),
+    smile: (
+      <>
+        <circle cx="12" cy="12" r="10" />
+        <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+        <line x1="9" x2="9.01" y1="9" y2="9" />
+        <line x1="15" x2="15.01" y1="9" y2="9" />
+      </>
+    ),
+    send: (
+      <>
+        <path d="m22 2-7 20-4-9-9-4Z" />
+        <path d="M22 2 11 13" />
+      </>
+    ),
   }
   return (
     <svg
@@ -415,6 +441,7 @@ function CommunityContent() {
   const [open, setOpen] = useState<number | null>(null)
   const [reply, setReply] = useState("")
   const [rep, setRep] = useState<number | null>(null)
+  useBodyScrollLock(rep !== null)
   const [repType, setRepType] = useState<"POST" | "COMMENT">("POST")
   const [selectedReason, setSelectedReason] = useState<string>("")
   const [reportDetail, setReportDetail] = useState<string>("")
@@ -445,6 +472,28 @@ function CommunityContent() {
 
   const [replyingTo, setReplyingTo] = useState<{ commentId: number; authorName: string } | null>(null)
   const replyInputRef = useRef<HTMLInputElement>(null)
+  const [editingComment, setEditingComment] = useState<{
+    postId: number
+    commentId: number
+    initialContent: string
+  } | null>(null)
+  const [editCommentText, setEditCommentText] = useState("")
+  const [savingCommentId, setSavingCommentId] = useState<number | null>(null)
+  const editCommentInputRef = useRef<HTMLInputElement>(null)
+  const [commentEmojiTarget, setCommentEmojiTarget] = useState<
+    { kind: "new"; postId: number } | { kind: "edit"; commentId: number } | null
+  >(null)
+
+  const appendCommentEmoji = (emoji: string) => {
+    if (!commentEmojiTarget) return
+    if (commentEmojiTarget.kind === "edit") {
+      setEditCommentText((prev) => (prev.length + emoji.length <= 200 ? prev + emoji : prev))
+      setTimeout(() => editCommentInputRef.current?.focus(), 20)
+    } else {
+      setReply((prev) => (prev.length + emoji.length <= 200 ? prev + emoji : prev))
+      setTimeout(() => replyInputRef.current?.focus(), 20)
+    }
+  }
 
   const [likedPostIds, setLikedPostIds] = useState<Set<number>>(() => {
     if (typeof window === "undefined") return new Set()
@@ -679,10 +728,14 @@ function CommunityContent() {
     if (open === id) {
       setOpen(null)
       setReplyingTo(null)
+      setEditingComment(null)
+      setEditCommentText("")
       return
     }
     setReply("")
     setReplyingTo(null)
+    setEditingComment(null)
+    setEditCommentText("")
     setError("")
     setOpen(id)
     try {
@@ -853,6 +906,10 @@ function CommunityContent() {
     e.preventDefault()
     const contentToSend = reply.trim()
     if (!contentToSend || busy) return
+    if (contentToSend.length > 200) {
+      setError("Nội dung bình luận không được vượt quá 200 ký tự.")
+      return
+    }
     setBusy(true)
     setError("")
     try {
@@ -874,10 +931,68 @@ function CommunityContent() {
     }
   }
 
+  const startEditComment = (postId: number, comment: Comment) => {
+    setError("")
+    setEditingComment({
+      postId,
+      commentId: comment.id,
+      initialContent: comment.content,
+    })
+    setEditCommentText(comment.content)
+    setTimeout(() => {
+      editCommentInputRef.current?.focus()
+    }, 40)
+  }
+
+  const cancelEditComment = () => {
+    if (savingCommentId !== null) return
+    setEditingComment(null)
+    setEditCommentText("")
+  }
+
+  const saveCommentEdit = async (e: React.FormEvent, postId: number, commentId: number) => {
+    e.preventDefault()
+    if (savingCommentId !== null) return
+    const trimmed = editCommentText.trim()
+    if (!trimmed) {
+      setError("Vui lòng nhập nội dung bình luận.")
+      return
+    }
+    if (trimmed.length > 200) {
+      setError("Nội dung bình luận không được vượt quá 200 ký tự.")
+      return
+    }
+    if (editingComment && trimmed === editingComment.initialContent.trim()) {
+      setEditingComment(null)
+      setEditCommentText("")
+      return
+    }
+
+    setSavingCommentId(commentId)
+    setError("")
+    try {
+      await apiClient.put(`/community/posts/${postId}/comments/${commentId}`, {
+        content: trimmed,
+      })
+      setEditingComment(null)
+      setEditCommentText("")
+      await loadComments(postId)
+      setMsg("Đã cập nhật bình luận.")
+    } catch (err) {
+      setError(getErrorMessage(err) || "Không thể cập nhật bình luận.")
+    } finally {
+      setSavingCommentId(null)
+    }
+  }
+
   const deleteComment = async (postId: number, commentId: number) => {
     if (!window.confirm("Bạn có chắc chắn muốn xóa bình luận này?")) return
     try {
       await apiClient.delete(`/community/posts/${postId}/comments/${commentId}`)
+      if (editingComment?.commentId === commentId) {
+        setEditingComment(null)
+        setEditCommentText("")
+      }
       await loadComments(postId)
       setPosts((current) =>
         current.map((p) =>
@@ -1502,6 +1617,11 @@ function CommunityContent() {
                             return postComments.map((comment) => {
                               const commentAuthor = getCommentAuthor(comment, post)
                               const isAuthor = comment.userId === post.authorId
+                              const isOwnComment = Boolean(
+                                user?.id && comment.userId && user.id.toLowerCase() === comment.userId.toLowerCase()
+                              )
+                              const isEditingThisComment =
+                                editingComment?.postId === post.id && editingComment?.commentId === comment.id
                               const timeDisplay = formatRelativeTime(comment.createdAtUtc)
                               const isReply = Boolean(comment.content?.trim().startsWith("@"))
 
@@ -1557,38 +1677,147 @@ function CommunityContent() {
                                       )}
                                     </div>
 
-                                    {/* Nội dung bình luận */}
-                                    {renderCommentContent(comment.content, knownNames)}
+                                    {/* Nội dung bình luận hoặc form chỉnh sửa trực tiếp */}
+                                    {isEditingThisComment ? (
+                                      <form
+                                        onSubmit={(e) => void saveCommentEdit(e, post.id, comment.id)}
+                                        className="mt-1.5 space-y-2 rounded-xl border border-blue-200 bg-slate-50/70 p-2.5"
+                                      >
+                                        <div className="relative">
+                                          <input
+                                            ref={editCommentInputRef}
+                                            type="text"
+                                            aria-label="Chỉnh sửa bình luận"
+                                            maxLength={200}
+                                            value={editCommentText}
+                                            disabled={savingCommentId === comment.id}
+                                            onChange={(e) => setEditCommentText(e.target.value)}
+                                            onKeyDown={(e) => {
+                                              if (e.key === "Escape") {
+                                                e.preventDefault()
+                                                setCommentEmojiTarget(null)
+                                                cancelEditComment()
+                                              }
+                                            }}
+                                            placeholder="Nhập nội dung bình luận..."
+                                            className="w-full rounded-lg border border-[#CBD5E1] bg-white pl-3 pr-9 py-1.5 text-[13.5px] text-[#050505] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
+                                          />
+                                          <button
+                                            type="button"
+                                            title="Chèn biểu tượng cảm xúc"
+                                            aria-label="Chèn biểu tượng cảm xúc"
+                                            disabled={savingCommentId === comment.id}
+                                            onClick={() =>
+                                              setCommentEmojiTarget((cur) =>
+                                                cur?.kind === "edit" && cur.commentId === comment.id
+                                                  ? null
+                                                  : { kind: "edit", commentId: comment.id }
+                                              )
+                                            }
+                                            className="absolute right-2 top-1/2 -translate-y-1/2 grid size-6 place-items-center rounded-md text-[#64748B] hover:bg-slate-100 hover:text-[#2563EB] cursor-pointer transition"
+                                          >
+                                            <Icon name="smile" className="size-4" />
+                                          </button>
 
-                                    {/* Nút thao tác */}
-                                    <div className="mt-1 flex items-center gap-3 text-xs font-semibold text-ink-soft">
-                                      {canPost && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleReply(comment, post)}
-                                          className="text-ink-soft hover:text-navy hover:underline cursor-pointer transition"
-                                        >
-                                          Trả lời
-                                        </button>
-                                      )}
-                                      {user && user.id === comment.userId ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => void deleteComment(post.id, comment.id)}
-                                          className="text-ink-soft/60 hover:text-danger cursor-pointer transition font-normal"
-                                        >
-                                          Xóa
-                                        </button>
-                                      ) : user ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => openReport("COMMENT", comment.id)}
-                                          className="text-ink-soft/60 hover:text-danger cursor-pointer transition font-normal"
-                                        >
-                                          Báo cáo
-                                        </button>
-                                      ) : null}
-                                    </div>
+                                          {commentEmojiTarget?.kind === "edit" &&
+                                            commentEmojiTarget.commentId === comment.id && (
+                                              <div className="absolute right-0 bottom-full mb-1.5 z-30 flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 shadow-lg ring-1 ring-black/5">
+                                                {commentEmojis.map((em) => (
+                                                  <button
+                                                    key={em}
+                                                    type="button"
+                                                    onClick={() => appendCommentEmoji(em)}
+                                                    className="grid size-7 place-items-center rounded-lg text-base hover:bg-slate-100 cursor-pointer transition"
+                                                  >
+                                                    {em}
+                                                  </button>
+                                                ))}
+                                              </div>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                                          <span
+                                            className={
+                                              editCommentText.length >= 190 ? "text-amber-600 font-medium" : "text-[#64748B]"
+                                            }
+                                          >
+                                            {editCommentText.length}/200 ký tự
+                                          </span>
+                                          <div className="flex items-center gap-2">
+                                            <button
+                                              type="button"
+                                              disabled={savingCommentId === comment.id}
+                                              onClick={() => {
+                                                setCommentEmojiTarget(null)
+                                                cancelEditComment()
+                                              }}
+                                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50 cursor-pointer transition"
+                                            >
+                                              <Icon name="close" className="size-3.5" />
+                                              <span>Hủy</span>
+                                            </button>
+                                            <button
+                                              type="submit"
+                                              disabled={savingCommentId === comment.id || !editCommentText.trim()}
+                                              className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-3 py-1 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-50 cursor-pointer transition"
+                                            >
+                                              <Icon name="check" className="size-3.5" />
+                                              <span>{savingCommentId === comment.id ? "Đang lưu..." : "Lưu"}</span>
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </form>
+                                    ) : (
+                                      <>
+                                        {renderCommentContent(comment.content, knownNames)}
+
+                                        {/* Nút thao tác */}
+                                        <div className="mt-1.5 flex flex-wrap items-center gap-3.5 text-xs font-semibold text-ink-soft">
+                                          {canPost && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleReply(comment, post)}
+                                              className="inline-flex items-center gap-1 text-ink-soft hover:text-navy hover:underline cursor-pointer transition"
+                                            >
+                                              <Icon name="reply" className="size-3.5" />
+                                              <span>Trả lời</span>
+                                            </button>
+                                          )}
+                                          {isOwnComment ? (
+                                            <>
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setCommentEmojiTarget(null)
+                                                  startEditComment(post.id, comment)
+                                                }}
+                                                className="inline-flex items-center gap-1 text-ink-soft/80 hover:text-brand hover:underline cursor-pointer transition font-medium"
+                                              >
+                                                <Icon name="pencil" className="size-3.5" />
+                                                <span>Chỉnh sửa</span>
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => void deleteComment(post.id, comment.id)}
+                                                className="inline-flex items-center gap-1 text-ink-soft/70 hover:text-danger cursor-pointer transition font-normal"
+                                              >
+                                                <Icon name="trash" className="size-3.5" />
+                                                <span>Xóa</span>
+                                              </button>
+                                            </>
+                                          ) : user ? (
+                                            <button
+                                              type="button"
+                                              onClick={() => openReport("COMMENT", comment.id)}
+                                              className="inline-flex items-center gap-1 text-ink-soft/70 hover:text-danger cursor-pointer transition font-normal"
+                                            >
+                                              <Icon name="alert" className="size-3.5" />
+                                              <span>Báo cáo</span>
+                                            </button>
+                                          ) : null}
+                                        </div>
+                                      </>
+                                    )}
                                   </div>
                                 </div>
                               )
@@ -1627,7 +1856,13 @@ function CommunityContent() {
                               </button>
                             </div>
                           )}
-                          <form onSubmit={(e) => void sendComment(e, post.id)} className="flex items-start gap-2.5">
+                          <form
+                            onSubmit={(e) => {
+                              setCommentEmojiTarget(null)
+                              void sendComment(e, post.id)
+                            }}
+                            className="flex items-start gap-2.5"
+                          >
                             <span
                               className={`grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold mt-0.5 ${avatarTone(
                                 user?.name
@@ -1635,21 +1870,59 @@ function CommunityContent() {
                             >
                               {user ? initials(user.name) : <Icon name="people" className="size-4" />}
                             </span>
-                            <div className="flex-1 flex gap-2">
-                              <input
-                                ref={replyInputRef}
-                                aria-label="Bình luận"
-                                value={reply}
-                                onChange={(e) => setReply(e.target.value)}
-                                placeholder="Viết bình luận…"
-                                className="flex-1 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm text-[#111827] placeholder:text-[#64748B] outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
-                              />
+                            <div className="flex-1 flex items-center gap-2">
+                              <div className="relative flex-1">
+                                <input
+                                  ref={replyInputRef}
+                                  aria-label="Bình luận"
+                                  maxLength={200}
+                                  value={reply}
+                                  onChange={(e) => setReply(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Escape") setCommentEmojiTarget(null)
+                                  }}
+                                  placeholder="Viết bình luận…"
+                                  className="w-full rounded-lg border border-[#E2E8F0] bg-white pl-4 pr-10 py-2 text-sm text-[#111827] placeholder:text-[#64748B] outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
+                                />
+                                <button
+                                  type="button"
+                                  title="Chèn biểu tượng cảm xúc"
+                                  aria-label="Chèn biểu tượng cảm xúc"
+                                  onClick={() =>
+                                    setCommentEmojiTarget((cur) =>
+                                      cur?.kind === "new" && cur.postId === post.id
+                                        ? null
+                                        : { kind: "new", postId: post.id }
+                                    )
+                                  }
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 grid size-7 place-items-center rounded-md text-[#64748B] hover:bg-slate-100 hover:text-[#2563EB] cursor-pointer transition"
+                                >
+                                  <Icon name="smile" className="size-4" />
+                                </button>
+
+                                {commentEmojiTarget?.kind === "new" &&
+                                  commentEmojiTarget.postId === post.id && (
+                                    <div className="absolute right-0 bottom-full mb-1.5 z-30 flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 shadow-lg ring-1 ring-black/5">
+                                      {commentEmojis.map((em) => (
+                                        <button
+                                          key={em}
+                                          type="button"
+                                          onClick={() => appendCommentEmoji(em)}
+                                          className="grid size-7 place-items-center rounded-lg text-base hover:bg-slate-100 cursor-pointer transition"
+                                        >
+                                          {em}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                              </div>
                               <button
                                 type="submit"
                                 disabled={busy || !reply.trim()}
-                                className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1D4ED8] disabled:opacity-50 cursor-pointer"
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1D4ED8] disabled:opacity-50 cursor-pointer"
                               >
-                                Gửi
+                                <Icon name="send" className="size-3.5" />
+                                <span>Gửi</span>
                               </button>
                             </div>
                           </form>

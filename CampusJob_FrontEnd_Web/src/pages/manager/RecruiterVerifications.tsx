@@ -11,6 +11,7 @@ import {
 import { ManagerShell, ReasonModal } from "../../components/manager"
 import { avatarTone, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
+import { useBodyScrollLock } from "../../utils/useBodyScrollLock"
 
 const EMPLOYER_TYPE_META: Record<
   RecruiterEmployerType,
@@ -86,6 +87,7 @@ export default function RecruiterVerifications() {
     doc: RecruiterVerificationDocumentDto
     url: string
   } | null>(null)
+  useBodyScrollLock(Boolean(previewDoc))
   const [loadingDocId, setLoadingDocId] = useState<number | null>(null)
 
   const [reasonModal, setReasonModal] = useState<{

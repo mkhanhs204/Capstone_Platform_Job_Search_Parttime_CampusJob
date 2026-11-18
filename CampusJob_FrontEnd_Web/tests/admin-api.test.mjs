@@ -40,6 +40,7 @@ registerHooks({
   },
 })
 const { adminApi } = await import("../src/api/admin.ts")
+const { aiModerationPoliciesApi } = await import("../src/api/aiModerationPolicies.ts")
 const { apiClient, getErrorMessage } = await import("../src/api/client.ts")
 const { authApi, mapBackendRoleToFrontend } = await import("../src/api/auth.ts")
 const { validateUserForm, getUserFieldErrors } = await import("../src/utils/userValidation.ts")
@@ -598,4 +599,38 @@ test("user summary uses server totals and only includes managed roles in its act
 test("user summary exposes API failures instead of showing sample data", async () => {
   adapter(config => response(config, { detail: "Admin access required" }, 403))
   await assert.rejects(() => loadUserSummary(), error => error.response.status === 403)
+})
+
+test("aiModerationPoliciesApi passes server-side moderationAction and omits blank filters", async () => {
+  await aiModerationPoliciesApi.getPolicies({
+    search: "   ",
+    scope: "",
+    moderationAction: " hide ",
+    pageNumber: 2,
+    pageSize: 6,
+  })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, "/admin/ai-moderation-policies")
+  assert.deepEqual(calls[0].params, {
+    pageNumber: 2,
+    pageSize: 6,
+    moderationAction: "HIDE",
+  })
+})
+
+test("manager dashboard and analytics endpoints carry range and role filters", async () => {
+  await adminApi.managerDashboard({ fromDate: "2026-11-01", toDate: "2026-11-07" })
+  await adminApi.operationalStatistics({ fromDate: "2026-11-01", toDate: "2026-11-07", role: "RECRUITER" })
+  await adminApi.jobPostingPerformance({ fromDate: "2026-11-01", toDate: "2026-11-07", pageNumber: 1, pageSize: 8 })
+  await adminApi.operationalStatisticsExport({ fromDate: "2026-11-01", toDate: "2026-11-07", role: "" })
+
+  assert.equal(calls[0].url, "/dashboards/manager")
+  assert.deepEqual(calls[0].params, { fromDate: "2026-11-01", toDate: "2026-11-07" })
+  assert.equal(calls[1].url, "/analytics/operational-statistics")
+  assert.deepEqual(calls[1].params, { fromDate: "2026-11-01", toDate: "2026-11-07", role: "RECRUITER" })
+  assert.equal(calls[2].url, "/analytics/job-posting-performance")
+  assert.deepEqual(calls[2].params, { fromDate: "2026-11-01", toDate: "2026-11-07", pageNumber: 1, pageSize: 8 })
+  assert.equal(calls[3].url, "/analytics/operational-statistics/export")
+  assert.deepEqual(calls[3].params, { fromDate: "2026-11-01", toDate: "2026-11-07" })
+  assert.equal(calls[3].responseType, "blob")
 })

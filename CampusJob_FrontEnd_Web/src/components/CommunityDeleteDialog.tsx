@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { avatarTone, initials } from "./seeker"
 import { formatCommunityTime } from "../utils/communityPresentation"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 function TrashIcon({ className = "size-6" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg>
@@ -26,13 +27,11 @@ export default function CommunityDeleteDialog({ post, busy, onCancel, onConfirm 
   onConfirm: () => void
 }) {
   const cancel = useRef<HTMLButtonElement>(null)
+  useBodyScrollLock(true)
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
     cancel.current?.focus({ preventScroll: true })
     return () => {
-      document.body.style.overflow = overflow
       if (previous?.isConnected) previous.focus({ preventScroll: true })
     }
   }, [])

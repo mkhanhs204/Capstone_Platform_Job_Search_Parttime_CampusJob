@@ -19,7 +19,27 @@ class PostDetailScreen extends StatefulWidget {
 }
 
 class _PostDetailScreenState extends State<PostDetailScreen> {
+  static const List<String> _quickEmojis = [
+    '👍',
+    '❤️',
+    '😄',
+    '🎉',
+    '🔥',
+    '👏',
+    '🥰',
+    '🤔',
+  ];
   final _commentController = TextEditingController();
+  bool _showEmojiPicker = false;
+
+  void _appendEmoji(String emoji) {
+    final current = _commentController.text;
+    if (current.length + emoji.length > 200) return;
+    _commentController.text = '$current$emoji';
+    _commentController.selection = TextSelection.fromPosition(
+      TextPosition(offset: _commentController.text.length),
+    );
+  }
 
   @override
   void initState() {
@@ -57,9 +77,84 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
+  Future<void> _editComment(CommunityComment comment) async {
+    final updatedText = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditCommentDialog(initialText: comment.content),
+    );
+
+    if (updatedText == null || updatedText == comment.content.trim() || !mounted) {
+      return;
+    }
+
+    final provider = context.read<CommunityProvider>();
+    final ok = await provider.updateComment(
+      postId: widget.post.id,
+      commentId: comment.id,
+      content: updatedText,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Đã cập nhật bình luận.'
+              : (provider.errorMessage ?? 'Không thể cập nhật bình luận.'),
+        ),
+        backgroundColor: ok ? AppColors.success : AppColors.error,
+      ),
+    );
+  }
+
+  Future<void> _deleteComment(CommunityComment comment) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa bình luận?'),
+        content: const Text('Bạn có chắc chắn muốn xóa bình luận này?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final provider = context.read<CommunityProvider>();
+    final ok = await provider.deleteComment(
+      postId: widget.post.id,
+      commentId: comment.id,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Đã xóa bình luận.'
+              : (provider.errorMessage ?? 'Không thể xóa bình luận.'),
+        ),
+        backgroundColor: ok ? AppColors.success : AppColors.error,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CommunityProvider>();
+    AuthProvider? authProvider;
+    try {
+      authProvider = context.watch<AuthProvider>();
+    } catch (_) {
+      authProvider = null;
+    }
+    final currentUserId = authProvider?.currentUser?.id;
 
     return Scaffold(
       appBar: AppBar(
@@ -206,6 +301,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       itemCount: provider.comments.length,
                       itemBuilder: (context, index) {
                         final c = provider.comments[index];
+                        final isOwnComment = currentUserId != null &&
+                            c.authorId.isNotEmpty &&
+                            currentUserId.toLowerCase() ==
+                                c.authorId.toLowerCase();
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Row(
@@ -265,6 +364,75 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                           ),
                                         ),
                                       ],
+                                      if (isOwnComment) ...[
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            InkWell(
+                                              key: Key('edit_comment_${c.id}'),
+                                              onTap: () => _editComment(c),
+                                              child: const Padding(
+                                                padding: EdgeInsets.symmetric(
+                                                    vertical: 2, horizontal: 2),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.edit_outlined,
+                                                      size: 13.5,
+                                                      color: AppColors.primary,
+                                                    ),
+                                                    SizedBox(width: 4),
+                                                    Text(
+                                                      'Chỉnh sửa',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color:
+                                                            AppColors.primary,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 14),
+                                            InkWell(
+                                              key: Key('delete_comment_${c.id}'),
+                                              onTap: () => _deleteComment(c),
+                                              child: const Padding(
+                                                padding: EdgeInsets.symmetric(
+                                                    vertical: 2, horizontal: 2),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons
+                                                          .delete_outline_rounded,
+                                                      size: 14,
+                                                      color: AppColors.error,
+                                                    ),
+                                                    SizedBox(width: 3),
+                                                    Text(
+                                                      'Xóa',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: AppColors.error,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -282,28 +450,86 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           // Ô nhập bình luận
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               color: Colors.white,
               border: Border(top: BorderSide(color: AppColors.border)),
             ),
             child: SafeArea(
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _commentController,
-                      decoration: const InputDecoration(
-                        hintText: 'Viết bình luận...',
-                        contentPadding: EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 10),
+                  if (_showEmojiPicker)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.snow,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.rule),
                       ),
-                      onSubmitted: (_) => _sendComment(),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: _quickEmojis
+                              .map(
+                                (em) => InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () => _appendEmoji(em),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
+                                    child: Text(
+                                      em,
+                                      style: const TextStyle(fontSize: 18),
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    onPressed: _sendComment,
-                    icon: const Icon(Icons.send, color: AppColors.primary),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _commentController,
+                          decoration: InputDecoration(
+                            hintText: 'Viết bình luận...',
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            suffixIcon: IconButton(
+                              tooltip: 'Chèn biểu tượng cảm xúc',
+                              icon: Icon(
+                                _showEmojiPicker
+                                    ? Icons.keyboard_alt_outlined
+                                    : Icons.sentiment_satisfied_alt_outlined,
+                                color: _showEmojiPicker
+                                    ? AppColors.primary
+                                    : AppColors.textSecondary,
+                              ),
+                              onPressed: () => setState(
+                                () => _showEmojiPicker = !_showEmojiPicker,
+                              ),
+                            ),
+                          ),
+                          onSubmitted: (_) => _sendComment(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Gửi bình luận',
+                        onPressed: () {
+                          if (_showEmojiPicker) {
+                            setState(() => _showEmojiPicker = false);
+                          }
+                          _sendComment();
+                        },
+                        icon: const Icon(Icons.send_rounded,
+                            color: AppColors.primary),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -311,6 +537,61 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _EditCommentDialog extends StatefulWidget {
+  final String initialText;
+
+  const _EditCommentDialog({required this.initialText});
+
+  @override
+  State<_EditCommentDialog> createState() => _EditCommentDialogState();
+}
+
+class _EditCommentDialogState extends State<_EditCommentDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Chỉnh sửa bình luận'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 200,
+        maxLines: 3,
+        decoration: const InputDecoration(
+          hintText: 'Nhập nội dung bình luận...',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        ElevatedButton(
+          onPressed: () {
+            final text = _controller.text.trim();
+            if (text.isEmpty) return;
+            Navigator.pop(context, text);
+          },
+          child: const Text('Lưu'),
+        ),
+      ],
     );
   }
 }

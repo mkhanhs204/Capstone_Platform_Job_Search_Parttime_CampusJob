@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react"
 import { recruitersApi } from "../api"
 import { Button } from "./ui"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 export interface ReportIncidentModalProps {
   isOpen: boolean
@@ -57,6 +58,8 @@ export default function ReportIncidentModal({
       setLoading(false)
     }
   }, [isOpen, targetId])
+
+  useBodyScrollLock(isOpen)
 
   // Lắng nghe phím ESC để đóng modal
   useEffect(() => {
