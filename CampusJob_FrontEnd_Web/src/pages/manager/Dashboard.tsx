@@ -1,12 +1,27 @@
-import { useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
+import { adminApi, type AnalyticsActivityPoint, type ManagerDashboardData } from "../../api/admin"
+import { DataState, dateRange, dateTime, number, useAdminQuery } from "../../components/adminData"
 import { ManagerShell } from "../../components/manager"
-import { useStore } from "../../store"
 
 type Range = "today" | "7d" | "30d"
 
+const RANGE_DAYS: Record<Range, number> = {
+  today: 1,
+  "7d": 7,
+  "30d": 30,
+}
+
+const RANGE_LABEL: Record<Range, string> = {
+  today: "hôm nay",
+  "7d": "7 ngày qua",
+  "30d": "30 ngày qua",
+}
+
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-[28px] border-2 border-slate-400/80 bg-white p-6 shadow-[0_14px_34px_-24px_rgba(15,23,42,0.18)] ${className}`}>
+    <section
+      className={`rounded-[28px] border-2 border-slate-400/80 bg-white p-6 shadow-[0_14px_34px_-24px_rgba(15,23,42,0.18)] ${className}`}
+    >
       {children}
     </section>
   )
@@ -80,11 +95,50 @@ function Kpi({
   )
 }
 
-function LineChart({ values }: { values: number[] }) {
-  const min = Math.min(...values) - 2
-  const max = Math.max(...values) + 1
-  const points = values.map((v, i) => [24 + i * 92, 220 - ((v - min) / (max - min)) * 175])
-  const line = points.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ")
+function formatShortDate(isoDate: string): string {
+  const parts = isoDate.split("-")
+  if (parts.length !== 3) return isoDate
+  return `${parts[2]}/${parts[1]}`
+}
+
+function formatCompactRevenue(amount: number): string {
+  if (amount <= 0) return "0đ"
+  if (amount >= 1_000_000) {
+    return `${(amount / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}tr`
+  }
+  if (amount >= 1000) {
+    return `${Math.round(amount / 1000).toLocaleString("vi-VN")}k`
+  }
+  return `${number(amount)}đ`
+}
+
+function LineChart({ series }: { series: { label: string; value: number }[] }) {
+  if (series.length === 0) {
+    return (
+      <div className="grid h-full place-items-center text-sm text-ink-soft">
+        Chưa có dữ liệu hoạt động trong khoảng thời gian đã chọn.
+      </div>
+    )
+  }
+
+  const values = series.map((s) => s.value)
+  const rawMin = Math.min(...values)
+  const rawMax = Math.max(...values)
+  const min = Math.max(0, rawMin - 1)
+  const max = rawMax === min ? min + 2 : rawMax + 1
+  const spanX = 552
+  const points = series.map((item, i) => {
+    const x = series.length === 1 ? 300 : 24 + (i / (series.length - 1)) * spanX
+    const y = 216 - ((item.value - min) / (max - min)) * 168
+    return { x, y, label: item.label, value: item.value }
+  })
+  const line = points.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")
+  const area =
+    points.length === 1
+      ? `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)} L${points[0].x.toFixed(1)},224 Z`
+      : `${line} L${points[points.length - 1].x.toFixed(1)},224 L${points[0].x.toFixed(1)},224 Z`
+  const labelStep = series.length > 8 ? Math.ceil(series.length / 7) : 1
+
   return (
     <svg viewBox="0 0 600 250" className="h-full w-full overflow-visible" role="img" aria-label="Biểu đồ xu hướng vận hành">
       <defs>
@@ -96,113 +150,105 @@ function LineChart({ values }: { values: number[] }) {
       {[45, 95, 145, 195].map((y) => (
         <line key={y} x1="20" x2="580" y1={y} y2={y} stroke="#d9e3f7" strokeDasharray="4 6" />
       ))}
-      <path d={`${line} L576,230 L24,230 Z`} fill="url(#managerTrendFill)" />
-      <path d={line} fill="none" stroke="#1d4ed8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-      {points.map(([x, y], i) => (
+      <path d={area} fill="url(#managerTrendFill)" />
+      {points.length > 1 && (
+        <path d={line} fill="none" stroke="#1d4ed8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+      {points.map((p, i) => (
         <circle
-          key={i}
-          cx={x}
-          cy={y}
+          key={p.label + i}
+          cx={p.x}
+          cy={p.y}
           r={i === points.length - 1 ? 7 : 4}
           fill={i === points.length - 1 ? "#ffd426" : "white"}
           stroke={i === points.length - 1 ? "#0a1a4a" : "#1d4ed8"}
           strokeWidth="2.5"
-        />
+        >
+          <title>{`${p.label}: ${number(p.value)} tác vụ`}</title>
+        </circle>
       ))}
-      {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((d, i) => (
-        <text key={d} x={24 + i * 92} y="248" textAnchor="middle" className="fill-[#4b5a85] text-[12px] font-semibold">
-          {d}
-        </text>
-      ))}
+      {points.map((p, i) => {
+        const showLabel = i === 0 || i === points.length - 1 || i % labelStep === 0
+        return showLabel ? (
+          <text key={p.label + i} x={p.x} y="246" textAnchor="middle" className="fill-[#4b5a85] text-[11px] font-semibold">
+            {p.label}
+          </text>
+        ) : null
+      })}
     </svg>
   )
 }
 
+function buildSparklinePath(activity: AnalyticsActivityPoint[]): string {
+  const recent = activity.slice(-7)
+  if (recent.length <= 1) return "M2 22 L218 22"
+  const vals = recent.map((a) => a.jobsPosted)
+  const max = Math.max(1, ...vals)
+  return vals
+    .map((v, i) => {
+      const x = 4 + (i / (vals.length - 1)) * 212
+      const y = 30 - (v / max) * 24
+      return `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`
+    })
+    .join(" ")
+}
+
+function buildCategories(data: ManagerDashboardData) {
+  const stats = data.statistics
+  const raw = [
+    { label: "Tin tuyển dụng", count: stats.jobsPosted, color: "#1d4ed8" },
+    { label: "Đơn ứng tuyển", count: stats.applications, color: "#8b5cf6" },
+    { label: "Báo cáo vi phạm", count: stats.reportsCreated, color: "#ec4899" },
+    { label: "Giao dịch gói", count: stats.transactions, color: "#f59e0b" },
+  ]
+  const sum = raw.reduce((acc, item) => acc + item.count, 0)
+  return {
+    sum,
+    items: raw.map((item) => ({
+      ...item,
+      pct: sum > 0 ? Math.round((item.count * 100) / sum) : 0,
+    })),
+  }
+}
+
 export default function MDash() {
-  const { manager: m, recruiter: r, admin: a } = useStore()
   const [range, setRange] = useState<Range>("7d")
+  const period = dateRange(RANGE_DAYS[range])
 
-  const pendingJobs =
-    r.postings.filter((p) => p.status !== "DRAFT" && p.mod === "PENDING").length +
-    m.jobs.filter((j) => j.mod === "PENDING").length
-  const pendingReports = m.reports.filter((x) => x.status === "PENDING").length
-  const pendingCommunity = m.community.filter((c) => c.vis === "PENDING_REVIEW").length
-  const blockedUsers = a.users.filter((u) => u.status === "BLOCKED").length
+  const query = useAdminQuery(
+    (signal) => adminApi.managerDashboard(period, signal),
+    [range, period.fromDate, period.toDate],
+  )
+  const data = query.data
 
-  const paidPurchases = [...r.purchases, ...m.tx].filter((t) => t.status === "PAID")
-  const totalRev = paidPurchases.reduce((s, t) => s + t.price, 0)
+  const activitySeries = useMemo(() => {
+    const raw = data?.statistics.activity ?? []
+    return raw.map((a) => ({
+      label: formatShortDate(a.date),
+      value: a.jobsPosted + a.applications + a.reportsCreated + a.transactions,
+    }))
+  }, [data])
 
-  // Chart data
-  const trendData =
-    range === "today"
-      ? [8, 12, 10, 15, 14, 18, 19]
-      : range === "7d"
-      ? [12, 16, 14, 20, 18, 22, 25]
-      : [10, 14, 18, 22, 24, 28, 32]
-
-  const queueItems = [
-    {
-      title: "Tin tuyển dụng chờ duyệt",
-      count: pendingJobs,
-      desc: "Kiểm tra nội dung tuyển dụng từ các doanh nghiệp",
+  const recentFeed = useMemo(() => {
+    if (!data) return []
+    const jobItems = (data.attention.pendingJobs ?? []).map((job) => ({
+      key: `job-${job.id}`,
+      title: job.title?.trim() || `Tin tuyển dụng #${job.id}`,
+      detail: `Chờ duyệt · Nhà tuyển dụng ${job.recruiterId ?? "—"}`,
       href: "/manager/jobs",
-      icon: (
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
-          <path d="m9 14 2 2 4-4" />
-        </svg>
-      ),
-      tone: "bg-sky text-brand",
-    },
-    {
-      title: "Báo cáo vi phạm chờ xử lý",
-      count: pendingReports,
-      desc: "Xem xét khiếu nại và phản ánh từ người dùng",
+      createdAtUtc: job.createdAtUtc,
+    }))
+    const reportItems = (data.attention.recentReports ?? []).map((rep) => ({
+      key: `report-${rep.id}`,
+      title: rep.reason?.trim() || `Báo cáo #${rep.id}`,
+      detail: `${rep.targetType ?? "CONTENT"} #${rep.targetId ?? ""} · ${rep.status ?? "PENDING"}`,
       href: "/manager/reports",
-      icon: (
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-          <line x1="4" y1="22" x2="4" y2="15" />
-        </svg>
-      ),
-      tone: "bg-pink text-[#b4235a]",
-    },
-    {
-      title: "Nội dung cộng đồng gắn cờ",
-      count: pendingCommunity,
-      desc: "Bài viết và bình luận bị AI phát hiện nghi vấn",
-      href: "/community",
-      icon: (
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-        </svg>
-      ),
-      tone: "bg-lilac text-[#5b34c9]",
-    },
-    {
-      title: "Tài khoản bị tạm khóa / chặn",
-      count: blockedUsers,
-      desc: "Giám sát trạng thái hoạt động người dùng",
-      href: "/manager/users",
-      icon: (
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <circle cx="9" cy="8" r="3" />
-          <path d="M3.5 19c.8-3.4 2.7-5 5.5-5s4.7 1.6 5.5 5" />
-          <line x1="16" y1="13" x2="22" y2="19" />
-          <line x1="22" y1="13" x2="16" y2="19" />
-        </svg>
-      ),
-      tone: "bg-butter text-[#8a6a00]",
-    },
-  ]
-
-  const categories = [
-    { label: "Tin tuyển dụng", count: m.jobs.length + r.postings.length, pct: 45, color: "#1d4ed8" },
-    { label: "Báo cáo vi phạm", count: m.reports.length, pct: 25, color: "#ec4899" },
-    { label: "Bài viết cộng đồng", count: m.community.length, pct: 20, color: "#8b5cf6" },
-    { label: "Đánh giá chất lượng", count: m.reviews.length, pct: 10, color: "#f59e0b" },
-  ]
-  let offset = 0
+      createdAtUtc: rep.createdAtUtc,
+    }))
+    return [...jobItems, ...reportItems]
+      .sort((a, b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc))
+      .slice(0, 6)
+  }, [data])
 
   const rangeSwitch = (
     <div
@@ -223,7 +269,7 @@ export default function MDash() {
           role="radio"
           aria-checked={range === r.key}
           onClick={() => setRange(r.key)}
-          className={`whitespace-nowrap rounded-full px-4 py-2 transition-colors ${
+          className={`whitespace-nowrap rounded-full px-4 py-2 transition-colors cursor-pointer ${
             range === r.key ? "bg-brand text-white" : "text-ink-soft hover:text-navy"
           }`}
         >
@@ -233,6 +279,72 @@ export default function MDash() {
     </div>
   )
 
+  const pendingJobs = data?.attention.pendingModerationJobs ?? 0
+  const unresolvedReports = data?.attention.unresolvedReports ?? 0
+  const unverifiedRecruiters = data?.attention.unverifiedRecruiters ?? 0
+  const usersPendingVerification = data?.attention.usersPendingVerification ?? 0
+  const stats = data?.statistics
+  const completionPct = Math.min(100, Math.max(0, stats?.completionRate ?? 0))
+  const distribution = data ? buildCategories(data) : { sum: 0, items: [] }
+  const activityBars = (stats?.activity ?? []).slice(-7)
+  const barMax = Math.max(1, ...activityBars.map((a) => a.applications + a.jobsPosted))
+  let offset = 0
+
+  const queueItems = [
+    {
+      title: "Tin tuyển dụng chờ duyệt",
+      count: pendingJobs,
+      desc: "Kiểm tra nội dung tuyển dụng từ các doanh nghiệp",
+      href: "/manager/jobs",
+      icon: (
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+          <path d="m9 14 2 2 4-4" />
+        </svg>
+      ),
+      tone: "bg-sky text-brand",
+    },
+    {
+      title: "Báo cáo vi phạm chờ xử lý",
+      count: unresolvedReports,
+      desc: "Xem xét khiếu nại và phản ánh từ người dùng",
+      href: "/manager/reports",
+      icon: (
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+          <line x1="4" y1="22" x2="4" y2="15" />
+        </svg>
+      ),
+      tone: "bg-pink text-[#b4235a]",
+    },
+    {
+      title: "Hồ sơ NTD chờ xác minh",
+      count: unverifiedRecruiters,
+      desc: "Đối soát giấy tờ pháp lý & cấp dấu xác minh doanh nghiệp",
+      href: "/manager/verifications",
+      icon: (
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      ),
+      tone: "bg-lilac text-[#5b34c9]",
+    },
+    {
+      title: "Giao dịch gói trong kỳ",
+      count: stats?.transactions ?? 0,
+      desc: `${number(stats?.paidTransactions ?? 0)} giao dịch thanh toán thành công`,
+      href: "/manager/tx",
+      icon: (
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <line x1="2" y1="10" x2="22" y2="10" />
+        </svg>
+      ),
+      tone: "bg-butter text-[#8a6a00]",
+    },
+  ]
+
   return (
     <ManagerShell
       active="dash"
@@ -240,256 +352,279 @@ export default function MDash() {
       intro="Theo dõi các hàng đợi kiểm duyệt, số liệu vận hành và xử lý nội dung trên nền tảng."
       action={rangeSwitch}
     >
-      {/* 4 Modern KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi
-          title="Tin chờ duyệt"
-          value={pendingJobs}
-          sub="Cần phê duyệt từ nhà tuyển dụng"
-          tone="border-blue-400/80 bg-sky"
-          icon={
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
-              <path d="m9 14 2 2 4-4" />
-            </svg>
-          }
-          badge={
-            pendingJobs > 0 ? (
-              <Badge color="bg-butter text-[#8a6a00]">Cần xử lý</Badge>
-            ) : (
-              <Badge>Đã sạch</Badge>
-            )
-          }
-        >
-          <svg viewBox="0 0 220 34" className="h-9 w-full">
-            <path
-              d="M2 30 C30 27 42 24 62 25 S96 20 118 17 S150 15 172 8 S200 9 218 5"
-              fill="none"
-              stroke="#1d4ed8"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-          </svg>
-        </Kpi>
+      <DataState loading={query.loading && !data} error={data ? "" : query.error} retry={query.reload} />
 
-        <Kpi
-          title="Báo cáo vi phạm"
-          value={pendingReports}
-          sub="Khiếu nại từ sinh viên & tuyển dụng"
-          tone="border-rose-400/80 bg-pink/20"
-          icon={
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-              <line x1="4" y1="22" x2="4" y2="15" />
-            </svg>
-          }
-          badge={
-            pendingReports > 0 ? (
-              <Badge color="bg-pink text-[#b4235a]">Ưu tiên</Badge>
-            ) : (
-              <Badge>0 báo cáo</Badge>
-            )
-          }
-        >
-          <div className="flex justify-between text-xs text-ink-soft">
-            <span>Tỷ lệ giải quyết</span>
-            <b className="text-navy">92%</b>
-          </div>
-          <div className="mt-2 h-2 rounded-full bg-white/80">
-            <div className="h-full w-[92%] rounded-full bg-[#b4235a]" />
-          </div>
-        </Kpi>
-
-        <Kpi
-          title="Cộng đồng nghi vấn"
-          value={pendingCommunity}
-          sub="AI quét từ khóa nhạy cảm"
-          tone="border-violet-400/80 bg-lilac"
-          icon={
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
-          }
-          badge={<Badge color="bg-lilac text-[#5b34c9]">Kiểm duyệt</Badge>}
-        >
-          <div className="flex h-9 items-end gap-1.5">
-            {[40, 25, 38, 55, 30, 48, 80].map((h, i) => (
-              <span
-                key={i}
-                className={`flex-1 rounded-md ${i === 6 ? "bg-[#5b34c9]" : "bg-white/80"}`}
-                style={{ height: `${h}%` }}
-              />
-            ))}
-          </div>
-        </Kpi>
-
-        <Kpi
-          title="Doanh thu gói tin"
-          value={totalRev > 0 ? `${(totalRev / 1000).toLocaleString("vi-VN")}k` : "0đ"}
-          sub={`${paidPurchases.length} giao dịch thành công`}
-          tone="border-amber-500/75 bg-butter"
-          icon={
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <line x1="12" y1="1" x2="12" y2="23" />
-              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          }
-          badge={<Badge color="bg-mint text-[#12793a]">+12,5%</Badge>}
-        >
-          <div className="flex justify-between rounded-2xl bg-white/70 px-3 py-2 text-xs text-ink-soft">
-            <span>Tổng cộng</span>
-            <b className="text-navy">{totalRev.toLocaleString("vi-VN")}đ</b>
-          </div>
-        </Kpi>
-      </div>
-
-      {/* Row 2: Charts */}
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_320px]">
-        <Panel>
-          <PanelHead
-            title="Xu hướng kiểm duyệt & hoạt động"
-            intro={`Lượt xử lý tác vụ theo ${range === "today" ? "hôm nay" : range === "7d" ? "7 ngày qua" : "30 ngày qua"}`}
-            aside={
-              <span className="flex items-center gap-2 text-xs font-semibold text-ink-soft">
-                <i className="h-1 w-4 rounded-full bg-brand" />
-                Lượt xử lý hoàn tất
-              </span>
-            }
-          />
-          <div className="mt-5 h-64">
-            <LineChart values={trendData} />
-          </div>
-          <div className="mt-4 rounded-2xl bg-snow px-4 py-3 text-sm text-ink-soft">
-            <p className="flex items-center gap-2 font-medium text-navy">
-              <svg viewBox="0 0 24 24" className="size-4 text-brand" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-              Tốc độ phản hồi trung bình: <b>15 phút/tin tuyển dụng</b>
-            </p>
-            <p className="ml-6 mt-1 text-xs">
-              Tỷ lệ kiểm duyệt đạt tiêu chuẩn cộng đồng: 98,4%
-            </p>
-          </div>
-        </Panel>
-
-        <Panel>
-          <PanelHead
-            title="Phân bổ nội dung"
-            intro="Tỷ trọng dữ liệu vận hành"
-            aside={<MoreLink href="/manager/analytics">Chi tiết</MoreLink>}
-          />
-          <div className="relative mx-auto my-6 size-44">
-            <svg viewBox="0 0 120 120" className="-rotate-90">
-              {categories.map((c) => {
-                const dash = c.pct * 2.827
-                const el = (
-                  <circle
-                    key={c.label}
-                    cx="60"
-                    cy="60"
-                    r="45"
-                    fill="none"
-                    stroke={c.color}
-                    strokeWidth="14"
-                    strokeDasharray={`${dash} 282.7`}
-                    strokeDashoffset={-offset}
-                  />
+      {data && stats && (
+        <>
+          {/* Row 1: 4 KPI Cards */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Kpi
+              title="Tin chờ duyệt"
+              value={number(pendingJobs)}
+              sub={`${number(stats.jobsPosted)} tin mới đăng trong kỳ`}
+              tone="border-blue-400/80 bg-sky"
+              icon={
+                <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+                  <path d="m9 14 2 2 4-4" />
+                </svg>
+              }
+              badge={
+                pendingJobs > 0 ? (
+                  <Badge color="bg-butter text-[#8a6a00]">Cần xử lý</Badge>
+                ) : (
+                  <Badge>Đã sạch</Badge>
                 )
-                offset += dash
-                return el
-              })}
-            </svg>
-            <div className="absolute inset-0 grid place-content-center text-center">
-              <small className="text-xs font-semibold text-ink-soft">Tổng cộng</small>
-              <b className="font-display text-2xl font-extrabold text-navy">
-                {categories.reduce((acc, x) => acc + x.count, 0)}
-              </b>
-              <small className="text-xs text-ink-soft">mục dữ liệu</small>
-            </div>
-          </div>
-          <ul className="space-y-3 text-sm">
-            {categories.map((c) => (
-              <li key={c.label} className="flex items-center gap-2">
-                <span className="size-2.5 rounded-full" style={{ background: c.color }} />
-                <span className="flex-1 text-navy">{c.label}</span>
-                <span className="text-ink-soft">{c.count}</span>
-                <b className="w-12 text-right text-navy">{c.pct}%</b>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
+              }
+            >
+              <svg viewBox="0 0 220 34" className="h-9 w-full">
+                <path
+                  d={buildSparklinePath(stats.activity ?? [])}
+                  fill="none"
+                  stroke="#1d4ed8"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </Kpi>
 
-      {/* Row 3: Action Queues & Recent History */}
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <Panel>
-          <PanelHead
-            title="Hàng đợi cần xử lý ngay"
-            intro="Các mục đang chờ quản lý đưa ra quyết định duyệt hoặc kết luận"
-          />
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {queueItems.map((item) => (
-              <a
-                key={item.title}
-                href={item.href}
-                className="group flex flex-col justify-between rounded-2xl border-2 border-slate-400/75 bg-snow/50 p-4 transition-all hover:border-brand hover:bg-white hover:shadow-md"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span className={`grid size-10 place-items-center rounded-2xl ${item.tone}`}>
-                    {item.icon}
-                  </span>
-                  <span className="font-display text-2xl font-extrabold text-navy group-hover:text-brand">
-                    {item.count}
-                  </span>
-                </div>
-                <div className="mt-3">
-                  <p className="font-display text-sm font-bold text-navy group-hover:text-brand">
-                    {item.title}
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-soft">{item.desc}</p>
-                </div>
-              </a>
-            ))}
-          </div>
-        </Panel>
+            <Kpi
+              title="Báo cáo vi phạm"
+              value={number(unresolvedReports)}
+              sub={`${number(stats.reportsCreated)} báo cáo tạo mới trong kỳ`}
+              tone="border-rose-400/80 bg-pink/20"
+              icon={
+                <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                  <line x1="4" y1="22" x2="4" y2="15" />
+                </svg>
+              }
+              badge={
+                unresolvedReports > 0 ? (
+                  <Badge color="bg-pink text-[#b4235a]">Ưu tiên</Badge>
+                ) : (
+                  <Badge>0 báo cáo</Badge>
+                )
+              }
+            >
+              <div className="flex justify-between text-xs text-ink-soft">
+                <span>Tỷ lệ hoàn tất ứng tuyển</span>
+                <b className="text-navy">{completionPct.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%</b>
+              </div>
+              <div className="mt-2 h-2 rounded-full bg-white/80">
+                <div className="h-full rounded-full bg-[#b4235a]" style={{ width: `${completionPct}%` }} />
+              </div>
+            </Kpi>
 
-        <Panel>
-          <PanelHead
-            title="Lịch sử xử lý gần đây"
-            intro="Các quyết định duyệt tin và xử lý vi phạm gần nhất"
-            aside={<MoreLink href="/manager/history">Xem tất cả</MoreLink>}
-          />
-          {m.history && m.history.length > 0 ? (
-            <ul className="mt-4 divide-y divide-rule">
-              {m.history.slice(0, 5).map((h, i) => (
-                <li key={h.id} className="flex items-center gap-4 py-3.5">
-                  <span
-                    className={`grid size-10 shrink-0 place-items-center rounded-2xl ${
-                      ["bg-sky text-brand", "bg-lilac text-[#5b34c9]", "bg-butter text-[#8a6a00]", "bg-mint text-[#12793a]"][
-                        i % 4
-                      ]
-                    }`}
+            <Kpi
+              title="NTD chờ xác minh"
+              value={number(unverifiedRecruiters)}
+              sub={`${number(usersPendingVerification)} tài khoản chờ xác minh email`}
+              tone="border-violet-400/80 bg-lilac"
+              icon={
+                <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              }
+              badge={
+                unverifiedRecruiters > 0 ? (
+                  <Badge color="bg-lilac text-[#5b34c9]">Xác minh</Badge>
+                ) : (
+                  <Badge>Đã xử lý</Badge>
+                )
+              }
+            >
+              <div className="flex h-9 items-end gap-1.5">
+                {(activityBars.length > 0 ? activityBars : [{ date: "0", applications: 0, jobsPosted: 0 }]).map((a, i, arr) => {
+                  const total = a.applications + a.jobsPosted
+                  const height = Math.max(18, Math.round((total / barMax) * 100))
+                  return (
+                    <span
+                      key={a.date + i}
+                      className={`flex-1 rounded-md ${i === arr.length - 1 ? "bg-[#5b34c9]" : "bg-white/80"}`}
+                      style={{ height: `${height}%` }}
+                      title={`${a.date}: ${number(total)} tin & đơn ứng tuyển`}
+                    />
+                  )
+                })}
+              </div>
+            </Kpi>
+
+            <Kpi
+              title="Doanh thu gói tin"
+              value={formatCompactRevenue(stats.revenue)}
+              sub={`${number(stats.paidTransactions)}/${number(stats.transactions)} giao dịch thành công`}
+              tone="border-amber-500/75 bg-butter"
+              icon={
+                <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <line x1="12" y1="1" x2="12" y2="23" />
+                  <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                </svg>
+              }
+              badge={<Badge color="bg-mint text-[#12793a]">{number(stats.paidTransactions)} đơn PAID</Badge>}
+            >
+              <div className="flex justify-between rounded-2xl bg-white/70 px-3 py-2 text-xs text-ink-soft">
+                <span>Tổng cộng</span>
+                <b className="text-navy">{number(stats.revenue)}đ</b>
+              </div>
+            </Kpi>
+          </div>
+
+          {/* Row 2: Charts */}
+          <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_320px]">
+            <Panel>
+              <PanelHead
+                title="Xu hướng hoạt động vận hành"
+                intro={`Biến động tin đăng, ứng tuyển, báo cáo và giao dịch trong ${RANGE_LABEL[range]}`}
+                aside={
+                  <span className="flex items-center gap-2 text-xs font-semibold text-ink-soft">
+                    <i className="h-1 w-4 rounded-full bg-brand" />
+                    Tổng phát sinh theo ngày
+                  </span>
+                }
+              />
+              <div className="mt-5 h-64">
+                <LineChart series={activitySeries} />
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-snow px-4 py-3 text-xs text-ink-soft">
+                <span>
+                  Người dùng hoạt động: <b className="text-navy">{number(stats.activeUsers)}</b> · Mới trong kỳ:{" "}
+                  <b className="text-navy">{number(stats.newUsers)}</b> · Hoàn tất:{" "}
+                  <b className="text-navy">{number(stats.completedApplications)}/{number(stats.applications)}</b>
+                </span>
+                <span>Cập nhật lúc {dateTime(data.generatedAtUtc)}</span>
+              </div>
+            </Panel>
+
+            <Panel>
+              <PanelHead
+                title="Phân bổ dữ liệu"
+                intro={`Tổng hợp số liệu ${RANGE_LABEL[range]}`}
+                aside={<MoreLink href="/manager/analytics">Chi tiết</MoreLink>}
+              />
+              <div className="relative mx-auto my-6 size-44">
+                <svg viewBox="0 0 120 120" className="-rotate-90">
+                  <circle cx="60" cy="60" r="45" fill="none" stroke="#e2e8f0" strokeWidth="14" />
+                  {distribution.items.map((c) => {
+                    if (c.pct <= 0) return null
+                    const dash = c.pct * 2.827
+                    const el = (
+                      <circle
+                        key={c.label}
+                        cx="60"
+                        cy="60"
+                        r="45"
+                        fill="none"
+                        stroke={c.color}
+                        strokeWidth="14"
+                        strokeDasharray={`${dash} 282.7`}
+                        strokeDashoffset={-offset}
+                      />
+                    )
+                    offset += dash
+                    return el
+                  })}
+                </svg>
+                <div className="absolute inset-0 grid place-content-center text-center">
+                  <small className="text-xs font-semibold text-ink-soft">Tổng cộng</small>
+                  <b className="font-display text-2xl font-extrabold text-navy">
+                    {number(distribution.sum)}
+                  </b>
+                  <small className="text-xs text-ink-soft">mục dữ liệu</small>
+                </div>
+              </div>
+              <ul className="space-y-3 text-sm">
+                {distribution.items.map((c) => (
+                  <li key={c.label} className="flex items-center gap-2">
+                    <span className="size-2.5 rounded-full" style={{ background: c.color }} />
+                    <span className="flex-1 text-navy">{c.label}</span>
+                    <span className="text-ink-soft">{number(c.count)}</span>
+                    <b className="w-12 text-right text-navy">{c.pct}%</b>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          </div>
+
+          {/* Row 3: Action Queues & Recent Attention Items */}
+          <div className="mt-6 grid gap-6 xl:grid-cols-2">
+            <Panel>
+              <PanelHead
+                title="Hàng đợi cần xử lý ngay"
+                intro="Các mục đang chờ quản lý kiểm duyệt hoặc xác minh"
+              />
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {queueItems.map((item) => (
+                  <a
+                    key={item.title}
+                    href={item.href}
+                    className="group flex flex-col justify-between rounded-2xl border-2 border-slate-400/75 bg-snow/50 p-4 transition-all hover:border-brand hover:bg-white hover:shadow-md"
                   >
-                    <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-                      <circle cx="12" cy="12" r="10" />
-                      <polyline points="12 6 12 12 16 14" />
-                    </svg>
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-navy">{h.action}</p>
-                    <p className="mt-0.5 truncate text-xs text-ink-soft">{h.detail}</p>
-                  </div>
-                  <span className="shrink-0 text-xs text-ink-soft">{h.at}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="py-12 text-center text-sm text-ink-soft">
-              Chưa có lịch sử thao tác nào được ghi nhận.
-            </div>
-          )}
-        </Panel>
-      </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className={`grid size-10 place-items-center rounded-2xl ${item.tone}`}>
+                        {item.icon}
+                      </span>
+                      <span className="font-display text-2xl font-extrabold text-navy group-hover:text-brand">
+                        {number(item.count)}
+                      </span>
+                    </div>
+                    <div className="mt-3">
+                      <p className="font-display text-sm font-bold text-navy group-hover:text-brand">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 text-xs text-ink-soft">{item.desc}</p>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </Panel>
+
+            <Panel>
+              <PanelHead
+                title="Tác vụ chờ xử lý gần đây"
+                intro="Tin tuyển dụng và báo cáo vi phạm phát sinh mới nhất"
+                aside={<MoreLink href="/manager/jobs">Mở hàng đợi</MoreLink>}
+              />
+              {recentFeed.length > 0 ? (
+                <ul className="mt-4 divide-y divide-rule">
+                  {recentFeed.map((item, i) => (
+                    <li key={item.key}>
+                      <a
+                        href={item.href}
+                        className="flex items-center gap-4 py-3.5 transition-colors hover:bg-snow/70"
+                      >
+                        <span
+                          className={`grid size-10 shrink-0 place-items-center rounded-2xl ${
+                            ["bg-sky text-brand", "bg-pink text-[#b4235a]", "bg-butter text-[#8a6a00]", "bg-mint text-[#12793a]"][
+                              i % 4
+                            ]
+                          }`}
+                        >
+                          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                          </svg>
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-navy">{item.title}</p>
+                          <p className="mt-0.5 truncate text-xs text-ink-soft">{item.detail}</p>
+                        </div>
+                        <span className="shrink-0 text-xs text-ink-soft">{dateTime(item.createdAtUtc)}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="py-12 text-center text-sm text-ink-soft">
+                  Không có tin tuyển dụng hoặc báo cáo mới cần xử lý.
+                </div>
+              )}
+            </Panel>
+          </div>
+        </>
+      )}
     </ManagerShell>
   )
 }

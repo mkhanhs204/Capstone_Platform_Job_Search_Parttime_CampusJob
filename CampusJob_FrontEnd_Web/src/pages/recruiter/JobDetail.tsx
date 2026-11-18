@@ -4,6 +4,7 @@ import { JobCloseConfirmModal, JobVisibilityConfirmModal } from "../../component
 import { JobLocationMap } from "../../components/JobLocationMap"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
+import { useBodyScrollLock } from "../../utils/useBodyScrollLock"
 import {
   formatJobSalary as formatSalary,
   getJobActionPermissions,
@@ -60,6 +61,8 @@ export default function RJobDetail({ id }: { id: number }) {
   const [confirmCloseModal, setConfirmCloseModal] = useState<boolean>(false)
   const [openMenu, setOpenMenu] = useState(false)
   const [showMapModal, setShowMapModal] = useState(false)
+
+  useBodyScrollLock(Boolean(showMapModal && job && !job.isRemote && job.latitude && job.longitude))
 
   useAutoDismiss(visibilitySuccessMsg, () => setVisibilitySuccessMsg(""))
 

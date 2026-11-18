@@ -41,6 +41,14 @@ const roleDotStyle: Record<SysUser["role"], string> = {
   MANAGER: "bg-[#d97706]",
 }
 
+const statusDotStyle: Record<AcctStatus, string> = {
+  ACTIVE: "bg-emerald-500",
+  PENDING_VERIFICATION: "bg-amber-500",
+  SUSPENDED: "bg-amber-500",
+  BLOCKED: "bg-rose-500",
+  DEACTIVATED: "bg-slate-400",
+}
+
 type FormSelectOption<T extends string> = {
   value: T
   label: string
@@ -137,7 +145,7 @@ function FormSelectDropdown<T extends string>({
           aria-describedby={descId}
           onClick={toggleMenu}
           onKeyDown={handleKeyDown}
-          className={`flex w-full items-center justify-between gap-2.5 rounded-xl border-2 px-4 py-3 text-left text-[15px] leading-[1.5] text-ink transition-all cursor-pointer focus:outline-none focus-visible:outline-none ${
+          className={`flex w-full items-center justify-between gap-2.5 rounded-xl border-2 px-3.5 py-2.5 text-left text-sm leading-5 text-ink transition-all cursor-pointer focus:outline-none focus-visible:outline-none ${
             error
               ? "border-danger bg-snow focus-visible:ring-4 focus-visible:ring-danger/10"
               : open
@@ -892,66 +900,23 @@ export default function Users() {
       )}
 
       {viewId && !mode && (
-        <Modal
-          title="Chi tiết tài khoản"
+        <UserDetailModal
+          detail={detail}
+          loading={detailLoading}
+          error={detailError}
+          activeRole={activeRole}
+          activeStatus={activeStatus}
+          activeName={activeName}
+          activeUsername={activeUsername}
+          activeEmail={activeEmail}
+          fallbackCreatedAt={selectedSummary?.createdAtUtc}
           onClose={() => {
             setViewId(null)
             setDetail(null)
           }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className={`grid size-11 shrink-0 place-items-center rounded-full font-display text-sm font-bold ${roleBadgeStyle[activeRole]}`}>
-                {initials(activeName)}
-              </span>
-              <div>
-                <p className="font-display text-lg font-bold text-navy">{activeName}</p>
-                <span className={`mt-0.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${roleBadgeStyle[activeRole]}`}>
-                  {roleLabel[activeRole]}
-                </span>
-              </div>
-            </div>
-            <Pill t={statusLabel[activeStatus]} />
-          </div>
-
-          {detailError && (
-            <p role="alert" className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-danger">
-              {detailError}
-            </p>
-          )}
-
-          {detailLoading && !detail ? (
-            <p className="mt-5 text-sm text-ink-soft">Đang tải thông tin chi tiết…</p>
-          ) : (
-            <dl className="mt-5 grid gap-3.5 rounded-2xl bg-snow p-4 text-sm sm:grid-cols-2">
-              {[
-                ["Tên đăng nhập", activeUsername],
-                ["Vai trò", roleLabel[activeRole]],
-                ["Email", activeEmail],
-                ["Xác thực email", detail?.emailVerifiedAtUtc ? `Đã xác thực (${formatUtcDateVi(detail.emailVerifiedAtUtc)})` : "Chưa xác thực"],
-                ["Điện thoại", detail?.phoneNumber || "—"],
-                ["Giới tính", (detail?.gender && genderLabel[detail.gender.toUpperCase()]) || "—"],
-                ["Ngày sinh", detail?.dateOfBirth ? formatUtcDateVi(detail.dateOfBirth) : "—"],
-                ["Ngày tạo", formatUtcDateTimeVi(detail?.createdAtUtc ?? selectedSummary?.createdAtUtc)],
-                ["Cập nhật gần nhất", formatUtcDateTimeVi(detail?.updatedAtUtc)],
-              ].map(([k, v]) => (
-                <div key={k} className="min-w-0">
-                  <dt className="text-xs text-ink-soft">{k}</dt>
-                  <dd title={String(v)} className="mt-0.5 truncate font-semibold text-navy">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-
-          <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
-            <Button variant="ghost" disabled={detailLoading || !detail} onClick={() => setMode("edit")}>
-              Chỉnh sửa
-            </Button>
-            <Button disabled={detailLoading} onClick={() => setMode("status")}>
-              Đổi trạng thái
-            </Button>
-          </div>
-        </Modal>
+          onEdit={() => setMode("edit")}
+          onToggleStatus={() => setMode("status")}
+        />
       )}
 
       {mode === "create" && (
@@ -960,12 +925,16 @@ export default function Users() {
             setMode(null)
             setViewId(null)
           }}
-          onCreated={async () => {
+          onCreated={async (created) => {
             setMode(null)
             setViewId(null)
             setPage(1)
             await Promise.all([loadUsers(1), aactions.fetchUsers()])
-            showAdminToast("Đã tạo tài khoản thành công.")
+            showAdminToast(
+              created?.verificationEmailSent === false
+                ? "Đã tạo tài khoản (chờ xác minh email), nhưng chưa gửi được email OTP. Người dùng có thể bấm Gửi lại mã khi đăng nhập."
+                : "Đã tạo tài khoản và gửi mã xác minh đến email người dùng.",
+            )
           }}
         />
       )}
@@ -995,6 +964,7 @@ export default function Users() {
           name={activeName}
           role={activeRole}
           currentStatus={activeStatus}
+          emailVerified={detail?.id === viewId ? Boolean(detail.emailVerifiedAtUtc) : undefined}
           onClose={() => {
             setMode(null)
             setViewId(null)
@@ -1012,7 +982,394 @@ export default function Users() {
   )
 }
 
-function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: () => Promise<void> }) {
+type CreateFieldKey = "username" | "name" | "email" | "phone" | "pw"
+
+function UserDetailModal({
+  detail,
+  loading,
+  error,
+  activeRole,
+  activeStatus,
+  activeName,
+  activeUsername,
+  activeEmail,
+  fallbackCreatedAt,
+  onClose,
+  onEdit,
+  onToggleStatus,
+}: {
+  detail: UserAccountDetailDto | null
+  loading: boolean
+  error: string
+  activeRole: UserAccountRole
+  activeStatus: UserAccountStatus
+  activeName: string
+  activeUsername: string
+  activeEmail: string
+  fallbackCreatedAt?: string
+  onClose: () => void
+  onEdit: () => void
+  onToggleStatus: () => void
+}) {
+  const [copiedKey, setCopiedKey] = useState<"username" | "email" | "phone" | null>(null)
+  const [avatarFailed, setAvatarFailed] = useState(false)
+
+  useEffect(() => {
+    setAvatarFailed(false)
+  }, [detail?.avatarUrl])
+
+  const copyValue = async (key: "username" | "email" | "phone", value?: string | null) => {
+    if (!value) return
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedKey(key)
+      window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1800)
+    } catch {
+      // ignore clipboard errors when denied
+    }
+  }
+
+  const isLocked =
+    activeStatus === "SUSPENDED" || activeStatus === "BLOCKED" || activeStatus === "DEACTIVATED"
+  const [statusText, statusCls] = statusLabel[activeStatus] ?? ["Hoạt động", "bg-[#DCFCE7] text-[#166534]"]
+  const verifiedDate = detail?.emailVerifiedAtUtc ? formatUtcDateVi(detail.emailVerifiedAtUtc) : null
+  const genderText = detail?.gender ? (genderLabel[detail.gender.toUpperCase()] ?? detail.gender) : ""
+  const dobText = detail?.dateOfBirth ? formatUtcDateVi(detail.dateOfBirth) : ""
+  const createdText = formatUtcDateTimeVi(detail?.createdAtUtc ?? fallbackCreatedAt)
+  const updatedText = detail?.updatedAtUtc ? formatUtcDateTimeVi(detail.updatedAtUtc) : "—"
+
+  return (
+    <Modal title="Chi tiết tài khoản" onClose={onClose} className="max-w-[540px] !p-6">
+      {/* Thẻ nhận diện tài khoản */}
+      <div className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200/85 bg-gradient-to-br from-slate-50/90 via-white to-sky/35 p-4">
+        <div className="flex min-w-0 items-center gap-3.5">
+          {detail?.avatarUrl && !avatarFailed ? (
+            <img
+              src={detail.avatarUrl}
+              alt={activeName}
+              onError={() => setAvatarFailed(true)}
+              className="size-13 shrink-0 rounded-2xl object-cover shadow-xs ring-2 ring-white"
+            />
+          ) : (
+            <span
+              className={`grid size-13 shrink-0 place-items-center rounded-2xl font-display text-base font-bold shadow-xs ring-2 ring-white ${roleBadgeStyle[activeRole]}`}
+            >
+              {initials(activeName)}
+            </span>
+          )}
+          <div className="min-w-0">
+            <p title={activeName} className="truncate font-display text-lg font-bold leading-snug text-navy">
+              {activeName}
+            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${roleBadgeStyle[activeRole]}`}
+              >
+                <span className={`size-1.5 rounded-full ${roleDotStyle[activeRole]}`} aria-hidden="true" />
+                {roleLabel[activeRole]}
+              </span>
+              {activeUsername && (
+                <button
+                  type="button"
+                  onClick={() => void copyValue("username", activeUsername)}
+                  title="Sao chép tên đăng nhập"
+                  className="inline-flex max-w-[180px] items-center gap-1 rounded-md border border-slate-200/80 bg-white/90 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600 transition-colors hover:border-brand/40 hover:text-brand cursor-pointer"
+                >
+                  <span className="truncate">@{activeUsername}</span>
+                  {copiedKey === "username" ? (
+                    <svg viewBox="0 0 16 16" className="size-3 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m3.5 8.5 3 3 6-6.5" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 16 16" className="size-3 shrink-0 opacity-60" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" />
+                      <path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
+                    </svg>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        <span
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${statusCls}`}
+        >
+          <span className={`size-1.5 rounded-full ${statusDotStyle[activeStatus]}`} aria-hidden="true" />
+          {statusText}
+        </span>
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-3.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-danger">
+          {error}
+        </p>
+      )}
+
+      {loading && !detail ? (
+        <div className="mt-4 space-y-3 animate-pulse" aria-label="Đang tải thông tin chi tiết">
+          <div className="h-[138px] rounded-2xl border border-slate-200/80 bg-slate-50/80" />
+          <div className="h-[64px] rounded-2xl border border-slate-200/70 bg-slate-50/80" />
+        </div>
+      ) : (
+        <>
+          {/* Nhóm 1: Thông tin liên hệ & cá nhân */}
+          <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200/85 bg-white">
+            <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-2">
+              <svg viewBox="0 0 20 20" className="size-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="10" cy="6.5" r="3" />
+                <path d="M4 16.5c.8-3 2.8-4.5 6-4.5s5.2 1.5 6 4.5" />
+              </svg>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Thông tin liên hệ & cá nhân
+              </span>
+            </div>
+
+            {/* Email + Trạng thái xác thực */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-sky/60 text-brand">
+                  <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
+                    <path d="m3.5 6 6.5 4.75L16.5 6" />
+                  </svg>
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-ink-soft">Email</p>
+                  <div className="flex items-center gap-1.5">
+                    <p title={activeEmail} className="truncate text-sm font-semibold text-navy">
+                      {activeEmail || "—"}
+                    </p>
+                    {activeEmail && (
+                      <button
+                        type="button"
+                        onClick={() => void copyValue("email", activeEmail)}
+                        title="Sao chép email"
+                        className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-brand cursor-pointer"
+                      >
+                        {copiedKey === "email" ? (
+                          <svg viewBox="0 0 16 16" className="size-3.5 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="m3.5 8.5 3 3 6-6.5" />
+                          </svg>
+                        ) : (
+                          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" />
+                            <path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
+                          </svg>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {verifiedDate ? (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200/90 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                  <svg viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="m5.5 8.2 1.7 1.7 3.3-3.5" />
+                  </svg>
+                  Đã xác thực · {verifiedDate}
+                </span>
+              ) : (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200/90 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
+                  <svg viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M8 5.2v3.1l2 1.2" />
+                  </svg>
+                  Chưa xác thực
+                </span>
+              )}
+            </div>
+
+            {/* 3 cột cân đối: Số điện thoại | Giới tính | Ngày sinh */}
+            <dl className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="min-w-0 px-4 py-3">
+                <dt className="flex items-center gap-1.5 text-[11px] font-medium text-ink-soft">
+                  <svg viewBox="0 0 16 16" className="size-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3.5 2.5h2.2l1.1 2.7-1.4 1.1a7.4 7.4 0 0 0 4.3 4.3l1.1-1.4 2.7 1.1v2.2a1.2 1.2 0 0 1-1.2 1.2A10.3 10.3 0 0 1 2.3 3.7a1.2 1.2 0 0 1 1.2-1.2Z" />
+                  </svg>
+                  Số điện thoại
+                </dt>
+                <dd className="mt-1 flex items-center gap-1 truncate text-[13px]">
+                  {detail?.phoneNumber ? (
+                    <>
+                      <span className="truncate font-semibold tabular-nums text-navy">{detail.phoneNumber}</span>
+                      <button
+                        type="button"
+                        onClick={() => void copyValue("phone", detail.phoneNumber)}
+                        title="Sao chép số điện thoại"
+                        className="rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-brand cursor-pointer"
+                      >
+                        {copiedKey === "phone" ? (
+                          <svg viewBox="0 0 16 16" className="size-3 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="m3.5 8.5 3 3 6-6.5" />
+                          </svg>
+                        ) : (
+                          <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" />
+                            <path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
+                          </svg>
+                        )}
+                      </button>
+                    </>
+                  ) : (
+                    <span className="text-slate-400">Chưa cập nhật</span>
+                  )}
+                </dd>
+              </div>
+
+              <div className="min-w-0 px-4 py-3">
+                <dt className="flex items-center gap-1.5 text-[11px] font-medium text-ink-soft">
+                  <svg viewBox="0 0 16 16" className="size-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="5.5" r="2.5" />
+                    <path d="M3.5 13.5c.7-2.2 2.2-3.5 4.5-3.5s3.8 1.3 4.5 3.5" />
+                  </svg>
+                  Giới tính
+                </dt>
+                <dd className="mt-1 truncate text-[13px]">
+                  {genderText ? (
+                    <span className="font-semibold text-navy">{genderText}</span>
+                  ) : (
+                    <span className="text-slate-400">Chưa cập nhật</span>
+                  )}
+                </dd>
+              </div>
+
+              <div className="min-w-0 px-4 py-3">
+                <dt className="flex items-center gap-1.5 text-[11px] font-medium text-ink-soft">
+                  <svg viewBox="0 0 16 16" className="size-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+                    <path d="M5.5 2v2.5M10.5 2v2.5M2.5 6.8h11" />
+                  </svg>
+                  Ngày sinh
+                </dt>
+                <dd className="mt-1 truncate text-[13px]">
+                  {dobText ? (
+                    <span className="font-semibold tabular-nums text-navy">{dobText}</span>
+                  ) : (
+                    <span className="text-slate-400">Chưa cập nhật</span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Nhóm 2: Lịch sử thời gian */}
+          <dl className="mt-3 grid gap-3 rounded-2xl border border-slate-200/75 bg-slate-50/75 px-4 py-3 sm:grid-cols-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-white text-slate-500 ring-1 ring-slate-200/80">
+                <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="8" cy="8" r="5.5" />
+                  <path d="M8 5v3.2l2.1 1.3" />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <dt className="text-[11px] font-medium text-ink-soft">Ngày tạo tài khoản</dt>
+                <dd className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-navy">
+                  {createdText}
+                </dd>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-white text-slate-500 ring-1 ring-slate-200/80">
+                <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M13 8a5 5 0 1 1-1.4-3.5" />
+                  <path d="M13 3.2v2.4h-2.4" />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <dt className="text-[11px] font-medium text-ink-soft">Cập nhật gần nhất</dt>
+                <dd className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-navy">
+                  {updatedText}
+                </dd>
+              </div>
+            </div>
+          </dl>
+        </>
+      )}
+
+      {/* Thanh hành động */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-4">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-full px-3.5 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-slate-100 hover:text-navy cursor-pointer"
+        >
+          Đóng
+        </button>
+        <div className="flex items-center gap-2.5">
+          <Button
+            type="button"
+            variant="ghost"
+            className="!px-4 !py-2.5"
+            disabled={loading || !detail}
+            onClick={onEdit}
+          >
+            <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M11.3 2.5a1.5 1.5 0 0 1 2.2 2.2l-7.5 7.5-3 .8.8-3 7.5-7.5Z" />
+            </svg>
+            Chỉnh sửa
+          </Button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={onToggleStatus}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+              isLocked
+                ? "bg-[#12793a] hover:bg-[#0f6430]"
+                : "bg-rose-600 hover:bg-rose-700"
+            }`}
+          >
+            {isLocked ? (
+              <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="7" width="10" height="6.5" rx="1.5" />
+                <path d="M5.5 7V5a2.5 2.5 0 0 1 4.7-1.2" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="7" width="10" height="6.5" rx="1.5" />
+                <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+              </svg>
+            )}
+            {isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản"}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+type EditFieldKey = "username" | "name" | "email" | "phone"
+
+function validateCreateField(field: CreateFieldKey, value: string): string {
+  if (field === "username") {
+    return /^[a-z0-9._]{4,30}$/i.test(value.trim())
+      ? ""
+      : "Từ 4–30 ký tự, chỉ gồm chữ, số, dấu chấm hoặc gạch dưới."
+  }
+  if (field === "name") {
+    return value.trim() ? "" : "Vui lòng nhập họ tên."
+  }
+  if (field === "email") {
+    return mail.test(value.trim()) ? "" : "Email chưa đúng định dạng."
+  }
+  if (field === "phone") {
+    return !value.trim() || /^(0|\+84)\d{9,10}$/.test(value.replace(/\s/g, ""))
+      ? ""
+      : "Số điện thoại chưa hợp lệ."
+  }
+  return value.length >= 8 && /\d/.test(value) && /[^\p{L}\p{N}]/u.test(value)
+    ? ""
+    : "Mật khẩu ban đầu cần ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt."
+}
+
+function CreateForm({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void
+  onCreated: (result?: { verificationEmailSent?: boolean }) => Promise<void>
+}) {
   const [f, setF] = useState({
     username: "",
     name: "",
@@ -1021,28 +1378,49 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
     role: "JOBSEEKER" as UserAccountRole,
     pw: "",
   })
-  const [e, setE] = useState<Record<string, string>>({})
+  const [e, setE] = useState<Partial<Record<CreateFieldKey, string>>>({})
+  const [touched, setTouched] = useState<Partial<Record<CreateFieldKey, boolean>>>({})
+  const [submitted, setSubmitted] = useState(false)
   const [serverError, setServerError] = useState("")
   const [submitting, setSubmitting] = useState(false)
+
+  const handleFieldChange = (field: CreateFieldKey, value: string) => {
+    setF((prev) => ({ ...prev, [field]: value }))
+    setServerError("")
+    if (touched[field] || submitted || e[field]) {
+      const errMsg = validateCreateField(field, value)
+      setE((prev) => ({ ...prev, [field]: errMsg || undefined }))
+    }
+  }
+
+  const handleFieldBlur = (field: CreateFieldKey) => {
+    const value = f[field]
+    if (!value && !submitted && !touched[field]) return
+    setTouched((prev) => ({ ...prev, [field]: true }))
+    const errMsg = validateCreateField(field, value)
+    setE((prev) => ({ ...prev, [field]: errMsg || undefined }))
+  }
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault()
     if (submitting) return
-    const n: Record<string, string> = {}
-    if (!/^[a-z0-9._]{4,30}$/i.test(f.username.trim())) n.username = "Từ 4–30 ký tự, chỉ gồm chữ, số, dấu chấm hoặc gạch dưới."
-    if (!f.name.trim()) n.name = "Vui lòng nhập họ tên."
-    if (!mail.test(f.email.trim())) n.email = "Email chưa đúng định dạng."
-    if (f.phone.trim() && !/^(0|\+84)\d{9,10}$/.test(f.phone.replace(/\s/g, ""))) n.phone = "Số điện thoại chưa hợp lệ."
-    if (f.pw.length < 8 || !/\d/.test(f.pw) || !/[^\p{L}\p{N}]/u.test(f.pw)) {
-      n.pw = "Mật khẩu ban đầu cần ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt."
+    setSubmitted(true)
+    const fields: CreateFieldKey[] = ["username", "name", "email", "phone", "pw"]
+    const n: Partial<Record<CreateFieldKey, string>> = {}
+    const nextTouched: Partial<Record<CreateFieldKey, boolean>> = {}
+    for (const field of fields) {
+      nextTouched[field] = true
+      const errMsg = validateCreateField(field, f[field])
+      if (errMsg) n[field] = errMsg
     }
+    setTouched(nextTouched)
     setE(n)
     setServerError("")
     if (Object.keys(n).length) return
 
     setSubmitting(true)
     try {
-      await usersApi.createUser({
+      const created = await usersApi.createUser({
         username: f.username.trim(),
         email: f.email.trim(),
         fullName: f.name.trim(),
@@ -1050,7 +1428,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
         role: f.role,
         phoneNumber: f.phone.trim() || null,
       })
-      await onCreated()
+      await onCreated(created)
     } catch (err) {
       const msg = getErrorMessage(err)
       if (/username/i.test(msg)) setE((prev) => ({ ...prev, username: msg }))
@@ -1062,40 +1440,48 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
   }
 
   return (
-    <Modal title="Tạo tài khoản" onClose={onClose} className="max-w-[540px]">
-      <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
+    <Modal title="Tạo tài khoản" onClose={onClose} className="max-w-[560px] !p-6">
+      <form onSubmit={submit} noValidate className="grid gap-3 sm:grid-cols-2">
         {serverError && (
-          <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C] sm:col-span-2">
+          <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-sm text-[#B91C1C] sm:col-span-2">
             {serverError}
           </p>
         )}
         <Field
           label="Tên đăng nhập *"
           placeholder="vd: nguyen.van.a"
+          className="!px-3.5 !py-2.5 !text-sm"
           value={f.username}
-          onChange={(x) => setF({ ...f, username: x.target.value })}
+          onChange={(x) => handleFieldChange("username", x.target.value)}
+          onBlur={() => handleFieldBlur("username")}
           error={e.username}
         />
         <Field
           label="Họ và tên *"
           placeholder="vd: Nguyễn Văn A"
+          className="!px-3.5 !py-2.5 !text-sm"
           value={f.name}
-          onChange={(x) => setF({ ...f, name: x.target.value })}
+          onChange={(x) => handleFieldChange("name", x.target.value)}
+          onBlur={() => handleFieldBlur("name")}
           error={e.name}
         />
         <Field
           label="Email *"
           type="email"
           placeholder="vd: email@campusjob.vn"
+          className="!px-3.5 !py-2.5 !text-sm"
           value={f.email}
-          onChange={(x) => setF({ ...f, email: x.target.value })}
+          onChange={(x) => handleFieldChange("email", x.target.value)}
+          onBlur={() => handleFieldBlur("email")}
           error={e.email}
         />
         <Field
           label="Số điện thoại"
           placeholder="vd: 0912345678"
+          className="!px-3.5 !py-2.5 !text-sm"
           value={f.phone}
-          onChange={(x) => setF({ ...f, phone: x.target.value })}
+          onChange={(x) => handleFieldChange("phone", x.target.value)}
+          onBlur={() => handleFieldBlur("phone")}
           error={e.phone}
         />
         <FormSelectDropdown
@@ -1103,54 +1489,50 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: ()
           value={f.role}
           options={roleSelectOptions}
           onChange={(val) => setF({ ...f, role: val })}
-          hint="Chọn quyền truy cập hệ thống."
         />
         <div className="block">
           <span className="mb-1.5 block text-sm font-semibold text-ink">Trạng thái ban đầu</span>
           <div
-            aria-label="Trạng thái ban đầu: Hoạt động — Tài khoản do Admin tạo được kích hoạt đăng nhập ngay."
-            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-emerald-200/90 bg-emerald-50/70 px-4 py-3 text-[15px] leading-[1.5] select-none"
+            title="Hệ thống sẽ gửi mã OTP kích hoạt đến email người dùng sau khi tạo."
+            aria-label="Trạng thái ban đầu: Chờ xác minh email — Hệ thống sẽ gửi mã OTP kích hoạt đến email người dùng sau khi tạo."
+            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-amber-200/90 bg-amber-50/75 px-3.5 py-2.5 text-sm leading-5 select-none"
           >
-            <span className="flex min-w-0 items-center gap-2 font-semibold text-emerald-800">
-              <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
-              <span className="truncate">Hoạt động</span>
+            <span className="flex min-w-0 items-center gap-2 font-semibold text-amber-800">
+              <span className="size-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+              <span className="truncate">Chờ xác minh email</span>
             </span>
             <svg
               viewBox="0 0 20 20"
-              className="size-4 shrink-0 text-emerald-700/80"
+              className="size-4 shrink-0 text-amber-700/80"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.8"
+              strokeWidth="1.7"
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
             >
-              <circle cx="10" cy="10" r="7.5" />
-              <path d="m7 10.2 2 2 4-4.2" />
+              <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
+              <path d="m3.5 6 6.5 4.75L16.5 6" />
             </svg>
           </div>
-          <span className="mt-1 block text-xs text-ink-soft">
-            {f.role === "RECRUITER"
-              ? "Kích hoạt đăng nhập ngay (xác minh doanh nghiệp thực hiện sau)."
-              : "Tài khoản do Admin tạo được kích hoạt đăng nhập ngay."}
-          </span>
         </div>
         <div className="sm:col-span-2">
           <PasswordField
             label="Mật khẩu ban đầu *"
             autoComplete="new-password"
-            placeholder="Ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt"
+            placeholder="Nhập mật khẩu ban đầu"
+            className="!px-3.5 !py-2.5 !text-sm"
             value={f.pw}
-            onChange={(x) => setF({ ...f, pw: x.target.value })}
+            onChange={(x) => handleFieldChange("pw", x.target.value)}
+            onBlur={() => handleFieldBlur("pw")}
             error={e.pw}
-            hint="Ít nhất 8 ký tự, gồm chữ số và ký tự đặc biệt."
           />
         </div>
-        <div className="mt-2 flex justify-end gap-3 border-t border-slate-100 pt-4 sm:col-span-2">
-          <Button type="button" variant="ghost" disabled={submitting} onClick={onClose}>
+        <div className="mt-1 flex justify-end gap-2.5 border-t border-slate-100 pt-3.5 sm:col-span-2">
+          <Button type="button" variant="ghost" className="!px-5 !py-2.5" disabled={submitting} onClick={onClose}>
             Hủy
           </Button>
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" className="!px-5 !py-2.5" disabled={submitting}>
             {submitting ? "Đang tạo…" : "Tạo tài khoản"}
           </Button>
         </div>
@@ -1169,18 +1551,40 @@ function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: (
     dateOfBirth: u.dateOfBirth || "",
     gender: initialGender,
   })
-  const [e, setE] = useState<Record<string, string>>({})
+  const [e, setE] = useState<Partial<Record<EditFieldKey, string>>>({})
+  const [touched, setTouched] = useState<Partial<Record<EditFieldKey, boolean>>>({})
+  const [submitted, setSubmitted] = useState(false)
   const [serverError, setServerError] = useState("")
   const [submitting, setSubmitting] = useState(false)
+
+  const handleFieldChange = (field: EditFieldKey, value: string) => {
+    setF((prev) => ({ ...prev, [field]: value }))
+    setServerError("")
+    if (touched[field] || submitted || e[field]) {
+      const errMsg = validateCreateField(field, value)
+      setE((prev) => ({ ...prev, [field]: errMsg || undefined }))
+    }
+  }
+
+  const handleFieldBlur = (field: EditFieldKey) => {
+    setTouched((prev) => ({ ...prev, [field]: true }))
+    const errMsg = validateCreateField(field, f[field])
+    setE((prev) => ({ ...prev, [field]: errMsg || undefined }))
+  }
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault()
     if (submitting) return
-    const n: Record<string, string> = {}
-    if (!/^[a-z0-9._]{4,30}$/i.test(f.username.trim())) n.username = "Từ 4–30 ký tự, chỉ gồm chữ, số, dấu chấm hoặc gạch dưới."
-    if (!f.name.trim()) n.name = "Vui lòng nhập họ tên."
-    if (!mail.test(f.email.trim())) n.email = "Email chưa đúng định dạng."
-    if (f.phone.trim() && !/^(0|\+84)\d{9,10}$/.test(f.phone.replace(/\s/g, ""))) n.phone = "Số điện thoại chưa hợp lệ."
+    setSubmitted(true)
+    const fields: EditFieldKey[] = ["username", "name", "email", "phone"]
+    const n: Partial<Record<EditFieldKey, string>> = {}
+    const nextTouched: Partial<Record<EditFieldKey, boolean>> = {}
+    for (const field of fields) {
+      nextTouched[field] = true
+      const errMsg = validateCreateField(field, f[field])
+      if (errMsg) n[field] = errMsg
+    }
+    setTouched(nextTouched)
     setE(n)
     setServerError("")
     if (Object.keys(n).length) return
@@ -1209,18 +1613,18 @@ function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: (
   const r = normalizeUserRole(u.role)
 
   return (
-    <Modal title="Chỉnh sửa tài khoản" onClose={onClose} className="max-w-[540px]">
-      <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
+    <Modal title="Chỉnh sửa tài khoản" onClose={onClose} className="max-w-[560px] !p-6">
+      <form onSubmit={submit} noValidate className="grid gap-3 sm:grid-cols-2">
         {serverError && (
-          <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C] sm:col-span-2">
+          <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-sm text-[#B91C1C] sm:col-span-2">
             {serverError}
           </p>
         )}
-        <Field label="Tên đăng nhập *" value={f.username} onChange={(x) => setF({ ...f, username: x.target.value })} error={e.username} />
-        <Field label="Họ và tên *" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} error={e.name} />
-        <Field label="Email *" type="email" value={f.email} onChange={(x) => setF({ ...f, email: x.target.value })} error={e.email} />
-        <Field label="Số điện thoại" value={f.phone} onChange={(x) => setF({ ...f, phone: x.target.value })} error={e.phone} />
-        <Field label="Ngày sinh" type="date" value={f.dateOfBirth} onChange={(x) => setF({ ...f, dateOfBirth: x.target.value })} />
+        <Field label="Tên đăng nhập *" className="!px-3.5 !py-2.5 !text-sm" value={f.username} onChange={(x) => handleFieldChange("username", x.target.value)} onBlur={() => handleFieldBlur("username")} error={e.username} />
+        <Field label="Họ và tên *" className="!px-3.5 !py-2.5 !text-sm" value={f.name} onChange={(x) => handleFieldChange("name", x.target.value)} onBlur={() => handleFieldBlur("name")} error={e.name} />
+        <Field label="Email *" type="email" className="!px-3.5 !py-2.5 !text-sm" value={f.email} onChange={(x) => handleFieldChange("email", x.target.value)} onBlur={() => handleFieldBlur("email")} error={e.email} />
+        <Field label="Số điện thoại" className="!px-3.5 !py-2.5 !text-sm" value={f.phone} onChange={(x) => handleFieldChange("phone", x.target.value)} onBlur={() => handleFieldBlur("phone")} error={e.phone} />
+        <Field label="Ngày sinh" type="date" className="!px-3.5 !py-2.5 !text-sm" value={f.dateOfBirth} onChange={(x) => setF({ ...f, dateOfBirth: x.target.value })} />
         <FormSelectDropdown
           label="Giới tính"
           value={f.gender}
@@ -1230,8 +1634,9 @@ function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: (
         <div className="block sm:col-span-2">
           <span className="mb-1.5 block text-sm font-semibold text-ink">Vai trò</span>
           <div
+            title="Vai trò tài khoản không thể thay đổi sau khi tạo."
             aria-label={`Vai trò: ${roleLabel[r]} — Vai trò tài khoản không thể thay đổi sau khi tạo.`}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-slate-200/90 bg-slate-100/75 px-4 py-3 text-[15px] leading-[1.5] select-none"
+            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-slate-200/90 bg-slate-100/75 px-3.5 py-2.5 text-sm leading-5 select-none"
           >
             <span className="flex min-w-0 items-center gap-2.5 font-semibold text-navy">
               <span className={`size-2.5 shrink-0 rounded-full ${roleDotStyle[r]}`} aria-hidden="true" />
@@ -1245,13 +1650,12 @@ function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: (
               Cố định
             </span>
           </div>
-          <span className="mt-1 block text-xs text-ink-soft">Vai trò tài khoản không thể thay đổi sau khi tạo.</span>
         </div>
-        <div className="mt-2 flex justify-end gap-3 border-t border-slate-100 pt-4 sm:col-span-2">
-          <Button type="button" variant="ghost" disabled={submitting} onClick={onClose}>
+        <div className="mt-1 flex justify-end gap-2.5 border-t border-slate-100 pt-3.5 sm:col-span-2">
+          <Button type="button" variant="ghost" className="!px-5 !py-2.5" disabled={submitting} onClick={onClose}>
             Hủy
           </Button>
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" className="!px-5 !py-2.5" disabled={submitting}>
             {submitting ? "Đang lưu…" : "Lưu thay đổi"}
           </Button>
         </div>
@@ -1265,6 +1669,7 @@ function StatusForm({
   name,
   role,
   currentStatus,
+  emailVerified,
   onClose,
   onSaved,
 }: {
@@ -1272,11 +1677,32 @@ function StatusForm({
   name: string
   role: UserAccountRole
   currentStatus: UserAccountStatus
+  emailVerified?: boolean
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
   const isLocked = currentStatus === "SUSPENDED" || currentStatus === "BLOCKED" || currentStatus === "DEACTIVATED"
-  const targetStatus: Exclude<AcctStatus, "PENDING_VERIFICATION"> = isLocked ? "ACTIVE" : "BLOCKED"
+  const [resolvedEmailVerified, setResolvedEmailVerified] = useState<boolean | undefined>(emailVerified)
+
+  useEffect(() => {
+    setResolvedEmailVerified(emailVerified)
+    if (!isLocked || emailVerified !== undefined) return
+    let cancelled = false
+    usersApi
+      .getUserDetail(id)
+      .then((dto) => {
+        if (!cancelled) setResolvedEmailVerified(Boolean(dto.emailVerifiedAtUtc))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [id, isLocked, emailVerified])
+
+  const unlockToPending = isLocked && resolvedEmailVerified === false
+  const targetStatus: UserAccountStatus = isLocked
+    ? (unlockToPending ? "PENDING_VERIFICATION" : "ACTIVE")
+    : "BLOCKED"
 
   const [reason, setReason] = useState("")
   const [err, setErr] = useState("")
@@ -1329,7 +1755,15 @@ function StatusForm({
           <div className="space-y-1">
             <p className="font-bold">Xác nhận mở khóa tài khoản</p>
             <p>
-              Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng sẽ nhận được thông báo kèm lý do và có thể đăng nhập lại ngay sau khi xác nhận.
+              {unlockToPending ? (
+                <>
+                  Tài khoản sẽ được chuyển về trạng thái <b>Chờ xác minh</b> (do email chưa được xác thực). Người dùng sẽ nhận được thông báo kèm lý do và cần xác minh email khi đăng nhập.
+                </>
+              ) : (
+                <>
+                  Tài khoản sẽ được chuyển về trạng thái <b>Hoạt động</b>. Người dùng sẽ nhận được thông báo kèm lý do và có thể đăng nhập lại ngay sau khi xác nhận.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -1360,7 +1794,10 @@ function StatusForm({
               : "Nhập lý do khóa tài khoản để lưu vết kiểm duyệt (ví dụ: Vi phạm quy định, đăng tin lừa đảo, tài khoản ảo)..."
           }
           value={reason}
-          onChange={(x) => setReason(x.target.value)}
+          onChange={(x) => {
+            setReason(x.target.value)
+            if (err && x.target.value.trim()) setErr("")
+          }}
           className={areaCls}
         />
       </label>

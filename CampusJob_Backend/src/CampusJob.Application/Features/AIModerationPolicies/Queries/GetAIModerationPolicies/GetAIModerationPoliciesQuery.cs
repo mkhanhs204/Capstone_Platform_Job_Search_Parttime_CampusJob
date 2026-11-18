@@ -5,5 +5,6 @@ public record GetAIModerationPoliciesQuery(
     string? Scope = null,
     bool? IsActive = null,
     int PageNumber = 1,
-    int PageSize = 20
+    int PageSize = 20,
+    string? ModerationAction = null
 );

@@ -91,28 +91,18 @@ public class ModerationController : ControllerBase
     private readonly GetHistoryJobsHandler _historyJobsHandler;
     private readonly CampusJobDbContext _context;
     private readonly IModerationNotificationService? _moderationNotificationService;
-    private readonly GetRecruiterVerificationsHandler _getRecruiterVerificationsHandler;
-    private readonly ReviewRecruiterVerificationHandler _reviewRecruiterVerificationHandler;
-    private readonly GetRecruiterVerificationDocumentAccessHandler _getRecruiterVerificationDocAccessHandler;
-
     public ModerationController(
         ModerationJobContentHandler moderationJobContentHandler,
         GetPendingJobsHandler pendingJobsHandler,
         GetHistoryJobsHandler getHistoryJobsHandler,
         CampusJobDbContext context,
-        IModerationNotificationService? moderationNotificationService = null,
-        GetRecruiterVerificationsHandler getRecruiterVerificationsHandler = null!,
-        ReviewRecruiterVerificationHandler reviewRecruiterVerificationHandler = null!,
-        GetRecruiterVerificationDocumentAccessHandler getRecruiterVerificationDocAccessHandler = null!)
+        IModerationNotificationService? moderationNotificationService = null)
     {
         _moderationJobContentHandler = moderationJobContentHandler;
         _pendingJobsHandler = pendingJobsHandler;
         _historyJobsHandler = getHistoryJobsHandler;
         _context = context;
         _moderationNotificationService = moderationNotificationService;
-        _getRecruiterVerificationsHandler = getRecruiterVerificationsHandler;
-        _reviewRecruiterVerificationHandler = reviewRecruiterVerificationHandler;
-        _getRecruiterVerificationDocAccessHandler = getRecruiterVerificationDocAccessHandler;
     }
 
     private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -467,6 +457,7 @@ public class ModerationController : ControllerBase
     /// <summary>Hàng đợi xác minh hồ sơ Nhà tuyển dụng dành cho Manager/Admin.</summary>
     [HttpGet("recruiter-verifications")]
     public async Task<IActionResult> GetRecruiterVerifications(
+        [FromServices] GetRecruiterVerificationsHandler getRecruiterVerificationsHandler,
         [FromQuery] string? status = null,
         [FromQuery] string? employerType = null,
         [FromQuery] string? search = null,
@@ -474,7 +465,7 @@ public class ModerationController : ControllerBase
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        var result = await _getRecruiterVerificationsHandler.HandleAsync(
+        var result = await getRecruiterVerificationsHandler.HandleAsync(
             new GetRecruiterVerificationsQuery(status, employerType, search, page, pageSize),
             CanManage,
             cancellationToken);
@@ -486,9 +477,10 @@ public class ModerationController : ControllerBase
     public async Task<IActionResult> ReviewRecruiterVerification(
         long requestId,
         [FromBody] ReviewRecruiterVerificationRequest request,
+        [FromServices] ReviewRecruiterVerificationHandler reviewRecruiterVerificationHandler,
         CancellationToken cancellationToken = default)
     {
-        var result = await _reviewRecruiterVerificationHandler.HandleAsync(
+        var result = await reviewRecruiterVerificationHandler.HandleAsync(
             new ReviewRecruiterVerificationCommand(
                 requestId,
                 request.Decision,
@@ -504,10 +496,11 @@ public class ModerationController : ControllerBase
     [HttpGet("recruiter-verifications/documents/{documentId:long}/access")]
     public async Task<IActionResult> GetRecruiterVerificationDocumentAccess(
         long documentId,
+        [FromServices] GetRecruiterVerificationDocumentAccessHandler getRecruiterVerificationDocAccessHandler,
         [FromQuery] bool download = false,
         CancellationToken cancellationToken = default)
     {
-        var result = await _getRecruiterVerificationDocAccessHandler.HandleAsync(
+        var result = await getRecruiterVerificationDocAccessHandler.HandleAsync(
             new GetRecruiterVerificationDocumentAccessQuery(documentId, download),
             CanManage,
             cancellationToken);

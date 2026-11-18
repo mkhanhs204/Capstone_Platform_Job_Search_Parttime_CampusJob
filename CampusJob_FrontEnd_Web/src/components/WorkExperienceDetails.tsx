@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { actions, useStore } from "../store"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 import {
   employmentLabels,
   getErrorMessage,
@@ -50,6 +51,8 @@ export default function WorkExperienceDetails({
     name: string
     evidenceId: number
   } | null>(null)
+
+  useBodyScrollLock(Boolean(lightbox))
 
   useEffect(
     () => () => {

@@ -50,6 +50,7 @@ export function Field({
   right,
   id,
   "aria-describedby": describedBy,
+  className = "",
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string; right?: ReactNode }) {
   const generatedId = useId()
@@ -61,7 +62,7 @@ export function Field({
         <label htmlFor={inputId}>{label}</label>
         {right}
       </span>
-      <input {...props} id={inputId} aria-invalid={error ? true : props["aria-invalid"]} aria-describedby={[describedBy, descriptionId].filter(Boolean).join(" ") || undefined} className={`${inputCls} ${error ? "border-danger" : "border-rule"}`} />
+      <input {...props} id={inputId} aria-invalid={error ? true : props["aria-invalid"]} aria-describedby={[describedBy, descriptionId].filter(Boolean).join(" ") || undefined} className={`${inputCls} ${error ? "border-danger" : "border-rule"} ${className}`} />
       {error ? <span id={descriptionId} className="mt-1 block text-xs text-danger">{error}</span> : hint ? <span id={descriptionId} className="mt-1 block text-xs text-ink-soft">{hint}</span> : null}
     </div>
   )

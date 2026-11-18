@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react"
+import { useRef } from "react"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 interface CommunityGuidelinesModalProps {
   onClose: () => void
@@ -7,13 +8,7 @@ interface CommunityGuidelinesModalProps {
 export default function CommunityGuidelinesModal({ onClose }: CommunityGuidelinesModalProps) {
   const root = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-    return () => {
-      document.body.style.overflow = overflow
-    }
-  }, [])
+  useBodyScrollLock(true)
 
   const rules = [
     {
