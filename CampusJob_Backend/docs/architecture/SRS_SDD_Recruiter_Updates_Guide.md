@@ -50,6 +50,7 @@ Yêu cầu bắt buộc:
   - **Ẩn tin (`IsHidden = true`):** Chỉ ẩn khỏi danh sách công khai và chặn gửi Offer mới; các Offer đã gửi trước đó vẫn được phép `Confirm`.
   - **Sửa tin khi đã có ứng viên, Giới hạn 60 ngày & Bản nháp (`UpdateJobPostingHandler` / `JobPostingValidationRules`):**
     + **Khóa toàn bộ tin `Open` đã có ứng viên (`4020` — `AppliedJobCannotBeModified`):** Khi tin `Open` có `Applications.Count > 0` và `ManagerModerationStatus != ChangesRequested`, không cho phép sửa JD, lương, ca làm, chỉ tiêu hay gia hạn/rút ngắn `ExpiredAtUtc`.
+    + **Chế độ sửa giới hạn khi `ChangesRequested` đã có ứng viên (`4023` — `AppliedJobCoreTermsCannotBeModified`):** Khi tin `Open` có `Applications.Count > 0` và `ManagerModerationStatus == ChangesRequested`, khóa cứng các trường điều kiện cốt lõi (`CategoryId`, `Salary`, `SalaryType`, `IsRemote`, `Address`, `ExpiredAtUtc`, `Deadline`, `Vacancies` và toàn bộ ca làm việc; so sánh thời gian theo phút `TruncateToMinuteUtc` và giữ nguyên mốc gốc trong DB), chỉ cho phép sửa `Title`, `Description`, `Requirements` (và giữ khóa `JobCandidateCriteria`). Nếu nội dung text (`Title`/`Description`/`Requirements`) thay đổi, hệ thống tự động tạo `Notification` + `NotificationOutbox` (`JOB_POSTING_UPDATED`) trong cùng transaction cho các ứng viên đang active (`Pending`, `Offered`, `Confirmed`, 1 thông báo/ứng viên). AI Candidate Screening không còn đọc `JobSeekerSchedules` / `JobSeekerSpecificBusyDates` khi chấm hồ sơ.
     + **Giới hạn vòng đời tối đa `60 ngày` (`MaxJobLifetimeDays = 60`):** `ExpiredAtUtc` không được vượt quá `60 ngày` kể từ lúc tạo/đăng tin (`CreatedAtUtc` khi sửa, `UtcNow` khi tạo mới).
     + **Bản nháp (`Draft`) được phép đổi `JobType`:** Khi `Status == Draft`, Recruiter có thể chuyển đổi qua lại giữa 3 loại hình (`SpecificShift`, `RecurringParttime`, `ProjectDeadline`); hệ thống tự động dọn dữ liệu ca/deadline cũ trước khi lưu.
     + **Sửa hạn tin khi có Offer (`ExpiredAtUtc` / `Deadline`):** Vẫn bảo vệ không rút ngắn xuống trước `nowUtc` hoặc sớm hơn `OfferExpiresAtUtc` của đơn `Offered` còn hiệu lực (`4019` — `JobDeadlineCannotPrecedeActiveOffers`).
@@ -75,6 +76,9 @@ Yêu cầu bắt buộc:
 5. **Tinh gọn Giao diện Quản lý Tin tuyển dụng (`Screen 7.1`, `Screen 7.2`):**
    - Hỗ trợ chọn vị trí qua Bản đồ tương tác (`LocationPickerModal`) kèm mục thu gọn **`▼ Tùy chọn nâng cao: Nhập tọa độ thủ công`** (`Latitude` / `Longitude`) trên form tạo/sửa tin; ẩn dãy số tọa độ GPS thô và mã ID nội bộ (`#id`) trên các trang xem danh sách/chi tiết.
    - Ẩn nút `Xem ứng viên` / `Duyệt đơn ứng tuyển` đối với các tin đang ở trạng thái Bản nháp (`Draft`).
+6. **Quy chuẩn Modal & Panel trong Vòng đời Ứng viên (`Screen 9.1`, `Screen 9.2`, `CandidateActionModals.tsx`):**
+   - Trên danh sách (`Candidates.tsx`), nút thao tác nhanh dùng nhãn `Xác nhận hoàn thành` (hoặc `Nghiệm thu dự án`) và mở Modal `CandidateCompleteConfirmModal`.
+   - Trên chi tiết (`CandidateDetail.tsx`), `Gửi lời mời` & `Từ chối` giữ dạng **Panel inline** để duyệt nhanh; `Xác nhận hoàn thành ca/công việc` (`CandidateCompleteConfirmModal`) và `Báo cáo vắng mặt` (`CandidateNoShowModal` kèm 3 chip lý do nhanh) mở dạng **Modal** đồng bộ trước khi tự bật `ReviewCandidateModal`.
 
 ---
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
+import { CandidateCompleteConfirmModal, CandidateNoShowModal } from "../../components/CandidateActionModals"
 import { useAutoDismiss } from "../../utils/recruiterHelpers"
 import { Card, Modal, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
@@ -1801,7 +1802,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     </div>
                   )}
 
-                  {actionPrompt === "" && (
+                  {(actionPrompt === "" || actionPrompt === "complete" || actionPrompt === "noshow") && (
                     <div className="grid gap-2.5">
                       <Button
                         onClick={() => {
@@ -1814,7 +1815,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         {isProject
                           ? "Nghiệm thu & Hoàn thành dự án"
                           : isRecurring
-                          ? "Xác nhận hoàn thành kỳ làm việc"
+                          ? "Xác nhận hoàn thành công việc"
                           : "Xác nhận hoàn thành ca"}
                       </Button>
                       {!isProject && (
@@ -1830,88 +1831,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           Báo vắng mặt
                         </Button>
                       )}
-                    </div>
-                  )}
-
-                  {actionPrompt === "complete" && (
-                    <div className="rounded-2xl border border-mint bg-mint/15 p-4 space-y-3">
-                      <h5 className="text-sm font-bold text-[#12793a]">
-                        {isProject
-                          ? "Nghiệm thu & Hoàn thành dự án?"
-                          : isRecurring
-                          ? "Xác nhận hoàn thành kỳ làm việc?"
-                          : "Xác nhận hoàn thành ca làm?"}
-                      </h5>
-                      <p className="text-xs text-ink-soft leading-relaxed">
-                        {isProject
-                          ? "Sau khi nghiệm thu và hoàn thành dự án, bạn có thể gửi phản hồi và chấm điểm đánh giá ứng viên."
-                          : "Sau khi xác nhận hoàn thành, bạn có thể chấm sao đánh giá ứng viên."}
-                      </p>
-                      {!isProject && !isRecurring && otherConfirmedSiblings.length > 0 && (
-                        <label className="flex items-center gap-2 rounded-xl border border-[#12793a]/30 bg-white p-2.5 text-xs font-semibold text-navy cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={applyToAllSiblingShifts}
-                            onChange={(e) => setApplyToAllSiblingShifts(e.target.checked)}
-                            className="size-3.5 rounded accent-[#12793a] cursor-pointer"
-                          />
-                          <span>
-                            Áp dụng hoàn thành cho cả <b className="text-[#12793a]">{otherConfirmedSiblings.length + 1} ca</b> đã chốt
-                          </span>
-                        </label>
-                      )}
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          onClick={() => setActionPrompt("")}
-                          disabled={submitting}
-                          className="!py-1.5 text-xs"
-                        >
-                          Hủy
-                        </Button>
-                        <Button
-                          onClick={() => void handleComplete()}
-                          disabled={submitting}
-                          className="!py-1.5 text-xs"
-                        >
-                          {submitting
-                            ? "Đang xử lý..."
-                            : applyToAllSiblingShifts && !isProject && !isRecurring && otherConfirmedSiblings.length > 0
-                            ? `Hoàn thành cả ${otherConfirmedSiblings.length + 1} ca`
-                            : "Xác nhận"}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {actionPrompt === "noshow" && (
-                    <div className="rounded-2xl border border-danger/30 bg-danger/5 p-4 space-y-3">
-                      <h5 className="text-sm font-bold text-danger">Báo cáo ứng viên vắng mặt</h5>
-                      <textarea
-                        rows={3}
-                        maxLength={500}
-                        placeholder="Nhập lý do / ghi chú vắng mặt *"
-                        value={reason}
-                        onChange={(e) => setReason(e.target.value)}
-                        className={areaCls}
-                      />
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          onClick={() => setActionPrompt("")}
-                          disabled={submitting}
-                          className="!py-1.5 text-xs"
-                        >
-                          Hủy
-                        </Button>
-                        <Button
-                          onClick={() => void handleNoShow()}
-                          disabled={submitting}
-                          className="!py-1.5 text-xs !bg-danger"
-                        >
-                          {submitting ? "Đang xử lý..." : "Xác nhận vắng mặt"}
-                        </Button>
-                      </div>
                     </div>
                   )}
                 </div>
@@ -2259,6 +2178,58 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             )}
           </div>
         </Modal>
+      )}
+
+      {/* Modal Xác nhận hoàn thành ca / kỳ làm việc / dự án */}
+      {detail && (
+        <CandidateCompleteConfirmModal
+          isOpen={actionPrompt === "complete"}
+          title={
+            isProject
+              ? "Nghiệm thu & Hoàn thành dự án"
+              : isRecurring
+              ? "Xác nhận hoàn thành công việc"
+              : "Xác nhận hoàn thành ca làm việc"
+          }
+          candidateName={detail.fullName || "Ứng viên"}
+          avatarUrl={detail.avatarUrl}
+          jobTitle={detail.jobTitle}
+          workLabel={isProject ? "dự án" : isRecurring ? "kỳ làm việc" : "ca làm việc"}
+          noteText={
+            isProject
+              ? "Sau khi nghiệm thu và hoàn thành dự án, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+              : "Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+          }
+          submitting={submitting}
+          error={actionError}
+          siblingShiftCount={!isProject && !isRecurring ? otherConfirmedSiblings.length : 0}
+          applyToAllSiblings={applyToAllSiblingShifts}
+          onToggleApplyToAllSiblings={setApplyToAllSiblingShifts}
+          onClose={() => {
+            setActionError("")
+            setActionPrompt("")
+          }}
+          onConfirm={() => void handleComplete()}
+        />
+      )}
+
+      {/* Modal Báo cáo ứng viên vắng mặt (No-show) */}
+      {detail && (
+        <CandidateNoShowModal
+          isOpen={actionPrompt === "noshow"}
+          candidateName={detail.fullName || "Ứng viên"}
+          avatarUrl={detail.avatarUrl}
+          jobTitle={detail.jobTitle}
+          reason={reason}
+          submitting={submitting}
+          error={actionError}
+          onReasonChange={setReason}
+          onClose={() => {
+            setActionError("")
+            setActionPrompt("")
+          }}
+          onConfirm={() => void handleNoShow()}
+        />
       )}
 
       {/* Modal Báo cáo vi phạm sự cố ứng viên */}

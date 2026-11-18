@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
+import { CandidateCompleteConfirmModal } from "../../components/CandidateActionModals"
 import { Card, Modal, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import {
@@ -1347,12 +1348,9 @@ export default function Candidates() {
                                 className="rounded-full bg-[#12793a] px-3 py-1 text-xs font-bold text-white hover:bg-[#0e6330] shadow-sm transition-all whitespace-nowrap cursor-pointer flex items-center gap-1"
                                 title="Bấm để xác nhận hoàn thành ngay tại đây"
                               >
-                                <span>✓</span>{" "}
                                 {candJobType === JobType.ProjectDeadline
-                                  ? "Nghiệm thu xong"
-                                  : candJobType === JobType.RecurringParttime
-                                  ? "Hoàn thành"
-                                  : "Hoàn thành ca"}
+                                  ? "Nghiệm thu dự án"
+                                  : "Xác nhận hoàn thành"}
                               </button>
                             )}
                             <a
@@ -1484,16 +1482,29 @@ export default function Candidates() {
         onSubmit={() => void handleModalReview()}
       />
 
-      {/* MODAL HÀNH ĐỘNG NHANH: DUYỆT TRỌN GÓI NHIỀU CA, HOÀN THÀNH CA */}
-      {actionModal && actionModal.type !== "review" && (
+      <CandidateCompleteConfirmModal
+        isOpen={actionModal?.type === "complete"}
+        title="Xác nhận hoàn thành ca làm việc"
+        candidateName={actionModal?.cand.fullName || ""}
+        avatarUrl={actionModal?.cand.avatarUrl}
+        noteText="Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+        submitting={modalSubmitting}
+        error={modalError}
+        onClose={() => {
+          setActionModal(null)
+          setModalError("")
+        }}
+        onConfirm={() => void handleModalComplete()}
+      />
+
+      {/* MODAL HÀNH ĐỘNG NHANH: DUYỆT TRỌN GÓI NHIỀU CA */}
+      {actionModal && actionModal.type !== "review" && actionModal.type !== "complete" && (
         <Modal
           title={
             actionModal.type === "batch_offer"
               ? `Mời nhận việc trọn gói (${actionModal.batchItems?.length ?? 0} ca)`
               : actionModal.type === "batch_complete"
               ? `Xác nhận hoàn thành trọn gói (${actionModal.batchItems?.length ?? 0} ca)`
-              : actionModal.type === "complete"
-              ? "Xác nhận hoàn thành ca làm việc"
               : "Đánh giá & Phản hồi ứng viên"
           }
           onClose={() => {
@@ -1620,36 +1631,6 @@ export default function Candidates() {
                     {modalSubmitting
                       ? "Đang xác nhận..."
                       : `✓ Hoàn thành cả ${actionModal.batchItems?.length ?? 0} ca`}
-                  </Button>
-                </div>
-              </div>
-            ) : actionModal.type === "complete" ? (
-              <div className="space-y-3">
-                <p className="text-sm text-navy leading-relaxed">
-                  Bạn có chắc chắn muốn xác nhận ứng viên <b>{actionModal.cand.fullName}</b> đã hoàn
-                  thành ca làm việc theo đúng thỏa thuận?
-                </p>
-                <div className="rounded-xl bg-mint/20 border border-[#12793a]/30 p-3 text-xs text-[#12793a]">
-                  💡 Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét
-                  đánh giá uy tín cho ứng viên này.
-                </div>
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={modalSubmitting}
-                    onClick={() => setActionModal(null)}
-                  >
-                    Hủy
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    disabled={modalSubmitting}
-                    onClick={() => void handleModalComplete()}
-                    className="!bg-[#12793a] hover:!bg-[#0e6330]"
-                  >
-                    {modalSubmitting ? "Đang xác nhận..." : "✓ Xác nhận hoàn thành"}
                   </Button>
                 </div>
               </div>
