@@ -1,0 +1,141 @@
+<mxfile host="app.diagrams.net" agent="Antigravity" version="24.7.17" type="device" pages="1">
+  <diagram id="overall-package-diagram" name="1. Overall Package Diagram">
+    <mxGraphModel dx="1420" dy="880" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1420" pageHeight="880" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ov_web" value="CampusJob_FrontEnd_Web (src)" style="shape=folder;fontStyle=1;tabWidth=255;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="25" width="650" height="145" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_web_pages" value="pages" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="16" y="46" width="92" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_web_comp" value="components" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="120" y="46" width="102" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_web_store" value="store /&#10;routing" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="234" y="46" width="96" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_web_svc" value="services" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="342" y="46" width="88" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_web_api" value="api" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="442" y="46" width="80" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_web_utils" value="utils /&#10;data" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="534" y="46" width="98" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_mob" value="CampusJob_MobileApp (lib)" style="shape=folder;fontStyle=1;tabWidth=230;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="730" y="25" width="650" height="145" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_mob_scr" value="screens" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="20" y="46" width="110" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_mob_wid" value="widgets" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="145" y="46" width="110" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_mob_prov" value="providers" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="270" y="46" width="110" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_mob_mod" value="models" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="395" y="46" width="110" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_mob_core" value="core" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="520" y="46" width="110" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_be" value="CampusJob_Backend (src)" style="shape=folder;fontStyle=1;tabWidth=225;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="90" y="245" width="1240" height="600" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_be_api" value="CampusJob.API" style="shape=folder;fontStyle=1;tabWidth=155;tabHeight=24;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.4;" vertex="1" parent="ov_be">
+          <mxGeometry x="30" y="50" width="1120" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_api_ctrl" value="Controllers" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="18" y="38" width="160" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_api_wh" value="Webhooks" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="189" y="38" width="150" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_api_hub" value="Hubs &amp; Realtime" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="350" y="38" width="170" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_api_cnt" value="Contracts &amp; Filters" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="531" y="38" width="180" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_api_mw" value="Middleware &amp; Authz" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="722" y="38" width="185" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_api_cfg" value="Config &amp; Extensions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="918" y="38" width="185" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_be_app" value="CampusJob.Application" style="shape=folder;fontStyle=1;tabWidth=205;tabHeight=24;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.4;" vertex="1" parent="ov_be">
+          <mxGeometry x="30" y="230" width="1120" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_app_feat" value="Features (29 CQRS Modules)" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_be_app">
+          <mxGeometry x="18" y="38" width="440" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_app_abs" value="Abstractions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_be_app">
+          <mxGeometry x="470" y="38" width="310" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_app_com" value="Common" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_be_app">
+          <mxGeometry x="792" y="38" width="310" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_be_dom" value="CampusJob.Domain" style="shape=folder;fontStyle=1;tabWidth=180;tabHeight=24;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.4;" vertex="1" parent="ov_be">
+          <mxGeometry x="30" y="415" width="515" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_dom_ent" value="Entities &amp;&#10;Enums" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_dom">
+          <mxGeometry x="16" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_dom_vo" value="ValueObjects" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_dom">
+          <mxGeometry x="139" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_dom_rul" value="Rules &amp;&#10;Services" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_dom">
+          <mxGeometry x="262" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_dom_evt" value="Events &amp;&#10;Exceptions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_dom">
+          <mxGeometry x="385" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_be_inf" value="CampusJob.Infrastructure" style="shape=folder;fontStyle=1;tabWidth=220;tabHeight=24;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.4;" vertex="1" parent="ov_be">
+          <mxGeometry x="625" y="415" width="525" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_inf_per" value="Persistence" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_inf">
+          <mxGeometry x="16" y="42" width="114" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_inf_bg" value="BackgroundJobs" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_inf">
+          <mxGeometry x="141" y="42" width="120" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_inf_sec" value="Caching &amp;&#10;Security" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_inf">
+          <mxGeometry x="272" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_inf_int" value="Integrations &amp;&#10;Logging" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_inf">
+          <mxGeometry x="395" y="42" width="114" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_e_web_be" value="&lt;&lt;use&gt;&gt; HTTPS REST / SignalR" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.2218;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="ov_web" target="ov_be">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_e_mob_be" value="&lt;&lt;use&gt;&gt; HTTPS REST" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.7782;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="ov_mob" target="ov_be">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_e_api_app" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.35;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.35;entryY=0.0;entryDx=0;entryDy=24;entryPerimeter=0;" edge="1" parent="1" source="ov_be_api" target="ov_be_app">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_e_api_inf" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=1.0;exitY=0.55;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.45;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="ov_be_api" target="ov_be_inf">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1290" y="358" />
+              <mxPoint x="1290" y="730" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ov_e_app_dom" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.23;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5002;entryY=0.0;entryDx=0;entryDy=24;entryPerimeter=0;" edge="1" parent="1" source="ov_be_app" target="ov_be_dom">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_e_inf_app" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.45;exitY=0.0;exitDx=0;exitDy=24;exitPerimeter=0;entryX=0.7422;entryY=1.0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="ov_be_inf" target="ov_be_app">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_e_inf_dom" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.0;exitY=0.55;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.55;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="ov_be_inf" target="ov_be_dom">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

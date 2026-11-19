@@ -1,418 +1,158 @@
-# 2. Package Diagrams & Package Descriptions
+# Package Diagrams — Package Descriptions & Naming Conventions
 
-> **Tài liệu:** Bảng Mô Tả Chi Tiết Các Gói Kiến Trúc (Package Diagrams)  
-> **Dự án:** CampusJob - Nền Tảng Kết Nối Việc Làm Sinh Viên Part-time  
-> **Thư mục lưu trữ:** [`CampusJob_Backend/docs/architecture/`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture)  
-> **Tệp sơ đồ nguồn:** [`CampusJob_Package_Diagrams.drawio`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture/CampusJob_Package_Diagrams.drawio), [`Backend_Package_Diagram.drawio`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture/Backend_Package_Diagram.drawio), [`Frontend_React_Package_Diagram.drawio`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture/Frontend_React_Package_Diagram.drawio), [`Frontend_Flutter_Package_Diagram.drawio`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture/Frontend_Flutter_Package_Diagram.drawio)
-
----
-
-## Mục Lục
-1. [Sơ đồ 1: Backend Package Diagram - Subsystem & Repository View (3 Tiers)](#1-sơ-đồ-1-backend-package-diagram---subsystem--repository-view-3-tiers)
-2. [Sơ đồ 2: Backend Package Diagram - Clean Architecture View (Full Folder Tree)](#2-sơ-đồ-2-backend-package-diagram---clean-architecture-view-full-folder-tree)
-3. [Sơ đồ 3: Frontend Web Package Diagram (ReactJS Web App)](#3-sơ-đồ-3-frontend-web-package-diagram-reactjs-web-app)
-4. [Sơ đồ 4: Frontend Mobile Package Diagram (Flutter Mobile App)](#4-sơ-đồ-4-frontend-mobile-package-diagram-flutter-mobile-app)
-5. [Bảng Tổng Hợp Quy Chuẩn Đặt Tên Toàn Hệ Thống (Global Naming Conventions)](#5-bảng-tổng-hợp-quy-chuẩn-đặt-tên-toàn-hệ-thống-global-naming-conventions)
+> **Dự án:** CampusJob — Nền tảng Kết nối Việc làm Part-time cho Sinh viên  
+> **Sơ đồ nguồn:** [`CampusJob_Package_Diagrams.drawio`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture/CampusJob_Package_Diagrams.drawio) (4 tab: Overall, Backend, Web React, Mobile Flutter)  
+> **Các sơ đồ tách lẻ:** [`Overall_Package_Diagram.drawio`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture/Overall_Package_Diagram.drawio), [`Backend_Package_Diagram.drawio`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture/Backend_Package_Diagram.drawio), [`Frontend_React_Package_Diagram.drawio`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture/Frontend_React_Package_Diagram.drawio), [`Frontend_Flutter_Package_Diagram.drawio`](file:///F:/ProjectCampusJob/CampusJob_Backend/docs/architecture/Frontend_Flutter_Package_Diagram.drawio)
 
 ---
 
-## 1. Sơ đồ 1: Backend Package Diagram - Subsystem & Repository View (3 Tiers)
+## 1. Overall Package Diagram (`1. Overall Package Diagram`)
 
-Sơ đồ này mô tả hệ thống Backend theo mô hình phân tầng chức năng 3 lớp (3 Tiers): **API Interface** (tầng giao tiếp ngoại vi), **Domain/Application Business Modules** (tầng nghiệp vụ cốt lõi), và **Persistence & Adapters** (tầng truy xuất dữ liệu & cổng kết nối dịch vụ ngoài).
+Hệ thống CampusJob bao gồm 3 sub-system chính (`CampusJob_FrontEnd_Web`, `CampusJob_MobileApp`, `CampusJob_Backend`) tương ứng trực tiếp với cấu trúc mã nguồn trong repository. Web App giao tiếp với `CampusJob.API` qua HTTPS REST và SignalR; Mobile App giao tiếp với `CampusJob.API` qua HTTPS REST; Backend tuân thủ Clean Architecture 4 tầng (`CampusJob.API`, `CampusJob.Application`, `CampusJob.Domain`, `CampusJob.Infrastructure`).
 
-```mermaid
-flowchart TD
-    subgraph APIInterface["1. API Interface (CampusJob.API)"]
-        Controllers["Controllers"]
-        Webhooks["Webhooks"]
-        NotificationHub["NotificationHub"]
-        MiddlewareAndAuth["MiddlewareAndAuth"]
-        BackgroundWorkers["BackgroundWorkers"]
-    end
-
-    subgraph BusinessModules["2. Application & Domain Business Modules"]
-        JobAndShift["JobAndShift"]
-        MatchingAndSchedule["MatchingAndSchedule"]
-        ApplicationOffer["ApplicationOffer"]
-        PaymentQuota["PaymentQuota"]
-        IdentityAuth["IdentityAuth"]
-        CommunityModeration["CommunityModeration"]
-        NotificationOutbox["NotificationOutbox"]
-    end
-
-    subgraph PersistenceAdapters["3. Persistence & Infrastructure Adapters"]
-        JobShiftRepository["JobShiftRepository"]
-        UnitOfWorkContext["UnitOfWorkContext"]
-        ApplicationRepository["ApplicationRepository"]
-        PostRepository["PostRepository"]
-        ExternalAdapters["ExternalAdapters\n(PayOS/TrackAsia/SpeedSMS)"]
-        RedisAndSecurity["RedisAndSecurity"]
-    end
-
-    APIInterface -->|<<use>>| JobAndShift
-    APIInterface -->|<<use>>| MatchingAndSchedule
-    APIInterface -->|<<use>>| ApplicationOffer
-    APIInterface -->|<<use>>| PaymentQuota
-    APIInterface -->|<<needs>>| IdentityAuth
-
-    MatchingAndSchedule -->|<<access>>| JobAndShift
-    ApplicationOffer -->|<<access>>| MatchingAndSchedule
-    PaymentQuota -->|<<needs>>| IdentityAuth
-    ApplicationOffer -->|<<use>>| NotificationOutbox
-    ApplicationOffer -->|<<access>>| CommunityModeration
-    PaymentQuota -->|<<use>>| NotificationOutbox
-
-    JobAndShift -->|<<import>>| JobShiftRepository
-    MatchingAndSchedule -->|<<import>>| UnitOfWorkContext
-    ApplicationOffer -->|<<import>>| ApplicationRepository
-    CommunityModeration -->|<<import>>| PostRepository
-    NotificationOutbox -->|<<import>>| ExternalAdapters
-    IdentityAuth -->|<<needs>>| RedisAndSecurity
-```
-
-### Bảng Mô Tả Các Package (Package Descriptions)
+### *Package descriptions*
 
 | No | Package | Description |
-|:--:|:--------|:------------|
-| **01** | `Controllers` | **Mô tả:** Chịu trách nhiệm tiếp nhận HTTP REST requests từ Web/Mobile client, phân giải JWT token, validate sơ bộ dữ liệu đầu vào và chuyển tiếp request tới các Handler CQRS tương ứng.<br>**Class Naming Conventions:** Hậu tố `*Controller` kế thừa từ `ControllerBase`. Sử dụng thuộc tính `[ApiController]`, `[Route("api/[controller]")]`.<br>*Ví dụ:* `JobsController`, `ApplicationsController`, `AuthController`, `RecruitersController`, `JobSeekerPreferencesController`. |
-| **02** | `Webhooks` | **Mô tả:** Tiếp nhận và xử lý các sự kiện bất đồng bộ gửi từ các cổng thanh toán hoặc dịch vụ bên thứ ba (PayOS, SMS Gateway) với cơ chế xác thực chữ ký (Checksum / HMAC Signature).<br>**Class Naming Conventions:** Hậu tố `*WebhookController` hoặc `*WebhookHandler`.<br>*Ví dụ:* `PaymentsController` (chứa action `[HttpPost("webhook")]`), `PayOSWebhookHandler`. |
-| **03** | `NotificationHub` | **Mô tả:** Quản lý kết nối WebSocket thời gian thực (Realtime via SignalR) với client, duy trì danh sách connection mapping theo `UserId` và phân phối thông báo đẩy tức thì.<br>**Class Naming Conventions:** Hậu tố `*Hub` kế thừa từ `Hub` hoặc `Hub<T>`. Interface client contract có tiền tố `I*Client`.<br>*Ví dụ:* `NotificationHub`, `INotificationClient`. |
-| **04** | `MiddlewareAndAuth` | **Mô tả:** Chặn bắt các request đi vào pipeline để xử lý logging tập trung, xử lý ngoại lệ toàn cục (`ExceptionHandlingMiddleware`), gắn kết ngữ cảnh `ICurrentUser` và thực thi chính sách phân quyền (RBAC Policies).<br>**Class Naming Conventions:** Hậu tố `*Middleware`, `*Requirement`, `*PolicyProvider`.<br>*Ví dụ:* `ExceptionHandlingMiddleware`, `CurrentUserMiddleware`, `PolicyNames`. |
-| **05** | `BackgroundWorkers` | **Mô tả:** Thực thi các tác vụ nền định kỳ hoặc xử lý tác vụ bất đồng bộ dài hạn không chặn luồng chính (Cron jobs quét tin hết hạn, Outbox pattern quét email/SMS, nén ảnh).<br>**Class Naming Conventions:** Hậu tố `*BackgroundService` hoặc `*Worker` kế thừa `BackgroundService`.<br>*Ví dụ:* `OutboxNotificationWorker`, `JobExpirationWorker`, `ModerationProcessingWorker`. |
-| **06** | `JobAndShift` | **Mô tả:** Quản lý toàn bộ vòng đời tin tuyển dụng part-time của doanh nghiệp: tạo tin, quản lý ca làm việc (`JobTimeSlot`), phân loại ngành nghề, quản lý tiêu chí ứng viên và duyệt tin.<br>**Class Naming Conventions:** Lệnh ghi dùng `*Command` / `*CommandHandler`; Lệnh đọc dùng `*Query` / `*QueryHandler`; Mô hình dữ liệu dùng `*Dto` (Positional Record).<br>*Ví dụ:* `CreateJobPostingCommand`, `GetJobsListQuery`, `JobSummaryDto`, `JobDetailDto`. |
-| **07** | `MatchingAndSchedule` | **Mô tả:** Chứa Matching Engine (BF-05) tính toán điểm tương thích giữa hồ sơ sinh viên và việc làm; xử lý lịch bận/rảnh định kỳ hàng tuần chia theo ô 60 phút và ngày bận đột xuất.<br>**Class Naming Conventions:** Dịch vụ dùng `*Coordinator` / `*Service`; CQRS dùng `*Query`, `*Command`, `*Handler`; Quy tắc dùng `*Rules`.<br>*Ví dụ:* `MatchingCoordinator`, `GetMatchingJobsQuery`, `UpdateWeeklyScheduleCommand`, `JobSeekerPreferenceRules`. |
-| **08** | `ApplicationOffer` | **Mô tả:** Xử lý luồng nộp đơn ứng tuyển (`Apply`), giữ chỗ ca làm, gửi lời mời làm việc (`Offer`), sinh mã bảo mật QR Check-in/Check-out khi hoàn thành ca làm.<br>**Class Naming Conventions:** Commands/Queries dùng `*Command`, `*Query`; Handlers dùng `*Handler`; DTOs dùng `*Dto`; Validators dùng `*Validator`.<br>*Ví dụ:* `ApplyForShiftCommand`, `RespondToOfferCommand`, `ApplicationDto`, `CheckInWithQrCommand`. |
-| **09** | `PaymentQuota` | **Mô tả:** Quản lý gói dịch vụ tin đăng (`Package`), tạo liên kết thanh toán PayOS, cộng/trừ số lượt đăng tin thường/tin khẩn (`RecruiterQuota`) và lưu lịch sử giao dịch.<br>**Class Naming Conventions:** Commands dùng `*Command`; DTOs dùng `*Dto`; Dịch vụ cổng thanh toán dùng `*Service`.<br>*Ví dụ:* `PurchasePackageCommand`, `DeductPostingQuotaCommand`, `PackageDto`, `PaymentStatusDto`. |
-| **10** | `IdentityAuth` | **Mô tả:** Xử lý đăng ký, đăng nhập (mật khẩu & Google OAuth2), cấp phát JWT Access Token / Refresh Token, xác thực số điện thoại OTP và phân quyền 4 role (JobSeeker, Recruiter, Manager, Admin).<br>**Class Naming Conventions:** Lớp thực thể dùng `User`, `Role`; Lệnh xác thực dùng `LoginCommand`, `RegisterCommand`; Token service dùng `ITokenService`.<br>*Ví dụ:* `LoginCommand`, `RegisterCommandHandler`, `AuthDtos`, `JwtTokenService`. |
-| **11** | `CommunityModeration` | **Mô tả:** Quản lý cộng đồng sinh viên chia sẻ kinh nghiệm việc làm (bài viết, bình luận) và kiểm duyệt nội dung tự động thông qua AI (Gemini Flash) kết hợp duyệt thủ công bởi Manager.<br>**Class Naming Conventions:** Commands dùng `*Command`; DTOs dùng `*Dto`; Dịch vụ AI dùng `*AiScanner` / `*ModerationService`.<br>*Ví dụ:* `CreatePostCommand`, `ApproveJobByManagerCommand`, `AiModerationService`, `PostDto`. |
-| **12** | `NotificationOutbox` | **Mô tả:** Lưu trữ tạm thời các sự kiện thông báo vào bảng Outbox trong cùng giao dịch cơ sở dữ liệu để đảm bảo tính nhất quán (Transactional Outbox), sau đó gửi qua FCM, Email, SMS.<br>**Class Naming Conventions:** Thực thể dùng `OutboxMessage`; Dịch vụ xử lý dùng `*OutboxProcessor` / `*NotificationPublisher`.<br>*Ví dụ:* `OutboxMessage`, `NotificationOutboxProcessor`, `SendNotificationCommand`. |
-| **13** | `JobShiftRepository` | **Mô tả:** Tầng truy xuất dữ liệu chuyên biệt cho tin tuyển dụng và ca làm việc; thực thi các truy vấn không gian địa lý NetTopologySuite (`Point`) và lọc đa tiêu chí.<br>**Class Naming Conventions:** Interface có tiền tố `I*Repository`, implementation có hậu tố `*Repository`.<br>*Ví dụ:* `IJobRepository`, `JobRepository`, `IShiftRepository`, `ShiftRepository`. |
-| **14** | `UnitOfWorkContext` | **Mô tả:** Quản lý Transaction cơ sở dữ liệu MySQL, đảm bảo tính toàn vẹn (ACID) khi một use-case cần cập nhật đồng thời nhiều Aggregate Root.<br>**Class Naming Conventions:** Interface `IUnitOfWork`, implementation `UnitOfWork`, DbContext là `CampusJobDbContext`.<br>*Ví dụ:* `IUnitOfWork`, `UnitOfWork`, `CampusJobDbContext`. |
-| **15** | `ApplicationRepository` | **Mô tả:** Tầng lưu trữ dữ liệu đơn ứng tuyển, kiểm tra tình trạng xung đột ca làm việc và thống kê số chỗ trống còn lại trên từng ca.<br>**Class Naming Conventions:** Interface `IApplicationRepository`, implementation `ApplicationRepository`.<br>*Ví dụ:* `IApplicationRepository`, `ApplicationRepository`. |
-| **16** | `PostRepository` | **Mô tả:** Thực hiện truy vấn bài đăng cộng đồng, hỗ trợ phân trang theo con trỏ thời gian (Cursor-based pagination) và đếm lượt tương tác.<br>**Class Naming Conventions:** Interface `IPostRepository`, implementation `PostRepository`.<br>*Ví dụ:* `IPostRepository`, `PostRepository`, `IReportRepository`. |
-| **17** | `ExternalAdapters` | **Mô tả:** Đóng gói mã nguồn kết nối các cổng dịch vụ bên ngoài (PayOS SDK, TrackAsia Geocoding Maps API, SpeedSMS OTP Gateway, Resend Email API).<br>**Class Naming Conventions:** Interface trừu tượng `I*Service` / `I*Client`, implementation `*Adapter` hoặc `*Service`.<br>*Ví dụ:* `PayOSClientAdapter`, `TrackAsiaLocationAdapter`, `SpeedSmsOtpAdapter`, `ResendEmailAdapter`. |
-| **18** | `RedisAndSecurity` | **Mô tả:** Hạ tầng bộ nhớ đệm phân tán Redis (Cache danh mục, Blacklist JWT token revoked, Distributed Lock khi tranh chấp giữ chỗ ca làm) và thuật toán mã hóa dữ liệu nhạy cảm.<br>**Class Naming Conventions:** Hậu tố `*CacheService`, `*DistributedLock`, `*CryptoHelper`.<br>*Ví dụ:* `RedisCacheService`, `DistributedLockManager`, `AesEncryptionHelper`. |
+| :--- | :--- | :--- |
+| 01 | `CampusJob_FrontEnd_Web (src)` | **Mô tả:** Sub-system ứng dụng Web SPA (React 19 + TypeScript + Vite) phục vụ khách vãng lai (`Guest`) và 4 vai trò (`JobSeeker`, `Recruiter`, `Manager`, `Admin`). Giao tiếp với `CampusJob.API` qua HTTPS REST (`axios`) và kênh thông báo thời gian thực (`@microsoft/signalr`).<br><br>**Package & Class Naming Conventions:** Thư mục dùng `lowercase` (`pages`, `components`, `services`, `api`, `utils`, `data`); component/page dùng `PascalCase.tsx`, module API/service/store/util dùng `camelCase.ts`.<br><br>*Ví dụ:* `App.tsx`, `store.ts`, `pages/Jobs.tsx`, `api/client.ts`, `services/realtimeNotifications.ts`. |
+| 02 | `CampusJob_MobileApp (lib)` | **Mô tả:** Sub-system ứng dụng di động đa nền tảng (Flutter + Dart) phục vụ `Guest`, `JobSeeker` và `Recruiter`. Giao tiếp với `CampusJob.API` qua HTTPS REST (`dio`) và sử dụng `ChangeNotifier` (`provider`) để quản lý trạng thái.<br><br>**Package & Class Naming Conventions:** Thư mục và tệp dùng `snake_case` (`screens`, `widgets`, `providers`, `models`, `core`); lớp dùng `PascalCase` kèm hậu tố vai trò (`*Screen`, `*Provider`, `*Dto`, `*Service`).<br><br>*Ví dụ:* `main.dart`, `screens/jobs/job_discovery_screen.dart`, `providers/job_provider.dart`, `core/network/api_client.dart`. |
+| 03 | `CampusJob_Backend (src)` | **Mô tả:** Sub-system máy chủ trung tâm ASP.NET Core (.NET 8) tổ chức theo Clean Architecture với 4 project (`CampusJob.API`, `CampusJob.Application`, `CampusJob.Domain`, `CampusJob.Infrastructure`), áp dụng CQRS và Dependency Inversion.<br><br>**Package & Class Naming Conventions:** Tên project, namespace và lớp dùng `PascalCase` theo cấu trúc `CampusJob.<Layer>.<Package>`.<br><br>*Ví dụ:* `CampusJob.API`, `CampusJob.Application`, `CampusJob.Domain`, `CampusJob.Infrastructure`. |
+| 04 | `CampusJob.API` | **Mô tả:** Tầng Presentation của Backend; tiếp nhận HTTP REST requests, PayOS webhooks và kết nối SignalR, xử lý xác thực/phân quyền, middleware pipeline và làm Composition Root đăng ký Dependency Injection.<br><br>**Class Naming Conventions:** `PascalCase` kèm hậu tố theo vai trò (`*Controller`, `*WebhookController`, `*Hub`, `*Middleware`, `*Extensions`).<br><br>*Ví dụ:* `JobsController`, `PayOSWebhookController`, `NotificationHub`, `ExceptionHandlingMiddleware`. |
+| 05 | `CampusJob.Application` | **Mô tả:** Tầng nghiệp vụ ứng dụng (Use Cases / CQRS); tổ chức 29 module chức năng trong `Features`, định nghĩa các interface hợp đồng trong `Abstractions` và các kiểu dùng chung trong `Common`. Chỉ phụ thuộc vào `CampusJob.Domain`.<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Validator`, `*Dto`, tiền tố `I*` cho interface trong `Abstractions`.<br><br>*Ví dụ:* `GetMatchingJobsQuery`, `GetMatchingJobsHandler`, `CreatePackageCommand`, `ICacheService`. |
+| 06 | `CampusJob.Domain` | **Mô tả:** Tầng lõi nghiệp vụ (Enterprise Business Rules) không phụ thuộc bất kỳ tầng hay thư viện hạ tầng nào; chứa thực thể, đối tượng giá trị, enum, quy tắc miền, dịch vụ miền, sự kiện và ngoại lệ miền.<br><br>**Class Naming Conventions:** Danh từ số ít `PascalCase` cho Entity/Enum; `*Rules`, `*Event`, `*Exception` cho quy tắc, sự kiện và ngoại lệ.<br><br>*Ví dụ:* `Job`, `Application`, `GeoLocation`, `ApplicationTransitionRules`, `MatchingScoreCalculator`. |
+| 07 | `CampusJob.Infrastructure` | **Mô tả:** Tầng hạ tầng triển khai các interface của `CampusJob.Application` và ánh xạ thực thể của `CampusJob.Domain`: EF Core + MySQL (`Persistence`), dịch vụ nền (`BackgroundJobs`), Redis (`Caching`), bảo mật (`Security`), audit (`Logging`), sao lưu/phục hồi (`Backup`/`Restore`) và tích hợp bên thứ ba (`Integrations`).<br><br>**Class Naming Conventions:** `*Repository`, `*Worker`, `*Configuration`, `<Provider>*Service`/`*Client`/`*Gateway`.<br><br>*Ví dụ:* `JobRepository`, `EfUnitOfWork`, `NotificationOutboxWorker`, `PayOSPaymentGateway`, `TrackAsiaLocationService`. |
 
 ---
 
-## 2. Sơ đồ 2: Backend Package Diagram - Clean Architecture View (Full Folder Tree)
+## 2. Backend Sub-system (`2. Backend (CampusJob_Backend)`)
 
-Sơ đồ này mô tả chi tiết cây thư mục và cấu trúc phân gói chuẩn Clean Architecture của giải pháp Backend, bao gồm 4 layer chính của ASP.NET Core (`API`, `Application`, `Domain`, `Infrastructure`) và Microservice AI phụ trợ (`CampusJob_eKYC`).
+Sơ đồ mô tả chi tiết cấu trúc phân gói theo Clean Architecture của `CampusJob_Backend/src`. Quy tắc phụ thuộc tuân thủ chặt chẽ tham chiếu `.csproj`: `CampusJob.API` phụ thuộc `CampusJob.Application` (`<<use>>`, `<<import>>`) và `CampusJob.Infrastructure` (`<<import>>`); `CampusJob.Application` chỉ phụ thuộc `CampusJob.Domain` (`<<import>>`); `CampusJob.Infrastructure` phụ thuộc `CampusJob.Application` và `CampusJob.Domain` (`<<import>>`).
 
-```mermaid
-flowchart TD
-    subgraph API["1. CampusJob.API (Presentation Layer)"]
-        Controllers_CA["Controllers"]
-        Webhooks_CA["Webhooks"]
-        Hubs_CA["Hubs"]
-        Realtime_CA["Realtime"]
-        Middleware_CA["Middleware"]
-        Authorization_CA["Authorization"]
-        Configuration_CA["Configuration"]
-        Extensions_CA["Extensions"]
-    end
-
-    subgraph APP["2. CampusJob.Application (Features & CQRS)"]
-        Identity_CA["Identity"]
-        Jobs_CA["Jobs"]
-        Shifts_CA["Shifts"]
-        JobSeekers_CA["JobSeekers"]
-        Schedules_CA["Schedules & Preferences"]
-        Matching_CA["Matching"]
-        Applications_CA["Applications"]
-        Offers_CA["Offers"]
-        Recruiters_CA["Recruiters"]
-        Payments_CA["Payments & Packages"]
-        Community_CA["Community"]
-        Moderation_CA["Moderation & AIScreening"]
-        Notifications_CA["Notifications"]
-        Abstractions_CA["Abstractions"]
-        Common_CA["Common"]
-    end
-
-    subgraph DOM["3. CampusJob.Domain (Enterprise Business Rules)"]
-        Entities_CA["Entities"]
-        ValueObjects_CA["ValueObjects"]
-        Services_CA["Services"]
-        Events_CA["Events"]
-        Enums_CA["Enums"]
-        Exceptions_CA["Exceptions"]
-        Common_Dom["Common"]
-    end
-
-    subgraph INF["4. CampusJob.Infrastructure (Persistence & External)"]
-        Repos_CA["Persistence.Repositories"]
-        Transactions_CA["Persistence.Transactions"]
-        Configs_CA["Persistence.Configurations"]
-        Caching_CA["Caching"]
-        Security_CA["Security"]
-        BackgroundJobs_CA["BackgroundJobs"]
-        Integrations_CA["Integrations\n(PayOS, Gemini, Resend, TrackAsia, Ekyc)"]
-    end
-
-    subgraph EKYC["5. CampusJob_eKYC (FastAPI AI Microservice)"]
-        EkycApi["app.api.v1"]
-        EkycOcr["app.services.ocr (PaddleOCR)"]
-        EkycFace["app.services.face (DeepFace ArcFace)"]
-    end
-
-    API -->|<<use>>| APP
-    API -->|<<import>>| INF
-    APP -->|<<import>>| DOM
-    INF -->|<<access>>| APP
-    INF -->|<<import>>| DOM
-    INF -->|<<http/rest>>| EKYC
-```
-
-### Bảng Mô Tả Các Package Theo Tầng Kiến Trúc
-
-#### Tầng A: `CampusJob.API` (Presentation Layer)
+### 2.1. Tầng `CampusJob.API` — *Package descriptions*
 
 | No | Package | Description |
-|:--:|:--------|:------------|
-| **01** | `Controllers` | **Mô tả:** Điểm tiếp nhận API Endpoints công khai cho các module nghiệp vụ, định tuyến URL và trả về kết quả chuẩn RFC 7807.<br>**Class Naming Conventions:** Hậu tố `*Controller`.<br>*Ví dụ:* `AuthController`, `JobsController`, `ApplicationsController`, `AdminReportsController`. |
-| **02** | `Webhooks` | **Mô tả:** Tiếp nhận webhook bảo mật từ hệ thống thanh toán và dịch vụ ngoài.<br>**Class Naming Conventions:** Hậu tố `*WebhookHandler` hoặc Action chuyên biệt trong Controller.<br>*Ví dụ:* `PaymentsController.HandlePayOSWebhook`. |
-| **03** | `Hubs` | **Mô tả:** Cung cấp kênh truyền thông thời gian thực SignalR Hub cho thông báo và cập nhật ca làm việc.<br>**Class Naming Conventions:** Hậu tố `*Hub`.<br>*Ví dụ:* `NotificationHub`. |
-| **04** | `Realtime` | **Mô tả:** Đóng gói logic broadcast tin nhắn đến các group người dùng (SeekerGroup, RecruiterGroup).<br>**Class Naming Conventions:** Hậu tố `*RealtimeNotifier` / `*HubService`.<br>*Ví dụ:* `SignalRNotificationService`. |
-| **05** | `Middleware` | **Mô tả:** Các pipeline component chặn lọc HTTP request: Bắt lỗi (`ExceptionHandlingMiddleware`), gắn định danh (`CurrentUserMiddleware`), chống tấn công (RateLimiting).<br>**Class Naming Conventions:** Hậu tố `*Middleware`.<br>*Ví dụ:* `ExceptionHandlingMiddleware`, `PerformanceLoggingMiddleware`. |
-| **06** | `Authorization` | **Mô tả:** Định nghĩa các chính sách phân quyền tùy biến (Policy-based authorization, Claims requirements).<br>**Class Naming Conventions:** Hậu tố `*Requirement`, `*Handler`, hoặc hằng số `PolicyNames`.<br>*Ví dụ:* `JobSeekerOnlyRequirement`, `ManagerOrAdminPolicy`. |
-| **07** | `Configuration` | **Mô tả:** Ánh xạ các section cấu hình từ `appsettings.json` sang strongly-typed classes (Options pattern).<br>**Class Naming Conventions:** Hậu tố `*Options` / `*Settings`.<br>*Ví dụ:* `JwtSettings`, `PayOSSettings`, `TrackAsiaSettings`, `GeminiAiOptions`. |
-| **08** | `Extensions` | **Mô tả:** Các extension methods cấu hình Dependency Injection (`ServiceCollectionExtensions`).<br>**Class Naming Conventions:** Hậu tố `*Extensions`.<br>*Ví dụ:* `DependencyInjection`, `DatabaseExtensions`, `SwaggerExtensions`. |
+| :--- | :--- | :--- |
+| 01 | `Controllers` | **Mô tả:** Điểm tiếp nhận HTTP REST API Endpoints cho tất cả các module nghiệp vụ, định tuyến URL, kiểm tra phân quyền role/policy và chuyển tiếp yêu cầu tới các CQRS Handler ở tầng `CampusJob.Application`.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Controller` kế thừa `ControllerBase`.<br><br>*Ví dụ:* `AuthController`, `JobsController`, `ApplicationsController`, `RecruitersController`, `JobSeekerSchedulesController`, `ModerationController`, `AdminReportsController`. |
+| 02 | `Webhooks` | **Mô tả:** Tiếp nhận và xác thực chữ ký callback bất đồng bộ gửi từ cổng thanh toán PayOS để cập nhật trạng thái giao dịch và cộng hạn mức đăng tin cho Nhà tuyển dụng.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*WebhookController`.<br><br>*Ví dụ:* `PayOSWebhookController`. |
+| 03 | `Hubs` | **Mô tả:** Cung cấp kênh kết nối WebSocket thời gian thực qua ASP.NET Core SignalR để duy trì kết nối người dùng và đẩy thông báo tức thì tới Web client.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Hub` kế thừa `Hub`.<br><br>*Ví dụ:* `NotificationHub`. |
+| 04 | `Realtime` | **Mô tả:** Cài đặt các dịch vụ phát sự kiện thời gian thực từ `CampusJob.Application.Abstractions.Realtime` thông qua `IHubContext<NotificationHub>`.<br><br>**Class Naming Conventions:** `PascalCase`, tiền tố `SignalR*` hoặc hậu tố `*Publisher`.<br><br>*Ví dụ:* `SignalRNotificationPublisher`. |
+| 05 | `Contracts` | **Mô tả:** Định nghĩa các request contract đặc thù cho thao tác upload tệp `multipart/form-data` tại tầng HTTP (`Contracts.Account`, `Contracts.Community`, `Contracts.JobSeekers`).<br><br>**Class Naming Conventions:** `PascalCase`, tiền tố `Upload*` và hậu tố `*Request`.<br><br>*Ví dụ:* `UploadAvatarRequest`, `UploadCvRequest`, `UploadPostImageRequest`, `UploadPortfolioMediaRequest`, `UploadWorkExperienceEvidenceRequest`. |
+| 06 | `Middleware` | **Mô tả:** Các thành phần trong HTTP request pipeline thực hiện bắt ngoại lệ toàn cục, ghi log request và khởi tạo ngữ cảnh audit cho mỗi lượt gọi API.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Middleware`.<br><br>*Ví dụ:* `ExceptionHandlingMiddleware`, `RequestLoggingMiddleware`, `AuditContextMiddleware`. |
+| 07 | `Authorization` | **Mô tả:** Định nghĩa các chính sách và bộ xử lý phân quyền tùy biến theo quyền sở hữu tài nguyên (`Authorization.Policies`, `Authorization.Handlers`).<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Requirement` và `*Handler`.<br><br>*Ví dụ:* `ResourceOwnerRequirement`, `ResourceOwnerHandler`. |
+| 08 | `Filters` | **Mô tả:** Các Action Filter kiểm tra điều kiện đầu vào chuyên biệt trước khi thực thi controller action.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Attribute` hoặc `*Filter`.<br><br>*Ví dụ:* `AnalyticsQueryValidationAttribute`. |
+| 09 | `Services` | **Mô tả:** Các dịch vụ gắn trực tiếp với `HttpContext` như trích xuất thông tin người dùng hiện tại từ JWT claims, ghi nhận ngữ cảnh HTTP audit và xuất dữ liệu CSV.<br><br>**Class Naming Conventions:** `PascalCase` theo chức năng cụ thể.<br><br>*Ví dụ:* `CurrentUser`, `HttpAudit`, `AnalyticsCsvWriter`. |
+| 10 | `Configuration` | **Mô tả:** Cấu hình CORS, bộ lọc schema Swagger/OpenAPI cho các command phức tạp và cấu hình thư mục sao lưu cục bộ.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Configuration` hoặc `*SchemaFilter`.<br><br>*Ví dụ:* `CorsConfiguration`, `LocalBackupConfiguration`, `JobSeekerCommandSchemaFilter`. |
+| 11 | `Extensions` | **Mô tả:** Các lớp static chứa extension methods cho `IServiceCollection` để đăng ký Authentication, Authorization, SignalR và dịch vụ ứng dụng vào DI Container.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Extensions`.<br><br>*Ví dụ:* `ServiceCollectionExtensions`, `AuthenticationExtensions`, `AuthorizationExtensions`, `SignalRExtensions`. |
 
-#### Tầng B: `CampusJob.Application` (Features & CQRS)
-
-| No | Package | Description |
-|:--:|:--------|:------------|
-| **09** | `Identity` | **Mô tả:** Quản lý xác thực người dùng, đổi mật khẩu, xác minh email, refresh JWT token.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br>*Ví dụ:* `LoginCommand`, `RegisterCommand`, `ChangePasswordCommand`. |
-| **10** | `Jobs` | **Mô tả:** Nghiệp vụ đăng tin, tìm kiếm, lọc đa tiêu chí, xem chi tiết và quản lý trạng thái tin tuyển dụng.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br>*Ví dụ:* `CreateJobPostingCommand`, `GetJobsListQuery`, `GetJobDetailQuery`. |
-| **11** | `Shifts` | **Mô tả:** Quản lý thông tin chi tiết từng ca làm việc, số lượng tuyển, giờ bắt đầu/kết thúc và địa điểm ca.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br>*Ví dụ:* `GetShiftsByJobQuery`, `UpdateShiftVacanciesCommand`. |
-| **12** | `JobSeekers` | **Mô tả:** Quản lý hồ sơ ứng viên sinh viên: thông tin cá nhân, tiểu sử, kỹ năng, portfolio và CV đính kèm.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br>*Ví dụ:* `UpdateJobSeekerProfileCommand`, `UploadPortfolioMediaCommand`. |
-| **13** | `Schedules & Preferences` | **Mô tả:** Cài đặt lịch bận định kỳ hàng tuần 60 phút, ngày bận đột xuất và trọng số ưu tiên tìm việc (ngành, lương, khoảng cách).<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Rules`.<br>*Ví dụ:* `UpdateWeeklyScheduleCommand`, `UpdateJobSeekerPreferencesCommand`. |
-| **14** | `Matching` | **Mô tả:** Thuật toán tính toán điểm tương thích giữa nhu cầu của sinh viên và tin tuyển dụng (Matching Score).<br>**Class Naming Conventions:** `*Coordinator`, `*Query`, `*Handler`, `*Dto`.<br>*Ví dụ:* `MatchingCoordinator`, `GetMatchingJobsQuery`, `MatchingJobDto`. |
-| **15** | `Applications` | **Mô tả:** Tiếp nhận đơn ứng tuyển, kiểm tra xung đột lịch học, rút đơn ứng tuyển và duyệt hồ sơ.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Validator`.<br>*Ví dụ:* `ApplyForShiftCommand`, `WithdrawApplicationCommand`, `ApplyForShiftValidator`. |
-| **16** | `Offers` | **Mô tả:** Quy trình gửi đề nghị làm việc từ nhà tuyển dụng, chấp nhận hoặc từ chối offer, tạo mã check-in.<br>**Class Naming Conventions:** `*Command`, `*Handler`, `*Dto`.<br>*Ví dụ:* `SendJobOfferCommand`, `AcceptJobOfferCommand`, `JobOfferDto`. |
-| **17** | `Recruiters` | **Mô tả:** Quản lý hồ sơ công ty, thông tin đại diện pháp lý, địa chỉ trụ sở và số dư lượt đăng tin.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br>*Ví dụ:* `UpdateCompanyProfileCommand`, `GetRecruiterProfileQuery`. |
-| **18** | `Payments & Packages` | **Mô tả:** Xử lý mua gói dịch vụ tuyển dụng, tạo thanh toán qua PayOS và cộng hạn mức tin đăng.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br>*Ví dụ:* `PurchasePackageCommand`, `CancelPaymentCommand`, `PackageDto`. |
-| **19** | `Community` | **Mô tả:** Đăng bài, bình luận, tương tác giữa cộng đồng sinh viên về các địa điểm làm việc part-time.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br>*Ví dụ:* `CreatePostCommand`, `AddCommentCommand`, `GetCommunityPostsQuery`. |
-| **20** | `Moderation & AIScreening` | **Mô tả:** Kiểm duyệt tự động nội dung tin tuyển dụng bằng AI và giao diện kiểm duyệt cho Manager.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Service`.<br>*Ví dụ:* `ScreenJobWithAiCommand`, `ApproveJobByManagerCommand`. |
-| **21** | `Notifications` | **Mô tả:** Quản lý danh sách thông báo gửi đến người dùng, đánh dấu đã đọc và xóa thông báo.<br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br>*Ví dụ:* `GetNotificationsQuery`, `MarkAsReadCommand`, `NotificationDto`. |
-| **22** | `Abstractions` | **Mô tả:** Khai báo các interface hợp đồng của tầng Application để Infrastructure hiện thực hóa (DIP).<br>**Class Naming Conventions:** Tiền tố `I*` (Interface).<br>*Ví dụ:* `IJobRepository`, `IUnitOfWork`, `ICurrentUser`, `IPayOSService`. |
-| **23** | `Common` | **Mô tả:** Các lớp cơ sở dùng chung: Result Pattern, Mô hình phân trang `PaginatedResult<T>`, danh mục mã lỗi `ErrorCode`.<br>**Class Naming Conventions:** `Result`, `Result<T>`, `ErrorCode`, `AppException`.<br>*Ví dụ:* `Result<T>`, `PaginatedResult<T>`, `ErrorCode`, `AppException`. |
-
-#### Tầng C: `CampusJob.Domain` (Enterprise Business Rules)
+### 2.2. Tầng `CampusJob.Application` — *Package descriptions*
 
 | No | Package | Description |
-|:--:|:--------|:------------|
-| **24** | `Entities` | **Mô tả:** Các thực thể nghiệp vụ cốt lõi có định danh độc lập, biểu diễn các bảng trong CSDL MySQL.<br>**Class Naming Conventions:** Danh từ số ít theo chuẩn PascalCase.<br>*Ví dụ:* `Job`, `JobTimeSlot`, `Application`, `JobSeeker`, `Recruiter`, `User`. |
-| **25** | `ValueObjects` | **Mô tả:** Các đối tượng giá trị bất biến, định danh bằng thuộc tính thay vì Id (Tọa độ GPS, Khoảng lương, Giờ làm).<br>**Class Naming Conventions:** PascalCase `record` hoặc `class`.<br>*Ví dụ:* `GeoLocation`, `SalaryRange`, `WorkShiftTime`. |
-| **26** | `Services` | **Mô tả:** Các dịch vụ nghiệp vụ nội tại của Domain liên quan đến nhiều thực thể cùng lúc.<br>**Class Naming Conventions:** Hậu tố `*DomainService`.<br>*Ví dụ:* `JobPublicationRules`, `SalaryCalculationDomainService`. |
-| **27** | `Events` | **Mô tả:** Các sự kiện miền (Domain Events) phát sinh khi trạng thái của Aggregate thay đổi.<br>**Class Naming Conventions:** Thì quá khứ `*Event` / `*DomainEvent`.<br>*Ví dụ:* `JobCreatedDomainEvent`, `ApplicationConfirmedDomainEvent`. |
-| **28** | `Enums` | **Mô tả:** Các tập hằng số định danh trạng thái nghiệp vụ.<br>**Class Naming Conventions:** PascalCase số ít.<br>*Ví dụ:* `JobStatus`, `ApplicationStatus`, `UserRole`, `ShiftType`, `AiModerationStatus`. |
-| **29** | `Exceptions` | **Mô tả:** Các ngoại lệ đặc thù của quy tắc nghiệp vụ tầng Domain.<br>**Class Naming Conventions:** Hậu tố `*DomainException`.<br>*Ví dụ:* `InvalidScheduleException`, `ShiftOverbookedException`. |
-| **30** | `Common` | **Mô tả:** Các lớp cơ sở nền tảng cho Entity (`BaseEntity`, `AggregateRoot`, `AuditableEntity`).<br>**Class Naming Conventions:** Tiền tố `Base*` hoặc `I*`.<br>*Ví dụ:* `BaseEntity<TKey>`, `IAuditableEntity`, `ISoftDeletable`. |
+| :--- | :--- | :--- |
+| 12 | `Features.Authentication` / `Features.Identity` | **Mô tả:** Xử lý nghiệp vụ đăng ký, đăng nhập mật khẩu và Google OAuth, xác thực email OTP, quên/đổi mật khẩu, làm mới và thu hồi phiên JWT.<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Rules`, `*Dto`.<br><br>*Ví dụ:* `ChangePasswordCommand`, `ChangePasswordHandler`, `AuthValidationRules`. |
+| 13 | `Features.Account` / `Features.Users` | **Mô tả:** Quản lý thông tin tài khoản cá nhân (cập nhật hồ sơ, tải ảnh đại diện) và các thao tác quản trị tài khoản/trạng thái người dùng của Admin & Manager.<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Rules`.<br><br>*Ví dụ:* `UpdateMyProfileCommand`, `UpdateMyProfileHandler`, `UploadAvatarCommand`, `CreateUserAccountCommand`, `UserAccountStatusRules`. |
+| 14 | `Features.Jobs` / `Features.Shifts` / `Features.SavedJobs` | **Mô tả:** Quản lý toàn bộ vòng đời tin tuyển dụng (tạo, cập nhật, lọc/tìm kiếm, chi tiết, tin nổi bật), khung giờ ca làm việc và danh sách tin tuyển dụng đã lưu của sinh viên.<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`, `*Policy`.<br><br>*Ví dụ:* `JobAvailability`, `JobAiModeration`, `CandidateContactPolicy`, `SaveJobHandler`, `RemoveSavedJobHandler`, `SavedJobDto`. |
+| 15 | `Features.Categories` / `Features.Locations` | **Mô tả:** Truy vấn danh mục ngành nghề và chuyển đổi/định vị tọa độ địa chỉ làm việc (geocoding & chuẩn hóa địa giới hành chính).<br><br>**Class Naming Conventions:** `*Query`, `*Handler`, `*Dto`.<br><br>*Ví dụ:* `GetCategoriesHandler`, `CategoryDto`, `GeocodeAddressHandler`, `ConvertAddressHandler`, `ConvertAddressResultDto`. |
+| 16 | `Features.JobSeekers` | **Mô tả:** Quản lý hồ sơ ứng viên sinh viên: tiểu sử, kỹ năng, CV PDF, portfolio media, kinh nghiệm làm việc và tệp minh chứng kèm theo.<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br><br>*Ví dụ:* `DeleteCvCommand`, `DeleteCvHandler`, `PortfolioCreationIdempotency`. |
+| 17 | `Features.Schedules` / `Features.Preferences` | **Mô tả:** Quản lý lịch rảnh định kỳ theo ngày/khung giờ, ngày bận đột xuất và thiết lập tiêu chí/trọng số ưu tiên tìm việc (ngành nghề, lương, khoảng cách, lịch).<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Rules`.<br><br>*Ví dụ:* `AddSpecificBusyDateCommand`, `AddSpecificBusyDateHandler`, `JobSeekerScheduleRules`, `UpdateJobSeekerPreferencesCommand`, `JobSeekerPreferenceRules`. |
+| 18 | `Features.Matching` | **Mô tả:** Điều phối tính điểm tương thích giữa tin tuyển dụng với lịch rảnh và tiêu chí ưu tiên của sinh viên bằng thuật toán chấm điểm theo trọng số.<br><br>**Class Naming Conventions:** `*Query`, `*Handler`, `*Dto`.<br><br>*Ví dụ:* `GetMatchingJobsQuery`, `GetMatchingJobsHandler`, `MatchingJobDto`. |
+| 19 | `Features.Applications` / `Features.Offers` | **Mô tả:** Xử lý nộp đơn ứng tuyển, kiểm tra xung đột ca làm, chuyển trạng thái đơn, gửi/phản hồi/hết hạn lời mời nhận ca (`Offer`) và hoàn tất ca làm việc.<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Policy`, `*Calculator`.<br><br>*Ví dụ:* `ApplicationTransitions`, `ApplicationWorkSchedule`, `OfferDeadlinePolicy`, `OfferImpactCalculator`, `ExpireJobOfferHandler`. |
+| 20 | `Features.Recruiters` | **Mô tả:** Quản lý hồ sơ doanh nghiệp/Nhà tuyển dụng, xác minh CCCD qua QR/thông tin định danh và quy trình nộp/duyệt hồ sơ xác minh NTD 3 loại (cá nhân, hộ kinh doanh, doanh nghiệp).<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Dto`.<br><br>*Ví dụ:* `UpdateMyRecruiterProfileCommand`, `UpdateMyRecruiterProfileHandler`, `VerifyRecruiterEkycCommand`, `VerifyRecruiterEkycHandler`. |
+| 21 | `Features.Payments` / `Features.Packages` | **Mô tả:** Quản lý gói dịch vụ đăng tin, khởi tạo/hủy liên kết thanh toán PayOS, cộng trừ hạn mức đăng tin và lịch sử giao dịch.<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Validator`.<br><br>*Ví dụ:* `CreatePackageCommand`, `CreatePackageHandler`, `CreatePackageValidator`, `CancelPaymentCommand`, `CancelPaymentHandler`. |
+| 22 | `Features.Community` / `Features.Reviews` / `Features.Report` | **Mô tả:** Quản lý bài đăng/bình luận/lượt thích cộng đồng sinh viên, đánh giá hai chiều sau ca làm việc và gửi/xử lý báo cáo vi phạm.<br><br>**Class Naming Conventions:** `*Command`, `*Query`, `*Handler`, `*Validator`, `*Dto`.<br><br>*Ví dụ:* `CreateCommentCommand`, `CreateCommentHandler`, `CreateReportCommand`, `CreateReportHandler`, `ReviewDto`, `ReviewsResponseDto`. |
+| 23 | `Features.Moderation` / `Features.AIScreening` / `Features.AIModerationPolicies` | **Mô tả:** Thực thi kiểm duyệt nội dung tin tuyển dụng/bài viết kết hợp AI (Gemini) và Manager, cùng quản lý cấu hình chính sách kiểm duyệt AI.<br><br>**Class Naming Conventions:** `*Command`, `*Handler`, `*Validator`.<br><br>*Ví dụ:* `AnalyzeJobCommand`, `AnalyzeJobHandler`, `AnalyzeContentPostHandler`, `CreateAIModerationPolicyCommand`, `CreateAIModerationPolicyHandler`. |
+| 24 | `Features.CandidateEvaluations` / `Features.Analytics` | **Mô tả:** Đánh giá ứng viên theo tiêu chí tuyển dụng và tổng hợp số liệu thống kê/báo cáo cho Recruiter, Manager và Admin.<br><br>**Class Naming Conventions:** `*Handler`, `*Builder`, `*Guard`, `*Query`, `*Validator`.<br><br>*Ví dụ:* `ProcessAiScreeningTasksHandler`, `CandidateEvaluationInputBuilder`, `AnalyticsAccessGuard`, `AnalyticsDateRangeQuery`, `AnalyticsQueryValidator`. |
+| 25 | `Features.Notifications` / `Features.BackupAndRestore` / `Features.SystemLog` | **Mô tả:** Điều phối thông báo (bao gồm broadcast của Admin và outbox event), quản lý sao lưu/phục hồi dữ liệu và lọc/xem chi tiết nhật ký hệ thống.<br><br>**Class Naming Conventions:** `*Command`, `*Policy`, `*Event`, `*Guard`, `*Dto`, `*Filters`.<br><br>*Ví dụ:* `BroadcastNotificationCommand`, `NotificationDispatchPolicy`, `NotificationOutboxEvent`, `BackupHistoryAccessGuard`, `SystemLogListItemDto`, `SystemLogDetailDto`. |
+| 26 | `Abstractions` | **Mô tả:** Khai báo toàn bộ các interface hợp đồng (`Persistence`, `Security`, `Caching`, `Realtime`, `ExternalServices`, `Common`) để `CampusJob.Infrastructure` và `CampusJob.API` cài đặt theo Dependency Inversion.<br><br>**Class Naming Conventions:** Tiền tố `I*` + `PascalCase`.<br><br>*Ví dụ:* `ICacheService`, `IClock`, `ICurrentUser`, `ISystemAudit`, `IAIClient`, `IEmailSender`, `ICandidateDocumentReader`. |
+| 27 | `Common` | **Mô tả:** Các lớp nền tảng dùng chung toàn tầng Application (`Behaviors`, `Exceptions`, `Logging`, `Models`, `Results`, `Security`, `Time`, `Validation`).<br><br>**Class Naming Conventions:** `PascalCase`, ngoại lệ dùng hậu tố `*Exception`.<br><br>*Ví dụ:* `AppException`, `ErrorCode`, `ErrorType`, `NotFoundException`, `ForbiddenException`, `ValidationException`, `ListFilters`. |
 
-#### Tầng D: `CampusJob.Infrastructure` (Persistence & Adapters)
-
-| No | Package | Description |
-|:--:|:--------|:------------|
-| **31** | `Persistence.Repositories` | **Mô tả:** Cài đặt cụ thể các truy vấn Entity Framework Core tới cơ sở dữ liệu MySQL.<br>**Class Naming Conventions:** Hậu tố `*Repository` kế thừa interface tương ứng.<br>*Ví dụ:* `JobRepository`, `ApplicationRepository`, `JobSeekerRepository`, `UserRepository`. |
-| **32** | `Persistence.Transactions` | **Mô tả:** Triển khai Unit of Work điều phối lưu dữ liệu an toàn và quản lý commit giao dịch.<br>**Class Naming Conventions:** Hậu tố `*UnitOfWork`.<br>*Ví dụ:* `UnitOfWork`, `TransactionScopeFactory`. |
-| **33** | `Persistence.Configurations` | **Mô tả:** Cấu hình Fluent API ánh xạ Entity sang bảng MySQL (Khóa chính, quan hệ 1-N, N-N, Index B-tree, Spatial Index).<br>**Class Naming Conventions:** Hậu tố `*Configuration` kế thừa `IEntityTypeConfiguration<T>`.<br>*Ví dụ:* `JobConfiguration`, `ApplicationConfiguration`, `UserConfiguration`. |
-| **34** | `Caching` | **Mô tả:** Quản lý lưu trữ tạm thời bằng Redis, thiết lập thời gian hết hạn (TTL) và xóa cache theo tag/key pattern.<br>**Class Naming Conventions:** Hậu tố `*CacheService`.<br>*Ví dụ:* `RedisCacheService`, `DistributedCacheExtensions`. |
-| **35** | `Security` | **Mô tả:** Cài đặt sinh và xác thực mã JWT, mã hóa bcrypt mật khẩu, mã hóa AES cho số CCCD và dữ liệu nhạy cảm.<br>**Class Naming Conventions:** Hậu tố `*Service` / `*Helper`.<br>*Ví dụ:* `JwtTokenService`, `PasswordHasher`, `AesEncryptionService`. |
-| **36** | `BackgroundJobs` | **Mô tả:** Cấu hình Background Workers chạy bằng Hosted Service hoặc Quartz/Hangfire định kỳ.<br>**Class Naming Conventions:** Hậu tố `*Job` / `*Worker`.<br>*Ví dụ:* `OutboxNotificationWorker`, `JobExpirationCheckWorker`. |
-| **37** | `Integrations.PayOS` | **Mô tả:** Tích hợp SDK cổng thanh toán PayOS để tạo payment link và verify webhook signature.<br>**Class Naming Conventions:** Tiền tố `PayOS*`.<br>*Ví dụ:* `PayOSClientAdapter`, `PayOSSettings`. |
-| **38** | `Integrations.Gemini` | **Mô tả:** Tích hợp Google Gemini API để rà quét kiểm duyệt từ ngữ độc hại, lừa đảo trong tin tuyển dụng.<br>**Class Naming Conventions:** Tiền tố `Gemini*`.<br>*Ví dụ:* `GeminiContentModerationClient`, `GeminiAiOptions`. |
-| **39** | `Integrations.ResendSms` | **Mô tả:** Cổng tích hợp gửi tin nhắn SMS OTP qua SpeedSMS và gửi email thông báo qua Resend API.<br>**Class Naming Conventions:** Hậu tố `*Service` / `*Sender`.<br>*Ví dụ:* `SpeedSmsService`, `ResendEmailSender`. |
-| **40** | `Integrations.TrackAsia` | **Mô tả:** Tích hợp dịch vụ bản đồ số TrackAsia (Geocoding địa chỉ thành tọa độ GPS, Reverse Geocoding, tính khoảng cách).<br>**Class Naming Conventions:** Tiền tố `TrackAsia*`.<br>*Ví dụ:* `TrackAsiaMapClient`, `TrackAsiaSettings`. |
-| **41** | `Integrations.Ekyc` | **Mô tả:** HTTP Client giao tiếp với microservice Python FastAPI để nhận dạng CCCD và đối khớp khuôn mặt ứng viên.<br>**Class Naming Conventions:** Tiền tố `Ekyc*`.<br>*Ví dụ:* `EkycHttpClientAdapter`, `EkycOptions`. |
-
-#### Tầng E: `CampusJob_eKYC` (Python FastAPI AI Microservice)
+### 2.3. Tầng `CampusJob.Domain` — *Package descriptions*
 
 | No | Package | Description |
-|:--:|:--------|:------------|
-| **42** | `app.api.v1` | **Mô tả:** Cung cấp các endpoint REST tiếp nhận ảnh CCCD mặt trước/sau và ảnh chân dung selfie để xác thực danh tính.<br>**Class Naming Conventions:** Hậu tố `*router.py` hoặc `*endpoint.py`.<br>*Ví dụ:* `ekyc_router.py`, `schemas.py`. |
-| **43** | `app.services.ocr` | **Mô tả:** Đóng gói mô hình học sâu PaddleOCR / VietOCR trích xuất họ tên, số CCCD, ngày sinh, quê quán từ ảnh giấy tờ.<br>**Class Naming Conventions:** Hậu tố `*service.py` / `*extractor.py`.<br>*Ví dụ:* `ocr_service.py`, `paddle_ocr_engine.py`. |
-| **44** | `app.services.face` | **Mô tả:** Đóng gói mô hình DeepFace (ArcFace/Facenet) tính toán vector đặc trưng và so sánh khoảng cách khuôn mặt (Face Verification).<br>**Class Naming Conventions:** Hậu tố `*matcher.py` / `*service.py`.<br>*Ví dụ:* `face_matching_service.py`, `liveness_detector.py`. |
+| :--- | :--- | :--- |
+| 28 | `Entities` | **Mô tả:** Các thực thể nghiệp vụ cốt lõi có định danh độc lập, biểu diễn mô hình dữ liệu và bất biến của hệ thống CampusJob.<br><br>**Class Naming Conventions:** Danh từ số ít `PascalCase`.<br><br>*Ví dụ:* `User`, `Role`, `Job`, `JobTimeSlot`, `JobRecurringShift`, `Application`, `JobSeeker`, `Recruiter`, `RecruiterVerificationRequest`, `Package`, `Post`, `NotificationOutbox`. |
+| 29 | `ValueObjects` | **Mô tả:** Các đối tượng giá trị bất biến được so sánh theo giá trị thuộc tính thay vì khóa định danh.<br><br>**Class Naming Conventions:** Danh từ `PascalCase`.<br><br>*Ví dụ:* `GeoLocation`, `Money`, `TimeRange`. |
+| 30 | `Enums` | **Mô tả:** Tập hợp các kiểu liệt kê định danh trạng thái, vai trò và phân loại nghiệp vụ dùng thống nhất toàn hệ thống.<br><br>**Class Naming Conventions:** Danh từ số ít `PascalCase`.<br><br>*Ví dụ:* `UserRole`, `AccountStatus`, `JobStatus`, `JobType`, `SalaryType`, `ApplicationStatus`, `RecruiterVerificationStatus`, `PaymentStatus`, `PostType`. |
+| 31 | `Rules` | **Mô tả:** Tập các quy tắc nghiệp vụ thuần của miền (chuyển trạng thái đơn, điều kiện xuất bản tin, tiêu chí tuyển dụng, xác minh NTD, khung giờ ca và chấm điểm tin nổi bật).<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Rules` hoặc `*Scoring`.<br><br>*Ví dụ:* `ApplicationTransitionRules`, `ApplicationTargetRules`, `JobPublicationRules`, `JobCriteriaRules`, `RecruiterVerificationRules`, `ShiftTimeRules`, `FeaturedJobScoring`. |
+| 32 | `Services` | **Mô tả:** Các dịch vụ nghiệp vụ thuần xử lý logic tính toán liên quan nhiều thực thể mà không phụ thuộc cơ sở dữ liệu hay I/O.<br><br>**Class Naming Conventions:** Danh từ mô tả tác vụ `PascalCase` (`*Calculator`, `*Normalizer`, `*Checker`).<br><br>*Ví dụ:* `MatchingScoreCalculator`, `SalaryNormalizer`, `ScheduleConflictChecker`. |
+| 33 | `Events` | **Mô tả:** Các sự kiện miền (Domain Events) phát sinh khi trạng thái của thực thể nghiệp vụ có thay đổi quan trọng.<br><br>**Class Naming Conventions:** Thì quá khứ `PascalCase`, hậu tố `*Event`.<br><br>*Ví dụ:* `ApplicationStatusChangedEvent`, `OfferConfirmedEvent`, `PaymentVerifiedEvent`. |
+| 34 | `Exceptions` | **Mô tả:** Các ngoại lệ đặc thù được ném ra khi vi phạm quy tắc bất biến tại tầng Domain.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Exception`.<br><br>*Ví dụ:* `DomainException`, `InvalidApplicationTransitionException`. |
+| 35 | `Common` | **Mô tả:** Lớp cơ sở dùng chung cho toàn bộ thực thể trong tầng Domain.<br><br>**Class Naming Conventions:** Tiền tố `Base*`.<br><br>*Ví dụ:* `BaseEntity`. |
+
+### 2.4. Tầng `CampusJob.Infrastructure` — *Package descriptions*
+
+| No | Package | Description |
+| :--- | :--- | :--- |
+| 36 | `Persistence.Repositories` | **Mô tả:** Triển khai cụ thể các interface repository bằng Entity Framework Core truy vấn MySQL (hỗ trợ truy vấn không gian địa lý, phân trang, tổng hợp analytics).<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Repository` (hoặc `*Service` cho dịch vụ truy vấn tổng hợp).<br><br>*Ví dụ:* `JobRepository`, `ApplicationRepository`, `RecruiterRepository`, `RecruiterVerificationRepository`, `NotificationOutboxRepository`, `AnalyticsRepository`. |
+| 37 | `Persistence.Transactions` | **Mô tả:** Triển khai mẫu Unit of Work quản lý giao dịch cơ sở dữ liệu EF Core đảm bảo tính toàn vẹn ACID.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*UnitOfWork`.<br><br>*Ví dụ:* `EfUnitOfWork`. |
+| 38 | `Persistence.Configurations` | **Mô tả:** Cấu hình Fluent API ánh xạ Entity của Domain sang bảng/cột/khóa ngoại/chỉ mục và bộ chuyển đổi Enum của MySQL.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Configuration` hoặc `*Converter`.<br><br>*Ví dụ:* `SchemaModelConfiguration`, `RecruiterVerificationConfiguration`, `JobSeekerWorkExperienceConfiguration`, `DatabaseEnumConverter`. |
+| 39 | `Persistence.Migrations` | **Mô tả:** Lưu trữ lịch sử các bản EF Core Code-First Migrations quản lý tiến hóa lược đồ cơ sở dữ liệu MySQL.<br><br>**Class Naming Conventions:** `<Timestamp>_<PascalCaseMigrationName>.cs`.<br><br>*Ví dụ:* `20261025162043_AddRecruiterEkycSecurityFields`. |
+| 40 | `BackgroundJobs` | **Mô tả:** Các dịch vụ nền chạy định kỳ (`BackgroundService`) xử lý Transactional Outbox thông báo, kiểm duyệt AI, sàng lọc ứng viên, hết hạn tin/offer/thanh toán, tổng hợp thống kê và sao lưu/phục hồi.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Worker`, `*Options`, `*Formatter`.<br><br>*Ví dụ:* `NotificationOutboxWorker`, `AIModerationWorker`, `AIScreeningWorker`, `JobExpirationWorker`, `OfferExpirationWorker`, `PaymentExpirationWorker`, `DatabaseBackupWorker`. |
+| 41 | `Caching` | **Mô tả:** Cài đặt bộ nhớ đệm phân tán Redis để giảm tải truy vấn cơ sở dữ liệu và lưu trạng thái tạm có TTL.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*CacheService`.<br><br>*Ví dụ:* `RedisCacheService`. |
+| 42 | `Security` | **Mô tả:** Triển khai sinh/xác thực JWT token, băm mật khẩu, quản lý phiên đăng nhập trên Redis, phát hiện spam bất thường và mã hóa/băm 3 lớp số CCCD (HMAC-SHA256 + AES-256-GCM).<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Service`, `*Options`, `*Hasher`, `*Tracker`.<br><br>*Ví dụ:* `TokenService`, `PasswordHasher`, `RedisAuthSessionService`, `RedisAnomalySpamTracker`, `CccdSecurityService`, `CccdSecurityOptions`. |
+| 43 | `Logging` | **Mô tả:** Ghi nhận audit hệ thống, audit thao tác nghiệp vụ, audit gọi dịch vụ ngoài và interceptor bắt sự kiện giao dịch EF Core.<br><br>**Class Naming Conventions:** `PascalCase`, hậu tố `*Audit`, `*Interceptor`, `*Job`.<br><br>*Ví dụ:* `SystemAudit`, `OperationAudit`, `ExternalAudit`, `AuditTransactionInterceptor`, `AuditJob`. |
+| 44 | `Backup` / `Restore` / `Common` | **Mô tả:** Engine thực thi sao lưu và khôi phục cơ sở dữ liệu MySQL cùng lớp cài đặt đồng hồ hệ thống chuẩn UTC.<br><br>**Class Naming Conventions:** `MySqlDatabase*Engine`, `*Options`, `SystemClock`.<br><br>*Ví dụ:* `MySqlDatabaseBackupEngine`, `MySqlDatabaseRestoreEngine`, `BackupOption`, `RestoreOptions`, `SystemClock`. |
+| 45 | `Integrations.PayOS` | **Mô tả:** Adapter tích hợp cổng thanh toán PayOS để tạo liên kết thanh toán gói đăng tin và kiểm tra tính hợp lệ chữ ký webhook.<br><br>**Class Naming Conventions:** Tiền tố `PayOS*`.<br><br>*Ví dụ:* `PayOSPaymentGateway`. |
+| 46 | `Integrations.Gemini` | **Mô tả:** Adapter gọi Google Gemini API để phân tích kiểm duyệt nội dung tin tuyển dụng/cộng đồng và đánh giá hồ sơ ứng viên theo tiêu chí.<br><br>**Class Naming Conventions:** Tiền tố `Gemini*`.<br><br>*Ví dụ:* `GeminiAIClient`, `GeminiCandidateEvaluationClient`, `GeminiOptions`. |
+| 47 | `Integrations.TrackAsia` / `Integrations.Cloudinary` | **Mô tả:** Tích hợp TrackAsia Maps API (geocoding & chuẩn hóa địa chỉ) và Cloudinary (lưu trữ ảnh công khai và tài liệu bảo mật CV/xác minh NTD/minh chứng kinh nghiệm).<br><br>**Class Naming Conventions:** Tiền tố `TrackAsia*` / `Cloudinary*`.<br><br>*Ví dụ:* `TrackAsiaLocationService`, `TrackAsiaSettings`, `CloudinaryFileStorage`, `CloudinaryProtectedDocumentStorage`, `CloudinaryRecruiterVerificationDocumentStorage`. |
+| 48 | `Integrations.Google` | **Mô tả:** Xác thực Google ID Token và quản lý challenge/ticket trên Redis cho luồng đăng nhập Google OAuth 2.0.<br><br>**Class Naming Conventions:** Tiền tố `Google*` hoặc `RedisGoogle*`.<br><br>*Ví dụ:* `GoogleTokenVerifier`, `GoogleAuthOptions`, `RedisGoogleLoginChallengeService`, `RedisGoogleSignInTicketStore`. |
+| 49 | `Integrations.Resend` / `Integrations.Smtp` / `Integrations.SpeedSms` / `Integrations.Firebase` | **Mô tả:** Các adapter gửi thông báo đa kênh gồm Email (Resend API / Gmail SMTP), tin nhắn SMS OTP (SpeedSMS) và thông báo đẩy (Firebase).<br><br>**Class Naming Conventions:** Tiền tố tên nhà cung cấp + `*Sender` / `*Settings`.<br><br>*Ví dụ:* `ResendEmailSender`, `SmtpEmailSender`, `SpeedSmsSender`, `FirebasePushSender`. |
 
 ---
 
-## 3. Sơ đồ 3: Frontend Web Package Diagram (ReactJS Web App)
+## 3. Web Frontend Sub-system (`3. Frontend Web (CampusJob_FrontEnd_Web)`)
 
-Sơ đồ mô tả cấu trúc ứng dụng web ReactJS ([CampusJob_FrontEnd_Web](file:///F:/ProjectCampusJob/CampusJob_FrontEnd_Web)) theo 3 phân tầng: **Web Presentation** (giao diện 4 vai trò người dùng), **State & Feature Modules** (quản lý trạng thái và nghiệp vụ cục bộ), và **Web Data & Core** (client hạ tầng giao tiếp mạng, bảo mật và lưu trữ).
+Sơ đồ mô tả cấu trúc ứng dụng Web SPA ReactJS + TypeScript tại `CampusJob_FrontEnd_Web/src`, tổ chức theo luồng phụ thuộc rõ ràng từ trang giao diện (`pages`) & thành phần UI (`components`) xuống lớp điều phối/trạng thái (`src`, `store`, `services`) và tầng giao tiếp dữ liệu/tiện ích (`api`, `utils`, `data`).
 
-```mermaid
-flowchart TD
-    subgraph Pres["1. Web Presentation (Pages & Layouts)"]
-        SeekerPortal["JobSeekerPortal"]
-        RecruiterPortal["RecruiterPortal"]
-        ManagerPortal["ManagerPortal"]
-        AdminPortal["AdminPortal"]
-        CommunityView["CommunityView"]
-        AuthSharedView["AuthSharedView"]
-    end
-
-    subgraph State["2. State & Feature Modules (Zustand & Business Logic)"]
-        JobMatching["JobMatching"]
-        RecruitmentOffer["RecruitmentOffer"]
-        PackagePayment["PackagePayment"]
-        ModerationAdmin["ModerationAdmin"]
-        AuthSession["AuthSession"]
-        ScheduleAndPreference["ScheduleAndPreference"]
-        RealtimeNotification["RealtimeNotification"]
-    end
-
-    subgraph Core["3. Web Data & Core (API Clients & Storage)"]
-        RestClient["RestClient (Axios/Fetch)"]
-        TrackAsiaLocation["TrackAsiaLocation"]
-        CloudinaryViewer["CloudinaryViewer"]
-        PayOSCheckout["PayOSCheckout"]
-        SignalRClient["SignalRClient"]
-        TokenCsrfStore["TokenCsrfStore"]
-    end
-
-    Pres -->|<<use>>| JobMatching
-    Pres -->|<<use>>| RecruitmentOffer
-    Pres -->|<<use>>| PackagePayment
-    Pres -->|<<use>>| ModerationAdmin
-    Pres -->|<<needs>>| AuthSession
-
-    RecruitmentOffer -->|<<access>>| JobMatching
-    RecruitmentOffer -->|<<access>>| ScheduleAndPreference
-    ModerationAdmin -->|<<use>>| RealtimeNotification
-    ModerationAdmin -->|<<needs>>| AuthSession
-
-    JobMatching -->|<<import>>| RestClient
-    JobMatching -->|<<needs>>| TrackAsiaLocation
-    ScheduleAndPreference -->|<<import>>| CloudinaryViewer
-    PackagePayment -->|<<import>>| PayOSCheckout
-    RealtimeNotification -->|<<import>>| SignalRClient
-    AuthSession -->|<<needs>>| TokenCsrfStore
-```
-
-### Bảng Mô Tả Các Package Frontend Web
+### *Package descriptions*
 
 | No | Package | Description |
-|:--:|:--------|:------------|
-| **01** | `JobSeekerPortal` | **Mô tả:** Phân hệ giao diện cho sinh viên tìm việc: tìm kiếm việc làm ([Jobs.tsx](file:///F:/ProjectCampusJob/CampusJob_FrontEnd_Web/src/pages/Jobs.tsx)), xem chi tiết tin, nộp đơn ứng tuyển, quản lý ca làm đã nhận, thiết lập lịch rảnh và danh mục tin đã lưu.<br>**Class/Component Naming:** PascalCase hậu tố `*Page` hoặc file React component dạng `*.tsx`.<br>*Ví dụ:* `Jobs.tsx`, `JobDetail.tsx`, `Schedule.tsx`, `Preferences.tsx`, `Profile.tsx`, `SavedJobs.tsx`. |
-| **02** | `RecruiterPortal` | **Mô tả:** Phân hệ giao diện cho Nhà tuyển dụng: dashboard theo dõi ứng viên, đăng tin và chỉnh sửa ca làm việc ([JobForm.tsx](file:///F:/ProjectCampusJob/CampusJob_FrontEnd_Web/src/pages/recruiter/JobForm.tsx)), quản lý hạn mức và hồ sơ công ty.<br>**Class/Component Naming:** PascalCase, đặt trong thư mục `pages/recruiter/`.<br>*Ví dụ:* `RDash.tsx`, `RJobs.tsx`, `JobForm.tsx`, `Candidates.tsx`, `Company.tsx`. |
-| **03** | `ManagerPortal` | **Mô tả:** Phân hệ giao diện dành cho ban điều hành: danh sách duyệt tin tuyển dụng chờ xử lý, kiểm tra cờ vi phạm AI và xử lý tố cáo từ sinh viên.<br>**Class/Component Naming:** PascalCase, đặt trong thư mục `pages/manager/`.<br>*Ví dụ:* `MDash.tsx`, `MJobs.tsx`, `Reports.tsx`, `Packages.tsx`. |
-| **04** | `AdminPortal` | **Mô tả:** Phân hệ quản trị hệ thống cấp cao: quản lý danh sách tài khoản người dùng, phân quyền vai trò, cấu hình chính sách kiểm duyệt AI và xem log sao lưu dữ liệu.<br>**Class/Component Naming:** PascalCase, đặt trong thư mục `pages/admin/`.<br>*Ví dụ:* `ADash.tsx`, `Users.tsx`, `ModerationPolicies.tsx`, `SystemLogs.tsx`. |
-| **05** | `CommunityView` | **Mô tả:** Giao diện mạng xã hội việc làm sinh viên: bảng tin chia sẻ kinh nghiệm, đăng bài, bình luận và gửi báo cáo vi phạm nội dung.<br>**Class/Component Naming:** PascalCase components.<br>*Ví dụ:* `Community.tsx`, `PostCard.tsx`, `CommentSection.tsx`. |
-| **06** | `AuthSharedView` | **Mô tả:** Các màn hình xác thực dùng chung: đăng nhập, đăng ký theo vai trò (Seeker / Recruiter), xác thực email, OTP và quên mật khẩu.<br>**Class/Component Naming:** PascalCase components.<br>*Ví dụ:* `Login.tsx`, `Register.tsx`, `VerifyEmail.tsx`, `ForgotPassword.tsx`. |
-| **07** | `JobMatching` | **Mô tả:** Module quản lý trạng thái tìm kiếm, lọc theo từ khóa, ngành nghề, mức lương, phân trang và tính toán điểm tương thích việc làm.<br>**Function/Hook Naming:** Tiền tố `use*` cho React hook; hàm xử lý dùng camelCase.<br>*Ví dụ:* `useJobsSearch`, `calculateMatchScore`, `jobsApi.getJobs`. |
-| **08** | `RecruitmentOffer` | **Mô tả:** Quản lý trạng thái xử lý hồ sơ ứng viên của recruiter, gửi thư mời làm việc và tạo mã QR xác thực vào ca.<br>**Function/Hook Naming:** camelCase action trong store.<br>*Ví dụ:* `ractions.acceptCandidate`, `ractions.sendOffer`, `applicationsApi`. |
-| **09** | `PackagePayment` | **Mô tả:** Quản lý trạng thái mua gói tin đăng, chuyển hướng thanh toán PayOS và theo dõi biến động hạn mức đăng tin.<br>**Function/Hook Naming:** camelCase action trong store.<br>*Ví dụ:* `ractions.purchasePackage`, `paymentsApi.createPaymentUrl`. |
-| **10** | `ModerationAdmin` | **Mô tả:** Quản lý danh sách duyệt tin chờ, thay đổi trạng thái phê duyệt (Approved / Rejected) và lưu log kiểm duyệt.<br>**Function/Hook Naming:** camelCase action trong store.<br>*Ví dụ:* `mactions.approveJob`, `mactions.rejectJob`, `moderationApi`. |
-| **11** | `AuthSession` | **Mô tả:** Quản lý phiên đăng nhập người dùng toàn cục (User info, Role, Token), tự động khôi phục phiên khi reload trang.<br>**Function/Hook Naming:** Store Zustand `useStore`, selector `state.user`, actions `login`, `logout`.<br>*Ví dụ:* `authStore`, `useAuth`, `authApi.login`, `authApi.logout`. |
-| **12** | `ScheduleAndPreference` | **Mô tả:** Quản lý ma trận lịch rảnh 60 phút (7x24), danh sách ngày bận đột xuất và các thanh trượt trọng số tìm việc.<br>**Function/Hook Naming:** camelCase actions trong `actions`.<br>*Ví dụ:* `actions.updateSchedule`, `actions.savePreferences`, `schedulesApi`. |
-| **13** | `RealtimeNotification` | **Mô tả:** Quản lý kết nối SignalR Web client, nhận thông báo thời gian thực và cập nhật số huy hiệu (Badge count) thông báo chưa đọc.<br>**Function/Hook Naming:** Hậu tố `*Service` hoặc Hook `useSignalR`.<br>*Ví dụ:* `signalRClient`, `useNotificationHub`, `notificationStore`. |
-| **14** | `RestClient` | **Mô tả:** Module đóng gói `fetch` hoặc `axios` với cấu hình Base URL, interceptor tự động đính kèm `Authorization: Bearer <token>` và xử lý lỗi tập trung.<br>**Class/Function Naming:** Hậu tố `*Api` hoặc object `client`.<br>*Ví dụ:* `apiClient`, `authApi`, `jobsApi`, `applicationsApi`. |
-| **15** | `TrackAsiaLocation` | **Mô tả:** Client tích hợp bản đồ số TrackAsia: hiển thị bản đồ trực quan vị trí nơi làm việc và hỗ trợ autocomplete gợi ý địa chỉ.<br>**Class/Function Naming:** Hậu tố `*Map` / `*LocationService`.<br>*Ví dụ:* `TrackAsiaMapComponent`, `getLocationFromAddress`. |
-| **16** | `CloudinaryViewer` | **Mô tả:** Thành phần hiển thị và tối ưu hóa hình ảnh tải lên (Logo công ty, ảnh chân dung sinh viên, ảnh đính kèm bài viết).<br>**Class/Function Naming:** Hậu tố `*Image` / `*Viewer`.<br>*Ví dụ:* `CloudinaryImage`, `getOptimizedImageUrl`. |
-| **17** | `PayOSCheckout` | **Mô tả:** Tích hợp giao diện nhúng hoặc popup chuyển tiếp cổng thanh toán PayOS Checkout.<br>**Class/Function Naming:** Hậu tố `*Checkout` / `*PaymentModal`.<br>*Ví dụ:* `PayOSCheckoutModal`, `redirectToPayOS`. |
-| **18** | `SignalRClient` | **Mô tả:** Thư viện client `@microsoft/signalr` thiết lập và tự động kết nối lại (Auto-reconnect) tới máy chủ Backend.<br>**Class/Function Naming:** Hậu tố `*Client` / `*Connection`.<br>*Ví dụ:* `hubConnection`, `startSignalRConnection`. |
-| **19** | `TokenCsrfStore` | **Mô tả:** Quản lý an toàn lưu trữ JWT Token và Refresh Token trong `localStorage` / `HttpOnly Cookies`, xử lý làm mới token tự động khi hết hạn.<br>**Class/Function Naming:** Hậu tố `*Storage` / `*TokenManager`.<br>*Ví dụ:* `tokenStorage`, `getAccessToken`, `setTokens`. |
+| :--- | :--- | :--- |
+| 01 | `pages` (public & auth) | **Mô tả:** Các trang công khai và luồng xác thực dùng chung: Trang chủ, Tìm kiếm việc làm, Chi tiết việc làm, Cộng đồng sinh viên, Đăng nhập, Đăng ký, Quên mật khẩu và Giới thiệu Nhà tuyển dụng.<br><br>**Class/Component Naming Conventions:** Tệp và React Component dùng `PascalCase.tsx`.<br><br>*Ví dụ:* `Home.tsx`, `Jobs.tsx`, `JobDetail.tsx`, `Community.tsx`, `Login.tsx`, `Register.tsx`, `Forgot.tsx`, `ForRecruiters.tsx`. |
+| 02 | `pages.seeker` | **Mô tả:** Không gian làm việc dành cho Job Seeker: hồ sơ cá nhân, kinh nghiệm làm việc, đơn ứng tuyển & lời mời nhận ca, lịch rảnh hàng tuần/ngày bận, tiêu chí tìm việc và thông báo.<br><br>**Class/Component Naming Conventions:** Component dùng `PascalCase.tsx`; custom hook dùng `use*.ts`.<br><br>*Ví dụ:* `Me.tsx`, `Account.tsx`, `Applications.tsx`, `Schedule.tsx`, `Preferences.tsx`, `Notifications.tsx`, `WorkExperienceCard.tsx`, `useWorkExperiences.ts`. |
+| 03 | `pages.recruiter` | **Mô tả:** Không gian làm việc dành cho Nhà tuyển dụng: tổng quan tuyển dụng, quản lý/đăng/sửa tin và ca làm, xem danh sách & chi tiết ứng viên, hồ sơ công ty, gói dịch vụ và tài khoản.<br><br>**Class/Component Naming Conventions:** Component dùng `PascalCase.tsx`; custom hook dùng `use*.ts`.<br><br>*Ví dụ:* `Dashboard.tsx`, `Jobs.tsx`, `JobForm.tsx`, `JobDetail.tsx`, `Candidates.tsx`, `CandidateDetail.tsx`, `Company.tsx`, `Packages.tsx`, `RAccount.tsx`, `useCandidateCvAccess.ts`. |
+| 04 | `pages.manager` | **Mô tả:** Cổng điều hành dành cho Manager: duyệt tin tuyển dụng, xét duyệt hồ sơ xác minh NTD, xử lý báo cáo vi phạm, kiểm duyệt cộng đồng, đánh giá, gói dịch vụ, giao dịch, thống kê và quản lý người dùng.<br><br>**Class/Component Naming Conventions:** Component dùng `PascalCase.tsx`.<br><br>*Ví dụ:* `Dashboard.tsx`, `Jobs.tsx`, `RecruiterVerifications.tsx`, `Reports.tsx`, `Community.tsx`, `Reviews.tsx`, `Packages.tsx`, `Transactions.tsx`, `Analytics.tsx`, `Users.tsx`, `History.tsx`. |
+| 05 | `pages.admin` | **Mô tả:** Cổng quản trị hệ thống dành cho Admin: dashboard tổng quan, quản lý tài khoản & phân quyền, cấu hình chính sách kiểm duyệt AI, sao lưu/khôi phục CSDL, nhật ký hệ thống, báo cáo và thông báo.<br><br>**Class/Component Naming Conventions:** Component dùng `PascalCase.tsx`.<br><br>*Ví dụ:* `Dashboard.tsx`, `Users.tsx`, `Moderation.tsx`, `Backups.tsx`, `Logs.tsx`, `Reports.tsx`, `Notifications.tsx`, `AAccount.tsx`. |
+| 06 | `components` (layouts & shared) | **Mô tả:** Bộ khung layout theo từng vai trò (`seeker`, `recruiter`, `manager`, `admin`), các thành phần UI tái sử dụng, thẻ việc làm, bản đồ TrackAsia/Leaflet, hộp thoại xác minh NTD, đăng nhập Google, trình soạn thảo nội dung và dropdown/toast thông báo.<br><br>**Class/Component Naming Conventions:** Component dùng `PascalCase.tsx`; module layout/nhóm UI dùng `camelCase.tsx`.<br><br>*Ví dụ:* `JobCard.tsx`, `JobLocationMap.tsx`, `LocationPickerModal.tsx`, `GoogleSignIn.tsx`, `RecruiterVerificationSection.tsx`, `NotificationDropdown.tsx`, `RealtimeNotificationToast.tsx`, `RichTextEditor.tsx`, `ui.tsx`. |
+| 07 | `components.recruiter` | **Mô tả:** Thư mục chứa các thành phần minh họa/trực quan chuyên biệt cho biểu mẫu đăng tin tuyển dụng.<br><br>**Class/Component Naming Conventions:** Component dùng `PascalCase.tsx`.<br><br>*Ví dụ:* `JobFormIllustrations.tsx`. |
+| 08 | `src` (`App` / `main` / `routing`) | **Mô tả:** Điểm khởi chạy ứng dụng React (`main.tsx`), điều phối route SPA và bảo vệ quyền truy cập theo vai trò (`App.tsx`, `routing.ts`), đồng thời kích hoạt/dừng kết nối SignalR theo phiên đăng nhập.<br><br>**Class/Component Naming Conventions:** `App.tsx`, `main.tsx`, `routing.ts`.<br><br>*Ví dụ:* `App.tsx`, `main.tsx`, `routing.ts`, `data.ts`. |
+| 09 | `store` (`src/store.ts`) | **Mô tả:** Kho quản lý trạng thái toàn cục xây dựng trên React `useSyncExternalStore`, lưu phiên đăng nhập, hồ sơ, tin đã lưu, lịch rảnh, tiêu chí tìm việc và các action gọi API theo từng vai trò.<br><br>**Class/Component Naming Conventions:** Module `store.ts`, xuất hook `useStore` và các đối tượng hành động `camelCase`.<br><br>*Ví dụ:* `store.ts` (`useStore`, `actions`). |
+| 10 | `services` (`src/services`) | **Mô tả:** Quản lý kết nối WebSocket thời gian thực tới `NotificationHub` của Backend bằng `@microsoft/signalr` (tự kết nối lại và phát sự kiện cho UI/store).<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`; hàm điều phối `camelCase`.<br><br>*Ví dụ:* `realtimeNotifications.ts` (`initRealtimeNotifications`, `stopRealtimeNotifications`, `onRealtimeNotification`). |
+| 11 | `api` — `client` / `errorMessages` / `index` | **Mô tả:** Tầng cấu hình `axios` HTTP client dùng chung (`API_BASE_URL`, đính `Authorization: Bearer`, tự động làm mới JWT token khi hết hạn) và ánh xạ mã lỗi sang thông điệp tiếng Việt.<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`.<br><br>*Ví dụ:* `client.ts`, `errorMessages.ts`, `index.ts`. |
+| 12 | `api` — `auth` / `googleIdentity` / `users` | **Mô tả:** Các module gọi API xác thực đăng nhập/đăng ký/OTP/quên mật khẩu, Google Identity Services và quản lý tài khoản người dùng.<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`, xuất đối tượng `*Api` và kiểu `*Dto`.<br><br>*Ví dụ:* `auth.ts` (`authApi`), `googleIdentity.ts`, `users.ts` (`usersApi`). |
+| 13 | `api` — `jobs` / `savedJobs` / `categories` / `jobSeekers` / `workExperiences` | **Mô tả:** Các module gọi API tìm kiếm/quản lý tin tuyển dụng, tin đã lưu, danh mục ngành nghề, hồ sơ sinh viên và kinh nghiệm làm việc.<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`, đối tượng `*Api`.<br><br>*Ví dụ:* `jobs.ts`, `savedJobs.ts`, `categories.ts`, `jobSeekers.ts`, `workExperiences.ts`. |
+| 14 | `api` — `schedules` / `scheduleMapper` / `preferences` / `workCalendar` | **Mô tả:** Các module gọi API quản lý lịch rảnh định kỳ, ngày bận đột xuất, chuyển đổi dữ liệu khung giờ, tiêu chí ưu tiên tìm việc và lịch ca làm việc.<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`, đối tượng `*Api` hoặc hàm ánh xạ `map*`.<br><br>*Ví dụ:* `schedules.ts`, `scheduleMapper.ts`, `preferences.ts`, `workCalendar.ts`. |
+| 15 | `api` — `applications` / `applicationWork` / `offers` / `reviews` / `reports` | **Mô tả:** Các module gọi API ứng tuyển, theo dõi quá trình làm việc, phản hồi lời mời nhận ca, đánh giá sau ca làm và báo cáo vi phạm.<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`, đối tượng `*Api`.<br><br>*Ví dụ:* `applications.ts`, `applicationWork.ts`, `offers.ts`, `reviews.ts`, `reports.ts`. |
+| 16 | `api` — `recruiters` / `packages` / `notifications` | **Mô tả:** Các module gọi API hồ sơ & xác minh Nhà tuyển dụng, mua gói dịch vụ PayOS và hộp thư thông báo.<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`, đối tượng `*Api`.<br><br>*Ví dụ:* `recruiters.ts`, `packages.ts`, `notifications.ts`. |
+| 17 | `api` — `admin` / `aiModerationPolicies` / `managerPackages` / `managerTransactions` | **Mô tả:** Các module gọi API dành riêng cho cổng quản trị Admin và điều hành Manager (backup/restore, logs, chính sách AI moderation, gói dịch vụ và giao dịch).<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`, đối tượng `*Api`.<br><br>*Ví dụ:* `admin.ts`, `aiModerationPolicies.ts`, `managerPackages.ts`, `managerTransactions.ts`. |
+| 18 | `utils` (`src/utils`) | **Mô tả:** Tập hợp hàm tiện ích thuần xử lý kiểm tra biểu mẫu, phân tích chuỗi QR CCCD, tìm kiếm việc làm, tính giờ ca, chuẩn hóa tiếng Việt và trình bày dữ liệu backup/log/báo cáo.<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`; custom hook dùng tiền tố `use*.ts`.<br><br>*Ví dụ:* `formValidation.ts`, `cccdQrParser.ts`, `jobSearchHelper.ts`, `shiftTimeHelper.ts`, `recruiterHelpers.ts`, `adminLogHelpers.ts`, `viText.ts`, `useAdminForm.ts`. |
+| 19 | `data` (`src/data`) | **Mô tả:** Lưu dữ liệu danh mục hành chính Việt Nam tĩnh (34 tỉnh/thành phố và phường/xã) phục vụ chọn và lọc địa điểm không cần gọi lại API.<br><br>**Class/Component Naming Conventions:** Module `camelCase.ts`.<br><br>*Ví dụ:* `administrative.ts` (`administrativeData`). |
 
 ---
 
-## 4. Sơ đồ 4: Frontend Mobile Package Diagram (Flutter Mobile App)
+## 4. Frontend Mobile Sub-system (`4. Frontend Mobile (CampusJob_MobileApp)`)
 
-Sơ đồ mô tả kiến trúc phân gói của ứng dụng di động Flutter dành riêng cho Job Seeker theo 3 tầng chuẩn Clean Architecture: **Presentation** (Widget UI & Màn hình), **Application / State** (Quản lý trạng thái BLoC / Riverpod / Provider), và **Data & Platform** (Cổng giao tiếp dịch vụ Native và API máy chủ).
+Sơ đồ mô tả kiến trúc phân gói của ứng dụng di động Flutter tại `CampusJob_MobileApp/lib` hỗ trợ 3 đối tượng người dùng (`Guest`, `JobSeeker`, `Recruiter`), tách biệt rõ 3 tầng: Presentation (`screens`, `widgets`), State & Models (`providers`, `models`) và Core/Platform (`core`).
 
-```mermaid
-flowchart TD
-    subgraph Pres_M["1. Presentation Layer (Flutter Widgets & Screens)"]
-        DiscoveryView["JobDiscoveryView"]
-        ScheduleView["ScheduleView"]
-        OfferView["ApplicationOfferView"]
-        ProfileView["ProfileView"]
-        CommunityView_M["CommunityView"]
-        AuthView["AuthView"]
-    end
-
-    subgraph State_M["2. Application / State Packages (Controllers & State)"]
-        Matching_M["JobMatching"]
-        ScheduleMgmt["ScheduleManagement"]
-        OfferMgmt["ApplicationOffer"]
-        ProfileMgmt["ProfileManagement"]
-        AuthSession_M["AuthSession"]
-        CommunityReport["CommunityReport"]
-        RealtimeNotif_M["RealtimeNotification"]
-    end
-
-    subgraph Data_M["3. Data & Platform Layer (Adapters & Native Services)"]
-        DioClient["RestClient (Dio)"]
-        LocationSvc["LocationService (Geolocator)"]
-        SignalRSvc["SignalRClient"]
-        FcmSvc["FcmService (Firebase Messaging)"]
-        MediaSvc["MediaStorage (ImagePicker)"]
-        SecureSvc["SecureStorage (FlutterSecureStorage)"]
-    end
-
-    Pres_M -->|<<use>>| Matching_M
-    Pres_M -->|<<use>>| ScheduleMgmt
-    Pres_M -->|<<use>>| OfferMgmt
-    Pres_M -->|<<use>>| ProfileMgmt
-    Pres_M -->|<<needs>>| AuthSession_M
-
-    Matching_M -->|<<access>>| ScheduleMgmt
-    OfferMgmt -->|<<access>>| ScheduleMgmt
-    OfferMgmt -->|<<use>>| RealtimeNotif_M
-    ProfileMgmt -->|<<needs>>| AuthSession_M
-    Matching_M -->|<<use>>| CommunityReport
-
-    CommunityReport -->|<<import>>| DioClient
-    Matching_M -->|<<needs>>| LocationSvc
-    RealtimeNotif_M -->|<<import>>| SignalRSvc
-    RealtimeNotif_M -->|<<import>>| FcmSvc
-    ProfileMgmt -->|<<import>>| MediaSvc
-    AuthSession_M -->|<<needs>>| SecureSvc
-```
-
-### Bảng Mô Tả Các Package Frontend Mobile (Flutter)
+### *Package descriptions*
 
 | No | Package | Description |
-|:--:|:--------|:------------|
-| **01** | `JobDiscoveryView` | **Mô tả:** Màn hình khám phá và tìm kiếm việc làm: Lưới thẻ việc làm gần tôi, thanh tìm kiếm nhanh, bộ lọc ca làm và xem chi tiết công việc.<br>**Class Naming Conventions:** Hậu tố `*Screen`, `*Page`, `*Widget`.<br>*Ví dụ:* `JobDiscoveryScreen`, `JobCardWidget`, `JobFilterSheet`. |
-| **02** | `ScheduleView` | **Mô tả:** Giao diện thời khóa biểu di động: ma trận lịch rảnh hàng tuần cảm ứng chạm (Touch toggle), đăng ký ngày bận đột xuất và xem ca làm sắp tới.<br>**Class Naming Conventions:** Hậu tố `*Screen`, `*GridWidget`.<br>*Ví dụ:* `WeeklyScheduleScreen`, `HourlyScheduleGrid`, `BusyDateDialog`. |
-| **03** | `ApplicationOfferView` | **Mô tả:** Màn hình quản lý các ca làm việc đã ứng tuyển, nhận thông báo đề nghị làm việc (Offer card) và tạo mã QR check-in khi đến nơi làm việc.<br>**Class Naming Conventions:** Hậu tố `*Screen`, `*QrWidget`.<br>*Ví dụ:* `MyApplicationsScreen`, `OfferDetailScreen`, `QrCheckInScreen`. |
-| **04** | `ProfileView` | **Mô tả:** Màn hình quản lý hồ sơ sinh viên: xem thông tin cá nhân, cập nhật kỹ năng, tải lên ảnh thẻ sinh viên và hồ sơ eKYC.<br>**Class Naming Conventions:** Hậu tố `*Screen`, `*View`.<br>*Ví dụ:* `ProfileScreen`, `EkycCameraScreen`, `SkillPickerView`. |
-| **05** | `CommunityView` | **Mô tả:** Diễn đàn sinh viên di động: đọc review địa điểm làm việc, lướt tin bài và gửi câu hỏi thắc mắc.<br>**Class Naming Conventions:** Hậu tố `*Screen`, `*PostItem`.<br>*Ví dụ:* `CommunityFeedScreen`, `PostDetailScreen`, `CommentItemWidget`. |
-| **06** | `AuthView` | **Mô tả:** Luồng xác thực đăng nhập / đăng ký trên mobile: Đăng nhập mật khẩu, Đăng nhập 1-chạm Google Sign-In, và nhập mã xác thực OTP qua SMS.<br>**Class Naming Conventions:** Hậu tố `*Screen`.<br>*Ví dụ:* `LoginScreen`, `RegisterScreen`, `OtpVerificationScreen`. |
-| **07** | `JobMatching` | **Mô tả:** State Controller quản lý danh sách việc làm tải về, tính toán khoảng cách GPS thực tế từ thiết bị tới địa điểm làm việc.<br>**Class Naming Conventions:** Hậu tố `*Controller` / `*Cubit` / `*Notifier`.<br>*Ví dụ:* `JobDiscoveryController`, `MatchingJobsNotifier`. |
-| **08** | `ScheduleManagement` | **Mô tả:** State Controller quản lý dữ liệu lịch rảnh, lưu trữ offline cục bộ và đồng bộ tự động lên máy chủ khi có mạng.<br>**Class Naming Conventions:** Hậu tố `*Controller` / `*Bloc`.<br>*Ví dụ:* `ScheduleController`, `ScheduleState`. |
-| **09** | `ApplicationOffer` | **Mô tả:** State Controller xử lý nộp đơn nhanh, cập nhật trạng thái đơn tức thì và lắng nghe sự kiện chấp thuận từ nhà tuyển dụng.<br>**Class Naming Conventions:** Hậu tố `*Controller` / `*Bloc`.<br>*Ví dụ:* `ApplicationController`, `OfferAcceptanceNotifier`. |
-| **10** | `ProfileManagement` | **Mô tả:** State Controller quản lý luồng cập nhật thông tin cá nhân, chuẩn bị tệp ảnh nén trước khi upload.<br>**Class Naming Conventions:** Hậu tố `*Controller` / `*Bloc`.<br>*Ví dụ:* `ProfileController`, `EkycUploadNotifier`. |
-| **11** | `AuthSession` | **Mô tả:** Quản lý vòng đời phiên xác thực trên di động: Lưu trữ token an toàn, tự động refresh token ngầm và điều hướng màn hình khởi động.<br>**Class Naming Conventions:** Hậu tố `*Controller` / `*Service`.<br>*Ví dụ:* `AuthController`, `SessionManager`. |
-| **12** | `CommunityReport` | **Mô tả:** Xử lý tương tác bài viết cộng đồng và gửi yêu cầu tố cáo vi phạm nội dung lên hệ thống kiểm duyệt.<br>**Class Naming Conventions:** Hậu tố `*Controller`.<br>*Ví dụ:* `CommunityController`, `ReportSubmissionNotifier`. |
-| **13** | `RealtimeNotification` | **Mô tả:** Điều phối nhận thông báo từ 2 kênh: SignalR khi ứng dụng đang mở (Foreground) và Firebase Cloud Messaging khi tắt ứng dụng (Background/Terminated).<br>**Class Naming Conventions:** Hậu tố `*Service` / `*Manager`.<br>*Ví dụ:* `NotificationManager`, `PushNotificationHandler`. |
-| **14** | `RestClient` | **Mô tả:** Client HTTP sử dụng thư viện `Dio` của Flutter với Interceptor tự động gán Bearer Token và quản lý Retry Policy.<br>**Class Naming Conventions:** Hậu tố `*ApiClient` / `*DioService`.<br>*Ví dụ:* `DioApiClient`, `ApiException`. |
-| **15** | `LocationService` | **Mô tả:** Giao tiếp với dịch vụ định vị GPS Native của hệ điều hành Android/iOS thông qua plugin `geolocator`.<br>**Class Naming Conventions:** Hậu tố `*LocationService`.<br>*Ví dụ:* `DeviceLocationService`, `GpsCoordinate`. |
-| **16** | `SignalRClient` | **Mô tả:** Thư viện kết nối Socket thời gian thực dành cho Flutter, duy trì kết nối bền bỉ với `NotificationHub` của Backend.<br>**Class Naming Conventions:** Hậu tố `*HubClient`.<br>*Ví dụ:* `FlutterSignalRClient`. |
-| **17** | `FcmService` | **Mô tả:** Dịch vụ tích hợp Firebase Cloud Messaging (FCM), đăng ký thiết bị và hiển thị Heads-up notification trên thanh thông báo điện thoại.<br>**Class Naming Conventions:** Hậu tố `*FcmService`.<br>*Ví dụ:* `FirebaseNotificationService`. |
-| **18** | `MediaStorage` | **Mô tả:** Giao tiếp với camera và thư viện ảnh thiết bị qua `image_picker`, thực hiện nén ảnh (`flutter_image_compress`) trước khi gửi lên API.<br>**Class Naming Conventions:** Hậu tố `*PickerService` / `*MediaHelper`.<br>*Ví dụ:* `CameraPickerService`, `ImageCompressionUtil`. |
-| **19** | `SecureStorage` | **Mô tả:** Lưu trữ an toàn JWT Token và mật khẩu mã hóa trong Android KeyStore và iOS Keychain qua `flutter_secure_storage`.<br>**Class Naming Conventions:** Hậu tố `*SecureStorage`.<br>*Ví dụ:* `AppSecureStorage`, `TokenStorageManager`. |
-
----
-
-## 5. Bảng Tổng Hợp Quy Chuẩn Đặt Tên Toàn Hệ Thống (Global Naming Conventions)
-
-Nhằm đảm bảo tính đồng nhất tuyệt đối giữa các sơ đồ kiến trúc và mã nguồn thực tế của dự án, toàn bộ hệ thống tuân theo bảng quy ước sau:
-
-| Thành phần kiến trúc | Quy tắc đặt tên (Naming Rule) | Ví dụ cụ thể |
-|:---------------------|:------------------------------|:-------------|
-| **C# Entity (Domain)** | PascalCase, danh từ số ít | `Job`, `JobTimeSlot`, `Application`, `User`, `Recruiter` |
-| **C# Value Object** | PascalCase, định danh giá trị bất biến | `GeoLocation`, `SalaryRange`, `WorkShiftTime` |
-| **C# CQRS Command** | PascalCase, động từ hành động + `Command` | `CreateJobPostingCommand`, `ApplyForShiftCommand` |
-| **C# CQRS Query** | PascalCase, động từ truy vấn + `Query` | `GetJobsListQuery`, `GetMatchingJobsQuery` |
-| **C# CQRS Handler** | Tên Command/Query + `Handler` | `CreateJobPostingHandler`, `GetJobsListHandler` |
-| **C# DTO (Application)** | PascalCase, danh từ + `Dto` (Positional Record) | `JobSummaryDto`, `ApplicationDto`, `PackageDto` |
-| **C# Repository Interface** | Tiền tố `I` + tên Aggregate + `Repository` | `IJobRepository`, `IApplicationRepository` |
-| **C# Repository Implementation** | Tên Aggregate + `Repository` | `JobRepository`, `ApplicationRepository` |
-| **C# Controller (API)** | Tên module số nhiều + `Controller` | `JobsController`, `ApplicationsController` |
-| **React Component** | PascalCase, danh từ mô tả giao diện | `JobCard.tsx`, `JobForm.tsx`, `Schedule.tsx` |
-| **React Hook** | Tiền tố `use` + camelCase | `useStore`, `useJobsSearch`, `useSignalR` |
-| **Flutter Widget/Screen** | PascalCase + hậu tố `Screen` / `Widget` | `JobDiscoveryScreen`, `JobCardWidget` |
-| **Flutter Controller/Cubit** | PascalCase + hậu tố `Controller` / `Cubit` | `JobDiscoveryController`, `ScheduleCubit` |
-| **Python eKYC Router/Service** | snake_case theo chuẩn PEP 8 | `ekyc_router.py`, `ocr_service.py`, `face_matching.py` |
+| :--- | :--- | :--- |
+| 01 | `screens.auth` | **Mô tả:** Các màn hình luồng xác thực trên di động: đăng nhập (email/mật khẩu có kiểm tra role hợp lệ), đăng ký tài khoản, nhập mã OTP xác thực email và quên mật khẩu.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` hậu tố `*Screen`.<br><br>*Ví dụ:* `LoginScreen`, `RegisterScreen`, `VerifyEmailOtpScreen`, `ForgotPasswordScreen`. |
+| 02 | `screens.guest` | **Mô tả:** Màn hình cổng trải nghiệm dành cho khách chưa đăng nhập, cho phép xem danh sách/chi tiết việc làm công khai và điều hướng đăng nhập/đăng ký khi thực hiện thao tác yêu cầu tài khoản.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` hậu tố `*Screen`.<br><br>*Ví dụ:* `GuestPortalScreen`, `GuestAccountScreen`. |
+| 03 | `screens.home` & `main_nav_screen` | **Mô tả:** Màn hình điều hướng chính theo vai trò (`JobSeeker` / `Recruiter`) và màn hình Trang chủ hiển thị tin nổi bật, gợi ý việc làm phù hợp và lối tắt chức năng.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` hậu tố `*Screen`.<br><br>*Ví dụ:* `MainNavScreen`, `HomeScreen`. |
+| 04 | `screens.jobs` | **Mô tả:** Màn hình tìm kiếm & khám phá việc làm, bộ lọc (ngành nghề, hình thức, mức lương theo giờ), xem chi tiết tin/ca làm việc và danh sách việc làm đã lưu.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` hậu tố `*Screen` hoặc `*Sheet`.<br><br>*Ví dụ:* `JobDiscoveryScreen`, `JobDetailScreen`, `JobFilterSheet`, `SavedJobsScreen`. |
+| 05 | `screens.schedule` | **Mô tả:** Màn hình quản lý lịch rảnh theo từng ngày kèm mẫu nhanh và modal thêm khung giờ 2 bước, quản lý ngày bận đột xuất và thiết lập tiêu chí/trọng số tìm việc.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` hậu tố `*Screen`.<br><br>*Ví dụ:* `WeeklyScheduleScreen`, `BusyDatesScreen`, `PreferencesScreen`. |
+| 06 | `screens.applications` | **Mô tả:** Màn hình theo dõi việc của tôi gồm đơn đã ứng tuyển, lời mời nhận ca (`Offer`) và màn hình xem chi tiết trạng thái đơn/ca làm việc.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` hậu tố `*Screen`.<br><br>*Ví dụ:* `MyApplicationsScreen`, `ApplicationDetailScreen`. |
+| 07 | `screens.profile` | **Mô tả:** Không gian hồ sơ cá nhân của sinh viên: xem tổng quan hồ sơ, chỉnh sửa thông tin cá nhân, cập nhật kỹ năng/CV và đổi mật khẩu.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` hậu tố `*Screen`.<br><br>*Ví dụ:* `ProfileScreen`, `ProfileWorkspaceScreen`, `EditAccountScreen`, `ChangePasswordScreen`. |
+| 08 | `screens.community` | **Mô tả:** Diễn đàn cộng đồng sinh viên trên di động: xem bảng tin chia sẻ kinh nghiệm, tạo bài viết mới, đọc chi tiết và bình luận.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` hậu tố `*Screen`.<br><br>*Ví dụ:* `CommunityFeedScreen`, `CreatePostScreen`, `PostDetailScreen`. |
+| 09 | `screens.notifications` | **Mô tả:** Màn hình hộp thư thông báo của người dùng, hiển thị danh sách thông báo và thao tác đánh dấu đã đọc.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` hậu tố `*Screen`.<br><br>*Ví dụ:* `NotificationsScreen`. |
+| 10 | `screens.recruiter` | **Mô tả:** Không gian làm việc trên Mobile cho Nhà tuyển dụng: dashboard, danh sách & tạo/sửa tin tuyển dụng, lọc & xem chi tiết ứng viên, gói dịch vụ, tài khoản doanh nghiệp và gửi hồ sơ xác minh NTD 3 loại.<br><br>**Class Naming Conventions:** Tệp `recruiter_*_screen.dart`; lớp `Recruiter*Screen`.<br><br>*Ví dụ:* `RecruiterDashboardScreen`, `RecruiterJobsScreen`, `RecruiterCreateJobScreen`, `RecruiterCandidatesScreen`, `RecruiterCandidateDetailScreen`, `RecruiterPackagesScreen`, `RecruiterAccountScreen`, `RecruiterEkycScreen`. |
+| 11 | `widgets` | **Mô tả:** Tập các UI widget tái sử dụng xuyên suốt ứng dụng: khung điều hướng theo vai trò, thẻ việc làm/ca làm, bản đồ `flutter_map`, thanh lọc dropdown, badge trạng thái, trường nhập liệu tùy biến và hộp thoại báo cáo/đăng nhập.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` (`*Card`, `*View`, `*Map`, `*Dialog`, `*Badge`, `*Shell`).<br><br>*Ví dụ:* `AdaptiveRoleShell`, `JobCard`, `ShiftCard`, `JobsMapView`, `JobLocationMap`, `FilterDropdownBar`, `StatusBadge`, `ReportDialog`, `AuthPromptDialog`. |
+| 12 | `providers` | **Mô tả:** Tầng quản lý trạng thái ứng dụng bằng gói `provider` (`ChangeNotifier`), đóng gói lời gọi REST API qua `ApiClient`, giữ trạng thái tải/lỗi/dữ liệu và thông báo rebuild cho UI.<br><br>**Class Naming Conventions:** Tệp `*_provider.dart`; lớp `PascalCase` hậu tố `*Provider` kế thừa `ChangeNotifier`.<br><br>*Ví dụ:* `AuthProvider`, `JobProvider`, `ScheduleProvider`, `ApplicationProvider`, `ProfileProvider`, `CommunityProvider`, `NotificationProvider`, `RecruiterProvider`. |
+| 13 | `models` | **Mô tả:** Các lớp mô hình dữ liệu ánh xạ JSON qua lại với Backend API (`fromJson` / `toJson`) cho toàn bộ thực thể trên Mobile.<br><br>**Class Naming Conventions:** Tệp `*_model.dart`; lớp `PascalCase` hậu tố `*Dto` hoặc danh từ miền.<br><br>*Ví dụ:* `JobSummaryDto`, `JobRecurringShiftDto`, `ApplicationSummaryDto`, `ApplicationDetailDto`, `OfferDetailDto`, `CommunityPost`, `CommunityComment`. |
+| 14 | `core.network` | **Mô tả:** HTTP client sử dụng thư viện `dio` tích hợp Interceptor tự động gắn `Authorization: Bearer <token>`, làm mới access token khi gặp `401` và chuẩn hóa thông báo lỗi mạng.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `*Client`.<br><br>*Ví dụ:* `ApiClient` (`api_client.dart`). |
+| 15 | `core.storage` | **Mô tả:** Lưu trữ bảo mật JWT Access Token, Refresh Token và thông tin phiên đăng nhập trên Android KeyStore / iOS Keychain thông qua `flutter_secure_storage`.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `*Storage`.<br><br>*Ví dụ:* `SecureStorage` (`secure_storage.dart`). |
+| 16 | `core.services` | **Mô tả:** Các dịch vụ giao tiếp phần cứng và nền tảng thiết bị: định vị GPS (`geolocator`) và chụp/chọn ảnh từ camera hoặc thư viện (`image_picker`).<br><br>**Class Naming Conventions:** Tệp `*_service.dart`; lớp `*Service`.<br><br>*Ví dụ:* `LocationService`, `CameraService`. |
+| 17 | `core.constants` | **Mô tả:** Định nghĩa tập trung toàn bộ đường dẫn REST API endpoints và bảng màu thiết kế của ứng dụng.<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `PascalCase` chứa hằng số static.<br><br>*Ví dụ:* `ApiEndpoints`, `AppColors`. |
+| 18 | `core.theme` | **Mô tả:** Cấu hình Material Design Theme (`ThemeData`), kiểu chữ (`google_fonts`) và phong cách nút/input dùng chung toàn ứng dụng.<br><br>**Class Naming Conventions:** Tệp `app_theme.dart`; lớp `AppTheme`.<br><br>*Ví dụ:* `AppTheme`. |
+| 19 | `core.utils` | **Mô tả:** Các hàm tiện ích định dạng tiền tệ VND, định dạng ngày giờ, làm sạch/hiển thị chuỗi HTML và mở liên kết bên ngoài (`url_launcher`).<br><br>**Class Naming Conventions:** Tệp `snake_case.dart`; lớp `*Formatter` / `*Opener`.<br><br>*Ví dụ:* `CurrencyFormatter`, `DateFormatter`, `HtmlTextFormatter`, `ExternalUrlOpener`. |
