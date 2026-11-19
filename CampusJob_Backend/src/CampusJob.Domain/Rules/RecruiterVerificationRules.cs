@@ -10,6 +10,26 @@ public static partial class RecruiterVerificationRules
         "gmail.com", "yahoo.com", "yahoo.com.vn", "hotmail.com", "outlook.com", "live.com", "icloud.com", "zoho.com", "proton.me", "protonmail.com"
     };
 
+    public static bool TryParseEmployerType(string? raw, out RecruiterEmployerType type)
+    {
+        switch ((raw ?? string.Empty).Trim().ToUpperInvariant())
+        {
+            case "INDIVIDUAL":
+                type = RecruiterEmployerType.Individual;
+                return true;
+            case "HOUSEHOLD_STORE":
+            case "STORE":
+                type = RecruiterEmployerType.HouseholdStore;
+                return true;
+            case "ENTERPRISE":
+                type = RecruiterEmployerType.Enterprise;
+                return true;
+            default:
+                type = default;
+                return false;
+        }
+    }
+
     public static string? ToEmployerTypeCode(RecruiterEmployerType? type) => type switch
     {
         RecruiterEmployerType.Individual => "INDIVIDUAL",

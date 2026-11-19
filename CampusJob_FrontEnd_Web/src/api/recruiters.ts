@@ -157,6 +157,7 @@ export interface UpdateRecruiterProfilePayload {
   description?: string | null
   websiteUrl?: string | null
   logoUrl?: string | null
+  employerType?: RecruiterEmployerType | null
 }
 
 export interface VerifyRecruiterEkycPayload {

@@ -60,6 +60,20 @@ class ScheduleProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSlotBusy(String dayOfWeek, int slotId, bool busy,
+      {bool notify = true}) {
+    final key = dayOfWeek.toUpperCase();
+    _weeklyBusyMap.putIfAbsent(key, () => {});
+    if (busy) {
+      _weeklyBusyMap[key]!.add(slotId);
+    } else {
+      _weeklyBusyMap[key]!.remove(slotId);
+    }
+    if (notify) notifyListeners();
+  }
+
+  void batchNotify() => notifyListeners();
+
   Future<void> fetchMySchedule() async {
     _isLoading = true;
     _errorMessage = null;

@@ -43,11 +43,17 @@ class RecruiterProfileDto {
   final String? logoUrl;
   final String? websiteUrl;
   final bool isVerified;
+  final String? employerType;
+  final String verificationStatus;
+  final String? verifiedEmployerType;
+  final String? verifiedBadgeLabel;
+  final String? verifiedTaxCode;
   final String? citizenIdMasked;
   final String? verifiedFullName;
   final String? cccdExpiryDate;
   final double? faceMatchScore;
   final String? verifiedAtUtc;
+  final String? privacyConsentAtUtc;
 
   RecruiterProfileDto({
     required this.id,
@@ -57,14 +63,21 @@ class RecruiterProfileDto {
     this.logoUrl,
     this.websiteUrl,
     this.isVerified = false,
+    this.employerType,
+    this.verificationStatus = 'UNVERIFIED',
+    this.verifiedEmployerType,
+    this.verifiedBadgeLabel,
+    this.verifiedTaxCode,
     this.citizenIdMasked,
     this.verifiedFullName,
     this.cccdExpiryDate,
     this.faceMatchScore,
     this.verifiedAtUtc,
+    this.privacyConsentAtUtc,
   });
 
   factory RecruiterProfileDto.fromJson(Map<String, dynamic> json) {
+    final isVer = json['isVerified'] as bool? ?? false;
     return RecruiterProfileDto(
       id: (json['id'] ?? '').toString(),
       companyName: (json['companyName'] ?? '').toString(),
@@ -72,12 +85,193 @@ class RecruiterProfileDto {
       description: json['description'] as String?,
       logoUrl: json['logoUrl'] as String?,
       websiteUrl: json['websiteUrl'] as String?,
-      isVerified: json['isVerified'] as bool? ?? false,
+      isVerified: isVer,
+      employerType: json['employerType'] as String?,
+      verificationStatus: (json['verificationStatus'] as String?)
+              ?.trim()
+              .toUpperCase() ??
+          (isVer ? 'VERIFIED' : 'UNVERIFIED'),
+      verifiedEmployerType: json['verifiedEmployerType'] as String?,
+      verifiedBadgeLabel: json['verifiedBadgeLabel'] as String?,
+      verifiedTaxCode: json['verifiedTaxCode'] as String?,
       citizenIdMasked: json['citizenIdMasked'] as String?,
       verifiedFullName: json['verifiedFullName'] as String?,
       cccdExpiryDate: json['cccdExpiryDate'] as String?,
       faceMatchScore: (json['faceMatchScore'] as num?)?.toDouble(),
       verifiedAtUtc: json['verifiedAtUtc'] as String?,
+      privacyConsentAtUtc: json['privacyConsentAtUtc'] as String?,
+    );
+  }
+}
+
+class RecruiterVerificationDocumentDto {
+  final int id;
+  final String documentType;
+  final String originalFileName;
+  final String contentType;
+  final int fileSizeBytes;
+  final String uploadedAtUtc;
+
+  RecruiterVerificationDocumentDto({
+    required this.id,
+    required this.documentType,
+    required this.originalFileName,
+    required this.contentType,
+    required this.fileSizeBytes,
+    required this.uploadedAtUtc,
+  });
+
+  factory RecruiterVerificationDocumentDto.fromJson(Map<String, dynamic> json) {
+    return RecruiterVerificationDocumentDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      documentType: (json['documentType'] ?? 'OTHER_PROOF').toString(),
+      originalFileName: (json['originalFileName'] ?? '').toString(),
+      contentType: (json['contentType'] ?? '').toString(),
+      fileSizeBytes: (json['fileSizeBytes'] as num?)?.toInt() ?? 0,
+      uploadedAtUtc: (json['uploadedAtUtc'] ?? '').toString(),
+    );
+  }
+}
+
+class RecruiterVerificationRequestDto {
+  final int id;
+  final String employerType;
+  final String status;
+  final String? badgeLabel;
+  final String contactPersonName;
+  final String contactPersonRole;
+  final String contactPhone;
+  final String contactEmail;
+  final String workplaceAddress;
+  final String? relationToJob;
+  final String? recruitmentPurpose;
+  final String? socialProfileUrl;
+  final String? storeName;
+  final String? ownerOrManagerName;
+  final String? householdTaxCode;
+  final String? storefrontPublicUrl;
+  final String? legalCompanyName;
+  final String? brandName;
+  final String? enterpriseTaxCode;
+  final String? registeredHeadquartersAddress;
+  final String? legalRepresentativeName;
+  final String? companyWebsiteUrl;
+  final String submittedAtUtc;
+  final String? reviewedAtUtc;
+  final String? reviewNotes;
+  final String? rejectionReason;
+  final List<RecruiterVerificationDocumentDto> documents;
+
+  RecruiterVerificationRequestDto({
+    required this.id,
+    required this.employerType,
+    required this.status,
+    this.badgeLabel,
+    this.contactPersonName = '',
+    this.contactPersonRole = '',
+    this.contactPhone = '',
+    this.contactEmail = '',
+    this.workplaceAddress = '',
+    this.relationToJob,
+    this.recruitmentPurpose,
+    this.socialProfileUrl,
+    this.storeName,
+    this.ownerOrManagerName,
+    this.householdTaxCode,
+    this.storefrontPublicUrl,
+    this.legalCompanyName,
+    this.brandName,
+    this.enterpriseTaxCode,
+    this.registeredHeadquartersAddress,
+    this.legalRepresentativeName,
+    this.companyWebsiteUrl,
+    this.submittedAtUtc = '',
+    this.reviewedAtUtc,
+    this.reviewNotes,
+    this.rejectionReason,
+    this.documents = const [],
+  });
+
+  factory RecruiterVerificationRequestDto.fromJson(Map<String, dynamic> json) {
+    final docs = (json['documents'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(RecruiterVerificationDocumentDto.fromJson)
+        .toList();
+    return RecruiterVerificationRequestDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      employerType: (json['employerType'] ?? 'INDIVIDUAL').toString(),
+      status: (json['status'] ?? 'UNVERIFIED').toString().toUpperCase(),
+      badgeLabel: json['badgeLabel'] as String?,
+      contactPersonName: (json['contactPersonName'] ?? '').toString(),
+      contactPersonRole: (json['contactPersonRole'] ?? '').toString(),
+      contactPhone: (json['contactPhone'] ?? '').toString(),
+      contactEmail: (json['contactEmail'] ?? '').toString(),
+      workplaceAddress: (json['workplaceAddress'] ?? '').toString(),
+      relationToJob: json['relationToJob'] as String?,
+      recruitmentPurpose: json['recruitmentPurpose'] as String?,
+      socialProfileUrl: json['socialProfileUrl'] as String?,
+      storeName: json['storeName'] as String?,
+      ownerOrManagerName: json['ownerOrManagerName'] as String?,
+      householdTaxCode: json['householdTaxCode'] as String?,
+      storefrontPublicUrl: json['storefrontPublicUrl'] as String?,
+      legalCompanyName: json['legalCompanyName'] as String?,
+      brandName: json['brandName'] as String?,
+      enterpriseTaxCode: json['enterpriseTaxCode'] as String?,
+      registeredHeadquartersAddress:
+          json['registeredHeadquartersAddress'] as String?,
+      legalRepresentativeName: json['legalRepresentativeName'] as String?,
+      companyWebsiteUrl: json['companyWebsiteUrl'] as String?,
+      submittedAtUtc: (json['submittedAtUtc'] ?? '').toString(),
+      reviewedAtUtc: json['reviewedAtUtc'] as String?,
+      reviewNotes: json['reviewNotes'] as String?,
+      rejectionReason: json['rejectionReason'] as String?,
+      documents: docs,
+    );
+  }
+}
+
+class RecruiterVerificationSummaryDto {
+  final bool isVerified;
+  final String? employerType;
+  final String verificationStatus;
+  final String? verifiedEmployerType;
+  final String? verifiedBadgeLabel;
+  final String? verifiedTaxCode;
+  final String? verifiedAtUtc;
+  final RecruiterVerificationRequestDto? latestRequest;
+  final List<RecruiterVerificationRequestDto> history;
+
+  RecruiterVerificationSummaryDto({
+    this.isVerified = false,
+    this.employerType,
+    this.verificationStatus = 'UNVERIFIED',
+    this.verifiedEmployerType,
+    this.verifiedBadgeLabel,
+    this.verifiedTaxCode,
+    this.verifiedAtUtc,
+    this.latestRequest,
+    this.history = const [],
+  });
+
+  factory RecruiterVerificationSummaryDto.fromJson(Map<String, dynamic> json) {
+    final hist = (json['history'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(RecruiterVerificationRequestDto.fromJson)
+        .toList();
+    return RecruiterVerificationSummaryDto(
+      isVerified: json['isVerified'] as bool? ?? false,
+      employerType: json['employerType'] as String?,
+      verificationStatus:
+          (json['verificationStatus'] ?? 'UNVERIFIED').toString().toUpperCase(),
+      verifiedEmployerType: json['verifiedEmployerType'] as String?,
+      verifiedBadgeLabel: json['verifiedBadgeLabel'] as String?,
+      verifiedTaxCode: json['verifiedTaxCode'] as String?,
+      verifiedAtUtc: json['verifiedAtUtc'] as String?,
+      latestRequest: json['latestRequest'] is Map<String, dynamic>
+          ? RecruiterVerificationRequestDto.fromJson(
+              json['latestRequest'] as Map<String, dynamic>)
+          : null,
+      history: hist,
     );
   }
 }

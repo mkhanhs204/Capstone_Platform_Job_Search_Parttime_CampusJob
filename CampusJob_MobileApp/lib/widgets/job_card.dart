@@ -184,6 +184,25 @@ class JobCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                  if (job.jobType == 2 || job.jobType == 3)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.sky,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        job.jobType == 2
+                            ? 'Định kỳ hàng tuần'
+                            : 'Dự án / Freelance',
+                        style: const TextStyle(
+                          color: AppColors.primaryDark,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   if (job.matchScore != null && job.matchScore! > 0)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -193,11 +212,29 @@ class JobCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        'Phù hợp ${(job.matchScore! * 100).round()}%',
+                        'Phù hợp ${(job.matchScore! <= 1.0 ? job.matchScore! * 100 : job.matchScore!).round().clamp(0, 100)}%',
                         style: const TextStyle(
                           color: AppColors.primary,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  if (job.nextStartTime != null && job.nextEndTime != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.snow,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: Text(
+                        '${job.nextStartTime!.substring(0, 5)}–${job.nextEndTime!.substring(0, 5)}',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),

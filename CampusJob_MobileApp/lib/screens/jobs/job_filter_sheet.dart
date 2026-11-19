@@ -234,8 +234,13 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
 
             // 3. Mức lương theo giờ
             const Text(
-              'Mức lương theo giờ',
+              'Mức lương tối thiểu (theo giờ)',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            ),
+            const SizedBox(height: 2),
+            const Text(
+              'Lọc theo mức quy đổi tương đương theo giờ (đ/giờ)',
+              style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 8),
             Wrap(
