@@ -32,6 +32,36 @@ function getApplicationStatusPriority(status: string | number): number {
   return 4
 }
 
+function getCompleteModalMeta(
+  cand: JobCandidateItemDto | undefined,
+  jobs: RecruiterJobSummaryDto[],
+  selectedJobId: number
+) {
+  const effectiveJob = cand ? jobs.find((j) => j.id === (cand.jobId || selectedJobId)) : undefined
+  const jt = cand
+    ? normalizeJobType(cand.jobType ?? effectiveJob?.jobType)
+    : JobType.SpecificShift
+  return {
+    jobTitle: effectiveJob?.title,
+    title:
+      jt === JobType.ProjectDeadline
+        ? "Nghiệm thu & Hoàn thành dự án"
+        : jt === JobType.RecurringParttime
+        ? "Xác nhận hoàn thành công việc"
+        : "Xác nhận hoàn thành ca làm việc",
+    workLabel:
+      jt === JobType.ProjectDeadline
+        ? "dự án"
+        : jt === JobType.RecurringParttime
+        ? "kỳ làm việc"
+        : "ca làm việc",
+    noteText:
+      jt === JobType.ProjectDeadline
+        ? "Sau khi nghiệm thu và hoàn thành dự án, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+        : "Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này.",
+  }
+}
+
 function canCompleteCandidateShift(item: JobCandidateItemDto, jobType: JobType): boolean {
   if (jobType === JobType.ProjectDeadline) return true
   if (item.workDate && item.startTime && item.endTime) {
@@ -1441,10 +1471,12 @@ export default function Candidates() {
 
       <CandidateCompleteConfirmModal
         isOpen={actionModal?.type === "complete"}
-        title="Xác nhận hoàn thành ca làm việc"
+        title={getCompleteModalMeta(actionModal?.cand, jobs, selectedJobId).title}
         candidateName={actionModal?.cand.fullName || ""}
         avatarUrl={actionModal?.cand.avatarUrl}
-        noteText="Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+        jobTitle={getCompleteModalMeta(actionModal?.cand, jobs, selectedJobId).jobTitle}
+        workLabel={getCompleteModalMeta(actionModal?.cand, jobs, selectedJobId).workLabel}
+        noteText={getCompleteModalMeta(actionModal?.cand, jobs, selectedJobId).noteText}
         submitting={modalSubmitting}
         error={modalError}
         onClose={() => {
