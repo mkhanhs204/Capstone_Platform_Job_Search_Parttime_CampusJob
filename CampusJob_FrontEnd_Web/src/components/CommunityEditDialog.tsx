@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import CommunityTopicMenu from "./CommunityTopicMenu"
 import RichTextEditor from "./RichTextEditor"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 function PencilIcon({ className = "size-5" }: { className?: string }) {
   return (
@@ -36,13 +37,7 @@ export default function CommunityEditDialog({ post, busy, onCancel, onSave }: Co
   const [error, setError] = useState("")
   const root = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-    return () => {
-      document.body.style.overflow = overflow
-    }
-  }, [])
+  useBodyScrollLock(true)
 
   const handleSave = async (finalContent?: string) => {
     const raw = typeof finalContent === "string" ? finalContent : content

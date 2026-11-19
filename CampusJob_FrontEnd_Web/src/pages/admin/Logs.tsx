@@ -322,7 +322,7 @@ export default function Logs() {
     setDraft(clean)
     setSearch(clean)
     setPage(1)
-    showAdminToast(`Đang lọc nhật ký theo Trace ID "${clean.slice(0, 12)}…".`)
+    showAdminToast(`Đang lọc nhật ký theo mã truy vết "${clean.slice(0, 12)}…".`)
   }, [])
 
   const applyPresetDays = (days: number) => {
@@ -353,13 +353,13 @@ export default function Logs() {
     [
       "ID",
       "Thời gian UTC",
-      "Thời gian VN (+07)",
+      "Thời gian (GMT+7)",
       "Danh mục",
       "Mức độ",
       "Mã sự kiện",
-      "HTTP Status",
-      "Trace ID",
-      "Actor ID",
+      "Mã HTTP",
+      "Mã truy vết",
+      "Mã người thực hiện",
       "Người thực hiện",
       "Nội dung",
     ],
@@ -555,7 +555,7 @@ export default function Logs() {
                 ref={searchInputRef}
                 aria-label="Tìm nhật ký"
                 maxLength={255}
-                placeholder="Tìm theo nội dung, email người thực hiện, trace ID…"
+                placeholder="Tìm theo nội dung, email người thực hiện, mã truy vết…"
                 className="h-10 w-full rounded-full border border-slate-200/90 bg-white pl-10 pr-10 text-sm text-navy placeholder:text-ink-soft outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -709,7 +709,7 @@ export default function Logs() {
               {(
                 [
                   { value: "", label: "Tất cả" },
-                  { value: "0", label: "Info" },
+                  { value: "0", label: "Thông tin" },
                   { value: "1", label: "Cảnh báo" },
                   { value: "2", label: "Lỗi" },
                   { value: "3", label: "Nghiêm trọng" },
@@ -810,7 +810,7 @@ export default function Logs() {
                       <th className="w-[100px] whitespace-nowrap px-2.5 py-3.5">Mức độ</th>
                       <th className="whitespace-nowrap px-3 py-3.5">Sự kiện</th>
                       <th className="whitespace-nowrap px-3 py-3.5">Người thực hiện</th>
-                      <th className="px-3 py-3.5">Nội dung & Dấu vết</th>
+                      <th className="px-3 py-3.5">Nội dung & Truy vết</th>
                       <th className="w-[96px] whitespace-nowrap px-3 py-3.5 text-right">Thao tác</th>
                     </tr>
                   </thead>
@@ -911,14 +911,14 @@ export default function Logs() {
                                 {log.traceId && (
                                   <button
                                     type="button"
-                                    title={`Lọc các sự kiện có Trace ID: ${log.traceId}`}
+                                    title={`Lọc các sự kiện có mã truy vết: ${log.traceId}`}
                                     onClick={(e) => {
                                       e.stopPropagation()
                                       filterByTrace(log.traceId!)
                                     }}
-                                    className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-full border border-slate-200/80 bg-white px-2 py-0.5 font-mono text-[10px] text-ink-soft transition hover:border-brand/40 hover:bg-sky/50 hover:text-brand cursor-pointer"
+                                    className="inline-flex max-w-[155px] items-center gap-1 truncate rounded-full border border-slate-200/80 bg-white px-2 py-0.5 font-mono text-[10px] text-ink-soft transition hover:border-brand/40 hover:bg-sky/50 hover:text-brand cursor-pointer"
                                   >
-                                    <span>Trace:</span>
+                                    <span>Truy vết:</span>
                                     <span className="truncate">{log.traceId.slice(0, 10)}</span>
                                   </button>
                                 )}
@@ -1094,17 +1094,17 @@ export default function Logs() {
 
       {/* Modal Bảng tra cứu Mã sự kiện */}
       {showEventCatalogModal && (
-        <Modal title="Bảng tra cứu Mã Sự Kiện (Event Codes)" onClose={() => setShowEventCatalogModal(false)}>
+        <Modal title="Bảng tra cứu mã sự kiện" onClose={() => setShowEventCatalogModal(false)}>
           <div className="space-y-4">
             <p className="text-xs text-ink-soft leading-relaxed">
-              Mã sự kiện là các định danh chuẩn hóa được hệ thống CampusJob tự động ghi vết cho từng thao tác (đăng nhập, sao lưu, thay đổi dữ liệu...). Bạn có thể chọn trực tiếp mã bên dưới để lọc nhanh nhật ký.
+              Mã sự kiện là các định danh chuẩn hóa được hệ thống CampusJob tự động ghi vết cho từng thao tác (đăng nhập, sao lưu, thay đổi dữ liệu…). Bạn có thể chọn trực tiếp mã bên dưới để lọc nhanh nhật ký.
             </p>
 
             {/* Ô tìm kiếm trong modal */}
             <div className="relative">
               <input
                 type="text"
-                placeholder="Tìm mã sự kiện hoặc ý nghĩa (VD: login, sao lưu, worker)..."
+                placeholder="Tìm mã sự kiện hoặc mô tả (VD: đăng nhập, sao lưu, hệ thống)…"
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 className="h-10 w-full rounded-full border border-slate-200/90 bg-snow pl-9 pr-4 text-xs text-navy placeholder:text-ink-soft outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15"
@@ -1142,7 +1142,7 @@ export default function Logs() {
               {[
                 ["ALL", "Tất cả"],
                 ["Xác thực", "Xác thực & Tài khoản"],
-                ["Hệ thống", "Hệ thống & Worker"],
+                ["Hệ thống", "Hệ thống & Tác vụ nền"],
                 ["Sao lưu", "Sao lưu & Khôi phục"],
                 ["Kiểm duyệt", "Kiểm duyệt & Bài viết"],
                 ["Ứng tuyển", "Ứng tuyển & Ca làm"],

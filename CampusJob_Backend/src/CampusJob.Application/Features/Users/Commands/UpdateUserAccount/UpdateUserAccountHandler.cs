@@ -77,7 +77,7 @@ public class UpdateUserAccountHandler
 
         // 5. Chuẩn hóa thông tin
         var username = command.Username.Trim();
-        var email = command.Email.Trim();
+        var email = command.Email.Trim().ToLowerInvariant();
 
         // 6. Kiểm tra username có thuộc tài khoản khác không
         var usernameExists = await _repository.ExistsByUsernameExceptUserAsync(
@@ -107,17 +107,28 @@ public class UpdateUserAccountHandler
             command.Role.Trim().ToUpperInvariant(), cancellationToken)
             ?? throw new AppException(ErrorCode.RoleNotFound);
         var roleChanged = role != null && role.Id != user.RoleId;
+        var emailChanged = !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase);
+        var revokeSessions = roleChanged || emailChanged;
+
         if (roleChanged)
         {
             await _repository.EnsureRoleProfileAsync(user.Id, role!.Name, cancellationToken);
+        }
+
+        if (revokeSessions)
+        {
             // Fail before saving if the old authorization version cannot be invalidated.
             await _sessions.IncrementUserAuthVersionAsync(user.Id, cancellationToken);
-            user.RoleId = role.Id;
+        }
+
+        if (roleChanged)
+        {
+            user.RoleId = role!.Id;
             user.Role = role;
         }
 
         // 8. Nếu email thay đổi, xóa thông tin xác minh email cũ
-        if (!string.Equals(user.Email, email, StringComparison.Ordinal))
+        if (emailChanged)
         {
             user.EmailVerifiedAtUtc = null;
         }
@@ -140,7 +151,7 @@ public class UpdateUserAccountHandler
         // 10. Lưu thay đổi
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        if (roleChanged)
+        if (revokeSessions)
         {
             // Also revoke sessions issued while the database change was being committed.
             await _sessions.RevokeAllUserSessionsAsync(user.Id, cancellationToken);

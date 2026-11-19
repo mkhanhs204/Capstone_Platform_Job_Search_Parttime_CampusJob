@@ -152,6 +152,8 @@ class ApiEndpoints {
   static const String uploadPostImage = '/community/posts/upload-image';
   static String postDetail(int id) => '/community/posts/$id';
   static String postComments(int id) => '/community/posts/$id/comments';
+  static String postCommentDetail(int postId, int commentId) =>
+      '/community/posts/$postId/comments/$commentId';
   static String postLike(int id) => '/community/posts/$id/like';
   static String postUnlike(int id) => '/community/posts/$id/unlike';
 

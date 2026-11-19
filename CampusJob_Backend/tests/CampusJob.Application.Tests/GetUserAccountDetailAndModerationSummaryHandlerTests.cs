@@ -90,7 +90,7 @@ public class GetUserAccountDetailAndModerationSummaryHandlerTests
         public Task<AIModerationSummaryDto> GetSummaryAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
             => Task.FromResult(SummaryToReturn);
 
-        public Task<PaginatedResult<AIModerationPolicyDto>> GetPageAsync(string? search, ModerationRuleRuleScope? scope, bool? isActive, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
+        public Task<PaginatedResult<AIModerationPolicyDto>> GetPageAsync(string? search, ModerationRuleRuleScope? scope, bool? isActive, ModerationRuleModerationAction? moderationAction, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
         public Task AddAsync(ModerationRule policy, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<ModerationRule?> GetForUpdateAsync(long id, CancellationToken cancellationToken = default) => throw new NotImplementedException();

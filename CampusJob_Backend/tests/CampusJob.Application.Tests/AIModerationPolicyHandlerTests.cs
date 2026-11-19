@@ -73,6 +73,7 @@ public class AIModerationPolicyHandlerTests
             string? search,
             ModerationRuleRuleScope? scope,
             bool? isActive,
+            ModerationRuleModerationAction? moderationAction,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default)
@@ -94,10 +95,15 @@ public class AIModerationPolicyHandlerTests
                 query = query.Where(r => r.IsActive == isActive.Value);
             }
 
+            if (moderationAction.HasValue)
+            {
+                query = query.Where(r => r.ModerationAction == moderationAction.Value);
+            }
+
             var total = query.Count();
             var items = query
-                .OrderByDescending(r => r.CreatedAtUtc)
-                .ThenByDescending(r => r.Id)
+                .OrderBy(r => r.CreatedAtUtc)
+                .ThenBy(r => r.Id)
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
                 .Select(r => new AIModerationPolicyDto(
@@ -248,6 +254,50 @@ public class AIModerationPolicyHandlerTests
         Assert.Equal("Check Job Hate Speech", item.RuleName);
         Assert.Equal("JOB", item.RuleScope);
         Assert.Equal("PENDING_REVIEW", item.ModerationAction);
+    }
+
+    [Fact]
+    public async Task GetPolicies_WhenModerationActionFilterProvided_ShouldFilterOnServerAndRejectInvalidAction()
+    {
+        var currentUser = new FakeCurrentUser();
+        var userRepo = new FakeUserAccountRepository();
+        userRepo.AccessMap["admin_user_id"] = new UserAccountAccess("ADMIN", AccountStatus.Active);
+        var policyRepo = new FakeAIModerationPolicyRepository();
+
+        policyRepo.Rules.Add(new ModerationRule
+        {
+            Id = 1,
+            RuleName = "Rule Flag",
+            RuleScope = ModerationRuleRuleScope.All,
+            ConfidenceThreshold = 80m,
+            ModerationAction = ModerationRuleModerationAction.Flag,
+            IsActive = true
+        });
+        policyRepo.Rules.Add(new ModerationRule
+        {
+            Id = 2,
+            RuleName = "Rule Hide",
+            RuleScope = ModerationRuleRuleScope.All,
+            ConfidenceThreshold = 90m,
+            ModerationAction = ModerationRuleModerationAction.Hide,
+            IsActive = true
+        });
+
+        var handler = new GetAIModerationPoliciesHandler(policyRepo, userRepo, currentUser, new GetAIModerationPoliciesValidator());
+
+        var result = await handler.HandleAsync(new GetAIModerationPoliciesQuery(
+            ModerationAction: " hide ",
+            PageNumber: 1,
+            PageSize: 6));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value.TotalCount);
+        var item = Assert.Single(result.Value.Items);
+        Assert.Equal("Rule Hide", item.RuleName);
+        Assert.Equal("HIDE", item.ModerationAction);
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            handler.HandleAsync(new GetAIModerationPoliciesQuery(ModerationAction: "DELETE_ALL")));
     }
 
     // ==========================================

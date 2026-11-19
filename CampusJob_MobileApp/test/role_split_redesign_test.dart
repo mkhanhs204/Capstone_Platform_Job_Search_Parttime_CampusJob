@@ -24,6 +24,7 @@ import 'package:campusjob_mobileapp/providers/schedule_provider.dart';
 import 'package:campusjob_mobileapp/screens/auth/login_screen.dart';
 import 'package:campusjob_mobileapp/screens/auth/register_screen.dart';
 import 'package:campusjob_mobileapp/screens/community/community_feed_screen.dart';
+import 'package:campusjob_mobileapp/screens/community/post_detail_screen.dart';
 import 'package:campusjob_mobileapp/screens/recruiter/recruiter_candidate_detail_screen.dart';
 import 'package:campusjob_mobileapp/screens/recruiter/recruiter_candidates_screen.dart';
 import 'package:campusjob_mobileapp/screens/recruiter/recruiter_jobs_screen.dart';
@@ -1348,6 +1349,128 @@ void main() {
         ((putPayload as Map)['candidateCriteria'] as List).first['id'],
         101,
       );
+    });
+
+    testWidgets(
+        'PostDetailScreen allows author to edit own comment via PUT /comments/{id}',
+        (tester) async {
+      dynamic putCommentPayload;
+      String? putCommentPath;
+      String currentContent = 'bài viết hay';
+
+      final storage = _MemStorage();
+      final auth = AuthProvider(dio: Dio(), storage: storage);
+      await auth.loginWithGoogleSessionData({
+        'accessToken': 'tok',
+        'expiresInSeconds': 3600,
+        'user': {
+          'id': 'usr-hieu',
+          'username': 'hieu',
+          'fullName': 'Hiếu',
+          'email': 'hieu@campusjob.vn',
+          'role': 'JOBSEEKER',
+          'accountStatus': 'ACTIVE',
+        },
+      });
+
+      final commDio = Dio(BaseOptions(baseUrl: 'http://localhost:5042/api'));
+      commDio.httpClientAdapter = _StubAdapter((options) {
+        if (options.method == 'PUT' &&
+            options.path.endsWith('/community/posts/7/comments/10')) {
+          putCommentPath = options.path;
+          putCommentPayload = options.data;
+          currentContent = (options.data as Map)['content'].toString();
+          return ResponseBody.fromString('', 204);
+        }
+        if (options.path.endsWith('/community/posts/7/comments')) {
+          return ResponseBody.fromString(
+            jsonEncode({
+              'items': [
+                {
+                  'id': 10,
+                  'postId': 7,
+                  'userId': 'usr-hieu',
+                  'userName': 'Hiếu',
+                  'userRole': 'JOBSEEKER',
+                  'content': currentContent,
+                  'createdAtUtc': '2026-11-18T11:00:00Z',
+                },
+                {
+                  'id': 11,
+                  'postId': 7,
+                  'userId': 'usr-other',
+                  'userName': 'Minh',
+                  'userRole': 'JOBSEEKER',
+                  'content': 'Bình luận của người khác',
+                  'createdAtUtc': '2026-11-18T11:01:00Z',
+                },
+              ],
+            }),
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        }
+        return ResponseBody.fromString(
+          jsonEncode({}),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      });
+      final comm = CommunityProvider(dio: commDio);
+      final post = CommunityPost(
+        id: 7,
+        authorId: 'usr-mgr',
+        authorName: 'Hiếu Quản lý',
+        content: 'Tuyển dụng gia sư',
+        createdAtUtc: '2026-11-12T08:00:00Z',
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+            ChangeNotifierProvider<CommunityProvider>.value(value: comm),
+          ],
+          child: MaterialApp(home: PostDetailScreen(post: post)),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.byKey(const Key('edit_comment_10')), findsOneWidget);
+      expect(find.byKey(const Key('delete_comment_10')), findsOneWidget);
+      expect(find.byKey(const Key('edit_comment_11')), findsNothing);
+
+      await tester.ensureVisible(find.byKey(const Key('edit_comment_10')));
+      await tester.tap(find.byKey(const Key('edit_comment_10')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'bài viết rất hay và hữu ích',
+      );
+      await tester.pump();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Lưu'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(putCommentPath, '/community/posts/7/comments/10');
+      expect((putCommentPayload as Map)['content'], 'bài viết rất hay và hữu ích');
+      expect(find.text('bài viết rất hay và hữu ích'), findsOneWidget);
     });
   });
 }

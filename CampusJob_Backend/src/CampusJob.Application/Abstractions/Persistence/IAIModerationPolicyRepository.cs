@@ -18,6 +18,7 @@ namespace CampusJob.Application.Abstractions.Persistence
             string? search,
             ModerationRuleRuleScope? scope,
             bool? isActive,
+            ModerationRuleModerationAction? moderationAction,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default);
