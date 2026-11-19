@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'recruiter_packages_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
@@ -42,6 +43,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   final _deadlineController = TextEditingController(
     text: _toIsoDate(DateTime.now().add(const Duration(days: 14))),
   );
+  final _deadlineTimeController = TextEditingController(text: '23:59');
   final _expiredDateController = TextEditingController(
     text: _toIsoDate(DateTime.now().add(const Duration(days: 7))),
   );
@@ -154,7 +156,14 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _isRemote = job.isRemote;
       _publishNow = job.status.toUpperCase() == 'OPEN';
       if (job.deadline != null && job.deadline!.isNotEmpty) {
-        _deadlineController.text = job.deadline!.split('T').first;
+        final dl = DateTime.tryParse(job.deadline!)?.toLocal();
+        if (dl != null) {
+          _deadlineController.text = _toIsoDate(dl);
+          _deadlineTimeController.text =
+              '${dl.hour.toString().padLeft(2, '0')}:${dl.minute.toString().padLeft(2, '0')}';
+        } else {
+          _deadlineController.text = job.deadline!.split('T').first;
+        }
       }
       if (job.expiredAtUtc != null && job.expiredAtUtc!.isNotEmpty) {
         final exp = DateTime.tryParse(job.expiredAtUtc!)?.toLocal();
@@ -180,6 +189,18 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         _shiftEndController.text = _shortHHmm(first.endTime);
         _vacanciesController.text =
             '${first.vacancies < 1 ? 1 : first.vacancies}';
+        if (job.expiredAtUtc == null || job.expiredAtUtc!.isEmpty) {
+          final firstStart = _parseLocalDateTime(
+            first.workDate.split('T').first,
+            _shortHHmm(first.startTime),
+          );
+          if (firstStart != null && firstStart.isAfter(DateTime.now())) {
+            final safeExp = firstStart.subtract(const Duration(minutes: 1));
+            _expiredDateController.text = _toIsoDate(safeExp);
+            _expiredTimeController.text =
+                '${safeExp.hour.toString().padLeft(2, '0')}:${safeExp.minute.toString().padLeft(2, '0')}';
+          }
+        }
       }
       for (final r in job.recurringShifts) {
         _recurringShifts.add({
@@ -253,6 +274,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     _shiftStartController.dispose();
     _shiftEndController.dispose();
     _deadlineController.dispose();
+    _deadlineTimeController.dispose();
     _expiredDateController.dispose();
     _expiredTimeController.dispose();
     super.dispose();
@@ -303,6 +325,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
   }
 
+
   void _showNotice(String msg, {Color color = AppColors.warning}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(msg), backgroundColor: color),
@@ -317,21 +340,21 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
     final duration =
         _durationMinutes(_shiftStartController.text, _shiftEndController.text);
-    if (duration < 60 || duration > 720) {
-      _showNotice('Thời lượng mỗi ca cần từ 1 tiếng đến 12 tiếng.');
+    if (duration < 60 || duration > 600) {
+      _showNotice('Thời lượng mỗi ca cần từ 1 tiếng đến 10 tiếng.');
       return false;
     }
     final vac = int.tryParse(_vacanciesController.text.trim()) ?? 0;
-    if (vac < 1 || vac > 100) {
-      _showNotice('Số người cần tuyển mỗi ca phải từ 1 đến 100.');
+    if (vac < 1 || vac > 20) {
+      _showNotice('Số người cần tuyển mỗi ca phải từ 1 đến 20.');
       return false;
     }
     return true;
   }
 
   void _addShift() {
-    if (_shifts.length >= 50) {
-      _showNotice('Mỗi tin chỉ thiết lập tối đa 50 ca làm việc.');
+    if (_shifts.length >= 10) {
+      _showNotice('Mỗi tin chỉ thiết lập tối đa 10 ca làm việc.');
       return;
     }
     if (!_validateShiftInputs()) return;
@@ -341,14 +364,14 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         'workDate': _shiftDateController.text.trim(),
         'startTime': _normalizeTimeHHmmss(_shiftStartController.text),
         'endTime': _normalizeTimeHHmmss(_shiftEndController.text),
-        'vacancies': vac.clamp(1, 100),
+        'vacancies': vac.clamp(1, 20),
       });
     });
   }
 
   void _addRecurringShift() {
-    if (_recurringShifts.length >= 20) {
-      _showNotice('Mỗi tin chỉ thiết lập tối đa 20 nhóm ca lặp lại.');
+    if (_recurringShifts.length >= 10) {
+      _showNotice('Mỗi tin chỉ thiết lập tối đa 10 nhóm ca lặp lại.');
       return;
     }
     if (_recurDays.isEmpty) {
@@ -373,7 +396,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         'endTime': _normalizeTimeHHmmss(_shiftEndController.text),
         'startDate': _shiftDateController.text.trim(),
         'endDate': _recurEndDateController.text.trim(),
-        'vacancies': vac.clamp(1, 100),
+        'vacancies': vac.clamp(1, 20),
       });
     });
   }
@@ -469,7 +492,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
 
     final salary = num.tryParse(_salaryController.text.trim()) ?? 0;
     final vacancies =
-        (int.tryParse(_vacanciesController.text.trim()) ?? 1).clamp(1, 100);
+        (int.tryParse(_vacanciesController.text.trim()) ?? 1).clamp(1, 20);
 
     final shiftsPayload = _jobType == 1
         ? (_shifts.isNotEmpty
@@ -506,9 +529,61 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     final provider = context.read<RecruiterProvider>();
     final resolvedAddress =
         _isRemote ? 'Làm việc trực tuyến (Online)' : _addressController.text;
+    if (_jobType == 1) {
+      DateTime? earliest;
+      for (final s in shiftsPayload) {
+        final dt = _parseLocalDateTime(
+          (s['workDate'] ?? '').toString(),
+          (s['startTime'] ?? '00:00').toString(),
+        );
+        if (dt != null && (earliest == null || dt.isBefore(earliest))) {
+          earliest = dt;
+        }
+      }
+      if (earliest != null && expiredAt.isAfter(earliest)) {
+        _showNotice('Hạn đóng nhận hồ sơ phải trước hoặc bằng giờ bắt đầu ca sớm nhất.');
+        return;
+      }
+    } else if (_jobType == 2) {
+      DateTime? earliest;
+      for (final s in recurringPayload) {
+        final dt = _parseLocalDateTime(
+          (s['startDate'] ?? '').toString(),
+          (s['startTime'] ?? '00:00').toString(),
+        );
+        if (dt != null && (earliest == null || dt.isBefore(earliest))) {
+          earliest = dt;
+        }
+      }
+      if (earliest != null && expiredAt.isAfter(earliest)) {
+        _showNotice('Hạn đóng nhận hồ sơ phải trước hoặc bằng ngày bắt đầu chu kỳ sớm nhất.');
+        return;
+      }
+    }
+
     final resolvedDeadline = _jobType == 3
-        ? _parseLocalDateTime(_deadlineController.text, '23:59')
+        ? _parseLocalDateTime(
+            _deadlineController.text,
+            _deadlineTimeController.text,
+          )
         : null;
+    if (_jobType == 3 &&
+        (resolvedDeadline == null || !resolvedDeadline.isAfter(expiredAt))) {
+      _showNotice('Hạn bàn giao dự án phải sau hạn đóng nhận hồ sơ.');
+      return;
+    }
+
+    if (!_isEditing && _publishNow && provider.quota != null) {
+      final q = provider.quota!;
+      if (_urgent && q.urgentPostsRemaining <= 0) {
+        _showNotice('Bạn đã hết lượt đăng tin tuyển gấp. Vui lòng mua thêm gói.');
+        return;
+      }
+      if (!_urgent && q.normalPostsRemaining <= 0) {
+        _showNotice('Bạn đã hết lượt đăng tin thường. Vui lòng mua thêm gói.');
+        return;
+      }
+    }
 
     final bool ok;
     if (_isEditing) {
@@ -663,6 +738,51 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (!_isEditing && rec.quota != null) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: (rec.quota!.normalPostsRemaining <= 0 ||
+                                  (_urgent &&
+                                      rec.quota!.urgentPostsRemaining <= 0))
+                              ? AppColors.errorLight
+                              : AppColors.sky.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.rule),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.confirmation_number_outlined,
+                                size: 18, color: AppColors.primary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Hạn mức còn lại: ${rec.quota!.normalPostsRemaining} tin thường • ${rec.quota!.urgentPostsRemaining} tin gấp',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                            ),
+                            if (rec.quota!.normalPostsRemaining <= 0 ||
+                                rec.quota!.urgentPostsRemaining <= 0)
+                              TextButton(
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const RecruiterPackagesScreen(),
+                                  ),
+                                ),
+                                child: const Text('Mua thêm'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (isChangesRequested) ...[
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -916,7 +1036,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               ],
                               validator: (v) {
                                 final n = int.tryParse(v?.trim() ?? '') ?? 0;
-                                if (n < 1 || n > 100) return 'Từ 1 - 100';
+                                if (n < 1 || n > 20) return 'Từ 1 - 20';
                                 return null;
                               },
                             ),
@@ -1079,7 +1199,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               ],
                               validator: (v) {
                                 final n = int.tryParse(v?.trim() ?? '') ?? 0;
-                                if (n < 1 || n > 100) return '1 - 100';
+                                if (n < 1 || n > 20) return '1 - 20';
                                 return null;
                               },
                             ),
@@ -1169,9 +1289,14 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             flex: 3,
                             child: CustomTextField(
                               controller: _deadlineController,
-                              label: 'Hạn bàn giao dự án',
+                              label: 'Ngày hạn bàn giao',
                               readOnly: true,
-                              onTap: () => _pickDate(_deadlineController),
+                              onTap: (isChangesRequested &&
+                                      (widget.editingJob?.totalApplications ??
+                                              0) >
+                                          0)
+                                  ? null
+                                  : () => _pickDate(_deadlineController),
                               suffixIcon: const Icon(
                                 Icons.calendar_today_outlined,
                                 size: 18,
@@ -1179,24 +1304,41 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                           Expanded(
                             flex: 2,
                             child: CustomTextField(
-                              controller: _vacanciesController,
-                              label: 'Số người cần',
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              validator: (v) {
-                                final n = int.tryParse(v?.trim() ?? '') ?? 0;
-                                if (n < 1 || n > 100) return 'Từ 1 - 100';
-                                return null;
-                              },
+                              controller: _deadlineTimeController,
+                              label: 'Giờ bàn giao',
+                              readOnly: true,
+                              onTap: (isChangesRequested &&
+                                      (widget.editingJob?.totalApplications ??
+                                              0) >
+                                          0)
+                                  ? null
+                                  : () => _pickTime(_deadlineTimeController),
+                              suffixIcon: const Icon(
+                                Icons.access_time_rounded,
+                                size: 18,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      CustomTextField(
+                        controller: _vacanciesController,
+                        label: 'Số người cần tuyển (1 - 20)',
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        validator: (v) {
+                          final n = int.tryParse(v?.trim() ?? '') ?? 0;
+                          if (n < 1 || n > 20) return 'Từ 1 - 20';
+                          return null;
+                        },
                       ),
                     ],
                     const SizedBox(height: 14),
@@ -1209,7 +1351,11 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             controller: _expiredDateController,
                             label: 'Hạn nhận hồ sơ',
                             readOnly: true,
-                            onTap: () => _pickDate(_expiredDateController),
+                            onTap: (isChangesRequested &&
+                                    (widget.editingJob?.totalApplications ?? 0) >
+                                        0)
+                                ? null
+                                : () => _pickDate(_expiredDateController),
                             suffixIcon: const Icon(
                               Icons.event_available_outlined,
                               size: 18,
@@ -1224,7 +1370,11 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             controller: _expiredTimeController,
                             label: 'Giờ đóng đơn',
                             readOnly: true,
-                            onTap: () => _pickTime(_expiredTimeController),
+                            onTap: (isChangesRequested &&
+                                    (widget.editingJob?.totalApplications ?? 0) >
+                                        0)
+                                ? null
+                                : () => _pickTime(_expiredTimeController),
                             suffixIcon: const Icon(
                               Icons.access_time_rounded,
                               size: 18,
@@ -1235,6 +1385,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                       ],
                     ),
                     const SizedBox(height: 14),
+
                     CustomTextField(
                       controller: _descriptionController,
                       label: 'Mô tả công việc chi tiết',

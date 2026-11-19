@@ -50,10 +50,20 @@ class RecruiterProvider extends ChangeNotifier {
   bool get isLoadingCandidates => _isLoadingCandidates;
   bool get isLoadingProfile => _isLoadingProfile;
   bool get isLoadingPackages => _isLoadingPackages;
+  String? _jobsError;
+  String? _candidatesError;
+  String? _dashboardError;
+
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
+  String? get jobsError => _jobsError;
+  String? get candidatesError => _candidatesError;
+  String? get dashboardError => _dashboardError;
 
   void clearState() {
+    _jobsError = null;
+    _candidatesError = null;
+    _dashboardError = null;
     _dashboard = null;
     _profile = null;
     _verificationSummary = null;
@@ -68,20 +78,25 @@ class RecruiterProvider extends ChangeNotifier {
   }
 
   /// Tổng quan dashboard nhà tuyển dụng (/api/dashboards/recruiter)
-  Future<void> fetchDashboard() async {
+  Future<void> fetchDashboard({String range = '7d'}) async {
     _isLoadingDashboard = true;
+    _dashboardError = null;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final res = await _dio.get(ApiEndpoints.recruiterDashboard);
+      final res = await _dio.get(
+        ApiEndpoints.recruiterDashboard,
+        queryParameters: {'range': range},
+      );
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
         _dashboard =
             RecruiterDashboardDto.fromJson(res.data as Map<String, dynamic>);
         _quota = _dashboard?.quota;
       }
     } catch (e) {
-      _errorMessage = ApiClient.extractErrorMessage(e);
+      _dashboardError = ApiClient.extractErrorMessage(e);
+      _errorMessage = _dashboardError;
     } finally {
       _isLoadingDashboard = false;
       notifyListeners();
@@ -238,7 +253,6 @@ class RecruiterProvider extends ChangeNotifier {
     List<Map<String, dynamic>> shifts = const [],
     List<Map<String, dynamic>> recurringShifts = const [],
     List<Map<String, dynamic>> candidateCriteria = const [],
-    File? coverImageFile,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -269,12 +283,6 @@ class RecruiterProvider extends ChangeNotifier {
 
       final res = await _dio.post(ApiEndpoints.jobs, data: payload);
       if (res.statusCode == 200 || res.statusCode == 201) {
-        final jobId = (res.data is Map<String, dynamic>)
-            ? (res.data['jobId'] as num?)?.toInt()
-            : null;
-        if (jobId != null && coverImageFile != null) {
-          await uploadJobCover(jobId, coverImageFile);
-        }
         await fetchMyJobs();
         await fetchDashboard();
         _isSubmitting = false;
@@ -312,7 +320,6 @@ class RecruiterProvider extends ChangeNotifier {
     List<Map<String, dynamic>> shifts = const [],
     List<Map<String, dynamic>> recurringShifts = const [],
     List<Map<String, dynamic>> candidateCriteria = const [],
-    File? coverImageFile,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -350,9 +357,6 @@ class RecruiterProvider extends ChangeNotifier {
           _selectedJobDetail =
               RecruiterJobDetailDto.fromJson(res.data as Map<String, dynamic>);
         }
-        if (coverImageFile != null) {
-          await uploadJobCover(jobId, coverImageFile);
-        }
         await fetchMyJobs();
         await fetchDashboard();
         _isSubmitting = false;
@@ -369,22 +373,6 @@ class RecruiterProvider extends ChangeNotifier {
   }
 
   /// Tải ảnh bìa tin tuyển dụng (PUT /api/jobs/{jobId}/cover-image)
-  Future<bool> uploadJobCover(int jobId, File file) async {
-    try {
-      final name = file.path.split(Platform.pathSeparator).last;
-      final formData = FormData.fromMap({
-        'file': await MultipartFile.fromFile(file.path, filename: name),
-      });
-      final res = await _dio.put(
-        ApiEndpoints.recruiterJobCover(jobId),
-        data: formData,
-      );
-      return res.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Ẩn / Hiện tin tuyển dụng (PATCH /api/jobs/{id}/visibility)
   Future<bool> toggleJobVisibility(int jobId, bool isHidden) async {
     _errorMessage = null;
@@ -430,19 +418,28 @@ class RecruiterProvider extends ChangeNotifier {
   /// hỗ trợ lọc nâng cao theo Tiêu chí AI (AND / OR, tiêu chí bắt buộc *).
   Future<void> fetchCandidates({
     int? jobId,
+    int? shiftId,
     String? status,
     String? keyword,
     String? aiScreeningStatus,
     List<int> matchedCriterionIds = const [],
     String matchMode = 'AND',
     bool onlyRequiredCriteriaMatched = false,
+    int pageNumber = 1,
   }) async {
     _isLoadingCandidates = true;
+    _candidatesError = null;
     _errorMessage = null;
     notifyListeners();
 
     Map<String, dynamic> buildCandidateParams(int pageSize) {
-      final params = <String, dynamic>{'pageNumber': 1, 'pageSize': pageSize};
+      final params = <String, dynamic>{
+        'pageNumber': pageNumber,
+        'pageSize': pageSize,
+      };
+      if (shiftId != null) {
+        params['jobTimeSlotId'] = shiftId;
+      }
       if (status != null && status.isNotEmpty && status != 'ALL') {
         params['status'] = status;
       }
@@ -906,6 +903,124 @@ class RecruiterProvider extends ChangeNotifier {
     }
   }
 
+  /// Cập nhật danh sách tiêu chí sàng lọc AI cho tin tuyển dụng (PUT /api/jobs/{jobId}/criteria)
+  Future<bool> updateJobCriteria(
+    int jobId,
+    List<Map<String, dynamic>> criteria,
+  ) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res = await _dio.put(
+        ApiEndpoints.recruiterJobCriteria(jobId),
+        data: {'criteria': criteria},
+      );
+      if (res.statusCode == 200 || res.statusCode == 204) {
+        await fetchJobManageDetail(jobId);
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Lấy lịch sử đánh giá từ các nhà tuyển dụng trước của ứng viên
+  Future<List<CandidateHistoricalReviewDto>> fetchCandidateHistoricalReviews(
+    int jobId,
+    int appId,
+  ) async {
+    try {
+      final res = await _dio.get(
+        ApiEndpoints.recruiterCandidateHistoricalReviews(jobId, appId),
+      );
+      if (res.statusCode == 200 && res.data != null) {
+        final raw = res.data is Map<String, dynamic>
+            ? ((res.data['items'] ?? res.data['reviews'] ?? const [])
+                as List<dynamic>)
+            : (res.data as List<dynamic>);
+        return raw
+            .map((e) => CandidateHistoricalReviewDto.fromJson(
+                e as Map<String, dynamic>))
+            .toList();
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    return const [];
+  }
+
+  /// Cập nhật thông tin tài khoản cá nhân NTD (PUT /api/account/profile)
+  Future<bool> updatePersonalProfile({
+    required String fullName,
+    String? phoneNumber,
+    String? dateOfBirth,
+    String? gender,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res = await _dio.put(
+        ApiEndpoints.accountProfile,
+        data: {
+          'fullName': fullName.trim(),
+          if (phoneNumber != null && phoneNumber.trim().isNotEmpty)
+            'phoneNumber': phoneNumber.trim(),
+          if (dateOfBirth != null && dateOfBirth.trim().isNotEmpty)
+            'dateOfBirth': dateOfBirth.trim(),
+          if (gender != null && gender.trim().isNotEmpty) 'gender': gender,
+        },
+      );
+      if (res.statusCode == 200 || res.statusCode == 204) {
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Lấy liên kết ký tạm thời (Signed URL) để xem CV ứng viên
+  Future<String?> fetchCandidateCvAccessUrl(int jobId, int appId) async {
+    _errorMessage = null;
+    try {
+      final res = await _dio.get(
+        ApiEndpoints.recruiterCandidateCvAccess(jobId, appId),
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        final data = res.data as Map<String, dynamic>;
+        final url = (data['accessUrl'] ?? data['url'] ?? '').toString().trim();
+        if (url.isNotEmpty) return url;
+      }
+      _errorMessage = 'Không thể tạo liên kết xem CV lúc này.';
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    notifyListeners();
+    return null;
+  }
+
+  String _resolvePaymentCallbackBase() {
+    if (kIsWeb && Uri.base.hasScheme && Uri.base.host.isNotEmpty) {
+      return Uri.base.origin;
+    }
+    return 'https://campusjob.vn';
+  }
+
   /// Tạo phiên thanh toán PayOS (POST /api/payments/create-checkout)
   Future<PurchasePackageResultDto?> createPackageCheckout(int packageId) async {
     _isSubmitting = true;
@@ -913,12 +1028,13 @@ class RecruiterProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final origin = _resolvePaymentCallbackBase();
       final res = await _dio.post(
         ApiEndpoints.paymentCheckout,
         data: {
           'packageId': packageId,
-          'returnUrl': 'http://localhost:8443/#/recruiter/packages?status=success',
-          'cancelUrl': 'http://localhost:8443/#/recruiter/packages?status=cancel',
+          'returnUrl': '$origin/#/recruiter/packages?status=success',
+          'cancelUrl': '$origin/#/recruiter/packages?status=cancel',
         },
       );
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
@@ -936,5 +1052,59 @@ class RecruiterProvider extends ChangeNotifier {
     _isSubmitting = false;
     notifyListeners();
     return null;
+  }
+
+  /// Kiểm tra trạng thái đơn hàng PayOS (GET /api/payments/{orderCode}/status)
+  Future<String?> checkPaymentStatus(int orderCode) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res = await _dio.get(ApiEndpoints.paymentStatus(orderCode));
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        final status =
+            ((res.data as Map<String, dynamic>)['status'] ?? 'PENDING')
+                .toString()
+                .trim()
+                .toUpperCase();
+        await Future.wait([
+          fetchRecruiterProfile(),
+          fetchPackagesAndHistory(),
+        ]);
+        _isSubmitting = false;
+        notifyListeners();
+        return status;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return null;
+  }
+
+  /// Hủy đơn thanh toán đang chờ (POST /api/payments/{orderCode}/cancel)
+  Future<bool> cancelPayment(int orderCode) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final res = await _dio.post(ApiEndpoints.paymentCancel(orderCode));
+      if (res.statusCode == 200 || res.statusCode == 204) {
+        await fetchPackagesAndHistory();
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
   }
 }

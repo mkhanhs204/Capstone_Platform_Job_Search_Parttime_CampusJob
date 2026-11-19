@@ -57,6 +57,72 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     }
   }
 
+  void _showEditPersonalProfileDialog() {
+    final auth = context.read<AuthProvider>();
+    final rec = context.read<RecruiterProvider>();
+    final nameCtrl = TextEditingController(text: auth.currentUser?.fullName ?? '');
+    final phoneCtrl = TextEditingController(text: auth.currentUser?.phoneNumber ?? '');
+    final formKey = GlobalKey<FormState>();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Thông tin cá nhân tài khoản'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Họ và tên *'),
+                validator: (v) => (v == null || v.trim().length < 2)
+                    ? 'Vui lòng nhập họ tên hợp lệ'
+                    : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Số điện thoại'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+              Navigator.pop(ctx);
+              final ok = await rec.updatePersonalProfile(
+                fullName: nameCtrl.text,
+                phoneNumber: phoneCtrl.text,
+              );
+              if (!mounted) return;
+              if (ok) await auth.tryAutoLogin();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? 'Đã cập nhật thông tin cá nhân!'
+                        : (rec.errorMessage ?? 'Cập nhật thất bại.'),
+                  ),
+                  backgroundColor: ok ? AppColors.success : AppColors.error,
+                ),
+              );
+            },
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showEditCompanyDialog() {
     final rec = context.read<RecruiterProvider>();
     final profile = rec.profile;
@@ -65,6 +131,11 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     final webCtrl = TextEditingController(text: profile?.websiteUrl ?? '');
     final descCtrl = TextEditingController(text: profile?.description ?? '');
     String selectedType = profile?.employerType ?? 'INDIVIDUAL';
+    final isPendingReview =
+        (rec.verificationSummary?.verificationStatus ??
+                profile?.verificationStatus) ==
+            'PENDING_REVIEW';
+    final formKey = GlobalKey<FormState>();
 
     showDialog(
       context: context,
@@ -72,58 +143,82 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Cập nhật hồ sơ Nhà tuyển dụng'),
           content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: selectedType,
-                  decoration: const InputDecoration(
-                    labelText: 'Loại hình nhà tuyển dụng',
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedType,
+                    decoration: InputDecoration(
+                      labelText: isPendingReview
+                          ? 'Loại hình (khóa khi đang chờ duyệt)'
+                          : 'Loại hình nhà tuyển dụng',
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'INDIVIDUAL',
+                        child: Text('Cá nhân / Hộ gia đình'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'HOUSEHOLD_STORE',
+                        child: Text('Cửa hàng / Hộ kinh doanh'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'ENTERPRISE',
+                        child: Text('Doanh nghiệp / Công ty'),
+                      ),
+                    ],
+                    onChanged: isPendingReview
+                        ? null
+                        : (val) {
+                            if (val != null) {
+                              setDialogState(() => selectedType = val);
+                            }
+                          },
                   ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'INDIVIDUAL',
-                      child: Text('Cá nhân / Hộ gia đình'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'HOUSEHOLD_STORE',
-                      child: Text('Cửa hàng / Hộ kinh doanh'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'ENTERPRISE',
-                      child: Text('Doanh nghiệp / Công ty'),
-                    ),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) {
-                      setDialogState(() => selectedType = val);
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Tên đơn vị / Người đại diện'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: addrCtrl,
-                  decoration: const InputDecoration(labelText: 'Địa chỉ'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: webCtrl,
-                  decoration:
-                      const InputDecoration(labelText: 'Website / Mạng xã hội'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: descCtrl,
-                  decoration: const InputDecoration(labelText: 'Giới thiệu'),
-                  maxLines: 3,
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Tên đơn vị / Người đại diện *'),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Vui lòng nhập tên đơn vị'
+                        : null,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: addrCtrl,
+                    decoration: const InputDecoration(labelText: 'Địa chỉ *'),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Vui lòng nhập địa chỉ'
+                        : null,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: webCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Website / Mạng xã hội'),
+                    validator: (v) {
+                      final raw = v?.trim() ?? '';
+                      if (raw.isEmpty) return null;
+                      final uri = Uri.tryParse(raw);
+                      if (uri == null ||
+                          (uri.scheme != 'http' && uri.scheme != 'https') ||
+                          uri.host.isEmpty) {
+                        return 'Nhập URL bắt đầu bằng http:// hoặc https://';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: descCtrl,
+                    decoration: const InputDecoration(labelText: 'Giới thiệu'),
+                    maxLines: 3,
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -133,6 +228,7 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
             ),
             ElevatedButton(
               onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
                 Navigator.pop(ctx);
                 final ok = await rec.updateRecruiterProfile(
                   companyName: nameCtrl.text,
@@ -368,7 +464,7 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
 
                 const SizedBox(height: 16),
 
-                // Verification Status Card (Unified 3-type Manager Review)
+                // Verification Status Card (Unified 3-type Quản lý Review)
                 Builder(builder: (context) {
                   final summary = rec.verificationSummary;
                   final status = summary?.verificationStatus ??
@@ -404,9 +500,9 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                   final String titleText = isVerified
                       ? badgeLabel
                       : isPending
-                          ? 'Hồ sơ xác minh đang chờ Manager duyệt'
+                          ? 'Hồ sơ xác minh đang chờ Quản lý duyệt'
                           : isChanges
-                              ? 'Manager yêu cầu bổ sung hồ sơ'
+                              ? 'Quản lý yêu cầu bổ sung hồ sơ'
                               : isRejected
                                   ? 'Hồ sơ xác minh chưa được duyệt'
                                   : 'Chưa xác minh uy tín Nhà tuyển dụng';
@@ -416,12 +512,12 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                           ? 'MST đã xác thực: $taxCode'
                           : 'Đang hiển thị huy hiệu xác minh công khai cho ứng viên')
                       : isPending
-                          ? 'Hồ sơ đã gửi và đang được Manager đối soát thông tin.'
+                          ? 'Hồ sơ đã gửi và đang được Quản lý đối soát thông tin.'
                           : (isChanges || isRejected) &&
                                   feedback != null &&
                                   feedback.isNotEmpty
                               ? feedback
-                              : 'Gửi hồ sơ xác minh (Cá nhân / Cửa hàng / Doanh nghiệp) để Manager duyệt.';
+                              : 'Gửi hồ sơ xác minh (Cá nhân / Cửa hàng / Doanh nghiệp) để Quản lý duyệt.';
 
                   return Card(
                     color: cardBg,
@@ -494,6 +590,15 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                 Card(
                   child: Column(
                     children: [
+                      ListTile(
+                        leading: const Icon(Icons.person_outline_rounded,
+                            color: AppColors.primary),
+                        title: const Text('Thông tin cá nhân tài khoản'),
+                        subtitle: const Text('Cập nhật họ tên và số điện thoại'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _showEditPersonalProfileDialog,
+                      ),
+                      const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.storefront_outlined,
                             color: AppColors.primary),
