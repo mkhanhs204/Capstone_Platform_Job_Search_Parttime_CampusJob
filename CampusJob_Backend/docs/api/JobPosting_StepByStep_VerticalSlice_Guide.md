@@ -169,7 +169,10 @@ Mở file `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs` và cập n
         new(4011, "Cannot unhide a job posting that was rejected by AI or Manager moderation.", ErrorType.Validation);
 
     public static readonly ErrorCode AppliedJobCannotBeModified =
-        new(4020, "Job posting cannot be edited once candidates have already applied.", ErrorType.Conflict);
+        new(4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", ErrorType.Conflict);
+
+    public static readonly ErrorCode AppliedJobCoreTermsCannotBeModified =
+        new(4023, "Cannot modify core job terms (category, salary, location, deadlines, vacancies, or shifts) after candidates have applied. Only title, description, and requirements can be updated.", ErrorType.Conflict);
 
     // =========================================================================
     // 05 — Payments, Packages & Posting Quota Error Codes (5000 - 5999)
@@ -1678,6 +1681,15 @@ public class UpdateJobPostingHandler
             job.Applications.Count > 0 &&
             job.ManagerModerationStatus != JobManagerModerationStatus.ChangesRequested)
             throw new AppException(ErrorCode.AppliedJobCannotBeModified);
+
+        // 5c. Nếu Open + đã có ứng viên + ChangesRequested:
+        // - EnsureAppliedJobCoreTermsUnchanged: khóa cứng CategoryId, Salary, SalaryType, IsRemote, Address,
+        //   ExpiredAtUtc (so sánh theo phút TruncateToMinuteUtc), Deadline, Vacancies và toàn bộ Shifts/RecurringShifts
+        //   (ném 4023 - AppliedJobCoreTermsCannotBeModified nếu thay đổi); chỉ cho phép sửa Title, Description, Requirements.
+        // - Giữ nguyên ExpiredAtUtc/Deadline gốc trong DB (tránh lệch giây từ input HTML time).
+        // - Trong cùng READ COMMITTED transaction, nếu Title/Description/Requirements thay đổi và có INotificationOutboxRepository:
+        //   EnqueueApplicantJobUpdatedNotificationsAsync gửi Notification + NotificationOutbox ("JOB_POSTING_UPDATED")
+        //   cho ứng viên đang active (Pending, Offered, Confirmed), gom nhóm 1 thông báo / JobSeekerId.
 
         // Cho phép đổi JobType khi đang là bản nháp (Draft)
         var allowJobTypeChange = job.Status == JobStatus.Draft;

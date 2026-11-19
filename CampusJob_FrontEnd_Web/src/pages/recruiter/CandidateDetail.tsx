@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
+import { CandidateCompleteConfirmModal, CandidateNoShowModal } from "../../components/CandidateActionModals"
 import { useAutoDismiss } from "../../utils/recruiterHelpers"
 import { Card, Modal, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
@@ -54,8 +55,8 @@ function formatStatusReason(reason: string | null | undefined): string | null {
   if (r === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
   if (r === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
   if (r === "RECRUITER_REJECTED") return "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển."
-  if (r === "RECRUITER_SENT_OFFER") return "Đã gửi lời mời nhận việc cho ứng viên."
-  if (r === "CANDIDATE_ACCEPTED" || r === "OFFER_ACCEPTED") return "Ứng viên đã đồng ý nhận việc."
+  if (r === "RECRUITER_SENT_OFFER" || r === "RECRUITER_OFFERED" || r === "OFFER_SENT") return "Đã gửi lời mời nhận việc cho ứng viên."
+  if (r === "CANDIDATE_ACCEPTED" || r === "OFFER_ACCEPTED" || r === "OFFER_CONFIRMED" || r === "JOBSEEKER_CONFIRMED") return "Ứng viên đã đồng ý nhận việc."
   if (r === "CANDIDATE_DECLINED" || r === "OFFER_DECLINED") return "Ứng viên đã từ chối lời mời nhận việc."
   if (r === "JOBSEEKER_APPLIED") return "Ứng viên đã nộp đơn ứng tuyển."
   if (r === "MANUAL_WITHDRAWAL") return "Ứng viên đã tự rút đơn ứng tuyển."
@@ -173,7 +174,6 @@ function getPortfolioKind(mediaType?: string | number, mediaUrl?: string): Portf
 export default function RCandidateDetail({ jobId, applicationId }: CandidateDetailProps) {
   const [detail, setDetail] = useState<RecruiterCandidateDetailDto | null>(null)
   const [siblingApplications, setSiblingApplications] = useState<JobCandidateItemDto[]>([])
-  const [applyToAllSiblingShifts, setApplyToAllSiblingShifts] = useState<boolean>(true)
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState("")
   const [actionError, setActionError] = useState("")
@@ -299,43 +299,14 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     [siblingApplications, applicationId]
   )
 
-  const otherConfirmedSiblings = useMemo(
-    () =>
-      siblingApplications.filter(
-        (s) => s.applicationId !== applicationId && normalizeApplicationStatus(s.status) === "Confirmed"
-      ),
-    [siblingApplications, applicationId]
-  )
-
   const handleSendOffer = async () => {
     setSubmitting(true)
     setActionError("")
     setActionSuccess("")
     try {
-      const targetIds =
-        applyToAllSiblingShifts && otherPendingSiblings.length > 0
-          ? [applicationId, ...otherPendingSiblings.map((s) => s.applicationId)]
-          : [applicationId]
-
-      if (targetIds.length === 1) {
-        await recruitersApi.sendJobOffer(jobId, applicationId)
-        setActionPrompt("")
-        setActionSuccess("Đã gửi lời mời nhận việc thành công.")
-      } else {
-        const results = await Promise.allSettled(
-          targetIds.map((id) => recruitersApi.sendJobOffer(jobId, id))
-        )
-        const okCount = results.filter((r) => r.status === "fulfilled").length
-        const failItem = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
-        if (okCount === 0 && failItem) {
-          setActionError(getErrorMessage(failItem.reason))
-          return
-        }
-        setActionPrompt("")
-        setActionSuccess(
-          `Đã gửi lời mời nhận việc đồng loạt cho ${okCount}/${targetIds.length} ca của ứng viên.`
-        )
-      }
+      await recruitersApi.sendJobOffer(jobId, applicationId)
+      setActionPrompt("")
+      setActionSuccess("Đã gửi lời mời nhận việc thành công.")
       await fetchDetail()
     } catch (e) {
       setActionError(getErrorMessage(e))
@@ -353,32 +324,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     setActionError("")
     setActionSuccess("")
     try {
-      const targetIds =
-        applyToAllSiblingShifts && otherPendingSiblings.length > 0
-          ? [applicationId, ...otherPendingSiblings.map((s) => s.applicationId)]
-          : [applicationId]
-
-      if (targetIds.length === 1) {
-        await recruitersApi.rejectCandidate(jobId, applicationId, reason.trim() || null)
-        setActionPrompt("")
-        setReason("")
-        setActionSuccess("Đã từ chối đơn ứng tuyển thành công.")
-      } else {
-        const results = await Promise.allSettled(
-          targetIds.map((id) => recruitersApi.rejectCandidate(jobId, id, reason.trim() || null))
-        )
-        const okCount = results.filter((r) => r.status === "fulfilled").length
-        const failItem = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
-        if (okCount === 0 && failItem) {
-          setActionError(getErrorMessage(failItem.reason))
-          return
-        }
-        setActionPrompt("")
-        setReason("")
-        setActionSuccess(
-          `Đã từ chối đồng loạt ${okCount}/${targetIds.length} ca của ứng viên.`
-        )
-      }
+      await recruitersApi.rejectCandidate(jobId, applicationId, reason.trim() || null)
+      setActionPrompt("")
+      setReason("")
+      setActionSuccess("Đã từ chối đơn ứng tuyển thành công.")
       await fetchDetail()
     } catch (e) {
       setActionError(getErrorMessage(e))
@@ -392,30 +341,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     setActionError("")
     setActionSuccess("")
     try {
-      const targetIds =
-        applyToAllSiblingShifts && otherConfirmedSiblings.length > 0
-          ? [applicationId, ...otherConfirmedSiblings.map((s) => s.applicationId)]
-          : [applicationId]
-
-      if (targetIds.length === 1) {
-        await recruitersApi.confirmJobCompletion(jobId, applicationId)
-        setActionPrompt("")
-        setActionSuccess("Đã xác nhận hoàn thành ca làm việc thành công.")
-      } else {
-        const results = await Promise.allSettled(
-          targetIds.map((id) => recruitersApi.confirmJobCompletion(jobId, id))
-        )
-        const okCount = results.filter((r) => r.status === "fulfilled").length
-        const failItem = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
-        if (okCount === 0 && failItem) {
-          setActionError(getErrorMessage(failItem.reason))
-          return
-        }
-        setActionPrompt("")
-        setActionSuccess(
-          `Đã xác nhận hoàn thành đồng loạt ${okCount}/${targetIds.length} ca của ứng viên.`
-        )
-      }
+      await recruitersApi.confirmJobCompletion(jobId, applicationId)
+      setActionPrompt("")
+      setActionSuccess("Đã xác nhận hoàn thành ca làm việc thành công.")
       await fetchDetail()
       // Tự động mở Modal Đánh giá & Chấm sao ngay sau khi hoàn thành ca
       setShowReviewModal(true)
@@ -987,7 +915,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             </div>
             <div className="flex flex-wrap gap-2 text-xs">
               <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 font-semibold text-[#12793a]">
-                ★ {detail.averageRating ? `${detail.averageRating.toFixed(1)}/5` : "Mới"} · {detail.completedShiftsCount ?? 0} ca · {detail.noShowCount ?? 0} vắng
+                ★ {detail.averageRating ? `${detail.averageRating.toFixed(1)}/5` : "Chưa có đánh giá"} · {detail.completedShiftsCount ?? 0} ca · {detail.noShowCount ?? 0} vắng
               </span>
               <span className="inline-flex items-center gap-1 rounded-lg border border-brand/20 bg-sky/60 px-2.5 py-1 font-semibold text-brand">
                 {skillsSummaryList.length} kỹ năng · {workExperiencesSummaryList.length} kinh nghiệm
@@ -1570,8 +1498,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 )}
               </div>
 
-              {/* Danh sách các ca đã đăng ký - dạng pills ngang gọn gàng (chỉ cho Ca cụ thể) */}
-              {!isProject && !isRecurring && siblingApplications.length > 1 && (
+              {/* Danh sách các ca đã đăng ký - dạng pills ngang gọn gàng (Ca cụ thể & Part-time cố định) */}
+              {!isProject && siblingApplications.length > 1 && (
                 <div className="space-y-1.5 rounded-xl border border-indigo-100 bg-indigo-50/30 p-2.5 text-xs">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-indigo-900">
@@ -1583,7 +1511,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-1">
+                  <div className="max-h-28 overflow-y-auto flex flex-wrap gap-1.5 pr-0.5">
                     {siblingApplications.map((sib) => {
                       const isCurrent = sib.applicationId === applicationId
                       const sibStatus = normalizeApplicationStatus(sib.status)
@@ -1596,20 +1524,26 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         : sibStatus === "Pending"
                         ? "bg-butter/60 text-[#8a6a00] border-amber-200"
                         : "bg-snow text-ink-soft border-rule"
-                      const label = sib.workDate
+                      const dateLabel = sib.workDate
                         ? new Date(sib.workDate).toLocaleDateString("vi-VN", {
                             day: "2-digit",
                             month: "2-digit",
                           })
                         : "—"
+                      const timeRange =
+                        sib.startTime && sib.endTime
+                          ? formatShiftTimeRange(sib.startTime, sib.endTime)
+                          : ""
+                      const baseLabel = sib.recurringShiftName ? sib.recurringShiftName : dateLabel
+                      const pillLabel = timeRange ? `${baseLabel} (${timeRange})` : baseLabel
                       return (
                         <a
                           key={sib.applicationId}
                           href={`#/r/candidate/${jobId}/${sib.applicationId}`}
-                          className={`rounded-md border px-2 py-0.5 text-xs transition ${badgeCls}`}
-                          title={`Ca ${label} (${formatShiftTimeRange(sib.startTime || "", sib.endTime || "")}): ${sibStatus}`}
+                          className={`rounded-md border px-2 py-0.5 text-[11px] transition ${badgeCls}`}
+                          title={`${baseLabel}${timeRange ? ` (${timeRange})` : ""}: ${sibStatus}`}
                         >
-                          {label}
+                          {pillLabel}
                         </a>
                       )
                     })}
@@ -1642,7 +1576,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     <div className="grid gap-2.5">
                       <Button
                         onClick={() => {
-                          setApplyToAllSiblingShifts(true)
                           setActionPrompt("offer")
                         }}
                         disabled={isShiftFull}
@@ -1660,7 +1593,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         variant="ghost"
                         onClick={() => {
                           setReason("")
-                          setApplyToAllSiblingShifts(true)
                           setActionPrompt("reject")
                         }}
                         className="w-full justify-center !text-danger border border-rule"
@@ -1680,19 +1612,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           ? "Hệ thống sẽ tạm giữ vị trí và gửi thông báo cho ứng viên xác nhận tham gia kỳ làm việc."
                           : "Hệ thống sẽ tạm giữ chỗ trong ca làm và gửi thông báo cho ứng viên xác nhận."}
                       </p>
-                      {!isProject && !isRecurring && otherPendingSiblings.length > 0 && (
-                        <label className="flex items-center gap-2 rounded-xl border border-brand/30 bg-white p-2.5 text-xs font-semibold text-navy cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={applyToAllSiblingShifts}
-                            onChange={(e) => setApplyToAllSiblingShifts(e.target.checked)}
-                            className="size-3.5 rounded accent-[var(--color-brand)] cursor-pointer"
-                          />
-                          <span>
-                            Áp dụng cho cả <b className="text-brand">{otherPendingSiblings.length + 1} ca</b> đang chờ duyệt của ứng viên này
-                          </span>
-                        </label>
-                      )}
                       <div className="flex justify-end gap-2">
                         <Button
                           variant="ghost"
@@ -1707,11 +1626,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           disabled={submitting}
                           className="!py-1.5 text-xs"
                         >
-                          {submitting
-                            ? "Đang gửi..."
-                            : applyToAllSiblingShifts && !isProject && !isRecurring && otherPendingSiblings.length > 0
-                            ? `Gửi lời mời cả ${otherPendingSiblings.length + 1} ca`
-                            : "Xác nhận gửi"}
+                          {submitting ? "Đang gửi..." : "Xác nhận gửi"}
                         </Button>
                       </div>
                     </div>
@@ -1728,19 +1643,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         onChange={(e) => setReason(e.target.value)}
                         className={areaCls}
                       />
-                      {!isProject && !isRecurring && otherPendingSiblings.length > 0 && (
-                        <label className="flex items-center gap-2 rounded-xl border border-danger/30 bg-white p-2.5 text-xs font-semibold text-navy cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={applyToAllSiblingShifts}
-                            onChange={(e) => setApplyToAllSiblingShifts(e.target.checked)}
-                            className="size-3.5 rounded accent-[var(--color-danger)] cursor-pointer"
-                          />
-                          <span>
-                            Áp dụng từ chối cho cả <b className="text-danger">{otherPendingSiblings.length + 1} ca</b> đang chờ duyệt
-                          </span>
-                        </label>
-                      )}
                       <div className="flex justify-end gap-2">
                         <Button
                           variant="ghost"
@@ -1755,11 +1657,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           disabled={submitting}
                           className="!py-1.5 text-xs !bg-danger"
                         >
-                          {submitting
-                            ? "Đang xử lý..."
-                            : applyToAllSiblingShifts && !isProject && !isRecurring && otherPendingSiblings.length > 0
-                            ? `Từ chối cả ${otherPendingSiblings.length + 1} ca`
-                            : "Từ chối"}
+                          {submitting ? "Đang xử lý..." : "Từ chối"}
                         </Button>
                       </div>
                     </div>
@@ -1801,11 +1699,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     </div>
                   )}
 
-                  {actionPrompt === "" && (
+                  {(actionPrompt === "" || actionPrompt === "complete" || actionPrompt === "noshow") && (
                     <div className="grid gap-2.5">
                       <Button
                         onClick={() => {
-                          setApplyToAllSiblingShifts(true)
                           setActionPrompt("complete")
                         }}
                         disabled={!canComplete || isGraceExpired}
@@ -1814,7 +1711,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         {isProject
                           ? "Nghiệm thu & Hoàn thành dự án"
                           : isRecurring
-                          ? "Xác nhận hoàn thành kỳ làm việc"
+                          ? "Xác nhận hoàn thành công việc"
                           : "Xác nhận hoàn thành ca"}
                       </Button>
                       {!isProject && (
@@ -1830,88 +1727,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           Báo vắng mặt
                         </Button>
                       )}
-                    </div>
-                  )}
-
-                  {actionPrompt === "complete" && (
-                    <div className="rounded-2xl border border-mint bg-mint/15 p-4 space-y-3">
-                      <h5 className="text-sm font-bold text-[#12793a]">
-                        {isProject
-                          ? "Nghiệm thu & Hoàn thành dự án?"
-                          : isRecurring
-                          ? "Xác nhận hoàn thành kỳ làm việc?"
-                          : "Xác nhận hoàn thành ca làm?"}
-                      </h5>
-                      <p className="text-xs text-ink-soft leading-relaxed">
-                        {isProject
-                          ? "Sau khi nghiệm thu và hoàn thành dự án, bạn có thể gửi phản hồi và chấm điểm đánh giá ứng viên."
-                          : "Sau khi xác nhận hoàn thành, bạn có thể chấm sao đánh giá ứng viên."}
-                      </p>
-                      {!isProject && !isRecurring && otherConfirmedSiblings.length > 0 && (
-                        <label className="flex items-center gap-2 rounded-xl border border-[#12793a]/30 bg-white p-2.5 text-xs font-semibold text-navy cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={applyToAllSiblingShifts}
-                            onChange={(e) => setApplyToAllSiblingShifts(e.target.checked)}
-                            className="size-3.5 rounded accent-[#12793a] cursor-pointer"
-                          />
-                          <span>
-                            Áp dụng hoàn thành cho cả <b className="text-[#12793a]">{otherConfirmedSiblings.length + 1} ca</b> đã chốt
-                          </span>
-                        </label>
-                      )}
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          onClick={() => setActionPrompt("")}
-                          disabled={submitting}
-                          className="!py-1.5 text-xs"
-                        >
-                          Hủy
-                        </Button>
-                        <Button
-                          onClick={() => void handleComplete()}
-                          disabled={submitting}
-                          className="!py-1.5 text-xs"
-                        >
-                          {submitting
-                            ? "Đang xử lý..."
-                            : applyToAllSiblingShifts && !isProject && !isRecurring && otherConfirmedSiblings.length > 0
-                            ? `Hoàn thành cả ${otherConfirmedSiblings.length + 1} ca`
-                            : "Xác nhận"}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {actionPrompt === "noshow" && (
-                    <div className="rounded-2xl border border-danger/30 bg-danger/5 p-4 space-y-3">
-                      <h5 className="text-sm font-bold text-danger">Báo cáo ứng viên vắng mặt</h5>
-                      <textarea
-                        rows={3}
-                        maxLength={500}
-                        placeholder="Nhập lý do / ghi chú vắng mặt *"
-                        value={reason}
-                        onChange={(e) => setReason(e.target.value)}
-                        className={areaCls}
-                      />
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          onClick={() => setActionPrompt("")}
-                          disabled={submitting}
-                          className="!py-1.5 text-xs"
-                        >
-                          Hủy
-                        </Button>
-                        <Button
-                          onClick={() => void handleNoShow()}
-                          disabled={submitting}
-                          className="!py-1.5 text-xs !bg-danger"
-                        >
-                          {submitting ? "Đang xử lý..." : "Xác nhận vắng mặt"}
-                        </Button>
-                      </div>
                     </div>
                   )}
                 </div>
@@ -2259,6 +2074,55 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             )}
           </div>
         </Modal>
+      )}
+
+      {/* Modal Xác nhận hoàn thành ca / kỳ làm việc / dự án */}
+      {detail && (
+        <CandidateCompleteConfirmModal
+          isOpen={actionPrompt === "complete"}
+          title={
+            isProject
+              ? "Nghiệm thu & Hoàn thành dự án"
+              : isRecurring
+              ? "Xác nhận hoàn thành công việc"
+              : "Xác nhận hoàn thành ca làm việc"
+          }
+          candidateName={detail.fullName || "Ứng viên"}
+          avatarUrl={detail.avatarUrl}
+          jobTitle={detail.jobTitle}
+          workLabel={isProject ? "dự án" : isRecurring ? "kỳ làm việc" : "ca làm việc"}
+          noteText={
+            isProject
+              ? "Sau khi nghiệm thu và hoàn thành dự án, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+              : "Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+          }
+          submitting={submitting}
+          error={actionError}
+          onClose={() => {
+            setActionError("")
+            setActionPrompt("")
+          }}
+          onConfirm={() => void handleComplete()}
+        />
+      )}
+
+      {/* Modal Báo cáo ứng viên vắng mặt (No-show) */}
+      {detail && (
+        <CandidateNoShowModal
+          isOpen={actionPrompt === "noshow"}
+          candidateName={detail.fullName || "Ứng viên"}
+          avatarUrl={detail.avatarUrl}
+          jobTitle={detail.jobTitle}
+          reason={reason}
+          submitting={submitting}
+          error={actionError}
+          onReasonChange={setReason}
+          onClose={() => {
+            setActionError("")
+            setActionPrompt("")
+          }}
+          onConfirm={() => void handleNoShow()}
+        />
       )}
 
       {/* Modal Báo cáo vi phạm sự cố ứng viên */}

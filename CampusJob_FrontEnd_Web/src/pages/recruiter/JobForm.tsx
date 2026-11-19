@@ -464,6 +464,7 @@ export default function JobForm({ id }: { id?: number }) {
     : false
   const isLockedByApplications = isExistingOpenJob && jobHasApplications && !isChangesRequested
   const isRestrictedChangesRequested = isExistingOpenJob && jobHasApplications && isChangesRequested
+  const isCoreTermsLocked = isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
@@ -2552,7 +2553,7 @@ export default function JobForm({ id }: { id?: number }) {
                       </div>
                       <div>
                         <span className="font-semibold text-navy">Địa điểm: </span>
-                        {isRemote ? "🌐 Làm việc trực tuyến (Online)" : address || "Tại địa chỉ làm việc"}
+                        {isRemote ? "🌐 Làm việc trực tuyến (Online)" : address || "Chưa nhập địa chỉ"}
                       </div>
                     </div>
                   </div>
@@ -2890,7 +2891,7 @@ export default function JobForm({ id }: { id?: number }) {
                           if (err.deadline) setFieldError("deadline", validateDeadlineField(nextDate, nextTime))
                         }}
                         onBlur={() => setFieldError("deadline", validateDeadlineField(deadlineDate, deadlineTime))}
-                        disabled={isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested}
+                        disabled={isCoreTermsLocked}
                         className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-60 disabled:cursor-not-allowed`}
                         title="Ngày hết hạn nhận hồ sơ"
                       />
@@ -2908,7 +2909,7 @@ export default function JobForm({ id }: { id?: number }) {
                           if (err.deadline) setFieldError("deadline", validateDeadlineField(deadlineDate, nextTime))
                         }}
                         onBlur={() => setFieldError("deadline", validateDeadlineField(deadlineDate, deadlineTime))}
-                        disabled={!deadlineDate || isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested}
+                        disabled={!deadlineDate || isCoreTermsLocked}
                         className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-50 disabled:cursor-not-allowed`}
                         title="Giờ chót nhận hồ sơ"
                       />
@@ -2924,12 +2925,12 @@ export default function JobForm({ id }: { id?: number }) {
                       ⚠️ {err.deadline}
                     </p>
                   )}
-                  {!(isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested) && deadlineDate && shifts.length > 0 && scheduleMode === "SPECIFIC" && deadlineDate > [...shifts.map((s) => s.workDate)].sort()[0] && (
+                  {!isCoreTermsLocked && deadlineDate && shifts.length > 0 && scheduleMode === "SPECIFIC" && deadlineDate > [...shifts.map((s) => s.workDate)].sort()[0] && (
                     <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
                       ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn ngày diễn ra ca làm việc sớm nhất ({[...shifts.map((s) => s.workDate)].sort()[0].split("-").reverse().join("/")}).
                     </p>
                   )}
-                  {!(isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested) && deadlineDate && recurringShifts.length > 0 && scheduleMode === "RECURRING" && deadlineDate > [...recurringShifts.map((r) => r.startDate)].sort()[0] && (
+                  {!isCoreTermsLocked && deadlineDate && recurringShifts.length > 0 && scheduleMode === "RECURRING" && deadlineDate > [...recurringShifts.map((r) => r.startDate)].sort()[0] && (
                     <p className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger leading-tight">
                       ⚠️ Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc ({[...recurringShifts.map((r) => r.startDate)].sort()[0].split("-").reverse().join("/")}).
                     </p>
