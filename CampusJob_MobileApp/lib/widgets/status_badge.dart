@@ -21,7 +21,7 @@ class StatusBadge extends StatelessWidget {
       case 'OFFERED':
         bg = AppColors.primaryContainer;
         text = AppColors.primary;
-        label = 'Đã nhận Offer';
+        label = 'Đã gửi lời mời';
         break;
       case 'CONFIRMED':
         bg = AppColors.successLight;
@@ -52,7 +52,7 @@ class StatusBadge extends StatelessWidget {
       case 'OFFEREXPIRED':
         bg = AppColors.urgentLight;
         text = AppColors.urgent;
-        label = 'Hết hạn Offer';
+        label = 'Hết hạn lời mời';
         break;
       case 'CANCELLED_CONFLICT':
       case 'CANCELLEDCONFLICT':
@@ -85,6 +85,26 @@ class StatusBadge extends StatelessWidget {
         bg = AppColors.urgentLight;
         text = AppColors.urgent;
         label = 'Hết hạn';
+        break;
+      case 'PAYMENT_PENDING':
+        bg = AppColors.warningLight;
+        text = AppColors.sunDeep;
+        label = 'Chờ thanh toán';
+        break;
+      case 'PENDING_REVIEW':
+        bg = AppColors.warningLight;
+        text = AppColors.sunDeep;
+        label = 'Đang chờ duyệt';
+        break;
+      case 'VERIFIED':
+        bg = AppColors.successLight;
+        text = AppColors.success;
+        label = 'Đã xác thực';
+        break;
+      case 'REVOKED':
+        bg = AppColors.errorLight;
+        text = AppColors.error;
+        label = 'Đã thu hồi';
         break;
       case 'PAID':
         bg = AppColors.successLight;

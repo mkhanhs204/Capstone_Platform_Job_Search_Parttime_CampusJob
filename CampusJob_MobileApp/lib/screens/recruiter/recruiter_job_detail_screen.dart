@@ -1,0 +1,803 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
+import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/date_formatter.dart';
+import '../../models/recruiter_model.dart';
+import '../../providers/recruiter_provider.dart';
+import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/status_badge.dart';
+import 'recruiter_candidates_screen.dart';
+import 'recruiter_create_job_screen.dart';
+
+class RecruiterJobDetailScreen extends StatefulWidget {
+  final int jobId;
+
+  const RecruiterJobDetailScreen({super.key, required this.jobId});
+
+  @override
+  State<RecruiterJobDetailScreen> createState() =>
+      _RecruiterJobDetailScreenState();
+}
+
+class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<RecruiterProvider>().fetchJobManageDetail(widget.jobId);
+    });
+  }
+
+  Future<void> _reload() async {
+    await context.read<RecruiterProvider>().fetchJobManageDetail(widget.jobId);
+  }
+
+  bool _canEdit(RecruiterJobDetailDto job) {
+    if (job.managerModerationStatus == 'CHANGES_REQUESTED') return true;
+    if (job.status == 'DRAFT') return true;
+    final expired = job.status == 'EXPIRED' ||
+        (job.expiredAtUtc != null &&
+            (DateTime.tryParse(job.expiredAtUtc!)
+                    ?.toUtc()
+                    .isBefore(DateTime.now().toUtc()) ??
+                false));
+    return job.status == 'OPEN' && job.totalApplications == 0 && !expired;
+  }
+
+  Future<void> _confirmToggleHidden(RecruiterJobDetailDto job) async {
+    final nextHidden = !job.isHidden;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(nextHidden ? 'Ẩn tin tuyển dụng?' : 'Hiện lại tin tuyển dụng?'),
+        content: Text(
+          nextHidden
+              ? 'Tin sẽ tạm ẩn khỏi kết quả tìm kiếm của sinh viên cho đến khi bạn mở hiện lại.'
+              : 'Tin sẽ hiển thị trở lại với sinh viên đang tìm việc.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(nextHidden ? 'Ẩn tin' : 'Hiện tin'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final rec = context.read<RecruiterProvider>();
+    final ok = await rec.toggleJobVisibility(job.id, nextHidden);
+    if (!mounted) return;
+    if (ok) await _reload();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? (nextHidden ? 'Đã ẩn tin tuyển dụng.' : 'Đã hiện lại tin tuyển dụng.')
+              : (rec.errorMessage ?? 'Không thể cập nhật trạng thái hiển thị.'),
+        ),
+        backgroundColor: ok ? AppColors.success : AppColors.error,
+      ),
+    );
+  }
+
+  Future<void> _confirmCloseJob(RecruiterJobDetailDto job) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Đóng tin tuyển dụng?'),
+        content: Text(
+          'Bạn có chắc chắn muốn đóng tin "${job.title}"? Sinh viên sẽ không thể nộp đơn mới.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Đóng tin'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final rec = context.read<RecruiterProvider>();
+    final ok = await rec.closeJobPosting(job.id);
+    if (!mounted) return;
+    if (ok) await _reload();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Đã đóng tin tuyển dụng.'
+              : (rec.errorMessage ?? 'Không thể đóng tin.'),
+        ),
+        backgroundColor: ok ? AppColors.success : AppColors.error,
+      ),
+    );
+  }
+
+  Future<void> _showEditCriteriaDialog(RecruiterJobDetailDto job) async {
+    final items = job.candidateCriteria
+        .map((c) => <String, dynamic>{
+              'criterionName': c.criterionName,
+              'criterionValue': c.criterionValue,
+              'isRequired': c.isRequired,
+            })
+        .toList();
+    final nameCtrl = TextEditingController();
+    final valCtrl = TextEditingController();
+    bool isRequired = true;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Text('Quản lý tiêu chí sàng lọc AI'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (items.isEmpty)
+                    const Text(
+                      'Chưa có tiêu chí nào. Bạn có thể thêm tối đa 5 tiêu chí.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    )
+                  else
+                    ...items.asMap().entries.map((e) {
+                      final c = e.value;
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${c['criterionName']}: ${c['criterionValue']}',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          c['isRequired'] == true ? 'Bắt buộc' : 'Ưu tiên',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline,
+                              size: 18, color: AppColors.error),
+                          onPressed: () =>
+                              setModalState(() => items.removeAt(e.key)),
+                        ),
+                      );
+                    }),
+                  const Divider(height: 20),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Tên tiêu chí (VD: Tiếng Anh)',
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: valCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Mức yêu cầu (VD: Giao tiếp cơ bản)',
+                      isDense: true,
+                    ),
+                  ),
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: isRequired,
+                    title: const Text('Tiêu chí bắt buộc (*)',
+                        style: TextStyle(fontSize: 13)),
+                    onChanged: (v) =>
+                        setModalState(() => isRequired = v ?? true),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      onPressed: items.length >= 5
+                          ? null
+                          : () {
+                              final n = nameCtrl.text.trim();
+                              final v = valCtrl.text.trim();
+                              if (n.isEmpty || v.isEmpty) return;
+                              setModalState(() {
+                                items.add({
+                                  'criterionName': n,
+                                  'criterionValue': v,
+                                  'isRequired': isRequired,
+                                });
+                                nameCtrl.clear();
+                                valCtrl.clear();
+                              });
+                            },
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Thêm tiêu chí'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final ok = await context
+                    .read<RecruiterProvider>()
+                    .updateJobCriteria(job.id, items);
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? 'Đã cập nhật tiêu chí sàng lọc AI.'
+                          : (context.read<RecruiterProvider>().errorMessage ??
+                              'Không thể cập nhật tiêu chí.'),
+                    ),
+                    backgroundColor: ok ? AppColors.success : AppColors.error,
+                  ),
+                );
+              },
+              child: const Text('Lưu thay đổi'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    valCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rec = context.watch<RecruiterProvider>();
+    final job = rec.selectedJobDetail?.id == widget.jobId
+        ? rec.selectedJobDetail
+        : null;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Chi tiết tin tuyển dụng'),
+        actions: [
+          if (job != null && _canEdit(job))
+            IconButton(
+              tooltip: 'Chỉnh sửa tin',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RecruiterCreateJobScreen(editingJob: job),
+                  ),
+                );
+                if (mounted) _reload();
+              },
+            ),
+          if (job != null && job.status == 'OPEN')
+            PopupMenuButton<String>(
+              tooltip: 'Tùy chọn tin',
+              onSelected: (value) {
+                if (value == 'toggle_hide') _confirmToggleHidden(job);
+                if (value == 'close') _confirmCloseJob(job);
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'toggle_hide',
+                  child: Row(
+                    children: [
+                      Icon(
+                        job.isHidden
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(job.isHidden ? 'Hiện tin' : 'Ẩn tin'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'close',
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock_outline_rounded,
+                          size: 18, color: AppColors.error),
+                      SizedBox(width: 8),
+                      Text('Đóng tin', style: TextStyle(color: AppColors.error)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+      body: job == null
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _reload,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                child: ResponsiveContainer(
+                  maxWidth: 920,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (job.coverImageUrl != null &&
+                          job.coverImageUrl!.isNotEmpty) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: AspectRatio(
+                            aspectRatio: 16 / 7,
+                            child: CachedNetworkImage(
+                              imageUrl:
+                                  ApiClient.resolveMediaUrl(job.coverImageUrl!),
+                              fit: BoxFit.cover,
+                              errorWidget: (_, _, _) => Container(
+                                color: AppColors.sky,
+                                alignment: Alignment.center,
+                                child: const Icon(Icons.image_not_supported,
+                                    color: AppColors.primary),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  StatusBadge(status: job.status),
+                                  _SmallTag(
+                                    label: jobTypeBadgeLabel(job.jobType),
+                                    bg: AppColors.sky,
+                                    fg: AppColors.primary,
+                                  ),
+                                  if (job.urgent)
+                                    const _SmallTag(
+                                      label: 'Tuyển gấp',
+                                      bg: AppColors.urgentLight,
+                                      fg: AppColors.urgent,
+                                    ),
+                                  if (job.isHidden)
+                                    const _SmallTag(
+                                      label: 'Đang ẩn',
+                                      bg: AppColors.mist,
+                                      fg: AppColors.textSecondary,
+                                    ),
+                                  if (job.managerModerationStatus !=
+                                      'NOT_REQUIRED')
+                                    StatusBadge(
+                                        status: job.managerModerationStatus),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                job.title,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '${job.categoryName} • ${job.isRemote ? "Làm việc từ xa" : job.address}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 14,
+                                runSpacing: 8,
+                                children: [
+                                  Text(
+                                    CurrencyFormatter.formatSalaryDisplay(
+                                      salary: job.salary,
+                                      salaryType: job.salaryType,
+                                    ),
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${job.totalApplications} đơn ứng tuyển',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Đã chốt ${job.totalConfirmed}/${job.vacancies}',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (job.expiredAtUtc != null &&
+                                  job.expiredAtUtc!.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Hạn nhận hồ sơ: ${DateFormatter.formatDateTime(job.expiredAtUtc)}',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                              if (job.jobType == 3 &&
+                                  job.deadline != null &&
+                                  job.deadline!.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Hạn bàn giao dự án: ${DateFormatter.formatDateTime(job.deadline)}',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                              if (job.moderationReason != null &&
+                                  job.moderationReason!.trim().isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.warningLight,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(Icons.info_outline,
+                                          size: 18, color: AppColors.warning),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Ghi chú kiểm duyệt: ${job.moderationReason}',
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.navy,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      if (job.shifts.isNotEmpty ||
+                          job.recurringShifts.isNotEmpty) ...[
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  job.jobType == 2
+                                      ? 'Các nhóm ca định kỳ (${job.recurringShifts.length})'
+                                      : 'Sức chứa từng ca làm (${job.shifts.length})',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                ...job.shifts.map((s) {
+                                  final ratio = s.vacancies > 0
+                                      ? (s.confirmedCount / s.vacancies)
+                                          .clamp(0.0, 1.0)
+                                      : 0.0;
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.snow,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: AppColors.rule),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                '${DateFormatter.formatDate(s.workDate)} · ${DateFormatter.formatShiftDuration(s.startTime, s.endTime)}',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                            TextButton(
+                                              onPressed: () => Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      RecruiterCandidatesScreen(
+                                                    initialJobId: job.id,
+                                                    initialJobTitle: job.title,
+                                                    initialShiftId: s.id,
+                                                  ),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                  '${s.totalApplications} đơn →'),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        LinearProgressIndicator(
+                                          value: ratio,
+                                          minHeight: 6,
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'Đã chốt: ${s.confirmedCount}/${s.vacancies} • Đang mời: ${s.activeOfferedCount} • Còn trống: ${(s.vacancies - s.confirmedCount).clamp(0, s.vacancies)}',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }),
+                                ...job.recurringShifts.map(
+                                  (r) => Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.snow,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: AppColors.rule),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '${r.shiftName} (${DateFormatter.formatShiftDuration(r.startTime, r.endTime)})',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                '${DateFormatter.formatDate(r.startDate)} – ${DateFormatter.formatDate(r.endDate)} • Tuyển ${r.vacancies} người',
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        TextButton(
+                                          onPressed: () => Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  RecruiterCandidatesScreen(
+                                                initialJobId: job.id,
+                                                initialJobTitle: job.title,
+                                              ),
+                                            ),
+                                          ),
+                                          child: const Text('Ứng viên →'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text(
+                                      'Tiêu chí sàng lọc AI',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  if (job.totalApplications == 0)
+                                    TextButton.icon(
+                                      key: const Key('edit_job_criteria_button'),
+                                      onPressed: () =>
+                                          _showEditCriteriaDialog(job),
+                                      icon: const Icon(Icons.edit_outlined,
+                                          size: 16),
+                                      label: const Text('Chỉnh sửa'),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              if (job.candidateCriteria.isEmpty)
+                                const Text(
+                                  'Chưa thiết lập tiêu chí sàng lọc AI cho tin này.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                )
+                              else
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: job.candidateCriteria
+                                      .map(
+                                        (c) => Chip(
+                                          label: Text(
+                                            '${c.criterionName}: ${c.criterionValue}${c.isRequired ? ' (*)' : ''}',
+                                            style:
+                                                const TextStyle(fontSize: 12),
+                                          ),
+                                          backgroundColor: AppColors.sky,
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Mô tả công việc',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(job.description,
+                                  style: const TextStyle(height: 1.45)),
+                              if (job.requirements != null &&
+                                  job.requirements!.trim().isNotEmpty) ...[
+                                const Divider(height: 24),
+                                const Text(
+                                  'Yêu cầu ứng viên',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(job.requirements!,
+                                    style: const TextStyle(height: 1.45)),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+      bottomNavigationBar: job != null
+          ? Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: AppColors.rule)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RecruiterCandidatesScreen(
+                          initialJobId: job.id,
+                          initialJobTitle: job.title,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.people_outline_rounded),
+                    label: Text('Xem ứng viên (${job.totalApplications})'),
+                  ),
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+class _SmallTag extends StatelessWidget {
+  final String label;
+  final Color bg;
+  final Color fg;
+
+  const _SmallTag({required this.label, required this.bg, required this.fg});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: fg,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}

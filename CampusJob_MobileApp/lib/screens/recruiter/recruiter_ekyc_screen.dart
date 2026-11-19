@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/custom_text_field.dart';
+import '../../widgets/status_badge.dart';
 
 class RecruiterEkycScreen extends StatefulWidget {
   const RecruiterEkycScreen({super.key});
@@ -202,7 +203,7 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Đã gửi hồ sơ xác minh để Manager thẩm định!'),
+          content: Text('Đã gửi hồ sơ xác minh để Quản lý thẩm định!'),
           backgroundColor: AppColors.success,
         ),
       );
@@ -278,7 +279,7 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Quy trình thẩm định thủ công bởi Manager',
+                      'Quy trình thẩm định thủ công bởi Quản lý',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         color: AppColors.navy,
@@ -287,7 +288,7 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                     ),
                     SizedBox(height: 4),
                     Text(
-                      'Sau khi Manager đối soát thông tin liên hệ hoặc tra cứu MST trên Cổng ĐKDN / Tổng cục Thuế, tài khoản sẽ được gắn huy hiệu xác minh công khai trên mọi tin tuyển dụng.',
+                      'Sau khi Quản lý đối soát thông tin liên hệ hoặc tra cứu MST trên Cổng ĐKDN / Tổng cục Thuế, tài khoản sẽ được gắn huy hiệu xác minh công khai trên mọi tin tuyển dụng.',
                       style: TextStyle(
                           fontSize: 12.5, color: AppColors.textSecondary),
                     ),
@@ -357,7 +358,7 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Hồ sơ #${latest?.id ?? ""} (${_typeLabel(_employerType)}) đang chờ Manager thẩm định. Bạn không thể đổi loại hình hoặc gửi lại lúc này.',
+                            'Hồ sơ #${latest?.id ?? ""} (${_typeLabel(_employerType)}) đang chờ Quản lý thẩm định. Bạn không thể đổi loại hình hoặc gửi lại lúc này.',
                             style: const TextStyle(
                                 fontSize: 13, fontWeight: FontWeight.w600),
                           ),
@@ -379,7 +380,7 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                       children: [
                         Text(
                           isChanges
-                              ? 'Manager yêu cầu bổ sung hồ sơ'
+                              ? 'Quản lý yêu cầu bổ sung hồ sơ'
                               : 'Hồ sơ không được duyệt / Đã thu hồi',
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
@@ -503,6 +504,9 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                               controller: _purposeCtrl,
                               label: 'Mục đích tuyển dụng *',
                               hint: 'VD: Gia sư cho con, phụ việc gia đình...',
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'Vui lòng nhập mục đích tuyển dụng'
+                                  : null,
                             ),
                             const SizedBox(height: 10),
                             CustomTextField(
@@ -519,11 +523,17 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                             CustomTextField(
                               controller: _storeNameCtrl,
                               label: 'Tên cửa hàng / Quán *',
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'Vui lòng nhập tên cửa hàng'
+                                  : null,
                             ),
                             const SizedBox(height: 10),
                             CustomTextField(
                               controller: _ownerNameCtrl,
                               label: 'Chủ quán / Quản lý *',
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'Vui lòng nhập tên chủ quán / quản lý'
+                                  : null,
                             ),
                             const SizedBox(height: 10),
                             CustomTextField(
@@ -546,6 +556,9 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                             CustomTextField(
                               controller: _legalCompanyCtrl,
                               label: 'Tên pháp lý trên ĐKKD *',
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'Vui lòng nhập tên pháp lý trên ĐKKD'
+                                  : null,
                             ),
                             const SizedBox(height: 10),
                             CustomTextField(
@@ -557,11 +570,17 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                               controller: _enterpriseTaxCtrl,
                               label: 'Mã số thuế Doanh nghiệp *',
                               keyboardType: TextInputType.number,
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'Vui lòng nhập mã số thuế doanh nghiệp'
+                                  : null,
                             ),
                             const SizedBox(height: 10),
                             CustomTextField(
                               controller: _hqAddressCtrl,
                               label: 'Địa chỉ trụ sở chính theo ĐKKD *',
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'Vui lòng nhập địa chỉ trụ sở chính'
+                                  : null,
                             ),
                             const SizedBox(height: 10),
                             CustomTextField(
@@ -701,7 +720,7 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                         'Hồ sơ #${item.id} • ${_typeLabel(item.employerType)}',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      subtitle: Text('Trạng thái: ${item.status}'),
+                      trailing: StatusBadge(status: item.status),
                     ),
                   ),
               ],

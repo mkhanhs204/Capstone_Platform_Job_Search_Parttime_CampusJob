@@ -228,4 +228,21 @@ class ApiClient {
     }
     return error.toString();
   }
+
+  /// Chuẩn hóa đường dẫn media tương đối (/uploads/...) thành URL đầy đủ theo baseUrl hiện tại.
+  static String resolveMediaUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return trimmed;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final base = ApiClient().dio.options.baseUrl;
+    final uri = Uri.tryParse(base);
+    if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
+      final portPart = uri.hasPort ? ':${uri.port}' : '';
+      final prefix = trimmed.startsWith('/') ? '' : '/';
+      return '${uri.scheme}://${uri.host}$portPart$prefix$trimmed';
+    }
+    return trimmed;
+  }
 }

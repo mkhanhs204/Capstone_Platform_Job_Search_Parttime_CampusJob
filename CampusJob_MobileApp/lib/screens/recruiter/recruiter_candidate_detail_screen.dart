@@ -9,16 +9,19 @@ import '../../core/utils/external_url_opener.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/report_dialog.dart';
 import '../../widgets/status_badge.dart';
 
 class RecruiterCandidateDetailScreen extends StatefulWidget {
   final int jobId;
   final int applicationId;
+  final List<RecruiterCandidateItemDto> siblingApplications;
 
   const RecruiterCandidateDetailScreen({
     super.key,
     required this.jobId,
     required this.applicationId,
+    this.siblingApplications = const [],
   });
 
   @override
@@ -28,14 +31,111 @@ class RecruiterCandidateDetailScreen extends StatefulWidget {
 
 class _RecruiterCandidateDetailScreenState
     extends State<RecruiterCandidateDetailScreen> {
+  late int _activeApplicationId;
+
   @override
   void initState() {
     super.initState();
+    _activeApplicationId = widget.applicationId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context
           .read<RecruiterProvider>()
-          .fetchCandidateDetail(widget.jobId, widget.applicationId);
+          .fetchCandidateDetail(widget.jobId, _activeApplicationId);
     });
+  }
+
+  void _switchApplication(int nextApplicationId) {
+    if (nextApplicationId == _activeApplicationId) return;
+    setState(() => _activeApplicationId = nextApplicationId);
+    context
+        .read<RecruiterProvider>()
+        .fetchCandidateDetail(widget.jobId, nextApplicationId);
+  }
+
+  Future<void> _showHistoricalReviewsSheet(RecruiterCandidateDetailDto c) async {
+    final reviews = await context
+        .read<RecruiterProvider>()
+        .fetchCandidateHistoricalReviews(widget.jobId, _activeApplicationId);
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Đánh giá từ NTD trước (${reviews.length})',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (reviews.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Text('Chưa có đánh giá chi tiết từ nhà tuyển dụng trước.'),
+                )
+              else
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(ctx).size.height * 0.55,
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: reviews.length,
+                    separatorBuilder: (_, _) => const Divider(height: 16),
+                    itemBuilder: (_, i) {
+                      final r = reviews[i];
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  r.recruiterName,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              Text(
+                                '${r.rating}/5 ⭐',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (r.jobTitle.isNotEmpty)
+                            Text(
+                              '${r.jobTitle} • ${DateFormatter.formatDate(r.createdAtUtc)}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          if (r.comment != null && r.comment!.trim().isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(r.comment!),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showRejectDialog() {
@@ -63,7 +163,7 @@ class _RecruiterCandidateDetailScreenState
               Navigator.pop(ctx);
               final ok = await context.read<RecruiterProvider>().rejectCandidate(
                     widget.jobId,
-                    widget.applicationId,
+                    _activeApplicationId,
                     reasonController.text,
                   );
               _showResultSnack(ok, 'Đã từ chối ứng viên.');
@@ -81,7 +181,7 @@ class _RecruiterCandidateDetailScreenState
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Báo cáo vắng mặt (No-Show)'),
+        title: const Text('Báo cáo vắng mặt'),
         content: TextField(
           controller: reasonController,
           decoration: const InputDecoration(labelText: 'Chi tiết sự cố'),
@@ -99,7 +199,7 @@ class _RecruiterCandidateDetailScreenState
               final ok =
                   await context.read<RecruiterProvider>().reportCandidateNoShow(
                         widget.jobId,
-                        widget.applicationId,
+                        _activeApplicationId,
                         reasonController.text,
                       );
               _showResultSnack(ok, 'Đã ghi nhận báo cáo vắng mặt.');
@@ -159,7 +259,7 @@ class _RecruiterCandidateDetailScreenState
                     .read<RecruiterProvider>()
                     .submitCandidateReview(
                       jobId: widget.jobId,
-                      applicationId: widget.applicationId,
+                      applicationId: _activeApplicationId,
                       rating: rating,
                       comment: commentController.text,
                     );
@@ -401,8 +501,31 @@ class _RecruiterCandidateDetailScreenState
     final rec = context.watch<RecruiterProvider>();
     final c = rec.selectedCandidate;
 
+    final guard = c == null
+        ? null
+        : evaluateWorkActionGuard(
+            jobType: c.jobType,
+            workStartsAtUtc: c.workStartsAtUtc,
+            workEndsAtUtc: c.workEndsAtUtc,
+          );
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Hồ sơ Ứng viên')),
+      appBar: AppBar(
+        title: const Text('Hồ sơ Ứng viên'),
+        actions: [
+          if (c != null)
+            IconButton(
+              icon: const Icon(Icons.flag_outlined),
+              tooltip: 'Báo cáo sự cố',
+              onPressed: () => showReportDialog(
+                context,
+                targetType: 'APPLICATION',
+                targetId: _activeApplicationId.toString(),
+                targetLabel: '${c.fullName} — ${c.jobTitle}',
+              ),
+            ),
+        ],
+      ),
       body: c == null
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -412,6 +535,62 @@ class _RecruiterCandidateDetailScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (!c.isProjectDeadline &&
+                        widget.siblingApplications.length > 1) ...[
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.sky.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.rule),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Các ca đã nộp (${widget.siblingApplications.length})',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: widget.siblingApplications.map((sib) {
+                                final selected =
+                                    sib.applicationId == _activeApplicationId;
+                                return ChoiceChip(
+                                  selected: selected,
+                                  label: Text(
+                                    '${formatShortShiftLabel(
+                                      jobType: sib.jobType,
+                                      workDate: sib.workDate,
+                                      startTime: sib.startTime,
+                                      endTime: sib.endTime,
+                                      recurringShiftName:
+                                          sib.recurringShiftName,
+                                      deadline: sib.deadline,
+                                    )} · ${shortCandidateStatusLabel(sib.status)}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                  onSelected: (_) =>
+                                      _switchApplication(sib.applicationId),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(18),
@@ -423,16 +602,26 @@ class _RecruiterCandidateDetailScreenState
                                 CircleAvatar(
                                   radius: 28,
                                   backgroundColor: AppColors.sky,
-                                  child: Text(
-                                    c.fullName.isNotEmpty
-                                        ? c.fullName[0].toUpperCase()
-                                        : 'U',
-                                    style: const TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
+                                  backgroundImage: (c.avatarUrl != null &&
+                                          c.avatarUrl!.isNotEmpty)
+                                      ? CachedNetworkImageProvider(
+                                          ApiClient.resolveMediaUrl(
+                                              c.avatarUrl!),
+                                        )
+                                      : null,
+                                  child: (c.avatarUrl == null ||
+                                          c.avatarUrl!.isEmpty)
+                                      ? Text(
+                                          c.fullName.isNotEmpty
+                                              ? c.fullName[0].toUpperCase()
+                                              : 'U',
+                                          style: const TextStyle(
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w800,
+                                            color: AppColors.primary,
+                                          ),
+                                        )
+                                      : null,
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
@@ -462,12 +651,51 @@ class _RecruiterCandidateDetailScreenState
                               ],
                             ),
                             const Divider(height: 24),
-                            if (c.email != null)
+                            if ((c.email == null || c.email!.isEmpty) &&
+                                (c.phoneNumber == null ||
+                                    c.phoneNumber!.isEmpty))
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.butter.withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Row(
+                                  children: [
+                                    Icon(Icons.lock_outline_rounded,
+                                        size: 16, color: AppColors.navy),
+                                    SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '🔒 Liên hệ mở sau khi chốt ca',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.navy,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (c.email != null && c.email!.isNotEmpty)
                               Text('Email: ${c.email}',
                                   style: const TextStyle(fontSize: 13.5)),
-                            if (c.phoneNumber != null)
+                            if (c.phoneNumber != null &&
+                                c.phoneNumber!.isNotEmpty)
                               Text('SĐT: ${c.phoneNumber}',
                                   style: const TextStyle(fontSize: 13.5)),
+                            if (c.gender != null && c.gender!.isNotEmpty)
+                              Text('Giới tính: ${c.gender}',
+                                  style: const TextStyle(fontSize: 13.5)),
+                            if (c.dateOfBirth != null &&
+                                c.dateOfBirth!.isNotEmpty)
+                              Text(
+                                'Ngày sinh: ${DateFormatter.formatDate(c.dateOfBirth)}',
+                                style: const TextStyle(fontSize: 13.5),
+                              ),
                             if (c.address != null && c.address!.isNotEmpty)
                               Text('Địa chỉ: ${c.address}',
                                   style: const TextStyle(fontSize: 13.5)),
@@ -480,21 +708,80 @@ class _RecruiterCandidateDetailScreenState
                                       'Hoàn thành: ${c.completedShiftsCount} ca'),
                                 ),
                                 Chip(
-                                  label: Text('No-show: ${c.noShowCount}'),
+                                  label: Text('Vắng mặt: ${c.noShowCount}'),
                                 ),
                                 if (c.averageRating != null)
-                                  Chip(
+                                  ActionChip(
                                     backgroundColor: AppColors.butter,
                                     label: Text(
-                                        'Đánh giá: ${c.averageRating!.toStringAsFixed(1)} ⭐'),
+                                        'Đánh giá: ${c.averageRating!.toStringAsFixed(1)} ⭐ (${c.totalReviewsCount})'),
+                                    onPressed: c.totalReviewsCount > 0
+                                        ? () => _showHistoricalReviewsSheet(c)
+                                        : null,
                                   ),
                               ],
                             ),
-                            if (c.workDate != null &&
-                                c.workDate!.isNotEmpty) ...[
+                            if (c.status == 'OFFERED' &&
+                                c.offerExpiresAtUtc != null &&
+                                c.offerExpiresAtUtc!.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.sky.withValues(alpha: 0.6),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.timer_outlined,
+                                        size: 16, color: AppColors.primary),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Hạn phản hồi lời mời: ${DateFormatter.formatDateTime(c.offerExpiresAtUtc)}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (c.statusReason != null &&
+                                c.statusReason!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.errorLight,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  'Lý do: ${c.statusReason}',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.error,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (c.isProjectDeadline ||
+                                c.isRecurringParttime ||
+                                (c.workDate != null &&
+                                    c.workDate!.isNotEmpty)) ...[
                               const SizedBox(height: 8),
                               Text(
-                                'Ca ứng tuyển: ${DateFormatter.formatDate(c.workDate)} (${DateFormatter.formatShiftDuration(c.startTime, c.endTime)})',
+                                c.isProjectDeadline
+                                    ? 'Dự án / Deadline: ${formatShortShiftLabel(jobType: c.jobType, deadline: c.deadline)}'
+                                    : c.isRecurringParttime
+                                        ? 'Ca định kỳ: ${formatShortShiftLabel(jobType: c.jobType, recurringShiftName: c.recurringShiftName, startTime: c.startTime, endTime: c.endTime)}'
+                                        : 'Ca ứng tuyển: ${DateFormatter.formatDate(c.workDate)} (${DateFormatter.formatShiftDuration(c.startTime, c.endTime)})',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.primary,
@@ -529,8 +816,30 @@ class _RecruiterCandidateDetailScreenState
                                   key: const Key('view_cv_pdf_button'),
                                   onPressed: (c.cvSnapshotUrl != null &&
                                           c.cvSnapshotUrl!.trim().isNotEmpty)
-                                      ? () =>
-                                          _openExternalUrl(c.cvSnapshotUrl!)
+                                      ? () async {
+                                          final messenger = ScaffoldMessenger.of(context);
+                                          final signedUrl = await rec
+                                              .fetchCandidateCvAccessUrl(
+                                            widget.jobId,
+                                            _activeApplicationId,
+                                          );
+                                          if (!mounted) return;
+                                          if (signedUrl != null &&
+                                              signedUrl.isNotEmpty) {
+                                            await _openExternalUrl(signedUrl);
+                                          } else {
+                                            messenger.showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  rec.errorMessage ??
+                                                      'Không thể tạo liên kết bảo mật để xem CV.',
+                                                ),
+                                                backgroundColor:
+                                                    AppColors.error,
+                                              ),
+                                            );
+                                          }
+                                        }
                                       : null,
                                   style: FilledButton.styleFrom(
                                     backgroundColor: AppColors.error,
@@ -585,6 +894,100 @@ class _RecruiterCandidateDetailScreenState
                         ),
                       ),
                     ),
+                    if (c.workExperiences.isNotEmpty)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Kinh nghiệm làm việc (${c.workExperiences.length})',
+                                style: const TextStyle(
+                                    fontSize: 15, fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 10),
+                              ...c.workExperiences.map(
+                                (w) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${w.position} • ${w.companyName}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      if (w.startDate != null &&
+                                          w.startDate!.isNotEmpty)
+                                        Text(
+                                          '${DateFormatter.formatDate(w.startDate)} – ${w.isCurrent ? "Hiện tại" : DateFormatter.formatDate(w.endDate)}',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      if (w.description != null &&
+                                          w.description!.trim().isNotEmpty)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 3),
+                                          child: Text(w.description!,
+                                              style: const TextStyle(
+                                                  fontSize: 12.5)),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (c.statusHistory.isNotEmpty)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Lịch sử trạng thái đơn',
+                                style: TextStyle(
+                                    fontSize: 15, fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 8),
+                              ...c.statusHistory.map(
+                                (h) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(Icons.circle,
+                                          size: 8, color: AppColors.primary),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          '${shortCandidateStatusLabel(h.toStatus)} · ${DateFormatter.formatDateTime(h.changedAtUtc)}'
+                                          '${(h.reason != null && h.reason!.trim().isNotEmpty) ? '\n${h.reason}' : ''}',
+                                          style:
+                                              const TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     if (c.selfIntroduction != null &&
                         c.selfIntroduction!.isNotEmpty)
                       Card(
@@ -646,7 +1049,7 @@ class _RecruiterCandidateDetailScreenState
                                           final ok = await rec
                                               .reEvaluateCandidateAi(
                                                   widget.jobId,
-                                                  widget.applicationId);
+                                                  _activeApplicationId);
                                           _showResultSnack(ok,
                                               'Đã chấm lại tiêu chí AI!');
                                         },
@@ -690,86 +1093,164 @@ class _RecruiterCandidateDetailScreenState
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
-                    if (c.status == 'PENDING')
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: rec.isSubmitting
-                                  ? null
-                                  : _showRejectDialog,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.error,
-                                side: const BorderSide(color: AppColors.error),
-                              ),
-                              icon: const Icon(Icons.close),
-                              label: const Text('Từ chối'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: rec.isSubmitting
-                                  ? null
-                                  : () async {
-                                      final ok = await rec.sendCandidateOffer(
-                                          widget.jobId, widget.applicationId);
-                                      _showResultSnack(
-                                          ok, 'Đã gửi Offer tới ứng viên!');
-                                    },
-                              icon: const Icon(Icons.send_rounded),
-                              label: const Text('Gửi Offer nhận việc'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    if (c.status == 'CONFIRMED')
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: rec.isSubmitting
-                                  ? null
-                                  : _showNoShowDialog,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.error,
-                                side: const BorderSide(color: AppColors.error),
-                              ),
-                              icon: const Icon(Icons.person_off_outlined),
-                              label: const Text('Báo vắng (No-Show)'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: rec.isSubmitting
-                                  ? null
-                                  : () async {
-                                      final ok = await rec
-                                          .confirmCandidateCompletion(
-                                              widget.jobId,
-                                              widget.applicationId);
-                                      _showResultSnack(ok,
-                                          'Đã xác nhận ứng viên hoàn thành!');
-                                    },
-                              icon: const Icon(Icons.verified_rounded),
-                              label: const Text('Xác nhận hoàn thành'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    if (c.status == 'COMPLETED' && !c.hasReview)
-                      ElevatedButton.icon(
-                        onPressed:
-                            rec.isSubmitting ? null : _showReviewDialog,
-                        icon: const Icon(Icons.star_rate_rounded),
-                        label: const Text('Đánh giá ứng viên'),
-                      ),
+                    const SizedBox(height: 16),
                   ],
                 ),
               ),
             ),
+      bottomNavigationBar: (c != null &&
+              (c.status == 'PENDING' ||
+                  (c.status == 'CONFIRMED' && guard != null) ||
+                  (c.status == 'COMPLETED' && !c.hasReview)))
+          ? Container(
+              key: const Key('candidate_sticky_action_bar'),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: AppColors.rule)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 8,
+                    offset: const Offset(0, -2),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (c.status == 'PENDING')
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: rec.isSubmitting
+                                    ? null
+                                    : _showRejectDialog,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.error,
+                                  side:
+                                      const BorderSide(color: AppColors.error),
+                                ),
+                                icon: const Icon(Icons.close, size: 18),
+                                label: const Text('Từ chối'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 2,
+                              child: ElevatedButton.icon(
+                                onPressed: rec.isSubmitting
+                                    ? null
+                                    : () async {
+                                        final ok = await rec.sendCandidateOffer(
+                                            widget.jobId, _activeApplicationId);
+                                        _showResultSnack(
+                                            ok, 'Đã gửi lời mời tới ứng viên!');
+                                      },
+                                icon: const Icon(Icons.send_rounded, size: 18),
+                                label: const Text('Gửi lời mời nhận việc'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (c.status == 'CONFIRMED' && guard != null) ...[
+                        if (!guard.canConfirmComplete &&
+                            guard.completeDisabledReason != null)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.butter.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.schedule_outlined,
+                                    size: 15, color: AppColors.navy),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    guard.completeDisabledReason!,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.navy,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        Row(
+                          children: [
+                            if (!c.isProjectDeadline) ...[
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed:
+                                      rec.isSubmitting || !guard.canReportNoShow
+                                          ? null
+                                          : _showNoShowDialog,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.error,
+                                    side: BorderSide(
+                                      color: guard.canReportNoShow
+                                          ? AppColors.error
+                                          : AppColors.rule,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.person_off_outlined,
+                                      size: 18),
+                                  label: const Text('Báo vắng'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(
+                              flex: 2,
+                              child: ElevatedButton.icon(
+                                onPressed: rec.isSubmitting ||
+                                        !guard.canConfirmComplete
+                                    ? null
+                                    : () async {
+                                        final ok = await rec
+                                            .confirmCandidateCompletion(
+                                                widget.jobId,
+                                                _activeApplicationId);
+                                        _showResultSnack(
+                                            ok,
+                                            c.isProjectDeadline
+                                                ? 'Đã nghiệm thu & hoàn thành dự án!'
+                                                : 'Đã xác nhận ứng viên hoàn thành!');
+                                      },
+                                icon: const Icon(Icons.verified_rounded,
+                                    size: 18),
+                                label: Text(c.isProjectDeadline
+                                    ? 'Nghiệm thu & Hoàn thành dự án'
+                                    : 'Xác nhận hoàn thành'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (c.status == 'COMPLETED' && !c.hasReview)
+                        ElevatedButton.icon(
+                          onPressed:
+                              rec.isSubmitting ? null : _showReviewDialog,
+                          icon: const Icon(Icons.star_rate_rounded, size: 18),
+                          label: const Text('Đánh giá ứng viên'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
