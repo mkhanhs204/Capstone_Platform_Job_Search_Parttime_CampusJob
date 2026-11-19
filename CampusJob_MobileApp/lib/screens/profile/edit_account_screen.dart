@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/location_service.dart';
@@ -65,7 +67,10 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
                 DateTime.tryParse(refreshed.dateOfBirth!.split('T').first);
           }
           if (refreshed.gender != null && refreshed.gender!.isNotEmpty) {
-            _gender = refreshed.gender!.toUpperCase();
+            final upper = refreshed.gender!.trim().toUpperCase();
+            if (upper == 'MALE' || upper == 'FEMALE' || upper == 'OTHER') {
+              _gender = upper;
+            }
           }
         });
       }
@@ -128,11 +133,123 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
 
     if (!mounted) return;
     if (ok) {
-      await context.read<ProfileProvider>().fetchProfile();
+      if (authProvider.currentUser?.isJobSeeker == true) {
+        await context.read<ProfileProvider>().fetchProfile();
+      }
+      if (!mounted) return;
       _showSnack('Đã cập nhật thông tin tài khoản thành công!');
     } else {
       _showSnack(authProvider.errorMessage ?? 'Cập nhật thất bại.',
           isError: true);
+    }
+  }
+
+  Future<void> _pickOnMap() async {
+    LatLng selected = LatLng(_lat ?? 21.0285, _lng ?? 105.8542);
+    final result = await showModalBottomSheet<LatLng>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(ctx).height * 0.72,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Chạm bản đồ để ghim vị trí nơi ở',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Tọa độ đang chọn: ${selected.latitude.toStringAsFixed(5)}, ${selected.longitude.toStringAsFixed(5)}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: FlutterMap(
+                    options: MapOptions(
+                      initialCenter: selected,
+                      initialZoom: 15,
+                      onTap: (_, point) {
+                        setModalState(() => selected = point);
+                      },
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'vn.campusjob.mobileapp',
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: selected,
+                            width: 44,
+                            height: 44,
+                            child: const Icon(
+                              Icons.location_pin,
+                              size: 40,
+                              color: AppColors.error,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.pop(ctx, selected),
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: const Text('Xác nhận tọa độ này'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _lat = result.latitude;
+        _lng = result.longitude;
+      });
+      _showSnack('Đã cập nhật tọa độ từ bản đồ!');
     }
   }
 
@@ -181,8 +298,8 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
   }
 
   Future<void> _saveAddress() async {
-    final addr = _addressCtrl.text.trim();
-    if (addr.length < 5) {
+    final initialAddr = _addressCtrl.text.trim();
+    if (initialAddr.length < 5) {
       _showSnack('Vui lòng nhập địa chỉ hợp lệ (tối thiểu 5 ký tự).',
           isError: true);
       return;
@@ -192,8 +309,9 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
       if (_lat == null || _lng == null) return;
     }
     if (!mounted) return;
+    final finalAddr = _addressCtrl.text.trim();
     final ok = await context.read<ProfileProvider>().updateAddress(
-          address: addr,
+          address: finalAddr.length >= 5 ? finalAddr : initialAddr,
           latitude: _lat!,
           longitude: _lng!,
         );
@@ -221,9 +339,16 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
     final authProvider = context.watch<AuthProvider>();
     final profileProvider = context.watch<ProfileProvider>();
     final email = authProvider.currentUser?.email ?? '';
+    final isJobSeeker = authProvider.currentUser?.isJobSeeker ?? true;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tài khoản cá nhân & Địa chỉ')),
+      appBar: AppBar(
+        title: Text(
+          isJobSeeker
+              ? 'Tài khoản cá nhân & Địa chỉ'
+              : 'Thông tin tài khoản cá nhân',
+        ),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: ResponsiveContainer(
@@ -318,6 +443,7 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: DropdownButtonFormField<String>(
+                                key: ValueKey(_gender),
                                 initialValue: _gender,
                                 decoration: const InputDecoration(
                                   labelText: 'Giới tính',
@@ -350,89 +476,106 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
                 ),
               ),
 
-              const SizedBox(height: 16),
+              if (isJobSeeker) ...[
+                const SizedBox(height: 16),
 
-              // Card 2: Địa chỉ nơi ở & Tọa độ GPS
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Địa chỉ nơi ở & Tọa độ Matching',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.navy,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Cập nhật tọa độ giúp CampusJob gợi ý các việc làm gần bạn chính xác hơn.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      CustomTextField(
-                        controller: _addressCtrl,
-                        label: 'Địa chỉ nơi ở / Ký túc xá',
-                        hint: 'Số nhà, đường, quận/huyện, thành phố...',
-                        prefixIcon: Icons.home_outlined,
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: _geocoding ? null : _geocodeTypedAddress,
-                            icon: const Icon(Icons.search_rounded, size: 18),
-                            label: Text(_geocoding
-                                ? 'Đang định vị...'
-                                : 'Tìm tọa độ từ địa chỉ'),
+                // Card 2: Địa chỉ nơi ở & Tọa độ GPS
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Địa chỉ nơi ở & Tọa độ Matching',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
                           ),
-                          OutlinedButton.icon(
-                            onPressed: _locating ? null : _useCurrentGps,
-                            icon:
-                                const Icon(Icons.my_location_rounded, size: 18),
-                            label: Text(
-                                _locating ? 'Đang lấy GPS...' : 'Lấy GPS máy'),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Cập nhật tọa độ giúp CampusJob gợi ý các việc làm gần bạn chính xác hơn.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
                           ),
-                        ],
-                      ),
-                      if (_lat != null && _lng != null) ...[
+                        ),
+                        const SizedBox(height: 12),
+                        CustomTextField(
+                          controller: _addressCtrl,
+                          label: 'Địa chỉ nơi ở / Ký túc xá',
+                          hint: 'Số nhà, đường, phường/xã, tỉnh/thành phố...',
+                          prefixIcon: Icons.home_outlined,
+                          onChanged: (_) {
+                            if (_lat != null || _lng != null) {
+                              setState(() {
+                                _lat = null;
+                                _lng = null;
+                              });
+                            }
+                          },
+                        ),
                         const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: AppColors.mint,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            'Tọa độ hiện tại: ${_lat!.toStringAsFixed(5)}, ${_lng!.toStringAsFixed(5)}',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.success,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed:
+                                  _geocoding ? null : _geocodeTypedAddress,
+                              icon: const Icon(Icons.search_rounded, size: 18),
+                              label: Text(_geocoding
+                                  ? 'Đang định vị...'
+                                  : 'Tìm tọa độ từ địa chỉ'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _locating ? null : _useCurrentGps,
+                              icon: const Icon(Icons.my_location_rounded,
+                                  size: 18),
+                              label: Text(_locating
+                                  ? 'Đang lấy GPS...'
+                                  : 'Lấy GPS máy'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _pickOnMap,
+                              icon: const Icon(Icons.map_outlined, size: 18),
+                              label: const Text('Ghim trên bản đồ'),
+                            ),
+                          ],
+                        ),
+                        if (_lat != null && _lng != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: AppColors.mint,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              'Tọa độ hiện tại: ${_lat!.toStringAsFixed(5)}, ${_lng!.toStringAsFixed(5)}',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.success,
+                              ),
                             ),
                           ),
+                        ],
+                        const SizedBox(height: 14),
+                        ElevatedButton.icon(
+                          onPressed:
+                              profileProvider.isMutating ? null : _saveAddress,
+                          icon: const Icon(Icons.location_on_outlined),
+                          label: const Text('Lưu địa chỉ & Tọa độ'),
                         ),
                       ],
-                      const SizedBox(height: 14),
-                      ElevatedButton.icon(
-                        onPressed:
-                            profileProvider.isMutating ? null : _saveAddress,
-                        icon: const Icon(Icons.location_on_outlined),
-                        label: const Text('Lưu địa chỉ & Tọa độ'),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+              ],
               const SizedBox(height: 24),
             ],
           ),

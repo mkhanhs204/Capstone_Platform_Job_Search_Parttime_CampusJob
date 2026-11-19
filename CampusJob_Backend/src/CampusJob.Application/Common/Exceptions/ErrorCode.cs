@@ -74,6 +74,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode UserAccountAlreadyHasStatus =
         new(1025, "The account already has this status.", ErrorType.Validation);
 
+    public static readonly ErrorCode MobileRoleNotAllowed =
+        new(1026, "This account role is only supported on the Web Portal. Please sign in on the Web Portal.", ErrorType.Forbidden);
+
     // --- Google Authentication (1030 - 1034) ---
     public static readonly ErrorCode GoogleTokenInvalid =
         new(1030, "Google authentication is invalid or has expired. Please try again.", ErrorType.Unauthenticated);

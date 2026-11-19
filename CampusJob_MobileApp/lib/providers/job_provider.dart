@@ -12,17 +12,28 @@ class JobProvider extends ChangeNotifier {
   Dio get _apiDio => _dioOverride ?? ApiClient().dio;
 
   List<JobSummaryDto> _featuredJobs = [];
+  List<JobSummaryDto> _urgentJobs = [];
   List<MatchingJobDto> _matchingJobs = [];
   List<JobSummaryDto> _searchedJobs = [];
   List<JobSummaryDto> _savedJobs = [];
   List<CategoryOptionDto> _categories = [];
+  final Set<int> _savedJobIds = {};
 
   JobDetailDto? _selectedJobDetail;
 
-  bool _isLoading = false;
+  bool _isLoadingFeatured = false;
+  bool _isLoadingSearch = false;
+  bool _isLoadingMore = false;
+  bool _isLoadingSaved = false;
   bool _isLoadingMatching = false;
   bool _isLoadingDetail = false;
   String? _errorMessage;
+  String? _matchingError;
+  String? _savedError;
+
+  int _currentPage = 1;
+  int _totalCount = 0;
+  bool _hasNextPage = false;
 
   // Filter state
   String _searchKeyword = '';
@@ -39,16 +50,26 @@ class JobProvider extends ChangeNotifier {
 
   // Getters
   List<JobSummaryDto> get featuredJobs => _featuredJobs;
+  List<JobSummaryDto> get urgentJobs => _urgentJobs;
   List<MatchingJobDto> get matchingJobs => _matchingJobs;
   List<JobSummaryDto> get searchedJobs => _searchedJobs;
   List<JobSummaryDto> get savedJobs => _savedJobs;
   List<CategoryOptionDto> get categories => _categories;
   JobDetailDto? get selectedJobDetail => _selectedJobDetail;
 
-  bool get isLoading => _isLoading;
+  bool get isLoading => _isLoadingSearch || _isLoadingFeatured;
+  bool get isLoadingFeatured => _isLoadingFeatured;
+  bool get isLoadingSearch => _isLoadingSearch;
+  bool get isLoadingMore => _isLoadingMore;
+  bool get isLoadingSaved => _isLoadingSaved;
   bool get isLoadingMatching => _isLoadingMatching;
   bool get isLoadingDetail => _isLoadingDetail;
   String? get errorMessage => _errorMessage;
+  String? get matchingError => _matchingError;
+  String? get savedError => _savedError;
+
+  int get totalCount => _totalCount;
+  bool get hasNextPage => _hasNextPage;
 
   String get searchKeyword => _searchKeyword;
   int? get selectedCategoryId => _selectedCategoryId;
@@ -61,6 +82,8 @@ class JobProvider extends ChangeNotifier {
   double? get userLatitude => _userLatitude;
   double? get userLongitude => _userLongitude;
   String get sortBy => _sortBy;
+
+  bool isJobSaved(int jobId) => _savedJobIds.contains(jobId);
 
   int get activeFilterCount {
     int count = 0;
@@ -76,11 +99,35 @@ class JobProvider extends ChangeNotifier {
 
   void clearState() {
     _featuredJobs = [];
+    _urgentJobs = [];
     _matchingJobs = [];
     _searchedJobs = [];
     _savedJobs = [];
+    _savedJobIds.clear();
     _selectedJobDetail = null;
+    _isLoadingFeatured = false;
+    _isLoadingSearch = false;
+    _isLoadingMore = false;
+    _isLoadingSaved = false;
+    _isLoadingMatching = false;
+    _isLoadingDetail = false;
     _errorMessage = null;
+    _matchingError = null;
+    _savedError = null;
+    _currentPage = 1;
+    _totalCount = 0;
+    _hasNextPage = false;
+    _searchKeyword = '';
+    _selectedCategoryId = null;
+    _filterMinSalary = null;
+    _filterMaxSalary = null;
+    _filterUrgentOnly = false;
+    _filterRemoteOnly = false;
+    _filterJobType = null;
+    _filterRadiusKm = null;
+    _userLatitude = null;
+    _userLongitude = null;
+    _sortBy = 'createdAt';
     notifyListeners();
   }
 
@@ -88,6 +135,16 @@ class JobProvider extends ChangeNotifier {
     _userLatitude = lat;
     _userLongitude = lng;
     notifyListeners();
+  }
+
+  void _syncSavedIdsFromJobs(Iterable<JobSummaryDto> jobs) {
+    for (final j in jobs) {
+      if (j.isSaved) {
+        _savedJobIds.add(j.id);
+      } else if (_savedJobIds.contains(j.id)) {
+        j.isSaved = true;
+      }
+    }
   }
 
   /// Tải danh mục ngành nghề thật từ /api/categories
@@ -105,7 +162,7 @@ class JobProvider extends ChangeNotifier {
 
   /// Tải việc làm nổi bật
   Future<void> fetchFeaturedJobs() async {
-    _isLoading = true;
+    _isLoadingFeatured = true;
     _errorMessage = null;
     notifyListeners();
 
@@ -120,24 +177,56 @@ class JobProvider extends ChangeNotifier {
         _featuredJobs = list
             .map((e) => JobSummaryDto.fromJson(e as Map<String, dynamic>))
             .toList();
+        _syncSavedIdsFromJobs(_featuredJobs);
       }
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
-      _isLoading = false;
+      _isLoadingFeatured = false;
       notifyListeners();
     }
+  }
+
+  /// Tải danh sách riêng việc tuyển gấp (không bị ảnh hưởng bởi bộ lọc trang hiện tại)
+  Future<void> fetchUrgentJobs() async {
+    try {
+      final response = await _apiDio.get(
+        ApiEndpoints.jobs,
+        queryParameters: {
+          'page': 1,
+          'pageSize': 20,
+          'urgent': true,
+          'sortBy': 'createdAt',
+          'sortOrder': 'desc',
+        },
+      );
+      if (response.statusCode == 200 && response.data != null) {
+        final items = (response.data['items'] ?? response.data) as List<dynamic>;
+        _urgentJobs = items
+            .map((e) => JobSummaryDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+        _syncSavedIdsFromJobs(_urgentJobs);
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   /// Tải việc làm phù hợp nhất (Matching Engine)
   Future<void> fetchMatchingJobs() async {
     _isLoadingMatching = true;
+    _matchingError = null;
     notifyListeners();
 
     try {
+      final params = <String, dynamic>{'limit': 30};
+      if (_userLatitude != null && _userLongitude != null) {
+        params['lat'] = _userLatitude;
+        params['lng'] = _userLongitude;
+      }
+
       final response = await _apiDio.get(
         ApiEndpoints.matchingJobs,
-        queryParameters: {'limit': 10},
+        queryParameters: params,
       );
 
       if (response.statusCode == 200 && response.data != null) {
@@ -146,12 +235,46 @@ class JobProvider extends ChangeNotifier {
             .map((e) => MatchingJobDto.fromJson(e as Map<String, dynamic>))
             .toList();
       }
-    } catch (_) {
-      _matchingJobs = [];
+    } catch (e) {
+      _matchingError = ApiClient.extractErrorMessage(e);
     } finally {
       _isLoadingMatching = false;
       notifyListeners();
     }
+  }
+
+  Map<String, dynamic> _buildSearchParams({required int page}) {
+    final Map<String, dynamic> params = {
+      'page': page,
+      'pageSize': 20,
+      'sortBy': _sortBy,
+      'sortOrder': _sortBy == 'distance' ? 'asc' : 'desc',
+    };
+
+    if (_searchKeyword.isNotEmpty) params['keyword'] = _searchKeyword;
+    if (_selectedCategoryId != null && _selectedCategoryId! > 0) {
+      params['categoryId'] = _selectedCategoryId;
+    }
+    if (_filterMinSalary != null && _filterMinSalary! > 0) {
+      params['minSalary'] = _filterMinSalary;
+    }
+    if (_filterMaxSalary != null && _filterMaxSalary! > 0) {
+      params['maxSalary'] = _filterMaxSalary;
+    }
+    if (_filterUrgentOnly) params['urgent'] = true;
+    if (_filterRemoteOnly) params['isRemote'] = true;
+    if (_filterJobType != null && _filterJobType! > 0) {
+      params['jobType'] = _filterJobType;
+    }
+
+    if (_userLatitude != null && _userLongitude != null) {
+      params['latitude'] = _userLatitude;
+      params['longitude'] = _userLongitude;
+      if (_filterRadiusKm != null && _filterRadiusKm! > 0) {
+        params['radiusKm'] = _filterRadiusKm;
+      }
+    }
+    return params;
   }
 
   /// Tìm kiếm việc làm & Bộ lọc đa tiêu chí (đồng bộ Web Jobs.tsx)
@@ -180,58 +303,89 @@ class JobProvider extends ChangeNotifier {
     if (radiusKm != null) _filterRadiusKm = radiusKm <= 0 ? null : radiusKm;
     if (sortBy != null && sortBy.isNotEmpty) _sortBy = sortBy;
 
-    _isLoading = true;
+    _isLoadingSearch = true;
     _errorMessage = null;
+    _currentPage = 1;
     notifyListeners();
 
     try {
-      final Map<String, dynamic> params = {
-        'page': 1,
-        'pageSize': 30,
-        'sortBy': _sortBy,
-        'sortOrder': 'desc',
-      };
-
-      if (_searchKeyword.isNotEmpty) params['keyword'] = _searchKeyword;
-      if (_selectedCategoryId != null && _selectedCategoryId! > 0) {
-        params['categoryId'] = _selectedCategoryId;
-      }
-      if (_filterMinSalary != null && _filterMinSalary! > 0) {
-        params['minSalary'] = _filterMinSalary;
-      }
-      if (_filterMaxSalary != null && _filterMaxSalary! > 0) {
-        params['maxSalary'] = _filterMaxSalary;
-      }
-      if (_filterUrgentOnly) params['urgent'] = true;
-      if (_filterRemoteOnly) params['isRemote'] = true;
-      if (_filterJobType != null && _filterJobType! > 0) {
-        params['jobType'] = _filterJobType;
-      }
-
-      if (_userLatitude != null && _userLongitude != null) {
-        params['latitude'] = _userLatitude;
-        params['longitude'] = _userLongitude;
-        if (_filterRadiusKm != null && _filterRadiusKm! > 0) {
-          params['radiusKm'] = _filterRadiusKm;
-        }
-      }
-
       final response = await _apiDio.get(
         ApiEndpoints.jobs,
-        queryParameters: params,
+        queryParameters: _buildSearchParams(page: 1),
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final items = (response.data['items'] ?? response.data) as List<dynamic>;
+        final raw = response.data;
+        final items =
+            (raw is Map ? (raw['items'] ?? const []) : raw) as List<dynamic>;
         _searchedJobs = items
             .map((e) => JobSummaryDto.fromJson(e as Map<String, dynamic>))
             .toList();
+        _syncSavedIdsFromJobs(_searchedJobs);
+        if (raw is Map<String, dynamic>) {
+          _totalCount =
+              (raw['totalCount'] as num?)?.toInt() ?? _searchedJobs.length;
+          final totalPages = (raw['totalPages'] as num?)?.toInt() ?? 1;
+          _hasNextPage =
+              raw['hasNextPage'] == true || _currentPage < totalPages;
+        } else {
+          _totalCount = _searchedJobs.length;
+          _hasNextPage = false;
+        }
       }
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
       _searchedJobs = [];
+      _totalCount = 0;
+      _hasNextPage = false;
     } finally {
-      _isLoading = false;
+      _isLoadingSearch = false;
+      notifyListeners();
+    }
+  }
+
+  /// Tải thêm trang tiếp theo cho danh sách tìm kiếm
+  Future<void> loadMoreJobs() async {
+    if (_isLoadingMore || _isLoadingSearch || !_hasNextPage) return;
+    _isLoadingMore = true;
+    notifyListeners();
+
+    try {
+      final nextPage = _currentPage + 1;
+      final response = await _apiDio.get(
+        ApiEndpoints.jobs,
+        queryParameters: _buildSearchParams(page: nextPage),
+      );
+
+      if (response.statusCode == 200 && response.data != null) {
+        final raw = response.data;
+        final items =
+            (raw is Map ? (raw['items'] ?? const []) : raw) as List<dynamic>;
+        final more = items
+            .map((e) => JobSummaryDto.fromJson(e as Map<String, dynamic>))
+            .toList();
+        _syncSavedIdsFromJobs(more);
+        final existingIds = _searchedJobs.map((j) => j.id).toSet();
+        for (final job in more) {
+          if (existingIds.add(job.id)) {
+            _searchedJobs.add(job);
+          }
+        }
+        _currentPage = nextPage;
+        if (raw is Map<String, dynamic>) {
+          _totalCount =
+              (raw['totalCount'] as num?)?.toInt() ?? _searchedJobs.length;
+          final totalPages = (raw['totalPages'] as num?)?.toInt() ?? nextPage;
+          _hasNextPage =
+              raw['hasNextPage'] == true || _currentPage < totalPages;
+        } else {
+          _hasNextPage = false;
+        }
+      }
+    } catch (_) {
+      // Giữ nguyên danh sách hiện tại
+    } finally {
+      _isLoadingMore = false;
       notifyListeners();
     }
   }
@@ -248,6 +402,11 @@ class JobProvider extends ChangeNotifier {
       if (response.statusCode == 200 && response.data != null) {
         _selectedJobDetail =
             JobDetailDto.fromJson(response.data as Map<String, dynamic>);
+        if (_selectedJobDetail!.isSaved) {
+          _savedJobIds.add(jobId);
+        } else {
+          _savedJobIds.remove(jobId);
+        }
       }
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
@@ -257,7 +416,81 @@ class JobProvider extends ChangeNotifier {
     }
   }
 
+  /// Lấy việc làm cùng danh mục cho trang Chi tiết
+  Future<List<JobSummaryDto>> fetchSimilarJobs({
+    required int categoryId,
+    required int excludeJobId,
+  }) async {
+    try {
+      final response = await _apiDio.get(
+        ApiEndpoints.jobs,
+        queryParameters: {
+          'categoryId': categoryId,
+          'page': 1,
+          'pageSize': 6,
+        },
+      );
+      if (response.statusCode == 200 && response.data != null) {
+        final raw = response.data;
+        final items =
+            (raw is Map ? (raw['items'] ?? const []) : raw) as List<dynamic>;
+        final list = items
+            .map((e) => JobSummaryDto.fromJson(e as Map<String, dynamic>))
+            .where((j) => j.id != excludeJobId)
+            .take(4)
+            .toList();
+        _syncSavedIdsFromJobs(list);
+        return list;
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  JobSummaryDto? _findJobSummaryById(int jobId) {
+    for (final list in [_searchedJobs, _featuredJobs, _urgentJobs, _savedJobs]) {
+      for (final j in list) {
+        if (j.id == jobId) return j;
+      }
+    }
+    for (final m in _matchingJobs) {
+      if (m.jobId == jobId) return m.toJobSummary(isSaved: true);
+    }
+    if (_selectedJobDetail?.id == jobId) {
+      final d = _selectedJobDetail!;
+      return JobSummaryDto(
+        id: d.id,
+        title: d.title,
+        companyName: d.recruiter.companyName,
+        companyAvatarUrl: d.recruiter.avatarUrl,
+        categoryId: d.categoryId,
+        categoryName: d.categoryName,
+        address: d.address,
+        latitude: d.latitude,
+        longitude: d.longitude,
+        salaryPerHour: d.salaryPerHour,
+        salaryType: d.salaryType,
+        salary: d.salary,
+        salaryDisplay: d.salaryDisplay,
+        urgent: d.urgent,
+        availableShiftsCount: d.shifts.length,
+        isSaved: true,
+        isCompanyVerified: d.recruiter.isVerified,
+        verifiedEmployerType: d.recruiter.verifiedEmployerType,
+        verificationBadgeLabel: d.recruiter.verificationBadgeLabel,
+        jobType: d.jobType,
+        isRemote: d.isRemote,
+        deadline: d.deadline,
+      );
+    }
+    return null;
+  }
+
   void _setSavedFlag(int jobId, bool value) {
+    if (value) {
+      _savedJobIds.add(jobId);
+    } else {
+      _savedJobIds.remove(jobId);
+    }
     if (_selectedJobDetail?.id == jobId) {
       _selectedJobDetail!.isSaved = value;
     }
@@ -267,25 +500,29 @@ class JobProvider extends ChangeNotifier {
     for (final j in _featuredJobs) {
       if (j.id == jobId) j.isSaved = value;
     }
+    for (final j in _urgentJobs) {
+      if (j.id == jobId) j.isSaved = value;
+    }
     if (!value) {
       _savedJobs.removeWhere((j) => j.id == jobId);
+    } else if (!_savedJobs.any((j) => j.id == jobId)) {
+      final candidate = _findJobSummaryById(jobId);
+      if (candidate != null) {
+        _savedJobs.insert(0, candidate.copyWith(isSaved: true));
+      }
     }
   }
 
   /// Lưu hoặc Bỏ lưu tin tuyển dụng (POST để lưu, DELETE để bỏ lưu theo SavedJobsController)
   Future<bool> toggleSaveJob(int jobId) async {
-    bool currentlySaved = false;
-    if (_selectedJobDetail?.id == jobId) {
-      currentlySaved = _selectedJobDetail!.isSaved;
-    } else {
-      final inSearched = _searchedJobs.where((j) => j.id == jobId);
-      if (inSearched.isNotEmpty) {
-        currentlySaved = inSearched.first.isSaved;
-      } else {
-        currentlySaved = _savedJobs.any((j) => j.id == jobId);
-      }
-    }
+    final currentlySaved = _savedJobIds.contains(jobId) ||
+        (_selectedJobDetail?.id == jobId && _selectedJobDetail!.isSaved) ||
+        _searchedJobs.any((j) => j.id == jobId && j.isSaved) ||
+        _featuredJobs.any((j) => j.id == jobId && j.isSaved) ||
+        _urgentJobs.any((j) => j.id == jobId && j.isSaved) ||
+        _savedJobs.any((j) => j.id == jobId);
 
+    final previousSavedSnapshot = List<JobSummaryDto>.from(_savedJobs);
     final targetSaved = !currentlySaved;
     _setSavedFlag(jobId, targetSaved);
     notifyListeners();
@@ -297,8 +534,13 @@ class JobProvider extends ChangeNotifier {
         await _apiDio.delete(ApiEndpoints.toggleSaveJob(jobId));
       }
       return true;
-    } catch (_) {
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+      _savedJobs = previousSavedSnapshot;
       _setSavedFlag(jobId, currentlySaved);
+      if (currentlySaved) {
+        _savedJobs = previousSavedSnapshot;
+      }
       notifyListeners();
       return false;
     }
@@ -306,7 +548,8 @@ class JobProvider extends ChangeNotifier {
 
   /// Danh sách công việc đã lưu
   Future<void> fetchSavedJobs() async {
-    _isLoading = true;
+    _isLoadingSaved = true;
+    _savedError = null;
     notifyListeners();
 
     try {
@@ -323,11 +566,23 @@ class JobProvider extends ChangeNotifier {
           raw['isSaved'] ??= true;
           return JobSummaryDto.fromJson(raw);
         }).toList();
+        _savedJobIds
+          ..clear()
+          ..addAll(_savedJobs.map((j) => j.id));
+        for (final list in [_searchedJobs, _featuredJobs, _urgentJobs]) {
+          for (final j in list) {
+            j.isSaved = _savedJobIds.contains(j.id);
+          }
+        }
+        if (_selectedJobDetail != null) {
+          _selectedJobDetail!.isSaved =
+              _savedJobIds.contains(_selectedJobDetail!.id);
+        }
       }
-    } catch (_) {
-      _savedJobs = [];
+    } catch (e) {
+      _savedError = ApiClient.extractErrorMessage(e);
     } finally {
-      _isLoading = false;
+      _isLoadingSaved = false;
       notifyListeners();
     }
   }

@@ -16,6 +16,7 @@ import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/change_password_screen.dart';
+import '../profile/edit_account_screen.dart';
 import 'recruiter_ekyc_screen.dart';
 import 'recruiter_packages_screen.dart';
 
@@ -57,87 +58,40 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     }
   }
 
-  void _showEditPersonalProfileDialog() {
-    final auth = context.read<AuthProvider>();
-    final rec = context.read<RecruiterProvider>();
-    final nameCtrl = TextEditingController(text: auth.currentUser?.fullName ?? '');
-    final phoneCtrl = TextEditingController(text: auth.currentUser?.phoneNumber ?? '');
-    final formKey = GlobalKey<FormState>();
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Thông tin cá nhân tài khoản'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Họ và tên *'),
-                validator: (v) => (v == null || v.trim().length < 2)
-                    ? 'Vui lòng nhập họ tên hợp lệ'
-                    : null,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Số điện thoại'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (!formKey.currentState!.validate()) return;
-              Navigator.pop(ctx);
-              final ok = await rec.updatePersonalProfile(
-                fullName: nameCtrl.text,
-                phoneNumber: phoneCtrl.text,
-              );
-              if (!mounted) return;
-              if (ok) await auth.tryAutoLogin();
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    ok
-                        ? 'Đã cập nhật thông tin cá nhân!'
-                        : (rec.errorMessage ?? 'Cập nhật thất bại.'),
-                  ),
-                  backgroundColor: ok ? AppColors.success : AppColors.error,
-                ),
-              );
-            },
-            child: const Text('Lưu'),
-          ),
-        ],
-      ),
+  void _openEditPersonalProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const EditAccountScreen()),
     );
   }
 
-  void _showEditCompanyDialog() {
+  static const _validEmployerTypes = {
+    'INDIVIDUAL',
+    'HOUSEHOLD_STORE',
+    'ENTERPRISE',
+  };
+
+  void _showEditCompanyDialog() async {
     final rec = context.read<RecruiterProvider>();
     final profile = rec.profile;
     final nameCtrl = TextEditingController(text: profile?.companyName ?? '');
     final addrCtrl = TextEditingController(text: profile?.companyAddress ?? '');
     final webCtrl = TextEditingController(text: profile?.websiteUrl ?? '');
     final descCtrl = TextEditingController(text: profile?.description ?? '');
-    String selectedType = profile?.employerType ?? 'INDIVIDUAL';
-    final isPendingReview =
-        (rec.verificationSummary?.verificationStatus ??
-                profile?.verificationStatus) ==
-            'PENDING_REVIEW';
+    final rawType = (profile?.employerType ??
+            profile?.verifiedEmployerType ??
+            'INDIVIDUAL')
+        .trim()
+        .toUpperCase();
+    String selectedType =
+        _validEmployerTypes.contains(rawType) ? rawType : 'INDIVIDUAL';
+    final activeStatus = rec.verificationSummary?.latestRequest?.status ??
+        rec.verificationSummary?.verificationStatus ??
+        profile?.verificationStatus;
+    final isPendingReview = activeStatus == 'PENDING_REVIEW';
     final formKey = GlobalKey<FormState>();
 
-    showDialog(
+    await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
@@ -182,17 +136,23 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                     controller: nameCtrl,
                     decoration: const InputDecoration(
                         labelText: 'Tên đơn vị / Người đại diện *'),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Vui lòng nhập tên đơn vị'
-                        : null,
+                    validator: (v) {
+                      final t = v?.trim() ?? '';
+                      if (t.isEmpty) return 'Vui lòng nhập tên đơn vị';
+                      if (t.length > 255) return 'Tối đa 255 ký tự';
+                      return null;
+                    },
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
                     controller: addrCtrl,
                     decoration: const InputDecoration(labelText: 'Địa chỉ *'),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Vui lòng nhập địa chỉ'
-                        : null,
+                    validator: (v) {
+                      final t = v?.trim() ?? '';
+                      if (t.isEmpty) return 'Vui lòng nhập địa chỉ';
+                      if (t.length > 255) return 'Tối đa 255 ký tự';
+                      return null;
+                    },
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
@@ -202,6 +162,7 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                     validator: (v) {
                       final raw = v?.trim() ?? '';
                       if (raw.isEmpty) return null;
+                      if (raw.length > 500) return 'Tối đa 500 ký tự';
                       final uri = Uri.tryParse(raw);
                       if (uri == null ||
                           (uri.scheme != 'http' && uri.scheme != 'https') ||
@@ -216,6 +177,12 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                     controller: descCtrl,
                     decoration: const InputDecoration(labelText: 'Giới thiệu'),
                     maxLines: 3,
+                    validator: (v) {
+                      if ((v?.trim().length ?? 0) > 5000) {
+                        return 'Giới thiệu tối đa 5000 ký tự';
+                      }
+                      return null;
+                    },
                   ),
                 ],
               ),
@@ -255,6 +222,11 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
         ),
       ),
     );
+
+    nameCtrl.dispose();
+    addrCtrl.dispose();
+    webCtrl.dispose();
+    descCtrl.dispose();
   }
 
   void _showServerSettingsDialog() async {
@@ -294,32 +266,48 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     );
   }
 
+  void _performLogout({bool allDevices = false}) async {
+    context.read<JobProvider>().clearState();
+    context.read<ApplicationProvider>().clearState();
+    context.read<ScheduleProvider>().clearState();
+    context.read<ProfileProvider>().clearState();
+    context.read<RecruiterProvider>().clearState();
+    context.read<CommunityProvider>().clearState();
+    context.read<NotificationProvider>().clearState();
+    await context.read<AuthProvider>().logout(allDevices: allDevices);
+  }
+
   void _logout() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Đăng xuất tài khoản'),
         content: const Text(
-            'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản Nhà tuyển dụng?'),
+          'Chọn đăng xuất chỉ trên thiết bị này hoặc đăng xuất khỏi toàn bộ thiết bị đang đăng nhập.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Hủy'),
           ),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.error,
+              side: const BorderSide(color: AppColors.error),
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _performLogout(allDevices: true);
+            },
+            child: const Text('Tất cả thiết bị'),
+          ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () async {
+            onPressed: () {
               Navigator.pop(ctx);
-              context.read<JobProvider>().clearState();
-              context.read<ApplicationProvider>().clearState();
-              context.read<ScheduleProvider>().clearState();
-              context.read<ProfileProvider>().clearState();
-              context.read<RecruiterProvider>().clearState();
-              context.read<CommunityProvider>().clearState();
-              context.read<NotificationProvider>().clearState();
-              await context.read<AuthProvider>().logout();
+              _performLogout(allDevices: false);
             },
-            child: const Text('Đăng xuất'),
+            child: const Text('Thiết bị này'),
           ),
         ],
       ),
@@ -338,7 +326,12 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     final companyName = (profile?.companyName.isNotEmpty ?? false)
         ? profile!.companyName
         : (user?.fullName ?? 'Nhà tuyển dụng');
-    final avatarUrl = profile?.logoUrl ?? user?.avatarUrl;
+    final rawAvatar = (user?.avatarUrl != null && user!.avatarUrl!.isNotEmpty)
+        ? user.avatarUrl
+        : profile?.logoUrl;
+    final avatarUrl = (rawAvatar != null && rawAvatar.isNotEmpty)
+        ? ApiClient.resolveMediaUrl(rawAvatar)
+        : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -467,16 +460,16 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                 // Verification Status Card (Unified 3-type Quản lý Review)
                 Builder(builder: (context) {
                   final summary = rec.verificationSummary;
-                  final status = summary?.verificationStatus ??
+                  final isVerified = summary?.isVerified == true ||
+                      (profile?.isVerified == true);
+                  final activeStatus = summary?.latestRequest?.status ??
+                      summary?.verificationStatus ??
                       profile?.verificationStatus ??
-                      (profile?.isVerified == true
-                          ? 'VERIFIED'
-                          : 'UNVERIFIED');
-                  final isVerified =
-                      status == 'VERIFIED' || (profile?.isVerified == true);
-                  final isPending = status == 'PENDING_REVIEW';
-                  final isChanges = status == 'CHANGES_REQUESTED';
-                  final isRejected = status == 'REJECTED' || status == 'REVOKED';
+                      (isVerified ? 'VERIFIED' : 'UNVERIFIED');
+                  final isPending = activeStatus == 'PENDING_REVIEW';
+                  final isChanges = activeStatus == 'CHANGES_REQUESTED';
+                  final isRevoked = activeStatus == 'REVOKED';
+                  final isRejected = activeStatus == 'REJECTED';
 
                   final badgeLabel = summary?.verifiedBadgeLabel ??
                       profile?.verifiedBadgeLabel ??
@@ -486,47 +479,59 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                   final feedback = summary?.latestRequest?.rejectionReason ??
                       summary?.latestRequest?.reviewNotes;
 
-                  final Color cardBg = isVerified
-                      ? AppColors.successLight
-                      : isPending
-                          ? AppColors.sky
-                          : (isRejected ? AppColors.errorLight : AppColors.warningLight);
-                  final Color iconColor = isVerified
-                      ? AppColors.success
-                      : isPending
-                          ? AppColors.primary
-                          : (isRejected ? AppColors.error : AppColors.sunDeep);
+                  final Color cardBg = isPending
+                      ? AppColors.sky
+                      : isChanges
+                          ? AppColors.warningLight
+                          : (isRejected || isRevoked)
+                              ? AppColors.errorLight
+                              : (isVerified
+                                  ? AppColors.successLight
+                                  : AppColors.warningLight);
+                  final Color iconColor = isPending
+                      ? AppColors.primary
+                      : isChanges
+                          ? AppColors.sunDeep
+                          : (isRejected || isRevoked)
+                              ? AppColors.error
+                              : (isVerified
+                                  ? AppColors.success
+                                  : AppColors.sunDeep);
 
-                  final String titleText = isVerified
-                      ? badgeLabel
-                      : isPending
-                          ? 'Hồ sơ xác minh đang chờ Quản lý duyệt'
-                          : isChanges
-                              ? 'Quản lý yêu cầu bổ sung hồ sơ'
+                  final String titleText = isPending
+                      ? (isVerified
+                          ? '$badgeLabel (đang chờ duyệt cập nhật)'
+                          : 'Hồ sơ xác minh đang chờ Quản lý duyệt')
+                      : isChanges
+                          ? 'Quản lý yêu cầu bổ sung hồ sơ'
+                          : isRevoked
+                              ? 'Huy hiệu xác minh đã bị thu hồi'
                               : isRejected
                                   ? 'Hồ sơ xác minh chưa được duyệt'
-                                  : 'Chưa xác minh uy tín Nhà tuyển dụng';
+                                  : isVerified
+                                      ? badgeLabel
+                                      : 'Chưa xác minh uy tín Nhà tuyển dụng';
 
-                  final String subtitleText = isVerified
-                      ? (taxCode != null && taxCode.isNotEmpty
-                          ? 'MST đã xác thực: $taxCode'
-                          : 'Đang hiển thị huy hiệu xác minh công khai cho ứng viên')
-                      : isPending
-                          ? 'Hồ sơ đã gửi và đang được Quản lý đối soát thông tin.'
-                          : (isChanges || isRejected) &&
-                                  feedback != null &&
-                                  feedback.isNotEmpty
-                              ? feedback
+                  final String subtitleText = isPending
+                      ? 'Hồ sơ đã gửi và đang được Quản lý đối soát thông tin.'
+                      : (isChanges || isRejected || isRevoked) &&
+                              feedback != null &&
+                              feedback.isNotEmpty
+                          ? feedback
+                          : isVerified
+                              ? (taxCode != null && taxCode.isNotEmpty
+                                  ? 'MST đã xác thực: $taxCode'
+                                  : 'Đang hiển thị huy hiệu xác minh công khai cho ứng viên')
                               : 'Gửi hồ sơ xác minh (Cá nhân / Cửa hàng / Doanh nghiệp) để Quản lý duyệt.';
 
                   return Card(
                     color: cardBg,
                     child: ListTile(
                       leading: Icon(
-                        isVerified
-                            ? Icons.verified_user_rounded
-                            : isPending
-                                ? Icons.hourglass_top_rounded
+                        isPending
+                            ? Icons.hourglass_top_rounded
+                            : isVerified && !isChanges && !isRejected && !isRevoked
+                                ? Icons.verified_user_rounded
                                 : Icons.shield_outlined,
                         color: iconColor,
                       ),
@@ -543,12 +548,12 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                           ),
                         ),
                         child: Text(
-                          isVerified
-                              ? 'Chi tiết'
-                              : isPending
-                                  ? 'Xem hồ sơ'
-                                  : isChanges
-                                      ? 'Bổ sung'
+                          isPending
+                              ? 'Xem hồ sơ'
+                              : isChanges
+                                  ? 'Bổ sung'
+                                  : isVerified && !isRejected && !isRevoked
+                                      ? 'Chi tiết'
                                       : 'Xác minh',
                         ),
                       ),
@@ -594,9 +599,10 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                         leading: const Icon(Icons.person_outline_rounded,
                             color: AppColors.primary),
                         title: const Text('Thông tin cá nhân tài khoản'),
-                        subtitle: const Text('Cập nhật họ tên và số điện thoại'),
+                        subtitle: const Text(
+                            'Cập nhật họ tên, SĐT, ngày sinh và giới tính'),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: _showEditPersonalProfileDialog,
+                        onTap: _openEditPersonalProfile,
                       ),
                       const Divider(height: 1),
                       ListTile(

@@ -21,6 +21,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   bool _otpSent = false;
   bool _obscure = true;
+  bool _obscureConfirm = true;
   int _resendCooldown = 0;
   Timer? _cooldownTimer;
 
@@ -61,7 +62,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       _startCooldown();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Đã gửi mã OTP về ${_emailController.text}.'),
+          content: Text(
+            'Nếu email ${_emailController.text.trim()} tồn tại và đã kích hoạt, mã OTP khôi phục đã được gửi tới hộp thư.',
+          ),
           backgroundColor: AppColors.success,
         ),
       );
@@ -166,10 +169,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         keyboardType: TextInputType.emailAddress,
                         enabled: !_otpSent,
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
+                          final trimmed = v?.trim() ?? '';
+                          if (trimmed.isEmpty) {
                             return 'Vui lòng nhập email';
                           }
-                          if (!v.contains('@')) return 'Email không hợp lệ';
+                          if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                              .hasMatch(trimmed)) {
+                            return 'Email không đúng định dạng';
+                          }
                           return null;
                         },
                       ),
@@ -328,7 +335,16 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           label: 'Xác nhận mật khẩu mới',
                           hint: 'Nhập lại mật khẩu mới',
                           prefixIcon: Icons.lock_clock_outlined,
-                          obscureText: _obscure,
+                          obscureText: _obscureConfirm,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscureConfirm
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                            onPressed: () => setState(
+                                () => _obscureConfirm = !_obscureConfirm),
+                          ),
                           validator: (v) {
                             if (v != _newPassController.text) {
                               return 'Mật khẩu xác nhận không khớp';
@@ -368,6 +384,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 ? 'Gửi lại mã OTP (${_resendCooldown}s)'
                                 : 'Gửi lại mã OTP',
                           ),
+                        ),
+                        TextButton(
+                          onPressed: auth.isLoading
+                              ? null
+                              : () {
+                                  _cooldownTimer?.cancel();
+                                  setState(() {
+                                    _otpSent = false;
+                                    _resendCooldown = 0;
+                                    _otpController.clear();
+                                  });
+                                },
+                          child: const Text('Đổi email khác'),
                         ),
                       ],
                     ],

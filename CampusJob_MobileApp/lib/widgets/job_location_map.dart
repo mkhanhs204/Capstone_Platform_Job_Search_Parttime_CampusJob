@@ -243,13 +243,15 @@ class _JobLocationMapState extends State<JobLocationMap> {
                     style:
                         TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                   ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        ExternalUrlOpener.open(_googleMapsSearchUrl),
-                    icon: const Icon(Icons.open_in_new_rounded, size: 15),
-                    label: const Text('Tìm địa chỉ trên Google Maps'),
-                  ),
+                  if (widget.address.trim().isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          ExternalUrlOpener.open(_googleMapsSearchUrl),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('Tìm địa chỉ trên Google Maps'),
+                    ),
+                  ],
                 ],
               ),
             )
@@ -269,9 +271,9 @@ class _JobLocationMapState extends State<JobLocationMap> {
                     children: [
                       TileLayer(
                         urlTemplate: _useGoogleTiles
-                            ? 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}'
-                            : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.example.campusjob_mobileapp',
+                            ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+                            : 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'vn.campusjob.mobileapp',
                       ),
                       MarkerLayer(
                         markers: [

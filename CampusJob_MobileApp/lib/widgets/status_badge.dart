@@ -3,8 +3,13 @@ import '../core/constants/app_colors.dart';
 
 class StatusBadge extends StatelessWidget {
   final String status;
+  final String? labelOverride;
 
-  const StatusBadge({super.key, required this.status});
+  const StatusBadge({
+    super.key,
+    required this.status,
+    this.labelOverride,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -132,6 +137,11 @@ class StatusBadge extends StatelessWidget {
         text = AppColors.sunDeep;
         label = 'Cần chỉnh sửa';
         break;
+      case 'UNVERIFIED':
+        bg = AppColors.mist;
+        text = AppColors.textSecondary;
+        label = 'Chưa xác minh';
+        break;
       default:
         bg = AppColors.mist;
         text = AppColors.textPrimary;
@@ -145,7 +155,7 @@ class StatusBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        label,
+        labelOverride ?? label,
         style: TextStyle(
           color: text,
           fontSize: 11.5,

@@ -30,13 +30,15 @@ public sealed class GoogleLoginHandler(
         if (!await challenges.ConsumeAsync(browserToken, identity.Nonce, cancellationToken))
             throw new AppException(ErrorCode.GoogleTokenInvalid);
 
+        var clientType = AuthSignIn.NormalizeClientType(command.ClientType);
         var user = await googleAccounts.GetBySubjectWithRoleAsync(identity.Subject, cancellationToken);
         if (user is not null)
         {
+            AuthSignIn.EnsureAllowedForClient(user, clientType);
             if (user.AccountStatus == AccountStatus.PendingVerification)
                 return new("VERIFY_EMAIL", Email: user.Email);
             return new("AUTHENTICATED", Auth: await AuthSignIn.CreateAsync(
-                user, "WEB", tokens, sessions, cancellationToken));
+                user, clientType, tokens, sessions, cancellationToken));
         }
 
         var email = identity.Email.Trim().ToLowerInvariant();
@@ -44,6 +46,7 @@ public sealed class GoogleLoginHandler(
         if (existing is not null)
         {
             AuthSignIn.EnsureActive(existing);
+            AuthSignIn.EnsureAllowedForClient(existing, clientType);
             if (!string.IsNullOrEmpty(existing.GoogleSubject))
                 throw new AppException(ErrorCode.GoogleAccountAlreadyLinked);
         }

@@ -30,6 +30,7 @@ class _JobsMapViewState extends State<JobsMapView> {
 
   List<JobSummaryDto> get _mappableJobs => widget.jobs
       .where((j) =>
+          !j.isRemote &&
           j.latitude != 0.0 &&
           j.longitude != 0.0 &&
           j.latitude.abs() <= 90 &&
@@ -124,8 +125,8 @@ class _JobsMapViewState extends State<JobsMapView> {
             ),
             children: [
               TileLayer(
-                urlTemplate: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
-                userAgentPackageName: 'com.example.campusjob_mobileapp',
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'vn.campusjob.mobileapp',
               ),
               MarkerLayer(
                 markers: [

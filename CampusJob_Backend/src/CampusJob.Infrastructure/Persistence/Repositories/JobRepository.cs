@@ -543,14 +543,9 @@ public class JobRepository : IJobRepository
             jobsQuery = jobsQuery.Where(j => j.CategoryId == criteria.CategoryId.Value);
         }
 
-        if (criteria.MinSalary.HasValue && criteria.MinSalary.Value > 0)
+        if (CampusJob.Application.Features.Jobs.JobSearchSalary.HasSalaryFilter(criteria))
         {
-            jobsQuery = jobsQuery.Where(j => j.Salary >= criteria.MinSalary.Value);
-        }
-
-        if (criteria.MaxSalary.HasValue && criteria.MaxSalary.Value > 0)
-        {
-            jobsQuery = jobsQuery.Where(j => j.Salary <= criteria.MaxSalary.Value);
+            jobsQuery = jobsQuery.Where(j => j.Salary.HasValue && j.Salary.Value > 0);
         }
 
         if (criteria.Urgent.HasValue)
@@ -562,6 +557,7 @@ public class JobRepository : IJobRepository
         if (criteria.IsRemote.HasValue) jobsQuery = jobsQuery.Where(j => j.IsRemote == criteria.IsRemote.Value);
         var jobs = await jobsQuery.AsSplitQuery().ToListAsync(cancellationToken);
         return jobs.Where(job =>
+            CampusJob.Application.Features.Jobs.JobSearchSalary.Matches(job, criteria) &&
             CampusJob.Application.Features.Jobs.JobSearchSchedule.Matches(job, criteria, now) &&
             CampusJob.Application.Features.Jobs.JobSearchLocation.Matches(job, criteria)).ToArray();
     }

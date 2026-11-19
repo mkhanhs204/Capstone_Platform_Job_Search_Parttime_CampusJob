@@ -52,6 +52,8 @@ Future<void> showGuestAuthPrompt(
           onPressed: () {
             Navigator.pop(ctx);
             context.read<AuthProvider>().exitGuestMode();
+            Navigator.of(context, rootNavigator: true)
+                .popUntil((route) => route.isFirst);
           },
           child: const Text('Đăng nhập'),
         ),

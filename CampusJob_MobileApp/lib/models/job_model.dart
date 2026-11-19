@@ -82,6 +82,39 @@ class JobRecurringShiftDto {
   }
 }
 
+class ScoreExplanationDto {
+  final double totalScore;
+  final double distanceScore;
+  final double salaryScore;
+  final double categoryScore;
+  final double scheduleScore;
+  final List<String> highlights;
+
+  const ScoreExplanationDto({
+    required this.totalScore,
+    required this.distanceScore,
+    required this.salaryScore,
+    required this.categoryScore,
+    required this.scheduleScore,
+    this.highlights = const [],
+  });
+
+  factory ScoreExplanationDto.fromJson(Map<String, dynamic> json) {
+    return ScoreExplanationDto(
+      totalScore: (json['totalScore'] as num?)?.toDouble() ?? 0.0,
+      distanceScore: (json['distanceScore'] as num?)?.toDouble() ?? 0.0,
+      salaryScore: (json['salaryScore'] as num?)?.toDouble() ?? 0.0,
+      categoryScore: (json['categoryScore'] as num?)?.toDouble() ?? 0.0,
+      scheduleScore: (json['scheduleScore'] as num?)?.toDouble() ?? 1.0,
+      highlights: (json['highlights'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .where((e) => e.trim().isNotEmpty)
+              .toList() ??
+          const [],
+    );
+  }
+}
+
 class JobSummaryDto {
   final int id;
   final String title;
@@ -104,6 +137,8 @@ class JobSummaryDto {
   final String? nextEndTime;
   final int availableShiftsCount;
   final double? matchScore;
+  final List<String> matchHighlights;
+  final ScoreExplanationDto? scoreExplanation;
   bool isSaved;
   final bool isCompanyVerified;
   final String? verifiedEmployerType;
@@ -112,6 +147,9 @@ class JobSummaryDto {
   final bool isRemote;
   final String? deadline;
   final String? createdAtUtc;
+  final String? jobStatus;
+  final bool isExpired;
+  final String? savedAtUtc;
 
   JobSummaryDto({
     required this.id,
@@ -135,6 +173,8 @@ class JobSummaryDto {
     this.nextEndTime,
     required this.availableShiftsCount,
     this.matchScore,
+    this.matchHighlights = const [],
+    this.scoreExplanation,
     this.isSaved = false,
     this.isCompanyVerified = false,
     this.verifiedEmployerType,
@@ -143,9 +183,59 @@ class JobSummaryDto {
     this.isRemote = false,
     this.deadline,
     this.createdAtUtc,
+    this.jobStatus,
+    this.isExpired = false,
+    this.savedAtUtc,
   });
 
+  JobSummaryDto copyWith({
+    double? matchScore,
+    List<String>? matchHighlights,
+    ScoreExplanationDto? scoreExplanation,
+    bool? isSaved,
+  }) {
+    return JobSummaryDto(
+      id: id,
+      title: title,
+      companyName: companyName,
+      companyAvatarUrl: companyAvatarUrl,
+      coverImageUrl: coverImageUrl,
+      categoryId: categoryId,
+      categoryName: categoryName,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
+      salaryPerHour: salaryPerHour,
+      salaryType: salaryType,
+      salary: salary,
+      salaryDisplay: salaryDisplay,
+      urgent: urgent,
+      distanceKm: distanceKm,
+      nextWorkDate: nextWorkDate,
+      nextStartTime: nextStartTime,
+      nextEndTime: nextEndTime,
+      availableShiftsCount: availableShiftsCount,
+      matchScore: matchScore ?? this.matchScore,
+      matchHighlights: matchHighlights ?? this.matchHighlights,
+      scoreExplanation: scoreExplanation ?? this.scoreExplanation,
+      isSaved: isSaved ?? this.isSaved,
+      isCompanyVerified: isCompanyVerified,
+      verifiedEmployerType: verifiedEmployerType,
+      verificationBadgeLabel: verificationBadgeLabel,
+      jobType: jobType,
+      isRemote: isRemote,
+      deadline: deadline,
+      createdAtUtc: createdAtUtc,
+      jobStatus: jobStatus,
+      isExpired: isExpired,
+      savedAtUtc: savedAtUtc,
+    );
+  }
+
   factory JobSummaryDto.fromJson(Map<String, dynamic> json) {
+    final expJson = json['explanation'] as Map<String, dynamic>?;
+    final explanation =
+        expJson != null ? ScoreExplanationDto.fromJson(expJson) : null;
     return JobSummaryDto(
       id: (json['id'] as num?)?.toInt() ?? 0,
       title: (json['title'] ?? '').toString(),
@@ -168,6 +258,8 @@ class JobSummaryDto {
       nextEndTime: json['nextEndTime'] as String?,
       availableShiftsCount: (json['availableShiftsCount'] as num?)?.toInt() ?? 0,
       matchScore: (json['matchScore'] as num?)?.toDouble(),
+      matchHighlights: explanation?.highlights ?? const [],
+      scoreExplanation: explanation,
       isSaved: json['isSaved'] as bool? ?? false,
       isCompanyVerified: json['isCompanyVerified'] as bool? ?? false,
       verifiedEmployerType: json['verifiedEmployerType'] as String?,
@@ -176,6 +268,9 @@ class JobSummaryDto {
       isRemote: json['isRemote'] as bool? ?? false,
       deadline: json['deadline'] as String?,
       createdAtUtc: json['createdAtUtc'] as String?,
+      jobStatus: json['jobStatus'] as String? ?? json['status'] as String?,
+      isExpired: json['isExpired'] as bool? ?? false,
+      savedAtUtc: json['savedAtUtc'] as String?,
     );
   }
 }
@@ -383,12 +478,19 @@ class MatchingJobDto {
   final double distanceKm;
   final double matchScore;
   final List<String> highlights;
+  final ScoreExplanationDto? explanation;
   final bool urgent;
   final String? address;
   final String? companyAvatarUrl;
   final int availableShiftsCount;
   final int jobType;
   final bool isRemote;
+  final String? nextStartTime;
+  final String? nextEndTime;
+  final String? deadline;
+  final bool isCompanyVerified;
+  final String? verifiedEmployerType;
+  final String? verificationBadgeLabel;
 
   MatchingJobDto({
     required this.jobId,
@@ -402,20 +504,59 @@ class MatchingJobDto {
     required this.distanceKm,
     required this.matchScore,
     required this.highlights,
+    this.explanation,
     this.urgent = false,
     this.address,
     this.companyAvatarUrl,
     this.availableShiftsCount = 0,
     this.jobType = 1,
     this.isRemote = false,
+    this.nextStartTime,
+    this.nextEndTime,
+    this.deadline,
+    this.isCompanyVerified = false,
+    this.verifiedEmployerType,
+    this.verificationBadgeLabel,
   });
 
+  JobSummaryDto toJobSummary({required bool isSaved}) {
+    return JobSummaryDto(
+      id: jobId,
+      title: title,
+      companyName: companyName,
+      companyAvatarUrl: companyAvatarUrl,
+      categoryId: 0,
+      categoryName: category.isNotEmpty ? category : 'Gợi ý',
+      address: address ?? '',
+      latitude: 0,
+      longitude: 0,
+      salaryPerHour: salaryPerHour,
+      salaryType: salaryType,
+      salary: salary,
+      salaryDisplay: salaryDisplay,
+      urgent: urgent,
+      distanceKm: isRemote ? null : distanceKm,
+      nextStartTime: nextStartTime,
+      nextEndTime: nextEndTime,
+      availableShiftsCount: availableShiftsCount,
+      matchScore: matchScore,
+      matchHighlights: highlights,
+      scoreExplanation: explanation,
+      isSaved: isSaved,
+      isCompanyVerified: isCompanyVerified,
+      verifiedEmployerType: verifiedEmployerType,
+      verificationBadgeLabel: verificationBadgeLabel,
+      jobType: jobType,
+      isRemote: isRemote,
+      deadline: deadline,
+    );
+  }
+
   factory MatchingJobDto.fromJson(Map<String, dynamic> json) {
-    final explanation = json['explanation'] as Map<String, dynamic>?;
-    final highlightsList = (explanation?['highlights'] as List<dynamic>?)
-            ?.map((e) => e.toString())
-            .toList() ??
-        [];
+    final expJson = json['explanation'] as Map<String, dynamic>?;
+    final explanation =
+        expJson != null ? ScoreExplanationDto.fromJson(expJson) : null;
+    final highlightsList = explanation?.highlights ?? const <String>[];
 
     return MatchingJobDto(
       jobId: (json['jobId'] as num?)?.toInt() ?? 0,
@@ -429,12 +570,19 @@ class MatchingJobDto {
       distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
       matchScore: (json['matchScore'] as num?)?.toDouble() ?? 0.0,
       highlights: highlightsList,
+      explanation: explanation,
       urgent: json['urgent'] as bool? ?? false,
       address: json['address'] as String?,
       companyAvatarUrl: json['companyAvatarUrl'] as String?,
       availableShiftsCount: (json['availableShiftsCount'] as num?)?.toInt() ?? 0,
       jobType: parseJobTypeInt(json['jobType']),
       isRemote: json['isRemote'] as bool? ?? false,
+      nextStartTime: json['nextStartTime'] as String?,
+      nextEndTime: json['nextEndTime'] as String?,
+      deadline: json['deadline'] as String?,
+      isCompanyVerified: json['isCompanyVerified'] as bool? ?? false,
+      verifiedEmployerType: json['verifiedEmployerType'] as String?,
+      verificationBadgeLabel: json['verificationBadgeLabel'] as String?,
     );
   }
 }
