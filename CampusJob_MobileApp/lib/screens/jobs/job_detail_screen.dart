@@ -994,13 +994,21 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                               valueColor: const Color(0xFF059669),
                             ),
                             _OverviewTile(
-                              icon: Icons.location_on_outlined,
-                              iconBg: const Color(0xFFEFF6FF),
-                              iconColor: AppColors.primary,
-                              label: 'Địa điểm',
-                              value: job.address.isNotEmpty
-                                  ? job.address
-                                  : 'Linh hoạt',
+                              icon: job.isRemote
+                                  ? Icons.laptop_mac_rounded
+                                  : Icons.location_on_outlined,
+                              iconBg: job.isRemote
+                                  ? AppColors.successLight
+                                  : const Color(0xFFEFF6FF),
+                              iconColor: job.isRemote
+                                  ? AppColors.success
+                                  : AppColors.primary,
+                              label: job.isRemote ? 'Nơi làm việc' : 'Địa điểm',
+                              value: job.isRemote
+                                  ? 'Online / Từ xa'
+                                  : (job.address.isNotEmpty
+                                      ? job.address
+                                      : 'Linh hoạt'),
                             ),
                             _OverviewTile(
                               icon: Icons.calendar_today_outlined,
@@ -1067,10 +1075,29 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             fontSize: 16, fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        job.description,
-                        style: const TextStyle(height: 1.5),
-                      ),
+                      ...job.description
+                          .split(RegExp(r'\r?\n'))
+                          .map((l) => l.trim())
+                          .where((l) => l.isNotEmpty)
+                          .map((line) => Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('• ',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.primary)),
+                                    Expanded(
+                                      child: Text(
+                                        line.replaceFirst(
+                                            RegExp(r'^[-•*]\s*'), ''),
+                                        style: const TextStyle(height: 1.5),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )),
                       const Divider(height: 24),
                       const Text(
                         'Yêu cầu ứng viên',
@@ -1080,10 +1107,30 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                       const SizedBox(height: 8),
                       if (job.requirements != null &&
                           job.requirements!.trim().isNotEmpty)
-                        Text(
-                          job.requirements!,
-                          style: const TextStyle(height: 1.5),
-                        )
+                        ...job.requirements!
+                            .split(RegExp(r'\r?\n'))
+                            .map((l) => l.trim())
+                            .where((l) => l.isNotEmpty)
+                            .map((line) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text('• ',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.primary)),
+                                      Expanded(
+                                        child: Text(
+                                          line.replaceFirst(
+                                              RegExp(r'^[-•*]\s*'), ''),
+                                          style: const TextStyle(height: 1.5),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ))
                       else
                         Container(
                           padding: const EdgeInsets.all(12),
@@ -1336,14 +1383,35 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Địa điểm làm việc',
-                        style: TextStyle(
+                      Text(
+                        job.isRemote
+                            ? 'Địa chỉ đơn vị tuyển dụng'
+                            : 'Địa điểm làm việc',
+                        style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
                           color: AppColors.navy,
                         ),
                       ),
+                      if (job.isRemote) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: AppColors.successLight,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'Làm việc Online / Từ xa — Không yêu cầu đến văn phòng',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.success,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 4),
                       Text(
                         job.address.isNotEmpty

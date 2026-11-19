@@ -105,6 +105,7 @@ class ApiEndpoints {
   // --- Recruiter Role APIs ---
   static const String recruiterDashboard = '/dashboards/recruiter';
   static const String recruiterProfile = '/recruiters/me/profile';
+  static const String recruiterVerification = '/recruiters/me/verification';
   static const String recruiterEkyc = '/recruiters/me/ekyc';
   static const String recruiterQuota = '/recruiters/me/quota';
   static const String recruiterQuotaHistory = '/recruiters/me/quota/history';

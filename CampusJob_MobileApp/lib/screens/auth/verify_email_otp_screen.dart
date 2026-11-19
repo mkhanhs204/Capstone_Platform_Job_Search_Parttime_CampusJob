@@ -128,12 +128,13 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
                     CustomTextField(
                       controller: _otpController,
                       label: 'Mã OTP 6 chữ số',
-                      hint: 'Nhập mã OTP từ hộp thư',
+                      hint: 'Nhập mã 6 chữ số từ hộp thư',
                       prefixIcon: Icons.pin_outlined,
                       keyboardType: TextInputType.number,
                       validator: (v) {
-                        if (v == null || v.trim().length < 4) {
-                          return 'Vui lòng nhập đầy đủ mã OTP';
+                        final clean = v?.trim() ?? '';
+                        if (!RegExp(r'^\d{6}$').hasMatch(clean)) {
+                          return 'Vui lòng nhập đủ 6 chữ số OTP';
                         }
                         return null;
                       },
@@ -156,6 +157,12 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
                     TextButton(
                       onPressed: auth.isLoading ? null : _resend,
                       child: const Text('Chưa nhận được mã? Gửi lại OTP'),
+                    ),
+                    TextButton(
+                      onPressed: auth.isLoading
+                          ? null
+                          : () => Navigator.maybePop(context),
+                      child: const Text('Đổi email / Sửa thông tin đăng ký'),
                     ),
                   ],
                 ),

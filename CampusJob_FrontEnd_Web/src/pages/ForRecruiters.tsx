@@ -120,7 +120,10 @@ export default function ForRecruiters() {
   const isRecruiter = user?.role === "recruiter"
 
   const scrollToService = () => {
-    document.getElementById("service")?.scrollIntoView({ behavior: "smooth" })
+    const el = document.getElementById("service")
+    if (!el) return
+    const top = el.getBoundingClientRect().top + window.scrollY - 76
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
   }
 
   const getPackageHref = () => {
@@ -329,7 +332,7 @@ export default function ForRecruiters() {
       </section>
 
       {/* 3. SERVICE PACKAGES (#service) */}
-      <section id="service" className="border-y border-rule/70 bg-white py-16">
+      <section id="service" className="scroll-mt-20 border-y border-rule/70 bg-white py-16">
         <div className="mx-auto max-w-6xl px-5">
           <div className="grid items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
             <div>

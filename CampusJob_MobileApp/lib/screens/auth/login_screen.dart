@@ -275,14 +275,20 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
                             CustomTextField(
                               controller: _usernameController,
-                              label: 'Email',
-                              hint: 'Nhập email của bạn',
-                              prefixIcon: Icons.email_outlined,
+                              label: 'Tên đăng nhập hoặc Email',
+                              hint: 'Nhập tên đăng nhập hoặc email',
+                              prefixIcon: Icons.person_outline_rounded,
                               keyboardType: TextInputType.emailAddress,
                               onChanged: (_) => authProvider.clearError(),
                               validator: (val) {
-                                if (val == null || val.trim().isEmpty) {
-                                  return 'Vui lòng nhập email của bạn';
+                                final v = val?.trim() ?? '';
+                                if (v.isEmpty) {
+                                  return 'Vui lòng nhập tên đăng nhập hoặc email';
+                                }
+                                if (v.contains('@') &&
+                                    !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                        .hasMatch(v)) {
+                                  return 'Email không đúng định dạng';
                                 }
                                 return null;
                               },

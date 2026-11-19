@@ -460,7 +460,7 @@ export default function Schedule() {
           href="#/preferences"
           className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-bold text-navy shadow-2xs hover:border-brand/40 hover:text-brand transition-colors"
         >
-          <span>🎯 Tiêu chí & Trọng số AI →</span>
+          <span>🎯 Tiêu chí & Trọng số →</span>
         </a>
       }
     >

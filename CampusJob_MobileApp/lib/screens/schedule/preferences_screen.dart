@@ -14,9 +14,10 @@ class PreferencesScreen extends StatefulWidget {
 class _PreferencesScreenState extends State<PreferencesScreen> {
   double _maxDistanceKm = 10.0;
   num? _expectedSalaryMin;
-  double _weightDistance = 0.35;
-  double _weightSalary = 0.35;
-  double _weightCategory = 0.30;
+  double _weightDistance = 0.30;
+  double _weightSalary = 0.30;
+  double _weightCategory = 0.20;
+  double _weightSchedule = 0.20;
   final Set<int> _selectedCategoryIds = {};
 
   @override
@@ -33,12 +34,24 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
 
     final prefs = scheduleProvider.preferences;
     if (prefs != null) {
+      var wd = prefs.weightDistance;
+      var ws = prefs.weightSalary;
+      var wc = prefs.weightCategory;
+      var wsch = prefs.weightSchedule;
+      final sum = wd + ws + wc + wsch;
+      if ((wd > 0.8 || ws > 0.8 || wc > 0.8 || wsch > 0.8) && sum > 0) {
+        wd = wd / sum;
+        ws = ws / sum;
+        wc = wc / sum;
+        wsch = wsch / sum;
+      }
       setState(() {
-        _maxDistanceKm = prefs.maxDistanceKm;
+        _maxDistanceKm = prefs.maxDistanceKm.clamp(2.0, 30.0);
         _expectedSalaryMin = prefs.expectedSalaryMin;
-        _weightDistance = prefs.weightDistance;
-        _weightSalary = prefs.weightSalary;
-        _weightCategory = prefs.weightCategory;
+        _weightDistance = wd.clamp(0.1, 0.8);
+        _weightSalary = ws.clamp(0.1, 0.8);
+        _weightCategory = wc.clamp(0.1, 0.8);
+        _weightSchedule = wsch.clamp(0.1, 0.8);
         _selectedCategoryIds.clear();
         for (final c in prefs.preferredCategories) {
           _selectedCategoryIds.add(c.categoryId);
@@ -55,6 +68,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
       weightDistance: _weightDistance,
       weightSalary: _weightSalary,
       weightCategory: _weightCategory,
+      weightSchedule: _weightSchedule,
       preferredCategoryIds: _selectedCategoryIds.toList(),
     );
 
@@ -135,7 +149,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
               ],
             ),
             Slider(
-              value: (_expectedSalaryMin ?? 0).toDouble(),
+              value: (_expectedSalaryMin ?? 0).toDouble().clamp(0.0, 80000.0),
               min: 0,
               max: 80000,
               divisions: 8,
@@ -158,7 +172,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Ưu tiên gợi ý việc làm phù hợp (AI)',
+                    'Ưu tiên gợi ý việc làm phù hợp',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 15,
@@ -167,7 +181,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Điều chỉnh mức độ ưu tiên giữa khoảng cách, lương và ngành nghề phù hợp:',
+                    'Điều chỉnh mức độ ưu tiên giữa khoảng cách, lương, ngành nghề và lịch rảnh:',
                     style: TextStyle(
                         fontSize: 12, color: AppColors.textSecondary),
                   ),
@@ -201,6 +215,16 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                     max: 0.8,
                     activeColor: AppColors.warning,
                     onChanged: (v) => setState(() => _weightCategory = v),
+                  ),
+
+                  // Trọng số lịch rảnh
+                  Text('Ưu tiên Khớp lịch rảnh: ${(_weightSchedule * 100).round()}%'),
+                  Slider(
+                    value: _weightSchedule,
+                    min: 0.1,
+                    max: 0.8,
+                    activeColor: AppColors.success,
+                    onChanged: (v) => setState(() => _weightSchedule = v),
                   ),
                 ],
               ),

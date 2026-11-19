@@ -9,7 +9,6 @@ import '../../providers/application_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/touch_schedule_grid.dart';
 import '../applications/application_detail_screen.dart';
 import 'busy_dates_screen.dart';
 import 'preferences_screen.dart';
@@ -58,19 +57,397 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     }
   }
 
-  // Danh sách khung giờ chuẩn 60 phút từ 07:00 đến 22:00 nếu backend chưa cấp
+  // Danh sách khung giờ 24h (00:00 đến 24:00) nếu backend chưa cấp
   List<TimeSlotItemDto> _getDefaultSlots() {
     final slots = <TimeSlotItemDto>[];
-    for (int hour = 7; hour < 22; hour++) {
+    for (int hour = 0; hour < 24; hour++) {
       final start = '${hour.toString().padLeft(2, '0')}:00:00';
       final end = '${(hour + 1).toString().padLeft(2, '0')}:00:00';
       slots.add(TimeSlotItemDto(
-        timeSlotId: hour,
+        timeSlotId: hour + 100,
         startTime: start,
         endTime: end,
       ));
     }
     return slots;
+  }
+
+  static const _dayOrder = [
+    ('MONDAY', 'Thứ Hai', 'T2', 1),
+    ('TUESDAY', 'Thứ Ba', 'T3', 2),
+    ('WEDNESDAY', 'Thứ Tư', 'T4', 3),
+    ('THURSDAY', 'Thứ Năm', 'T5', 4),
+    ('FRIDAY', 'Thứ Sáu', 'T6', 5),
+    ('SATURDAY', 'Thứ Bảy', 'T7', 6),
+    ('SUNDAY', 'Chủ Nhật', 'CN', 7),
+  ];
+
+  int _parseStartHour(TimeSlotItemDto slot) {
+    final parts = slot.startTime.split(':');
+    return int.tryParse(parts.first) ?? 0;
+  }
+
+  List<TimeSlotItemDto> _sortedHourlySlots(List<TimeSlotItemDto> raw) {
+    final byHour = <int, TimeSlotItemDto>{};
+    for (final s in raw) {
+      final h = _parseStartHour(s);
+      if (h >= 0 && h < 24) {
+        byHour.putIfAbsent(h, () => s);
+      }
+    }
+    final list = byHour.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    return list.map((e) => e.value).toList();
+  }
+
+  List<_AvailRange> _buildAvailableRanges(
+    String dayKey,
+    List<TimeSlotItemDto> slots,
+    ScheduleProvider provider,
+  ) {
+    final availHours = <int, TimeSlotItemDto>{};
+    for (final s in slots) {
+      if (!provider.isSlotBusy(dayKey, s.timeSlotId)) {
+        availHours[_parseStartHour(s)] = s;
+      }
+    }
+    if (availHours.isEmpty) return const [];
+    if (availHours.length >= 24) {
+      return [
+        _AvailRange(
+          startHour: 0,
+          endHour: 24,
+          label: 'Nhận việc trọn ngày 24/24',
+          isOvernight: true,
+          slotIds: availHours.values.map((e) => e.timeSlotId).toList(),
+        ),
+      ];
+    }
+
+    final sortedHours = availHours.keys.toList()..sort();
+    final ranges = <_AvailRange>[];
+    int runStart = sortedHours.first;
+    int prev = sortedHours.first;
+    var ids = <int>[availHours[runStart]!.timeSlotId];
+
+    for (int i = 1; i < sortedHours.length; i++) {
+      final h = sortedHours[i];
+      if (h == prev + 1) {
+        prev = h;
+        ids.add(availHours[h]!.timeSlotId);
+      } else {
+        ranges.add(_makeRange(runStart, prev + 1, ids));
+        runStart = h;
+        prev = h;
+        ids = [availHours[h]!.timeSlotId];
+      }
+    }
+    ranges.add(_makeRange(runStart, prev + 1, ids));
+    return ranges;
+  }
+
+  _AvailRange _makeRange(int startH, int endH, List<int> ids) {
+    final sStr = '${startH.toString().padLeft(2, '0')}:00';
+    final eStr = '${(endH == 24 ? 0 : endH).toString().padLeft(2, '0')}:00';
+    final isNight = startH >= 22 || endH <= 6 || startH < 6;
+    return _AvailRange(
+      startHour: startH,
+      endHour: endH,
+      label: '$sStr–${endH == 24 ? "24:00" : eStr}',
+      isOvernight: isNight,
+      slotIds: ids,
+    );
+  }
+
+  void _applyHourRangeForDays(
+    ScheduleProvider provider,
+    List<TimeSlotItemDto> slots,
+    Iterable<String> dayKeys,
+    int startHour,
+    int endHour, {
+    bool makeAvailable = true,
+    bool clearOthers = false,
+  }) {
+    final targetHours = <int>{};
+    if (startHour < endHour) {
+      for (int h = startHour; h < endHour; h++) {
+        targetHours.add(h);
+      }
+    } else if (startHour > endHour) {
+      // Overnight e.g. 22 -> 6
+      for (int h = startHour; h < 24; h++) {
+        targetHours.add(h);
+      }
+      for (int h = 0; h < endHour; h++) {
+        targetHours.add(h);
+      }
+    }
+
+    for (final day in dayKeys) {
+      for (final s in slots) {
+        final h = _parseStartHour(s);
+        if (clearOthers) {
+          provider.setSlotBusy(day, s.timeSlotId, !targetHours.contains(h),
+              notify: false);
+        } else if (targetHours.contains(h)) {
+          provider.setSlotBusy(day, s.timeSlotId, !makeAvailable,
+              notify: false);
+        }
+      }
+    }
+    provider.batchNotify();
+  }
+
+  void _applyTemplate(
+    ScheduleProvider provider,
+    List<TimeSlotItemDto> slots,
+    String templateKey,
+  ) {
+    final allDays = _dayOrder.map((d) => d.$1).toList();
+    final weekdays = _dayOrder.take(5).map((d) => d.$1).toList();
+
+    // First mark all busy
+    for (final d in allDays) {
+      for (final s in slots) {
+        provider.setSlotBusy(d, s.timeSlotId, true, notify: false);
+      }
+    }
+
+    switch (templateKey) {
+      case 'AFTERNOON_EVENING':
+        _applyHourRangeForDays(provider, slots, weekdays, 12, 22);
+        break;
+      case 'MORNING_EVENING':
+        _applyHourRangeForDays(provider, slots, weekdays, 6, 12);
+        _applyHourRangeForDays(provider, slots, weekdays, 18, 22);
+        break;
+      case 'EVENING':
+        _applyHourRangeForDays(provider, slots, weekdays, 18, 22);
+        break;
+      case 'NIGHT':
+        _applyHourRangeForDays(provider, slots, weekdays, 22, 6);
+        break;
+      case 'ALL_WEEK':
+        _applyHourRangeForDays(provider, slots, allDays, 0, 24);
+        break;
+      case 'CLEAR':
+        provider.batchNotify();
+        break;
+    }
+  }
+
+  void _openAddScheduleModal(
+    BuildContext context,
+    ScheduleProvider provider,
+    List<TimeSlotItemDto> slots,
+  ) {
+    final selectedDays = <String>{'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'};
+    int step = 1;
+    int startHour = 18;
+    int endHour = 22;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              18, 16, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    step == 1
+                        ? 'Bước 1/2: Chọn ngày trong tuần'
+                        : 'Bước 2/2: Chọn khung giờ nhận việc',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (step == 1) ...[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final d in _dayOrder)
+                      FilterChip(
+                        label: Text(d.$2),
+                        selected: selectedDays.contains(d.$1),
+                        onSelected: (v) {
+                          setModalState(() {
+                            if (v) {
+                              selectedDays.add(d.$1);
+                            } else {
+                              selectedDays.remove(d.$1);
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ActionChip(
+                      label: const Text('T2–T6'),
+                      onPressed: () => setModalState(() {
+                        selectedDays
+                          ..clear()
+                          ..addAll(_dayOrder.take(5).map((e) => e.$1));
+                      }),
+                    ),
+                    ActionChip(
+                      label: const Text('Cuối tuần'),
+                      onPressed: () => setModalState(() {
+                        selectedDays
+                          ..clear()
+                          ..addAll(['SATURDAY', 'SUNDAY']);
+                      }),
+                    ),
+                    ActionChip(
+                      label: const Text('Cả tuần'),
+                      onPressed: () => setModalState(() {
+                        selectedDays
+                          ..clear()
+                          ..addAll(_dayOrder.map((e) => e.$1));
+                      }),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: selectedDays.isEmpty
+                      ? null
+                      : () => setModalState(() => step = 2),
+                  child: const Text('Tiếp tục'),
+                ),
+              ] else ...[
+                const Text(
+                  'Chọn nhanh buổi:',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ActionChip(
+                      label: const Text('Sáng (06:00–12:00)'),
+                      onPressed: () => setModalState(() {
+                        startHour = 6;
+                        endHour = 12;
+                      }),
+                    ),
+                    ActionChip(
+                      label: const Text('Chiều (12:00–18:00)'),
+                      onPressed: () => setModalState(() {
+                        startHour = 12;
+                        endHour = 18;
+                      }),
+                    ),
+                    ActionChip(
+                      label: const Text('Tối (18:00–22:00)'),
+                      onPressed: () => setModalState(() {
+                        startHour = 18;
+                        endHour = 22;
+                      }),
+                    ),
+                    ActionChip(
+                      label: const Text('🌙 Ca Đêm (22:00–06:00)'),
+                      onPressed: () => setModalState(() {
+                        startHour = 22;
+                        endHour = 6;
+                      }),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: startHour,
+                        decoration: const InputDecoration(labelText: 'Từ giờ'),
+                        items: [
+                          for (int h = 0; h < 24; h++)
+                            DropdownMenuItem(
+                              value: h,
+                              child: Text('${h.toString().padLeft(2, '0')}:00'),
+                            ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setModalState(() => startHour = v);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: endHour,
+                        decoration: const InputDecoration(labelText: 'Đến giờ'),
+                        items: [
+                          for (int h = 1; h <= 24; h++)
+                            DropdownMenuItem(
+                              value: h,
+                              child: Text(
+                                  '${(h == 24 ? 24 : h).toString().padLeft(2, '0')}:00'),
+                            ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setModalState(() => endHour = v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => setModalState(() => step = 1),
+                      child: const Text('Quay lại'),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          _applyHourRangeForDays(
+                            provider,
+                            slots,
+                            selectedDays,
+                            startHour,
+                            endHour,
+                            makeAvailable: true,
+                          );
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('Áp dụng khung giờ'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   List<int> _parseDaysOfWeek(String? raw) {
@@ -225,46 +602,356 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
         ),
         body: TabBarView(
           children: [
-            // Tab 1: Lưới lịch rảnh tuần (giữ nguyên cho Matching)
+            // Tab 1: Lịch nhận ca cố định hàng tuần (đồng bộ giao diện Web)
             scheduleProvider.isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    child: ResponsiveContainer(
+                : Builder(builder: (context) {
+                    final slots = _sortedHourlySlots(availableSlots);
+                    int totalWeeklyHours = 0;
+                    for (final d in _dayOrder) {
+                      for (final s in slots) {
+                        if (!scheduleProvider.isSlotBusy(d.$1, s.timeSlotId)) {
+                          totalWeeklyHours++;
+                        }
+                      }
+                    }
+
+                    return ResponsiveContainer(
                       maxWidth: 980,
                       child: Column(
                         children: [
                           Expanded(
-                            child: TouchScheduleGrid(
-                              availableSlots: availableSlots,
-                              isSlotBusy: (day, slotId) =>
-                                  scheduleProvider.isSlotBusy(day, slotId),
-                              onToggleSlot: (day, slotId) =>
-                                  scheduleProvider.toggleSlotBusy(day, slotId),
+                            child: ListView(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                              children: [
+                                // Summary + Add button
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.mint,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        '${totalWeeklyHours}h nhận việc / tuần',
+                                        style: const TextStyle(
+                                          color: AppColors.success,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ),
+                                    FilledButton.icon(
+                                      onPressed: () => _openAddScheduleModal(
+                                        context,
+                                        scheduleProvider,
+                                        slots,
+                                      ),
+                                      icon: const Icon(Icons.add, size: 18),
+                                      label: const Text('Thêm giờ nhận việc'),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                // Quick Templates
+                                SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    children: [
+                                      for (final tpl in const [
+                                        ('AFTERNOON_EVENING', 'Chiều & Tối T2–T6'),
+                                        ('MORNING_EVENING', 'Sáng & Tối T2–T6'),
+                                        ('EVENING', 'Ca tối T2–T6'),
+                                        ('NIGHT', '🌙 Ca đêm T2–T6'),
+                                        ('ALL_WEEK', 'Nhận cả tuần'),
+                                        ('CLEAR', 'Xóa trống'),
+                                      ])
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(right: 6),
+                                          child: ActionChip(
+                                            label: Text(
+                                              tpl.$2,
+                                              style:
+                                                  const TextStyle(fontSize: 12),
+                                            ),
+                                            onPressed: () => _applyTemplate(
+                                              scheduleProvider,
+                                              slots,
+                                              tpl.$1,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                // 7 Day Cards
+                                for (final d in _dayOrder) ...[
+                                  Builder(builder: (context) {
+                                    final ranges = _buildAvailableRanges(
+                                        d.$1, slots, scheduleProvider);
+                                    int dayHours = 0;
+                                    for (final s in slots) {
+                                      if (!scheduleProvider.isSlotBusy(
+                                          d.$1, s.timeSlotId)) {
+                                        dayHours++;
+                                      }
+                                    }
+                                    final lockedOnDay = occurrences
+                                        .where((o) => o.date.weekday == d.$4)
+                                        .toList();
+
+                                    return Card(
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(12),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    CircleAvatar(
+                                                      radius: 15,
+                                                      backgroundColor:
+                                                          dayHours > 0
+                                                              ? AppColors.sky
+                                                              : AppColors
+                                                                  .divider,
+                                                      child: Text(
+                                                        d.$3,
+                                                        style: TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: dayHours > 0
+                                                              ? AppColors
+                                                                  .primary
+                                                              : AppColors
+                                                                  .textSecondary,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 10),
+                                                    Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          d.$2,
+                                                          style:
+                                                              const TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color:
+                                                                AppColors.navy,
+                                                          ),
+                                                        ),
+                                                        Text(
+                                                          dayHours > 0
+                                                              ? 'Nhận việc: ${dayHours}h'
+                                                              : 'Nghỉ cả ngày',
+                                                          style: TextStyle(
+                                                            fontSize: 11.5,
+                                                            color: dayHours > 0
+                                                                ? AppColors
+                                                                    .success
+                                                                : AppColors
+                                                                    .textSecondary,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ],
+                                                ),
+                                                // Quick shift toggles
+                                                Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    for (final p in const [
+                                                      ('Sáng', 6, 12),
+                                                      ('Chiều', 12, 18),
+                                                      ('Tối', 18, 22),
+                                                      ('🌙 Đêm', 22, 6),
+                                                    ])
+                                                      Padding(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .only(left: 4),
+                                                        child: InkWell(
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(8),
+                                                          onTap: () =>
+                                                              _applyHourRangeForDays(
+                                                            scheduleProvider,
+                                                            slots,
+                                                            [d.$1],
+                                                            p.$2,
+                                                            p.$3,
+                                                            makeAvailable: true,
+                                                          ),
+                                                          child: Container(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                                    horizontal:
+                                                                        7,
+                                                                    vertical:
+                                                                        4),
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: AppColors
+                                                                  .snow,
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                          8),
+                                                              border: Border.all(
+                                                                  color: AppColors
+                                                                      .divider),
+                                                            ),
+                                                            child: Text(
+                                                              p.$1,
+                                                              style: const TextStyle(
+                                                                  fontSize: 11,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                            if (ranges.isNotEmpty ||
+                                                lockedOnDay.isNotEmpty) ...[
+                                              const SizedBox(height: 8),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: [
+                                                  for (final r in ranges)
+                                                    Chip(
+                                                      visualDensity:
+                                                          VisualDensity.compact,
+                                                      backgroundColor: r
+                                                              .isOvernight
+                                                          ? const Color(
+                                                              0xFFEDE9FE)
+                                                          : AppColors.mint,
+                                                      label: Text(
+                                                        r.isOvernight &&
+                                                                !r.label
+                                                                    .contains(
+                                                                        '24/24')
+                                                            ? '${r.label} 🌙 Ca qua đêm'
+                                                            : r.label,
+                                                        style: TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: r.isOvernight
+                                                              ? const Color(
+                                                                  0xFF6D28D9)
+                                                              : AppColors
+                                                                  .success,
+                                                        ),
+                                                      ),
+                                                      onDeleted: () {
+                                                        for (final id
+                                                            in r.slotIds) {
+                                                          scheduleProvider
+                                                              .setSlotBusy(
+                                                            d.$1,
+                                                            id,
+                                                            true,
+                                                            notify: false,
+                                                          );
+                                                        }
+                                                        scheduleProvider
+                                                            .batchNotify();
+                                                      },
+                                                    ),
+                                                  for (final occ in lockedOnDay)
+                                                    Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 5),
+                                                      decoration: BoxDecoration(
+                                                        color: AppColors
+                                                            .warningLight,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(10),
+                                                        border: Border.all(
+                                                            color: AppColors
+                                                                .sunDeep),
+                                                      ),
+                                                      child: Text(
+                                                        '🔒 ${occ.date.day.toString().padLeft(2, '0')}/${occ.date.month.toString().padLeft(2, '0')} · ${occ.timeLabel}',
+                                                        style: const TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color:
+                                                              AppColors.navy,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                ],
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          ElevatedButton.icon(
-                            onPressed: scheduleProvider.isSaving
-                                ? null
-                                : _saveSchedule,
-                            icon: scheduleProvider.isSaving
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(Icons.save_outlined),
-                            label: const Text('Lưu thời khóa biểu'),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: scheduleProvider.isSaving
+                                    ? null
+                                    : _saveSchedule,
+                                icon: scheduleProvider.isSaving
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(Icons.save_outlined),
+                                label: const Text('Lưu lịch rảnh tuần'),
+                              ),
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ),
+                    );
+                  }),
 
             // Tab 2: Lịch làm việc đã chốt (Work Calendar giống Web Schedule.tsx)
             ResponsiveContainer(
@@ -412,6 +1099,22 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
       ),
     );
   }
+}
+
+class _AvailRange {
+  final int startHour;
+  final int endHour;
+  final String label;
+  final bool isOvernight;
+  final List<int> slotIds;
+
+  const _AvailRange({
+    required this.startHour,
+    required this.endHour,
+    required this.label,
+    required this.isOvernight,
+    required this.slotIds,
+  });
 }
 
 class _WorkOccurrence {

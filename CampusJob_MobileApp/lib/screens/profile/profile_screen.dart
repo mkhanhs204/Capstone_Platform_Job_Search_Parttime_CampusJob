@@ -440,7 +440,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ListTile(
                         leading: const Icon(Icons.tune_rounded,
                             color: AppColors.primary),
-                        title: const Text('Tiêu chí tìm việc & Trọng số AI'),
+                        title: const Text('Tiêu chí tìm việc & Trọng số gợi ý'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(
                           context,

@@ -32,6 +32,7 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<RecruiterProvider>().fetchRecruiterProfile();
+      context.read<RecruiterProvider>().fetchMyVerification();
       context.read<NotificationProvider>().fetchNotifications();
     });
   }
@@ -63,68 +64,99 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     final addrCtrl = TextEditingController(text: profile?.companyAddress ?? '');
     final webCtrl = TextEditingController(text: profile?.websiteUrl ?? '');
     final descCtrl = TextEditingController(text: profile?.description ?? '');
+    String selectedType = profile?.employerType ?? 'INDIVIDUAL';
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cập nhật hồ sơ Công ty'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'Tên công ty / Cửa hàng'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: addrCtrl,
-                decoration: const InputDecoration(labelText: 'Địa chỉ'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: webCtrl,
-                decoration: const InputDecoration(labelText: 'Website'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: descCtrl,
-                decoration: const InputDecoration(labelText: 'Giới thiệu'),
-                maxLines: 3,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final ok = await rec.updateRecruiterProfile(
-                companyName: nameCtrl.text,
-                companyAddress: addrCtrl.text,
-                websiteUrl: webCtrl.text,
-                description: descCtrl.text,
-              );
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    ok
-                        ? 'Đã lưu thông tin doanh nghiệp!'
-                        : (rec.errorMessage ?? 'Cập nhật thất bại.'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Cập nhật hồ sơ Nhà tuyển dụng'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: selectedType,
+                  decoration: const InputDecoration(
+                    labelText: 'Loại hình nhà tuyển dụng',
                   ),
-                  backgroundColor: ok ? AppColors.success : AppColors.error,
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'INDIVIDUAL',
+                      child: Text('Cá nhân / Hộ gia đình'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'HOUSEHOLD_STORE',
+                      child: Text('Cửa hàng / Hộ kinh doanh'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'ENTERPRISE',
+                      child: Text('Doanh nghiệp / Công ty'),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setDialogState(() => selectedType = val);
+                    }
+                  },
                 ),
-              );
-            },
-            child: const Text('Lưu'),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'Tên đơn vị / Người đại diện'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: addrCtrl,
+                  decoration: const InputDecoration(labelText: 'Địa chỉ'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: webCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'Website / Mạng xã hội'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: descCtrl,
+                  decoration: const InputDecoration(labelText: 'Giới thiệu'),
+                  maxLines: 3,
+                ),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final ok = await rec.updateRecruiterProfile(
+                  companyName: nameCtrl.text,
+                  companyAddress: addrCtrl.text,
+                  websiteUrl: webCtrl.text,
+                  description: descCtrl.text,
+                  employerType: selectedType,
+                );
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? 'Đã lưu hồ sơ công khai nhà tuyển dụng!'
+                          : (rec.errorMessage ?? 'Cập nhật thất bại.'),
+                    ),
+                    backgroundColor: ok ? AppColors.success : AppColors.error,
+                  ),
+                );
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -225,8 +257,11 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          await rec.fetchRecruiterProfile();
-          await notif.fetchNotifications();
+          await Future.wait([
+            rec.fetchRecruiterProfile(),
+            rec.fetchMyVerification(),
+            notif.fetchNotifications(),
+          ]);
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -333,44 +368,97 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
 
                 const SizedBox(height: 16),
 
-                // eKYC Status Card
-                Card(
-                  color: profile?.isVerified == true
+                // Verification Status Card (Unified 3-type Manager Review)
+                Builder(builder: (context) {
+                  final summary = rec.verificationSummary;
+                  final status = summary?.verificationStatus ??
+                      profile?.verificationStatus ??
+                      (profile?.isVerified == true
+                          ? 'VERIFIED'
+                          : 'UNVERIFIED');
+                  final isVerified =
+                      status == 'VERIFIED' || (profile?.isVerified == true);
+                  final isPending = status == 'PENDING_REVIEW';
+                  final isChanges = status == 'CHANGES_REQUESTED';
+                  final isRejected = status == 'REJECTED' || status == 'REVOKED';
+
+                  final badgeLabel = summary?.verifiedBadgeLabel ??
+                      profile?.verifiedBadgeLabel ??
+                      'Nhà tuyển dụng đã xác minh';
+                  final taxCode =
+                      summary?.verifiedTaxCode ?? profile?.verifiedTaxCode;
+                  final feedback = summary?.latestRequest?.rejectionReason ??
+                      summary?.latestRequest?.reviewNotes;
+
+                  final Color cardBg = isVerified
                       ? AppColors.successLight
-                      : AppColors.warningLight,
-                  child: ListTile(
-                    leading: Icon(
-                      profile?.isVerified == true
-                          ? Icons.verified_user_rounded
-                          : Icons.shield_outlined,
-                      color: profile?.isVerified == true
-                          ? AppColors.success
-                          : AppColors.sunDeep,
-                    ),
-                    title: Text(
-                      profile?.isVerified == true
-                          ? 'Doanh nghiệp đã xác minh eKYC'
-                          : 'Chưa xác minh danh tính Nhà tuyển dụng',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      profile?.isVerified == true
-                          ? 'CCCD ${profile?.citizenIdMasked ?? "đã xác thực"}'
-                          : 'Xác minh eKYC để tăng độ tin cậy với ứng viên',
-                    ),
-                    trailing: profile?.isVerified == true
-                        ? null
-                        : ElevatedButton(
-                            onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const RecruiterEkycScreen(),
-                              ),
-                            ),
-                            child: const Text('Xác minh'),
+                      : isPending
+                          ? AppColors.sky
+                          : (isRejected ? AppColors.errorLight : AppColors.warningLight);
+                  final Color iconColor = isVerified
+                      ? AppColors.success
+                      : isPending
+                          ? AppColors.primary
+                          : (isRejected ? AppColors.error : AppColors.sunDeep);
+
+                  final String titleText = isVerified
+                      ? badgeLabel
+                      : isPending
+                          ? 'Hồ sơ xác minh đang chờ Manager duyệt'
+                          : isChanges
+                              ? 'Manager yêu cầu bổ sung hồ sơ'
+                              : isRejected
+                                  ? 'Hồ sơ xác minh chưa được duyệt'
+                                  : 'Chưa xác minh uy tín Nhà tuyển dụng';
+
+                  final String subtitleText = isVerified
+                      ? (taxCode != null && taxCode.isNotEmpty
+                          ? 'MST đã xác thực: $taxCode'
+                          : 'Đang hiển thị huy hiệu xác minh công khai cho ứng viên')
+                      : isPending
+                          ? 'Hồ sơ đã gửi và đang được Manager đối soát thông tin.'
+                          : (isChanges || isRejected) &&
+                                  feedback != null &&
+                                  feedback.isNotEmpty
+                              ? feedback
+                              : 'Gửi hồ sơ xác minh (Cá nhân / Cửa hàng / Doanh nghiệp) để Manager duyệt.';
+
+                  return Card(
+                    color: cardBg,
+                    child: ListTile(
+                      leading: Icon(
+                        isVerified
+                            ? Icons.verified_user_rounded
+                            : isPending
+                                ? Icons.hourglass_top_rounded
+                                : Icons.shield_outlined,
+                        color: iconColor,
+                      ),
+                      title: Text(
+                        titleText,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(subtitleText),
+                      trailing: ElevatedButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const RecruiterEkycScreen(),
                           ),
-                  ),
-                ),
+                        ),
+                        child: Text(
+                          isVerified
+                              ? 'Chi tiết'
+                              : isPending
+                                  ? 'Xem hồ sơ'
+                                  : isChanges
+                                      ? 'Bổ sung'
+                                      : 'Xác minh',
+                        ),
+                      ),
+                    ),
+                  );
+                }),
 
                 const SizedBox(height: 12),
 
