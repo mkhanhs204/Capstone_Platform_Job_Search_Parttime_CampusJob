@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using CampusJob.Application.Abstractions.Security;
-using CampusJob.Infrastructure.Integrations.Ekyc;
 using Microsoft.Extensions.Options;
 
 namespace CampusJob.Infrastructure.Security;
@@ -11,9 +10,9 @@ public class CccdSecurityService : ICccdSecurityService
     private readonly byte[] _hmacKey;
     private readonly byte[] _aesKey;
 
-    public CccdSecurityService(IOptions<EkycSettings> ekycOptions)
+    public CccdSecurityService(IOptions<CccdSecurityOptions> securityOptions)
     {
-        var settings = ekycOptions.Value;
+        var settings = securityOptions.Value;
 
         var rawHmacSecret = !string.IsNullOrWhiteSpace(settings.HashSecretKey)
             ? settings.HashSecretKey

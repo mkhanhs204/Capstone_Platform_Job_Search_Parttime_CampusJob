@@ -1,576 +1,673 @@
-<mxfile host="app.diagrams.net" modified="2026-10-16T15:22:00.000Z" agent="Antigravity" version="24.7.17" type="device">
-  <!-- ========================================================================= -->
-  <!-- PAGE 1: BACKEND PACKAGE DIAGRAM (SUBSYSTEM & REPOSITORY VIEW - 3 TIERS)   -->
-  <!-- ========================================================================= -->
-  <diagram id="backend-subsystem-view" name="1. Backend (Subsystem &amp; Repo View)">
-    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="850" math="0" shadow="0">
+<mxfile host="app.diagrams.net" agent="Antigravity" version="24.7.17" type="device" pages="4">
+  <diagram id="overall-package-diagram" name="1. Overall Package Diagram">
+    <mxGraphModel dx="1420" dy="880" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1420" pageHeight="880" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-
-        <!-- ==================== TOP: API INTERFACE (CampusJob.API) ==================== -->
-        <mxCell id="b2_interface" value="APIInterface" style="shape=folder;fontStyle=1;tabWidth=160;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="40" width="1060" height="140" as="geometry" />
+        <mxCell id="ov_web" value="CampusJob_FrontEnd_Web (src)" style="shape=folder;fontStyle=1;tabWidth=255;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="25" width="650" height="145" as="geometry" />
         </mxCell>
-        <mxCell id="b2_rest" value="Controllers" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_interface">
-          <mxGeometry x="30" y="52" width="175" height="65" as="geometry" />
+        <mxCell id="ov_web_pages" value="pages" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="16" y="46" width="92" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="b2_webhook" value="Webhooks" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_interface">
-          <mxGeometry x="235" y="52" width="175" height="65" as="geometry" />
+        <mxCell id="ov_web_comp" value="components" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="120" y="46" width="102" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="b2_signalr" value="NotificationHub" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_interface">
-          <mxGeometry x="440" y="52" width="175" height="65" as="geometry" />
+        <mxCell id="ov_web_store" value="store /&#10;routing" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="234" y="46" width="96" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="b2_middleware" value="MiddlewareAndAuth" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_interface">
-          <mxGeometry x="645" y="52" width="180" height="65" as="geometry" />
+        <mxCell id="ov_web_svc" value="services" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="342" y="46" width="88" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="b2_workers" value="BackgroundWorkers" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_interface">
-          <mxGeometry x="855" y="52" width="175" height="65" as="geometry" />
+        <mxCell id="ov_web_api" value="api" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="442" y="46" width="80" height="80" as="geometry" />
         </mxCell>
-
-        <!-- ==================== MIDDLE: APPLICATION & DOMAIN MODULES ==================== -->
-        <mxCell id="b2_jobs" value="JobAndShift" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="275" width="155" height="75" as="geometry" />
+        <mxCell id="ov_web_utils" value="utils /&#10;data" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_web">
+          <mxGeometry x="534" y="46" width="98" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="b2_matching" value="MatchingAndSchedule" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="295" y="275" width="160" height="75" as="geometry" />
+        <mxCell id="ov_mob" value="CampusJob_MobileApp (lib)" style="shape=folder;fontStyle=1;tabWidth=230;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="730" y="25" width="650" height="145" as="geometry" />
         </mxCell>
-        <mxCell id="b2_apps" value="ApplicationOffer" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="525" y="275" width="160" height="75" as="geometry" />
+        <mxCell id="ov_mob_scr" value="screens" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="20" y="46" width="110" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="b2_payment" value="PaymentQuota" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="755" y="275" width="155" height="75" as="geometry" />
+        <mxCell id="ov_mob_wid" value="widgets" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="145" y="46" width="110" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="b2_auth" value="IdentityAuth" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="975" y="275" width="155" height="75" as="geometry" />
+        <mxCell id="ov_mob_prov" value="providers" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="270" y="46" width="110" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="b2_moderation" value="CommunityModeration" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="580" y="405" width="170" height="70" as="geometry" />
+        <mxCell id="ov_mob_mod" value="models" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="395" y="46" width="110" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="b2_notif" value="NotificationOutbox" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="780" y="405" width="165" height="70" as="geometry" />
+        <mxCell id="ov_mob_core" value="core" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_mob">
+          <mxGeometry x="520" y="46" width="110" height="80" as="geometry" />
         </mxCell>
-
-        <!-- ==================== BOTTOM: PERSISTENCE & INFRASTRUCTURE (REPOSITORIES & ADAPTERS) ==================== -->
-        <mxCell id="b2_db" value="PersistenceAndAdapters" style="shape=folder;fontStyle=1;tabWidth=210;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="555" width="1060" height="145" as="geometry" />
+        <mxCell id="ov_be" value="CampusJob_Backend (src)" style="shape=folder;fontStyle=1;tabWidth=225;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="90" y="245" width="1240" height="600" as="geometry" />
         </mxCell>
-        <mxCell id="b2_repo_jobs" value="JobShiftRepository" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
-          <mxGeometry x="25" y="55" width="150" height="65" as="geometry" />
+        <mxCell id="ov_be_api" value="CampusJob.API" style="shape=folder;fontStyle=1;tabWidth=155;tabHeight=24;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.4;" vertex="1" parent="ov_be">
+          <mxGeometry x="30" y="50" width="1120" height="115" as="geometry" />
         </mxCell>
-        <mxCell id="b2_uow" value="UnitOfWorkContext" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
-          <mxGeometry x="198" y="55" width="150" height="65" as="geometry" />
+        <mxCell id="ov_api_ctrl" value="Controllers" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="18" y="38" width="160" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="b2_repo_apps" value="ApplicationRepository" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
-          <mxGeometry x="371" y="55" width="155" height="65" as="geometry" />
+        <mxCell id="ov_api_wh" value="Webhooks" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="189" y="38" width="150" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="b2_repo_post" value="PostRepository" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
-          <mxGeometry x="549" y="55" width="145" height="65" as="geometry" />
+        <mxCell id="ov_api_hub" value="Hubs &amp; Realtime" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="350" y="38" width="170" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="b2_ext_adp" value="ExternalAdapters&#xa;(PayOS/TrackAsia/Gemini/Resend)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
-          <mxGeometry x="717" y="55" width="150" height="65" as="geometry" />
+        <mxCell id="ov_api_cnt" value="Contracts &amp; Filters" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="531" y="38" width="180" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="b2_redis_sec" value="RedisAndSecurity" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="b2_db">
-          <mxGeometry x="890" y="55" width="145" height="65" as="geometry" />
+        <mxCell id="ov_api_mw" value="Middleware &amp; Authz" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="722" y="38" width="185" height="62" as="geometry" />
         </mxCell>
-
-        <!-- ==================== DEPENDENCY ARROWS ==================== -->
-        <!-- Top Interface -> Middle Modules -->
-        <mxCell id="b2_e1" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_interface" target="b2_jobs">
+        <mxCell id="ov_api_cfg" value="Config &amp; Extensions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_api">
+          <mxGeometry x="918" y="38" width="185" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_be_app" value="CampusJob.Application" style="shape=folder;fontStyle=1;tabWidth=205;tabHeight=24;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.4;" vertex="1" parent="ov_be">
+          <mxGeometry x="30" y="230" width="1120" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_app_feat" value="Features (29 CQRS Modules)" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_be_app">
+          <mxGeometry x="18" y="38" width="440" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_app_abs" value="Abstractions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_be_app">
+          <mxGeometry x="470" y="38" width="310" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_app_com" value="Common" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="ov_be_app">
+          <mxGeometry x="792" y="38" width="310" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_be_dom" value="CampusJob.Domain" style="shape=folder;fontStyle=1;tabWidth=180;tabHeight=24;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.4;" vertex="1" parent="ov_be">
+          <mxGeometry x="30" y="415" width="515" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_dom_ent" value="Entities &amp;&#10;Enums" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_dom">
+          <mxGeometry x="16" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_dom_vo" value="ValueObjects" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_dom">
+          <mxGeometry x="139" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_dom_rul" value="Rules &amp;&#10;Services" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_dom">
+          <mxGeometry x="262" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_dom_evt" value="Events &amp;&#10;Exceptions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_dom">
+          <mxGeometry x="385" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_be_inf" value="CampusJob.Infrastructure" style="shape=folder;fontStyle=1;tabWidth=220;tabHeight=24;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.4;" vertex="1" parent="ov_be">
+          <mxGeometry x="625" y="415" width="525" height="155" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_inf_per" value="Persistence" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_inf">
+          <mxGeometry x="16" y="42" width="114" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_inf_bg" value="BackgroundJobs" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_inf">
+          <mxGeometry x="141" y="42" width="120" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_inf_sec" value="Caching &amp;&#10;Security" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_inf">
+          <mxGeometry x="272" y="42" width="112" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_inf_int" value="Integrations &amp;&#10;Logging" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="ov_be_inf">
+          <mxGeometry x="395" y="42" width="114" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_e_web_be" value="&lt;&lt;use&gt;&gt; HTTPS REST / SignalR" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.2218;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="ov_web" target="ov_be">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="b2_e2" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_interface" target="b2_matching">
+        <mxCell id="ov_e_mob_be" value="&lt;&lt;use&gt;&gt; HTTPS REST" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.7782;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="ov_mob" target="ov_be">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="b2_e3" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_interface" target="b2_apps">
+        <mxCell id="ov_e_api_app" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.35;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.35;entryY=0.0;entryDx=0;entryDy=24;entryPerimeter=0;" edge="1" parent="1" source="ov_be_api" target="ov_be_app">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="b2_e4" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_interface" target="b2_payment">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_e5" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_interface" target="b2_auth">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-
-        <!-- Middle Horizontal & Cross Dependencies -->
-        <mxCell id="b2_e6" value="&lt;&lt;access&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_matching" target="b2_jobs">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_e7" value="&lt;&lt;access&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_apps" target="b2_matching">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_e8" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_payment" target="b2_auth">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_e9" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_apps" target="b2_notif">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_e10" value="&lt;&lt;access&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_apps" target="b2_moderation">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-
-        <!-- Middle -> Bottom Repositories & Adapters (Aligned Column-by-Column, Zero Crossings) -->
-        <mxCell id="b2_db1" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_jobs" target="b2_repo_jobs">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_db2" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_matching" target="b2_uow">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_db3" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.35;exitY=1;exitDx=0;exitDy=0;" edge="1" parent="1" source="b2_apps" target="b2_repo_apps">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_db4" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_moderation" target="b2_repo_post">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_db5" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_notif" target="b2_ext_adp">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_db5b" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_payment" target="b2_notif">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="b2_db6" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="b2_auth" target="b2_redis_sec">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-      </root>
-    </mxGraphModel>
-  </diagram>
-
-  <!-- ========================================================================= -->
-  <!-- PAGE 2: BACKEND PACKAGE DIAGRAM (CLEAN ARCHITECTURE - FULL FOLDER TREE)   -->
-  <!-- ========================================================================= -->
-  <diagram id="backend-clean-arch" name="2. Backend (Clean Architecture)">
-    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="920" math="0" shadow="0">
-      <root>
-        <mxCell id="0" />
-        <mxCell id="1" parent="0" />
-
-        <!-- ==================== CAMPUSJOB.API CONTAINER ==================== -->
-        <mxCell id="api_pkg" value="CampusJob.API" style="shape=folder;fontStyle=1;tabWidth=170;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="60" y="40" width="1140" height="135" as="geometry" />
-        </mxCell>
-        <mxCell id="api_controllers" value="Controllers" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="api_pkg">
-          <mxGeometry x="20" y="52" width="125" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="api_webhooks" value="Webhooks" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="api_pkg">
-          <mxGeometry x="160" y="52" width="125" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="api_hubs" value="Hubs" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="api_pkg">
-          <mxGeometry x="300" y="52" width="120" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="api_realtime" value="Realtime" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="api_pkg">
-          <mxGeometry x="435" y="52" width="120" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="api_middleware" value="Middleware" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="api_pkg">
-          <mxGeometry x="570" y="52" width="125" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="api_authz" value="Authorization" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="api_pkg">
-          <mxGeometry x="710" y="52" width="130" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="api_config" value="Configuration" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="api_pkg">
-          <mxGeometry x="855" y="52" width="130" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="api_ext" value="Extensions" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="api_pkg">
-          <mxGeometry x="1000" y="52" width="120" height="62" as="geometry" />
-        </mxCell>
-
-        <!-- ==================== CAMPUSJOB.APPLICATION CONTAINER ==================== -->
-        <mxCell id="app_pkg" value="CampusJob.Application (Features &amp; CQRS)" style="shape=folder;fontStyle=1;tabWidth=210;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="60" y="250" width="1140" height="225" as="geometry" />
-        </mxCell>
-        <mxCell id="app_identity" value="Identity" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="20" y="50" width="122" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_jobs" value="Jobs" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="158" y="50" width="122" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_shifts" value="Shifts" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="296" y="50" width="122" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_seekers" value="JobSeekers" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="434" y="50" width="122" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_schedules" value="Schedules &amp; Preferences" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="572" y="50" width="122" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_matching" value="Matching" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="710" y="50" width="122" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_apps" value="Applications" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="848" y="50" width="125" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_offers" value="Offers" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="989" y="50" width="130" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_recruiters" value="Recruiters" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="20" y="138" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_payments" value="Payments &amp; Packages" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="175" y="138" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_community" value="Community" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="330" y="138" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_moderation" value="Moderation &amp; AIScreening" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="485" y="138" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_notifications" value="Notifications" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="640" y="138" width="140" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_abstractions" value="Abstractions" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="805" y="138" width="150" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="app_common" value="Common" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="app_pkg">
-          <mxGeometry x="975" y="138" width="145" height="62" as="geometry" />
-        </mxCell>
-
-        <!-- ==================== CAMPUSJOB.DOMAIN CONTAINER ==================== -->
-        <mxCell id="domain_pkg" value="CampusJob.Domain" style="shape=folder;fontStyle=1;tabWidth=180;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="60" y="555" width="490" height="295" as="geometry" />
-        </mxCell>
-        <mxCell id="dom_entities" value="Entities" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="domain_pkg">
-          <mxGeometry x="20" y="55" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="dom_vo" value="ValueObjects" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="domain_pkg">
-          <mxGeometry x="175" y="55" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="dom_services" value="Services" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="domain_pkg">
-          <mxGeometry x="330" y="55" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="dom_events" value="Events" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="domain_pkg">
-          <mxGeometry x="20" y="135" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="dom_enums" value="Enums" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="domain_pkg">
-          <mxGeometry x="175" y="135" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="dom_exceptions" value="Exceptions" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="domain_pkg">
-          <mxGeometry x="330" y="135" width="135" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="dom_common" value="Common" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="domain_pkg">
-          <mxGeometry x="175" y="215" width="135" height="62" as="geometry" />
-        </mxCell>
-
-        <!-- ==================== CAMPUSJOB.INFRASTRUCTURE CONTAINER ==================== -->
-        <mxCell id="infra_pkg" value="CampusJob.Infrastructure" style="shape=folder;fontStyle=1;tabWidth=220;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="630" y="555" width="570" height="295" as="geometry" />
-        </mxCell>
-        <!-- Row 1: Persistence sub-packages -->
-        <mxCell id="inf_repos" value="Persistence.Repositories" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="20" y="55" width="170" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="inf_uow" value="Persistence.Transactions" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="205" y="55" width="170" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="inf_configs" value="Persistence.Configurations" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="390" y="55" width="160" height="62" as="geometry" />
-        </mxCell>
-        <!-- Row 2: Caching, Security, Workers -->
-        <mxCell id="inf_caching" value="Caching" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="20" y="135" width="170" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="inf_security" value="Security" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="205" y="135" width="170" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="inf_workers" value="BackgroundJobs&#xa;&amp;amp; Backup/Restore" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="390" y="135" width="160" height="62" as="geometry" />
-        </mxCell>
-        <!-- Row 3: Integrations (5 Packages) -->
-        <mxCell id="inf_payos" value="Integrations.PayOS" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="15" y="215" width="98" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="inf_gemini" value="Integrations.Gemini" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="123" y="215" width="98" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="inf_notify_int" value="Integrations.Email&#xa;(Resend / SMTP)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="231" y="215" width="102" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="inf_cloud_maps" value="Integrations.TrackAsia&#xa;&amp;amp; Cloudinary" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="343" y="215" width="108" height="62" as="geometry" />
-        </mxCell>
-        <mxCell id="inf_ekyc" value="Integrations.Google&#xa;(Google OAuth 2.0)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.2;" vertex="1" parent="infra_pkg">
-          <mxGeometry x="461" y="215" width="94" height="62" as="geometry" />
-        </mxCell>
-
-        <!-- ==================== DEPENDENCY ARROWS ==================== -->
-        <mxCell id="e_api_app1" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.22;exitY=1;exitDx=0;exitDy=0;entryX=0.22;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="api_pkg" target="app_pkg">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e_api_app2" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.68;exitY=1;exitDx=0;exitDy=0;entryX=0.68;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="api_pkg" target="app_pkg">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e_api_inf" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;curved=1;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.96;exitY=1;exitDx=0;exitDy=0;entryX=0.92;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="api_pkg" target="infra_pkg">
+        <mxCell id="ov_e_api_inf" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=1.0;exitY=0.55;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.45;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="ov_be_api" target="ov_be_inf">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1235" y="365" />
+              <mxPoint x="1290" y="358" />
+              <mxPoint x="1290" y="730" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e_app_dom" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.52;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="app_pkg" target="domain_pkg">
+        <mxCell id="ov_e_app_dom" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.23;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5002;entryY=0.0;entryDx=0;entryDy=24;entryPerimeter=0;" edge="1" parent="1" source="ov_be_app" target="ov_be_dom">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e_inf_app" value="&lt;&lt;access&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.45;exitY=0;exitDx=0;exitDy=0;entryX=0.77;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="infra_pkg" target="app_pkg">
+        <mxCell id="ov_e_inf_app" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.45;exitY=0.0;exitDx=0;exitDy=24;exitPerimeter=0;entryX=0.7422;entryY=1.0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="ov_be_inf" target="ov_be_app">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e_inf_dom" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;exitX=0;exitY=0.52;exitDx=0;exitDy=0;entryX=1;entryY=0.52;entryDx=0;entryDy=0;" edge="1" parent="1" source="infra_pkg" target="domain_pkg">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-      </root>
-    </mxGraphModel>
-  </diagram>
-
-  <!-- ========================================================================= -->
-  <!-- PAGE 3: FRONTEND REACTJS WEB APP PACKAGE DIAGRAM                          -->
-  <!-- ========================================================================= -->
-  <diagram id="frontend-react-pkg" name="3. Frontend (ReactJS Web)">
-    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="850" math="0" shadow="0">
-      <root>
-        <mxCell id="0" />
-        <mxCell id="1" parent="0" />
-
-        <!-- ==================== TOP: WEB PRESENTATION ==================== -->
-        <mxCell id="r_interface" value="WebPresentation" style="shape=folder;fontStyle=1;tabWidth=180;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="40" width="1060" height="145" as="geometry" />
-        </mxCell>
-        <mxCell id="r_ui_seeker" value="JobSeekerPortal" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_interface">
-          <mxGeometry x="25" y="55" width="150" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_ui_recruiter" value="RecruiterPortal" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_interface">
-          <mxGeometry x="198" y="55" width="150" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_ui_manager" value="ManagerPortal" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_interface">
-          <mxGeometry x="371" y="55" width="150" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_ui_admin" value="AdminPortal" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_interface">
-          <mxGeometry x="544" y="55" width="150" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_ui_community" value="CommunityView" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_interface">
-          <mxGeometry x="717" y="55" width="150" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_ui_shared" value="AuthSharedView" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_interface">
-          <mxGeometry x="890" y="55" width="145" height="65" as="geometry" />
-        </mxCell>
-
-        <!-- ==================== MIDDLE: STATE & FEATURE MODULES ==================== -->
-        <mxCell id="r_mod_jobs" value="JobMatching" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="275" width="165" height="75" as="geometry" />
-        </mxCell>
-        <mxCell id="r_mod_recruitment" value="RecruitmentOffer" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="300" y="275" width="170" height="75" as="geometry" />
-        </mxCell>
-        <mxCell id="r_mod_payment" value="PackagePayment" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="535" y="275" width="165" height="75" as="geometry" />
-        </mxCell>
-        <mxCell id="r_mod_moderation" value="ModerationAdmin" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="765" y="275" width="165" height="75" as="geometry" />
-        </mxCell>
-        <mxCell id="r_mod_auth" value="AuthSession" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="975" y="275" width="155" height="75" as="geometry" />
-        </mxCell>
-        <mxCell id="r_mod_schedule" value="ScheduleAndPreference" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="355" y="405" width="165" height="70" as="geometry" />
-        </mxCell>
-        <mxCell id="r_mod_realtime" value="RealtimeNotification" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="745" y="405" width="175" height="70" as="geometry" />
-        </mxCell>
-
-        <!-- ==================== BOTTOM: DATA & INFRASTRUCTURE CLIENTS ==================== -->
-        <mxCell id="r_infra" value="WebDataAndCore" style="shape=folder;fontStyle=1;tabWidth=180;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="555" width="1060" height="145" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf_rest" value="RestClient" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">
-          <mxGeometry x="25" y="55" width="150" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf_maps" value="TrackAsiaLocation" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">
-          <mxGeometry x="200" y="55" width="145" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf_media" value="CloudinaryViewer" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">
-          <mxGeometry x="370" y="55" width="145" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf_payos" value="PayOSCheckout" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">
-          <mxGeometry x="540" y="55" width="150" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf_signalr" value="SignalRClient" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">
-          <mxGeometry x="715" y="55" width="150" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf_token" value="TokenCsrfStore" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="r_infra">
-          <mxGeometry x="885" y="55" width="155" height="65" as="geometry" />
-        </mxCell>
-
-        <!-- ==================== DEPENDENCY ARROWS (Zero Crossings) ==================== -->
-        <mxCell id="r_e1" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_interface" target="r_mod_jobs">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_e2" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_interface" target="r_mod_recruitment">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_e3" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_interface" target="r_mod_payment">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_e4" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_interface" target="r_mod_moderation">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_e5" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_interface" target="r_mod_auth">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_e6" value="&lt;&lt;access&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_recruitment" target="r_mod_jobs">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_e7" value="&lt;&lt;access&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_recruitment" target="r_mod_schedule">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_e8" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_moderation" target="r_mod_realtime">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_e9" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_moderation" target="r_mod_auth">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf1" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_jobs" target="r_inf_rest">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf2" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_jobs" target="r_inf_maps">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf3" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_schedule" target="r_inf_media">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf4" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_payment" target="r_inf_payos">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf5" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_realtime" target="r_inf_signalr">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="r_inf6" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="r_mod_auth" target="r_inf_token">
+        <mxCell id="ov_e_inf_dom" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.0;exitY=0.55;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.55;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="ov_be_inf" target="ov_be_dom">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
-
-  <!-- ========================================================================= -->
-  <!-- PAGE 4: FRONTEND FLUTTER MOBILE APP PACKAGE DIAGRAM (OPTION 1)            -->
-  <!-- ========================================================================= -->
-  <diagram id="frontend-flutter-pkg" name="4. Frontend (Flutter Mobile)">
-    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="850" math="0" shadow="0">
+  <diagram id="backend-clean-arch" name="2. Backend (CampusJob_Backend)">
+    <mxGraphModel dx="1480" dy="1050" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1480" pageHeight="1050" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-
-        <!-- ==================== TOP: PRESENTATION CONTAINER ==================== -->
-        <mxCell id="f_interface" value="Presentation" style="shape=folder;fontStyle=1;tabWidth=160;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="40" width="1060" height="145" as="geometry" />
+        <mxCell id="api_pkg" value="CampusJob.API" style="shape=folder;fontStyle=1;tabWidth=155;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="25" width="1340" height="140" as="geometry" />
         </mxCell>
-        <mxCell id="f_ui_discovery" value="JobDiscoveryView" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_interface">
-          <mxGeometry x="25" y="55" width="150" height="65" as="geometry" />
+        <mxCell id="api_controllers" value="Controllers" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="20" y="48" width="104" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ui_schedule" value="ScheduleView" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_interface">
-          <mxGeometry x="198" y="55" width="150" height="65" as="geometry" />
+        <mxCell id="api_webhooks" value="Webhooks" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="145" y="48" width="98" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ui_offers" value="ApplicationOfferView" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_interface">
-          <mxGeometry x="371" y="55" width="155" height="65" as="geometry" />
+        <mxCell id="api_hubs" value="Hubs" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="264" y="48" width="80" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ui_profile" value="ProfileView" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_interface">
-          <mxGeometry x="549" y="55" width="145" height="65" as="geometry" />
+        <mxCell id="api_realtime" value="Realtime" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="365" y="48" width="92" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ui_community" value="CommunityView" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_interface">
-          <mxGeometry x="717" y="55" width="150" height="65" as="geometry" />
+        <mxCell id="api_contracts" value="Contracts" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="478" y="48" width="98" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ui_auth" value="AuthView" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_interface">
-          <mxGeometry x="890" y="55" width="145" height="65" as="geometry" />
+        <mxCell id="api_middleware" value="Middleware" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="597" y="48" width="104" height="72" as="geometry" />
         </mxCell>
-
-        <!-- ==================== MIDDLE: APPLICATION / STATE PACKAGES ==================== -->
-        <mxCell id="f_ctrl_discovery" value="JobMatching" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="275" width="160" height="75" as="geometry" />
+        <mxCell id="api_authz" value="Authorization" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="722" y="48" width="116" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ctrl_schedule" value="ScheduleManagement" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="295" y="275" width="170" height="75" as="geometry" />
+        <mxCell id="api_filters" value="Filters" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="859" y="48" width="84" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ctrl_offer" value="ApplicationOffer" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="530" y="275" width="165" height="75" as="geometry" />
+        <mxCell id="api_services" value="Services" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="964" y="48" width="92" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ctrl_profile" value="ProfileManagement" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="760" y="275" width="160" height="75" as="geometry" />
+        <mxCell id="api_config" value="Configuration" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="1077" y="48" width="116" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ctrl_auth" value="AuthSession" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="975" y="275" width="155" height="75" as="geometry" />
+        <mxCell id="api_ext" value="Extensions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="api_pkg">
+          <mxGeometry x="1214" y="48" width="102" height="72" as="geometry" />
         </mxCell>
-        <mxCell id="f_ctrl_community" value="CommunityReport" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="405" width="160" height="70" as="geometry" />
+        <mxCell id="app_pkg" value="CampusJob.Application" style="shape=folder;fontStyle=1;tabWidth=210;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="230" width="1340" height="325" as="geometry" />
         </mxCell>
-        <mxCell id="f_ctrl_push" value="RealtimeNotification" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="530" y="405" width="170" height="70" as="geometry" />
+        <mxCell id="app_features" value="Features" style="shape=folder;fontStyle=1;tabWidth=110;tabHeight=24;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.3;" vertex="1" parent="app_pkg">
+          <mxGeometry x="20" y="44" width="910" height="265" as="geometry" />
         </mxCell>
-
-        <!-- ==================== BOTTOM: DATA & PLATFORM CONTAINER ==================== -->
-        <mxCell id="f_data" value="DataAndPlatform" style="shape=folder;fontStyle=1;tabWidth=180;tabHeight=30;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.5;" vertex="1" parent="1">
-          <mxGeometry x="70" y="555" width="1060" height="145" as="geometry" />
+        <mxCell id="af_auth" value="Authentication /&#10;Identity" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="18" y="42" width="164" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="f_adp_dio" value="RestClient" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_data">
-          <mxGeometry x="25" y="55" width="145" height="65" as="geometry" />
+        <mxCell id="af_acct" value="Account /&#10;Users" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="198" y="42" width="150" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="f_adp_maps" value="LocationService" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_data">
-          <mxGeometry x="195" y="55" width="150" height="65" as="geometry" />
+        <mxCell id="af_jobs" value="Jobs / Shifts /&#10;SavedJobs" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="364" y="42" width="176" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="f_adp_signalr" value="SignalRClient" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_data">
-          <mxGeometry x="370" y="55" width="145" height="65" as="geometry" />
+        <mxCell id="af_cat" value="Categories /&#10;Locations" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="556" y="42" width="164" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="f_adp_fcm" value="FcmService" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_data">
-          <mxGeometry x="540" y="55" width="150" height="65" as="geometry" />
+        <mxCell id="af_seek" value="JobSeekers" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="736" y="42" width="156" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="f_adp_media" value="MediaStorage" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_data">
-          <mxGeometry x="715" y="55" width="150" height="65" as="geometry" />
+        <mxCell id="af_sched" value="Schedules /&#10;Preferences" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="18" y="114" width="164" height="62" as="geometry" />
         </mxCell>
-        <mxCell id="f_adp_secure" value="SecureStorage" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=12;strokeWidth=1.2;" vertex="1" parent="f_data">
-          <mxGeometry x="885" y="55" width="155" height="65" as="geometry" />
+        <mxCell id="af_match" value="Matching" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="198" y="114" width="150" height="62" as="geometry" />
         </mxCell>
-
-        <!-- ==================== DEPENDENCY ARROWS (Zero Crossings) ==================== -->
-        <mxCell id="f_e1" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_interface" target="f_ctrl_discovery">
+        <mxCell id="af_app" value="Applications /&#10;Offers" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="364" y="114" width="176" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="af_rec" value="Recruiters" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="556" y="114" width="164" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="af_pay" value="Payments /&#10;Packages" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="736" y="114" width="156" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="af_comm" value="Community / Reviews /&#10;Report" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="18" y="186" width="204" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="af_mod" value="Moderation / AIScreening /&#10;AIModerationPolicies" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="234" y="186" width="236" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="af_eval" value="CandidateEvaluations /&#10;Analytics" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="482" y="186" width="200" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="af_ops" value="Notifications /&#10;BackupAndRestore / SystemLog" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="app_features">
+          <mxGeometry x="694" y="186" width="196" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="app_abstractions" value="Abstractions" style="shape=folder;fontStyle=1;tabWidth=130;tabHeight=22;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.3;" vertex="1" parent="app_pkg">
+          <mxGeometry x="950" y="44" width="370" height="126" as="geometry" />
+        </mxCell>
+        <mxCell id="ab_pers" value="Persistence" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_abstractions">
+          <mxGeometry x="16" y="36" width="106" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="ab_sec" value="Security" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_abstractions">
+          <mxGeometry x="132" y="36" width="106" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="ab_cache" value="Caching" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_abstractions">
+          <mxGeometry x="248" y="36" width="106" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="ab_rt" value="Realtime" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_abstractions">
+          <mxGeometry x="16" y="80" width="106" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="ab_ext" value="ExternalServices" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_abstractions">
+          <mxGeometry x="132" y="80" width="106" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="ab_com" value="Common" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_abstractions">
+          <mxGeometry x="248" y="80" width="106" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="app_common" value="Common" style="shape=folder;fontStyle=1;tabWidth=110;tabHeight=22;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.3;" vertex="1" parent="app_pkg">
+          <mxGeometry x="950" y="183" width="370" height="126" as="geometry" />
+        </mxCell>
+        <mxCell id="cm_beh" value="Behaviors &amp; Validation" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_common">
+          <mxGeometry x="16" y="36" width="162" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="cm_mod" value="Models &amp; Results" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_common">
+          <mxGeometry x="192" y="36" width="162" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="cm_exc" value="Exceptions &amp; Security" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_common">
+          <mxGeometry x="16" y="80" width="162" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="cm_log" value="Logging &amp; Time" style="shape=folder;fontStyle=1;spacingTop=6;tabWidth=22;tabHeight=9;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=9.5;strokeWidth=1.1;" vertex="1" parent="app_common">
+          <mxGeometry x="192" y="80" width="162" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="domain_pkg" value="CampusJob.Domain" style="shape=folder;fontStyle=1;tabWidth=185;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="635" width="535" height="385" as="geometry" />
+        </mxCell>
+        <mxCell id="dom_entities" value="Entities" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="domain_pkg">
+          <mxGeometry x="22" y="52" width="152" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="dom_vo" value="ValueObjects" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="domain_pkg">
+          <mxGeometry x="192" y="52" width="152" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="dom_enums" value="Enums" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="domain_pkg">
+          <mxGeometry x="362" y="52" width="152" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="dom_rules" value="Rules" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="domain_pkg">
+          <mxGeometry x="22" y="160" width="152" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="dom_services" value="Services" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="domain_pkg">
+          <mxGeometry x="192" y="160" width="152" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="dom_events" value="Events" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="domain_pkg">
+          <mxGeometry x="362" y="160" width="152" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="dom_exceptions" value="Exceptions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="domain_pkg">
+          <mxGeometry x="22" y="268" width="152" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="dom_common" value="Common" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="domain_pkg">
+          <mxGeometry x="192" y="268" width="152" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="infra_pkg" value="CampusJob.Infrastructure" style="shape=folder;fontStyle=1;tabWidth=230;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="655" y="635" width="725" height="385" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_persistence" value="Persistence" style="shape=folder;fontStyle=1;tabWidth=120;tabHeight=22;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.3;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="20" y="46" width="685" height="102" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_repos" value="Repositories" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="inf_persistence">
+          <mxGeometry x="16" y="36" width="154" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_uow" value="Transactions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="inf_persistence">
+          <mxGeometry x="182" y="36" width="154" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_configs" value="Configurations" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="inf_persistence">
+          <mxGeometry x="348" y="36" width="154" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_mig" value="Migrations" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="inf_persistence">
+          <mxGeometry x="514" y="36" width="154" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_bg" value="BackgroundJobs" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="20" y="162" width="136" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_cache" value="Caching" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="170" y="162" width="104" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_sec" value="Security" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="288" y="162" width="104" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_log" value="Logging" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="406" y="162" width="104" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_bk" value="Backup / Restore /&#10;Common" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="524" y="162" width="181" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_integrations" value="Integrations" style="shape=folder;fontStyle=1;tabWidth=120;tabHeight=22;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.3;" vertex="1" parent="infra_pkg">
+          <mxGeometry x="20" y="248" width="685" height="118" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_payos" value="PayOS" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="inf_integrations">
+          <mxGeometry x="16" y="36" width="110" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_gemini" value="Gemini" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="inf_integrations">
+          <mxGeometry x="136" y="36" width="110" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_geo_media" value="TrackAsia /&#10;Cloudinary" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="inf_integrations">
+          <mxGeometry x="256" y="36" width="132" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_google" value="Google" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="inf_integrations">
+          <mxGeometry x="398" y="36" width="118" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="inf_comms" value="Resend / Smtp /&#10;SpeedSms / Firebase" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="inf_integrations">
+          <mxGeometry x="526" y="36" width="145" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="e_api_app1" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.3;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.3;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="api_pkg" target="app_pkg">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_e2" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_interface" target="f_ctrl_schedule">
+        <mxCell id="e_api_app2" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.75;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.75;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="api_pkg" target="app_pkg">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_e3" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_interface" target="f_ctrl_offer">
+        <mxCell id="e_api_inf" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=1.0;exitY=0.55;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.25;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="api_pkg" target="infra_pkg">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1430" y="102" />
+              <mxPoint x="1430" y="731" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_app_dom" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.22;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.551;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="app_pkg" target="domain_pkg">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_e4" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_interface" target="f_ctrl_profile">
+        <mxCell id="e_inf_app" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=0.0;exitDx=0;exitDy=28;exitPerimeter=0;entryX=0.7295;entryY=1.0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="infra_pkg" target="app_pkg">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_e5" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_interface" target="f_ctrl_auth">
+        <mxCell id="e_inf_dom" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.0;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="infra_pkg" target="domain_pkg">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_e6" value="&lt;&lt;access&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_discovery" target="f_ctrl_schedule">
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="frontend-react-pkg" name="3. Frontend Web (CampusJob_FrontEnd_Web)">
+    <mxGraphModel dx="1420" dy="910" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1420" pageHeight="910" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="w_pages" value="pages (src/pages)" style="shape=folder;fontStyle=1;tabWidth=175;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="30" width="820" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="w_p_root" value="pages&#10;(public &amp; auth)" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="w_pages">
+          <mxGeometry x="20" y="50" width="246" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w_p_seeker" value="pages.seeker" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="w_pages">
+          <mxGeometry x="287" y="50" width="246" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w_p_rec" value="pages.recruiter" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="w_pages">
+          <mxGeometry x="554" y="50" width="246" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w_p_mgr" value="pages.manager" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="w_pages">
+          <mxGeometry x="20" y="124" width="378" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="w_p_adm" value="pages.admin" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="w_pages">
+          <mxGeometry x="422" y="124" width="378" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="w_comp" value="components (src/components)" style="shape=folder;fontStyle=1;tabWidth=235;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="940" y="30" width="420" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="w_c_layouts" value="components&#10;(role layouts)" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="w_comp">
+          <mxGeometry x="20" y="50" width="182" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w_c_shared" value="components&#10;(shared UI &amp; modals)" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="w_comp">
+          <mxGeometry x="218" y="50" width="182" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="w_c_rec" value="components.recruiter" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="w_comp">
+          <mxGeometry x="20" y="124" width="380" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="w_entry" value="src (App / main / routing)" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.4;" vertex="1" parent="1">
+          <mxGeometry x="40" y="320" width="250" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="w_store" value="store (src/store.ts)" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.4;" vertex="1" parent="1">
+          <mxGeometry x="410" y="320" width="340" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="w_services" value="services (src/services)&#10;realtimeNotifications" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.4;" vertex="1" parent="1">
+          <mxGeometry x="860" y="320" width="320" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="w_api" value="api (src/api)" style="shape=folder;fontStyle=1;tabWidth=145;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="520" width="820" height="340" as="geometry" />
+        </mxCell>
+        <mxCell id="w_api_client" value="client / errorMessages /&#10;index" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_api">
+          <mxGeometry x="20" y="52" width="246" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="w_api_auth" value="auth / googleIdentity /&#10;users" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_api">
+          <mxGeometry x="287" y="52" width="246" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="w_api_jobs" value="jobs / savedJobs / categories /&#10;jobSeekers / workExperiences" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_api">
+          <mxGeometry x="554" y="52" width="246" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="w_api_sched" value="schedules / scheduleMapper /&#10;preferences / workCalendar" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_api">
+          <mxGeometry x="20" y="146" width="246" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="w_api_app" value="applications / applicationWork /&#10;offers / reviews / reports" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_api">
+          <mxGeometry x="287" y="146" width="246" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="w_api_rec" value="recruiters / packages /&#10;notifications" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_api">
+          <mxGeometry x="554" y="146" width="246" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="w_api_admin" value="admin / aiModerationPolicies / managerPackages / managerTransactions" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=34;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_api">
+          <mxGeometry x="20" y="240" width="780" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="w_utils" value="utils (src/utils)" style="shape=folder;fontStyle=1;tabWidth=155;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="940" y="520" width="420" height="195" as="geometry" />
+        </mxCell>
+        <mxCell id="w_u_val" value="formValidation &amp;&#10;userValidation" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_utils">
+          <mxGeometry x="20" y="50" width="182" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="w_u_job" value="jobSearchHelper &amp;&#10;shiftTimeHelper" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_utils">
+          <mxGeometry x="218" y="50" width="182" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="w_u_rec" value="recruiterHelpers &amp;&#10;cccdQrParser" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_utils">
+          <mxGeometry x="20" y="120" width="182" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="w_u_adm" value="adminLogHelpers &amp;&#10;backupPresentation" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="w_utils">
+          <mxGeometry x="218" y="120" width="182" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="w_data" value="data (src/data)&#10;administrative.ts" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=40;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.4;" vertex="1" parent="1">
+          <mxGeometry x="940" y="745" width="420" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="w_e_p_c" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="w_pages" target="w_comp">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_e7" value="&lt;&lt;access&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_offer" target="f_ctrl_schedule">
+        <mxCell id="w_e_app_p" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=0.0;exitDx=0;exitDy=14;exitPerimeter=0;entryX=0.1524;entryY=1.0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="w_entry" target="w_pages">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_e8" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_offer" target="f_ctrl_push">
+        <mxCell id="w_e_p_api" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.38;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.38;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="w_pages" target="w_api">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_e9" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_profile" target="f_ctrl_auth">
+        <mxCell id="w_e_p_s" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.63;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.4312;entryY=0.0;entryDx=0;entryDy=14;entryPerimeter=0;" edge="1" parent="1" source="w_pages" target="w_store">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_e_comm" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_discovery" target="f_ctrl_community">
+        <mxCell id="w_e_c_s" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.1;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.8;entryY=0.0;entryDx=0;entryDy=14;entryPerimeter=0;" edge="1" parent="1" source="w_comp" target="w_store">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="982" y="275" />
+              <mxPoint x="682" y="275" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="w_e_c_svc" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.29;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.6306;entryY=0.0;entryDx=0;entryDy=14;entryPerimeter=0;" edge="1" parent="1" source="w_comp" target="w_services">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_d_comm" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_community" target="f_adp_dio">
+        <mxCell id="w_e_svc_s" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.0;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="w_services" target="w_store">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_d2" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_discovery" target="f_adp_maps">
+        <mxCell id="w_e_s_api" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.44;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.6337;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="w_store" target="w_api">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_d3" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_push" target="f_adp_signalr">
+        <mxCell id="w_e_svc_api" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.38;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.88;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="w_services" target="w_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="982" y="475" />
+              <mxPoint x="762" y="475" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="w_e_c_utils" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.76;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.76;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="w_comp" target="w_utils">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_d4" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_push" target="f_adp_fcm">
+        <mxCell id="w_e_c_data" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=1.0;exitY=0.55;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.55;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="w_comp" target="w_data">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1392" y="140" />
+              <mxPoint x="1392" y="808" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="frontend-flutter-pkg" name="4. Frontend Mobile (CampusJob_MobileApp)">
+    <mxGraphModel dx="1440" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1440" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="m_screens" value="screens (lib/screens)" style="shape=folder;fontStyle=1;tabWidth=190;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="65" y="30" width="895" height="225" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_auth" value="screens.auth" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="20" y="50" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_guest" value="screens.guest" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="193" y="50" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_home" value="screens.home" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="366" y="50" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_jobs" value="screens.jobs" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="539" y="50" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_sched" value="screens.schedule" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="712" y="50" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_apps" value="screens.applications" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="20" y="136" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_prof" value="screens.profile" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="193" y="136" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_comm" value="screens.community" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="366" y="136" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_notif" value="screens.notifications" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="539" y="136" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_s_rec" value="screens.recruiter" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=32;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11;strokeWidth=1.1;" vertex="1" parent="m_screens">
+          <mxGeometry x="712" y="136" width="160" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_widgets" value="widgets (lib/widgets)" style="shape=folder;fontStyle=1;tabWidth=195;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="1020" y="30" width="355" height="225" as="geometry" />
+        </mxCell>
+        <mxCell id="m_w_shell" value="adaptive_role_shell" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_widgets">
+          <mxGeometry x="18" y="50" width="152" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_w_cards" value="job_card &amp;&#10;shift_card" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_widgets">
+          <mxGeometry x="184" y="50" width="152" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_w_maps" value="jobs_map_view &amp;&#10;job_location_map" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_widgets">
+          <mxGeometry x="18" y="136" width="152" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_w_common" value="status_badge, dialogs &amp;&#10;filter_dropdown_bar" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=28;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_widgets">
+          <mxGeometry x="184" y="136" width="152" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="m_providers" value="providers (lib/providers — ChangeNotifier)" style="shape=folder;fontStyle=1;tabWidth=370;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="65" y="340" width="740" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="m_p_auth" value="auth_provider" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="m_providers">
+          <mxGeometry x="20" y="50" width="165" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="m_p_job" value="job_provider" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="m_providers">
+          <mxGeometry x="198" y="50" width="165" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="m_p_sched" value="schedule_provider" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="m_providers">
+          <mxGeometry x="376" y="50" width="165" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="m_p_app" value="application_provider" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="m_providers">
+          <mxGeometry x="554" y="50" width="165" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="m_p_prof" value="profile_provider" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="m_providers">
+          <mxGeometry x="20" y="124" width="165" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="m_p_comm" value="community_provider" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="m_providers">
+          <mxGeometry x="198" y="124" width="165" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="m_p_notif" value="notification_provider" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="m_providers">
+          <mxGeometry x="376" y="124" width="165" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="m_p_rec" value="recruiter_provider" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=30;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10.5;strokeWidth=1.1;" vertex="1" parent="m_providers">
+          <mxGeometry x="554" y="124" width="165" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="m_models" value="models (lib/models)" style="shape=folder;fontStyle=1;tabWidth=175;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="870" y="340" width="505" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="m_m_user" value="user_model" style="shape=folder;fontStyle=1;spacingTop=8;tabWidth=24;tabHeight=10;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_models">
+          <mxGeometry x="18" y="48" width="148" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="m_m_job" value="job_model" style="shape=folder;fontStyle=1;spacingTop=8;tabWidth=24;tabHeight=10;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_models">
+          <mxGeometry x="178" y="48" width="148" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="m_m_shift" value="shift_model" style="shape=folder;fontStyle=1;spacingTop=8;tabWidth=24;tabHeight=10;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_models">
+          <mxGeometry x="338" y="48" width="148" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="m_m_sched" value="schedule_model" style="shape=folder;fontStyle=1;spacingTop=8;tabWidth=24;tabHeight=10;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_models">
+          <mxGeometry x="18" y="96" width="148" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="m_m_pref" value="preference_model" style="shape=folder;fontStyle=1;spacingTop=8;tabWidth=24;tabHeight=10;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_models">
+          <mxGeometry x="178" y="96" width="148" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="m_m_app" value="application_model" style="shape=folder;fontStyle=1;spacingTop=8;tabWidth=24;tabHeight=10;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_models">
+          <mxGeometry x="338" y="96" width="148" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="m_m_comm" value="community_model" style="shape=folder;fontStyle=1;spacingTop=8;tabWidth=24;tabHeight=10;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_models">
+          <mxGeometry x="18" y="144" width="148" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="m_m_notif" value="notification_model" style="shape=folder;fontStyle=1;spacingTop=8;tabWidth=24;tabHeight=10;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_models">
+          <mxGeometry x="178" y="144" width="148" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="m_m_rec" value="recruiter_model" style="shape=folder;fontStyle=1;spacingTop=8;tabWidth=24;tabHeight=10;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=10;strokeWidth=1.1;" vertex="1" parent="m_models">
+          <mxGeometry x="338" y="144" width="148" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="m_core" value="core (lib/core)" style="shape=folder;fontStyle=1;tabWidth=155;tabHeight=28;tabPosition=left;html=0;boundedLbl=1;labelInHeader=1;container=1;collapsible=0;recursiveResize=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;strokeWidth=1.6;" vertex="1" parent="1">
+          <mxGeometry x="65" y="625" width="1310" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="m_c_net" value="core.network" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="m_core">
+          <mxGeometry x="20" y="55" width="198" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="m_c_sto" value="core.storage" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="m_core">
+          <mxGeometry x="234" y="55" width="198" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="m_c_svc" value="core.services" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="m_core">
+          <mxGeometry x="448" y="55" width="198" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="m_c_con" value="core.constants" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="m_core">
+          <mxGeometry x="662" y="55" width="198" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="m_c_thm" value="core.theme" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="m_core">
+          <mxGeometry x="876" y="55" width="198" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="m_c_utl" value="core.utils" style="shape=folder;fontStyle=1;spacingTop=12;tabWidth=36;tabHeight=14;tabPosition=left;html=0;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=11.5;strokeWidth=1.1;" vertex="1" parent="m_core">
+          <mxGeometry x="1090" y="55" width="198" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="m_e_s_w" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="m_screens" target="m_widgets">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_d5" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_profile" target="f_adp_media">
+        <mxCell id="m_e_s_p" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.45;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5443;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="m_screens" target="m_providers">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="f_d6" value="&lt;&lt;needs&gt;&gt;" style="endArrow=open;endSize=12;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=12;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="f_ctrl_auth" target="f_adp_secure">
+        <mxCell id="m_e_s_m" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.96;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.1073;entryY=0.0;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="m_screens" target="m_models">
           <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_e_w_m" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.6485;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="m_widgets" target="m_models">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_e_p_m" value="&lt;&lt;import&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="m_providers" target="m_models">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_e_p_c" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.55;exitY=1.0;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.3107;entryY=0.0;entryDx=0;entryDy=28;entryPerimeter=0;" edge="1" parent="1" source="m_providers" target="m_core">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_e_w_c" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=1.0;exitY=0.55;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.55;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="m_widgets" target="m_core">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1408" y="154" />
+              <mxPoint x="1408" y="740" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m_e_s_c" value="&lt;&lt;use&gt;&gt;" style="endArrow=open;endSize=11;dashed=1;html=0;rounded=0;strokeColor=#000000;fontColor=#000000;fontSize=11;labelBackgroundColor=#ffffff;edgeStyle=orthogonalEdgeStyle;exitX=0.0;exitY=0.55;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.55;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="m_screens" target="m_core">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="32" y="154" />
+              <mxPoint x="32" y="740" />
+            </Array>
+          </mxGeometry>
         </mxCell>
       </root>
     </mxGraphModel>

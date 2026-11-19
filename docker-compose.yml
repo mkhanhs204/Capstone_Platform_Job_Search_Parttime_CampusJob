@@ -34,39 +34,9 @@ services:
       - Cloudinary__ApiSecret=${CLOUDINARY_API_SECRET:-your-cloudinary-api-secret}
       # SpeedSMS OTP Service
       - SpeedSms__AccessToken=${SPEEDSMS_ACCESS_TOKEN:-your-speedsms-access-token}
-      # eKYC Microservice
-      - Ekyc__BaseUrl=${EKYC_BASE_URL:-http://campusjob-ekyc:8001}
-      - Ekyc__InternalSecretKey=${EKYC_INTERNAL_SECRET:-your-ekyc-internal-secret-key}
-      - Ekyc__TimeoutSeconds=60
     depends_on:
       redis:
         condition: service_healthy
-      campusjob-ekyc:
-        condition: service_healthy
-    networks:
-      - campusjob-network
-
-  campusjob-ekyc:
-    container_name: campusjob-ekyc
-    build:
-      context: ./CampusJob_eKYC
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    ports:
-      - "${EKYC_PORT:-8001}:8001"
-    environment:
-      - PORT=8001
-      - EKYC_INTERNAL_SECRET_KEY=${EKYC_INTERNAL_SECRET:-your-ekyc-internal-secret-key}
-      - FACE_MODEL_NAME=ArcFace
-      - FACE_DETECTOR_BACKEND=retinaface
-      - FACE_MATCH_THRESHOLD=0.68
-      - USE_GPU=False
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8001/api/v1/ekyc/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
     networks:
       - campusjob-network
 
