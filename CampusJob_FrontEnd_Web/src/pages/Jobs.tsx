@@ -208,6 +208,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [jobItems, setJobItems] = useState<JobSummaryDto[]>([])
   const [matchingJobs, setMatchingJobs] = useState<MatchingJobDto[]>([])
   const [urgentJobs, setUrgentJobs] = useState<JobSummaryDto[]>([])
+  const [loadingUrgent, setLoadingUrgent] = useState(true)
   const [featuredJobs, setFeaturedJobs] = useState<JobSummaryDto[]>([])
   const [recommendedJobs, setRecommendedJobs] = useState<JobSummaryDto[]>([])
   const [savedJobs, setSavedJobs] = useState<SavedJobDto[]>([])
@@ -259,15 +260,21 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     let isMounted = true
 
     // 1. Tải danh sách TUYỂN GẤP thật và xáo trộn ngẫu nhiên (Random)
+    setLoadingUrgent(true)
     jobsApi
       .getJobs({ urgent: true, pageSize: 20 })
       .then((res) => {
         if (!isMounted) return
         if (res?.items && res.items.length > 0) {
           setUrgentJobs(shuffleArray(res.items))
+        } else {
+          setUrgentJobs([])
         }
       })
       .catch((err) => console.warn("Lỗi tải tin tuyển gấp:", err))
+      .finally(() => {
+        if (isMounted) setLoadingUrgent(false)
+      })
 
     // 2. Tải danh sách NỔI BẬT thật
     jobsApi
@@ -978,7 +985,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         }
       case "matching":
         return {
-          title: "Việc làm gợi ý phù hợp (AI Matching)",
+          title: "Việc làm gợi ý phù hợp",
           countText: `${activeTotalCount} việc làm khớp với lịch học và hồ sơ`,
         }
       case "saved":
@@ -1235,7 +1242,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 )}
               </FilterGroup>
 
-              <FilterGroup title="Mức lương theo giờ">
+              <FilterGroup title="Mức lương (theo giờ)">
+                <p className="text-[11px] text-slate-400 mb-2">
+                  Lọc theo mức quy đổi tương đương theo giờ (đ/giờ)
+                </p>
                 {pays.map(([k, l]) => (
                   <FilterCheck
                     key={k}
@@ -1426,7 +1436,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
             {activeTab === "matching" && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-purple-200 bg-purple-50/70 p-4 text-xs">
                 <div>
-                  <div className="font-bold text-purple-900 text-sm">Gợi ý AI Matching theo hồ sơ của bạn</div>
+                  <div className="font-bold text-purple-900 text-sm">Gợi ý việc làm phù hợp theo hồ sơ của bạn</div>
                   <div className="text-purple-700">Thuật toán phân tích lịch học rảnh, khoảng cách di chuyển và ngành nghề bạn quan tâm.</div>
                 </div>
                 {user && (
@@ -1441,7 +1451,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       href="#/preferences"
                       className="rounded-xl border border-purple-300 bg-white px-3.5 py-1.5 font-bold text-purple-700 shadow-2xs hover:bg-purple-50 transition"
                     >
-                      Trọng số AI
+                      Trọng số gợi ý
                     </a>
                   </div>
                 )}
@@ -1521,7 +1531,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       </div>
                     ) : (
                       <div className="py-6 text-center text-sm text-slate-500">
-                        Đang tải các việc làm tuyển gấp...
+                        {loadingUrgent
+                          ? "Đang tải các việc làm tuyển gấp..."
+                          : "Hiện chưa có việc làm tuyển gấp nào đang mở."}
                       </div>
                     )}
                   </div>
@@ -1750,7 +1762,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                   >
                     <option value="new">Mới nhất</option>
                     <option value="pay">Lương cao nhất</option>
-                    {activeTab === "matching" && <option value="match">Phù hợp nhất (AI)</option>}
+                    {activeTab === "matching" && <option value="match">Phù hợp nhất</option>}
                   </select>
                 </div>
               </div>
@@ -1766,10 +1778,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     </svg>
                   </div>
                   <h3 className="text-lg font-bold text-slate-900">
-                    Vui lòng đăng nhập để sử dụng tính năng gợi ý AI Matching
+                    Vui lòng đăng nhập để sử dụng tính năng gợi ý việc làm phù hợp
                   </h3>
                   <p className="mt-2 text-sm text-slate-500 max-w-md mx-auto">
-                    Hệ thống AI cần biết lịch rảnh học tập và tiêu chí công việc của bạn để đưa ra những gợi ý chính xác nhất.
+                    Hệ thống cần biết lịch rảnh học tập và tiêu chí công việc của bạn để đưa ra những gợi ý chính xác nhất.
                   </p>
                   <a
                     href="#/login?next=jobs?tab=matching"
@@ -1848,7 +1860,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       href="#/preferences"
                       className="inline-flex items-center gap-1.5 rounded-xl border border-purple-300 bg-white px-5 py-2.5 text-xs font-bold text-purple-700 hover:bg-purple-50 transition"
                     >
-                      <span>Chỉnh tiêu chí AI</span>
+                      <span>Chỉnh tiêu chí</span>
                     </a>
                     <button
                       type="button"

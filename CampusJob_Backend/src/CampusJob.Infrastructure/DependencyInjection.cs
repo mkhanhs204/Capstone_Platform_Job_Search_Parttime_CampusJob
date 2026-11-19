@@ -214,9 +214,8 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 15);
         });
 
-        // eKYC AI Microservice Integration & CCCD Cryptographic Security
-        services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));
-        services.AddHttpClient<IEkycService, CampusJob.Infrastructure.Integrations.Ekyc.EkycService>();
+        // CCCD Cryptographic Security (HMAC-SHA256 Hash + AES-256-GCM Encryption)
+        services.Configure<CccdSecurityOptions>(configuration.GetSection(CccdSecurityOptions.SectionName));
         services.AddSingleton<ICccdSecurityService, CccdSecurityService>();
 
         // Security

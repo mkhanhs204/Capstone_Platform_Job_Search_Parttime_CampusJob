@@ -5,5 +5,6 @@ public record UpdateMyRecruiterProfileCommand(
     string? CompanyAddress,
     string? Description,
     string? WebsiteUrl,
-    string? LogoUrl = null
+    string? LogoUrl = null,
+    string? EmployerType = null
 );

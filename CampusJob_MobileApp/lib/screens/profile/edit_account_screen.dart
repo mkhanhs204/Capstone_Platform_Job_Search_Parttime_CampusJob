@@ -40,7 +40,10 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
       _dateOfBirth = DateTime.tryParse(user.dateOfBirth!.split('T').first);
     }
     if (user?.gender != null && user!.gender!.isNotEmpty) {
-      _gender = user.gender!.toUpperCase();
+      final upper = user.gender!.trim().toUpperCase();
+      if (upper == 'MALE' || upper == 'FEMALE' || upper == 'OTHER') {
+        _gender = upper;
+      }
     }
     _addressCtrl.text = profile?.address ?? '';
     _lat = profile?.latitude;

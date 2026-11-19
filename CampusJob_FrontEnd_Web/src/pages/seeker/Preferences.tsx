@@ -417,7 +417,7 @@ export default function Preferences() {
 
           {/* 3. Trọng số thuật toán Matching Score (2x2 Grid) */}
           <Card
-            title="Trọng số ưu tiên gợi ý việc làm (AI Matching)"
+            title="Trọng số ưu tiên gợi ý việc làm"
             aside={
               <span
                 className={`text-xs font-semibold px-2.5 py-1 rounded-full ${

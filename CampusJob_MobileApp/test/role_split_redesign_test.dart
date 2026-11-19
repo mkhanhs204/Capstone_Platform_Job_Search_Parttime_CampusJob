@@ -655,8 +655,8 @@ void main() {
       final cogFinder = find.byIcon(Icons.settings_outlined);
       final formFinder = find.byType(Form);
       expect(cogFinder, findsOneWidget);
-      expect(find.text('Email'), findsOneWidget);
-      expect(find.text('Nhập email của bạn'), findsOneWidget);
+      expect(find.text('Tên đăng nhập hoặc Email'), findsOneWidget);
+      expect(find.text('Nhập tên đăng nhập hoặc email'), findsOneWidget);
       expect(find.text('Nhập mật khẩu của bạn'), findsOneWidget);
       expect(
         tester.getBottomRight(cogFinder).dy <= tester.getTopLeft(formFinder).dy,

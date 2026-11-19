@@ -14,6 +14,7 @@ class RecruiterProvider extends ChangeNotifier {
 
   RecruiterDashboardDto? _dashboard;
   RecruiterProfileDto? _profile;
+  RecruiterVerificationSummaryDto? _verificationSummary;
   RecruiterQuotaDto? _quota;
   List<CategoryOptionDto> _categories = [];
   List<RecruiterJobSummaryDto> _myJobs = [];
@@ -33,6 +34,8 @@ class RecruiterProvider extends ChangeNotifier {
 
   RecruiterDashboardDto? get dashboard => _dashboard;
   RecruiterProfileDto? get profile => _profile;
+  RecruiterVerificationSummaryDto? get verificationSummary =>
+      _verificationSummary;
   RecruiterQuotaDto? get quota => _quota ?? _dashboard?.quota;
   List<CategoryOptionDto> get categories => _categories;
   List<RecruiterJobSummaryDto> get myJobs => _myJobs;
@@ -53,6 +56,7 @@ class RecruiterProvider extends ChangeNotifier {
   void clearState() {
     _dashboard = null;
     _profile = null;
+    _verificationSummary = null;
     _quota = null;
     _myJobs = [];
     _selectedJobDetail = null;
@@ -674,12 +678,26 @@ class RecruiterProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> fetchMyVerification() async {
+    try {
+      final res = await _dio.get(ApiEndpoints.recruiterVerification);
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        _verificationSummary = RecruiterVerificationSummaryDto.fromJson(
+            res.data as Map<String, dynamic>);
+        notifyListeners();
+      }
+    } catch (_) {
+      // Fallback gracefully if verification summary isn't available yet
+    }
+  }
+
   /// Cập nhật hồ sơ doanh nghiệp (PUT /api/recruiters/me/profile)
   Future<bool> updateRecruiterProfile({
     required String companyName,
     String? companyAddress,
     String? description,
     String? websiteUrl,
+    String? employerType,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -698,11 +716,104 @@ class RecruiterProvider extends ChangeNotifier {
           'websiteUrl':
               websiteUrl?.trim().isEmpty == true ? null : websiteUrl?.trim(),
           'logoUrl': _profile?.logoUrl,
+          if (employerType != null && employerType.trim().isNotEmpty)
+            'employerType': employerType.trim(),
         },
       );
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
         _profile =
             RecruiterProfileDto.fromJson(res.data as Map<String, dynamic>);
+        await fetchMyVerification();
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Gửi hồ sơ xác minh Nhà tuyển dụng (POST /api/recruiters/me/verification)
+  Future<bool> submitRecruiterVerification({
+    required String employerType,
+    required bool agreePrivacyPolicy,
+    required String contactPersonName,
+    required String contactPersonRole,
+    required String contactPhone,
+    required String contactEmail,
+    required String workplaceAddress,
+    String? relationToJob,
+    String? recruitmentPurpose,
+    String? socialProfileUrl,
+    String? declaredCitizenId,
+    String? storeName,
+    String? ownerOrManagerName,
+    String? householdTaxCode,
+    String? storefrontPublicUrl,
+    String? legalCompanyName,
+    String? brandName,
+    String? enterpriseTaxCode,
+    String? registeredHeadquartersAddress,
+    String? legalRepresentativeName,
+    String? companyWebsiteUrl,
+    List<MapEntry<File, String>> documents = const [],
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final formMap = <String, dynamic>{
+        'EmployerType': employerType,
+        'AgreePrivacyPolicy': agreePrivacyPolicy.toString(),
+        'ContactPersonName': contactPersonName.trim(),
+        'ContactPersonRole': contactPersonRole.trim(),
+        'ContactPhone': contactPhone.trim(),
+        'ContactEmail': contactEmail.trim(),
+        'WorkplaceAddress': workplaceAddress.trim(),
+      };
+
+      void addOpt(String k, String? v) {
+        if (v != null && v.trim().isNotEmpty) formMap[k] = v.trim();
+      }
+
+      addOpt('RelationToJob', relationToJob);
+      addOpt('RecruitmentPurpose', recruitmentPurpose);
+      addOpt('SocialProfileUrl', socialProfileUrl);
+      addOpt('DeclaredCitizenId', declaredCitizenId);
+      addOpt('StoreName', storeName);
+      addOpt('OwnerOrManagerName', ownerOrManagerName);
+      addOpt('HouseholdTaxCode', householdTaxCode);
+      addOpt('StorefrontPublicUrl', storefrontPublicUrl);
+      addOpt('LegalCompanyName', legalCompanyName);
+      addOpt('BrandName', brandName);
+      addOpt('EnterpriseTaxCode', enterpriseTaxCode);
+      addOpt('RegisteredHeadquartersAddress', registeredHeadquartersAddress);
+      addOpt('LegalRepresentativeName', legalRepresentativeName);
+      addOpt('CompanyWebsiteUrl', companyWebsiteUrl);
+
+      final formData = FormData.fromMap(formMap);
+      for (final doc in documents) {
+        formData.files.add(MapEntry(
+          'Documents',
+          await MultipartFile.fromFile(
+            doc.key.path,
+            filename: doc.key.path.split(Platform.pathSeparator).last,
+          ),
+        ));
+        formData.fields.add(MapEntry('DocumentTypes', doc.value));
+      }
+
+      final res = await _dio.post(
+        ApiEndpoints.recruiterVerification,
+        data: formData,
+      );
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        await Future.wait([fetchRecruiterProfile(), fetchMyVerification()]);
         _isSubmitting = false;
         notifyListeners();
         return true;

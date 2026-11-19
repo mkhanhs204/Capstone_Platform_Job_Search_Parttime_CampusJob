@@ -454,7 +454,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                     borderColor: const Color(0xFFE9D5FF),
                     titleColor: const Color(0xFF581C87),
                     textColor: const Color(0xFF7E22CE),
-                    title: 'Gợi ý AI Matching theo hồ sơ của bạn',
+                    title: 'Gợi ý việc làm phù hợp theo hồ sơ của bạn',
                     subtitle:
                         'Thuật toán phân tích lịch rảnh, khoảng cách di chuyển và ngành nghề quan tâm.',
                     actions: isGuest
@@ -481,7 +481,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                                 MaterialPageRoute(
                                     builder: (_) => const PreferencesScreen()),
                               ),
-                              child: const Text('Trọng số AI',
+                              child: const Text('Trọng số gợi ý',
                                   style: TextStyle(fontSize: 12)),
                             ),
                           ],
@@ -602,10 +602,10 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                         _activeTab == _JobsTab.saved))
                   _GuestRequiredCard(
                     title: _activeTab == _JobsTab.matching
-                        ? 'Đăng nhập để dùng gợi ý AI Matching'
+                        ? 'Đăng nhập để xem gợi ý việc làm phù hợp'
                         : 'Đăng nhập để xem việc làm đã lưu',
                     description: _activeTab == _JobsTab.matching
-                        ? 'Hệ thống AI cần lịch rảnh học tập và tiêu chí cá nhân để gợi ý việc phù hợp nhất.'
+                        ? 'Hệ thống cần lịch rảnh học tập và tiêu chí cá nhân để gợi ý việc phù hợp nhất.'
                         : 'Đăng nhập giúp đồng bộ các tin tuyển dụng bạn đã lưu trên mọi thiết bị.',
                     accentColor: _activeTab == _JobsTab.matching
                         ? const Color(0xFF9333EA)

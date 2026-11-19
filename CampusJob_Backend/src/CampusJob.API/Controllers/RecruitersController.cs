@@ -13,6 +13,7 @@ using CampusJob.Application.Features.Recruiters.Verification.Commands.SubmitRecr
 using CampusJob.Application.Features.Recruiters.Verification.Queries.GetMyRecruiterVerification;
 using CampusJob.Application.Features.Recruiters.Verification.Queries.GetRecruiterVerificationDocumentAccess;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,7 +26,8 @@ public record UpdateRecruiterProfileRequest(
     string? CompanyAddress,
     string? Description,
     string? WebsiteUrl,
-    string? LogoUrl = null
+    string? LogoUrl = null,
+    string? EmployerType = null
 );
 
 public class VerifyRecruiterEkycFormRequest
@@ -139,7 +141,8 @@ public class RecruitersController : ControllerBase
             request.CompanyAddress,
             request.Description,
             request.WebsiteUrl,
-            request.LogoUrl);
+            request.LogoUrl,
+            request.EmployerType);
 
         var result = await _updateMyRecruiterProfileHandler.HandleAsync(command, cancellationToken);
         if (result.IsFailure)
@@ -240,7 +243,7 @@ public class RecruitersController : ControllerBase
         [FromForm] SubmitRecruiterVerificationFormRequest request,
         CancellationToken cancellationToken)
     {
-        if (!TryParseEmployerType(request.EmployerType, out var employerType))
+        if (!RecruiterVerificationRules.TryParseEmployerType(request.EmployerType, out var employerType))
             return BadRequest(new { Message = "Loại hình nhà tuyển dụng không hợp lệ. Chỉ hỗ trợ INDIVIDUAL, HOUSEHOLD_STORE hoặc ENTERPRISE." });
 
         var openStreams = new List<Stream>();
@@ -312,26 +315,6 @@ public class RecruitersController : ControllerBase
             isManagerOrAdmin: false,
             cancellationToken);
         return Ok(result.Value);
-    }
-
-    private static bool TryParseEmployerType(string? raw, out RecruiterEmployerType type)
-    {
-        switch ((raw ?? string.Empty).Trim().ToUpperInvariant())
-        {
-            case "INDIVIDUAL":
-                type = RecruiterEmployerType.Individual;
-                return true;
-            case "HOUSEHOLD_STORE":
-            case "STORE":
-                type = RecruiterEmployerType.HouseholdStore;
-                return true;
-            case "ENTERPRISE":
-                type = RecruiterEmployerType.Enterprise;
-                return true;
-            default:
-                type = default;
-                return false;
-        }
     }
 
     private static RecruiterVerificationDocumentType ParseDocumentType(string? raw) =>

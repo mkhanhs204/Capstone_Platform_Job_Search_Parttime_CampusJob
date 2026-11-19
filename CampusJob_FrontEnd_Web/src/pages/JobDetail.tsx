@@ -752,8 +752,11 @@ export default function JobDetail({ id }: { id: number }) {
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-gray-500 font-medium">Địa điểm</p>
+                <p className="text-xs text-gray-500 font-medium">
+                  {isRemoteJob ? "Nơi làm việc" : "Địa điểm"}
+                </p>
                 <p className="font-bold text-gray-900 text-sm sm:text-base leading-tight mt-0.5 truncate">
-                  {districtLabel}
+                  {isRemoteJob ? "Online / Từ xa" : districtLabel}
                 </p>
               </div>
             </div>
@@ -1247,8 +1250,13 @@ export default function JobDetail({ id }: { id: number }) {
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div>
                   <h2 className="font-display text-base font-bold text-gray-900">
-                    Địa điểm làm việc
+                    {isRemoteJob ? "Địa chỉ đơn vị tuyển dụng" : "Địa điểm làm việc"}
                   </h2>
+                  {isRemoteJob && (
+                    <span className="mt-1 inline-flex items-center rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-700">
+                      Làm việc Online / Từ xa — Không yêu cầu đến văn phòng
+                    </span>
+                  )}
                   <p className="mt-1 font-bold text-sm text-gray-900">{districtLabel}</p>
                   <p className="text-xs text-gray-500 truncate max-w-[210px]">{jobAddress}</p>
                 </div>

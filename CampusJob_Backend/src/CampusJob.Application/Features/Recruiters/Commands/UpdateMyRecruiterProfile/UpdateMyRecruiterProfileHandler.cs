@@ -4,6 +4,8 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Recruiters.DTOs;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using NetTopologySuite.Geometries;
 
 namespace CampusJob.Application.Features.Recruiters.Commands.UpdateMyRecruiterProfile;
@@ -68,6 +70,15 @@ public class UpdateMyRecruiterProfileHandler
                 errors[nameof(command.LogoUrl)] = new[] { "Đường dẫn logo phải bắt đầu bằng http:// hoặc https:// và đúng định dạng URL." };
         }
 
+        RecruiterEmployerType? parsedEmployerType = null;
+        if (!string.IsNullOrWhiteSpace(command.EmployerType))
+        {
+            if (!RecruiterVerificationRules.TryParseEmployerType(command.EmployerType, out var parsed))
+                errors[nameof(command.EmployerType)] = new[] { "Loại hình nhà tuyển dụng không hợp lệ (chỉ hỗ trợ INDIVIDUAL, HOUSEHOLD_STORE hoặc ENTERPRISE)." };
+            else
+                parsedEmployerType = parsed;
+        }
+
         if (errors.Count > 0)
             throw new ValidationException(errors);
 
@@ -82,6 +93,7 @@ public class UpdateMyRecruiterProfileHandler
                 Description = description,
                 WebsiteUrl = websiteUrl,
                 LogoUrl = logoUrl,
+                EmployerType = parsedEmployerType,
                 Location = new Point(105.8342, 21.0278) { SRID = 4326 },
                 IsVerified = false
             };
@@ -95,6 +107,8 @@ public class UpdateMyRecruiterProfileHandler
             recruiter.WebsiteUrl = websiteUrl;
             if (logoUrl is not null)
                 recruiter.LogoUrl = logoUrl;
+            if (parsedEmployerType.HasValue && recruiter.VerificationStatus != RecruiterVerificationStatus.PendingReview)
+                recruiter.EmployerType = parsedEmployerType.Value;
 
             await _recruiterRepository.UpdateAsync(recruiter, cancellationToken);
         }
