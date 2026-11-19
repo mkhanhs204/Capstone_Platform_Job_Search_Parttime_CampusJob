@@ -161,6 +161,14 @@ class AuthProvider extends ChangeNotifier {
         );
 
         if (!result.user.isAllowedLoginRole) {
+          try {
+            await _dio.post(
+              ApiEndpoints.logout,
+              options: Options(
+                headers: {'Authorization': 'Bearer ${result.accessToken}'},
+              ),
+            );
+          } catch (_) {}
           await _clearDisallowedSession();
           _errorMessage = roleNotAllowedMessage;
           _isLoading = false;
@@ -198,6 +206,14 @@ class AuthProvider extends ChangeNotifier {
     final result = AuthTokensResultDto.fromJson(rawSession);
 
     if (!result.user.isAllowedLoginRole) {
+      try {
+        await _dio.post(
+          ApiEndpoints.logout,
+          options: Options(
+            headers: {'Authorization': 'Bearer ${result.accessToken}'},
+          ),
+        );
+      } catch (_) {}
       await _clearDisallowedSession();
       _errorMessage = roleNotAllowedMessage;
       notifyListeners();
@@ -258,7 +274,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       final response = await _dio.post(
         ApiEndpoints.googleLogin,
-        data: {'idToken': idToken},
+        data: {'idToken': idToken, 'clientType': 'MOBILE'},
         options: challengeCookie != null
             ? Options(headers: {'Cookie': challengeCookie})
             : null,
@@ -322,6 +338,7 @@ class AuthProvider extends ChangeNotifier {
           'fullName': fullName?.trim(),
           'agreeTerms': agreeTerms,
           'password': password,
+          'clientType': 'MOBILE',
         },
         options: challengeCookie != null
             ? Options(headers: {'Cookie': challengeCookie})
@@ -790,7 +807,7 @@ class AuthProvider extends ChangeNotifier {
               phoneNumber?.trim().isEmpty == true ? null : phoneNumber?.trim(),
           'dateOfBirth':
               dateOfBirth?.trim().isEmpty == true ? null : dateOfBirth?.trim(),
-          'gender': gender?.trim().isEmpty == true ? null : gender?.trim(),
+          'gender': genderToBackendInt(gender),
         },
       );
 
@@ -826,6 +843,21 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
+  static DioMediaType? _imageMediaTypeFor(String fileName) {
+    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
+    switch (ext) {
+      case 'jpg':
+      case 'jpeg':
+        return DioMediaType('image', 'jpeg');
+      case 'png':
+        return DioMediaType('image', 'png');
+      case 'webp':
+        return DioMediaType('image', 'webp');
+      default:
+        return null;
+    }
+  }
+
   /// Tải ảnh đại diện dùng API AccountController (/api/account/avatar)
   Future<bool> uploadAccountAvatar(File imageFile) async {
     _isLoading = true;
@@ -834,16 +866,35 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       final fileName = imageFile.path.split(Platform.pathSeparator).last;
+      final mediaType = _imageMediaTypeFor(fileName);
+      if (mediaType == null) {
+        _errorMessage = 'Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+      if (imageFile.existsSync() && imageFile.lengthSync() > 2 * 1024 * 1024) {
+        _errorMessage = 'Ảnh đại diện vượt quá giới hạn 2 MB.';
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+
       final formData = FormData.fromMap({
         'File': await MultipartFile.fromFile(
           imageFile.path,
           filename: fileName,
+          contentType: mediaType,
         ),
       });
 
       final response = await _dio.post(
         ApiEndpoints.uploadAvatar,
         data: formData,
+        options: Options(
+          sendTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 30),
+        ),
       );
 
       if (response.statusCode == 200) {
@@ -861,6 +912,9 @@ class AuthProvider extends ChangeNotifier {
             accountStatus: _currentUser!.accountStatus,
             avatarUrl: avatarUrl,
             phoneNumber: _currentUser!.phoneNumber,
+            dateOfBirth: _currentUser!.dateOfBirth,
+            gender: _currentUser!.gender,
+            isEmailVerified: _currentUser!.isEmailVerified,
           );
           await _storage.saveCachedUser(jsonEncode(_currentUser!.toJson()));
         }
@@ -877,10 +931,21 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Đăng xuất & xóa Session
-  Future<void> logout() async {
+  /// Đồng bộ trạng thái khi refresh token thất bại (phiên hết hạn từ ApiClient)
+  void handleSessionExpired() {
+    if (_currentUser == null && !_isGuest) return;
+    _currentUser = null;
+    _isGuest = false;
+    _errorMessage = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    notifyListeners();
+  }
+
+  /// Đăng xuất & xóa Session (hỗ trợ đăng xuất thiết bị hiện tại hoặc tất cả thiết bị)
+  Future<void> logout({bool allDevices = false}) async {
     try {
-      await _dio.post(ApiEndpoints.logout);
+      await _dio.post(
+        allDevices ? ApiEndpoints.logoutAll : ApiEndpoints.logout,
+      );
     } catch (_) {
       // Bỏ qua lỗi mạng khi đăng xuất cục bộ
     }

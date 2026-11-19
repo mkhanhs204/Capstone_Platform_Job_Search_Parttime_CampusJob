@@ -11,21 +11,26 @@ class ApplicationProvider extends ChangeNotifier {
   Dio get _dio => _dioOverride ?? ApiClient().dio;
 
   List<ApplicationSummaryDto> _applications = [];
+  List<ApplicationSummaryDto> _confirmedApplications = [];
   List<OfferInboxItemDto> _offers = [];
   ApplicationDetailDto? _selectedApplication;
   OfferDetailDto? _selectedOfferDetail;
 
   bool _isLoading = false;
+  bool _isLoadingConfirmed = false;
   bool _isLoadingOffers = false;
   bool _isLoadingOfferDetail = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
   List<ApplicationSummaryDto> get applications => _applications;
+  List<ApplicationSummaryDto> get confirmedApplications =>
+      _confirmedApplications;
   List<OfferInboxItemDto> get offers => _offers;
   ApplicationDetailDto? get selectedApplication => _selectedApplication;
   OfferDetailDto? get selectedOfferDetail => _selectedOfferDetail;
   bool get isLoading => _isLoading;
+  bool get isLoadingConfirmed => _isLoadingConfirmed;
   bool get isLoadingOffers => _isLoadingOffers;
   bool get isLoadingOfferDetail => _isLoadingOfferDetail;
   bool get isSubmitting => _isSubmitting;
@@ -33,11 +38,62 @@ class ApplicationProvider extends ChangeNotifier {
 
   void clearState() {
     _applications = [];
+    _confirmedApplications = [];
     _offers = [];
     _selectedApplication = null;
     _selectedOfferDetail = null;
+    _isLoading = false;
+    _isLoadingConfirmed = false;
+    _isLoadingOffers = false;
+    _isLoadingOfferDetail = false;
+    _isSubmitting = false;
     _errorMessage = null;
     notifyListeners();
+  }
+
+  /// Lấy riêng danh sách đơn CONFIRMED cho Lịch làm việc (không ghi đè _applications / huy hiệu Offer)
+  Future<void> fetchConfirmedApplications() async {
+    _isLoadingConfirmed = true;
+    notifyListeners();
+
+    try {
+      final collected = <ApplicationSummaryDto>[];
+      int page = 1;
+      const pageSize = 50;
+      while (page <= 5) {
+        final response = await _dio.get(
+          ApiEndpoints.myApplications,
+          queryParameters: {
+            'status': 'CONFIRMED',
+            'pageNumber': page,
+            'pageSize': pageSize,
+          },
+        );
+        if (response.statusCode != 200 || response.data == null) break;
+        final raw = response.data;
+        final items = raw is List<dynamic>
+            ? raw
+            : (raw is Map<String, dynamic>
+                ? (raw['items'] as List<dynamic>? ?? [])
+                : <dynamic>[]);
+        collected.addAll(
+          items.map(
+            (e) => ApplicationSummaryDto.fromJson(e as Map<String, dynamic>),
+          ),
+        );
+        final hasNext = raw is Map<String, dynamic> &&
+            (raw['hasNextPage'] == true ||
+                ((raw['totalPages'] as num?)?.toInt() ?? 1) > page);
+        if (!hasNext || items.length < pageSize) break;
+        page++;
+      }
+      _confirmedApplications = collected;
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      _isLoadingConfirmed = false;
+      notifyListeners();
+    }
   }
 
   /// Lấy danh sách đơn ứng tuyển của Sinh viên

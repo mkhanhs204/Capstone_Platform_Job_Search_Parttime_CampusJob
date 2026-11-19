@@ -111,6 +111,51 @@ public class GetJobsListHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_ShouldFilterAndSortByEquivalentHourlyRate_AcrossSalaryTypes()
+    {
+        var fakeRepo = new FakeJobRepository();
+        // 1. Shift job: 140,000 VND / 4h shift = 35,000 VND/h
+        var shiftJob = CreateSampleJob(1, "Shift 35k/h", 140000m, false, 10.77, 106.68);
+        shiftJob.SalaryType = SalaryType.Shift;
+
+        // 2. Daily job: 240,000 VND / 8h day (2 shifts x 4h on same day) = 30,000 VND/h
+        var dailyJob = CreateSampleJob(2, "Daily 30k/h", 240000m, false, 10.77, 106.68);
+        dailyJob.SalaryType = SalaryType.Daily;
+        dailyJob.JobTimeSlots.Add(new JobTimeSlot
+        {
+            Id = 201,
+            JobId = 2,
+            WorkDate = dailyJob.JobTimeSlots.First().WorkDate,
+            StartTime = new TimeSpan(13, 0, 0),
+            EndTime = new TimeSpan(17, 0, 0),
+            Vacancies = 2,
+            Applications = new List<ApplicationEntity>()
+        });
+
+        // 3. Monthly job: 2,000,000 VND / 80h = 25,000 VND/h
+        var monthlyJob = CreateSampleJob(3, "Monthly 25k/h", 2000000m, false, 10.77, 106.68);
+        monthlyJob.SalaryType = SalaryType.Monthly;
+
+        // 4. Hourly job: 50,000 VND/h
+        var hourlyJob = CreateSampleJob(4, "Hourly 50k/h", 50000m, false, 10.77, 106.68);
+        hourlyJob.SalaryType = SalaryType.Hourly;
+
+        fakeRepo.JobsToReturn.AddRange([shiftJob, dailyJob, monthlyJob, hourlyJob]);
+
+        var handler = new GetJobsListHandler(fakeRepo, new FakeCurrentUser(null, false));
+
+        // Filter 28,000 - 40,000 VND/h => only Shift (35k/h) and Daily (30k/h) match!
+        var filtered = await handler.HandleAsync(new GetJobsListQuery(MinSalary: 28000m, MaxSalary: 40000m));
+        Assert.True(filtered.IsSuccess);
+        Assert.Equal([1L, 2L], filtered.Value.Items.Select(x => x.Id).OrderBy(x => x).ToArray());
+
+        // Sort desc by salary => Hourly 50k/h (4) > Shift 35k/h (1) > Daily 30k/h (2) > Monthly 25k/h (3)
+        var sorted = await handler.HandleAsync(new GetJobsListQuery(SortBy: "salary", SortOrder: "desc"));
+        Assert.True(sorted.IsSuccess);
+        Assert.Equal([4L, 1L, 2L, 3L], sorted.Value.Items.Select(x => x.Id).ToArray());
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldSortByDistance_WhenCoordinatesProvided()
     {
         // Arrange

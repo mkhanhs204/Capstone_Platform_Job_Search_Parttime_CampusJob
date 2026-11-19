@@ -20,6 +20,7 @@ class ApiEndpoints {
   // --- Auth ---
   static const String login = '/auth/login';
   static const String logout = '/auth/logout';
+  static const String logoutAll = '/auth/logout-all';
   static const String googleChallenge = '/auth/google/challenge';
   static const String googleLogin = '/auth/google/login';
   static const String googleComplete = '/auth/google/complete';
@@ -28,7 +29,6 @@ class ApiEndpoints {
   static const String resendOtp = '/auth/resend-otp';
   static const String me = '/account/profile';
   static const String forgotPassword = '/auth/forgot-password';
-  static const String verifyOtp = '/auth/verify-email';
   static const String resetPassword = '/auth/reset-password';
   static const String changePassword = '/auth/change-password';
   static const String refreshToken = '/auth/refresh-token';
@@ -106,7 +106,8 @@ class ApiEndpoints {
   static const String recruiterDashboard = '/dashboards/recruiter';
   static const String recruiterProfile = '/recruiters/me/profile';
   static const String recruiterVerification = '/recruiters/me/verification';
-  static const String recruiterEkyc = '/recruiters/me/ekyc';
+  static String recruiterVerificationDocumentAccess(int documentId) =>
+      '/recruiters/me/verification/documents/$documentId/access';
   static const String recruiterQuota = '/recruiters/me/quota';
   static const String recruiterQuotaHistory = '/recruiters/me/quota/history';
 

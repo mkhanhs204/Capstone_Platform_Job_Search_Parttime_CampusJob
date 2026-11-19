@@ -64,7 +64,6 @@ class RecruiterProfileDto {
   final String? citizenIdMasked;
   final String? verifiedFullName;
   final String? cccdExpiryDate;
-  final double? faceMatchScore;
   final String? verifiedAtUtc;
   final String? privacyConsentAtUtc;
 
@@ -84,7 +83,6 @@ class RecruiterProfileDto {
     this.citizenIdMasked,
     this.verifiedFullName,
     this.cccdExpiryDate,
-    this.faceMatchScore,
     this.verifiedAtUtc,
     this.privacyConsentAtUtc,
   });
@@ -110,7 +108,6 @@ class RecruiterProfileDto {
       citizenIdMasked: json['citizenIdMasked'] as String?,
       verifiedFullName: json['verifiedFullName'] as String?,
       cccdExpiryDate: json['cccdExpiryDate'] as String?,
-      faceMatchScore: (json['faceMatchScore'] as num?)?.toDouble(),
       verifiedAtUtc: json['verifiedAtUtc'] as String?,
       privacyConsentAtUtc: json['privacyConsentAtUtc'] as String?,
     );
@@ -159,6 +156,8 @@ class RecruiterVerificationRequestDto {
   final String? relationToJob;
   final String? recruitmentPurpose;
   final String? socialProfileUrl;
+  final String? backupContactPhone;
+  final String? citizenIdMaskedSnapshot;
   final String? storeName;
   final String? ownerOrManagerName;
   final String? householdTaxCode;
@@ -167,6 +166,7 @@ class RecruiterVerificationRequestDto {
   final String? brandName;
   final String? enterpriseTaxCode;
   final String? registeredHeadquartersAddress;
+  final String? branchAddress;
   final String? legalRepresentativeName;
   final String? companyWebsiteUrl;
   final String submittedAtUtc;
@@ -188,6 +188,8 @@ class RecruiterVerificationRequestDto {
     this.relationToJob,
     this.recruitmentPurpose,
     this.socialProfileUrl,
+    this.backupContactPhone,
+    this.citizenIdMaskedSnapshot,
     this.storeName,
     this.ownerOrManagerName,
     this.householdTaxCode,
@@ -196,6 +198,7 @@ class RecruiterVerificationRequestDto {
     this.brandName,
     this.enterpriseTaxCode,
     this.registeredHeadquartersAddress,
+    this.branchAddress,
     this.legalRepresentativeName,
     this.companyWebsiteUrl,
     this.submittedAtUtc = '',
@@ -223,6 +226,8 @@ class RecruiterVerificationRequestDto {
       relationToJob: json['relationToJob'] as String?,
       recruitmentPurpose: json['recruitmentPurpose'] as String?,
       socialProfileUrl: json['socialProfileUrl'] as String?,
+      backupContactPhone: json['backupContactPhone'] as String?,
+      citizenIdMaskedSnapshot: json['citizenIdMaskedSnapshot'] as String?,
       storeName: json['storeName'] as String?,
       ownerOrManagerName: json['ownerOrManagerName'] as String?,
       householdTaxCode: json['householdTaxCode'] as String?,
@@ -232,6 +237,7 @@ class RecruiterVerificationRequestDto {
       enterpriseTaxCode: json['enterpriseTaxCode'] as String?,
       registeredHeadquartersAddress:
           json['registeredHeadquartersAddress'] as String?,
+      branchAddress: json['branchAddress'] as String?,
       legalRepresentativeName: json['legalRepresentativeName'] as String?,
       companyWebsiteUrl: json['companyWebsiteUrl'] as String?,
       submittedAtUtc: (json['submittedAtUtc'] ?? '').toString(),
@@ -251,6 +257,7 @@ class RecruiterVerificationSummaryDto {
   final String? verifiedBadgeLabel;
   final String? verifiedTaxCode;
   final String? verifiedAtUtc;
+  final String? citizenIdMasked;
   final RecruiterVerificationRequestDto? latestRequest;
   final List<RecruiterVerificationRequestDto> history;
 
@@ -262,6 +269,7 @@ class RecruiterVerificationSummaryDto {
     this.verifiedBadgeLabel,
     this.verifiedTaxCode,
     this.verifiedAtUtc,
+    this.citizenIdMasked,
     this.latestRequest,
     this.history = const [],
   });
@@ -280,12 +288,28 @@ class RecruiterVerificationSummaryDto {
       verifiedBadgeLabel: json['verifiedBadgeLabel'] as String?,
       verifiedTaxCode: json['verifiedTaxCode'] as String?,
       verifiedAtUtc: json['verifiedAtUtc'] as String?,
+      citizenIdMasked: json['citizenIdMasked'] as String?,
       latestRequest: json['latestRequest'] is Map<String, dynamic>
           ? RecruiterVerificationRequestDto.fromJson(
               json['latestRequest'] as Map<String, dynamic>)
           : null,
       history: hist,
     );
+  }
+}
+
+String verificationDocumentTypeLabel(String docType) {
+  switch (docType.trim().toUpperCase()) {
+    case 'BUSINESS_LICENSE':
+      return 'Giấy ĐKDN / ĐKHKD';
+    case 'STOREFRONT_PHOTO':
+      return 'Ảnh biển hiệu / Cơ sở';
+    case 'AUTHORIZATION_LETTER':
+      return 'Giấy ủy quyền / Thẻ HR';
+    case 'REPRESENTATIVE_ID_CARD':
+      return 'Giấy tờ định danh / CCCD';
+    default:
+      return 'Tài liệu minh chứng khác';
   }
 }
 

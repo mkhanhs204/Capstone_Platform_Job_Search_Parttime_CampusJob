@@ -519,7 +519,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final isNotActivated = lowerMsg.contains('chưa được kích hoạt') ||
         lowerMsg.contains('not activated');
     final typedEmail = _usernameController.text.trim();
-    final canVerifyEmail = isNotActivated && typedEmail.contains('@');
+    final prefilledEmail = typedEmail.contains('@') ? typedEmail : '';
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -554,7 +554,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ],
           ),
-          if (canVerifyEmail) ...[
+          if (isNotActivated) ...[
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
@@ -570,21 +570,19 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 onPressed: authProvider.isLoading
                     ? null
-                    : () async {
-                        await authProvider.resendEmailOtp(typedEmail);
-                        if (!context.mounted) return;
+                    : () {
                         authProvider.clearError();
                         Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) =>
-                                VerifyEmailOtpScreen(email: typedEmail),
+                                VerifyEmailOtpScreen(email: prefilledEmail),
                           ),
                         );
                       },
                 icon: const Icon(Icons.mark_email_read_outlined, size: 16),
                 label: const Text(
-                  'Gửi lại mã & Xác thực OTP',
+                  'Kích hoạt tài khoản bằng OTP',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                 ),
               ),

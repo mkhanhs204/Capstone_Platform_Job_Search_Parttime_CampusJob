@@ -12,6 +12,7 @@ import '../../widgets/status_badge.dart';
 import '../notifications/notifications_screen.dart';
 import 'recruiter_candidate_detail_screen.dart';
 import 'recruiter_create_job_screen.dart';
+import 'recruiter_ekyc_screen.dart';
 import 'recruiter_job_detail_screen.dart';
 import 'recruiter_packages_screen.dart';
 
@@ -46,6 +47,7 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
     await Future.wait([
       rec.fetchDashboard(range: _range),
       rec.fetchRecruiterProfile(),
+      rec.fetchMyVerification(),
       context.read<NotificationProvider>().fetchNotifications(),
     ]);
   }
@@ -144,22 +146,75 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                   ),
                                 ),
                                 const Spacer(),
-                                if (rec.profile?.isVerified == true)
-                                  const Row(
-                                    children: [
-                                      Icon(Icons.verified_rounded,
-                                          size: 16, color: AppColors.aqua),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'eKYC đã xác minh',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                Builder(builder: (context) {
+                                  final summary = rec.verificationSummary;
+                                  final profile = rec.profile;
+                                  final isVerified =
+                                      summary?.isVerified == true ||
+                                          profile?.isVerified == true;
+                                  final activeStatus =
+                                      summary?.latestRequest?.status ??
+                                          summary?.verificationStatus ??
+                                          profile?.verificationStatus ??
+                                          (isVerified
+                                              ? 'VERIFIED'
+                                              : 'UNVERIFIED');
+                                  final badgeText = isVerified
+                                      ? (summary?.verifiedBadgeLabel ??
+                                          profile?.verifiedBadgeLabel ??
+                                          'Đã xác minh')
+                                      : activeStatus == 'PENDING_REVIEW'
+                                          ? 'Đang chờ duyệt'
+                                          : activeStatus == 'CHANGES_REQUESTED'
+                                              ? 'Cần bổ sung hồ sơ'
+                                              : 'Chưa xác minh';
+                                  return InkWell(
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const RecruiterEkycScreen(),
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            isVerified
+                                                ? Icons.verified_rounded
+                                                : activeStatus ==
+                                                        'PENDING_REVIEW'
+                                                    ? Icons
+                                                        .hourglass_top_rounded
+                                                    : Icons.shield_outlined,
+                                            size: 15,
+                                            color: isVerified
+                                                ? AppColors.aqua
+                                                : AppColors.sun,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            badgeText,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -223,7 +278,88 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                         ),
                       ),
 
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 14),
+
+                      // Verification Callout Banner (when not verified or has active review state)
+                      Builder(builder: (context) {
+                        final summary = rec.verificationSummary;
+                        final profile = rec.profile;
+                        final isVerified = summary?.isVerified == true ||
+                            profile?.isVerified == true;
+                        final activeStatus = summary?.latestRequest?.status ??
+                            summary?.verificationStatus ??
+                            profile?.verificationStatus ??
+                            (isVerified ? 'VERIFIED' : 'UNVERIFIED');
+                        if (isVerified && activeStatus == 'VERIFIED') {
+                          return const SizedBox.shrink();
+                        }
+                        final isPending = activeStatus == 'PENDING_REVIEW';
+                        final isChanges = activeStatus == 'CHANGES_REQUESTED';
+                        final isRevoked = activeStatus == 'REVOKED';
+                        final isRejected = activeStatus == 'REJECTED';
+                        final bg = isPending
+                            ? AppColors.sky
+                            : (isRejected || isRevoked)
+                                ? AppColors.errorLight
+                                : AppColors.warningLight;
+                        final iconColor = isPending
+                            ? AppColors.primary
+                            : (isRejected || isRevoked)
+                                ? AppColors.error
+                                : AppColors.sunDeep;
+                        final title = isPending
+                            ? 'Hồ sơ xác minh đang chờ Quản lý duyệt'
+                            : isChanges
+                                ? 'Quản lý yêu cầu bổ sung hồ sơ xác minh'
+                                : isRevoked
+                                    ? 'Huy hiệu xác minh đã bị thu hồi'
+                                    : isRejected
+                                        ? 'Hồ sơ xác minh chưa được duyệt'
+                                        : 'Xác minh nhà tuyển dụng để tăng độ tin cậy';
+                        final cta = isPending
+                            ? 'Xem'
+                            : isChanges
+                                ? 'Bổ sung'
+                                : 'Xác minh';
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Card(
+                            color: bg,
+                            child: ListTile(
+                              leading: Icon(
+                                isPending
+                                    ? Icons.hourglass_top_rounded
+                                    : Icons.verified_user_outlined,
+                                color: iconColor,
+                              ),
+                              title: Text(
+                                title,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                              subtitle: Text(
+                                summary?.latestRequest?.rejectionReason ??
+                                    summary?.latestRequest?.reviewNotes ??
+                                    'Hỗ trợ Cá nhân, Cửa hàng/Hộ kinh doanh và Doanh nghiệp.',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              trailing: FilledButton(
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const RecruiterEkycScreen(),
+                                  ),
+                                ),
+                                child: Text(cta),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
 
                       // KPI Grid
                       LayoutBuilder(

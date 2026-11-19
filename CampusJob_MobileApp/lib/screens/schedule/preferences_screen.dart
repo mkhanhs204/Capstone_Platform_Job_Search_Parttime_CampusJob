@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../providers/schedule_provider.dart';
+import '../../widgets/adaptive_role_shell.dart';
 
 class PreferencesScreen extends StatefulWidget {
   const PreferencesScreen({super.key});
@@ -13,12 +14,14 @@ class PreferencesScreen extends StatefulWidget {
 
 class _PreferencesScreenState extends State<PreferencesScreen> {
   double _maxDistanceKm = 10.0;
-  num? _expectedSalaryMin;
-  double _weightDistance = 0.30;
-  double _weightSalary = 0.30;
-  double _weightCategory = 0.20;
-  double _weightSchedule = 0.20;
+  bool _enableMinSalary = false;
+  double _minSalarySlider = 30000;
+  double _weightDistance = 1.0;
+  double _weightSalary = 1.0;
+  double _weightCategory = 1.0;
+  double _weightSchedule = 1.5;
   final Set<int> _selectedCategoryIds = {};
+  bool _loadedSuccessfully = false;
 
   @override
   void initState() {
@@ -28,47 +31,68 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     });
   }
 
-  void _loadPreferences() async {
+  Future<void> _loadPreferences() async {
     final scheduleProvider = context.read<ScheduleProvider>();
-    await scheduleProvider.fetchMyPreferences();
+    final ok = await scheduleProvider.fetchMyPreferences();
+    if (!mounted) return;
 
     final prefs = scheduleProvider.preferences;
-    if (prefs != null) {
-      var wd = prefs.weightDistance;
-      var ws = prefs.weightSalary;
-      var wc = prefs.weightCategory;
-      var wsch = prefs.weightSchedule;
-      final sum = wd + ws + wc + wsch;
-      if ((wd > 0.8 || ws > 0.8 || wc > 0.8 || wsch > 0.8) && sum > 0) {
-        wd = wd / sum;
-        ws = ws / sum;
-        wc = wc / sum;
-        wsch = wsch / sum;
-      }
+    if (ok && prefs != null) {
       setState(() {
-        _maxDistanceKm = prefs.maxDistanceKm.clamp(2.0, 30.0);
-        _expectedSalaryMin = prefs.expectedSalaryMin;
-        _weightDistance = wd.clamp(0.1, 0.8);
-        _weightSalary = ws.clamp(0.1, 0.8);
-        _weightCategory = wc.clamp(0.1, 0.8);
-        _weightSchedule = wsch.clamp(0.1, 0.8);
-        _selectedCategoryIds.clear();
-        for (final c in prefs.preferredCategories) {
-          _selectedCategoryIds.add(c.categoryId);
+        _loadedSuccessfully = true;
+        _maxDistanceKm = prefs.maxDistanceKm.clamp(1.0, 50.0);
+        if (prefs.expectedSalaryMin != null && prefs.expectedSalaryMin! > 0) {
+          _enableMinSalary = true;
+          _minSalarySlider =
+              prefs.expectedSalaryMin!.toDouble().clamp(20000.0, 100000.0);
+        } else {
+          _enableMinSalary = false;
         }
+        _weightDistance = prefs.weightDistance.clamp(0.0, 3.0);
+        _weightSalary = prefs.weightSalary.clamp(0.0, 3.0);
+        _weightCategory = prefs.weightCategory.clamp(0.0, 3.0);
+        _weightSchedule = prefs.weightSchedule.clamp(0.0, 3.0);
+        _selectedCategoryIds
+          ..clear()
+          ..addAll(prefs.preferredCategories.map((c) => c.categoryId));
       });
     }
   }
 
-  void _savePreferences() async {
+  void _resetDefaults() {
+    setState(() {
+      _maxDistanceKm = 10.0;
+      _enableMinSalary = false;
+      _minSalarySlider = 30000;
+      _weightDistance = 1.0;
+      _weightSalary = 1.0;
+      _weightCategory = 1.0;
+      _weightSchedule = 1.5;
+      _selectedCategoryIds.clear();
+    });
+  }
+
+  Future<void> _savePreferences() async {
+    final totalWeight =
+        _weightDistance + _weightSalary + _weightCategory + _weightSchedule;
+    if (totalWeight <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tổng trọng số ưu tiên phải lớn hơn 0.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
     final scheduleProvider = context.read<ScheduleProvider>();
     final success = await scheduleProvider.updatePreferences(
-      expectedSalaryMin: _expectedSalaryMin,
-      maxDistanceKm: _maxDistanceKm,
-      weightDistance: _weightDistance,
-      weightSalary: _weightSalary,
-      weightCategory: _weightCategory,
-      weightSchedule: _weightSchedule,
+      expectedSalaryMin: _enableMinSalary ? _minSalarySlider.round() : null,
+      maxDistanceKm: _maxDistanceKm.roundToDouble(),
+      weightDistance: double.parse(_weightDistance.toStringAsFixed(1)),
+      weightSalary: double.parse(_weightSalary.toStringAsFixed(1)),
+      weightCategory: double.parse(_weightCategory.toStringAsFixed(1)),
+      weightSchedule: double.parse(_weightSchedule.toStringAsFixed(1)),
       preferredCategoryIds: _selectedCategoryIds.toList(),
     );
 
@@ -82,7 +106,61 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
         ),
       );
       Navigator.pop(context);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            scheduleProvider.errorMessage ?? 'Không thể lưu tiêu chí tìm việc.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
+  }
+
+  int _pct(double w, double total) {
+    if (total <= 0) return 0;
+    return ((w / total) * 100).round();
+  }
+
+  Widget _buildWeightSlider({
+    required String label,
+    required double value,
+    required double total,
+    required Color color,
+    required ValueChanged<double> onChanged,
+  }) {
+    final pct = _pct(value, total);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            Text(
+              '${value.toStringAsFixed(1)} ($pct%)',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12.5,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          value: value,
+          min: 0.0,
+          max: 3.0,
+          divisions: 30,
+          activeColor: color,
+          onChanged: onChanged,
+        ),
+      ],
+    );
   }
 
   @override
@@ -90,193 +168,310 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     final scheduleProvider = context.watch<ScheduleProvider>();
     final availableCategories =
         scheduleProvider.preferences?.availableCategories ?? [];
+    final totalWeight =
+        _weightDistance + _weightSalary + _weightCategory + _weightSchedule;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tiêu chí tìm việc (Matching)'),
+        actions: [
+          if (_loadedSuccessfully)
+            TextButton(
+              onPressed: scheduleProvider.isSaving ? null : _resetDefaults,
+              child: const Text('Mặc định'),
+            ),
+        ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Khoảng cách tối đa (km)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Khoảng cách tối đa từ trường/nhà:',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                ),
-                Text(
-                  '${_maxDistanceKm.round()} km',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
-            Slider(
-              value: _maxDistanceKm,
-              min: 2,
-              max: 30,
-              divisions: 14,
-              activeColor: AppColors.primary,
-              onChanged: (val) {
-                setState(() => _maxDistanceKm = val);
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Lương kỳ vọng tối thiểu
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Mức lương kỳ vọng tối thiểu:',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                ),
-                Text(
-                  _expectedSalaryMin != null
-                      ? CurrencyFormatter.formatPerHour(_expectedSalaryMin)
-                      : 'Không yêu cầu',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
-            Slider(
-              value: (_expectedSalaryMin ?? 0).toDouble().clamp(0.0, 80000.0),
-              min: 0,
-              max: 80000,
-              divisions: 8,
-              activeColor: AppColors.secondary,
-              onChanged: (val) {
-                setState(() => _expectedSalaryMin = val > 0 ? val.round() : null);
-              },
-            ),
-            const SizedBox(height: 20),
-
-            // Trọng số Matching Engine BF-05
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.primaryContainer.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.primaryContainer),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Ưu tiên gợi ý việc làm phù hợp',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                      color: AppColors.primaryDark,
+      body: scheduleProvider.isLoadingPreferences && !_loadedSuccessfully
+          ? const Center(child: CircularProgressIndicator())
+          : (scheduleProvider.preferencesError != null && !_loadedSuccessfully)
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline_rounded,
+                            size: 48, color: AppColors.error),
+                        const SizedBox(height: 12),
+                        Text(
+                          scheduleProvider.preferencesError!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: _loadPreferences,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Thử lại'),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Điều chỉnh mức độ ưu tiên giữa khoảng cách, lương, ngành nghề và lịch rảnh:',
-                    style: TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 12),
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadPreferences,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 16),
+                    child: ResponsiveContainer(
+                      maxWidth: 760,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Khoảng cách tối đa (1..50 km)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Khoảng cách tối đa từ trường/nhà:',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w700, fontSize: 14),
+                              ),
+                              Text(
+                                '${_maxDistanceKm.round()} km',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Slider(
+                            value: _maxDistanceKm,
+                            min: 1,
+                            max: 50,
+                            divisions: 49,
+                            activeColor: AppColors.primary,
+                            onChanged: (val) {
+                              setState(() => _maxDistanceKm = val);
+                            },
+                          ),
+                          const SizedBox(height: 12),
 
-                  // Trọng số khoảng cách
-                  Text('Ưu tiên Khoảng cách gần: ${(_weightDistance * 100).round()}%'),
-                  Slider(
-                    value: _weightDistance,
-                    min: 0.1,
-                    max: 0.8,
-                    activeColor: AppColors.primary,
-                    onChanged: (v) => setState(() => _weightDistance = v),
-                  ),
+                          // Lương kỳ vọng tối thiểu
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            value: _enableMinSalary,
+                            onChanged: (v) =>
+                                setState(() => _enableMinSalary = v),
+                            title: const Text(
+                              'Đặt mức lương tối thiểu (quy đổi giờ)',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 14),
+                            ),
+                            subtitle: Text(
+                              _enableMinSalary
+                                  ? CurrencyFormatter.formatPerHour(
+                                      _minSalarySlider.round())
+                                  : 'Không giới hạn mức lương tối thiểu',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                          if (_enableMinSalary)
+                            Slider(
+                              value: _minSalarySlider,
+                              min: 20000,
+                              max: 100000,
+                              divisions: 16,
+                              activeColor: AppColors.secondary,
+                              onChanged: (val) {
+                                setState(() => _minSalarySlider = val);
+                              },
+                            ),
+                          const SizedBox(height: 16),
 
-                  // Trọng số lương
-                  Text('Ưu tiên Mức lương cao: ${(_weightSalary * 100).round()}%'),
-                  Slider(
-                    value: _weightSalary,
-                    min: 0.1,
-                    max: 0.8,
-                    activeColor: AppColors.secondary,
-                    onChanged: (v) => setState(() => _weightSalary = v),
-                  ),
+                          // Trọng số Matching Engine (thang 0.0 - 3.0 đồng bộ Web & Backend)
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryContainer
+                                  .withValues(alpha: 0.3),
+                              borderRadius: BorderRadius.circular(14),
+                              border:
+                                  Border.all(color: AppColors.primaryContainer),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Trọng số ưu tiên Matching (thang 0.0 – 3.0)',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14.5,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Hệ thống tự chuẩn hóa tỉ lệ % theo tổng 4 yếu tố. Đặt 0.0 nếu muốn bỏ qua yếu tố đó.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                // Normalized 4-color bar
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: SizedBox(
+                                    height: 10,
+                                    child: totalWeight > 0
+                                        ? Row(
+                                            children: [
+                                              if (_weightDistance > 0)
+                                                Expanded(
+                                                  flex: (_weightDistance * 100)
+                                                      .round(),
+                                                  child: Container(
+                                                      color: AppColors.primary),
+                                                ),
+                                              if (_weightSalary > 0)
+                                                Expanded(
+                                                  flex: (_weightSalary * 100)
+                                                      .round(),
+                                                  child: Container(
+                                                      color:
+                                                          AppColors.secondary),
+                                                ),
+                                              if (_weightCategory > 0)
+                                                Expanded(
+                                                  flex: (_weightCategory * 100)
+                                                      .round(),
+                                                  child: Container(
+                                                      color: AppColors.warning),
+                                                ),
+                                              if (_weightSchedule > 0)
+                                                Expanded(
+                                                  flex: (_weightSchedule * 100)
+                                                      .round(),
+                                                  child: Container(
+                                                      color: AppColors.success),
+                                                ),
+                                            ],
+                                          )
+                                        : Container(color: AppColors.errorLight),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                _buildWeightSlider(
+                                  label: 'Khoảng cách gần',
+                                  value: _weightDistance,
+                                  total: totalWeight,
+                                  color: AppColors.primary,
+                                  onChanged: (v) =>
+                                      setState(() => _weightDistance = v),
+                                ),
+                                _buildWeightSlider(
+                                  label: 'Mức lương cao',
+                                  value: _weightSalary,
+                                  total: totalWeight,
+                                  color: AppColors.secondary,
+                                  onChanged: (v) =>
+                                      setState(() => _weightSalary = v),
+                                ),
+                                _buildWeightSlider(
+                                  label: 'Đúng ngành nghề',
+                                  value: _weightCategory,
+                                  total: totalWeight,
+                                  color: AppColors.warning,
+                                  onChanged: (v) =>
+                                      setState(() => _weightCategory = v),
+                                ),
+                                _buildWeightSlider(
+                                  label: 'Khớp lịch rảnh',
+                                  value: _weightSchedule,
+                                  total: totalWeight,
+                                  color: AppColors.success,
+                                  onChanged: (v) =>
+                                      setState(() => _weightSchedule = v),
+                                ),
+                                if (totalWeight <= 0)
+                                  const Text(
+                                    'Vui lòng chọn ít nhất một yếu tố lớn hơn 0.0.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.error,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
 
-                  // Trọng số ngành nghề
-                  Text('Ưu tiên Đúng ngành nghề: ${(_weightCategory * 100).round()}%'),
-                  Slider(
-                    value: _weightCategory,
-                    min: 0.1,
-                    max: 0.8,
-                    activeColor: AppColors.warning,
-                    onChanged: (v) => setState(() => _weightCategory = v),
-                  ),
+                          // Danh mục ngành nghề quan tâm
+                          if (availableCategories.isNotEmpty) ...[
+                            const Text(
+                              'Ngành nghề ưu tiên tìm kiếm:',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 14),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: availableCategories.map((c) {
+                                final isSelected = _selectedCategoryIds
+                                    .contains(c.categoryId);
+                                return FilterChip(
+                                  label: Text(c.name),
+                                  selected: isSelected,
+                                  selectedColor: AppColors.primary,
+                                  checkmarkColor: Colors.white,
+                                  labelStyle: TextStyle(
+                                    color: isSelected
+                                        ? Colors.white
+                                        : AppColors.textPrimary,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                  onSelected: (val) {
+                                    setState(() {
+                                      if (val) {
+                                        _selectedCategoryIds.add(c.categoryId);
+                                      } else {
+                                        _selectedCategoryIds
+                                            .remove(c.categoryId);
+                                      }
+                                    });
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                          const SizedBox(height: 24),
 
-                  // Trọng số lịch rảnh
-                  Text('Ưu tiên Khớp lịch rảnh: ${(_weightSchedule * 100).round()}%'),
-                  Slider(
-                    value: _weightSchedule,
-                    min: 0.1,
-                    max: 0.8,
-                    activeColor: AppColors.success,
-                    onChanged: (v) => setState(() => _weightSchedule = v),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Danh mục ngành nghề quan tâm
-            if (availableCategories.isNotEmpty) ...[
-              const Text(
-                'Ngành nghề ưu tiên tìm kiếm:',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: availableCategories.map((c) {
-                  final isSelected =
-                      _selectedCategoryIds.contains(c.categoryId);
-                  return FilterChip(
-                    label: Text(c.name),
-                    selected: isSelected,
-                    selectedColor: AppColors.primary,
-                    checkmarkColor: Colors.white,
-                    labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : AppColors.textPrimary,
-                      fontWeight:
-                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed: (scheduleProvider.isSaving ||
+                                      !_loadedSuccessfully ||
+                                      totalWeight <= 0)
+                                  ? null
+                                  : _savePreferences,
+                              child: scheduleProvider.isSaving
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text('Lưu tiêu chí tìm việc'),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    onSelected: (val) {
-                      setState(() {
-                        if (val) {
-                          _selectedCategoryIds.add(c.categoryId);
-                        } else {
-                          _selectedCategoryIds.remove(c.categoryId);
-                        }
-                      });
-                    },
-                  );
-                }).toList(),
-              ),
-            ],
-            const SizedBox(height: 24),
-
-            ElevatedButton(
-              onPressed: scheduleProvider.isSaving ? null : _savePreferences,
-              child: scheduleProvider.isSaving
-                  ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text('Lưu tiêu chí tìm việc'),
-            ),
-          ],
-        ),
-      ),
+                  ),
+                ),
     );
   }
 }

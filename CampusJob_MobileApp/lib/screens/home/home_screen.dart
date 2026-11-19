@@ -2,8 +2,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
 import '../../core/services/location_service.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/date_formatter.dart';
 import '../../models/job_model.dart';
 import '../../models/preference_model.dart';
 import '../../providers/auth_provider.dart';
@@ -107,27 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final m in jobProvider.matchingJobs) {
       if (seenIds.add(m.jobId)) {
         items.add(
-          JobSummaryDto(
-            id: m.jobId,
-            title: m.title,
-            companyName: m.companyName,
-            companyAvatarUrl: m.companyAvatarUrl,
-            categoryId: 0,
-            categoryName: m.category,
-            address: m.address ?? '',
-            latitude: 0,
-            longitude: 0,
-            salaryPerHour: m.salaryPerHour,
-            salaryType: m.salaryType,
-            salary: m.salary,
-            salaryDisplay: m.salaryDisplay,
-            urgent: m.urgent,
-            distanceKm: m.distanceKm > 0 ? m.distanceKm : null,
-            availableShiftsCount: m.availableShiftsCount,
-            matchScore: m.matchScore,
-            jobType: m.jobType,
-            isRemote: m.isRemote,
-          ),
+          m.toJobSummary(isSaved: jobProvider.isJobSaved(m.jobId)),
         );
       }
     }
@@ -198,11 +180,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     controller: _searchController,
                     onSubmitted: _handleSearchSubmit,
                     onOpenFilters: () async {
-                      await showModalBottomSheet(
+                      final applied = await showModalBottomSheet<bool>(
                         context: context,
                         isScrollControlled: true,
                         builder: (_) => const JobFilterSheet(),
                       );
+                      if (applied == true && mounted) {
+                        widget.onOpenSearch();
+                      }
                     },
                   ),
                   const SizedBox(height: 14),
@@ -367,7 +352,7 @@ class _HomeHeader extends StatelessWidget {
             child: ClipOval(
               child: avatarUrl != null && avatarUrl!.isNotEmpty
                   ? CachedNetworkImage(
-                      imageUrl: avatarUrl!,
+                      imageUrl: ApiClient.resolveMediaUrl(avatarUrl!),
                       fit: BoxFit.cover,
                       errorWidget: (_, _, _) => Image.asset(
                         'assets/images/illustrations/avatar_chibi_boy.png',
@@ -1168,12 +1153,20 @@ class _HomeJobCard extends StatelessWidget {
   });
 
   String _formatShiftTime(JobSummaryDto job) {
-    final start = job.nextStartTime?.trim() ?? '';
-    final end = job.nextEndTime?.trim() ?? '';
-    if (start.isNotEmpty && end.isNotEmpty) {
-      final sShort = start.length >= 5 ? start.substring(0, 5) : start;
-      final eShort = end.length >= 5 ? end.substring(0, 5) : end;
-      return 'Ca làm ($sShort – $eShort)';
+    if (job.jobType == 3) {
+      return job.deadline != null && job.deadline!.isNotEmpty
+          ? 'Hạn: ${DateFormatter.formatDate(job.deadline)}'
+          : 'Dự án / Freelance';
+    }
+    if (job.jobType == 2) {
+      return 'Part-time định kỳ';
+    }
+    final shift = DateFormatter.formatShiftDuration(
+      job.nextStartTime,
+      job.nextEndTime,
+    );
+    if (shift.isNotEmpty) {
+      return 'Ca làm ($shift)';
     }
     if (job.availableShiftsCount > 0) {
       return '${job.availableShiftsCount} ca đang mở';
@@ -1183,9 +1176,12 @@ class _HomeJobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logoUrl = (job.coverImageUrl?.isNotEmpty == true)
+    final rawLogoUrl = (job.coverImageUrl?.isNotEmpty == true)
         ? job.coverImageUrl
         : job.companyAvatarUrl;
+    final logoUrl = (rawLogoUrl != null && rawLogoUrl.isNotEmpty)
+        ? ApiClient.resolveMediaUrl(rawLogoUrl)
+        : null;
 
     return Card(
       elevation: 0,
@@ -1221,44 +1217,44 @@ class _HomeJobCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      job.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
+                        Flexible(
                           child: Text(
-                            job.title,
-                            maxLines: 2,
+                            job.companyName,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.navy,
-                              height: 1.25,
+                              fontSize: 11.5,
+                              color: AppColors.textSecondary,
                             ),
                           ),
                         ),
                         if (job.isCompanyVerified) ...[
                           const SizedBox(width: 4),
-                          const Padding(
-                            padding: EdgeInsets.only(top: 2),
-                            child: Icon(
+                          Tooltip(
+                            message:
+                                job.verificationBadgeLabel ?? 'Đã xác minh',
+                            child: const Icon(
                               Icons.verified_rounded,
-                              size: 14,
+                              size: 13.5,
                               color: AppColors.primary,
                             ),
                           ),
                         ],
                       ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      job.companyName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.textSecondary,
-                      ),
                     ),
                     const SizedBox(height: 6),
                     Wrap(
@@ -1295,6 +1291,44 @@ class _HomeJobCard extends StatelessWidget {
                               ],
                             ),
                           ),
+                        if (job.matchScore != null && job.matchScore! > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryContainer,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Phù hợp ${(job.matchScore! <= 1.0 ? job.matchScore! * 100 : job.matchScore!).round().clamp(0, 100)}%',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        if (job.isRemote)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.mint,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              'Từ xa',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.success,
+                              ),
+                            ),
+                          ),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
@@ -1305,7 +1339,7 @@ class _HomeJobCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            job.isRemote ? 'Từ xa' : job.categoryName,
+                            job.categoryName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -1344,24 +1378,36 @@ class _HomeJobCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        const Icon(
-                          Icons.location_on_outlined,
+                        Icon(
+                          job.isRemote
+                              ? Icons.laptop_mac_rounded
+                              : Icons.location_on_outlined,
                           size: 12.5,
-                          color: AppColors.textMuted,
+                          color: job.isRemote
+                              ? AppColors.success
+                              : AppColors.textMuted,
                         ),
                         const SizedBox(width: 3),
                         Expanded(
                           child: Text(
-                            job.distanceKm != null
-                                ? LocationService.formatDistance(job.distanceKm)
-                                : (job.address.isNotEmpty
-                                    ? job.address
-                                    : 'Linh hoạt'),
+                            job.isRemote
+                                ? 'Online / Từ xa'
+                                : job.distanceKm != null
+                                    ? LocationService.formatDistance(
+                                        job.distanceKm)
+                                    : (job.address.isNotEmpty
+                                        ? job.address
+                                        : 'Linh hoạt'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: AppColors.textSecondary,
+                              color: job.isRemote
+                                  ? AppColors.success
+                                  : AppColors.textSecondary,
+                              fontWeight: job.isRemote
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
                             ),
                           ),
                         ),

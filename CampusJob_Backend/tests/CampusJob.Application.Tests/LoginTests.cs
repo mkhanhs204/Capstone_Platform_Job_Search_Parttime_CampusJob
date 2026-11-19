@@ -139,6 +139,61 @@ public class LoginTests
         Assert.Equal("student100@campusjob.vn", fakeSessionService.ClearedFailedLoginEmail);
     }
 
+    [Theory]
+    [InlineData("ADMIN")]
+    [InlineData("MANAGER")]
+    [InlineData("STAFF")]
+    public async Task HandleAsync_ShouldRejectDisallowedRolesWith403_WhenClientTypeIsMobile(string roleName)
+    {
+        var user = CreateActiveUser();
+        user.Role = new Role { Id = 99, Name = roleName };
+        var audit = new RecordingAudit();
+        var fakeSessionService = new FakeAuthSessionService();
+        var handler = new LoginHandler(
+            new FakeUserRepository { ExistingUser = user },
+            new FakePasswordHasher(),
+            new FakeTokenService(),
+            fakeSessionService,
+            audit);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new LoginCommand
+        {
+            Email = user.Email,
+            Password = "Password@123",
+            ClientType = "MOBILE"
+        }));
+
+        Assert.Equal(ErrorCode.MobileRoleNotAllowed, ex.ErrorCode);
+        Assert.Null(fakeSessionService.CreatedSession);
+        var log = Assert.Single(audit.Logs);
+        Assert.Equal(403, log.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("ADMIN")]
+    [InlineData("MANAGER")]
+    public async Task HandleAsync_ShouldAllowAdminAndManager_WhenClientTypeIsWeb(string roleName)
+    {
+        var user = CreateActiveUser();
+        user.Role = new Role { Id = 99, Name = roleName };
+        var fakeSessionService = new FakeAuthSessionService();
+        var handler = new LoginHandler(
+            new FakeUserRepository { ExistingUser = user },
+            new FakePasswordHasher(),
+            new FakeTokenService(),
+            fakeSessionService);
+
+        var result = await handler.HandleAsync(new LoginCommand
+        {
+            Email = user.Email,
+            Password = "Password@123",
+            ClientType = "WEB"
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("WEB", fakeSessionService.CreatedSession?.ClientType);
+    }
+
 
 
     [Theory]

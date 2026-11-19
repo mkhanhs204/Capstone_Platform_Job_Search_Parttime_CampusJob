@@ -53,10 +53,12 @@ class _SavedJobsScreenState extends State<SavedJobsScreen> {
 
     switch (_sortBy) {
       case 'salary-desc':
-        filtered.sort((a, b) => (b.salary ?? 0).compareTo(a.salary ?? 0));
+        filtered.sort((a, b) => (b.salary ?? b.salaryPerHour ?? 0)
+            .compareTo(a.salary ?? a.salaryPerHour ?? 0));
         break;
       case 'salary-asc':
-        filtered.sort((a, b) => (a.salary ?? 0).compareTo(b.salary ?? 0));
+        filtered.sort((a, b) => (a.salary ?? a.salaryPerHour ?? 0)
+            .compareTo(b.salary ?? b.salaryPerHour ?? 0));
         break;
       case 'title':
         filtered.sort((a, b) => a.title.compareTo(b.title));
@@ -86,22 +88,28 @@ class _SavedJobsScreenState extends State<SavedJobsScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: () => jobProvider.fetchSavedJobs(),
-        child: jobProvider.isLoading
+        child: jobProvider.isLoadingSaved && allSaved.isEmpty
             ? const Center(child: CircularProgressIndicator())
             : allSaved.isEmpty
-                ? EmptyState(
-                    icon: Icons.bookmark_border,
-                    title: 'Chưa có việc làm nào được lưu',
-                    description:
-                        'Nhấn vào biểu tượng bookmark trên thẻ việc làm để lưu lại và ứng tuyển sau.',
-                    buttonText: 'Khám phá ngay',
-                    onButtonPressed: () {
-                      if (widget.onExploreJobs != null) {
-                        widget.onExploreJobs!();
-                      } else if (Navigator.canPop(context)) {
-                        Navigator.pop(context);
-                      }
-                    },
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(vertical: 48),
+                    children: [
+                      EmptyState(
+                        icon: Icons.bookmark_border,
+                        title: 'Chưa có việc làm nào được lưu',
+                        description:
+                            'Nhấn vào biểu tượng bookmark trên thẻ việc làm để lưu lại và ứng tuyển sau.',
+                        buttonText: 'Khám phá ngay',
+                        onButtonPressed: () {
+                          if (widget.onExploreJobs != null) {
+                            widget.onExploreJobs!();
+                          } else if (Navigator.canPop(context)) {
+                            Navigator.pop(context);
+                          }
+                        },
+                      ),
+                    ],
                   )
                 : Column(
                     children: [

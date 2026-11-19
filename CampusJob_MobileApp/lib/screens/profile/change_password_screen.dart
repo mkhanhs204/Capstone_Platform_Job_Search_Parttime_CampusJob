@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../providers/application_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/community_provider.dart';
+import '../../providers/job_provider.dart';
+import '../../providers/notification_provider.dart';
+import '../../providers/profile_provider.dart';
+import '../../providers/recruiter_provider.dart';
+import '../../providers/schedule_provider.dart';
 import '../../widgets/custom_text_field.dart';
-import '../auth/login_screen.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -70,16 +76,21 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           _successMessage = result.message;
         });
       } else {
+        context.read<JobProvider>().clearState();
+        context.read<ApplicationProvider>().clearState();
+        context.read<ScheduleProvider>().clearState();
+        context.read<ProfileProvider>().clearState();
+        context.read<RecruiterProvider>().clearState();
+        context.read<CommunityProvider>().clearState();
+        context.read<NotificationProvider>().clearState();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(result.message),
             backgroundColor: AppColors.success,
           ),
         );
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
-          (route) => false,
-        );
+        Navigator.of(context, rootNavigator: true)
+            .popUntil((route) => route.isFirst);
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(

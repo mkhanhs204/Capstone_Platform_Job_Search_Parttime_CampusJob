@@ -5,6 +5,7 @@ import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
 import '../models/preference_model.dart';
 import '../models/recruiter_model.dart';
+import '../models/user_model.dart';
 
 class RecruiterProvider extends ChangeNotifier {
   RecruiterProvider({Dio? dio}) : _dioOverride = dio;
@@ -53,17 +54,20 @@ class RecruiterProvider extends ChangeNotifier {
   String? _jobsError;
   String? _candidatesError;
   String? _dashboardError;
+  String? _verificationError;
 
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
   String? get jobsError => _jobsError;
   String? get candidatesError => _candidatesError;
   String? get dashboardError => _dashboardError;
+  String? get verificationError => _verificationError;
 
   void clearState() {
     _jobsError = null;
     _candidatesError = null;
     _dashboardError = null;
+    _verificationError = null;
     _dashboard = null;
     _profile = null;
     _verificationSummary = null;
@@ -676,6 +680,7 @@ class RecruiterProvider extends ChangeNotifier {
   }
 
   Future<void> fetchMyVerification() async {
+    _verificationError = null;
     try {
       final res = await _dio.get(ApiEndpoints.recruiterVerification);
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
@@ -683,8 +688,9 @@ class RecruiterProvider extends ChangeNotifier {
             res.data as Map<String, dynamic>);
         notifyListeners();
       }
-    } catch (_) {
-      // Fallback gracefully if verification summary isn't available yet
+    } catch (e) {
+      _verificationError = ApiClient.extractErrorMessage(e);
+      notifyListeners();
     }
   }
 
@@ -746,6 +752,7 @@ class RecruiterProvider extends ChangeNotifier {
     String? relationToJob,
     String? recruitmentPurpose,
     String? socialProfileUrl,
+    String? backupContactPhone,
     String? declaredCitizenId,
     String? storeName,
     String? ownerOrManagerName,
@@ -755,6 +762,7 @@ class RecruiterProvider extends ChangeNotifier {
     String? brandName,
     String? enterpriseTaxCode,
     String? registeredHeadquartersAddress,
+    String? branchAddress,
     String? legalRepresentativeName,
     String? companyWebsiteUrl,
     List<MapEntry<File, String>> documents = const [],
@@ -781,6 +789,7 @@ class RecruiterProvider extends ChangeNotifier {
       addOpt('RelationToJob', relationToJob);
       addOpt('RecruitmentPurpose', recruitmentPurpose);
       addOpt('SocialProfileUrl', socialProfileUrl);
+      addOpt('BackupContactPhone', backupContactPhone);
       addOpt('DeclaredCitizenId', declaredCitizenId);
       addOpt('StoreName', storeName);
       addOpt('OwnerOrManagerName', ownerOrManagerName);
@@ -790,6 +799,7 @@ class RecruiterProvider extends ChangeNotifier {
       addOpt('BrandName', brandName);
       addOpt('EnterpriseTaxCode', enterpriseTaxCode);
       addOpt('RegisteredHeadquartersAddress', registeredHeadquartersAddress);
+      addOpt('BranchAddress', branchAddress);
       addOpt('LegalRepresentativeName', legalRepresentativeName);
       addOpt('CompanyWebsiteUrl', companyWebsiteUrl);
 
@@ -808,6 +818,10 @@ class RecruiterProvider extends ChangeNotifier {
       final res = await _dio.post(
         ApiEndpoints.recruiterVerification,
         data: formData,
+        options: Options(
+          sendTimeout: const Duration(seconds: 60),
+          receiveTimeout: const Duration(seconds: 60),
+        ),
       );
       if (res.statusCode == 200 || res.statusCode == 201) {
         await Future.wait([fetchRecruiterProfile(), fetchMyVerification()]);
@@ -824,48 +838,26 @@ class RecruiterProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Gửi xác minh eKYC doanh nghiệp (POST /api/recruiters/me/ekyc)
-  Future<bool> verifyRecruiterEkyc({
-    required File cardImage,
-    required File selfieImage,
-    String? declaredIdNumber,
-    String? declaredFullName,
+  /// Lấy URL ký tạm thời để xem lại tệp minh chứng xác minh đã nộp
+  Future<String?> getVerificationDocumentAccessUrl(
+    int documentId, {
+    bool download = false,
   }) async {
-    _isSubmitting = true;
     _errorMessage = null;
-    notifyListeners();
-
     try {
-      final formData = FormData.fromMap({
-        'CardImage': await MultipartFile.fromFile(
-          cardImage.path,
-          filename: cardImage.path.split(Platform.pathSeparator).last,
-        ),
-        'SelfieImage': await MultipartFile.fromFile(
-          selfieImage.path,
-          filename: selfieImage.path.split(Platform.pathSeparator).last,
-        ),
-        'AgreePrivacyPolicy': true,
-        if (declaredIdNumber != null && declaredIdNumber.trim().isNotEmpty)
-          'DeclaredIdNumber': declaredIdNumber.trim(),
-        if (declaredFullName != null && declaredFullName.trim().isNotEmpty)
-          'DeclaredFullName': declaredFullName.trim(),
-      });
-
-      final res = await _dio.post(ApiEndpoints.recruiterEkyc, data: formData);
-      if (res.statusCode == 200) {
-        await fetchRecruiterProfile();
-        _isSubmitting = false;
-        notifyListeners();
-        return true;
+      final res = await _dio.get(
+        ApiEndpoints.recruiterVerificationDocumentAccess(documentId),
+        queryParameters: {'download': download},
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        final url = (res.data['url'] ?? '').toString().trim();
+        if (url.isNotEmpty) return url;
       }
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
+      notifyListeners();
     }
-
-    _isSubmitting = false;
-    notifyListeners();
-    return false;
+    return null;
   }
 
   /// Danh sách gói đăng tin & lịch sử giao dịch
@@ -973,11 +965,11 @@ class RecruiterProvider extends ChangeNotifier {
         ApiEndpoints.accountProfile,
         data: {
           'fullName': fullName.trim(),
-          if (phoneNumber != null && phoneNumber.trim().isNotEmpty)
-            'phoneNumber': phoneNumber.trim(),
-          if (dateOfBirth != null && dateOfBirth.trim().isNotEmpty)
-            'dateOfBirth': dateOfBirth.trim(),
-          if (gender != null && gender.trim().isNotEmpty) 'gender': gender,
+          'phoneNumber':
+              phoneNumber?.trim().isEmpty == true ? null : phoneNumber?.trim(),
+          'dateOfBirth':
+              dateOfBirth?.trim().isEmpty == true ? null : dateOfBirth?.trim(),
+          'gender': genderToBackendInt(gender),
         },
       );
       if (res.statusCode == 200 || res.statusCode == 204) {

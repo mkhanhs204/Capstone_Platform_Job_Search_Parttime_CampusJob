@@ -56,14 +56,18 @@ public sealed class GoogleAuthController(
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] GoogleLoginCommand command, CancellationToken cancellationToken)
-        => Respond(await loginHandler.HandleAsync(command, Request.Cookies[ChallengeCookieName], cancellationToken));
+        => Respond(
+            await loginHandler.HandleAsync(command, Request.Cookies[ChallengeCookieName], cancellationToken),
+            string.Equals(command.ClientType?.Trim(), "MOBILE", StringComparison.OrdinalIgnoreCase));
 
     [HttpPost("complete")]
     [AllowAnonymous]
     public async Task<IActionResult> Complete([FromBody] CompleteGoogleLoginCommand command, CancellationToken cancellationToken)
-        => Respond(await completeHandler.HandleAsync(command, Request.Cookies[ChallengeCookieName], cancellationToken));
+        => Respond(
+            await completeHandler.HandleAsync(command, Request.Cookies[ChallengeCookieName], cancellationToken),
+            string.Equals(command.ClientType?.Trim(), "MOBILE", StringComparison.OrdinalIgnoreCase));
 
-    private IActionResult Respond(GoogleSignInResultDto result)
+    private IActionResult Respond(GoogleSignInResultDto result, bool isMobile)
     {
         Response.Headers["Cache-Control"] = "no-store";
         if (result.Auth is { } auth)
@@ -78,6 +82,20 @@ public sealed class GoogleAuthController(
             {
                 HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/"
             });
+            if (isMobile)
+            {
+                return Ok(new
+                {
+                    result.Status,
+                    Session = new
+                    {
+                        auth.AccessToken,
+                        auth.RefreshToken,
+                        auth.ExpiresInSeconds,
+                        auth.User
+                    }
+                });
+            }
             return Ok(new { result.Status, Session = new { auth.AccessToken, auth.ExpiresInSeconds, auth.User } });
         }
         if (result.Ticket is not null && Request.Cookies[ChallengeCookieName] is { } binding)
