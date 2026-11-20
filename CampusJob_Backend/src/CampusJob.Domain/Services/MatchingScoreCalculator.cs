@@ -145,14 +145,30 @@ public class MatchingScoreCalculator
         else if (scheduleScore >= 0.70)
             highlights.Add("Khớp phần lớn thời gian rảnh");
 
-        // 5. Tính điểm trung bình có trọng số (Weighted Score)
-        var totalWeight = weightDistance + weightSalary + weightCategory + weightSchedule;
-        if (totalWeight <= 0) totalWeight = 1.0;
+        // 5. Tính điểm trung bình có trọng số theo Dynamic Weight Re-normalization:
+        // Loại bỏ hoàn toàn tiêu chí không áp dụng (Remote -> bỏ khoảng cách; ProjectDeadline -> bỏ lịch cố định)
+        // khỏi cả tử số và mẫu số để tránh bơm điểm ảo (score inflation).
+        var effectiveWeightDistance = isRemote ? 0.0 : Math.Max(0.0, weightDistance);
+        var effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : Math.Max(0.0, weightSchedule);
+        var effectiveWeightSalary = Math.Max(0.0, weightSalary);
+        var effectiveWeightCategory = Math.Max(0.0, weightCategory);
 
-        var weightedSum = (distanceScore * weightDistance) +
-                          (salaryScore * weightSalary) +
-                          (categoryScore * weightCategory) +
-                          (scheduleScore * weightSchedule);
+        var totalWeight = effectiveWeightDistance + effectiveWeightSalary + effectiveWeightCategory + effectiveWeightSchedule;
+        if (totalWeight <= 0)
+        {
+            // Edge case: người dùng chỉ đặt trọng số > 0 cho tiêu chí không áp dụng ở job này
+            // -> fallback sang trọng số đều 1.0 cho các tiêu chí còn lại có nghĩa (tối thiểu lương & ngành nghề)
+            effectiveWeightDistance = isRemote ? 0.0 : 1.0;
+            effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : 1.0;
+            effectiveWeightSalary = 1.0;
+            effectiveWeightCategory = 1.0;
+            totalWeight = effectiveWeightDistance + effectiveWeightSalary + effectiveWeightCategory + effectiveWeightSchedule;
+        }
+
+        var weightedSum = (distanceScore * effectiveWeightDistance) +
+                          (salaryScore * effectiveWeightSalary) +
+                          (categoryScore * effectiveWeightCategory) +
+                          (scheduleScore * effectiveWeightSchedule);
 
         var finalScore = Math.Round(weightedSum / totalWeight, 4);
 
