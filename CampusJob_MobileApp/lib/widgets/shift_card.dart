@@ -98,8 +98,8 @@ class ShiftCard extends StatelessWidget {
                 ),
                 child: Text(
                   isAvailable
-                      ? 'Còn ${shift.remainingVacancies}/${shift.vacancies} chỗ'
-                      : 'Đã hết chỗ',
+                      ? 'Đã nhận ${(shift.vacancies - shift.remainingVacancies).clamp(0, shift.vacancies)}/${shift.vacancies}'
+                      : 'Đã nhận đủ (${shift.vacancies}/${shift.vacancies})',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
