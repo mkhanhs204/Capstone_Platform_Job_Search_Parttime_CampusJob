@@ -445,9 +445,91 @@ public class AvailabilityMatchingTests
         Assert.Equal(JobType.ProjectDeadline, matched.JobType);
         Assert.True(matched.IsRemote);
         Assert.Equal(0.0, matched.DistanceKm); // Distance ignored
-        Assert.Equal(1.0, matched.Explanation?.DistanceScore); // Distance gets perfect score
-        Assert.Equal(1.0, matched.Explanation?.ScheduleScore); // Flexible schedule gets 1.0
+        Assert.Equal(1.0, matched.Explanation?.DistanceScore); // Display indicator retained for Remote
+        Assert.Equal(1.0, matched.Explanation?.ScheduleScore); // Display indicator retained for ProjectDeadline
+        // Dynamic Weight Re-normalization: both distance & schedule excluded -> active = {salary=1.0, category=0.0} => 50.0%
+        Assert.Equal(50.0, matched.MatchScore);
         Assert.Contains(matched.Explanation!.Highlights, h => h.Contains("Làm việc trực tuyến (Online)"));
+    }
+
+    [Fact]
+    public async Task GetRecommendationsAsync_RemoteProjectMismatchCategory_ShouldNotOutrankMatchingOnsiteJob()
+    {
+        // Arrange
+        var seekerId = "seeker-fair-ranking";
+        var fakeJobRepo = new FakeJobRepository();
+        var fakeSeekerRepo = new FakeJobSeekerRepository();
+
+        var query = new GetMatchingJobsQuery(
+            JobSeekerId: seekerId,
+            Latitude: 21.0285,
+            Longitude: 105.8542,
+            PreferredSalary: 30000m
+        );
+
+        // Job 1: Onsite ~3km away, matching category, salary meets expectation, 100% free schedule
+        fakeJobRepo.Jobs.Add(new Job
+        {
+            Id = 401,
+            Title = "Phục vụ gần nhà",
+            JobType = JobType.SpecificShift,
+            IsRemote = false,
+            CategoryId = 1,
+            Category = new Category { Id = 1, Name = "Phục vụ" },
+            Salary = 30000m,
+            SalaryType = SalaryType.Hourly,
+            Status = JobStatus.Open,
+            Location = GeoFactory.CreatePoint(new Coordinate(105.8542, 21.0555)), // ~3km north
+            JobTimeSlots =
+            [
+                new() { Id = 1, WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)), StartTime = new TimeSpan(8, 0, 0), EndTime = new TimeSpan(12, 0, 0), Vacancies = 2 }
+            ]
+        });
+
+        // Job 2: Remote + ProjectDeadline, non-matching category, negotiable salary (0.70)
+        fakeJobRepo.Jobs.Add(new Job
+        {
+            Id = 402,
+            Title = "Dự án Remote khác ngành",
+            JobType = JobType.ProjectDeadline,
+            IsRemote = true,
+            CategoryId = 9,
+            Category = new Category { Id = 9, Name = "Khác" },
+            Salary = 0m,
+            SalaryType = SalaryType.Project,
+            Vacancies = 1,
+            Deadline = DateTime.UtcNow.AddDays(10),
+            Status = JobStatus.Open,
+            Location = GeoFactory.CreatePoint(new Coordinate(106.7009, 10.7769))
+        });
+
+        fakeSeekerRepo.Preferences = new JobSeekerPreference
+        {
+            JobSeekerId = seekerId,
+            MaxDistanceKm = 10m,
+            ExpectedSalaryMin = 30000m,
+            WeightDistance = 1.0m,
+            WeightSalary = 1.0m,
+            WeightCategory = 1.0m,
+            WeightSchedule = 1.0m
+        };
+        fakeSeekerRepo.PreferredCategories.Add(new JobSeekerPreferredCategory
+        {
+            JobSeekerId = seekerId,
+            CategoryId = 1,
+            Category = new Category { Id = 1, Name = "Phục vụ" }
+        });
+
+        var coordinator = new MatchingCoordinator(fakeJobRepo, fakeSeekerRepo);
+
+        // Act
+        var result = await coordinator.GetRecommendationsAsync(query);
+
+        // Assert: Onsite matching job ranks well above Remote+Project non-matching job (35.0% without score inflation)
+        Assert.Equal(2, result.Count);
+        Assert.Equal(401, result[0].JobId);
+        Assert.Equal(402, result[1].JobId);
+        Assert.Equal(35.0, result[1].MatchScore);
     }
 
     // =========================================================================

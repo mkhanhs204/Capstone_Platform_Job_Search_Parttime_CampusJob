@@ -198,9 +198,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ? 'Nhập họ tên người đại diện'
                             : 'Nhập họ và tên của bạn',
                         prefixIcon: Icons.badge_outlined,
-                        validator: (v) => v == null || v.trim().isEmpty
-                            ? 'Vui lòng nhập họ và tên.'
-                            : null,
+                        validator: (v) {
+                          final trimmed = v?.trim() ?? '';
+                          if (trimmed.isEmpty) {
+                            return 'Vui lòng nhập họ và tên.';
+                          }
+                          if (trimmed.length > 100) {
+                            return 'Họ và tên không vượt quá 100 ký tự.';
+                          }
+                          return null;
+                        },
                       ),
                       const SizedBox(height: 14),
                       CustomTextField(
@@ -234,6 +241,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           if (trimmed.isEmpty) {
                             return 'Vui lòng nhập địa chỉ email.';
                           }
+                          if (trimmed.length > 100) {
+                            return 'Email không vượt quá 100 ký tự.';
+                          }
                           if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
                               .hasMatch(trimmed)) {
                             return 'Email không đúng định dạng.';
@@ -251,12 +261,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         prefixIcon: Icons.phone_outlined,
                         keyboardType: TextInputType.phone,
                         validator: (v) {
-                          final trimmed = v?.trim() ?? '';
-                          if (_accountType == 'RECRUITER' && trimmed.isEmpty) {
+                          final cleaned = (v ?? '')
+                              .trim()
+                              .replaceAll(RegExp(r'[\s\-]'), '');
+                          if (_accountType == 'RECRUITER' && cleaned.isEmpty) {
                             return 'Nhà tuyển dụng cần nhập số điện thoại liên hệ.';
                           }
-                          if (trimmed.isNotEmpty &&
-                              !RegExp(r'^(0|\+84)\d{9}$').hasMatch(trimmed)) {
+                          if (cleaned.isNotEmpty &&
+                              !RegExp(r'^(0|\+84)\d{9}$').hasMatch(cleaned)) {
                             return 'Số điện thoại không hợp lệ (10 chữ số, đầu 0 hoặc +84).';
                           }
                           return null;

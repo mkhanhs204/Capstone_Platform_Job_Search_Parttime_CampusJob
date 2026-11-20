@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show VoidCallback;
 import '../constants/api_endpoints.dart';
 import '../storage/secure_storage.dart';
 import 'api_error_messages.dart';
@@ -10,14 +12,16 @@ class ApiClient {
 
   late final Dio dio;
   final SecureStorage _storage = SecureStorage();
+  Completer<String?>? _refreshCompleter;
+  VoidCallback? onSessionExpired;
 
   ApiClient._internal() {
     dio = Dio(
       BaseOptions(
         baseUrl: ApiEndpoints.defaultBaseUrl,
-        connectTimeout: const Duration(seconds: 5), // Giảm từ 15s xuống 5s để không bị treo lâu
-        receiveTimeout: const Duration(seconds: 5),
-        sendTimeout: const Duration(seconds: 5),
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+        sendTimeout: const Duration(seconds: 15),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -25,11 +29,11 @@ class ApiClient {
       ),
     );
 
-    _initBaseUrl();
     _setupInterceptors();
   }
 
-  Future<void> _initBaseUrl() async {
+  /// Khởi tạo Base URL đã lưu trước khi ứng dụng gửi request đầu tiên.
+  Future<void> init() async {
     try {
       final customUrl = await _storage.getBaseUrl();
       if (customUrl != null && customUrl.isNotEmpty) {
@@ -48,9 +52,11 @@ class ApiClient {
     return lower.contains('/auth/login') ||
         lower.contains('/auth/register') ||
         lower.contains('/auth/refresh-token') ||
+        lower.contains('/auth/logout') ||
+        lower.contains('/auth/logout-all') ||
         lower.contains('/auth/google/') ||
         lower.contains('/auth/verify-email') ||
-        lower.contains('/auth/resend-verification') ||
+        lower.contains('/auth/resend-otp') ||
         lower.contains('/auth/forgot-password') ||
         lower.contains('/auth/reset-password');
   }
@@ -82,6 +88,62 @@ class ApiClient {
   static String _localizeBackendErrorMessage(String raw, {int? appCode}) =>
       ApiErrorMessages.localize(raw, appCode: appCode);
 
+  Future<String?> _refreshAccessToken() async {
+    if (_refreshCompleter != null) {
+      return _refreshCompleter!.future;
+    }
+
+    final completer = Completer<String?>();
+    _refreshCompleter = completer;
+
+    try {
+      final refreshToken = await _storage.getRefreshToken();
+      if (refreshToken == null || refreshToken.isEmpty) {
+        await _storage.clearAuthSession();
+        onSessionExpired?.call();
+        completer.complete(null);
+        return null;
+      }
+
+      final refreshResponse = await dio.post(
+        ApiEndpoints.refreshToken,
+        data: {'refreshToken': refreshToken},
+        options: Options(headers: {'Authorization': ''}),
+      );
+
+      if (refreshResponse.statusCode == 200 && refreshResponse.data != null) {
+        final body = _decodeErrorPayload(refreshResponse.data);
+        final newAccessToken = body != null
+            ? _lookupCaseInsensitive(body, ['accessToken'])?.toString()
+            : null;
+        final newRefreshToken = body != null
+            ? _lookupCaseInsensitive(body, ['refreshToken'])?.toString()
+            : null;
+
+        if (newAccessToken != null && newAccessToken.isNotEmpty) {
+          await _storage.saveAccessToken(newAccessToken);
+          if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
+            await _storage.saveRefreshToken(newRefreshToken);
+          }
+          completer.complete(newAccessToken);
+          return newAccessToken;
+        }
+      }
+
+      await _storage.clearAuthSession();
+      onSessionExpired?.call();
+      completer.complete(null);
+      return null;
+    } catch (_) {
+      await _storage.clearAuthSession();
+      onSessionExpired?.call();
+      if (!completer.isCompleted) completer.complete(null);
+      return null;
+    } finally {
+      _refreshCompleter = null;
+    }
+  }
+
   void _setupInterceptors() {
     dio.interceptors.add(
       InterceptorsWrapper(
@@ -98,52 +160,36 @@ class ApiClient {
           return handler.next(options);
         },
         onError: (DioException error, handler) async {
-          // Xử lý tự động refresh token khi gặp 401 (trừ các endpoint xác thực/đăng nhập)
+          final alreadyRetried = error.requestOptions.extra['_retry'] == true;
+          // Xử lý tự động refresh token một lần duy nhất (single-flight) khi gặp 401
           if (error.response?.statusCode == 401 &&
+              !alreadyRetried &&
               !_shouldSkipAuthRefresh(error.requestOptions.path)) {
-            try {
-              final refreshToken = await _storage.getRefreshToken();
-              if (refreshToken != null && refreshToken.isNotEmpty) {
-                final refreshResponse = await dio.post(
-                  ApiEndpoints.refreshToken,
-                  data: {'refreshToken': refreshToken},
-                  options: Options(headers: {'Authorization': ''}),
+            final newAccessToken = await _refreshAccessToken();
+            if (newAccessToken != null && newAccessToken.isNotEmpty) {
+              try {
+                final opts = error.requestOptions;
+                final retryHeaders = Map<String, dynamic>.from(opts.headers);
+                retryHeaders['Authorization'] = 'Bearer $newAccessToken';
+                final retryExtra = Map<String, dynamic>.from(opts.extra);
+                retryExtra['_retry'] = true;
+
+                final cloneReq = await dio.request(
+                  opts.path,
+                  options: Options(
+                    method: opts.method,
+                    headers: retryHeaders,
+                    extra: retryExtra,
+                    contentType: opts.contentType,
+                    responseType: opts.responseType,
+                  ),
+                  data: opts.data,
+                  queryParameters: opts.queryParameters,
                 );
-
-                if (refreshResponse.statusCode == 200 &&
-                    refreshResponse.data != null) {
-                  final body = _decodeErrorPayload(refreshResponse.data);
-                  final newAccessToken = body != null
-                      ? _lookupCaseInsensitive(body, ['accessToken'])?.toString()
-                      : null;
-                  final newRefreshToken = body != null
-                      ? _lookupCaseInsensitive(body, ['refreshToken'])?.toString()
-                      : null;
-
-                  if (newAccessToken != null && newAccessToken.isNotEmpty) {
-                    await _storage.saveAccessToken(newAccessToken);
-                    if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
-                      await _storage.saveRefreshToken(newRefreshToken);
-                    }
-
-                    // Retry request ban đầu
-                    final opts = error.requestOptions;
-                    opts.headers['Authorization'] = 'Bearer $newAccessToken';
-                    final cloneReq = await dio.request(
-                      opts.path,
-                      options: Options(
-                        method: opts.method,
-                        headers: opts.headers,
-                      ),
-                      data: opts.data,
-                      queryParameters: opts.queryParameters,
-                    );
-                    return handler.resolve(cloneReq);
-                  }
-                }
+                return handler.resolve(cloneReq);
+              } catch (_) {
+                // Fall through to original error
               }
-            } catch (_) {
-              await _storage.clearAuthSession();
             }
           }
           return handler.next(error);

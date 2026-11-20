@@ -88,7 +88,7 @@ export default function GoogleMobileAuth({
                 Xác thực Google thành công! Đang chuyển phiên đăng nhập về ứng dụng CampusJob…
               </div>
             ) : (
-              <GoogleSignIn onSuccess={handleSuccess} />
+              <GoogleSignIn onSuccess={handleSuccess} clientType="MOBILE" />
             )}
 
             <form

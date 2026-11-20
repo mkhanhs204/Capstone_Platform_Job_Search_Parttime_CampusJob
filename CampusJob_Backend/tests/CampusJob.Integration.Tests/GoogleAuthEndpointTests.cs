@@ -135,6 +135,43 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
         Assert.DoesNotContain(_store.Sessions.Single().RefreshTokenHash, await response.Content.ReadAsStringAsync());
     }
 
+    [Theory]
+    [InlineData("JOBSEEKER")]
+    [InlineData("RECRUITER")]
+    public async Task MobileClientReceivesRefreshTokenInJsonForAllowedRoles(string role)
+    {
+        _store.AddUser("mobile-user", "mobile@example.test", role, _store.Identity.Subject);
+        await BeginAsync();
+        using var response = await _client.PostAsJsonAsync(
+            "/api/auth/google/login",
+            new { idToken = "google-id-token", clientType = "MOBILE" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("AUTHENTICATED", result.GetProperty("status").GetString());
+        var session = result.GetProperty("session");
+        Assert.True(session.TryGetProperty("refreshToken", out var rtProp));
+        Assert.False(string.IsNullOrWhiteSpace(rtProp.GetString()));
+        Assert.Equal("MOBILE", _store.Sessions.Single().ClientType);
+    }
+
+    [Theory]
+    [InlineData("ADMIN")]
+    [InlineData("MANAGER")]
+    [InlineData("STAFF")]
+    public async Task MobileClientRejectsDisallowedRolesWithForbidden(string role)
+    {
+        _store.AddUser("staff-user", "staff@example.test", role, _store.Identity.Subject);
+        await BeginAsync();
+        using var response = await _client.PostAsJsonAsync(
+            "/api/auth/google/login",
+            new { idToken = "google-id-token", clientType = "MOBILE" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains("1026", await response.Content.ReadAsStringAsync());
+        Assert.Empty(_store.Sessions);
+    }
+
     [Fact]
     public async Task NonceCannotBeReplayed()
     {

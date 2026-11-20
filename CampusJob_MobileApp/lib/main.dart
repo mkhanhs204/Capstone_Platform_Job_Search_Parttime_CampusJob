@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'core/constants/app_colors.dart';
+import 'core/network/api_client.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/application_provider.dart';
 import 'providers/auth_provider.dart';
@@ -18,7 +19,6 @@ import 'widgets/campusjob_logo.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
   FlutterError.onError = (FlutterErrorDetails details) {
     if (kDebugMode) {
       FlutterError.presentError(details);
@@ -32,6 +32,7 @@ void main() async {
     return true;
   };
 
+  await ApiClient().init();
   runApp(const CampusJobApp());
 }
 
@@ -82,9 +83,31 @@ class _AuthWrapperState extends State<AuthWrapper> {
   @override
   void initState() {
     super.initState();
+    ApiClient().onSessionExpired = _handleSessionExpired;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AuthProvider>().tryAutoLogin();
     });
+  }
+
+  void _handleSessionExpired() {
+    if (!mounted) return;
+    context.read<JobProvider>().clearState();
+    context.read<ApplicationProvider>().clearState();
+    context.read<ScheduleProvider>().clearState();
+    context.read<ProfileProvider>().clearState();
+    context.read<RecruiterProvider>().clearState();
+    context.read<CommunityProvider>().clearState();
+    context.read<NotificationProvider>().clearState();
+    context.read<AuthProvider>().handleSessionExpired();
+    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+  }
+
+  @override
+  void dispose() {
+    if (ApiClient().onSessionExpired == _handleSessionExpired) {
+      ApiClient().onSessionExpired = null;
+    }
+    super.dispose();
   }
 
   @override

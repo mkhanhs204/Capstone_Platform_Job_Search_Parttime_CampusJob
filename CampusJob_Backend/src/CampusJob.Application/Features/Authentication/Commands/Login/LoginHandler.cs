@@ -67,7 +67,11 @@ namespace CampusJob.Application.Features.Authentication.Commands.Login
                 throw invalid;
             }
 
-            try { AuthSignIn.EnsureActive(user); }
+            try
+            {
+                AuthSignIn.EnsureActive(user);
+                AuthSignIn.EnsureAllowedForClient(user, command.ClientType);
+            }
             catch (AppException exception) { await RecordFailureAsync(exception, user); throw; }
 
             await _authSessionService.ClearFailedLoginAsync(normalizedIdentifier, cancellationToken);

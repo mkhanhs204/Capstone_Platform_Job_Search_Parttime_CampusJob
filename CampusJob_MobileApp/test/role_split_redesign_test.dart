@@ -674,7 +674,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Gửi lại mã & Xác thực OTP'), findsOneWidget);
+      expect(find.text('Kích hoạt tài khoản bằng OTP'), findsOneWidget);
       expect(
         tester.getBottomRight(cogFinder).dy <= tester.getTopLeft(formFinder).dy,
         isTrue,

@@ -68,11 +68,31 @@ class ApiErrorMessages {
         lower.contains('verify your account')) {
       return 'Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email để xác thực OTP.';
     }
-    if (lower.contains('invalid credentials') ||
+    if (appCode == 1002 ||
+        lower.contains('incorrect email or password') ||
+        lower.contains('invalid credentials') ||
         lower.contains('invalid username or password') ||
         lower.contains('invalid email or password') ||
         lower.contains('wrong password')) {
       return 'Tài khoản hoặc mật khẩu không chính xác.';
+    }
+    if (appCode == 1006 ||
+        lower.contains('account has been locked') ||
+        lower.contains('blocked')) {
+      return 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.';
+    }
+    if (appCode == 1009 || lower.contains('invalid or expired otp')) {
+      return 'Mã OTP không chính xác hoặc đã hết hạn. Vui lòng kiểm tra lại.';
+    }
+    if (appCode == 1010 || lower.contains('wait before requesting')) {
+      return 'Vui lòng chờ ít phút trước khi yêu cầu gửi lại mã OTP.';
+    }
+    if (appCode == 1014 || lower.contains('too many failed login')) {
+      return 'Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.';
+    }
+    if (appCode == 1026 ||
+        lower.contains('only supported on the web portal')) {
+      return 'Tài khoản này chỉ hỗ trợ đăng nhập trên Cổng Web. Ứng dụng di động chỉ dành cho Sinh viên và Nhà tuyển dụng.';
     }
 
     // 2. Gói dịch vụ & Hạn mức đăng tin (ưu tiên khớp nội dung vì mã 5001-5003 dùng chung)

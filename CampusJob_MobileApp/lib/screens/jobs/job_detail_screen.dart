@@ -34,6 +34,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   JobShiftDetailDto? _selectedShift;
   JobRecurringShiftDto? _selectedRecurring;
   final _coverLetterController = TextEditingController();
+  List<JobSummaryDto> _similarJobs = [];
 
   @override
   void initState() {
@@ -48,13 +49,25 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final auth = context.read<AuthProvider>();
     await jobProvider.fetchJobDetail(widget.jobId);
     if (!mounted) return;
-    if (auth.isAuthenticated && (auth.currentUser?.isJobSeeker ?? false)) {
-      final profileProvider = context.read<ProfileProvider>();
-      final appProvider = context.read<ApplicationProvider>();
-      await Future.wait([
-        if (profileProvider.profile == null) profileProvider.fetchProfile(),
-        appProvider.fetchMyApplications(),
-      ]);
+    final detail = jobProvider.selectedJobDetail;
+    final futures = <Future<void>>[
+      if (detail != null && detail.categoryId > 0)
+        jobProvider
+            .fetchSimilarJobs(
+          categoryId: detail.categoryId,
+          excludeJobId: detail.id,
+        )
+            .then((list) {
+          if (mounted) setState(() => _similarJobs = list);
+        }),
+      if (auth.isAuthenticated && (auth.currentUser?.isJobSeeker ?? false)) ...[
+        if (context.read<ProfileProvider>().profile == null)
+          context.read<ProfileProvider>().fetchProfile(),
+        context.read<ApplicationProvider>().fetchMyApplications(),
+      ],
+    ];
+    if (futures.isNotEmpty) {
+      await Future.wait(futures);
     }
   }
 
@@ -124,10 +137,15 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   String? _computeDaysRemaining(String? isoDate) {
     if (isoDate == null || isoDate.isEmpty) return null;
     try {
-      final deadline = DateTime.parse(isoDate);
-      final diffDays = deadline.difference(DateTime.now()).inDays;
-      if (diffDays < 0) return 'đã hết hạn';
-      if (diffDays == 0) return 'hết hạn hôm nay';
+      final trimmed = isoDate.trim();
+      final hasTz = trimmed.endsWith('Z') ||
+          RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(trimmed);
+      final deadline =
+          DateTime.parse(hasTz ? trimmed : '${trimmed}Z').toLocal();
+      final diff = deadline.difference(DateTime.now());
+      if (diff.isNegative) return 'đã hết hạn';
+      if (diff.inHours < 24) return 'hết hạn hôm nay';
+      final diffDays = (diff.inHours / 24).ceil();
       return 'còn $diffDays ngày';
     } catch (_) {
       return null;
@@ -155,6 +173,15 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final auth = context.read<AuthProvider>();
     if (!auth.isAuthenticated) {
       showGuestAuthPrompt(context, actionLabel: 'nộp đơn ứng tuyển việc làm');
+      return;
+    }
+    if (!(auth.currentUser?.isJobSeeker ?? false)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chỉ tài khoản Sinh viên mới có thể ứng tuyển việc làm.'),
+          backgroundColor: AppColors.warning,
+        ),
+      );
       return;
     }
 
@@ -754,18 +781,30 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 ? 'Chưa mở ca'
                 : '${job.shifts.length} ca làm việc');
 
-    final deadlineLabel = job.deadline != null && job.deadline!.isNotEmpty
-        ? DateFormatter.formatDate(job.deadline)
-        : (job.expiredAtUtc != null
-            ? DateFormatter.formatDate(job.expiredAtUtc)
-            : 'Đang mở');
-    final daysRemaining =
-        _computeDaysRemaining(job.expiredAtUtc ?? job.deadline);
+    final applyDeadlineIso =
+        (job.expiredAtUtc != null && job.expiredAtUtc!.isNotEmpty)
+            ? job.expiredAtUtc
+            : job.deadline;
+    final deadlineLabel =
+        (applyDeadlineIso != null && applyDeadlineIso.isNotEmpty)
+            ? DateFormatter.formatDate(applyDeadlineIso)
+            : 'Đang mở';
+    final daysRemaining = _computeDaysRemaining(applyDeadlineIso);
 
-    final similarJobs = jobProvider.searchedJobs
-        .where((j) => j.id != job.id)
-        .take(3)
-        .toList();
+    final totalRemainingSlots = isProject
+        ? job.remainingVacancies
+        : isRecurring
+            ? job.recurringShifts
+                .fold<int>(0, (sum, r) => sum + r.availableVacancies)
+            : job.shifts
+                .fold<int>(0, (sum, s) => sum + s.remainingVacancies);
+
+    final similarJobs = _similarJobs.isNotEmpty
+        ? _similarJobs.take(3).toList()
+        : jobProvider.searchedJobs
+            .where((j) => j.id != job.id)
+            .take(3)
+            .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -805,6 +844,15 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               final auth = context.read<AuthProvider>();
               if (!auth.isAuthenticated) {
                 showGuestAuthPrompt(context, actionLabel: 'lưu công việc này');
+                return;
+              }
+              if (!(auth.currentUser?.isJobSeeker ?? false)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Chỉ tài khoản Sinh viên mới có thể lưu việc làm.'),
+                    backgroundColor: AppColors.warning,
+                  ),
+                );
                 return;
               }
               jobProvider.toggleSaveJob(job.id);
@@ -974,9 +1022,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             textColor: AppColors.navy,
                           ),
                           _TagBadge(
-                            label: 'Còn ${job.remainingVacancies} vị trí',
-                            bgColor: const Color(0xFFF0FDF4),
-                            textColor: const Color(0xFF16A34A),
+                            label: 'Còn $totalRemainingSlots vị trí',
+                            bgColor: totalRemainingSlots > 0
+                                ? const Color(0xFFF0FDF4)
+                                : AppColors.errorLight,
+                            textColor: totalRemainingSlots > 0
+                                ? const Color(0xFF16A34A)
+                                : AppColors.error,
                           ),
                         ],
                       ),
@@ -1423,12 +1475,39 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      JobLocationMap(
-                        latitude: job.latitude,
-                        longitude: job.longitude,
-                        address: job.address,
-                        companyName: job.recruiter.companyName,
-                      ),
+                      if (job.isRemote &&
+                          (job.latitude == 0.0 || job.longitude == 0.0))
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.mint,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.laptop_mac_rounded,
+                                  color: AppColors.success),
+                              SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Công việc Online / Từ xa — bạn có thể làm việc linh hoạt tại nhà mà không cần di chuyển.',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        JobLocationMap(
+                          latitude: job.latitude,
+                          longitude: job.longitude,
+                          address: job.address,
+                          companyName: job.recruiter.companyName,
+                        ),
                     ],
                   ),
                 ),

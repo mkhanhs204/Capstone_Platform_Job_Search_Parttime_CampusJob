@@ -5,9 +5,10 @@ import { Button, Field, PasswordField } from "./ui"
 
 type Continuation = Exclude<GoogleSignInResult, { status: "AUTHENTICATED" }>
 
-export default function GoogleSignIn({ onSuccess, disabled = false }: {
+export default function GoogleSignIn({ onSuccess, disabled = false, clientType = "WEB" }: {
   onSuccess: (session: AuthTokensResultDto) => void
   disabled?: boolean
+  clientType?: "WEB" | "MOBILE"
 }) {
   const button = useRef<HTMLDivElement>(null)
   const success = useRef(onSuccess)
@@ -59,7 +60,7 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
             setError("")
             if (expires) clearTimeout(expires)
             try {
-              const result = await authApi.googleLogin(credential)
+              const result = await authApi.googleLogin(credential, clientType)
               if (active) accept(result)
             } catch (err) {
               if (active) {
@@ -130,7 +131,7 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
       } else {
         accept(await authApi.completeGoogleLogin({
           ticket: continuation.ticket,
-          fullName: fullName.trim(), agreeTerms, password,
+          fullName: fullName.trim(), agreeTerms, password, clientType,
         }))
         setPassword("")
       }

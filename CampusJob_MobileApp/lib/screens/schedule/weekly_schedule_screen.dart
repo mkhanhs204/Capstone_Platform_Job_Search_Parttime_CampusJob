@@ -28,9 +28,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ScheduleProvider>().fetchMySchedule();
-      context
-          .read<ApplicationProvider>()
-          .fetchMyApplications(statusFilter: 'CONFIRMED');
+      context.read<ApplicationProvider>().fetchConfirmedApplications();
     });
   }
 
@@ -57,20 +55,10 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     }
   }
 
-  // Danh sách khung giờ 24h (00:00 đến 24:00) nếu backend chưa cấp
-  List<TimeSlotItemDto> _getDefaultSlots() {
-    final slots = <TimeSlotItemDto>[];
-    for (int hour = 0; hour < 24; hour++) {
-      final start = '${hour.toString().padLeft(2, '0')}:00:00';
-      final end = '${(hour + 1).toString().padLeft(2, '0')}:00:00';
-      slots.add(TimeSlotItemDto(
-        timeSlotId: hour + 100,
-        startTime: start,
-        endTime: end,
-      ));
-    }
-    return slots;
-  }
+  static const _cycleHours = [
+    6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+    0, 1, 2, 3, 4, 5,
+  ];
 
   static const _dayOrder = [
     ('MONDAY', 'Thứ Hai', 'T2', 1),
@@ -99,6 +87,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     return list.map((e) => e.value).toList();
   }
 
+  /// Ghép các khung giờ nhận việc theo chu kỳ 24h (06:00 → 23:00 → 00:00 → 05:00)
+  /// đồng bộ với Web scheduleMapper.ts để ca qua đêm (22:00–06:00) hiển thị thành 1 chip duy nhất.
   List<_AvailRange> _buildAvailableRanges(
     String dayKey,
     List<TimeSlotItemDto> slots,
@@ -117,45 +107,90 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
           startHour: 0,
           endHour: 24,
           label: 'Nhận việc trọn ngày 24/24',
-          isOvernight: true,
+          isOvernight: false,
           slotIds: availHours.values.map((e) => e.timeSlotId).toList(),
         ),
       ];
     }
 
-    final sortedHours = availHours.keys.toList()..sort();
     final ranges = <_AvailRange>[];
-    int runStart = sortedHours.first;
-    int prev = sortedHours.first;
-    var ids = <int>[availHours[runStart]!.timeSlotId];
+    int? runStartIdx;
+    var ids = <int>[];
 
-    for (int i = 1; i < sortedHours.length; i++) {
-      final h = sortedHours[i];
-      if (h == prev + 1) {
-        prev = h;
-        ids.add(availHours[h]!.timeSlotId);
-      } else {
-        ranges.add(_makeRange(runStart, prev + 1, ids));
-        runStart = h;
-        prev = h;
-        ids = [availHours[h]!.timeSlotId];
+    for (int i = 0; i < _cycleHours.length; i++) {
+      final h = _cycleHours[i];
+      final slot = availHours[h];
+      if (slot != null) {
+        runStartIdx ??= i;
+        ids.add(slot.timeSlotId);
+      } else if (runStartIdx != null) {
+        ranges.add(_makeCycleRange(runStartIdx, i - 1, ids));
+        runStartIdx = null;
+        ids = [];
       }
     }
-    ranges.add(_makeRange(runStart, prev + 1, ids));
+    if (runStartIdx != null) {
+      ranges.add(_makeCycleRange(runStartIdx, _cycleHours.length - 1, ids));
+    }
     return ranges;
   }
 
-  _AvailRange _makeRange(int startH, int endH, List<int> ids) {
+  _AvailRange _makeCycleRange(int startIdx, int endIdx, List<int> ids) {
+    final startH = _cycleHours[startIdx];
+    final lastH = _cycleHours[endIdx];
+    final endH = (lastH + 1) % 24;
+    final crossesMidnight = startIdx < 18 && endIdx >= 18;
+    final endsAtMidnight = lastH == 23;
     final sStr = '${startH.toString().padLeft(2, '0')}:00';
-    final eStr = '${(endH == 24 ? 0 : endH).toString().padLeft(2, '0')}:00';
-    final isNight = startH >= 22 || endH <= 6 || startH < 6;
+    final eStr = endsAtMidnight
+        ? '24:00'
+        : '${endH.toString().padLeft(2, '0')}:00';
     return _AvailRange(
       startHour: startH,
-      endHour: endH,
-      label: '$sStr–${endH == 24 ? "24:00" : eStr}',
-      isOvernight: isNight,
+      endHour: endsAtMidnight ? 24 : endH,
+      label: '$sStr–$eStr',
+      isOvernight: crossesMidnight,
       slotIds: ids,
     );
+  }
+
+  Set<int> _hoursForRange(int startHour, int endHour) {
+    final targetHours = <int>{};
+    if (startHour < endHour) {
+      for (int h = startHour; h < endHour; h++) {
+        targetHours.add(h);
+      }
+    } else if (startHour > endHour) {
+      for (int h = startHour; h < 24; h++) {
+        targetHours.add(h);
+      }
+      for (int h = 0; h < endHour; h++) {
+        targetHours.add(h);
+      }
+    }
+    return targetHours;
+  }
+
+  ({bool isFull, bool isPartial}) _shiftRangeState(
+    String dayKey,
+    List<TimeSlotItemDto> slots,
+    ScheduleProvider provider,
+    int startHour,
+    int endHour,
+  ) {
+    final targetHours = _hoursForRange(startHour, endHour);
+    int matched = 0;
+    int avail = 0;
+    for (final s in slots) {
+      if (targetHours.contains(_parseStartHour(s))) {
+        matched++;
+        if (!provider.isSlotBusy(dayKey, s.timeSlotId)) {
+          avail++;
+        }
+      }
+    }
+    if (matched == 0) return (isFull: false, isPartial: false);
+    return (isFull: avail == matched, isPartial: avail > 0 && avail < matched);
   }
 
   void _applyHourRangeForDays(
@@ -382,6 +417,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<int>(
+                        key: ValueKey('start-$startHour'),
                         initialValue: startHour,
                         decoration: const InputDecoration(labelText: 'Từ giờ'),
                         items: [
@@ -399,14 +435,14 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: DropdownButtonFormField<int>(
+                        key: ValueKey('end-$endHour'),
                         initialValue: endHour,
                         decoration: const InputDecoration(labelText: 'Đến giờ'),
                         items: [
                           for (int h = 1; h <= 24; h++)
                             DropdownMenuItem(
                               value: h,
-                              child: Text(
-                                  '${(h == 24 ? 24 : h).toString().padLeft(2, '0')}:00'),
+                              child: Text('${h.toString().padLeft(2, '0')}:00'),
                             ),
                         ],
                         onChanged: (v) {
@@ -416,7 +452,43 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
+                if (startHour == endHour)
+                  const Text(
+                    'Giờ bắt đầu và giờ kết thúc không được trùng nhau.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                else if (startHour > endHour)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEDE9FE),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '🌙 Ca qua đêm (+1 ngày): ${startHour.toString().padLeft(2, '0')}:00 → ${endHour.toString().padLeft(2, '0')}:00 hôm sau (${(24 - startHour) + endHour}h)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF6D28D9),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    'Thời lượng: ${endHour - startHour} giờ (${startHour.toString().padLeft(2, '0')}:00 – ${endHour.toString().padLeft(2, '0')}:00)',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                const SizedBox(height: 14),
                 Row(
                   children: [
                     OutlinedButton(
@@ -426,17 +498,19 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
-                        onPressed: () {
-                          _applyHourRangeForDays(
-                            provider,
-                            slots,
-                            selectedDays,
-                            startHour,
-                            endHour,
-                            makeAvailable: true,
-                          );
-                          Navigator.pop(ctx);
-                        },
+                        onPressed: startHour == endHour
+                            ? null
+                            : () {
+                                _applyHourRangeForDays(
+                                  provider,
+                                  slots,
+                                  selectedDays,
+                                  startHour,
+                                  endHour,
+                                  makeAvailable: true,
+                                );
+                                Navigator.pop(ctx);
+                              },
                         child: const Text('Áp dụng khung giờ'),
                       ),
                     ),
@@ -450,24 +524,89 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     );
   }
 
+  int? _parseSingleDayToken(dynamic token) {
+    if (token is num) {
+      final n = token.toInt();
+      return (n >= 1 && n <= 7) ? n : null;
+    }
+    final s = token.toString().trim().toUpperCase();
+    final asInt = int.tryParse(s);
+    if (asInt != null && asInt >= 1 && asInt <= 7) return asInt;
+    switch (s) {
+      case 'MONDAY':
+      case 'MON':
+      case 'T2':
+        return 1;
+      case 'TUESDAY':
+      case 'TUE':
+      case 'T3':
+        return 2;
+      case 'WEDNESDAY':
+      case 'WED':
+      case 'T4':
+        return 3;
+      case 'THURSDAY':
+      case 'THU':
+      case 'T5':
+        return 4;
+      case 'FRIDAY':
+      case 'FRI':
+      case 'T6':
+        return 5;
+      case 'SATURDAY':
+      case 'SAT':
+      case 'T7':
+        return 6;
+      case 'SUNDAY':
+      case 'SUN':
+      case 'CN':
+        return 7;
+      default:
+        return null;
+    }
+  }
+
   List<int> _parseDaysOfWeek(String? raw) {
     if (raw == null || raw.trim().isEmpty) return const [];
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        return decoded
-            .map((e) => (e as num?)?.toInt() ?? 0)
-            .where((d) => d >= 1 && d <= 7)
-            .toList();
-      }
-    } catch (_) {}
-    return const [];
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is List) {
+          return decoded
+              .map(_parseSingleDayToken)
+              .whereType<int>()
+              .toList();
+        }
+      } catch (_) {}
+    }
+    return trimmed
+        .split(RegExp(r'[,;\s]+'))
+        .map(_parseSingleDayToken)
+        .whereType<int>()
+        .toList();
   }
 
   DateTime? _parseDateOnly(String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
     final clean = raw.trim().split('T').first;
     return DateTime.tryParse(clean);
+  }
+
+  DateTime? _parseUtcTimestamp(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final trimmed = raw.trim();
+    final hasTz = trimmed.endsWith('Z') ||
+        RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(trimmed);
+    return DateTime.tryParse(hasTz ? trimmed : '${trimmed}Z');
+  }
+
+  bool _isOvernightShift(String? start, String? end) {
+    if (start == null || end == null) return false;
+    final s = DateFormatter.formatTime(start);
+    final e = DateFormatter.formatTime(end);
+    if (s.isEmpty || e.isEmpty) return false;
+    return e.compareTo(s) <= 0;
   }
 
   List<_WorkOccurrence> _buildWorkOccurrences(
@@ -483,7 +622,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     for (final app in confirmed) {
       if (app.jobType == 3) {
         // ProjectDeadline: hiển thị vào ngày deadline theo giờ Việt Nam
-        final dlRaw = DateTime.tryParse(app.deadline ?? '');
+        final dlRaw = _parseUtcTimestamp(app.deadline);
         if (dlRaw != null) {
           final dlVn = dlRaw.toUtc().add(const Duration(hours: 7));
           final dlDay = DateTime(dlVn.year, dlVn.month, dlVn.day);
@@ -497,19 +636,22 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                   'Hạn bàn giao ${dlVn.hour.toString().padLeft(2, '0')}:${dlVn.minute.toString().padLeft(2, '0')}',
               badge: 'Dự án',
               isRemote: app.isRemote,
+              isOvernight: false,
             ));
           }
         }
       } else if (app.jobType == 2) {
         // RecurringParttime: mở rộng từng ngày khớp DaysOfWeek trong [StartDate, EndDate]
         final days = _parseDaysOfWeek(app.recurringDaysOfWeek).toSet();
+        if (days.isEmpty) continue;
         final rStart = _parseDateOnly(app.recurringStartDate) ?? startDay;
         final rEnd = _parseDateOnly(app.recurringEndDate) ?? endDay;
         var cursor = rStart.isAfter(startDay) ? rStart : startDay;
         final limit = rEnd.isBefore(endDay) ? rEnd : endDay;
+        final overnight = _isOvernightShift(app.startTime, app.endTime);
         while (!cursor.isAfter(limit)) {
           // DateTime.weekday: 1=Mon .. 7=Sun (khớp DaysOfWeek 1..7)
-          if (days.isEmpty || days.contains(cursor.weekday)) {
+          if (days.contains(cursor.weekday)) {
             items.add(_WorkOccurrence(
               date: cursor,
               applicationId: app.id,
@@ -519,6 +661,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                   DateFormatter.formatShiftDuration(app.startTime, app.endTime),
               badge: app.recurringShiftName ?? 'Định kỳ',
               isRemote: app.isRemote,
+              isOvernight: overnight,
             ));
           }
           cursor = cursor.add(const Duration(days: 1));
@@ -536,6 +679,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                 DateFormatter.formatShiftDuration(app.startTime, app.endTime),
             badge: 'Ca làm',
             isRemote: app.isRemote,
+            isOvernight: _isOvernightShift(app.startTime, app.endTime),
           ));
         }
       }
@@ -555,13 +699,10 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
       appProvider = null;
     }
 
-    final availableSlots = scheduleProvider.scheduleOverview?.availableGridSlots
-                .isNotEmpty ==
-            true
-        ? scheduleProvider.scheduleOverview!.availableGridSlots
-        : _getDefaultSlots();
+    final availableSlots =
+        scheduleProvider.scheduleOverview?.availableGridSlots ?? const [];
     final occurrences =
-        _buildWorkOccurrences(appProvider?.applications ?? const []);
+        _buildWorkOccurrences(appProvider?.confirmedApplications ?? const []);
 
     return DefaultTabController(
       length: 2,
@@ -603,27 +744,62 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
         body: TabBarView(
           children: [
             // Tab 1: Lịch nhận ca cố định hàng tuần (đồng bộ giao diện Web)
-            scheduleProvider.isLoading
+            scheduleProvider.isLoading && availableSlots.isEmpty
                 ? const Center(child: CircularProgressIndicator())
-                : Builder(builder: (context) {
-                    final slots = _sortedHourlySlots(availableSlots);
-                    int totalWeeklyHours = 0;
-                    for (final d in _dayOrder) {
-                      for (final s in slots) {
-                        if (!scheduleProvider.isSlotBusy(d.$1, s.timeSlotId)) {
-                          totalWeeklyHours++;
+                : availableSlots.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.error_outline_rounded,
+                                  size: 48, color: AppColors.error),
+                              const SizedBox(height: 12),
+                              Text(
+                                scheduleProvider.errorMessage ??
+                                    'Chưa tải được dữ liệu khung giờ từ máy chủ.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                    color: AppColors.textSecondary),
+                              ),
+                              const SizedBox(height: 14),
+                              ElevatedButton.icon(
+                                onPressed: () =>
+                                    scheduleProvider.fetchMySchedule(),
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: const Text('Tải lại lịch rảnh'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Builder(builder: (context) {
+                        final slots = _sortedHourlySlots(availableSlots);
+                        int totalWeeklyHours = 0;
+                        for (final d in _dayOrder) {
+                          for (final s in slots) {
+                            if (!scheduleProvider.isSlotBusy(
+                                d.$1, s.timeSlotId)) {
+                              totalWeeklyHours++;
+                            }
+                          }
                         }
-                      }
-                    }
 
-                    return ResponsiveContainer(
-                      maxWidth: 980,
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: ListView(
-                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                              children: [
+                        return ResponsiveContainer(
+                          maxWidth: 980,
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: RefreshIndicator(
+                                  onRefresh: () =>
+                                      scheduleProvider.fetchMySchedule(),
+                                  child: ListView(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
+                                    padding: const EdgeInsets.fromLTRB(
+                                        16, 12, 16, 12),
+                                    children: [
                                 // Summary + Add button
                                 Row(
                                   mainAxisAlignment:
@@ -775,22 +951,37 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                                     ),
                                                   ],
                                                 ),
-                                                // Quick shift toggles
-                                                Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
+                                                // Quick shift toggles (active highlight + toggle OFF)
+                                                Wrap(
+                                                  spacing: 4,
+                                                  runSpacing: 4,
+                                                  alignment: WrapAlignment.end,
                                                   children: [
                                                     for (final p in const [
-                                                      ('Sáng', 6, 12),
-                                                      ('Chiều', 12, 18),
-                                                      ('Tối', 18, 22),
-                                                      ('🌙 Đêm', 22, 6),
+                                                      ('Sáng', 6, 12, false),
+                                                      ('Chiều', 12, 18, false),
+                                                      ('Tối', 18, 22, false),
+                                                      ('🌙 Đêm', 22, 6, true),
                                                     ])
-                                                      Padding(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .only(left: 4),
-                                                        child: InkWell(
+                                                      Builder(
+                                                          builder: (context) {
+                                                        final st =
+                                                            _shiftRangeState(
+                                                          d.$1,
+                                                          slots,
+                                                          scheduleProvider,
+                                                          p.$2,
+                                                          p.$3,
+                                                        );
+                                                        final activeBg = p.$4
+                                                            ? const Color(
+                                                                0xFFEDE9FE)
+                                                            : AppColors.mint;
+                                                        final activeFg = p.$4
+                                                            ? const Color(
+                                                                0xFF6D28D9)
+                                                            : AppColors.success;
+                                                        return InkWell(
                                                           borderRadius:
                                                               BorderRadius
                                                                   .circular(8),
@@ -801,7 +992,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                                             [d.$1],
                                                             p.$2,
                                                             p.$3,
-                                                            makeAvailable: true,
+                                                            makeAvailable:
+                                                                !st.isFull,
                                                           ),
                                                           child: Container(
                                                             padding:
@@ -813,24 +1005,86 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                                                         4),
                                                             decoration:
                                                                 BoxDecoration(
-                                                              color: AppColors
-                                                                  .snow,
+                                                              color: st.isFull
+                                                                  ? activeBg
+                                                                  : (st.isPartial
+                                                                      ? AppColors
+                                                                          .sky
+                                                                      : AppColors
+                                                                          .snow),
                                                               borderRadius:
                                                                   BorderRadius
                                                                       .circular(
                                                                           8),
                                                               border: Border.all(
-                                                                  color: AppColors
-                                                                      .divider),
+                                                                color: st.isFull
+                                                                    ? activeFg
+                                                                    : (st.isPartial
+                                                                        ? AppColors
+                                                                            .primary
+                                                                        : AppColors
+                                                                            .divider),
+                                                              ),
                                                             ),
                                                             child: Text(
                                                               p.$1,
-                                                              style: const TextStyle(
-                                                                  fontSize: 11,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600),
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                                fontWeight: st
+                                                                        .isFull
+                                                                    ? FontWeight
+                                                                        .w800
+                                                                    : FontWeight
+                                                                        .w600,
+                                                                color: st.isFull
+                                                                    ? activeFg
+                                                                    : AppColors
+                                                                        .textPrimary,
+                                                              ),
                                                             ),
+                                                          ),
+                                                        );
+                                                      }),
+                                                    if (dayHours > 0)
+                                                      InkWell(
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(8),
+                                                        onTap: () {
+                                                          for (final s
+                                                              in slots) {
+                                                            scheduleProvider
+                                                                .setSlotBusy(
+                                                              d.$1,
+                                                              s.timeSlotId,
+                                                              true,
+                                                              notify: false,
+                                                            );
+                                                          }
+                                                          scheduleProvider
+                                                              .batchNotify();
+                                                        },
+                                                        child: Container(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                                  horizontal: 6,
+                                                                  vertical: 4),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color: AppColors
+                                                                .errorLight,
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        8),
+                                                          ),
+                                                          child: const Icon(
+                                                            Icons
+                                                                .clear_all_rounded,
+                                                            size: 14,
+                                                            color:
+                                                                AppColors.error,
                                                           ),
                                                         ),
                                                       ),
@@ -926,6 +1180,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                               ],
                             ),
                           ),
+                        ),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                             child: SizedBox(
@@ -944,7 +1199,11 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                         ),
                                       )
                                     : const Icon(Icons.save_outlined),
-                                label: const Text('Lưu lịch rảnh tuần'),
+                                label: Text(
+                                  scheduleProvider.hasUnsavedWeeklyChanges
+                                      ? 'Lưu thay đổi lịch rảnh tuần *'
+                                      : 'Lưu lịch rảnh tuần',
+                                ),
                               ),
                             ),
                           ),
@@ -989,106 +1248,126 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                       onRefresh: () async {
                         await context
                             .read<ApplicationProvider>()
-                            .fetchMyApplications(statusFilter: 'CONFIRMED');
+                            .fetchConfirmedApplications();
                       },
-                      child: occurrences.isEmpty
-                          ? EmptyState(
-                              icon: Icons.event_available_outlined,
-                              title: 'Chưa có ca làm nào sắp tới',
-                              description:
-                                  'Khi bạn nhận Offer và xác nhận tham gia (CONFIRMED), lịch làm theo từng ngày sẽ hiển thị tại đây.',
-                              buttonText: 'Làm mới',
-                              onButtonPressed: () => context
-                                  .read<ApplicationProvider>()
-                                  .fetchMyApplications(
-                                      statusFilter: 'CONFIRMED'),
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(16),
-                              itemCount: occurrences.length,
-                              itemBuilder: (context, index) {
-                                final occ = occurrences[index];
-                                final dayStr =
-                                    '${occ.date.day.toString().padLeft(2, '0')}/${occ.date.month.toString().padLeft(2, '0')}/${occ.date.year}';
-                                return Card(
-                                  margin: const EdgeInsets.only(bottom: 10),
-                                  child: ListTile(
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            ApplicationDetailScreen(
-                                          applicationId: occ.applicationId,
-                                        ),
-                                      ),
+                      child: (appProvider?.isLoadingConfirmed == true &&
+                              occurrences.isEmpty)
+                          ? const Center(child: CircularProgressIndicator())
+                          : occurrences.isEmpty
+                              ? ListView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 48),
+                                  children: [
+                                    EmptyState(
+                                      icon: Icons.event_available_outlined,
+                                      title: 'Chưa có ca làm nào sắp tới',
+                                      description:
+                                          'Khi bạn nhận Offer và xác nhận tham gia (CONFIRMED), lịch làm theo từng ngày sẽ hiển thị tại đây.',
+                                      buttonText: 'Làm mới',
+                                      onButtonPressed: () => context
+                                          .read<ApplicationProvider>()
+                                          .fetchConfirmedApplications(),
                                     ),
-                                    leading: Container(
-                                      width: 52,
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 6),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.sky,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            '${occ.date.day}',
-                                            style: const TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w800,
-                                              color: AppColors.primary,
+                                  ],
+                                )
+                              : ListView.builder(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.all(16),
+                                  itemCount: occurrences.length,
+                                  itemBuilder: (context, index) {
+                                    final occ = occurrences[index];
+                                    final dayStr =
+                                        '${occ.date.day.toString().padLeft(2, '0')}/${occ.date.month.toString().padLeft(2, '0')}/${occ.date.year}';
+                                    return Card(
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      child: ListTile(
+                                        onTap: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                ApplicationDetailScreen(
+                                              applicationId: occ.applicationId,
                                             ),
                                           ),
-                                          Text(
-                                            'Th${occ.date.month}',
-                                            style: const TextStyle(
+                                        ),
+                                        leading: Container(
+                                          width: 52,
+                                          padding: const EdgeInsets.symmetric(
+                                              vertical: 6),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.sky,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Text(
+                                                '${occ.date.day}',
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.primary,
+                                                ),
+                                              ),
+                                              Text(
+                                                'Th${occ.date.month}',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        title: Text(
+                                          occ.jobTitle,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.navy,
+                                          ),
+                                        ),
+                                        subtitle: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${occ.companyName} • $dayStr • ${occ.timeLabel}${occ.isOvernight ? " 🌙 Ca qua đêm" : ""}',
+                                            ),
+                                          ],
+                                        ),
+                                        trailing: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: occ.isOvernight
+                                                ? const Color(0xFFEDE9FE)
+                                                : AppColors.mint,
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            occ.badge,
+                                            style: TextStyle(
                                               fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              color: AppColors.textSecondary,
+                                              fontWeight: FontWeight.w700,
+                                              color: occ.isOvernight
+                                                  ? const Color(0xFF6D28D9)
+                                                  : AppColors.success,
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                    title: Text(
-                                      occ.jobTitle,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.navy,
-                                      ),
-                                    ),
-                                    subtitle: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const SizedBox(height: 2),
-                                        Text(
-                                            '${occ.companyName} • $dayStr • ${occ.timeLabel}'),
-                                      ],
-                                    ),
-                                    trailing: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.mint,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        occ.badge,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.success,
                                         ),
                                       ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
+                                    );
+                                  },
+                                ),
                     ),
                   ),
                 ],
@@ -1125,6 +1404,7 @@ class _WorkOccurrence {
   final String timeLabel;
   final String badge;
   final bool isRemote;
+  final bool isOvernight;
 
   const _WorkOccurrence({
     required this.date,
@@ -1134,5 +1414,6 @@ class _WorkOccurrence {
     required this.timeLabel,
     required this.badge,
     required this.isRemote,
+    this.isOvernight = false,
   });
 }

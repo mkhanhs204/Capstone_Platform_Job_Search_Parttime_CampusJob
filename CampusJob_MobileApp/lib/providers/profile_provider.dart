@@ -185,13 +185,29 @@ class ProfileProvider extends ChangeNotifier {
 
     try {
       if (displayName != null && displayName.trim().isNotEmpty) {
+        String? existingPhone;
+        String? existingDob;
+        int? existingGenderInt;
+        try {
+          final currentRes = await _dio.get(ApiEndpoints.accountProfile);
+          if (currentRes.statusCode == 200 &&
+              currentRes.data is Map<String, dynamic>) {
+            final current = UserAuthDto.fromJson(
+              currentRes.data as Map<String, dynamic>,
+            );
+            existingPhone = current.phoneNumber;
+            existingDob = current.dateOfBirth;
+            existingGenderInt = genderToBackendInt(current.gender);
+          }
+        } catch (_) {}
+
         await _dio.put(
           ApiEndpoints.accountProfile,
           data: {
             'fullName': displayName.trim(),
-            'phoneNumber': null,
-            'dateOfBirth': null,
-            'gender': null,
+            'phoneNumber': existingPhone,
+            'dateOfBirth': existingDob,
+            'gender': existingGenderInt,
           },
         );
       }
@@ -236,6 +252,21 @@ class ProfileProvider extends ChangeNotifier {
     return false;
   }
 
+  static DioMediaType? _imageMediaTypeFor(String fileName) {
+    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
+    switch (ext) {
+      case 'jpg':
+      case 'jpeg':
+        return DioMediaType('image', 'jpeg');
+      case 'png':
+        return DioMediaType('image', 'png');
+      case 'webp':
+        return DioMediaType('image', 'webp');
+      default:
+        return null;
+    }
+  }
+
   /// Tải ảnh đại diện lên /api/account/avatar (trường multipart "File")
   Future<bool> uploadAvatar(File imageFile) async {
     _isLoading = true;
@@ -244,16 +275,31 @@ class ProfileProvider extends ChangeNotifier {
 
     try {
       final fileName = imageFile.path.split(Platform.pathSeparator).last;
+      final mediaType = _imageMediaTypeFor(fileName);
+      if (mediaType == null) {
+        _errorMessage = 'Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP.';
+        return false;
+      }
+      if (imageFile.existsSync() && imageFile.lengthSync() > 2 * 1024 * 1024) {
+        _errorMessage = 'Ảnh đại diện vượt quá giới hạn 2 MB.';
+        return false;
+      }
+
       final formData = FormData.fromMap({
         'File': await MultipartFile.fromFile(
           imageFile.path,
           filename: fileName,
+          contentType: mediaType,
         ),
       });
 
       final response = await _dio.post(
         ApiEndpoints.uploadAvatar,
         data: formData,
+        options: Options(
+          sendTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 30),
+        ),
       );
 
       if (response.statusCode == 200) {

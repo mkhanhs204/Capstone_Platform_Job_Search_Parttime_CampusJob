@@ -47,6 +47,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final file = await CameraService().pickFromGallery();
     if (file != null && mounted) {
       final ok = await context.read<ProfileProvider>().uploadAvatar(file);
+      if (ok && mounted) {
+        await context.read<AuthProvider>().refreshAccountProfile();
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -120,32 +123,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  void _performLogout({bool allDevices = false}) async {
+    context.read<JobProvider>().clearState();
+    context.read<ApplicationProvider>().clearState();
+    context.read<ScheduleProvider>().clearState();
+    context.read<ProfileProvider>().clearState();
+    context.read<RecruiterProvider>().clearState();
+    context.read<CommunityProvider>().clearState();
+    context.read<NotificationProvider>().clearState();
+    await context.read<AuthProvider>().logout(allDevices: allDevices);
+  }
+
   void _logout() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Đăng xuất tài khoản'),
-        content:
-            const Text('Bạn có chắc chắn muốn đăng xuất khỏi CampusJob?'),
+        content: const Text(
+          'Chọn đăng xuất chỉ trên thiết bị này hoặc đăng xuất khỏi toàn bộ thiết bị đang đăng nhập.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Hủy'),
           ),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.error,
+              side: const BorderSide(color: AppColors.error),
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _performLogout(allDevices: true);
+            },
+            child: const Text('Tất cả thiết bị'),
+          ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () async {
+            onPressed: () {
               Navigator.pop(ctx);
-              context.read<JobProvider>().clearState();
-              context.read<ApplicationProvider>().clearState();
-              context.read<ScheduleProvider>().clearState();
-              context.read<ProfileProvider>().clearState();
-              context.read<RecruiterProvider>().clearState();
-              context.read<CommunityProvider>().clearState();
-              context.read<NotificationProvider>().clearState();
-              await context.read<AuthProvider>().logout();
+              _performLogout(allDevices: false);
             },
-            child: const Text('Đăng xuất'),
+            child: const Text('Thiết bị này'),
           ),
         ],
       ),
@@ -163,7 +182,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final displayName = (profile?.displayName?.isNotEmpty == true)
         ? profile!.displayName!
         : (user?.fullName?.isNotEmpty == true ? user!.fullName! : 'Sinh viên');
-    final avatarUrl = profile?.avatarUrl ?? user?.avatarUrl;
+    final rawAvatar = profile?.avatarUrl ?? user?.avatarUrl;
+    final avatarUrl = (rawAvatar != null && rawAvatar.isNotEmpty)
+        ? ApiClient.resolveMediaUrl(rawAvatar)
+        : null;
 
     return Scaffold(
       appBar: AppBar(

@@ -13,7 +13,29 @@ String? _parseGender(dynamic value) {
     }
   }
   final s = value.toString().trim().toUpperCase();
+  if (s == '0') return 'MALE';
+  if (s == '1') return 'FEMALE';
+  if (s == '2') return 'OTHER';
   return s.isEmpty ? null : s;
+}
+
+/// Chuyển giới tính dạng chuẩn ('MALE'/'FEMALE'/'OTHER') sang enum int Backend (0/1/2).
+int? genderToBackendInt(String? value) {
+  final s = value?.trim().toUpperCase();
+  if (s == null || s.isEmpty) return null;
+  switch (s) {
+    case 'MALE':
+    case '0':
+      return 0;
+    case 'FEMALE':
+    case '1':
+      return 1;
+    case 'OTHER':
+    case '2':
+      return 2;
+    default:
+      return null;
+  }
 }
 
 String _parsePortfolioMediaType(dynamic value) {

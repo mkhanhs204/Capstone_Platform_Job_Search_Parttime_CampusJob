@@ -53,7 +53,7 @@ class JobSeekerPreferencesDto {
     required this.weightDistance,
     required this.weightSalary,
     required this.weightCategory,
-    this.weightSchedule = 0.0,
+    this.weightSchedule = 1.0,
     required this.preferredCategories,
     required this.availableCategories,
   });
@@ -73,10 +73,10 @@ class JobSeekerPreferencesDto {
       jobSeekerId: (json['jobSeekerId'] ?? '').toString(),
       expectedSalaryMin: json['expectedSalaryMin'] as num?,
       maxDistanceKm: (json['maxDistanceKm'] as num?)?.toDouble() ?? 10.0,
-      weightDistance: (json['weightDistance'] as num?)?.toDouble() ?? 0.35,
-      weightSalary: (json['weightSalary'] as num?)?.toDouble() ?? 0.35,
-      weightCategory: (json['weightCategory'] as num?)?.toDouble() ?? 0.30,
-      weightSchedule: (json['weightSchedule'] as num?)?.toDouble() ?? 0.0,
+      weightDistance: (json['weightDistance'] as num?)?.toDouble() ?? 1.0,
+      weightSalary: (json['weightSalary'] as num?)?.toDouble() ?? 1.0,
+      weightCategory: (json['weightCategory'] as num?)?.toDouble() ?? 1.0,
+      weightSchedule: (json['weightSchedule'] as num?)?.toDouble() ?? 1.0,
       preferredCategories: preferred,
       availableCategories: available,
     );
