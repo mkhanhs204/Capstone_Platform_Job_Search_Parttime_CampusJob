@@ -22,7 +22,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _addressController = TextEditingController();
-  final _salaryController = TextEditingController(text: '35000');
+  final _salaryController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _requirementsController = TextEditingController();
   final _vacanciesController = TextEditingController(text: '2');
@@ -31,7 +31,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
 
   // SpecificShift & RecurringShift inputs
   final _shiftDateController = TextEditingController(
-    text: _toIsoDate(DateTime.now().add(const Duration(days: 2))),
+    text: _toIsoDate(DateTime.now().add(const Duration(days: 3))),
   );
   final _recurEndDateController = TextEditingController(
     text: _toIsoDate(DateTime.now().add(const Duration(days: 30))),
@@ -45,7 +45,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   );
   final _deadlineTimeController = TextEditingController(text: '23:59');
   final _expiredDateController = TextEditingController(
-    text: _toIsoDate(DateTime.now().add(const Duration(days: 7))),
+    text: _toIsoDate(DateTime.now().add(const Duration(days: 2))),
   );
   final _expiredTimeController = TextEditingController(text: '23:59');
 

@@ -176,15 +176,17 @@ class _RecruiterCandidateDetailScreenState
   }
 
   void _showNoShowDialog() {
-    final reasonController =
-        TextEditingController(text: 'Ứng viên không đến làm đúng ca đã nhận');
+    final reasonController = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Báo cáo vắng mặt'),
         content: TextField(
           controller: reasonController,
-          decoration: const InputDecoration(labelText: 'Chi tiết sự cố'),
+          decoration: const InputDecoration(
+            labelText: 'Chi tiết sự cố',
+            hintText: 'VD: Ứng viên không đến làm đúng ca đã nhận...',
+          ),
           maxLines: 3,
         ),
         actions: [
