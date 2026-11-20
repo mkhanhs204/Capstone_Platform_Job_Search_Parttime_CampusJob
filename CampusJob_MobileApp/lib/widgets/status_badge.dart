@@ -132,6 +132,17 @@ class StatusBadge extends StatelessWidget {
         text = AppColors.sunDeep;
         label = 'Cần chỉnh sửa';
         break;
+      case 'UNVERIFIED':
+      case 'NOT_SUBMITTED':
+        bg = AppColors.mist;
+        text = AppColors.textSecondary;
+        label = 'Chưa xác minh';
+        break;
+      case 'FLAGGED':
+        bg = AppColors.warningLight;
+        text = AppColors.sunDeep;
+        label = 'Cảnh báo AI';
+        break;
       default:
         bg = AppColors.mist;
         text = AppColors.textPrimary;

@@ -338,7 +338,7 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
                             _isEditingWhenVerified = !_isEditingWhenVerified;
                           }),
                           child: Text(
-                            _isEditingWhenVerified ? 'Đóng form' : 'Cập nhật',
+                            _isEditingWhenVerified ? 'Đóng biểu mẫu' : 'Cập nhật',
                           ),
                         ),
                       ],

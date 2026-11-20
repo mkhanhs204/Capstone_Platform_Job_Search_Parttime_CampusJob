@@ -380,7 +380,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
               child: TextField(
                 controller: _searchController,
                 decoration: InputDecoration(
-                  hintText: 'Tìm ứng viên theo tên hoặc email...',
+                  hintText: 'Tìm ứng viên theo tên...',
                   prefixIcon: const Icon(Icons.search_rounded),
                   isDense: true,
                   suffixIcon: _searchController.text.isNotEmpty

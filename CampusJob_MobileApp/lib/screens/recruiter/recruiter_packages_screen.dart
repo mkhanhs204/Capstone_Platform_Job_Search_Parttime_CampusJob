@@ -68,9 +68,10 @@ class _RecruiterPackagesScreenState extends State<RecruiterPackagesScreen> {
       );
     } else if (status == 'CANCELLED' || status == 'EXPIRED') {
       if (dialogCtx != null && dialogCtx.mounted) Navigator.pop(dialogCtx);
+      final statusVi = status == 'CANCELLED' ? 'Đã hủy' : 'Hết hạn';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Đơn #$orderCode đã ở trạng thái: $status.'),
+          content: Text('Đơn #$orderCode đã ở trạng thái: $statusVi.'),
           backgroundColor: AppColors.warning,
         ),
       );

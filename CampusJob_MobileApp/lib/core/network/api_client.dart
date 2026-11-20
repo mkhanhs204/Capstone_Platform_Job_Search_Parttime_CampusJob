@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import '../constants/api_endpoints.dart';
 import '../storage/secure_storage.dart';
+import 'api_error_messages.dart';
 
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
@@ -78,22 +79,8 @@ class ApiClient {
     return null;
   }
 
-  static String _localizeBackendErrorMessage(String raw, {int? appCode}) {
-    final trimmed = raw.trim();
-    final lower = trimmed.toLowerCase();
-    if (appCode == 1005 ||
-        lower.contains('not activated') ||
-        lower.contains('verify your account')) {
-      return 'Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email để xác thực OTP.';
-    }
-    if (lower.contains('invalid credentials') ||
-        lower.contains('invalid username or password') ||
-        lower.contains('invalid email or password') ||
-        lower.contains('wrong password')) {
-      return 'Tài khoản hoặc mật khẩu không chính xác.';
-    }
-    return trimmed;
-  }
+  static String _localizeBackendErrorMessage(String raw, {int? appCode}) =>
+      ApiErrorMessages.localize(raw, appCode: appCode);
 
   void _setupInterceptors() {
     dio.interceptors.add(

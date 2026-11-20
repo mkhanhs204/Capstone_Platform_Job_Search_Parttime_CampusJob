@@ -470,7 +470,7 @@ class _RecruiterCandidateDetailScreenState
                                         (item.caption?.trim().isNotEmpty ??
                                                 false)
                                             ? item.caption!
-                                            : 'Minh chứng #${index + 1} (${item.mediaType})',
+                                            : 'Minh chứng #${index + 1} (${item.mediaType.toUpperCase() == 'IMAGE' ? 'Hình ảnh' : item.mediaType.toUpperCase() == 'VIDEO' ? 'Video' : 'Liên kết'})',
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
                                           color: AppColors.textPrimary,
@@ -658,31 +658,46 @@ class _RecruiterCandidateDetailScreenState
                             if ((c.email == null || c.email!.isEmpty) &&
                                 (c.phoneNumber == null ||
                                     c.phoneNumber!.isEmpty))
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.butter.withValues(alpha: 0.45),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Row(
-                                  children: [
-                                    Icon(Icons.lock_outline_rounded,
-                                        size: 16, color: AppColors.navy),
-                                    SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        '🔒 Liên hệ mở sau khi chốt ca',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.navy,
-                                        ),
-                                      ),
+                              Builder(
+                                builder: (_) {
+                                  final isPendingOrOffered =
+                                      c.status == 'PENDING' ||
+                                          c.status == 'OFFERED';
+                                  final lockText = isPendingOrOffered
+                                      ? (c.jobType == 3
+                                          ? 'Thông tin liên hệ sẽ mở sau khi ứng viên nhận việc'
+                                          : 'Thông tin liên hệ sẽ mở sau khi chốt ca')
+                                      : 'Thông tin liên hệ không khả dụng ở trạng thái này';
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: isPendingOrOffered
+                                          ? AppColors.butter
+                                              .withValues(alpha: 0.45)
+                                          : AppColors.mist,
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
-                                  ],
-                                ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(Icons.lock_outline_rounded,
+                                            size: 16, color: AppColors.navy),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            lockText,
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.navy,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
                             if (c.email != null && c.email!.isNotEmpty)
                               Text('Email: ${c.email}',

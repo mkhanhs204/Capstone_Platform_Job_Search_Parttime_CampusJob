@@ -1517,7 +1517,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text(
-                        'Tin tuyển gấp (Urgent)',
+                        'Tin tuyển gấp',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,

@@ -51,7 +51,7 @@ const DOC_TYPE_OPTIONS: Array<{ value: RecruiterVerificationDocumentType; label:
 
 export const VERIFICATION_STATUS_META: Record<string, { label: string; cls: string }> = {
   UNVERIFIED: { label: "Chưa nộp hồ sơ", cls: "bg-[#f2f4f7] text-[#475467]" },
-  PENDING_REVIEW: { label: "Đang chờ Manager thẩm định", cls: "bg-butter text-[#8a6a00]" },
+  PENDING_REVIEW: { label: "Đang chờ Quản lý thẩm định", cls: "bg-butter text-[#8a6a00]" },
   VERIFIED: { label: "Đã xác minh", cls: "bg-mint text-[#12793a]" },
   CHANGES_REQUESTED: { label: "Cần bổ sung thông tin", cls: "bg-[#fff1e6] text-[#b4531a]" },
   REJECTED: { label: "Bị từ chối", cls: "bg-[#fde7e3] text-[#b02a17]" },
@@ -348,7 +348,7 @@ export function RecruiterVerificationSection({
       })
       setFiles([])
       setSubmitSuccess(
-        `Đã gửi hồ sơ xác minh #${created.id}. Manager sẽ đối soát thông tin và thông báo ngay khi duyệt.`,
+        `Đã gửi hồ sơ xác minh #${created.id}. Quản lý sẽ đối soát thông tin và thông báo ngay khi duyệt.`,
       )
       setShowForm(false)
       await loadVerification()
@@ -370,7 +370,7 @@ export function RecruiterVerificationSection({
 
   return (
     <Card
-      title="Đăng ký Xác minh Nhà tuyển dụng (Duyệt thủ công bởi Manager)"
+      title="Đăng ký Xác minh Nhà tuyển dụng (Duyệt thủ công bởi Quản lý)"
       aside={
         <span className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold ${badgeMeta.cls}`}>
           {summary?.isVerified
@@ -388,9 +388,9 @@ export function RecruiterVerificationSection({
         <div className="space-y-5">
           {/* Explainer */}
           <div className="rounded-2xl border border-[#d6e4ff] bg-[#f4f8ff] p-4 text-xs leading-relaxed text-navy">
-            <p className="font-bold text-brand">Quy trình thẩm định thủ công bởi Manager</p>
+            <p className="font-bold text-brand">Quy trình thẩm định thủ công bởi Quản lý</p>
             <p className="mt-1 text-ink">
-              Sau khi Manager đối soát thông tin liên hệ hoặc tra cứu trên cổng thông tin nhà nước (
+              Sau khi Quản lý đối soát thông tin liên hệ hoặc tra cứu trên cổng thông tin nhà nước (
               <strong>dangkykinhdoanh.gov.vn</strong> / <strong>tracuunnt.gdt.gov.vn</strong>), tài khoản của bạn sẽ được gắn{" "}
               <strong>{activeTypeMeta.badgePreview}</strong> trên mọi tin tuyển dụng.
             </p>
@@ -432,7 +432,7 @@ export function RecruiterVerificationSection({
           {latest?.status === "PENDING_REVIEW" && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-sm">
               <p className="font-bold text-[#8a6a00]">
-                ⏳ Hồ sơ #{latest.id} đang chờ Manager kiểm tra & phê duyệt
+                ⏳ Hồ sơ #{latest.id} đang chờ Quản lý kiểm tra & phê duyệt
               </p>
               <p className="mt-1 text-xs text-ink">
                 Loại hình: <strong>{EMPLOYER_TYPE_OPTIONS.find((x) => x.type === latest.employerType)?.title}</strong> · Gửi lúc{" "}
@@ -456,7 +456,7 @@ export function RecruiterVerificationSection({
                 </p>
                 {latest.rejectionReason && (
                   <p className="mt-1 text-xs font-semibold text-[#8f1f10]">
-                    Phản hồi từ Manager: {latest.rejectionReason}
+                    Phản hồi từ Quản lý: {latest.rejectionReason}
                   </p>
                 )}
               </div>
@@ -524,7 +524,7 @@ export function RecruiterVerificationSection({
               {/* Step 1: Contact Person Info */}
               <div className="space-y-4 rounded-2xl border border-line bg-white p-4">
                 <p className="text-sm font-bold text-navy">
-                  1. Thông tin người phụ trách đối soát (Manager liên hệ xác minh)
+                  1. Thông tin người phụ trách đối soát (Quản lý liên hệ xác minh)
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field
@@ -622,7 +622,7 @@ export function RecruiterVerificationSection({
                       </span>
                       <textarea
                         rows={3}
-                        placeholder="Mô tả ngắn gọn công việc tại hộ gia đình (10–1000 ký tự) để Manager đối soát..."
+                        placeholder="Mô tả ngắn gọn công việc tại hộ gia đình (10–1000 ký tự) để Quản lý đối soát..."
                         value={recruitmentPurpose}
                         onChange={(ev) => setRecruitmentPurpose(ev.target.value)}
                         className={areaCls}
@@ -688,7 +688,7 @@ export function RecruiterVerificationSection({
                     2. Thông tin Pháp nhân Doanh nghiệp / Công ty
                   </p>
                   <p className="text-xs text-ink-soft">
-                    Manager sẽ tra cứu Mã số thuế trên Cổng ĐKDN quốc gia (<strong>dangkykinhdoanh.gov.vn</strong>) để xác thực trạng thái hoạt động.
+                    Quản lý sẽ tra cứu Mã số thuế trên Cổng ĐKDN quốc gia (<strong>dangkykinhdoanh.gov.vn</strong>) để xác thực trạng thái hoạt động.
                   </p>
 
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -855,7 +855,7 @@ export function RecruiterVerificationSection({
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" disabled={submitting}>
-                  {submitting ? "Đang gửi hồ sơ..." : "Gửi hồ sơ để Manager xác minh"}
+                  {submitting ? "Đang gửi hồ sơ..." : "Gửi hồ sơ để Quản lý xác minh"}
                 </Button>
                 {summary?.isVerified && (
                   <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>

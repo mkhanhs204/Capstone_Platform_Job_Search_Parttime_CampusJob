@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'core/constants/app_colors.dart';
 import 'core/theme/app_theme.dart';
@@ -53,6 +54,16 @@ class CampusJobApp extends StatelessWidget {
       child: MaterialApp(
         title: 'CampusJob — Sinh viên & Nhà tuyển dụng',
         debugShowCheckedModeBanner: false,
+        locale: const Locale('vi', 'VN'),
+        supportedLocales: const [
+          Locale('vi', 'VN'),
+          Locale('en', 'US'),
+        ],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
         theme: AppTheme.lightTheme,
         home: const AuthWrapper(),
       ),
