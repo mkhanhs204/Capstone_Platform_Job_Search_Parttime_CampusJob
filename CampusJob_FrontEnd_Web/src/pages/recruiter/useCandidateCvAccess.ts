@@ -37,7 +37,7 @@ export function useCandidateCvAccess(jobId: number, applicationId: number) {
     try {
       const access = await recruitersApi.getCandidateCvAccess(jobId, applicationId, false, controller.signal)
       if (!isCurrent()) { tab?.close(); return }
-      if (new URL(access.accessUrl).protocol !== "https:") throw new Error("Invalid protected CV URL")
+      if (new URL(access.accessUrl).protocol !== "https:") throw new Error("Liên kết CV bảo mật không hợp lệ.")
       if (tab) tab.location.replace(access.accessUrl)
       else setPreview({ key, url: access.accessUrl })
     } catch (error) {

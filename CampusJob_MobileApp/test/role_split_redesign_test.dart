@@ -1249,7 +1249,7 @@ void main() {
               'shifts': [
                 {
                   'id': 701,
-                  'workDate': '2026-11-20',
+                  'workDate': DateTime.now().add(const Duration(days: 5)).toIso8601String().split('T').first,
                   'startTime': '08:00:00',
                   'endTime': '12:00:00',
                   'vacancies': 2,

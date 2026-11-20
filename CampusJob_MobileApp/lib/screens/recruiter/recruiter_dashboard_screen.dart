@@ -1,4 +1,6 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../core/network/api_client.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/date_formatter.dart';
@@ -466,6 +468,16 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                               ),
                               leading: CircleAvatar(
                                 backgroundColor: AppColors.sky,
+                                foregroundImage: (c.avatarUrl != null &&
+                                        c.avatarUrl!.isNotEmpty)
+                                    ? CachedNetworkImageProvider(
+                                        ApiClient.resolveMediaUrl(c.avatarUrl!),
+                                      )
+                                    : null,
+                                onForegroundImageError: (c.avatarUrl != null &&
+                                        c.avatarUrl!.isNotEmpty)
+                                    ? (_, _) {}
+                                    : null,
                                 child: Text(
                                   c.fullName.isNotEmpty
                                       ? c.fullName[0].toUpperCase()
@@ -482,7 +494,7 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                               ),
                               subtitle: Text(
                                 '${c.jobTitle} • AI đạt ${c.matchedCriteriaCount}/${c.totalCriteriaCount} tiêu chí',
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               trailing: const Icon(Icons.chevron_right_rounded),
@@ -582,8 +594,28 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                 ),
                                 const SizedBox(height: 12),
                                 SizedBox(
-                                  height: 104,
-                                  child: Builder(
+                                  height: 108,
+                                  child: Stack(
+                                    children: [
+                                      Positioned(
+                                        left: 0,
+                                        right: 0,
+                                        bottom: 20,
+                                        child: Divider(
+                                          height: 1,
+                                          color: AppColors.rule,
+                                        ),
+                                      ),
+                                      Positioned(
+                                        left: 0,
+                                        right: 0,
+                                        bottom: 52,
+                                        child: Divider(
+                                          height: 1,
+                                          color: AppColors.rule.withValues(alpha: 0.5),
+                                        ),
+                                      ),
+                                      Builder(
                                     builder: (_) {
                                       final maxCount = dash.weeklyTrends
                                           .map((e) => e.count)
@@ -655,6 +687,8 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                             .toList(),
                                       );
                                     },
+                                  ),
+                                    ],
                                   ),
                                 ),
                               ],

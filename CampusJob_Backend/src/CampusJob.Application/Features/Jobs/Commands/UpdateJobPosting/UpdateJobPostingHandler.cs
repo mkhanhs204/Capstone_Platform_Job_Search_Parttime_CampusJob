@@ -74,8 +74,10 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             var previousModerationStatus = job.ManagerModerationStatus;
 
-            // Chi cho phep chinh sua Job khi dang trang thai DRAFT hoac OPEN
-            if (job.Status is JobStatus.Closed or JobStatus.Expired)
+            // Chi cho phep chinh sua Job khi dang trang thai DRAFT hoac OPEN (va khong bi tu choi kiem duyet)
+            if (job.Status is JobStatus.Closed or JobStatus.Expired
+                || job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
+                || job.AiModerationStatus == JobAiModerationStatus.Rejected)
                 throw new AppException(ErrorCode.JobStatusNotEditable);
 
             // Tin OPEN da co ung vien nop don thi khoa toan bo chinh sua (tru khi Manager yeu cau Can chinh sua)

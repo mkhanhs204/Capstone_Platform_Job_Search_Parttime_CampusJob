@@ -29,6 +29,7 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
   static const List<FilterDropdownOption> _filters = [
     FilterDropdownOption('ALL', 'Tất cả'),
     FilterDropdownOption('OPEN', 'Đang tuyển'),
+    FilterDropdownOption('HIDDEN', 'Đang ẩn'),
     FilterDropdownOption('DRAFT', 'Bản nháp'),
     FilterDropdownOption('CLOSED', 'Đã đóng'),
     FilterDropdownOption('EXPIRED', 'Hết hạn'),
@@ -49,9 +50,11 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
   }
 
   Future<void> _loadJobs() async {
+    final isHiddenFilter = _statusFilter == 'HIDDEN';
     await context.read<RecruiterProvider>().fetchMyJobs(
           keyword: _searchController.text,
-          status: _statusFilter,
+          status: isHiddenFilter ? 'ALL' : _statusFilter,
+          isHidden: isHiddenFilter ? true : null,
         );
   }
 
@@ -159,6 +162,15 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
 
   List<RecruiterJobSummaryDto> _filteredJobs(List<RecruiterJobSummaryDto> all) {
     final list = all.where((j) {
+      if (_statusFilter == 'HIDDEN' && !j.isHidden) return false;
+      if (_statusFilter == 'OPEN' && (j.status != 'OPEN' || j.isExpired)) {
+        return false;
+      }
+      if (_statusFilter == 'DRAFT' && j.status != 'DRAFT') return false;
+      if (_statusFilter == 'CLOSED' && j.status != 'CLOSED') return false;
+      if (_statusFilter == 'EXPIRED' && (!j.isExpired || j.status == 'CLOSED')) {
+        return false;
+      }
       if (_jobTypeFilter != null && j.jobType != _jobTypeFilter) return false;
       return true;
     }).toList();
@@ -232,10 +244,11 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
                 _loadJobs();
               },
             ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            Padding(
               padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-              child: Row(
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
                 children: [
                   for (final entry in <(int?, String)>[
                     (null, 'Mọi loại tin'),
@@ -243,16 +256,12 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
                     (2, 'Ca định kỳ'),
                     (3, 'Dự án'),
                   ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(entry.$2, style: const TextStyle(fontSize: 12)),
-                        selected: _jobTypeFilter == entry.$1,
-                        onSelected: (_) =>
-                            setState(() => _jobTypeFilter = entry.$1),
-                      ),
+                    ChoiceChip(
+                      label: Text(entry.$2, style: const TextStyle(fontSize: 12)),
+                      selected: _jobTypeFilter == entry.$1,
+                      onSelected: (_) =>
+                          setState(() => _jobTypeFilter = entry.$1),
                     ),
-                  const SizedBox(width: 4),
                   ActionChip(
                     avatar: const Icon(Icons.sort_rounded, size: 16),
                     label: Text(
@@ -468,7 +477,12 @@ class _RecruiterJobCard extends StatelessWidget {
                       color: AppColors.textMuted,
                     ),
                   ),
-                  if (isOpen)
+                  if (isOpen &&
+                      !job.isExpired &&
+                      job.managerModerationStatus != 'PENDING' &&
+                      job.managerModerationStatus != 'CHANGES_REQUESTED' &&
+                      job.managerModerationStatus != 'REJECTED' &&
+                      job.aiModerationStatus != 'REJECTED')
                     PopupMenuButton<String>(
                       padding: EdgeInsets.zero,
                       iconSize: 20,
@@ -587,34 +601,63 @@ class _RecruiterJobCard extends StatelessWidget {
                 ),
               ],
               const Divider(height: 22),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              Row(
                 children: [
-                  FilledButton.tonalIcon(
-                    onPressed: onViewCandidates,
-                    icon: const Icon(Icons.people_outline_rounded, size: 17),
-                    label: Text('Xem ứng viên (${job.totalApplications})'),
+                  Expanded(
+                    flex: isEditable ? 6 : 1,
+                    child: FilledButton.tonalIcon(
+                      onPressed: onViewCandidates,
+                      style: isEditable
+                          ? FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 10),
+                            )
+                          : null,
+                      icon: const Icon(Icons.people_outline_rounded, size: 17),
+                      label: Text(
+                        'Xem ứng viên (${job.totalApplications})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
-                  if (isEditable)
-                    needsRevision
-                        ? FilledButton.icon(
-                            key: Key('edit_job_button_${job.id}'),
-                            onPressed: onEditJob,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.warning,
-                              foregroundColor: Colors.white,
+                  if (isEditable) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: needsRevision ? 6 : 4,
+                      child: needsRevision
+                          ? FilledButton.icon(
+                              key: Key('edit_job_button_${job.id}'),
+                              onPressed: onEditJob,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.warning,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 10),
+                              ),
+                              icon: const Icon(Icons.edit_rounded, size: 17),
+                              label: const Text(
+                                'Sửa & Gửi duyệt lại',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            )
+                          : OutlinedButton.icon(
+                              key: Key('edit_job_button_${job.id}'),
+                              onPressed: onEditJob,
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 10),
+                              ),
+                              icon: const Icon(Icons.edit_outlined, size: 17),
+                              label: const Text(
+                                'Sửa tin',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            icon: const Icon(Icons.edit_rounded, size: 17),
-                            label: const Text('Sửa & Gửi duyệt lại'),
-                          )
-                        : OutlinedButton.icon(
-                            key: Key('edit_job_button_${job.id}'),
-                            onPressed: onEditJob,
-                            icon: const Icon(Icons.edit_outlined, size: 17),
-                            label: const Text('Sửa tin'),
-                          ),
-
+                    ),
+                  ],
                 ],
               ),
             ],

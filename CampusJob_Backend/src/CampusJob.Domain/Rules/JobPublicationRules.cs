@@ -20,4 +20,9 @@ public static class JobPublicationRules
         && !job.IsHidden
         && (!job.ExpiredAtUtc.HasValue || job.ExpiredAtUtc.Value > nowUtc)
         && HasModerationApproval(job);
+
+    public static bool CanSendOffer(Job job, DateTime nowUtc) =>
+        job.Status == JobStatus.Open
+        && (!job.ExpiredAtUtc.HasValue || job.ExpiredAtUtc.Value > nowUtc)
+        && HasModerationApproval(job);
 }

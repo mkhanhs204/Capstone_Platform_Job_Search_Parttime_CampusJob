@@ -14,8 +14,12 @@ import {
 
 type Range = "today" | "7d" | "30d"
 
-const isJobOpen = (status: unknown): boolean =>
-  status === 1 || String(status).toUpperCase() === "OPEN"
+const isJobOpen = (status: unknown, statusName?: unknown): boolean => {
+  if (statusName != null && String(statusName).trim() !== "") {
+    return String(statusName).trim().toUpperCase() === "OPEN"
+  }
+  return status === 2 || String(status).trim().toUpperCase() === "OPEN"
+}
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
@@ -873,10 +877,10 @@ export default function Dashboard() {
             aside={<MoreLink href="#/r/jobs">Quản lý tin</MoreLink>}
           />
           {hasServerData ? (
-            (dashboardData?.recentJobs ?? []).filter((j) => isJobOpen(j.status)).length ? (
+            (dashboardData?.recentJobs ?? []).filter((j) => isJobOpen(j.status, j.statusName)).length ? (
               <ul className="mt-4 divide-y divide-rule">
                 {(dashboardData?.recentJobs ?? [])
-                  .filter((j) => isJobOpen(j.status))
+                  .filter((j) => isJobOpen(j.status, j.statusName))
                   .slice(0, 5)
                   .map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">

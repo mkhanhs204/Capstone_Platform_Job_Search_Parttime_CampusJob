@@ -20,7 +20,11 @@ export function JobVisibilityConfirmModal({
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-navy/40 p-4 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-navy/40 p-4 backdrop-blur-sm"
+    >
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
         <div className="flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-2xl bg-amber-100 text-xl text-amber-800">
@@ -80,7 +84,11 @@ export function JobCloseConfirmModal({
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-navy/40 p-4 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-navy/40 p-4 backdrop-blur-sm"
+    >
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
         <div className="flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-2xl bg-danger/10 text-xl text-danger">
@@ -95,7 +103,7 @@ export function JobCloseConfirmModal({
         </div>
 
         <p className="mt-4 text-xs leading-relaxed text-ink">
-          Khi đóng tin, tin tuyển dụng sẽ ngừng nhận thêm hồ sơ mới từ ứng viên. Toàn bộ danh sách ứng viên và ca làm việc hiện tại vẫn được bảo toàn nguyên vẹn để bạn tiếp tục duyệt hồ sơ. Thao tác này không thể hoàn tác.
+          Khi đóng tin, tin tuyển dụng sẽ ngừng nhận hồ sơ mới và không thể gửi thêm lời mời nhận việc mới. Toàn bộ danh sách ứng viên và ca làm việc đã có vẫn được lưu giữ để bạn theo dõi và đánh giá. Thao tác này không thể hoàn tác.
         </p>
 
         <div className="mt-6 flex justify-end gap-3">

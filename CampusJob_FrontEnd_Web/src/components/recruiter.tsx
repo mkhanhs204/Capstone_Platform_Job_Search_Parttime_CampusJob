@@ -351,7 +351,7 @@ export function RecruiterShell({
 
             <div className="flex shrink-0 items-center gap-2.5">
               {/* Cụm chuyển nhanh sang Cổng thông tin chung của dự án */}
-              <div className="hidden shrink-0 items-center gap-1 rounded-full border border-rule bg-snow p-1 text-xs font-semibold text-ink-soft md:flex">
+              <div className="hidden shrink-0 items-center gap-1 rounded-full border border-rule bg-snow p-1 text-xs font-semibold text-ink-soft xl:flex">
                 <a
                   href="#/home"
                   className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"

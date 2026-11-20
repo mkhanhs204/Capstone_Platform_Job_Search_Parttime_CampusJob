@@ -249,7 +249,7 @@ Theo **SRS Mục 9.1 & 10.3**:
 2. **Hỗ trợ bộ lọc & tìm kiếm:**
    - `JobTimeSlotId` (tùy chọn): Lọc ứng viên theo 1 ca làm việc cụ thể.
    - `Status` (tùy chọn): Lọc theo trạng thái đơn (`PENDING`, `OFFERED`, `CONFIRMED`, `REJECTED`, `COMPLETED`, `NO_SHOW`...).
-   - `Keyword` (tùy chọn): Tìm theo họ tên, username hoặc email của ứng viên.
+   - `Keyword` (tùy chọn): Tìm theo họ tên hoặc username của ứng viên; chỉ khớp thêm `User.Email` khi đơn đã mở quyền liên hệ (`Confirmed` / `Completed` / `NoShow`) để tránh dò tìm email đang bị che.
    - Phân trang (`PageNumber`, `PageSize`).
 3. **Dữ liệu trả về trên mỗi thẻ ứng viên (`RecruiterCandidateSummaryDto`):**
    - Thông tin đơn & ca làm: `ApplicationId`, `JobId`, `JobTimeSlotId`, `WorkDate`, `StartTime`, `EndTime`, `Status`, `AppliedAtUtc`, `OfferedAtUtc`, `OfferExpiresAtUtc`.
@@ -417,7 +417,10 @@ public interface IApplicationRepository
             query = query.Where(a =>
                 (a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName.ToLower().Contains(normalizedKeyword)) ||
                 a.JobSeeker.User.Username.ToLower().Contains(normalizedKeyword) ||
-                a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword));
+                ((a.Status == ApplicationStatus.Confirmed ||
+                  a.Status == ApplicationStatus.Completed ||
+                  a.Status == ApplicationStatus.NoShow) &&
+                 a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword)));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
@@ -1321,7 +1324,9 @@ public class SendJobOfferHandler
         var nowUtc = DateTime.UtcNow;
         var shiftStartUtc = VietnamTimeHelper.GetShiftStartUtc(shift);
 
-        // 4. Không được gửi Offer nếu ca làm việc đã bắt đầu (SDD IV.3.2)
+        // 4. Không được gửi Offer nếu ca làm việc đã bắt đầu (SDD IV.3.2) hoặc tin không đủ điều kiện gửi Offer
+        //    (Sử dụng JobPublicationRules.CanSendOffer: yêu cầu Status == Open, chưa hết hạn, đã qua kiểm duyệt;
+        //    vẫn cho phép gửi Offer cho ứng viên đã nộp khi tin đang tạm ẩn IsHidden = true.)
         if (nowUtc >= shiftStartUtc)
             throw new AppException(ErrorCode.ShiftAlreadyStartedCannotOffer);
 

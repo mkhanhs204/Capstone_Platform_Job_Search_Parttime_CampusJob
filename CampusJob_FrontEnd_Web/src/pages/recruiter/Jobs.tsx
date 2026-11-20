@@ -39,6 +39,7 @@ export default function RJobs() {
   const [jobs, setJobs] = useState<RecruiterJobSummaryDto[]>([])
   const [loadError, setLoadError] = useState("")
   const [totalPages, setTotalPages] = useState(1)
+  const [totalCount, setTotalCount] = useState(0)
 
   const [actionJobId, setActionJobId] = useState<number | null>(null)
   const [actionLoading, setActionLoading] = useState(false)
@@ -64,10 +65,10 @@ export default function RJobs() {
       status: filter !== "ALL" ? filter : undefined,
       isHidden: visibilityFilter === "ALL" ? undefined : visibilityFilter === "HIDDEN",
       moderationFilter: modFilter === "ALL" ? undefined : modFilter,
-      publicOnly: filter === "Open",
     }, controller.signal).then((result) => {
       if (controller.signal.aborted) return
       setJobs(result.items)
+      setTotalCount(result.totalCount ?? result.items.length)
       if (!needsClientFilteringOrSort) {
         setTotalPages(result.totalPages || 1)
         if (page > result.totalPages) setPage(Math.max(1, result.totalPages))
@@ -93,9 +94,16 @@ export default function RJobs() {
 
   useEffect(() => {
     const handleClickOutside = () => setOpenMenuJobId(null)
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuJobId(null)
+    }
     if (openMenuJobId !== null) {
       window.addEventListener("click", handleClickOutside)
-      return () => window.removeEventListener("click", handleClickOutside)
+      window.addEventListener("keydown", handleKeyDown)
+      return () => {
+        window.removeEventListener("click", handleClickOutside)
+        window.removeEventListener("keydown", handleKeyDown)
+      }
     }
   }, [openMenuJobId])
 
@@ -149,6 +157,9 @@ export default function RJobs() {
   const effectiveTotalPages = needsClientFilteringOrSort
     ? Math.max(1, Math.ceil(displayedJobs.length / 8))
     : totalPages
+  const effectiveTotalCount = needsClientFilteringOrSort
+    ? displayedJobs.length
+    : totalCount
   const safePage = Math.min(page, effectiveTotalPages)
   const pagedJobs = needsClientFilteringOrSort
     ? displayedJobs.slice((safePage - 1) * 8, safePage * 8)
@@ -317,7 +328,7 @@ export default function RJobs() {
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as "NEWEST" | "DEADLINE_ASC" | "MOST_CANDIDATES" | "LOWEST_FILL")}
             aria-label="Sắp xếp tin tuyển dụng"
-            className="h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
+            className="h-9 rounded-xl border border-rule bg-snow px-3 py-0 text-xs font-semibold leading-9 text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
           >
             <option value="NEWEST">Sắp xếp: Mới nhất</option>
             <option value="DEADLINE_ASC">Sắp hết hạn nộp</option>
@@ -380,7 +391,7 @@ export default function RJobs() {
 
           {!loading && (
             <span className="text-xs text-ink-soft">
-              Hiển thị <b className="text-navy">{pagedJobs.length}</b> / <b className="text-navy">{displayedJobs.length}</b> tin
+              Hiển thị <b className="text-navy">{pagedJobs.length}</b> / <b className="text-navy">{effectiveTotalCount}</b> tin
             </span>
           )}
         </div>
@@ -394,7 +405,7 @@ export default function RJobs() {
                 setVisibilityFilter(e.target.value as "ALL" | "VISIBLE" | "HIDDEN")
                 setPage(1)
               }}
-              className="h-9 w-full rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
+              className="h-9 w-full rounded-xl border border-rule bg-snow px-3 py-0 text-xs font-semibold leading-9 text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
             >
               <option value="ALL">Hiển thị: Tất cả</option>
               <option value="VISIBLE">Đang hiển thị</option>
@@ -407,7 +418,7 @@ export default function RJobs() {
                 setModFilter(e.target.value as RecruiterJobModerationFilter | "ALL")
                 setPage(1)
               }}
-              className="h-9 w-full rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
+              className="h-9 w-full rounded-xl border border-rule bg-snow px-3 py-0 text-xs font-semibold leading-9 text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
             >
               <option value="ALL">Kiểm duyệt: Tất cả</option>
               <option value="ChangesRequested">Cần chỉnh sửa</option>
@@ -423,7 +434,7 @@ export default function RJobs() {
                 setPage(1)
               }}
               aria-label="Lọc theo loại hình công việc"
-              className="h-9 w-full rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
+              className="h-9 w-full rounded-xl border border-rule bg-snow px-3 py-0 text-xs font-semibold leading-9 text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
             >
               <option value="ALL">Loại hình: Tất cả</option>
               <option value={JobType.SpecificShift}>Theo ca cụ thể</option>
@@ -525,9 +536,19 @@ export default function RJobs() {
                 const badge = getJobStatusBadge(p.status)
                 const aiBadge = getAiModerationBadge(p.aiModerationStatus)
                 const mgrBadge = getManagerModerationBadge(p.managerModerationStatus)
+                // Trạng thái kiểm duyệt
+                const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
+                const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
+                const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
+                const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
+                const isAiScanning = aiBadge[0] === "AI: Đang quét"
+                const isAiRejected = aiBadge[0] === "AI: Từ chối"
+
                 const isEditable =
-                  normStatus === "Draft" ||
-                  (normStatus === "Open" && ((p.totalApplications ?? 0) === 0 || mgrBadge[0] === "Cần chỉnh sửa"))
+                  !isMgrRejected &&
+                  !isAiRejected &&
+                  (normStatus === "Draft" ||
+                    (normStatus === "Open" && ((p.totalApplications ?? 0) === 0 || isChangesRequested)))
 
                 const isExpired = Boolean(
                   normStatus === "Expired" ||
@@ -538,12 +559,6 @@ export default function RJobs() {
                     !isExpired &&
                     new Date(p.expiredAtUtc).getTime() - Date.now() < 3 * 86400000
                 )
-                // Trạng thái kiểm duyệt
-                const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
-                const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
-                const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
-                const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
-                const isAiScanning = aiBadge[0] === "AI: Đang quét"
 
                 const { canToggleVisibility, canCloseJob } = getJobActionPermissions({
                   normStatus,
@@ -558,10 +573,10 @@ export default function RJobs() {
                 let primaryBadge: [string, string] = badge
                 if (normStatus === "Draft") {
                   primaryBadge = ["Bản nháp", "bg-mist text-ink-soft"]
-                } else if (isExpired) {
-                  primaryBadge = ["Đã hết hạn", "bg-danger/10 text-danger border border-danger/20 font-semibold"]
                 } else if (normStatus === "Closed") {
                   primaryBadge = ["Đã đóng", "bg-pink text-[#b4235a]"]
+                } else if (isExpired) {
+                  primaryBadge = ["Đã hết hạn", "bg-danger/10 text-danger border border-danger/20 font-semibold"]
                 } else if (isChangesRequested) {
                   primaryBadge = ["⚠️ Tạm giữ: Cần chỉnh sửa", "bg-amber-100 text-amber-900 border border-amber-300 font-bold"]
                 } else if (isMgrRejected) {
@@ -871,7 +886,7 @@ export default function RJobs() {
           {/* Phân trang */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm text-ink-soft">
             <span>
-              Hiển thị <b>{pagedJobs.length}</b> / <b>{displayedJobs.length}</b> tin tuyển dụng
+              Hiển thị <b>{pagedJobs.length}</b> / <b>{effectiveTotalCount}</b> tin tuyển dụng
             </span>
 
             <div className="flex items-center gap-2">

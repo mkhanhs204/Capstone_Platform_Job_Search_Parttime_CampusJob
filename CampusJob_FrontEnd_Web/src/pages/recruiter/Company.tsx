@@ -266,7 +266,7 @@ export default function Company() {
     <RecruiterShell
       active="company"
       title="Hồ sơ nhà tuyển dụng"
-      intro="Thiết lập thông tin hiển thị công khai và gửi hồ sơ xác minh uy tín để Manager thẩm định trên cùng một luồng thống nhất."
+      intro="Thiết lập thông tin hiển thị công khai và gửi hồ sơ xác minh uy tín để Quản lý thẩm định trên cùng một luồng thống nhất."
     >
       <div className="space-y-6">
         {/* Top Unified Overview + Single Employer Type Selector */}
@@ -309,7 +309,7 @@ export default function Company() {
               </span>
               <span className="text-xs text-ink-soft">
                 {isPendingReview
-                  ? "Đang có hồ sơ chờ Manager duyệt — tạm khóa đổi loại hình cho đến khi có kết quả."
+                  ? "Đang có hồ sơ chờ Quản lý duyệt — tạm khóa đổi loại hình cho đến khi có kết quả."
                   : "Chọn 1 lần, tự động áp dụng cho cả Hồ sơ công khai và Hồ sơ xác minh."}
               </span>
             </div>
@@ -373,7 +373,7 @@ export default function Company() {
                   : "bg-paper text-ink hover:bg-mist/70 border border-line"
               }`}
             >
-              <span>2. Xác minh uy tín (Manager duyệt)</span>
+              <span>2. Xác minh uy tín (Quản lý duyệt)</span>
               {verificationStatus === "CHANGES_REQUESTED" && (
                 <span className="rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10px] font-extrabold text-[#b4531a]">
                   Cần bổ sung
