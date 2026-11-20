@@ -338,6 +338,10 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                         ApiClient.resolveMediaUrl(c.avatarUrl!),
                                       )
                                     : null,
+                                onForegroundImageError: (c.avatarUrl != null &&
+                                        c.avatarUrl!.isNotEmpty)
+                                    ? (_, _) {}
+                                    : null,
                                 child: Text(
                                   c.fullName.isNotEmpty
                                       ? c.fullName[0].toUpperCase()

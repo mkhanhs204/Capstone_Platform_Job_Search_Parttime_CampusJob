@@ -589,6 +589,12 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                                           c.avatarUrl!),
                                                     )
                                                   : null,
+                                              onForegroundImageError:
+                                                  (c.avatarUrl != null &&
+                                                          c.avatarUrl!
+                                                              .isNotEmpty)
+                                                      ? (_, _) {}
+                                                      : null,
                                               child: Text(
                                                 c.fullName.isNotEmpty
                                                     ? c.fullName[0]

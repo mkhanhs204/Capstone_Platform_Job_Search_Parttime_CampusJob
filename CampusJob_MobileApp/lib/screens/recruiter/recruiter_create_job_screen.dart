@@ -470,11 +470,15 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       return;
     }
 
+    final isLockedAppliedRevision = _isEditing &&
+        widget.editingJob?.managerModerationStatus == 'CHANGES_REQUESTED' &&
+        _hasApplications;
     final expiredAt = _parseLocalDateTime(
       _expiredDateController.text,
       _expiredTimeController.text,
     );
-    if (expiredAt == null || !expiredAt.isAfter(DateTime.now())) {
+    if (expiredAt == null ||
+        (!isLockedAppliedRevision && !expiredAt.isAfter(DateTime.now()))) {
       _showNotice('Hạn đóng nhận hồ sơ phải nằm trong tương lai.');
       return;
     }
@@ -573,7 +577,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       return;
     }
 
-    if (!_isEditing && _publishNow && provider.quota != null) {
+    final requiresQuota = (!_isEditing || !_isOpenEditing) && _publishNow;
+    if (requiresQuota && provider.quota != null) {
       final q = provider.quota!;
       if (_urgent && q.urgentPostsRemaining <= 0) {
         _showNotice('Bạn đã hết lượt đăng tin tuyển gấp. Vui lòng mua thêm gói.');
@@ -738,7 +743,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (!_isEditing && rec.quota != null) ...[
+                    if ((!_isEditing || !_isOpenEditing) && rec.quota != null) ...[
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 10),
@@ -877,7 +882,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         ChoiceChip(
                           label: const Text('Ca lẻ cụ thể'),
                           selected: _jobType == 1,
-                          onSelected: _isEditing
+                          onSelected: _isOpenEditing
                               ? null
                               : (_) => setState(() {
                                     _jobType = 1;
@@ -888,7 +893,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         ChoiceChip(
                           label: const Text('Lịch lặp hàng tuần'),
                           selected: _jobType == 2,
-                          onSelected: _isEditing
+                          onSelected: _isOpenEditing
                               ? null
                               : (_) => setState(() {
                                     _jobType = 2;
@@ -899,7 +904,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         ChoiceChip(
                           label: const Text('Theo dự án / Deadline'),
                           selected: _jobType == 3,
-                          onSelected: _isEditing
+                          onSelected: _isOpenEditing
                               ? null
                               : (_) => setState(() {
                                     _jobType = 3;
@@ -908,10 +913,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         ),
                       ],
                     ),
-                    if (_isEditing) ...[
+                    if (_isOpenEditing) ...[
                       const SizedBox(height: 6),
                       const Text(
-                        'Không thể thay đổi hình thức công việc sau khi đã tạo tin.',
+                        'Không thể thay đổi hình thức công việc sau khi tin đã công khai.',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,
@@ -923,7 +928,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          flex: 2,
+                          flex: 3,
                           child: CustomTextField(
                             controller: _salaryController,
                             label: 'Mức lương (VNĐ)',
@@ -937,6 +942,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
+                          flex: 2,
                           child: _buildLabeledDropdown<String>(
                             fieldKey: ValueKey('salary_unit_$_jobType'),
                             label: 'Đơn vị',
@@ -945,7 +951,11 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                 .map(
                                   (opt) => DropdownMenuItem(
                                     value: opt['value']!,
-                                    child: Text(opt['label']!),
+                                    child: Text(
+                                      opt['label']!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 )
                                 .toList(),

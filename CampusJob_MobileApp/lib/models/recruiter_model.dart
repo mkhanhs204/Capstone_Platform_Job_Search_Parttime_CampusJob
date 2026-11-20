@@ -566,8 +566,12 @@ class RecruiterJobSummaryDto {
   }
 
   /// Đồng bộ rule với Web/BE: cho sửa khi DRAFT, CHANGES_REQUESTED,
-  /// hoặc OPEN chưa có ứng viên và chưa hết hạn.
+  /// hoặc OPEN chưa có ứng viên và chưa hết hạn (chặn khi bị từ chối kiểm duyệt).
   bool get canEditJob {
+    if (managerModerationStatus == 'REJECTED' ||
+        aiModerationStatus == 'REJECTED') {
+      return false;
+    }
     if (managerModerationStatus == 'CHANGES_REQUESTED') return true;
     if (status == 'DRAFT') return true;
     return status == 'OPEN' && totalApplications == 0 && !isExpired;

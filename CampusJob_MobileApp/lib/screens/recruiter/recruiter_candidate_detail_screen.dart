@@ -604,26 +604,28 @@ class _RecruiterCandidateDetailScreenState
                                 CircleAvatar(
                                   radius: 28,
                                   backgroundColor: AppColors.sky,
-                                  backgroundImage: (c.avatarUrl != null &&
+                                  foregroundImage: (c.avatarUrl != null &&
                                           c.avatarUrl!.isNotEmpty)
                                       ? CachedNetworkImageProvider(
                                           ApiClient.resolveMediaUrl(
                                               c.avatarUrl!),
                                         )
                                       : null,
-                                  child: (c.avatarUrl == null ||
-                                          c.avatarUrl!.isEmpty)
-                                      ? Text(
-                                          c.fullName.isNotEmpty
-                                              ? c.fullName[0].toUpperCase()
-                                              : 'U',
-                                          style: const TextStyle(
-                                            fontSize: 22,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.primary,
-                                          ),
-                                        )
+                                  onForegroundImageError: (c.avatarUrl !=
+                                              null &&
+                                          c.avatarUrl!.isNotEmpty)
+                                      ? (_, _) {}
                                       : null,
+                                  child: Text(
+                                    c.fullName.isNotEmpty
+                                        ? c.fullName[0].toUpperCase()
+                                        : 'U',
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
