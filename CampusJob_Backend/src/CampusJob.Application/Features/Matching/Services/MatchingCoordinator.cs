@@ -197,9 +197,10 @@ public class MatchingCoordinator : IMatchingCoordinator
             var effectiveJobLocation = isRemote ? seekerLocation : jobLocation;
             var isFlexibleSchedule = job.JobType == JobType.ProjectDeadline;
 
-            // Giữ trọng số giảm nhẹ (0.5x) thay vì 0.0 để tránh thu hẹp mẫu số gây cực đoan điểm (100% hoặc 50%)
-            var effectiveWeightDistance = isRemote ? weightDist * 0.5 : weightDist;
-            var effectiveWeightSchedule = isFlexibleSchedule ? weightSched * 0.5 : weightSched;
+            // Dynamic Weight Re-normalization: loại bỏ tiêu chí không áp dụng khỏi thuật toán chấm điểm
+            // (Remote -> không có khoảng cách -> W_distance = 0; ProjectDeadline -> không có lịch ca cố định -> W_schedule = 0)
+            var effectiveWeightDistance = isRemote ? 0.0 : weightDist;
+            var effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : weightSched;
 
             var scoreExp = _calculator.Calculate(
                 seekerLocation,
