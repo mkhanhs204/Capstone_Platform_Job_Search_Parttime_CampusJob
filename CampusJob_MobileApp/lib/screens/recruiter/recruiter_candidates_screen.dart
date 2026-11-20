@@ -581,7 +581,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                             CircleAvatar(
                                               radius: 22,
                                               backgroundColor: AppColors.sky,
-                                              backgroundImage: (c.avatarUrl !=
+                                              foregroundImage: (c.avatarUrl !=
                                                           null &&
                                                       c.avatarUrl!.isNotEmpty)
                                                   ? CachedNetworkImageProvider(
@@ -589,21 +589,16 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                                           c.avatarUrl!),
                                                     )
                                                   : null,
-                                              child: (c.avatarUrl == null ||
-                                                      c.avatarUrl!.isEmpty)
-                                                  ? Text(
-                                                      c.fullName.isNotEmpty
-                                                          ? c.fullName[0]
-                                                              .toUpperCase()
-                                                          : 'U',
-                                                      style: const TextStyle(
-                                                        color:
-                                                            AppColors.primary,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                      ),
-                                                    )
-                                                  : null,
+                                              child: Text(
+                                                c.fullName.isNotEmpty
+                                                    ? c.fullName[0]
+                                                        .toUpperCase()
+                                                    : 'U',
+                                                style: const TextStyle(
+                                                  color: AppColors.primary,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
                                             ),
                                             const SizedBox(width: 12),
                                             Expanded(
@@ -624,7 +619,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                                   if (c.jobTitle.isNotEmpty)
                                                     Text(
                                                       c.jobTitle,
-                                                      maxLines: 1,
+                                                      maxLines: 2,
                                                       overflow:
                                                           TextOverflow.ellipsis,
                                                       style: const TextStyle(
@@ -636,29 +631,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                                 ],
                                               ),
                                             ),
-                                            if (group.isMultiShift) ...[
-                                              Container(
-                                                margin: const EdgeInsets.only(
-                                                    right: 6),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 4),
-                                                decoration: BoxDecoration(
-                                                  color: AppColors.sky,
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                ),
-                                                child: Text(
-                                                  '${group.applications.length} ca',
-                                                  style: const TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: AppColors.primary,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
+                                            const SizedBox(width: 8),
                                             StatusBadge(status: c.status),
                                           ],
                                         ),
@@ -707,7 +680,16 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                           ],
                                         ),
                                         if (group.isMultiShift) ...[
-                                          const SizedBox(height: 10),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'Đã nộp ${group.applications.length} ca:',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
                                           Wrap(
                                             spacing: 6,
                                             runSpacing: 6,

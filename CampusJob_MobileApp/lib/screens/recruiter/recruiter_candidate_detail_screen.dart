@@ -687,8 +687,8 @@ class _RecruiterCandidateDetailScreenState
                                 c.phoneNumber!.isNotEmpty)
                               Text('SĐT: ${c.phoneNumber}',
                                   style: const TextStyle(fontSize: 13.5)),
-                            if (c.gender != null && c.gender!.isNotEmpty)
-                              Text('Giới tính: ${c.gender}',
+                            if (formatGenderVi(c.gender) != null)
+                              Text('Giới tính: ${formatGenderVi(c.gender)}',
                                   style: const TextStyle(fontSize: 13.5)),
                             if (c.dateOfBirth != null &&
                                 c.dateOfBirth!.isNotEmpty)
@@ -751,24 +751,47 @@ class _RecruiterCandidateDetailScreenState
                                 ),
                               ),
                             ],
-                            if (c.statusReason != null &&
-                                c.statusReason!.trim().isNotEmpty) ...[
+                            if (formatApplicationStatusReasonVi(c.statusReason) !=
+                                null) ...[
                               const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.errorLight,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  'Lý do: ${c.statusReason}',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.error,
-                                  ),
-                                ),
+                              Builder(
+                                builder: (_) {
+                                  final isPositive = c.status == 'CONFIRMED' ||
+                                      c.status == 'COMPLETED';
+                                  final isNeutral = c.status == 'PENDING' ||
+                                      c.status == 'OFFERED';
+                                  final bgColor = isPositive
+                                      ? AppColors.successLight
+                                      : isNeutral
+                                          ? AppColors.sky.withValues(alpha: 0.6)
+                                          : AppColors.errorLight;
+                                  final fgColor = isPositive
+                                      ? AppColors.success
+                                      : isNeutral
+                                          ? AppColors.primary
+                                          : AppColors.error;
+                                  final reasonText =
+                                      formatApplicationStatusReasonVi(
+                                          c.statusReason)!;
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: bgColor,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      isPositive
+                                          ? reasonText
+                                          : 'Lý do: $reasonText',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: fgColor,
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                             if (c.isProjectDeadline ||
@@ -975,7 +998,7 @@ class _RecruiterCandidateDetailScreenState
                                       Expanded(
                                         child: Text(
                                           '${shortCandidateStatusLabel(h.toStatus)} · ${DateFormatter.formatDateTime(h.changedAtUtc)}'
-                                          '${(h.reason != null && h.reason!.trim().isNotEmpty) ? '\n${h.reason}' : ''}',
+                                          '${formatApplicationStatusReasonVi(h.reason) != null ? '\n${formatApplicationStatusReasonVi(h.reason)}' : ''}',
                                           style:
                                               const TextStyle(fontSize: 12.5),
                                         ),

@@ -440,7 +440,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                     ),
                                   ),
                                   Text(
-                                    'Đã chốt ${job.totalConfirmed}/${job.vacancies}',
+                                    'Đã chốt ${job.totalConfirmed}/${job.totalVacancies}',
                                     style: const TextStyle(
                                       fontSize: 13,
                                       color: AppColors.textSecondary,

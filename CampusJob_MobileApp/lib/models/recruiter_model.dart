@@ -649,6 +649,16 @@ class RecruiterJobDetailDto {
   final List<JobRecurringShiftDto> recurringShifts;
   final List<JobCriterionDto> candidateCriteria;
 
+  int get totalVacancies {
+    if (jobType == 1 && shifts.isNotEmpty) {
+      return shifts.fold<int>(0, (sum, s) => sum + s.vacancies);
+    }
+    if (jobType == 2 && recurringShifts.isNotEmpty) {
+      return recurringShifts.fold<int>(0, (sum, r) => sum + r.vacancies);
+    }
+    return vacancies;
+  }
+
   RecruiterJobDetailDto({
     required this.id,
     required this.categoryId,
@@ -1491,4 +1501,52 @@ WorkActionGuardResult evaluateWorkActionGuard({
     canReportNoShow: true,
     canConfirmComplete: true,
   );
+}
+/// Chuẩn hóa giới tính (int enum hoặc string) sang tiếng Việt hiển thị.
+String? formatGenderVi(dynamic raw) {
+  if (raw == null) return null;
+  final s = raw.toString().trim().toUpperCase();
+  if (s.isEmpty) return null;
+  if (s == '0' || s == 'MALE' || s == 'NAM') return 'Nam';
+  if (s == '1' || s == 'FEMALE' || s == 'NỮ' || s == 'NU') return 'Nữ';
+  if (s == '2' || s == 'OTHER' || s == 'KHÁC' || s == 'KHAC') return 'Khác';
+  return raw.toString().trim();
+}
+
+/// Chuyển mã statusReason hệ thống sang mô tả tiếng Việt thân thiện (đồng bộ Web).
+String? formatApplicationStatusReasonVi(String? reason) {
+  if (reason == null || reason.trim().isEmpty) return null;
+  final r = reason.trim().toUpperCase();
+  switch (r) {
+    case 'SHIFT_COMPLETED':
+      return 'Đã hoàn thành ca làm việc theo đúng lịch hẹn.';
+    case 'AUTO_COMPLETED_AFTER_72H':
+      return 'Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca).';
+    case 'CANDIDATE_NO_SHOW':
+      return 'Ứng viên không đến nhận ca (vắng mặt).';
+    case 'OFFER_EXPIRED':
+      return 'Lời mời nhận việc đã hết thời hạn phản hồi.';
+    case 'CANCELLED_CONFLICT':
+      return 'Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ.';
+    case 'RECRUITER_REJECTED':
+      return 'Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển.';
+    case 'RECRUITER_SENT_OFFER':
+    case 'RECRUITER_OFFERED':
+    case 'OFFER_SENT':
+      return 'Đã gửi lời mời nhận việc cho ứng viên.';
+    case 'CANDIDATE_ACCEPTED':
+    case 'OFFER_ACCEPTED':
+    case 'OFFER_CONFIRMED':
+    case 'JOBSEEKER_CONFIRMED':
+      return 'Ứng viên đã đồng ý nhận việc.';
+    case 'CANDIDATE_DECLINED':
+    case 'OFFER_DECLINED':
+      return 'Ứng viên đã từ chối lời mời nhận việc.';
+    case 'JOBSEEKER_APPLIED':
+      return 'Ứng viên đã nộp đơn ứng tuyển.';
+    case 'MANUAL_WITHDRAWAL':
+      return 'Ứng viên đã tự rút đơn ứng tuyển.';
+    default:
+      return reason.trim();
+  }
 }
