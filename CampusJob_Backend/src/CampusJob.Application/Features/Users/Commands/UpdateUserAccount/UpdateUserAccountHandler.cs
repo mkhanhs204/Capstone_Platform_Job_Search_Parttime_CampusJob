@@ -79,16 +79,12 @@ public class UpdateUserAccountHandler
         var username = command.Username.Trim();
         var email = command.Email.Trim().ToLowerInvariant();
 
-        // 6. Kiểm tra username có thuộc tài khoản khác không
-        var usernameExists = await _repository.ExistsByUsernameExceptUserAsync(
-            username,
-            user.Id,
-            cancellationToken
-        );
-
-        if (usernameExists)
+        if (!string.Equals(username, user.Username, StringComparison.Ordinal))
         {
-            throw new AppException(ErrorCode.UsernameAlreadyExists);
+            throw new ValidationException(new Dictionary<string, string[]>
+            {
+                [nameof(command.Username)] = ["Tên đăng nhập chỉ đọc và không thể thay đổi."]
+            });
         }
 
         // 7. Kiểm tra email có thuộc tài khoản khác không
@@ -136,7 +132,6 @@ public class UpdateUserAccountHandler
         user.AccountStatus = UserAccountStatusRules.EffectiveStatus(user.AccountStatus, user.EmailVerifiedAtUtc);
 
         // 9. Chỉ cập nhật các trường được phép
-        user.Username = username;
         user.Email = email;
         user.FullName = command.FullName.Trim();
 

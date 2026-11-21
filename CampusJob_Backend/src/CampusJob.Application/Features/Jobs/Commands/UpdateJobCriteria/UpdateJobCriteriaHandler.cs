@@ -23,19 +23,22 @@ public class UpdateJobCriteriaHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly UpdateJobCriteriaValidator _validator;
     private readonly AnalyzeJobHandler _analyzeJobHandler;
+    private readonly IContentModerationPolicyRepository? _moderationPolicies;
 
     public UpdateJobCriteriaHandler(
         ICurrentUser currentUser,
         IJobRepository jobRepository,
         IUnitOfWork unitOfWork,
         UpdateJobCriteriaValidator validator,
-        AnalyzeJobHandler analyzeJobHandler)
+        AnalyzeJobHandler analyzeJobHandler,
+        IContentModerationPolicyRepository? moderationPolicies = null)
     {
         _currentUser = currentUser;
         _jobRepository = jobRepository;
         _unitOfWork = unitOfWork;
         _validator = validator;
         _analyzeJobHandler = analyzeJobHandler;
+        _moderationPolicies = moderationPolicies;
     }
 
     public async Task<Result<JobCriteriaManagementDto>> HandleAsync(
@@ -100,7 +103,7 @@ public class UpdateJobCriteriaHandler
                 JobAiModeration.CreateCommand(job),
                 recruiterId,
                 cancellationToken);
-            JobAiModeration.ApplyResult(job, moderationResult.Value);
+            await JobAiModeration.ApplyResultAsync(job, moderationResult.Value, _moderationPolicies, cancellationToken);
         }
         else if (job.Status == JobStatus.Draft)
         {

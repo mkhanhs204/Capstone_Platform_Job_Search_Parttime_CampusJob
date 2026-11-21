@@ -135,6 +135,22 @@ Dio _buildHomeStubDio() {
         {'id': 4, 'name': 'Lễ tân & Sự kiện'},
       ]);
     }
+    if (options.path.contains('/job-seekers/me/matching-jobs')) {
+      return _json([
+        {
+          'jobId': 303,
+          'title': 'Gia sư Toán lớp 9 (Gợi ý)',
+          'companyName': 'Trung tâm Trí Việt',
+          'category': 'Gia sư & Dạy kèm',
+          'address': 'Thanh Xuân, Hà Nội',
+          'salaryPerHour': 120000,
+          'distanceKm': 2.5,
+          'matchScore': 92,
+          'urgent': false,
+          'availableShiftsCount': 1,
+        },
+      ]);
+    }
     if (options.path.contains('/jobs/featured') ||
         options.path == '/jobs') {
       final list = [
@@ -231,13 +247,70 @@ void main() {
     expect(find.text('Tuyển gấp'), findsWidgets);
     expect(find.text('Việc đã lưu'), findsOneWidget);
     expect(find.text('Khám phá theo ngành nghề'), findsOneWidget);
-    expect(find.text('Việc làm dành cho bạn'), findsOneWidget);
-    expect(find.text('Được gợi ý cho bạn'), findsOneWidget);
+    expect(find.text('Việc làm tuyển gấp'), findsOneWidget);
+    expect(find.text('Việc làm nổi bật'), findsOneWidget);
+    expect(find.text('Việc làm gợi ý cho bạn'), findsNothing);
+    expect(find.text('Được gợi ý cho bạn'), findsNothing);
     expect(
       find.text('Nhân viên phục vụ quán cà phê (Part-time)'),
-      findsOneWidget,
+      findsWidgets,
     );
     expect(find.text('Cập nhật ngay'), findsOneWidget);
+
+    final urgentTop = tester.getTopLeft(find.text('Việc làm tuyển gấp')).dy;
+    final featuredTop = tester.getTopLeft(find.text('Việc làm nổi bật')).dy;
+    expect(urgentTop, lessThan(featuredTop));
+  });
+
+  testWidgets(
+      'HomeScreen shows Việc làm gợi ý cho bạn after Tuyển gấp and Nổi bật when logged in as JobSeeker',
+      (tester) async {
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final dio = _buildHomeStubDio();
+    final storage = _MemStorage()
+      ..accessToken = 'fake-jwt-token'
+      ..cachedUser = jsonEncode({
+        'userId': 'seeker-1',
+        'fullName': 'Nguyễn Văn A',
+        'email': 'student@fpt.edu.vn',
+        'role': 'JOBSEEKER',
+      });
+    final auth = AuthProvider(dio: dio, storage: storage);
+    await auth.tryAutoLogin();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider(create: (_) => JobProvider(dio: dio)),
+          ChangeNotifierProvider(create: (_) => ApplicationProvider(dio: dio)),
+          ChangeNotifierProvider(create: (_) => ScheduleProvider(dio: dio)),
+          ChangeNotifierProvider(create: (_) => CommunityProvider(dio: dio)),
+          ChangeNotifierProvider(create: (_) => ProfileProvider(dio: dio)),
+          ChangeNotifierProvider(create: (_) => RecruiterProvider(dio: dio)),
+          ChangeNotifierProvider(create: (_) => NotificationProvider(dio: dio)),
+        ],
+        child: const MaterialApp(home: MainNavScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Việc làm tuyển gấp'), findsOneWidget);
+    expect(find.text('Việc làm nổi bật'), findsOneWidget);
+    expect(find.text('Việc làm gợi ý cho bạn'), findsOneWidget);
+    expect(find.text('Được gợi ý cho bạn'), findsOneWidget);
+    expect(find.text('Gia sư Toán lớp 9 (Gợi ý)'), findsOneWidget);
+
+    final urgentTop = tester.getTopLeft(find.text('Việc làm tuyển gấp')).dy;
+    final featuredTop = tester.getTopLeft(find.text('Việc làm nổi bật')).dy;
+    final recommendedTop =
+        tester.getTopLeft(find.text('Việc làm gợi ý cho bạn')).dy;
+    expect(urgentTop, lessThan(featuredTop));
+    expect(featuredTop, lessThan(recommendedTop));
   });
 
   testWidgets('JobDetailScreen renders body and keeps bottom bar at the bottom',

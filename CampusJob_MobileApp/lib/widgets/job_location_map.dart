@@ -26,8 +26,13 @@ class JobLocationMap extends StatefulWidget {
 }
 
 class _JobLocationMapState extends State<JobLocationMap> {
+  static const _trackAsiaTileUrl =
+      'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key';
+  static const _googleTileUrl =
+      'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
+
   final MapController _mapController = MapController();
-  bool _useGoogleTiles = true;
+  bool _useTrackAsia = true;
   double _zoom = 15.5;
 
   bool get _hasValidCoords =>
@@ -85,12 +90,13 @@ class _JobLocationMapState extends State<JobLocationMap> {
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Icon(Icons.map_outlined,
                         size: 16, color: AppColors.primary),
-                    const SizedBox(width: 6),
                     const Text(
                       'Bản đồ vị trí',
                       style: TextStyle(
@@ -99,8 +105,7 @@ class _JobLocationMapState extends State<JobLocationMap> {
                         color: AppColors.navy,
                       ),
                     ),
-                    if (_hasValidCoords) ...[
-                      const SizedBox(width: 6),
+                    if (_hasValidCoords)
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 7, vertical: 2),
@@ -109,7 +114,7 @@ class _JobLocationMapState extends State<JobLocationMap> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          _useGoogleTiles ? 'Google' : 'OSM',
+                          _useTrackAsia ? 'TrackAsia' : 'Google',
                           style: const TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
@@ -117,7 +122,6 @@ class _JobLocationMapState extends State<JobLocationMap> {
                           ),
                         ),
                       ),
-                    ],
                   ],
                 ),
                 Wrap(
@@ -128,7 +132,7 @@ class _JobLocationMapState extends State<JobLocationMap> {
                     if (_hasValidCoords) ...[
                       InkWell(
                         onTap: () =>
-                            setState(() => _useGoogleTiles = !_useGoogleTiles),
+                            setState(() => _useTrackAsia = !_useTrackAsia),
                         borderRadius: BorderRadius.circular(14),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -139,7 +143,7 @@ class _JobLocationMapState extends State<JobLocationMap> {
                             border: Border.all(color: AppColors.rule),
                           ),
                           child: Text(
-                            _useGoogleTiles ? 'OSM' : 'Google',
+                            _useTrackAsia ? 'Google' : 'TrackAsia',
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -269,12 +273,21 @@ class _JobLocationMapState extends State<JobLocationMap> {
                       maxZoom: 19,
                     ),
                     children: [
-                      TileLayer(
-                        urlTemplate: _useGoogleTiles
-                            ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-                            : 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'vn.campusjob.mobileapp',
-                      ),
+                      if (_useTrackAsia)
+                        TileLayer(
+                          urlTemplate: _trackAsiaTileUrl,
+                          tileDimension: 512,
+                          zoomOffset: -1,
+                          minNativeZoom: 1,
+                          maxNativeZoom: 16,
+                          userAgentPackageName: 'vn.campusjob.mobileapp',
+                        )
+                      else
+                        TileLayer(
+                          urlTemplate: _googleTileUrl,
+                          subdomains: const ['0', '1', '2', '3'],
+                          userAgentPackageName: 'vn.campusjob.mobileapp',
+                        ),
                       MarkerLayer(
                         markers: [
                           Marker(

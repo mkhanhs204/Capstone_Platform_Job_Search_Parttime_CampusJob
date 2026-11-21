@@ -56,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final authProvider = context.read<AuthProvider>();
     await Future.wait([
       jobProvider.fetchCategories(),
+      jobProvider.fetchUrgentJobs(),
       jobProvider.fetchFeaturedJobs(),
       jobProvider.searchJobs(),
       if (authProvider.isAuthenticated &&
@@ -92,6 +93,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) widget.onOpenSearch();
   }
 
+  Future<void> _handleFeaturedJobs() async {
+    await context
+        .read<JobProvider>()
+        .searchJobs(urgentOnly: false, sortBy: 'salary');
+    if (mounted) widget.onOpenSearch();
+  }
+
   void _handleSearchSubmit(String query) {
     context.read<JobProvider>().searchJobs(keyword: query.trim());
     widget.onOpenSearch();
@@ -102,27 +110,25 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.onOpenSearch();
   }
 
-  List<JobSummaryDto> _pickHomeJobs(JobProvider jobProvider) {
-    final List<JobSummaryDto> items = [];
-    final seenIds = <int>{};
+  List<JobSummaryDto> _pickUrgentJobs(JobProvider jobProvider) {
+    final source = jobProvider.urgentJobs.isNotEmpty
+        ? jobProvider.urgentJobs
+        : jobProvider.searchedJobs.where((j) => j.urgent).toList();
+    return source.take(4).toList();
+  }
 
-    for (final m in jobProvider.matchingJobs) {
-      if (seenIds.add(m.jobId)) {
-        items.add(
-          m.toJobSummary(isSaved: jobProvider.isJobSaved(m.jobId)),
-        );
-      }
-    }
+  List<JobSummaryDto> _pickFeaturedJobs(JobProvider jobProvider) {
+    final source = jobProvider.featuredJobs.isNotEmpty
+        ? jobProvider.featuredJobs
+        : jobProvider.searchedJobs;
+    return source.take(4).toList();
+  }
 
-    for (final j in jobProvider.featuredJobs) {
-      if (seenIds.add(j.id)) items.add(j);
-    }
-
-    for (final j in jobProvider.searchedJobs) {
-      if (seenIds.add(j.id)) items.add(j);
-    }
-
-    return items.take(4).toList();
+  List<JobSummaryDto> _pickRecommendedJobs(JobProvider jobProvider) {
+    return jobProvider.matchingJobs
+        .map((m) => m.toJobSummary(isSaved: jobProvider.isJobSaved(m.jobId)))
+        .take(4)
+        .toList();
   }
 
   @override
@@ -132,6 +138,50 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  Widget _buildJobsList({
+    required BuildContext context,
+    required List<JobSummaryDto> jobs,
+    required bool isLoading,
+    required bool isGuest,
+    required JobProvider jobProvider,
+    required Widget emptyWidget,
+  }) {
+    if (isLoading && jobs.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (jobs.isEmpty) {
+      return emptyWidget;
+    }
+    return Column(
+      children: jobs
+          .map(
+            (job) => _HomeJobCard(
+              job: job,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => JobDetailScreen(jobId: job.id),
+                ),
+              ),
+              onToggleSave: () {
+                if (isGuest) {
+                  showGuestAuthPrompt(
+                    context,
+                    actionLabel: 'lưu công việc này',
+                  );
+                  return;
+                }
+                jobProvider.toggleSaveJob(job.id);
+              },
+            ),
+          )
+          .toList(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
@@ -139,7 +189,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final notifProvider = context.watch<NotificationProvider>();
     final isGuest = !authProvider.isAuthenticated;
     final user = authProvider.currentUser;
-    final homeJobs = _pickHomeJobs(jobProvider);
+    final isLoggedInSeeker = !isGuest && (user?.isJobSeeker ?? false);
+    final urgentJobs = _pickUrgentJobs(jobProvider);
+    final featuredJobs = _pickFeaturedJobs(jobProvider);
+    final recommendedJobs =
+        isLoggedInSeeker ? _pickRecommendedJobs(jobProvider) : const <JobSummaryDto>[];
     final categoryCards = _resolveCategoryCards(jobProvider.categories);
 
     return Scaffold(
@@ -227,41 +281,69 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
+                  // 1. Việc làm tuyển gấp
                   _SectionHeading(
-                    title: 'Việc làm dành cho bạn',
-                    badgeText: 'Được gợi ý cho bạn',
-                    onSeeAll: widget.onOpenSearch,
+                    title: 'Việc làm tuyển gấp',
+                    badgeText: 'Tuyển gấp',
+                    accentColor: AppColors.urgent,
+                    badgeBgColor: AppColors.urgentLight,
+                    badgeIcon: Icons.bolt_rounded,
+                    onSeeAll: _handleUrgentJobs,
                   ),
                   const SizedBox(height: 12),
-                  if (jobProvider.isLoading && homeJobs.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 28),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else if (homeJobs.isEmpty)
-                    _EmptyJobsPlaceholder(onRetry: _loadData)
-                  else
-                    ...homeJobs.map(
-                      (job) => _HomeJobCard(
-                        job: job,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => JobDetailScreen(jobId: job.id),
-                          ),
-                        ),
-                        onToggleSave: () {
-                          if (isGuest) {
-                            showGuestAuthPrompt(
-                              context,
-                              actionLabel: 'lưu công việc này',
-                            );
-                            return;
-                          }
-                          jobProvider.toggleSaveJob(job.id);
-                        },
+                  _buildJobsList(
+                    context: context,
+                    jobs: urgentJobs,
+                    isLoading: jobProvider.isLoadingSearch,
+                    isGuest: isGuest,
+                    jobProvider: jobProvider,
+                    emptyWidget: _EmptyJobsPlaceholder(
+                      message: 'Hiện chưa có việc làm tuyển gấp nào.',
+                      onRetry: _loadData,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  // 2. Việc làm nổi bật
+                  _SectionHeading(
+                    title: 'Việc làm nổi bật',
+                    badgeText: 'Nổi bật',
+                    accentColor: const Color(0xFFD97706),
+                    badgeBgColor: const Color(0xFFFEF3C7),
+                    badgeIcon: Icons.local_fire_department_rounded,
+                    onSeeAll: _handleFeaturedJobs,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildJobsList(
+                    context: context,
+                    jobs: featuredJobs,
+                    isLoading: jobProvider.isLoadingFeatured,
+                    isGuest: isGuest,
+                    jobProvider: jobProvider,
+                    emptyWidget: _EmptyJobsPlaceholder(onRetry: _loadData),
+                  ),
+                  // 3. Việc làm gợi ý (chỉ hiển thị khi đã đăng nhập)
+                  if (isLoggedInSeeker) ...[
+                    const SizedBox(height: 16),
+                    _SectionHeading(
+                      title: 'Việc làm gợi ý cho bạn',
+                      badgeText: 'Được gợi ý cho bạn',
+                      onSeeAll: widget.onOpenSearch,
+                    ),
+                    const SizedBox(height: 12),
+                    _buildJobsList(
+                      context: context,
+                      jobs: recommendedJobs,
+                      isLoading: jobProvider.isLoadingMatching,
+                      isGuest: isGuest,
+                      jobProvider: jobProvider,
+                      emptyWidget: _EmptyJobsPlaceholder(
+                        message:
+                            'Chưa có gợi ý khớp với lịch rảnh hiện tại. Hãy cập nhật lịch rảnh của bạn!',
+                        actionLabel: 'Cập nhật lịch rảnh',
+                        onRetry: widget.onOpenSchedule,
                       ),
                     ),
+                  ],
                   const SizedBox(height: 8),
                   _ProfileCompletionBanner(
                     isGuest: isGuest,
@@ -823,11 +905,17 @@ class _QuickActionItem extends StatelessWidget {
 class _SectionHeading extends StatelessWidget {
   final String title;
   final String? badgeText;
+  final Color accentColor;
+  final Color badgeBgColor;
+  final IconData badgeIcon;
   final VoidCallback onSeeAll;
 
   const _SectionHeading({
     required this.title,
     this.badgeText,
+    this.accentColor = AppColors.primary,
+    this.badgeBgColor = const Color(0xFFE0EDFF),
+    this.badgeIcon = Icons.auto_awesome_rounded,
     required this.onSeeAll,
   });
 
@@ -840,7 +928,7 @@ class _SectionHeading extends StatelessWidget {
           width: 4,
           height: 18,
           decoration: BoxDecoration(
-            color: AppColors.primary,
+            color: accentColor,
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -864,16 +952,16 @@ class _SectionHeading extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE0EDFF),
+                    color: badgeBgColor,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.auto_awesome_rounded,
+                      Icon(
+                        badgeIcon,
                         size: 11,
-                        color: AppColors.primary,
+                        color: accentColor,
                       ),
                       const SizedBox(width: 3),
                       Flexible(
@@ -881,10 +969,10 @@ class _SectionHeading extends StatelessWidget {
                           badgeText!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.primary,
+                            color: accentColor,
                           ),
                         ),
                       ),
@@ -1490,9 +1578,15 @@ class _HomeJobCard extends StatelessWidget {
 }
 
 class _EmptyJobsPlaceholder extends StatelessWidget {
+  final String message;
+  final String actionLabel;
   final VoidCallback onRetry;
 
-  const _EmptyJobsPlaceholder({required this.onRetry});
+  const _EmptyJobsPlaceholder({
+    this.message = 'Chưa có tin tuyển dụng nào để hiển thị.',
+    this.actionLabel = 'Tải lại',
+    required this.onRetry,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1506,9 +1600,10 @@ class _EmptyJobsPlaceholder extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            const Text(
-              'Chưa có tin tuyển dụng nào để hiển thị.',
-              style: TextStyle(
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
                 fontWeight: FontWeight.w700,
                 color: AppColors.navy,
               ),
@@ -1517,7 +1612,7 @@ class _EmptyJobsPlaceholder extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Tải lại'),
+              label: Text(actionLabel),
             ),
           ],
         ),

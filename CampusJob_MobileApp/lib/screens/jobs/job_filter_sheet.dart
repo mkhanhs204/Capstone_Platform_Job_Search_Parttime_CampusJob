@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/administrative_service.dart';
 import '../../core/services/location_service.dart';
-import '../../core/utils/currency_formatter.dart';
 import '../../providers/job_provider.dart';
 
 class JobFilterSheet extends StatefulWidget {
@@ -21,7 +21,13 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
   late bool _enableRadius;
   late double _radiusKm;
   bool _locating = false;
-  int? _selectedCategoryId;
+  late List<int> _selectedCategoryIds;
+  bool _showAllCategories = false;
+
+  late String _provinceCode;
+  late String _districtCode;
+  List<ProvinceOption> _provinces = const [];
+  bool _loadingAdmin = true;
 
   @override
   void initState() {
@@ -34,7 +40,26 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
     _jobType = p.filterJobType;
     _enableRadius = p.filterRadiusKm != null && p.filterRadiusKm! > 0;
     _radiusKm = (p.filterRadiusKm ?? 10.0).clamp(1.0, 30.0);
-    _selectedCategoryId = p.selectedCategoryId;
+    _selectedCategoryIds = List<int>.from(p.selectedCategoryIds);
+    _provinceCode = p.provinceCode;
+    _districtCode = p.districtCode;
+    if (_selectedCategoryIds.isNotEmpty) {
+      final cats = p.categories;
+      if (_selectedCategoryIds
+          .any((id) => cats.indexWhere((c) => c.categoryId == id) >= 6)) {
+        _showAllCategories = true;
+      }
+    }
+    _loadAdminData();
+  }
+
+  Future<void> _loadAdminData() async {
+    final list = await AdministrativeService.instance.loadProvinces();
+    if (!mounted) return;
+    setState(() {
+      _provinces = list;
+      _loadingAdmin = false;
+    });
   }
 
   Future<void> _detectGps() async {
@@ -58,13 +83,13 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
     if (_minSalary == null && _maxSalary == 25000) return 'low';
     if (_minSalary == 25000 && _maxSalary == 40000) return 'mid';
     if (_minSalary == 40000 && _maxSalary == null) return 'high';
-    if ((_minSalary ?? 0) == 0 && (_maxSalary ?? 0) == 0) return 'all';
-    return 'custom';
+    return 'all';
   }
 
   void _selectPayPreset(String key) {
     setState(() {
-      switch (key) {
+      final target = _payPreset == key && key != 'all' ? 'all' : key;
+      switch (target) {
         case 'low':
           _minSalary = null;
           _maxSalary = 25000;
@@ -84,11 +109,98 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
     });
   }
 
+  ProvinceOption? get _selectedProvince {
+    if (_provinceCode.isEmpty) return null;
+    for (final p in _provinces) {
+      if (p.code == _provinceCode) return p;
+    }
+    return null;
+  }
+
+  DistrictOption? get _selectedDistrict {
+    final prov = _selectedProvince;
+    if (prov == null || _districtCode.isEmpty) return null;
+    for (final d in prov.districts) {
+      if (d.code == _districtCode) return d;
+    }
+    return null;
+  }
+
+  Future<void> _pickProvince() async {
+    if (_provinces.isEmpty) return;
+    final major = _provinces.where((p) => p.isMajor).toList();
+    final others = _provinces.where((p) => !p.isMajor).toList();
+    final ordered = [...major, ...others];
+
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AdminPickerSheet(
+        title: 'Chọn Tỉnh / Thành phố',
+        allLabel: 'Tất cả Tỉnh / Thành',
+        selectedCode: _provinceCode,
+        items: ordered
+            .map((p) => _AdminPickerItem(
+                  code: p.code,
+                  label: p.name,
+                  isHighlighted: p.isMajor,
+                ))
+            .toList(),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _provinceCode = picked;
+      _districtCode = '';
+    });
+  }
+
+  Future<void> _pickDistrict() async {
+    final prov = _selectedProvince;
+    if (prov == null || prov.districts.isEmpty) return;
+
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AdminPickerSheet(
+        title: 'Chọn Phường / Xã (${AdministrativeService.cleanProvinceName(prov.name)})',
+        allLabel: 'Tất cả Phường / Xã',
+        selectedCode: _districtCode,
+        items: prov.districts
+            .map((d) => _AdminPickerItem(code: d.code, label: d.name))
+            .toList(),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _districtCode = picked;
+    });
+  }
+
+  void _toggleCategory(int categoryId) {
+    setState(() {
+      if (_selectedCategoryIds.contains(categoryId)) {
+        _selectedCategoryIds.remove(categoryId);
+      } else {
+        _selectedCategoryIds.add(categoryId);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final categories = context.watch<JobProvider>().categories;
+    final visibleCategories =
+        _showAllCategories ? categories : categories.take(6).toList();
+    final selectedProvince = _selectedProvince;
+    final selectedDistrict = _selectedDistrict;
 
     return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -111,14 +223,28 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
             ),
             const SizedBox(height: 10),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Bộ lọc tìm việc',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
+                const Expanded(
+                  child: Text(
+                    'Bộ lọc tìm việc',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    context.read<JobProvider>().resetFilters();
+                    Navigator.pop(context, true);
+                  },
+                  child: const Text(
+                    'Đặt lại',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -130,7 +256,9 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
             const Divider(),
             const SizedBox(height: 10),
 
-            // 1. Mức độ ưu tiên & Làm việc từ xa (đồng bộ Web Jobs.tsx)
+            // 1. Mức độ ưu tiên & Làm việc online từ xa (giống Website Jobs.tsx)
+            const _SectionLabel('Mức độ ưu tiên'),
+            const SizedBox(height: 8),
             Container(
               decoration: BoxDecoration(
                 color: _urgentOnly
@@ -158,6 +286,75 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                 onChanged: (val) => setState(() => _urgentOnly = val),
               ),
             ),
+            const SizedBox(height: 14),
+
+            // 2. Khu vực làm việc (Tỉnh / Thành phố & Phường / Xã giống Website)
+            const _SectionLabel('Khu vực làm việc'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _LocationSelectorTile(
+                    icon: Icons.location_city_rounded,
+                    label: 'Tỉnh / Thành phố',
+                    value: _loadingAdmin
+                        ? 'Đang tải...'
+                        : (selectedProvince?.name ?? 'Tất cả Tỉnh / Thành'),
+                    selected: selectedProvince != null,
+                    onTap: _loadingAdmin ? null : _pickProvince,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _LocationSelectorTile(
+                    icon: Icons.place_outlined,
+                    label: 'Phường / Xã',
+                    value: selectedProvince == null
+                        ? 'Chọn Tỉnh trước'
+                        : (selectedDistrict?.name ?? 'Tất cả Phường / Xã'),
+                    selected: selectedDistrict != null,
+                    enabled: selectedProvince != null,
+                    onTap: selectedProvince == null ? null : _pickDistrict,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // 3. Hình thức & Loại hình tuyển dụng (giống Website jobKinds)
+            const _SectionLabel('Hình thức & Loại hình tuyển dụng'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Tất cả loại hình'),
+                  selected: _jobType == null,
+                  onSelected: (_) => setState(() => _jobType = null),
+                ),
+                ChoiceChip(
+                  label: const Text('Theo ca cụ thể'),
+                  selected: _jobType == 1,
+                  onSelected: (_) => setState(() => _jobType = 1),
+                ),
+                ChoiceChip(
+                  label: const Text('Part-time định kỳ theo tuần'),
+                  selected: _jobType == 2,
+                  onSelected: (_) => setState(() => _jobType = 2),
+                ),
+                ChoiceChip(
+                  label: const Text('Dự án / Freelance'),
+                  selected: _jobType == 3,
+                  onSelected: (_) => setState(() => _jobType = 3),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            // 4. Làm việc online từ xa
+            const _SectionLabel('Làm việc online từ xa'),
             const SizedBox(height: 8),
             Container(
               decoration: BoxDecoration(
@@ -187,77 +384,104 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
               ),
             ),
 
-            const SizedBox(height: 16),
-
-            // 2. Loại hình tuyển dụng
-            const Text(
-              'Hình thức & Loại hình tuyển dụng',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('Tất cả loại hình'),
-                  selected: _jobType == null,
-                  onSelected: (_) => setState(() => _jobType = null),
-                ),
-                ChoiceChip(
-                  label: const Text('Theo ca cụ thể'),
-                  selected: _jobType == 1,
-                  onSelected: (_) => setState(() => _jobType = 1),
-                ),
-                ChoiceChip(
-                  label: const Text('Part-time định kỳ'),
-                  selected: _jobType == 2,
-                  onSelected: (_) => setState(() => _jobType = 2),
-                ),
-                ChoiceChip(
-                  label: const Text('Dự án / Freelance'),
-                  selected: _jobType == 3,
-                  onSelected: (_) => setState(() => _jobType = 3),
-                ),
-              ],
-            ),
-
+            // 5. Ngành nghề (Chọn nhiều + Số tin đang tuyển + Xem thêm giống Website)
             if (categories.isNotEmpty) ...[
               const SizedBox(height: 16),
-              const Text(
-                'Ngành nghề',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  ChoiceChip(
-                    label: const Text('Tất cả'),
-                    selected: _selectedCategoryId == null,
-                    onSelected: (_) =>
-                        setState(() => _selectedCategoryId = null),
-                  ),
-                  ...categories.map(
-                    (cat) => ChoiceChip(
-                      label: Text(cat.name),
-                      selected: _selectedCategoryId == cat.categoryId,
-                      onSelected: (_) => setState(
-                          () => _selectedCategoryId = cat.categoryId),
+                  const _SectionLabel('Ngành nghề'),
+                  if (_selectedCategoryIds.isNotEmpty)
+                    InkWell(
+                      onTap: () =>
+                          setState(() => _selectedCategoryIds.clear()),
+                      child: const Text(
+                        'Bỏ chọn ngành',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
                     ),
-                  ),
                 ],
               ),
+              const SizedBox(height: 6),
+              ...visibleCategories.map((cat) {
+                final checked = _selectedCategoryIds.contains(cat.categoryId);
+                return InkWell(
+                  onTap: () => _toggleCategory(cat.categoryId),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Checkbox(
+                            value: checked,
+                            onChanged: (_) => _toggleCategory(cat.categoryId),
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            cat.name,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight:
+                                  checked ? FontWeight.w700 : FontWeight.w500,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                        ),
+                        if (cat.totalActiveJobs > 0)
+                          Text(
+                            '${cat.totalActiveJobs}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              if (categories.length > 6)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 0, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => setState(
+                        () => _showAllCategories = !_showAllCategories),
+                    child: Text(
+                      _showAllCategories
+                          ? 'Thu gọn'
+                          : '+ Xem thêm (${categories.length - 6})',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ),
             ],
 
             const SizedBox(height: 16),
 
-            // 3. Mức lương theo giờ
-            const Text(
-              'Mức lương tối thiểu (theo giờ)',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-            ),
+            // 6. Mức lương (theo giờ) - đồng bộ 100% với Website pays[]
+            const _SectionLabel('Mức lương (theo giờ)'),
             const SizedBox(height: 2),
             const Text(
               'Lọc theo mức quy đổi tương đương theo giờ (đ/giờ)',
@@ -274,45 +498,27 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                   onSelected: (_) => _selectPayPreset('all'),
                 ),
                 ChoiceChip(
-                  label: const Text('Dưới 25.000đ/h'),
+                  label: const Text('Dưới 25.000đ/giờ'),
                   selected: _payPreset == 'low',
                   onSelected: (_) => _selectPayPreset('low'),
                 ),
                 ChoiceChip(
-                  label: const Text('25.000 – 40.000đ/h'),
+                  label: const Text('25.000 – 40.000đ/giờ'),
                   selected: _payPreset == 'mid',
                   onSelected: (_) => _selectPayPreset('mid'),
                 ),
                 ChoiceChip(
-                  label: const Text('Trên 40.000đ/h'),
+                  label: const Text('Trên 40.000đ/giờ'),
                   selected: _payPreset == 'high',
                   onSelected: (_) => _selectPayPreset('high'),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Hoặc mức tối thiểu: ${_minSalary != null && _minSalary! > 0 ? CurrencyFormatter.formatPerHour(_minSalary) : 'Không giới hạn'}',
-              style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-            ),
-            Slider(
-              value: (_minSalary ?? 0).toDouble().clamp(0, 100000),
-              min: 0,
-              max: 100000,
-              divisions: 10,
-              activeColor: AppColors.primary,
-              label: _minSalary != null && _minSalary! > 0
-                  ? '${(_minSalary! / 1000).round()}k/h'
-                  : 'Tất cả',
-              onChanged: (val) {
-                setState(() {
-                  _minSalary = val > 0 ? val.round() : null;
-                  _maxSalary = null;
-                });
-              },
-            ),
 
-            const SizedBox(height: 6),
+            const SizedBox(height: 12),
+            const Divider(),
+
+            // 7. Bán kính GPS (tùy chọn nâng cao trên Mobile)
             Builder(builder: (context) {
               final jp = context.watch<JobProvider>();
               final hasGps = jp.userLatitude != null && jp.userLongitude != null;
@@ -384,8 +590,16 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () {
+                      final provName = AdministrativeService.cleanProvinceName(
+                          selectedProvince?.name);
+                      final distName = AdministrativeService.cleanDistrictName(
+                          selectedDistrict?.name);
                       context.read<JobProvider>().searchJobs(
-                            categoryId: _selectedCategoryId ?? 0,
+                            categoryIds: _selectedCategoryIds,
+                            provinceCode: _provinceCode,
+                            districtCode: _districtCode,
+                            provinceName: provName,
+                            districtName: distName,
                             minSalary: _minSalary ?? 0,
                             maxSalary: _maxSalary ?? 0,
                             urgentOnly: _urgentOnly,
@@ -403,6 +617,271 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
             const SizedBox(height: 8),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  const _SectionLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w800,
+        color: AppColors.textSecondary,
+        letterSpacing: 0.3,
+      ),
+    );
+  }
+}
+
+class _LocationSelectorTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  const _LocationSelectorTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.selected,
+    this.enabled = true,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: !enabled
+          ? AppColors.snow.withValues(alpha: 0.6)
+          : selected
+              ? const Color(0xFFEFF6FF)
+              : Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppColors.primary : AppColors.rule,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 13,
+                    color: selected ? AppColors.primary : AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                        color: !enabled
+                            ? AppColors.textMuted
+                            : selected
+                                ? AppColors.primary
+                                : AppColors.navy,
+                      ),
+                    ),
+                  ),
+                  const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 16,
+                    color: AppColors.textMuted,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminPickerItem {
+  final String code;
+  final String label;
+  final bool isHighlighted;
+
+  const _AdminPickerItem({
+    required this.code,
+    required this.label,
+    this.isHighlighted = false,
+  });
+}
+
+class _AdminPickerSheet extends StatefulWidget {
+  final String title;
+  final String allLabel;
+  final String selectedCode;
+  final List<_AdminPickerItem> items;
+
+  const _AdminPickerSheet({
+    required this.title,
+    required this.allLabel,
+    required this.selectedCode,
+    required this.items,
+  });
+
+  @override
+  State<_AdminPickerSheet> createState() => _AdminPickerSheetState();
+}
+
+class _AdminPickerSheetState extends State<_AdminPickerSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final foldedQuery = AdministrativeService.foldVi(_query);
+    final filtered = foldedQuery.isEmpty
+        ? widget.items
+        : widget.items
+            .where((e) =>
+                AdministrativeService.foldVi(e.label).contains(foldedQuery))
+            .toList();
+
+    return Container(
+      height: MediaQuery.sizeOf(context).height * 0.72,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 38,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.rule,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          TextField(
+            decoration: InputDecoration(
+              hintText: 'Tìm nhanh...',
+              prefixIcon: const Icon(Icons.search_rounded, size: 19),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: ListView(
+              children: [
+                if (foldedQuery.isEmpty)
+                  ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    selected: widget.selectedCode.isEmpty,
+                    selectedTileColor: const Color(0xFFEFF6FF),
+                    title: Text(
+                      widget.allLabel,
+                      style: TextStyle(
+                        fontWeight: widget.selectedCode.isEmpty
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
+                    ),
+                    trailing: widget.selectedCode.isEmpty
+                        ? const Icon(Icons.check_rounded,
+                            color: AppColors.primary, size: 18)
+                        : null,
+                    onTap: () => Navigator.pop(context, ''),
+                  ),
+                ...filtered.map((item) {
+                  final isSel = widget.selectedCode == item.code;
+                  return ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    selected: isSel,
+                    selectedTileColor: const Color(0xFFEFF6FF),
+                    title: Text(
+                      item.label,
+                      style: TextStyle(
+                        fontWeight: isSel
+                            ? FontWeight.w700
+                            : item.isHighlighted
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                      ),
+                    ),
+                    trailing: isSel
+                        ? const Icon(Icons.check_rounded,
+                            color: AppColors.primary, size: 18)
+                        : null,
+                    onTap: () => Navigator.pop(context, item.code),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

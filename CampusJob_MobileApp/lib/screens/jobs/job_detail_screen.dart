@@ -104,6 +104,32 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     return job.jobType == 3 && myApps.any((a) => a.jobId == job.id);
   }
 
+  String _formatAcceptedBadge({
+    required int vacancies,
+    required int remainingVacancies,
+  }) {
+    final total = vacancies < 0 ? 0 : vacancies;
+    final remaining = remainingVacancies.clamp(0, total);
+    final filled = (total - remaining).clamp(0, total);
+    if (total > 0 && remaining <= 0) {
+      return 'Đã nhận đủ ($total/$total)';
+    }
+    return 'Đã nhận $filled/$total';
+  }
+
+  String _formatSlotProgress({
+    required int vacancies,
+    required int remainingVacancies,
+  }) {
+    final total = vacancies < 0 ? 0 : vacancies;
+    final remaining = remainingVacancies.clamp(0, total);
+    final filled = (total - remaining).clamp(0, total);
+    if (total > 0 && remaining <= 0) {
+      return 'Đã nhận đủ ($total/$total)';
+    }
+    return 'Còn trống $remaining chỗ (Đã nhận $filled/$total)';
+  }
+
   String _formatDaysOfWeek(String raw) {
     try {
       final decoded = jsonDecode(raw);
@@ -356,7 +382,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Hạn bàn giao: ${DateFormatter.formatDate(job.deadline)} · Chỉ tiêu: ${job.vacancies} · Còn trống: ${job.remainingVacancies} chỗ',
+                            'Hạn bàn giao: ${DateFormatter.formatDate(job.deadline)} · ${_formatSlotProgress(vacancies: job.vacancies, remainingVacancies: job.remainingVacancies)}',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textSecondary,
@@ -405,7 +431,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             ),
                           ),
                           subtitle: Text(
-                            '${DateFormatter.formatShiftDuration(rs.startTime, rs.endTime)} · Còn trống ${rs.availableVacancies} chỗ (Chỉ tiêu ${rs.vacancies})',
+                            '${DateFormatter.formatShiftDuration(rs.startTime, rs.endTime)} · ${_formatSlotProgress(vacancies: rs.vacancies, remainingVacancies: rs.availableVacancies)}',
                             style: const TextStyle(fontSize: 12),
                           ),
                           trailing: existing != null
@@ -463,7 +489,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             ),
                           ),
                           subtitle: Text(
-                            'Chỉ tiêu ${s.vacancies} · Còn trống ${s.remainingVacancies} chỗ',
+                            _formatSlotProgress(
+                              vacancies: s.vacancies,
+                              remainingVacancies: s.remainingVacancies,
+                            ),
                             style: const TextStyle(fontSize: 12),
                           ),
                           trailing: existing != null
@@ -798,6 +827,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 .fold<int>(0, (sum, r) => sum + r.availableVacancies)
             : job.shifts
                 .fold<int>(0, (sum, s) => sum + s.remainingVacancies);
+    final totalSlots = isProject
+        ? job.vacancies
+        : isRecurring
+            ? job.recurringShifts.fold<int>(0, (sum, r) => sum + r.vacancies)
+            : job.shifts.fold<int>(0, (sum, s) => sum + s.vacancies);
+    final totalFilledSlots =
+        (totalSlots - totalRemainingSlots).clamp(0, totalSlots);
 
     final similarJobs = _similarJobs.isNotEmpty
         ? _similarJobs.take(3).toList()
@@ -1035,7 +1071,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             textColor: AppColors.navy,
                           ),
                           _TagBadge(
-                            label: 'Còn $totalRemainingSlots vị trí',
+                            label: totalSlots > 0 && totalRemainingSlots <= 0
+                                ? 'Đã nhận đủ ($totalSlots/$totalSlots)'
+                                : 'Đã nhận $totalFilledSlots/$totalSlots · Còn $totalRemainingSlots vị trí',
                             bgColor: totalRemainingSlots > 0
                                 ? const Color(0xFFF0FDF4)
                                 : AppColors.errorLight,
@@ -1351,10 +1389,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                           const SizedBox(width: 8),
                           _TagBadge(
                             label: isProject
-                                ? 'Còn trống ${job.remainingVacancies} chỗ'
+                                ? _formatAcceptedBadge(
+                                    vacancies: job.vacancies,
+                                    remainingVacancies: job.remainingVacancies,
+                                  )
                                 : (isRecurring
-                                    ? '${job.recurringShifts.length} lịch mở'
-                                    : '${job.shifts.length} ca mở'),
+                                    ? '${job.recurringShifts.length} lịch · ${_formatAcceptedBadge(vacancies: totalSlots, remainingVacancies: totalRemainingSlots)}'
+                                    : '${job.shifts.length} ca · ${_formatAcceptedBadge(vacancies: totalSlots, remainingVacancies: totalRemainingSlots)}'),
                             bgColor: AppColors.sky,
                             textColor: AppColors.primary,
                           ),
@@ -1365,7 +1406,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                         _WorkSlotItemBox(
                           title: 'Bàn giao sản phẩm theo dự án',
                           subtitle:
-                              'Hạn hoàn thành: ${DateFormatter.formatDate(job.deadline)} • Còn trống ${job.remainingVacancies} chỗ (Chỉ tiêu ${job.vacancies})',
+                              'Hạn hoàn thành: ${DateFormatter.formatDate(job.deadline)} • ${_formatSlotProgress(vacancies: job.vacancies, remainingVacancies: job.remainingVacancies)}',
                           isSelected: false,
                           statusBadge: allApplied
                               ? const _AppliedPill()
@@ -1388,7 +1429,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                               title:
                                   '${rs.shiftName} · ${_formatDaysOfWeek(rs.daysOfWeek)}',
                               subtitle:
-                                  '${DateFormatter.formatShiftDuration(rs.startTime, rs.endTime)} • ${DateFormatter.formatDate(rs.startDate)} - ${DateFormatter.formatDate(rs.endDate)} • Còn trống ${rs.availableVacancies} chỗ (Chỉ tiêu ${rs.vacancies})',
+                                  '${DateFormatter.formatShiftDuration(rs.startTime, rs.endTime)} • ${DateFormatter.formatDate(rs.startDate)} - ${DateFormatter.formatDate(rs.endDate)} • ${_formatSlotProgress(vacancies: rs.vacancies, remainingVacancies: rs.availableVacancies)}',
                               isSelected: selected,
                               statusBadge: existing != null
                                   ? StatusBadge(status: existing.status)
@@ -1418,7 +1459,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             return _WorkSlotItemBox(
                               title: DateFormatter.formatDate(s.workDate),
                               subtitle:
-                                  '${DateFormatter.formatShiftDuration(s.startTime, s.endTime)} • Còn trống ${s.remainingVacancies} chỗ (Chỉ tiêu ${s.vacancies})',
+                                  '${DateFormatter.formatShiftDuration(s.startTime, s.endTime)} • ${_formatSlotProgress(vacancies: s.vacancies, remainingVacancies: s.remainingVacancies)}',
                               isSelected: selected,
                               statusBadge: existing != null
                                   ? StatusBadge(status: existing.status)
