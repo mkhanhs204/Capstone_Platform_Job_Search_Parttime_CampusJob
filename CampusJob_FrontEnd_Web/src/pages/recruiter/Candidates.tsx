@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
-import { Card, Modal, areaCls, initials } from "../../components/seeker"
+import { CandidateCompleteConfirmModal } from "../../components/CandidateActionModals"
+import { Card, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import {
   formatDaysOfWeekVi,
@@ -21,6 +22,45 @@ import {
 } from "../../api"
 import { formatShiftTimeRange, getShiftIntervalMs, toShortTime } from "../../utils/shiftTimeHelper"
 import { useAutoDismiss } from "../../utils/recruiterHelpers"
+
+function getApplicationStatusPriority(status: string | number): number {
+  const norm = normalizeApplicationStatus(status)
+  if (norm === "Pending") return 0
+  if (norm === "Offered") return 1
+  if (norm === "Confirmed") return 2
+  if (norm === "Completed") return 3
+  return 4
+}
+
+function getCompleteModalMeta(
+  cand: JobCandidateItemDto | undefined,
+  jobs: RecruiterJobSummaryDto[],
+  selectedJobId: number
+) {
+  const effectiveJob = cand ? jobs.find((j) => j.id === (cand.jobId || selectedJobId)) : undefined
+  const jt = cand
+    ? normalizeJobType(cand.jobType ?? effectiveJob?.jobType)
+    : JobType.SpecificShift
+  return {
+    jobTitle: effectiveJob?.title,
+    title:
+      jt === JobType.ProjectDeadline
+        ? "Nghiệm thu & Hoàn thành dự án"
+        : jt === JobType.RecurringParttime
+        ? "Xác nhận hoàn thành công việc"
+        : "Xác nhận hoàn thành ca làm việc",
+    workLabel:
+      jt === JobType.ProjectDeadline
+        ? "dự án"
+        : jt === JobType.RecurringParttime
+        ? "kỳ làm việc"
+        : "ca làm việc",
+    noteText:
+      jt === JobType.ProjectDeadline
+        ? "Sau khi nghiệm thu và hoàn thành dự án, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+        : "Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này.",
+  }
+}
 
 function canCompleteCandidateShift(item: JobCandidateItemDto, jobType: JobType): boolean {
   if (jobType === JobType.ProjectDeadline) return true
@@ -86,12 +126,12 @@ export default function Candidates() {
 
   useAutoDismiss(batchSuccessMsg, () => setBatchSuccessMsg(""))
 
-  // Quick Action Modal (Complete shift, Batch Offer, Batch Complete & Give feedback right on list)
+  // Quick Action Modal (Complete shift & Give feedback right on list)
   const [actionModal, setActionModal] = useState<{
-    type: "complete" | "review" | "batch_offer" | "batch_complete"
+    type: "complete" | "review"
     cand: JobCandidateItemDto
-    batchItems?: JobCandidateItemDto[]
   } | null>(null)
+  const [expandedCandidateKeys, setExpandedCandidateKeys] = useState<Record<string, boolean>>({})
   const [rating, setRating] = useState<number>(5)
   const [reviewComment, setReviewComment] = useState<string>("")
   const [modalSubmitting, setModalSubmitting] = useState<boolean>(false)
@@ -315,13 +355,32 @@ export default function Candidates() {
   }
 
   const filteredCandidates = useMemo(() => {
-    const seen = new Set<string>()
-    let list = allMatchedCandidates.filter((item) => {
+    const groupedMap = new Map<string, JobCandidateItemDto>()
+    const groupMaxAppliedAt = new Map<string, number>()
+    const groupMinAppliedAt = new Map<string, number>()
+    for (const item of allMatchedCandidates) {
       const key = `${item.jobId || selectedJobId}_${item.jobSeekerId}`
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
+      const appliedMs = Date.parse(item.appliedAtUtc || "") || 0
+      const prevMax = groupMaxAppliedAt.get(key)
+      if (prevMax === undefined || appliedMs > prevMax) {
+        groupMaxAppliedAt.set(key, appliedMs)
+      }
+      const prevMin = groupMinAppliedAt.get(key)
+      if (prevMin === undefined || (appliedMs > 0 && appliedMs < prevMin)) {
+        groupMinAppliedAt.set(key, appliedMs)
+      }
+      const existing = groupedMap.get(key)
+      if (!existing) {
+        groupedMap.set(key, item)
+      } else {
+        const curPrio = getApplicationStatusPriority(item.status)
+        const prevPrio = getApplicationStatusPriority(existing.status)
+        if (curPrio < prevPrio) {
+          groupedMap.set(key, item)
+        }
+      }
+    }
+    let list = Array.from(groupedMap.values())
 
     if (selectedJobId === 0 && jobTypeFilter !== "ALL") {
       list = list.filter((c) => {
@@ -359,9 +418,13 @@ export default function Candidates() {
         return (b.completedShiftsCount ?? 0) - (a.completedShiftsCount ?? 0)
       }
       if (sortBy === "OLDEST") {
-        return (Date.parse(a.appliedAtUtc || "") || 0) - (Date.parse(b.appliedAtUtc || "") || 0)
+        const keyA = `${a.jobId || selectedJobId}_${a.jobSeekerId}`
+        const keyB = `${b.jobId || selectedJobId}_${b.jobSeekerId}`
+        return (groupMinAppliedAt.get(keyA) ?? 0) - (groupMinAppliedAt.get(keyB) ?? 0)
       }
-      return (Date.parse(b.appliedAtUtc || "") || 0) - (Date.parse(a.appliedAtUtc || "") || 0)
+      const keyA = `${a.jobId || selectedJobId}_${a.jobSeekerId}`
+      const keyB = `${b.jobId || selectedJobId}_${b.jobSeekerId}`
+      return (groupMaxAppliedAt.get(keyB) ?? 0) - (groupMaxAppliedAt.get(keyA) ?? 0)
     })
 
     return list
@@ -454,81 +517,6 @@ export default function Candidates() {
         actionModal.cand.applicationId
       )
       // Tự động chuyển tiếp sang bước chấm sao & nhận xét ngay lập tức
-      setActionModal((prev) => (prev ? { ...prev, type: "review" } : null))
-      setRating(5)
-      setReviewComment("")
-      void fetchCandidates()
-    } catch (e) {
-      setModalError(getErrorMessage(e))
-    } finally {
-      setModalSubmitting(false)
-    }
-  }
-
-  const handleModalBatchOffer = async () => {
-    if (!actionModal || !actionModal.batchItems || actionModal.batchItems.length === 0) return
-    setModalSubmitting(true)
-    setModalError("")
-    setBatchSuccessMsg("")
-    try {
-      const targets = actionModal.batchItems
-      const results = await Promise.allSettled(
-        targets.map((item) =>
-          recruitersApi.sendJobOffer(item.jobId || selectedJobId, item.applicationId)
-        )
-      )
-      const okCount = results.filter((r) => r.status === "fulfilled").length
-      const failedResults = results.filter((r): r is PromiseRejectedResult => r.status === "rejected")
-
-      if (okCount === 0 && failedResults.length > 0) {
-        setModalError(getErrorMessage(failedResults[0].reason))
-        return
-      }
-
-      setActionModal(null)
-      setBatchSuccessMsg(
-        `✓ Đã gửi lời mời nhận việc đồng loạt cho ${okCount}/${targets.length} ca của ứng viên ${actionModal.cand.fullName}.`
-      )
-      if (failedResults.length > 0) {
-        const reasons = Array.from(new Set(failedResults.map((r) => getErrorMessage(r.reason))))
-        setErrorMsg(`Có ${failedResults.length} ca gửi lời mời thất bại: ${reasons.join(" | ")}`)
-      }
-      void fetchCandidates()
-    } catch (e) {
-      setModalError(getErrorMessage(e))
-    } finally {
-      setModalSubmitting(false)
-    }
-  }
-
-  const handleModalBatchComplete = async () => {
-    if (!actionModal || !actionModal.batchItems || actionModal.batchItems.length === 0) return
-    setModalSubmitting(true)
-    setModalError("")
-    setBatchSuccessMsg("")
-    try {
-      const targets = actionModal.batchItems
-      const results = await Promise.allSettled(
-        targets.map((item) =>
-          recruitersApi.confirmJobCompletion(item.jobId || selectedJobId, item.applicationId)
-        )
-      )
-      const okCount = results.filter((r) => r.status === "fulfilled").length
-      const failedResults = results.filter((r): r is PromiseRejectedResult => r.status === "rejected")
-
-      if (okCount === 0 && failedResults.length > 0) {
-        setModalError(getErrorMessage(failedResults[0].reason))
-        return
-      }
-
-      setBatchSuccessMsg(
-        `✓ Đã xác nhận hoàn thành đồng loạt ${okCount}/${targets.length} ca của ứng viên ${actionModal.cand.fullName}.`
-      )
-      if (failedResults.length > 0) {
-        const reasons = Array.from(new Set(failedResults.map((r) => getErrorMessage(r.reason))))
-        setErrorMsg(`Có ${failedResults.length} ca xác nhận hoàn thành thất bại: ${reasons.join(" | ")}`)
-      }
-      // Chuyển sang bước chấm sao đánh giá
       setActionModal((prev) => (prev ? { ...prev, type: "review" } : null))
       setRating(5)
       setReviewComment("")
@@ -1003,23 +991,26 @@ export default function Candidates() {
           <ul className="space-y-2.5">
             {displayedCandidates.map((c, idx) => {
               const effectiveJobId = c.jobId || selectedJobId
+              const groupKey = `${effectiveJobId}_${c.jobSeekerId}`
               const siblingApps = allMatchedCandidates
                 .filter(
                   (item) =>
                     (item.jobId || selectedJobId) === effectiveJobId &&
                     item.jobSeekerId === c.jobSeekerId
                 )
-                .sort((a, b) =>
-                  `${a.workDate || ""}T${a.startTime || ""}`.localeCompare(
+                .sort((a, b) => {
+                  const prioDiff =
+                    getApplicationStatusPriority(a.status) -
+                    getApplicationStatusPriority(b.status)
+                  if (prioDiff !== 0) return prioDiff
+                  return `${a.workDate || ""}T${a.startTime || ""}`.localeCompare(
                     `${b.workDate || ""}T${b.startTime || ""}`
                   )
-                )
+                })
 
+              const isExpanded = Boolean(expandedCandidateKeys[groupKey])
               const pendingSiblings = siblingApps.filter(
                 (item) => normalizeApplicationStatus(item.status) === "Pending"
-              )
-              const confirmedSiblings = siblingApps.filter(
-                (item) => normalizeApplicationStatus(item.status) === "Confirmed"
               )
 
               const candJobType =
@@ -1033,17 +1024,22 @@ export default function Candidates() {
                   ? JobType.RecurringParttime
                   : JobType.SpecificShift
 
-              const pill = getApplicationStatusBadge(c.status, candJobType)
-              const normStatus = normalizeApplicationStatus(c.status)
+              const primaryApp = siblingApps[0] || c
+              const hasMultiShifts =
+                candJobType !== JobType.ProjectDeadline && siblingApps.length > 1
+              const pill = getApplicationStatusBadge(primaryApp.status, candJobType)
+              const normStatus = normalizeApplicationStatus(primaryApp.status)
               const isContactUnlocked = siblingApps.some((item) => {
                 const st = normalizeApplicationStatus(item.status)
                 return st === "Confirmed" || st === "Completed" || st === "NoShow"
               })
+              const unlockedContactApp =
+                siblingApps.find((item) => item.phoneNumber || item.email) || c
               const workDateStr = c.workDate || ""
               const startTimeStr = c.startTime || ""
               const endTimeStr = c.endTime || ""
               const completedCount = c.completedShiftsCount ?? 0
-              const detailHref = `#/r/candidate/${effectiveJobId}/${c.applicationId}`
+              const detailHref = `#/r/candidate/${effectiveJobId}/${primaryApp.applicationId}`
               const candidateJobTitle =
                 selectedJobId === 0 ? jobs.find((j) => j.id === effectiveJobId)?.title : undefined
 
@@ -1054,7 +1050,7 @@ export default function Candidates() {
                   style={{ animationDelay: `${Math.min(idx * 40, 320)}ms` }}
                 >
                   <Card className="group !p-4 sm:!p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
-                    <div className="grid gap-4 lg:grid-cols-[1.2fr_270px_210px] items-center">
+                    <div className="grid gap-4 lg:grid-cols-[1.15fr_305px_195px] items-center">
                       {/* CỘT 1: Hồ sơ ứng viên & Uy tín */}
                       <div className="flex items-center gap-4 min-w-0">
                         {c.avatarUrl ? (
@@ -1099,7 +1095,9 @@ export default function Candidates() {
 
                           <p className="text-xs text-ink-soft truncate">
                             {isContactUnlocked ? (
-                              <span className="font-medium text-navy">{c.phoneNumber || c.email || "Chưa có liên hệ"}</span>
+                              <span className="font-medium text-navy">
+                                {unlockedContactApp.phoneNumber || unlockedContactApp.email || "Chưa có liên hệ"}
+                              </span>
                             ) : (
                               <span className="inline-flex items-center gap-1.5 text-ink-soft">
                                 <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -1137,8 +1135,8 @@ export default function Candidates() {
 
                       {/* CỘT 2: Ca làm việc & Thanh độ khớp AI trực quan */}
                       <div className="space-y-2.5 border-t border-rule pt-3 lg:border-t-0 lg:border-l lg:pl-5 lg:pt-0">
-                        {siblingApps.length > 1 ? (
-                          <div className="space-y-1.5">
+                        {hasMultiShifts ? (
+                          <div className="space-y-2">
                             <div className="flex items-center justify-between text-[13px]">
                               <span className="font-bold text-navy">
                                 Đã nộp {siblingApps.length} ca
@@ -1150,47 +1148,77 @@ export default function Candidates() {
                               )}
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-1">
-                              {siblingApps.slice(0, 3).map((appItem) => {
+                            <div
+                              className={
+                                isExpanded && siblingApps.length > 3
+                                  ? "max-h-44 overflow-y-auto space-y-1.5 pr-1"
+                                  : "space-y-1.5"
+                              }
+                            >
+                              {(isExpanded ? siblingApps : siblingApps.slice(0, 3)).map((appItem) => {
                                 const appStatus = normalizeApplicationStatus(appItem.status)
+                                const itemPill = getApplicationStatusBadge(appItem.status, candJobType)
                                 const badgeCls =
                                   appStatus === "Confirmed" || appStatus === "Completed"
-                                    ? "bg-mint/60 text-[#12793a] border-emerald-200"
+                                    ? "bg-mint/40 text-[#12793a] border-emerald-200 hover:border-emerald-400"
                                     : appStatus === "Offered"
-                                    ? "bg-sky text-brand border-sky-300"
+                                    ? "bg-sky/70 text-brand border-sky-300 hover:border-brand"
                                     : appStatus === "Pending"
-                                    ? "bg-butter/60 text-[#8a6a00] border-amber-200"
-                                    : "bg-snow text-ink-soft border-rule"
+                                    ? "bg-butter/40 text-[#8a6a00] border-amber-200 hover:border-amber-400"
+                                    : "bg-snow text-ink-soft border-rule hover:border-brand/40"
                                 const dateFormatted = appItem.workDate
                                   ? new Date(appItem.workDate).toLocaleDateString("vi-VN", {
                                       day: "2-digit",
                                       month: "2-digit",
                                     })
                                   : "—"
+                                const timeFormatted =
+                                  appItem.startTime && appItem.endTime
+                                    ? `${toShortTime(appItem.startTime)}-${toShortTime(appItem.endTime)}`
+                                    : ""
+                                const shiftPrimary = appItem.recurringShiftName
+                                  ? appItem.recurringShiftName
+                                  : timeFormatted
+                                  ? `${dateFormatted} · ${timeFormatted}`
+                                  : dateFormatted
+                                const shiftSub = appItem.recurringShiftName ? timeFormatted : ""
                                 return (
                                   <a
                                     key={appItem.applicationId}
                                     href={`#/r/candidate/${effectiveJobId}/${appItem.applicationId}`}
-                                    className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold hover:opacity-80 transition ${badgeCls}`}
-                                    title={`Ca ${dateFormatted} (${formatShiftTimeRange(appItem.startTime || "", appItem.endTime || "")})`}
+                                    className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition ${badgeCls}`}
+                                    title={`Mở hồ sơ ca ${shiftPrimary}${shiftSub ? ` (${shiftSub})` : ""} (${itemPill[0]})`}
                                   >
-                                    {dateFormatted}
+                                    <div className="min-w-0">
+                                      <p className="font-semibold truncate">{shiftPrimary}</p>
+                                      {shiftSub && (
+                                        <p className="font-mono text-[10px] opacity-80">{shiftSub}</p>
+                                      )}
+                                    </div>
+                                    <span className="shrink-0 font-bold text-[11px]">
+                                      {itemPill[0]} →
+                                    </span>
                                   </a>
                                 )
                               })}
-                              {siblingApps.length > 3 && (
-                                <a
-                                  href={detailHref}
-                                  className="inline-flex items-center rounded-md border border-rule bg-snow px-2 py-0.5 text-xs font-semibold text-ink-soft hover:border-brand hover:text-brand"
-                                >
-                                  +{siblingApps.length - 3} ca
-                                </a>
-                              )}
                             </div>
 
-                            <p className="font-mono text-xs text-ink-soft">
-                              {formatShiftTimeRange(startTimeStr, endTimeStr)}
-                            </p>
+                            {siblingApps.length > 3 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedCandidateKeys((prev) => ({
+                                    ...prev,
+                                    [groupKey]: !prev[groupKey],
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline cursor-pointer"
+                              >
+                                {isExpanded
+                                  ? "Thu gọn danh sách ca ▴"
+                                  : `+ ${siblingApps.length - 3} ca khác ▾`}
+                              </button>
+                            )}
                           </div>
                         ) : (
                           <div>
@@ -1234,14 +1262,14 @@ export default function Candidates() {
                           </div>
                         )}
 
-                        {c.criteriaResults && c.criteriaResults.length > 0 ? (
+                        {!hasMultiShifts && (primaryApp.criteriaResults && primaryApp.criteriaResults.length > 0 ? (
                           (() => {
-                            const total = c.criteriaResults.length
-                            const matched = c.criteriaResults.filter(
+                            const total = primaryApp.criteriaResults.length
+                            const matched = primaryApp.criteriaResults.filter(
                               (cr) => normalizeCriterionMatchStatus(cr.matchStatus) === "MATCH"
                             ).length
                             const pct = Math.round((matched / total) * 100)
-                            const tooltipText = c.criteriaResults
+                            const tooltipText = primaryApp.criteriaResults
                               .map((cr) => {
                                 const st = normalizeCriterionMatchStatus(cr.matchStatus)
                                 const label = st === "MATCH" ? "Đạt" : st === "NO_MATCH" ? "Chưa đạt" : "Chưa rõ"
@@ -1275,67 +1303,29 @@ export default function Candidates() {
                           <span className="block text-xs text-ink-soft">
                             Không yêu cầu tiêu chí AI
                           </span>
-                        )}
+                        ))}
                       </div>
 
                       {/* CỘT 3: Trạng thái đơn & Hành động */}
                       <div className="flex items-center justify-between lg:flex-col lg:items-end lg:justify-center gap-2.5 border-t border-rule pt-3 lg:border-t-0 lg:pt-0">
                         <div className="flex flex-col items-end gap-2 min-w-0">
-                          <Pill t={pill} />
-
-                        {pendingSiblings.length >= 2 ? (
-                          <div className="flex flex-col items-end gap-1.5">
-                            <span className="rounded-full bg-sky/70 px-2.5 py-0.5 text-xs font-semibold text-brand">
-                              Nộp {pendingSiblings.length} ca chờ duyệt
+                        {hasMultiShifts ? (
+                          <div className="flex flex-col items-end gap-1.5 text-right">
+                            <span className="text-[11px] font-medium text-ink-soft">
+                              Chọn từng ca bên cạnh để duyệt
                             </span>
                             <a
                               href={detailHref}
-                              className="inline-flex items-center gap-1 rounded-full border border-rule bg-snow px-4 py-1.5 text-xs font-bold text-navy group-hover:border-brand group-hover:bg-brand group-hover:text-white transition-all whitespace-nowrap"
+                              className="rounded-full border border-rule bg-snow px-3.5 py-1 text-xs font-bold text-navy hover:border-brand hover:bg-sky hover:text-brand transition-colors whitespace-nowrap"
+                              title="Mở hồ sơ ca ưu tiên nhất"
                             >
-                              <span>Xem hồ sơ</span>
-                              <span className="transition-transform group-hover:translate-x-0.5">→</span>
+                              Xem hồ sơ →
                             </a>
                           </div>
-                        ) : confirmedSiblings.length >= 2 ? (
-                          (() => {
-                            const completableBatch = confirmedSiblings.filter((it) =>
-                              canCompleteCandidateShift(it, candJobType)
-                            )
-                            return completableBatch.length >= 2 ? (
-                              <div className="flex flex-col items-end gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setModalError("")
-                                    setActionModal({
-                                      type: "batch_complete",
-                                      cand: c,
-                                      batchItems: completableBatch,
-                                    })
-                                  }}
-                                  className="rounded-full bg-[#12793a] px-3 py-1 text-xs font-bold text-white hover:bg-[#0e6330] shadow-sm transition-all whitespace-nowrap cursor-pointer flex items-center gap-1"
-                                  title={`Xác nhận hoàn thành đồng loạt cả ${completableBatch.length} ca đã kết thúc của ứng viên này`}
-                                >
-                                  <span>✓</span> Hoàn thành cả {completableBatch.length} ca
-                                </button>
-                                <a
-                                  href={detailHref}
-                                  className="text-[11px] font-semibold text-ink-soft hover:text-brand transition-colors"
-                                >
-                                  Xem hồ sơ →
-                                </a>
-                              </div>
-                            ) : (
-                              <a
-                                href={detailHref}
-                                className="rounded-full border border-rule bg-snow px-3.5 py-1 text-xs font-bold text-navy hover:border-brand hover:bg-sky hover:text-brand transition-colors whitespace-nowrap"
-                                title="Ca làm việc chưa kết thúc"
-                              >
-                                Xem hồ sơ →
-                              </a>
-                            )
-                          })()
-                        ) : normStatus === "Confirmed" ? (
+                        ) : (
+                          <>
+                          <Pill t={pill} />
+                          {normStatus === "Confirmed" ? (
                           <div className="flex flex-col items-end gap-1">
                             {canCompleteCandidateShift(c, candJobType) && (
                               <button
@@ -1347,12 +1337,9 @@ export default function Candidates() {
                                 className="rounded-full bg-[#12793a] px-3 py-1 text-xs font-bold text-white hover:bg-[#0e6330] shadow-sm transition-all whitespace-nowrap cursor-pointer flex items-center gap-1"
                                 title="Bấm để xác nhận hoàn thành ngay tại đây"
                               >
-                                <span>✓</span>{" "}
                                 {candJobType === JobType.ProjectDeadline
-                                  ? "Nghiệm thu xong"
-                                  : candJobType === JobType.RecurringParttime
-                                  ? "Hoàn thành"
-                                  : "Hoàn thành ca"}
+                                  ? "Nghiệm thu dự án"
+                                  : "Xác nhận hoàn thành"}
                               </button>
                             )}
                             <a
@@ -1400,6 +1387,8 @@ export default function Candidates() {
                           >
                             Xem hồ sơ →
                           </a>
+                        )}
+                        </>
                         )}
                         </div>
                       </div>
@@ -1484,179 +1473,22 @@ export default function Candidates() {
         onSubmit={() => void handleModalReview()}
       />
 
-      {/* MODAL HÀNH ĐỘNG NHANH: DUYỆT TRỌN GÓI NHIỀU CA, HOÀN THÀNH CA */}
-      {actionModal && actionModal.type !== "review" && (
-        <Modal
-          title={
-            actionModal.type === "batch_offer"
-              ? `Mời nhận việc trọn gói (${actionModal.batchItems?.length ?? 0} ca)`
-              : actionModal.type === "batch_complete"
-              ? `Xác nhận hoàn thành trọn gói (${actionModal.batchItems?.length ?? 0} ca)`
-              : actionModal.type === "complete"
-              ? "Xác nhận hoàn thành ca làm việc"
-              : "Đánh giá & Phản hồi ứng viên"
-          }
-          onClose={() => {
-            if (!modalSubmitting) {
-              setActionModal(null)
-              setModalError("")
-            }
-          }}
-        >
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 rounded-2xl bg-snow p-3 border border-rule">
-              {actionModal.cand.avatarUrl ? (
-                <img
-                  src={actionModal.cand.avatarUrl}
-                  alt={actionModal.cand.fullName}
-                  className="size-11 rounded-xl object-cover border border-rule"
-                />
-              ) : (
-                <span className="grid size-11 place-items-center rounded-xl bg-sun font-display text-sm font-bold text-navy">
-                  {initials(actionModal.cand.fullName)}
-                </span>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="font-display font-bold text-navy text-sm">
-                  {actionModal.cand.fullName}
-                </p>
-              </div>
-            </div>
-
-            {modalError && (
-              <div className="rounded-xl bg-danger/10 p-3 text-xs font-semibold text-danger">
-                ⚠️ {modalError}
-              </div>
-            )}
-
-            {actionModal.type === "batch_offer" ? (
-              <div className="space-y-3">
-                <p className="text-sm text-navy leading-relaxed">
-                  Gửi lời mời nhận việc đồng loạt cho <b>{actionModal.batchItems?.length ?? 0} ca làm việc</b> đang chờ duyệt của ứng viên <b>{actionModal.cand.fullName}</b>:
-                </p>
-                <div className="max-h-40 overflow-y-auto space-y-1.5 rounded-xl border border-rule bg-snow p-3 text-xs">
-                  {(actionModal.batchItems || []).map((item, idx) => (
-                    <div key={item.applicationId} className="flex items-center justify-between">
-                      <span className="font-semibold text-navy">
-                        Ca {idx + 1}:{" "}
-                        {item.workDate
-                          ? new Date(item.workDate).toLocaleDateString("vi-VN", {
-                              weekday: "short",
-                              day: "2-digit",
-                              month: "2-digit",
-                              year: "numeric",
-                            })
-                          : "—"}
-                      </span>
-                      <span className="font-mono text-ink-soft">
-                        {formatShiftTimeRange(item.startTime || "", item.endTime || "")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={modalSubmitting}
-                    onClick={() => setActionModal(null)}
-                  >
-                    Hủy
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    disabled={modalSubmitting}
-                    onClick={() => void handleModalBatchOffer()}
-                  >
-                    {modalSubmitting
-                      ? "Đang gửi lời mời..."
-                      : `✨ Gửi lời mời cả ${actionModal.batchItems?.length ?? 0} ca`}
-                  </Button>
-                </div>
-              </div>
-            ) : actionModal.type === "batch_complete" ? (
-              <div className="space-y-3">
-                <p className="text-sm text-navy leading-relaxed">
-                  Xác nhận ứng viên <b>{actionModal.cand.fullName}</b> đã hoàn thành cả{" "}
-                  <b>{actionModal.batchItems?.length ?? 0} ca làm việc</b> sau đây:
-                </p>
-                <div className="max-h-40 overflow-y-auto space-y-1.5 rounded-xl border border-rule bg-snow p-3 text-xs">
-                  {(actionModal.batchItems || []).map((item, idx) => (
-                    <div key={item.applicationId} className="flex items-center justify-between">
-                      <span className="font-semibold text-navy">
-                        Ca {idx + 1}:{" "}
-                        {item.workDate
-                          ? new Date(item.workDate).toLocaleDateString("vi-VN", {
-                              weekday: "short",
-                              day: "2-digit",
-                              month: "2-digit",
-                              year: "numeric",
-                            })
-                          : "—"}
-                      </span>
-                      <span className="font-mono text-ink-soft">
-                        {formatShiftTimeRange(item.startTime || "", item.endTime || "")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={modalSubmitting}
-                    onClick={() => setActionModal(null)}
-                  >
-                    Hủy
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    disabled={modalSubmitting}
-                    onClick={() => void handleModalBatchComplete()}
-                    className="!bg-[#12793a] hover:!bg-[#0e6330]"
-                  >
-                    {modalSubmitting
-                      ? "Đang xác nhận..."
-                      : `✓ Hoàn thành cả ${actionModal.batchItems?.length ?? 0} ca`}
-                  </Button>
-                </div>
-              </div>
-            ) : actionModal.type === "complete" ? (
-              <div className="space-y-3">
-                <p className="text-sm text-navy leading-relaxed">
-                  Bạn có chắc chắn muốn xác nhận ứng viên <b>{actionModal.cand.fullName}</b> đã hoàn
-                  thành ca làm việc theo đúng thỏa thuận?
-                </p>
-                <div className="rounded-xl bg-mint/20 border border-[#12793a]/30 p-3 text-xs text-[#12793a]">
-                  💡 Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét
-                  đánh giá uy tín cho ứng viên này.
-                </div>
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={modalSubmitting}
-                    onClick={() => setActionModal(null)}
-                  >
-                    Hủy
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    disabled={modalSubmitting}
-                    onClick={() => void handleModalComplete()}
-                    className="!bg-[#12793a] hover:!bg-[#0e6330]"
-                  >
-                    {modalSubmitting ? "Đang xác nhận..." : "✓ Xác nhận hoàn thành"}
-                  </Button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </Modal>
-      )}
+      <CandidateCompleteConfirmModal
+        isOpen={actionModal?.type === "complete"}
+        title={getCompleteModalMeta(actionModal?.cand, jobs, selectedJobId).title}
+        candidateName={actionModal?.cand.fullName || ""}
+        avatarUrl={actionModal?.cand.avatarUrl}
+        jobTitle={getCompleteModalMeta(actionModal?.cand, jobs, selectedJobId).jobTitle}
+        workLabel={getCompleteModalMeta(actionModal?.cand, jobs, selectedJobId).workLabel}
+        noteText={getCompleteModalMeta(actionModal?.cand, jobs, selectedJobId).noteText}
+        submitting={modalSubmitting}
+        error={modalError}
+        onClose={() => {
+          setActionModal(null)
+          setModalError("")
+        }}
+        onConfirm={() => void handleModalComplete()}
+      />
     </RecruiterShell>
   )
 }

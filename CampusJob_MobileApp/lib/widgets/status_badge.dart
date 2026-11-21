@@ -3,8 +3,13 @@ import '../core/constants/app_colors.dart';
 
 class StatusBadge extends StatelessWidget {
   final String status;
+  final String? labelOverride;
 
-  const StatusBadge({super.key, required this.status});
+  const StatusBadge({
+    super.key,
+    required this.status,
+    this.labelOverride,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +26,7 @@ class StatusBadge extends StatelessWidget {
       case 'OFFERED':
         bg = AppColors.primaryContainer;
         text = AppColors.primary;
-        label = 'Đã nhận Offer';
+        label = 'Đã gửi lời mời';
         break;
       case 'CONFIRMED':
         bg = AppColors.successLight;
@@ -52,7 +57,7 @@ class StatusBadge extends StatelessWidget {
       case 'OFFEREXPIRED':
         bg = AppColors.urgentLight;
         text = AppColors.urgent;
-        label = 'Hết hạn Offer';
+        label = 'Hết hạn lời mời';
         break;
       case 'CANCELLED_CONFLICT':
       case 'CANCELLEDCONFLICT':
@@ -86,6 +91,26 @@ class StatusBadge extends StatelessWidget {
         text = AppColors.urgent;
         label = 'Hết hạn';
         break;
+      case 'PAYMENT_PENDING':
+        bg = AppColors.warningLight;
+        text = AppColors.sunDeep;
+        label = 'Chờ thanh toán';
+        break;
+      case 'PENDING_REVIEW':
+        bg = AppColors.warningLight;
+        text = AppColors.sunDeep;
+        label = 'Đang chờ duyệt';
+        break;
+      case 'VERIFIED':
+        bg = AppColors.successLight;
+        text = AppColors.success;
+        label = 'Đã xác thực';
+        break;
+      case 'REVOKED':
+        bg = AppColors.errorLight;
+        text = AppColors.error;
+        label = 'Đã thu hồi';
+        break;
       case 'PAID':
         bg = AppColors.successLight;
         text = AppColors.success;
@@ -112,6 +137,17 @@ class StatusBadge extends StatelessWidget {
         text = AppColors.sunDeep;
         label = 'Cần chỉnh sửa';
         break;
+      case 'UNVERIFIED':
+      case 'NOT_SUBMITTED':
+        bg = AppColors.mist;
+        text = AppColors.textSecondary;
+        label = 'Chưa xác minh';
+        break;
+      case 'FLAGGED':
+        bg = AppColors.warningLight;
+        text = AppColors.sunDeep;
+        label = 'Cảnh báo AI';
+        break;
       default:
         bg = AppColors.mist;
         text = AppColors.textPrimary;
@@ -125,7 +161,7 @@ class StatusBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        label,
+        labelOverride ?? label,
         style: TextStyle(
           color: text,
           fontSize: 11.5,

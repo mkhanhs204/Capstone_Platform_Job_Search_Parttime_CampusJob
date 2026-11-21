@@ -1,8 +1,10 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
+import '../core/network/api_client.dart';
 import '../core/services/location_service.dart';
 import '../core/utils/currency_formatter.dart';
+import '../core/utils/date_formatter.dart';
 import '../models/job_model.dart';
 
 class JobCard extends StatelessWidget {
@@ -19,9 +21,20 @@ class JobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logoUrl = job.coverImageUrl?.isNotEmpty == true
+    final rawLogoUrl = job.coverImageUrl?.isNotEmpty == true
         ? job.coverImageUrl
         : job.companyAvatarUrl;
+    final logoUrl = (rawLogoUrl != null && rawLogoUrl.isNotEmpty)
+        ? ApiClient.resolveMediaUrl(rawLogoUrl)
+        : null;
+    final shiftLabel = DateFormatter.formatShiftDuration(
+      job.nextStartTime,
+      job.nextEndTime,
+    );
+    final isClosedOrExpired = job.isExpired ||
+        (job.jobStatus != null &&
+            job.jobStatus!.trim().isNotEmpty &&
+            job.jobStatus!.trim().toUpperCase() != 'OPEN');
 
     return Card(
       elevation: 0,
@@ -184,6 +197,25 @@ class JobCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                  if (job.jobType == 2 || job.jobType == 3)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.sky,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        job.jobType == 2
+                            ? 'Định kỳ hàng tuần'
+                            : 'Dự án / Freelance',
+                        style: const TextStyle(
+                          color: AppColors.primaryDark,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   if (job.matchScore != null && job.matchScore! > 0)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -193,7 +225,7 @@ class JobCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        'Phù hợp ${(job.matchScore! * 100).round()}%',
+                        'Phù hợp ${(job.matchScore! <= 1.0 ? job.matchScore! * 100 : job.matchScore!).round().clamp(0, 100)}%',
                         style: const TextStyle(
                           color: AppColors.primary,
                           fontSize: 11,
@@ -201,8 +233,89 @@ class JobCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                  if (isClosedOrExpired)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.errorLight,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        job.isExpired ? 'Đã hết hạn' : 'Đã đóng tuyển',
+                        style: const TextStyle(
+                          color: AppColors.error,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  if (shiftLabel.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.snow,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: Text(
+                        shiftLabel,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  if (job.scoreExplanation != null &&
+                      job.scoreExplanation!.scheduleScore < 1.0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.warningLight,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Một phần ca trùng lịch',
+                        style: TextStyle(
+                          color: AppColors.sunDeep,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                 ],
               ),
+              if (job.matchHighlights.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final h in job.matchHighlights.take(3))
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: AppColors.mint,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '✦ $h',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.success,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 11),
               const Divider(height: 1, color: AppColors.divider),
               const SizedBox(height: 10),
@@ -241,22 +354,35 @@ class JobCard extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        const Icon(Icons.location_on_outlined,
-                            size: 15, color: AppColors.textMuted),
+                        Icon(
+                            job.isRemote
+                                ? Icons.laptop_mac_rounded
+                                : Icons.location_on_outlined,
+                            size: 15,
+                            color: job.isRemote
+                                ? AppColors.success
+                                : AppColors.textMuted),
                         const SizedBox(width: 2),
                         Flexible(
                           child: Text(
-                            job.distanceKm != null
-                                ? LocationService.formatDistance(job.distanceKm)
-                                : job.address.isNotEmpty
-                                    ? job.address
-                                    : 'Chưa rõ khoảng cách',
+                            job.isRemote
+                                ? 'Online / Từ xa'
+                                : job.distanceKm != null
+                                    ? LocationService.formatDistance(
+                                        job.distanceKm)
+                                    : job.address.isNotEmpty
+                                        ? job.address
+                                        : 'Chưa rõ khoảng cách',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.textMuted,
-                              fontWeight: FontWeight.w500,
+                              color: job.isRemote
+                                  ? AppColors.success
+                                  : AppColors.textMuted,
+                              fontWeight: job.isRemote
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
                             ),
                           ),
                         ),

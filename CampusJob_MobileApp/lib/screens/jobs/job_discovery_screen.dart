@@ -55,8 +55,9 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
     final jobProvider = context.read<JobProvider>();
     final authProvider = context.read<AuthProvider>();
     await Future.wait([
-      jobProvider.fetchCategories(),
+      if (jobProvider.categories.isEmpty) jobProvider.fetchCategories(),
       jobProvider.fetchFeaturedJobs(),
+      jobProvider.fetchUrgentJobs(),
       jobProvider.searchJobs(),
       if (authProvider.isAuthenticated &&
           (authProvider.currentUser?.isJobSeeker ?? false)) ...[
@@ -95,7 +96,12 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
   }
 
   Future<void> _switchTab(_JobsTab nextTab) async {
-    setState(() => _activeTab = nextTab);
+    setState(() {
+      _activeTab = nextTab;
+      if (nextTab == _JobsTab.matching || nextTab == _JobsTab.saved) {
+        _showMapView = false;
+      }
+    });
     final jobProvider = context.read<JobProvider>();
     final authProvider = context.read<AuthProvider>();
 
@@ -131,41 +137,88 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
     context.read<JobProvider>().resetFilters();
   }
 
+  List<JobSummaryDto> _applyClientFilters(
+    List<JobSummaryDto> items,
+    JobProvider jp,
+  ) {
+    final kw = jp.searchKeyword.trim().toLowerCase();
+    final catName = jp.selectedCategoryId != null
+        ? jp.categories
+            .where((c) => c.categoryId == jp.selectedCategoryId)
+            .map((c) => c.name.toLowerCase())
+            .firstOrNull
+        : null;
+    return items.where((j) {
+      if (kw.isNotEmpty) {
+        final match = j.title.toLowerCase().contains(kw) ||
+            j.companyName.toLowerCase().contains(kw) ||
+            j.categoryName.toLowerCase().contains(kw) ||
+            j.address.toLowerCase().contains(kw);
+        if (!match) return false;
+      }
+      if (jp.selectedCategoryId != null && jp.selectedCategoryId! > 0) {
+        final idMatch = j.categoryId == jp.selectedCategoryId;
+        final nameMatch =
+            catName != null && j.categoryName.toLowerCase() == catName;
+        if (!idMatch && !nameMatch) return false;
+      }
+      if (jp.filterUrgentOnly && !j.urgent) return false;
+      if (jp.filterRemoteOnly && !j.isRemote) return false;
+      if (jp.filterJobType != null &&
+          jp.filterJobType! > 0 &&
+          j.jobType != jp.filterJobType) {
+        return false;
+      }
+      final sal = (j.salaryPerHour ?? j.salary ?? 0).toDouble();
+      if ((jp.filterMinSalary ?? 0) > 0 && sal < jp.filterMinSalary!) {
+        return false;
+      }
+      if ((jp.filterMaxSalary ?? 0) > 0 && sal > jp.filterMaxSalary!) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  List<JobSummaryDto> _enrichWithMatching(
+    List<JobSummaryDto> items,
+    JobProvider jp,
+  ) {
+    if (jp.matchingJobs.isEmpty) return items;
+    final matchById = {for (final m in jp.matchingJobs) m.jobId: m};
+    return items.map((j) {
+      final m = matchById[j.id];
+      if (m == null) return j;
+      return j.copyWith(
+        matchScore: j.matchScore ?? m.matchScore,
+        matchHighlights:
+            j.matchHighlights.isNotEmpty ? j.matchHighlights : m.highlights,
+        scoreExplanation: j.scoreExplanation ?? m.explanation,
+        isSaved: jp.isJobSaved(j.id) || j.isSaved,
+      );
+    }).toList();
+  }
+
   List<JobSummaryDto> _resolveVisibleJobs(JobProvider jobProvider) {
     if (_activeTab == _JobsTab.saved) {
-      return jobProvider.savedJobs;
+      return _applyClientFilters(
+        _enrichWithMatching(jobProvider.savedJobs, jobProvider),
+        jobProvider,
+      );
     }
     if (_activeTab == _JobsTab.matching) {
-      return jobProvider.matchingJobs
-          .map(
-            (m) => JobSummaryDto(
-              id: m.jobId,
-              title: m.title,
-              companyName: m.companyName,
-              companyAvatarUrl: m.companyAvatarUrl,
-              categoryId: 0,
-              categoryName: m.category,
-              address: m.address ?? '',
-              latitude: 0,
-              longitude: 0,
-              salaryPerHour: m.salaryPerHour,
-              salaryType: m.salaryType,
-              salary: m.salary,
-              salaryDisplay: m.salaryDisplay,
-              urgent: m.urgent,
-              distanceKm: m.distanceKm > 0 ? m.distanceKm : null,
-              availableShiftsCount: m.availableShiftsCount,
-              matchScore: m.matchScore,
-              jobType: m.jobType,
-              isRemote: m.isRemote,
-            ),
-          )
+      final mapped = jobProvider.matchingJobs
+          .map((m) => m.toJobSummary(isSaved: jobProvider.isJobSaved(m.jobId)))
           .toList();
+      return _applyClientFilters(mapped, jobProvider);
     }
-    if (_activeTab == _JobsTab.featured && jobProvider.featuredJobs.isNotEmpty) {
-      return jobProvider.featuredJobs;
+    if (_activeTab == _JobsTab.featured &&
+        jobProvider.activeFilterCount == 0 &&
+        jobProvider.searchedJobs.isEmpty &&
+        jobProvider.featuredJobs.isNotEmpty) {
+      return _enrichWithMatching(jobProvider.featuredJobs, jobProvider);
     }
-    return jobProvider.searchedJobs;
+    return _enrichWithMatching(jobProvider.searchedJobs, jobProvider);
   }
 
   @override
@@ -189,7 +242,9 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
     }
 
     final visibleJobs = _resolveVisibleJobs(jobProvider);
-    final urgentList = jobProvider.searchedJobs.where((j) => j.urgent).toList();
+    final urgentList = jobProvider.urgentJobs.isNotEmpty
+        ? jobProvider.urgentJobs
+        : jobProvider.searchedJobs.where((j) => j.urgent).toList();
     final featuredPreview = (jobProvider.featuredJobs.isNotEmpty
             ? jobProvider.featuredJobs
             : jobProvider.searchedJobs)
@@ -454,7 +509,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                     borderColor: const Color(0xFFE9D5FF),
                     titleColor: const Color(0xFF581C87),
                     textColor: const Color(0xFF7E22CE),
-                    title: 'Gợi ý AI Matching theo hồ sơ của bạn',
+                    title: 'Gợi ý việc làm phù hợp theo hồ sơ của bạn',
                     subtitle:
                         'Thuật toán phân tích lịch rảnh, khoảng cách di chuyển và ngành nghề quan tâm.',
                     actions: isGuest
@@ -481,7 +536,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                                 MaterialPageRoute(
                                     builder: (_) => const PreferencesScreen()),
                               ),
-                              child: const Text('Trọng số AI',
+                              child: const Text('Trọng số gợi ý',
                                   style: TextStyle(fontSize: 12)),
                             ),
                           ],
@@ -535,11 +590,15 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                         initialValue: jobProvider.sortBy,
                         onSelected: (val) =>
                             jobProvider.searchJobs(sortBy: val),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
                               value: 'createdAt', child: Text('Mới nhất')),
-                          PopupMenuItem(
+                          const PopupMenuItem(
                               value: 'salary', child: Text('Lương cao nhất')),
+                          if (jobProvider.userLatitude != null &&
+                              jobProvider.userLongitude != null)
+                            const PopupMenuItem(
+                                value: 'distance', child: Text('Gần bạn nhất')),
                         ],
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -558,7 +617,9 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                               Text(
                                 jobProvider.sortBy == 'salary'
                                     ? 'Lương cao'
-                                    : 'Mới nhất',
+                                    : jobProvider.sortBy == 'distance'
+                                        ? 'Gần nhất'
+                                        : 'Mới nhất',
                                 style: const TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -569,28 +630,31 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                           ),
                         ),
                       ),
-                    const SizedBox(width: 6),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        visualDensity: VisualDensity.compact,
-                        backgroundColor:
-                            _showMapView ? AppColors.sky : Colors.white,
+                    if (_activeTab != _JobsTab.saved &&
+                        _activeTab != _JobsTab.matching) ...[
+                      const SizedBox(width: 6),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          visualDensity: VisualDensity.compact,
+                          backgroundColor:
+                              _showMapView ? AppColors.sky : Colors.white,
+                        ),
+                        onPressed: () =>
+                            setState(() => _showMapView = !_showMapView),
+                        icon: Icon(
+                          _showMapView
+                              ? Icons.list_alt_rounded
+                              : Icons.map_outlined,
+                          size: 16,
+                        ),
+                        label: Text(
+                          _showMapView ? 'Danh sách' : 'Bản đồ',
+                          style: const TextStyle(fontSize: 12),
+                        ),
                       ),
-                      onPressed: () =>
-                          setState(() => _showMapView = !_showMapView),
-                      icon: Icon(
-                        _showMapView
-                            ? Icons.list_alt_rounded
-                            : Icons.map_outlined,
-                        size: 16,
-                      ),
-                      label: Text(
-                        _showMapView ? 'Danh sách' : 'Bản đồ',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
+                    ],
                   ],
                 ),
 
@@ -602,19 +666,23 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                         _activeTab == _JobsTab.saved))
                   _GuestRequiredCard(
                     title: _activeTab == _JobsTab.matching
-                        ? 'Đăng nhập để dùng gợi ý AI Matching'
+                        ? 'Đăng nhập để xem gợi ý việc làm phù hợp'
                         : 'Đăng nhập để xem việc làm đã lưu',
                     description: _activeTab == _JobsTab.matching
-                        ? 'Hệ thống AI cần lịch rảnh học tập và tiêu chí cá nhân để gợi ý việc phù hợp nhất.'
+                        ? 'Hệ thống cần lịch rảnh học tập và tiêu chí cá nhân để gợi ý việc phù hợp nhất.'
                         : 'Đăng nhập giúp đồng bộ các tin tuyển dụng bạn đã lưu trên mọi thiết bị.',
                     accentColor: _activeTab == _JobsTab.matching
                         ? const Color(0xFF9333EA)
                         : const Color(0xFFE11D48),
                     onLogin: () => authProvider.exitGuestMode(),
                   )
-                else if (jobProvider.isLoading ||
+                else if ((_activeTab == _JobsTab.saved &&
+                        jobProvider.isLoadingSaved) ||
                     (_activeTab == _JobsTab.matching &&
-                        jobProvider.isLoadingMatching))
+                        jobProvider.isLoadingMatching) ||
+                    (_activeTab != _JobsTab.saved &&
+                        _activeTab != _JobsTab.matching &&
+                        jobProvider.isLoadingSearch))
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 48),
                     child: Center(child: CircularProgressIndicator()),
@@ -660,7 +728,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                       crossAxisCount: 2,
                       crossAxisSpacing: 14,
                       mainAxisSpacing: 12,
-                      mainAxisExtent: 192,
+                      mainAxisExtent: 248,
                     ),
                     itemCount: visibleJobs.length,
                     itemBuilder: (context, index) {
@@ -709,6 +777,32 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                         },
                       );
                     },
+                  ),
+                if (!_showMapView &&
+                    _activeTab != _JobsTab.saved &&
+                    _activeTab != _JobsTab.matching &&
+                    jobProvider.hasNextPage)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 8),
+                    child: Center(
+                      child: OutlinedButton.icon(
+                        onPressed: jobProvider.isLoadingMore
+                            ? null
+                            : () => jobProvider.loadMoreJobs(),
+                        icon: jobProvider.isLoadingMore
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.expand_more_rounded),
+                        label: Text(
+                          jobProvider.isLoadingMore
+                              ? 'Đang tải thêm...'
+                              : 'Tải thêm việc làm (${visibleJobs.length}/${jobProvider.totalCount})',
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -822,33 +916,36 @@ class _JobsHeroSearchCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: AppColors.rule),
                         ),
-                        child: TextField(
-                          controller: controller,
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: onSubmitted,
-                          decoration: InputDecoration(
-                            filled: false,
-                            hintText: 'Nhập tên công việc, công ty...',
-                            hintStyle: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.textMuted,
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: controller,
+                          builder: (context, value, _) => TextField(
+                            controller: controller,
+                            textInputAction: TextInputAction.search,
+                            onSubmitted: onSubmitted,
+                            decoration: InputDecoration(
+                              filled: false,
+                              hintText: 'Nhập tên công việc, công ty...',
+                              hintStyle: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textMuted,
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.search_rounded,
+                                size: 20,
+                                color: AppColors.primary,
+                              ),
+                              suffixIcon: value.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear, size: 17),
+                                      onPressed: onClearKeyword,
+                                    )
+                                  : null,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding:
+                                  const EdgeInsets.symmetric(vertical: 12),
                             ),
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 20,
-                              color: AppColors.primary,
-                            ),
-                            suffixIcon: controller.text.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear, size: 17),
-                                    onPressed: onClearKeyword,
-                                  )
-                                : null,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            contentPadding:
-                                const EdgeInsets.symmetric(vertical: 12),
                           ),
                         ),
                       ),

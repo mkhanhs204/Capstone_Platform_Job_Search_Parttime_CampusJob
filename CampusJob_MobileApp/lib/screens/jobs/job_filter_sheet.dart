@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/location_service.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../providers/job_provider.dart';
 
@@ -17,7 +18,9 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
   late bool _urgentOnly;
   late bool _remoteOnly;
   late int? _jobType;
-  late double? _radiusKm;
+  late bool _enableRadius;
+  late double _radiusKm;
+  bool _locating = false;
   int? _selectedCategoryId;
 
   @override
@@ -29,8 +32,26 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
     _urgentOnly = p.filterUrgentOnly;
     _remoteOnly = p.filterRemoteOnly;
     _jobType = p.filterJobType;
-    _radiusKm = p.filterRadiusKm ?? 10.0;
+    _enableRadius = p.filterRadiusKm != null && p.filterRadiusKm! > 0;
+    _radiusKm = (p.filterRadiusKm ?? 10.0).clamp(1.0, 30.0);
     _selectedCategoryId = p.selectedCategoryId;
+  }
+
+  Future<void> _detectGps() async {
+    setState(() => _locating = true);
+    final pos = await LocationService().getCurrentPosition();
+    if (!mounted) return;
+    setState(() => _locating = false);
+    if (pos != null) {
+      context.read<JobProvider>().updateUserLocation(pos.latitude, pos.longitude);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Không thể lấy GPS. Vui lòng bật quyền vị trí.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   String get _payPreset {
@@ -234,8 +255,13 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
 
             // 3. Mức lương theo giờ
             const Text(
-              'Mức lương theo giờ',
+              'Mức lương tối thiểu (theo giờ)',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            ),
+            const SizedBox(height: 2),
+            const Text(
+              'Lọc theo mức quy đổi tương đương theo giờ (đ/giờ)',
+              style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -287,19 +313,61 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
             ),
 
             const SizedBox(height: 6),
-            Text(
-              'Bán kính tìm kiếm (GPS): ${(_radiusKm ?? 10).round()} km',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-            ),
-            Slider(
-              value: (_radiusKm ?? 10).clamp(1, 30),
-              min: 1,
-              max: 30,
-              divisions: 29,
-              activeColor: AppColors.primary,
-              label: '${(_radiusKm ?? 10).round()} km',
-              onChanged: (val) => setState(() => _radiusKm = val),
-            ),
+            Builder(builder: (context) {
+              final jp = context.watch<JobProvider>();
+              final hasGps = jp.userLatitude != null && jp.userLongitude != null;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _enableRadius,
+                    onChanged: (v) async {
+                      setState(() => _enableRadius = v);
+                      if (v && !hasGps) {
+                        await _detectGps();
+                      }
+                    },
+                    title: const Text(
+                      'Lọc theo bán kính GPS',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    ),
+                    subtitle: Text(
+                      _enableRadius
+                          ? 'Trong vòng ${_radiusKm.round()} km${hasGps ? "" : " (cần bật GPS)"}'
+                          : 'Không giới hạn khoảng cách',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (_enableRadius) ...[
+                    if (!hasGps)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _locating ? null : _detectGps,
+                          icon: const Icon(Icons.my_location_rounded, size: 16),
+                          label: Text(_locating
+                              ? 'Đang lấy GPS...'
+                              : 'Bật GPS để áp dụng bán kính'),
+                        ),
+                      ),
+                    Slider(
+                      value: _radiusKm,
+                      min: 1,
+                      max: 30,
+                      divisions: 29,
+                      activeColor: AppColors.primary,
+                      label: '${_radiusKm.round()} km',
+                      onChanged: (val) => setState(() => _radiusKm = val),
+                    ),
+                  ],
+                ],
+              );
+            }),
             const SizedBox(height: 14),
             Row(
               children: [
@@ -307,7 +375,7 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                   child: OutlinedButton(
                     onPressed: () {
                       context.read<JobProvider>().resetFilters();
-                      Navigator.pop(context);
+                      Navigator.pop(context, true);
                     },
                     child: const Text('Đặt lại'),
                   ),
@@ -323,9 +391,9 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                             urgentOnly: _urgentOnly,
                             remoteOnly: _remoteOnly,
                             jobType: _jobType ?? 0,
-                            radiusKm: _radiusKm,
+                            radiusKm: _enableRadius ? _radiusKm : 0,
                           );
-                      Navigator.pop(context);
+                      Navigator.pop(context, true);
                     },
                     child: const Text('Áp dụng lọc'),
                   ),

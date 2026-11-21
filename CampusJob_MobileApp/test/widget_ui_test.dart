@@ -31,7 +31,7 @@ void main() {
       await tester.pumpWidget(createTestWidget(
         const StatusBadge(status: 'OFFERED'),
       ));
-      expect(find.text('Đã nhận Offer'), findsOneWidget);
+      expect(find.text('Đã gửi lời mời'), findsOneWidget);
     });
 
     testWidgets('renders correct text for CONFIRMED status', (tester) async {

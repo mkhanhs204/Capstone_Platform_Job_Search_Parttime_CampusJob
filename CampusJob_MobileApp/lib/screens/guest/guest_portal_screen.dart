@@ -63,7 +63,11 @@ class _GuestPortalScreenState extends State<GuestPortalScreen> {
         title: const CampusJobLogo(size: 30, roleBadge: 'Khách'),
         actions: [
           TextButton(
-            onPressed: () => authProvider.exitGuestMode(),
+            onPressed: () {
+              authProvider.exitGuestMode();
+              Navigator.of(context, rootNavigator: true)
+                  .popUntil((route) => route.isFirst);
+            },
             child: const Text(
               'Đăng nhập',
               style: TextStyle(fontWeight: FontWeight.w700),
@@ -143,7 +147,11 @@ class _GuestPortalScreenState extends State<GuestPortalScreen> {
                               backgroundColor: AppColors.sun,
                               foregroundColor: AppColors.navy,
                             ),
-                            onPressed: () => authProvider.exitGuestMode(),
+                            onPressed: () {
+                              authProvider.exitGuestMode();
+                              Navigator.of(context, rootNavigator: true)
+                                  .popUntil((route) => route.isFirst);
+                            },
                             icon: const Icon(Icons.login_rounded, size: 18),
                             label: const Text('Đăng nhập ngay'),
                           ),

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../providers/auth_provider.dart';
@@ -15,20 +17,55 @@ class VerifyEmailOtpScreen extends StatefulWidget {
 
 class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
   final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _emailController;
   final _otpController = TextEditingController();
+  Timer? _cooldownTimer;
+  int _resendCooldown = 0;
+
+  bool get _hasPresetEmail => widget.email.trim().contains('@');
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController = TextEditingController(text: widget.email.trim());
+  }
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
+    _emailController.dispose();
     _otpController.dispose();
     super.dispose();
   }
 
+  void _startCooldown([int seconds = 60]) {
+    _cooldownTimer?.cancel();
+    setState(() => _resendCooldown = seconds);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldown <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown--);
+      }
+    });
+  }
+
+  bool _isValidEmail(String raw) {
+    return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(raw.trim());
+  }
+
   void _verify() async {
     if (!_formKey.currentState!.validate()) return;
+    final targetEmail = _emailController.text.trim();
     final auth = context.read<AuthProvider>();
     final ok = await auth.verifyEmailOtp(
-      email: widget.email,
-      otpCode: _otpController.text,
+      email: targetEmail,
+      otpCode: _otpController.text.trim(),
     );
     if (!mounted) return;
     if (ok) {
@@ -44,7 +81,11 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(ctx);
-                Navigator.pop(context);
+                if (auth.isGuest) {
+                  auth.exitGuestMode();
+                }
+                Navigator.of(context, rootNavigator: true)
+                    .popUntil((route) => route.isFirst);
               },
               child: const Text('Về màn Đăng nhập'),
             ),
@@ -62,14 +103,27 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
   }
 
   void _resend() async {
+    final targetEmail = _emailController.text.trim();
+    if (!_isValidEmail(targetEmail)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vui lòng nhập địa chỉ email hợp lệ trước khi gửi lại OTP.'),
+          backgroundColor: AppColors.warning,
+        ),
+      );
+      return;
+    }
     final auth = context.read<AuthProvider>();
-    final ok = await auth.resendEmailOtp(widget.email);
+    final ok = await auth.resendEmailOtp(targetEmail);
     if (!mounted) return;
+    if (ok) {
+      _startCooldown(60);
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           ok
-              ? 'Đã gửi lại mã OTP tới ${widget.email}.'
+              ? 'Đã gửi lại mã OTP tới $targetEmail.'
               : (auth.errorMessage ?? 'Không thể gửi lại mã OTP.'),
         ),
         backgroundColor: ok ? AppColors.success : AppColors.error,
@@ -113,7 +167,9 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                              'Mã xác thực 6 chữ số đã được gửi tới:\n${widget.email}',
+                              _hasPresetEmail
+                                  ? 'Mã xác thực 6 chữ số đã được gửi tới:\n${widget.email.trim()}'
+                                  : 'Nhập email đăng ký tài khoản và mã OTP 6 chữ số từ hộp thư của bạn.',
                               style: const TextStyle(
                                 fontSize: 13,
                                 color: AppColors.textPrimary,
@@ -124,16 +180,37 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
+                    if (!_hasPresetEmail) ...[
+                      CustomTextField(
+                        controller: _emailController,
+                        label: 'Email tài khoản *',
+                        hint: 'VD: sinhvien@fpt.edu.vn',
+                        prefixIcon: Icons.email_outlined,
+                        keyboardType: TextInputType.emailAddress,
+                        validator: (v) {
+                          if (!_isValidEmail(v ?? '')) {
+                            return 'Vui lòng nhập email hợp lệ';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     CustomTextField(
                       controller: _otpController,
                       label: 'Mã OTP 6 chữ số',
-                      hint: 'Nhập mã OTP từ hộp thư',
+                      hint: 'Nhập mã 6 chữ số từ hộp thư',
                       prefixIcon: Icons.pin_outlined,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(6),
+                      ],
                       validator: (v) {
-                        if (v == null || v.trim().length < 4) {
-                          return 'Vui lòng nhập đầy đủ mã OTP';
+                        final clean = v?.trim() ?? '';
+                        if (!RegExp(r'^\d{6}$').hasMatch(clean)) {
+                          return 'Vui lòng nhập đủ 6 chữ số OTP';
                         }
                         return null;
                       },
@@ -154,8 +231,20 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
                     ),
                     const SizedBox(height: 12),
                     TextButton(
-                      onPressed: auth.isLoading ? null : _resend,
-                      child: const Text('Chưa nhận được mã? Gửi lại OTP'),
+                      onPressed: (auth.isLoading || _resendCooldown > 0)
+                          ? null
+                          : _resend,
+                      child: Text(
+                        _resendCooldown > 0
+                            ? 'Gửi lại mã OTP sau ${_resendCooldown}s'
+                            : 'Chưa nhận được mã? Gửi lại OTP',
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: auth.isLoading
+                          ? null
+                          : () => Navigator.maybePop(context),
+                      child: const Text('Quay lại'),
                     ),
                   ],
                 ),

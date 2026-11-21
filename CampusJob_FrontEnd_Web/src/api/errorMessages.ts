@@ -93,12 +93,26 @@ const recruiterErrors = [
   [4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", "Không thể chỉnh sửa tin tuyển dụng vì đã có ứng viên nộp hồ sơ. Bạn có thể đóng tin hoặc tạo tin mới."],
   [4021, "The delivery deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn bàn giao vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
   [4022, "The recruitment deadline cannot be earlier than an active offer response deadline.", "Không thể rút ngắn hạn nhận hồ sơ vì có lời mời nhận việc đang chờ phản hồi đến sau thời điểm này."],
+  [4023, "Cannot modify core job terms (category, salary, location, deadlines, vacancies, or shifts) after candidates have applied. Only title, description, and requirements can be updated.", "Tin tuyển dụng đã có ứng viên nộp hồ sơ, bạn chỉ có thể chỉnh sửa Tiêu đề, Mô tả và Yêu cầu công việc."],
 
   // --- 07: AI Moderation & Reviews (7001 - 7203) ---
   [7001, "The content was flagged by automated moderation for policy review.", "Nội dung tin tuyển dụng có dấu hiệu vi phạm chính sách cộng đồng, vui lòng kiểm tra lại."],
   [7002, "The content violates community guidelines and cannot be published.", "Nội dung vi phạm quy chuẩn cộng đồng và không thể xuất bản."],
   [7201, "Only managers can view all ratings and reviews.", "Bạn không có quyền xem tất cả đánh giá."],
   [7203, "Rating must be between 1 and 5.", "Điểm đánh giá phải từ 1 đến 5 sao."],
+  [3014, "One or more specified screening criteria do not belong to this job posting.", "Một số tiêu chí sàng lọc không thuộc tin tuyển dụng này."],
+  [3016, "Duplicate criterion names are not allowed within the same job posting.", "Tên các tiêu chí sàng lọc AI không được trùng nhau."],
+  [3019, "The CV snapshot for this application was not found.", "Không tìm thấy bản lưu CV của hồ sơ ứng tuyển này."],
+  [3025, "The application was modified concurrently. Please reload and try again.", "Hồ sơ ứng tuyển vừa được cập nhật. Vui lòng tải lại và thử lại."],
+  [3032, "No-show reporting is not supported for project jobs.", "Không áp dụng báo vắng mặt theo ca cho tin dạng Dự án."],
+  [5010, "Payment order was not found.", "Không tìm thấy đơn thanh toán."],
+  [5011, "Payment order has already been completed.", "Đơn thanh toán này đã được xử lý trước đó."],
+  [5013, "Insufficient posting quota.", "Bạn không đủ hạn mức đăng tin. Vui lòng mua thêm gói dịch vụ."],
+  [5014, "Recruiter account was not found.", "Không tìm thấy hồ sơ nhà tuyển dụng."],
+  [5015, "You do not have permission to access this payment order.", "Bạn không có quyền truy cập đơn thanh toán này."],
+  [8002, "Could not resolve coordinates for the provided address.", "Không thể xác định tọa độ từ địa chỉ đã nhập. Vui lòng nhập địa chỉ chi tiết hơn."],
+  [9102, "You already have a verification request pending manager review.", "Bạn đã có một yêu cầu xác minh đang chờ Quản lý thẩm định."],
+  [9104, "Your recruiter profile is already verified.", "Hồ sơ doanh nghiệp của bạn đã được xác minh trước đó."],
 ] as const
 
 const mediaErrors = [
@@ -167,6 +181,11 @@ const byText = new Map<string, string>([
   ["shift vacancies must be greater than 0.", "Số lượng tuyển mỗi ca phải lớn hơn 0."],
   ["shift start time must be before end time.", "Giờ bắt đầu ca phải trước giờ kết thúc."],
   ["shift work date must be in the future.", "Ngày làm việc của ca phải ở trong tương lai."],
+  ["you do not have enough normal posting quota. please purchase a posting package or save as draft.", "Bạn không còn đủ lượt đăng tin thường. Vui lòng mua thêm gói hoặc lưu bản nháp."],
+  ["you do not have enough urgent posting quota. please purchase a posting package or save as draft.", "Bạn không còn đủ lượt đăng tin tuyển gấp. Vui lòng mua thêm gói hoặc lưu bản nháp."],
+  ["the requested package was not found.", "Không tìm thấy gói dịch vụ yêu cầu."],
+  ["the selected package is currently inactive.", "Gói dịch vụ này hiện đã ngừng cung cấp."],
+  ["recruiter profile not found.", "Không tìm thấy hồ sơ nhà tuyển dụng."],
   ["an unexpected error occurred.", "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau."],
 ])
 

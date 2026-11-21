@@ -20,6 +20,7 @@ class ApiEndpoints {
   // --- Auth ---
   static const String login = '/auth/login';
   static const String logout = '/auth/logout';
+  static const String logoutAll = '/auth/logout-all';
   static const String googleChallenge = '/auth/google/challenge';
   static const String googleLogin = '/auth/google/login';
   static const String googleComplete = '/auth/google/complete';
@@ -28,7 +29,6 @@ class ApiEndpoints {
   static const String resendOtp = '/auth/resend-otp';
   static const String me = '/account/profile';
   static const String forgotPassword = '/auth/forgot-password';
-  static const String verifyOtp = '/auth/verify-email';
   static const String resetPassword = '/auth/reset-password';
   static const String changePassword = '/auth/change-password';
   static const String refreshToken = '/auth/refresh-token';
@@ -105,16 +105,18 @@ class ApiEndpoints {
   // --- Recruiter Role APIs ---
   static const String recruiterDashboard = '/dashboards/recruiter';
   static const String recruiterProfile = '/recruiters/me/profile';
-  static const String recruiterEkyc = '/recruiters/me/ekyc';
+  static const String recruiterVerification = '/recruiters/me/verification';
+  static String recruiterVerificationDocumentAccess(int documentId) =>
+      '/recruiters/me/verification/documents/$documentId/access';
   static const String recruiterQuota = '/recruiters/me/quota';
   static const String recruiterQuotaHistory = '/recruiters/me/quota/history';
 
   static const String recruiterMyJobs = '/jobs/my-jobs';
   static String recruiterJobManage(int jobId) => '/jobs/$jobId/manage';
   static String recruiterJobUpdate(int jobId) => '/jobs/$jobId';
+  static String recruiterJobCover(int jobId) => '/jobs/$jobId/cover-image';
   static String recruiterJobVisibility(int jobId) => '/jobs/$jobId/visibility';
   static String recruiterJobClose(int jobId) => '/jobs/$jobId/close';
-  static String recruiterJobCover(int jobId) => '/jobs/$jobId/cover-image';
   static String recruiterJobCriteria(int jobId) => '/jobs/$jobId/criteria';
 
   static String recruiterJobCandidates(int jobId) => '/jobs/$jobId/candidates';

@@ -282,9 +282,18 @@ export default function RJobDetail({ id }: { id: number }) {
   const badge = getJobStatusBadge(job.status)
   const aiBadge = getAiModerationBadge(job.aiModerationStatus)
   const mgrBadge = getManagerModerationBadge(job.managerModerationStatus)
+  const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
+  const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
+  const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
+  const isAiScanning = aiBadge[0] === "AI: Đang quét"
+  const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
+  const isAiRejected = aiBadge[0] === "AI: Từ chối"
+
   const isEditable =
-    normStatus === "Draft" ||
-    (normStatus === "Open" && ((job.totalApplications ?? 0) === 0 || mgrBadge[0] === "Cần chỉnh sửa"))
+    !isMgrRejected &&
+    !isAiRejected &&
+    (normStatus === "Draft" ||
+      (normStatus === "Open" && ((job.totalApplications ?? 0) === 0 || isChangesRequested)))
 
   const jobType = normalizeJobType(job.jobType)
   const isRecurring = jobType === JobType.RecurringParttime
@@ -296,13 +305,6 @@ export default function RJobDetail({ id }: { id: number }) {
     ? new Date(job.deadline)
     : null
   const isExpired = Boolean(effectiveExpiredAt && effectiveExpiredAt.getTime() < Date.now())
-
-  const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
-  const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
-  const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
-  const isAiScanning = aiBadge[0] === "AI: Đang quét"
-  const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
-  const isAiRejected = aiBadge[0] === "AI: Từ chối"
 
   const { canToggleVisibility, canCloseJob } = getJobActionPermissions({
     normStatus,
@@ -795,8 +797,8 @@ export default function RJobDetail({ id }: { id: number }) {
                         const night = isNightShift(s.startTime, s.endTime)
                         return (
                           <tr key={s.id} className="hover:bg-snow/60">
-                            <td className="py-3.5 px-2 font-bold text-xs text-brand">Ca {idx + 1}</td>
-                            <td className="py-3.5 px-3 font-semibold text-navy tabular-nums">
+                            <td className="py-3.5 px-2 font-bold text-xs text-brand whitespace-nowrap">Ca {idx + 1}</td>
+                            <td className="py-3.5 px-3 font-semibold text-navy tabular-nums whitespace-nowrap">
                               {formatWorkDateVi(s.workDate)}
                             </td>
                             <td className="py-3.5 px-3 text-xs">
@@ -821,19 +823,19 @@ export default function RJobDetail({ id }: { id: number }) {
                             <td className="py-3.5 px-3 text-center font-bold text-navy">{s.vacancies}</td>
                             <td className="py-3.5 px-3 text-center font-bold text-[#12793a]">{s.confirmedCount}</td>
                             <td className="py-3.5 px-3 text-center font-bold text-[#8a6a00]">{s.activeOfferedCount}</td>
-                            <td className="py-3.5 px-3 text-center">
+                            <td className="py-3.5 px-3 text-center whitespace-nowrap">
                               <span
-                                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${
                                   available > 0 ? "bg-mint text-[#12793a]" : "bg-pink text-[#b4235a]"
                                 }`}
                               >
                                 {available > 0 ? `Còn ${available}` : "Đã đủ"}
                               </span>
                             </td>
-                            <td className="py-3.5 px-3 text-right">
+                            <td className="py-3.5 px-3 text-right whitespace-nowrap">
                               <a
                                 href={`#/r/candidates?jobId=${job.id}&shiftId=${s.id}`}
-                                className="inline-block rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
+                                className="inline-block whitespace-nowrap rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
                               >
                                 {s.totalApplications} đơn →
                               </a>

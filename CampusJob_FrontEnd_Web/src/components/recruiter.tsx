@@ -328,7 +328,7 @@ export function RecruiterShell({
         {/* Top Navbar */}
         <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-4 px-5 lg:px-8">
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center truncate text-sm text-ink-soft">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center truncate text-sm text-ink-soft">
               <a href="#/r" className="shrink-0 hover:text-brand">
                 Tổng quan
               </a>
@@ -349,26 +349,26 @@ export function RecruiterShell({
               })}
             </nav>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-2.5">
               {/* Cụm chuyển nhanh sang Cổng thông tin chung của dự án */}
-              <div className="hidden items-center gap-1 rounded-full border border-rule bg-snow p-1 text-xs font-semibold text-ink-soft md:flex">
+              <div className="hidden shrink-0 items-center gap-1 rounded-full border border-rule bg-snow p-1 text-xs font-semibold text-ink-soft xl:flex">
                 <a
                   href="#/home"
-                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
+                  className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
                   title="Xem Trang chủ giới thiệu dự án"
                 >
                   🌐 Trang chủ
                 </a>
                 <a
                   href="#/jobs"
-                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
+                  className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
                   title="Xem danh sách việc làm công khai"
                 >
                   🔍 Tìm việc
                 </a>
                 <a
                   href="#/community"
-                  className="rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
+                  className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
                   title="Truy cập trang Cộng đồng"
                 >
                   💬 Cộng đồng

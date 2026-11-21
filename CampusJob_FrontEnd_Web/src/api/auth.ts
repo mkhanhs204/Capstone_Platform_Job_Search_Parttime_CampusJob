@@ -96,6 +96,8 @@ export interface CompleteGoogleSignInRequest {
   agreeTerms?: boolean
 
   password?: string
+
+  clientType?: "WEB" | "MOBILE"
 }
 
 export interface VerifyEmailOtpRequest {
@@ -189,10 +191,14 @@ export const authApi = {
     ).data
   },
 
-  async googleLogin(idToken: string): Promise<GoogleSignInResult> {
+  async googleLogin(
+    idToken: string,
+    clientType: "WEB" | "MOBILE" = "WEB",
+  ): Promise<GoogleSignInResult> {
     return (
       await apiClient.post<GoogleSignInResult>("/auth/google/login", {
         idToken,
+        clientType,
       })
     ).data
   },

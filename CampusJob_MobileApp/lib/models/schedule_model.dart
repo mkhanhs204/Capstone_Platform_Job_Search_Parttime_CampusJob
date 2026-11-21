@@ -11,7 +11,7 @@ class TimeSlotItemDto {
 
   factory TimeSlotItemDto.fromJson(Map<String, dynamic> json) {
     return TimeSlotItemDto(
-      timeSlotId: json['timeSlotId'] as int? ?? 0,
+      timeSlotId: (json['timeSlotId'] as num?)?.toInt() ?? 0,
       startTime: (json['startTime'] ?? '').toString(),
       endTime: (json['endTime'] ?? '').toString(),
     );
@@ -43,6 +43,7 @@ class WeeklyDayScheduleDto {
 class SpecificBusyDateItemDto {
   final int id;
   final String busyDate;
+  final int? timeSlotId;
   final String startTime;
   final String endTime;
   final String? note;
@@ -50,6 +51,7 @@ class SpecificBusyDateItemDto {
   SpecificBusyDateItemDto({
     required this.id,
     required this.busyDate,
+    this.timeSlotId,
     required this.startTime,
     required this.endTime,
     this.note,
@@ -57,8 +59,9 @@ class SpecificBusyDateItemDto {
 
   factory SpecificBusyDateItemDto.fromJson(Map<String, dynamic> json) {
     return SpecificBusyDateItemDto(
-      id: json['id'] as int? ?? 0,
+      id: (json['id'] as num?)?.toInt() ?? 0,
       busyDate: (json['busyDate'] ?? '').toString(),
+      timeSlotId: (json['timeSlotId'] as num?)?.toInt(),
       startTime: (json['startTime'] ?? '').toString(),
       endTime: (json['endTime'] ?? '').toString(),
       note: json['note'] as String?,

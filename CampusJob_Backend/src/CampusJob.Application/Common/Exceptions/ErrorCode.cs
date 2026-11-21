@@ -74,6 +74,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode UserAccountAlreadyHasStatus =
         new(1025, "The account already has this status.", ErrorType.Validation);
 
+    public static readonly ErrorCode MobileRoleNotAllowed =
+        new(1026, "This account role is only supported on the Web Portal. Please sign in on the Web Portal.", ErrorType.Forbidden);
+
     // --- Google Authentication (1030 - 1034) ---
     public static readonly ErrorCode GoogleTokenInvalid =
         new(1030, "Google authentication is invalid or has expired. Please try again.", ErrorType.Unauthenticated);
@@ -422,6 +425,9 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode ProjectRecruitmentDeadlineConflictsWithOffer =
         new(4022, "The recruitment deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
+
+    public static readonly ErrorCode AppliedJobCoreTermsCannotBeModified =
+        new(4023, "Cannot modify core job terms (category, salary, location, deadlines, vacancies, or shifts) after candidates have applied. Only title, description, and requirements can be updated.", ErrorType.Conflict);
 
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =

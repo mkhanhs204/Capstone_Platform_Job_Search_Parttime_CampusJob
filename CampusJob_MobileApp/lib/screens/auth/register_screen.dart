@@ -26,7 +26,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   String _accountType = 'JOBSEEKER';
   bool _obscurePassword = true;
-  bool _agreeTerms = true;
+  bool _obscureConfirmPassword = true;
+  bool _agreeTerms = false;
   late final TapGestureRecognizer _termsTapRecognizer;
   late final TapGestureRecognizer _privacyTapRecognizer;
 
@@ -91,7 +92,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!mounted) return;
 
     if (success) {
-      Navigator.pushReplacement(
+      Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => VerifyEmailOtpScreen(email: email),
@@ -197,9 +198,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ? 'Nhập họ tên người đại diện'
                             : 'Nhập họ và tên của bạn',
                         prefixIcon: Icons.badge_outlined,
-                        validator: (v) => v == null || v.trim().isEmpty
-                            ? 'Vui lòng nhập họ và tên.'
-                            : null,
+                        validator: (v) {
+                          final trimmed = v?.trim() ?? '';
+                          if (trimmed.isEmpty) {
+                            return 'Vui lòng nhập họ và tên.';
+                          }
+                          if (trimmed.length > 100) {
+                            return 'Họ và tên không vượt quá 100 ký tự.';
+                          }
+                          return null;
+                        },
                       ),
                       const SizedBox(height: 14),
                       CustomTextField(
@@ -233,6 +241,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           if (trimmed.isEmpty) {
                             return 'Vui lòng nhập địa chỉ email.';
                           }
+                          if (trimmed.length > 100) {
+                            return 'Email không vượt quá 100 ký tự.';
+                          }
                           if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
                               .hasMatch(trimmed)) {
                             return 'Email không đúng định dạng.';
@@ -243,16 +254,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       const SizedBox(height: 14),
                       CustomTextField(
                         controller: _phoneController,
-                        label: 'Số điện thoại',
-                        hint: 'Nhập số điện thoại của bạn',
+                        label: _accountType == 'RECRUITER'
+                            ? 'Số điện thoại liên hệ *'
+                            : 'Số điện thoại',
+                        hint: 'VD: 0912345678',
                         prefixIcon: Icons.phone_outlined,
                         keyboardType: TextInputType.phone,
                         validator: (v) {
-                          final trimmed = v?.trim() ?? '';
-                          if (trimmed.isNotEmpty &&
-                              !RegExp(r'^(0|\+84)\d{9,10}$')
-                                  .hasMatch(trimmed)) {
-                            return 'Số điện thoại không hợp lệ (10–11 chữ số).';
+                          final cleaned = (v ?? '')
+                              .trim()
+                              .replaceAll(RegExp(r'[\s\-]'), '');
+                          if (_accountType == 'RECRUITER' && cleaned.isEmpty) {
+                            return 'Nhà tuyển dụng cần nhập số điện thoại liên hệ.';
+                          }
+                          if (cleaned.isNotEmpty &&
+                              !RegExp(r'^(0|\+84)\d{9}$').hasMatch(cleaned)) {
+                            return 'Số điện thoại không hợp lệ (10 chữ số, đầu 0 hoặc +84).';
                           }
                           return null;
                         },
@@ -294,7 +311,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         label: 'Nhập lại mật khẩu',
                         hint: 'Nhập lại mật khẩu của bạn',
                         prefixIcon: Icons.lock_clock_outlined,
-                        obscureText: _obscurePassword,
+                        obscureText: _obscureConfirmPassword,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscureConfirmPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _obscureConfirmPassword =
+                                  !_obscureConfirmPassword;
+                            });
+                          },
+                        ),
                         validator: (v) {
                           if (v == null || v.isEmpty) {
                             return 'Vui lòng xác nhận mật khẩu.';

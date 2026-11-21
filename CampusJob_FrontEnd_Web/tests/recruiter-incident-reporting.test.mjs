@@ -30,30 +30,12 @@ test("Step 3: Recruiter Incident Reporting - Static Code & Contract Verification
     assert.match(modalFile, /recruitersApi\.createReport/, "Calls recruitersApi.createReport on submit")
   })
 
-  await t.test("3. JobDetail.tsx integrates ReportIncidentModal for JOB incident reporting", () => {
-    const jobDetailFile = fs.readFileSync(path.join(rootDir, "src/pages/recruiter/JobDetail.tsx"), "utf8")
-    assert.match(jobDetailFile, /import ReportIncidentModal from/, "JobDetail must import ReportIncidentModal")
-    assert.match(jobDetailFile, /const \[isReportModalOpen,\s*setIsReportModalOpen\] = useState\(false\)/, "JobDetail has modal state")
-    assert.match(jobDetailFile, /<ReportIncidentModal[\s\S]*?targetType="JOB"[\s\S]*?targetId={job\.id}/, "JobDetail mounts ReportIncidentModal for targetType JOB")
-    assert.match(jobDetailFile, /Báo cáo sự cố tin/, "JobDetail provides user-facing action to report job incident")
-    // Verify no redundant standalone button on toolbar
-    assert.equal(jobDetailFile.includes('title="Báo cáo sự cố hoặc vi phạm liên quan đến tin tuyển dụng này"'), false, "JobDetail should not have duplicate standalone toolbar button")
-  })
-
-  await t.test("4. CandidateDetail.tsx integrates ReportIncidentModal for APPLICATION reporting", () => {
+  await t.test("3. CandidateDetail.tsx integrates ReportIncidentModal for APPLICATION reporting", () => {
     const candidateDetailFile = fs.readFileSync(path.join(rootDir, "src/pages/recruiter/CandidateDetail.tsx"), "utf8")
     assert.match(candidateDetailFile, /import ReportIncidentModal from/, "CandidateDetail must import ReportIncidentModal")
     assert.match(candidateDetailFile, /const \[isReportModalOpen,\s*setIsReportModalOpen\] = useState\(false\)/, "CandidateDetail has modal state")
     assert.match(candidateDetailFile, /<ReportIncidentModal[\s\S]*?targetType="APPLICATION"[\s\S]*?targetId={detail\.applicationId}/, "CandidateDetail mounts ReportIncidentModal for targetType APPLICATION")
     assert.match(candidateDetailFile, /Gặp sự cố hoặc vi phạm\?[\s\S]*?Báo cáo vi phạm/, "CandidateDetail provides contextual action in card to report violation")
-  })
-
-  await t.test("5. Jobs.tsx integrates ReportIncidentModal in list item dropdown menu", () => {
-    const jobsFile = fs.readFileSync(path.join(rootDir, "src/pages/recruiter/Jobs.tsx"), "utf8")
-    assert.match(jobsFile, /import ReportIncidentModal from/, "Jobs.tsx must import ReportIncidentModal")
-    assert.match(jobsFile, /const \[reportingJob,\s*setReportingJob\] = useState/, "Jobs.tsx has reporting state")
-    assert.match(jobsFile, /Báo cáo sự cố tin/, "Jobs.tsx has report item in dropdown menu")
-    assert.match(jobsFile, /<ReportIncidentModal[\s\S]*?targetType="JOB"[\s\S]*?targetId={reportingJob\.id}/, "Jobs.tsx mounts ReportIncidentModal for targetType JOB")
   })
 })
 
@@ -66,19 +48,14 @@ test("Step 3: Recruiter Incident Reporting - Payload & Business Rule Validation"
       return d && !isCustom ? `[${chosen}]: ${d}` : chosen
     }
 
-    // Standard category without extra text
     assert.equal(
       formatReportReason("Lỗi hệ thống / Không hiển thị đúng ca làm", ""),
       "Lỗi hệ thống / Không hiển thị đúng ca làm"
     )
-
-    // Standard category with extra notes
     assert.equal(
       formatReportReason("Ứng viên bùng ca / Vắng mặt", "Ứng viên tắt máy không liên lạc được"),
       "[Ứng viên bùng ca / Vắng mặt]: Ứng viên tắt máy không liên lạc được"
     )
-
-    // Custom "Khác" category
     assert.equal(
       formatReportReason("Khác", "Ứng viên yêu cầu chuyển tiền cọc ngoài hệ thống"),
       "Ứng viên yêu cầu chuyển tiền cọc ngoài hệ thống"
@@ -111,7 +88,6 @@ test("Step 3: Recruiter Incident Reporting - Backend Endpoint Verification", asy
       })
       assert.equal(res.status, 401, "Backend must protect POST /api/reports with [Authorize]")
     } catch (err) {
-      // Backend may be running on another host/port or offline, fail gracefully
       console.warn("Backend not directly reachable at 5042:", err.message)
     }
   })

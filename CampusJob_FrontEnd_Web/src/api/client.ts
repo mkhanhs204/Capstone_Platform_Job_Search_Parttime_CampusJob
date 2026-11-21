@@ -198,9 +198,10 @@ export function getValidationErrors(error: unknown): Record<string, string> {
     if (errMap && typeof errMap === "object") {
       for (const [key, val] of Object.entries(errMap)) {
         if (Array.isArray(val) && val.length > 0) {
-          result[key.toLowerCase()] = String(val[0])
+          const raw = String(val[0])
+          result[key.toLowerCase()] = localizeErrorText(raw) ?? raw
         } else if (typeof val === "string") {
-          result[key.toLowerCase()] = val
+          result[key.toLowerCase()] = localizeErrorText(val) ?? val
         }
       }
     }

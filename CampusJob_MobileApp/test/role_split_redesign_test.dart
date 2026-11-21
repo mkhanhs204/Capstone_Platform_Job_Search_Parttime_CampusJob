@@ -655,8 +655,8 @@ void main() {
       final cogFinder = find.byIcon(Icons.settings_outlined);
       final formFinder = find.byType(Form);
       expect(cogFinder, findsOneWidget);
-      expect(find.text('Email'), findsOneWidget);
-      expect(find.text('Nhập email của bạn'), findsOneWidget);
+      expect(find.text('Tên đăng nhập hoặc Email'), findsOneWidget);
+      expect(find.text('Nhập tên đăng nhập hoặc email'), findsOneWidget);
       expect(find.text('Nhập mật khẩu của bạn'), findsOneWidget);
       expect(
         tester.getBottomRight(cogFinder).dy <= tester.getTopLeft(formFinder).dy,
@@ -674,7 +674,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Gửi lại mã & Xác thực OTP'), findsOneWidget);
+      expect(find.text('Kích hoạt tài khoản bằng OTP'), findsOneWidget);
       expect(
         tester.getBottomRight(cogFinder).dy <= tester.getTopLeft(formFinder).dy,
         isTrue,
@@ -1249,7 +1249,7 @@ void main() {
               'shifts': [
                 {
                   'id': 701,
-                  'workDate': '2026-11-20',
+                  'workDate': DateTime.now().add(const Duration(days: 5)).toIso8601String().split('T').first,
                   'startTime': '08:00:00',
                   'endTime': '12:00:00',
                   'vacancies': 2,

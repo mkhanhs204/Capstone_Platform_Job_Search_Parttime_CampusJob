@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -20,9 +21,30 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   bool _otpSent = false;
   bool _obscure = true;
+  bool _obscureConfirm = true;
+  int _resendCooldown = 0;
+  Timer? _cooldownTimer;
+
+  void _startCooldown() {
+    _cooldownTimer?.cancel();
+    setState(() => _resendCooldown = 59);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_resendCooldown <= 1) {
+        t.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown--);
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
     _emailController.dispose();
     _otpController.dispose();
     _newPassController.dispose();
@@ -31,15 +53,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   void _sendOtp() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_otpSent && !_formKey.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
     final ok = await auth.forgotPassword(_emailController.text);
     if (!mounted) return;
     if (ok) {
       setState(() => _otpSent = true);
+      _startCooldown();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Đã gửi mã OTP về ${_emailController.text}.'),
+          content: Text(
+            'Nếu email ${_emailController.text.trim()} tồn tại và đã kích hoạt, mã OTP khôi phục đã được gửi tới hộp thư.',
+          ),
           backgroundColor: AppColors.success,
         ),
       );
@@ -144,10 +169,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         keyboardType: TextInputType.emailAddress,
                         enabled: !_otpSent,
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
+                          final trimmed = v?.trim() ?? '';
+                          if (trimmed.isEmpty) {
                             return 'Vui lòng nhập email';
                           }
-                          if (!v.contains('@')) return 'Email không hợp lệ';
+                          if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                              .hasMatch(trimmed)) {
+                            return 'Email không đúng định dạng';
+                          }
                           return null;
                         },
                       ),
@@ -155,13 +184,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         const SizedBox(height: 14),
                         CustomTextField(
                           controller: _otpController,
-                          label: 'Mã OTP',
+                          label: 'Mã OTP (6 chữ số)',
                           hint: 'Nhập mã 6 chữ số',
                           prefixIcon: Icons.pin_outlined,
                           keyboardType: TextInputType.number,
-                          validator: (v) => v == null || v.trim().isEmpty
-                              ? 'Vui lòng nhập mã OTP'
-                              : null,
+                          validator: (v) {
+                            final clean = v?.trim() ?? '';
+                            if (!RegExp(r'^\d{6}$').hasMatch(clean)) {
+                              return 'Mã OTP phải gồm đúng 6 chữ số';
+                            }
+                            return null;
+                          },
                         ),
                         const SizedBox(height: 14),
                         CustomTextField(
@@ -170,6 +203,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           hint: 'Tối thiểu 8 ký tự, gồm số và ký tự đặc biệt',
                           prefixIcon: Icons.lock_outline,
                           obscureText: _obscure,
+                          onChanged: (_) => setState(() {}),
                           suffixIcon: IconButton(
                             icon: Icon(
                               _obscure
@@ -180,19 +214,137 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 setState(() => _obscure = !_obscure),
                           ),
                           validator: (v) {
-                            if (v == null || v.length < 8) {
-                              return 'Mật khẩu phải ít nhất 8 ký tự';
+                            if (v == null ||
+                                v.length < 8 ||
+                                !RegExp(r'\d').hasMatch(v) ||
+                                !RegExp(r'[^A-Za-z0-9]').hasMatch(v)) {
+                              return 'Mật khẩu cần >=8 ký tự, gồm chữ số và ký tự đặc biệt';
                             }
                             return null;
                           },
                         ),
+                        const SizedBox(height: 8),
+                        Builder(builder: (context) {
+                          final pw = _newPassController.text;
+                          final hasLen = pw.length >= 8;
+                          final hasDigit = RegExp(r'\d').hasMatch(pw);
+                          final hasSpecial =
+                              RegExp(r'[^A-Za-z0-9]').hasMatch(pw);
+                          final score = (hasLen ? 1 : 0) +
+                              (hasDigit ? 1 : 0) +
+                              (hasSpecial ? 1 : 0);
+                          final strengthLabel = score == 3
+                              ? 'Mạnh'
+                              : score == 2
+                                  ? 'Trung bình'
+                                  : 'Yếu';
+                          final strengthColor = score == 3
+                              ? AppColors.success
+                              : score == 2
+                                  ? AppColors.warning
+                                  : AppColors.error;
+                          return Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.snow,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.divider),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Độ mạnh mật khẩu:',
+                                      style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600),
+                                    ),
+                                    Text(
+                                      strengthLabel,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: strengthColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    for (int i = 0; i < 3; i++)
+                                      Expanded(
+                                        child: Container(
+                                          height: 4,
+                                          margin: EdgeInsets.only(
+                                              right: i < 2 ? 4 : 0),
+                                          decoration: BoxDecoration(
+                                            color: i < score
+                                                ? strengthColor
+                                                : AppColors.divider,
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                for (final rule in [
+                                  (hasLen, 'Ít nhất 8 ký tự'),
+                                  (hasDigit, 'Có ít nhất 1 chữ số'),
+                                  (
+                                    hasSpecial,
+                                    'Có ít nhất 1 ký tự đặc biệt (@, #, \$, !...)'
+                                  ),
+                                ])
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        rule.$1
+                                            ? Icons.check_circle_rounded
+                                            : Icons.radio_button_unchecked,
+                                        size: 14,
+                                        color: rule.$1
+                                            ? AppColors.success
+                                            : AppColors.textMuted,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        rule.$2,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: rule.$1
+                                              ? AppColors.success
+                                              : AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          );
+                        }),
                         const SizedBox(height: 14),
                         CustomTextField(
                           controller: _confirmPassController,
                           label: 'Xác nhận mật khẩu mới',
                           hint: 'Nhập lại mật khẩu mới',
                           prefixIcon: Icons.lock_clock_outlined,
-                          obscureText: _obscure,
+                          obscureText: _obscureConfirm,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscureConfirm
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                            onPressed: () => setState(
+                                () => _obscureConfirm = !_obscureConfirm),
+                          ),
                           validator: (v) {
                             if (v != _newPassController.text) {
                               return 'Mật khẩu xác nhận không khớp';
@@ -224,8 +376,27 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       if (_otpSent) ...[
                         const SizedBox(height: 8),
                         TextButton(
-                          onPressed: auth.isLoading ? null : _sendOtp,
-                          child: const Text('Gửi lại mã OTP'),
+                          onPressed: (auth.isLoading || _resendCooldown > 0)
+                              ? null
+                              : _sendOtp,
+                          child: Text(
+                            _resendCooldown > 0
+                                ? 'Gửi lại mã OTP (${_resendCooldown}s)'
+                                : 'Gửi lại mã OTP',
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: auth.isLoading
+                              ? null
+                              : () {
+                                  _cooldownTimer?.cancel();
+                                  setState(() {
+                                    _otpSent = false;
+                                    _resendCooldown = 0;
+                                    _otpController.clear();
+                                  });
+                                },
+                          child: const Text('Đổi email khác'),
                         ),
                       ],
                     ],

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using CampusJob.Application.Abstractions.Common;
-using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
@@ -28,7 +27,6 @@ public class VerifyRecruiterEkycHandler
 
     private readonly IRecruiterRepository _recruiterRepository;
     private readonly IUserRepository _userRepository;
-    private readonly IEkycService _ekycService;
     private readonly ICccdSecurityService _cccdSecurityService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
@@ -36,14 +34,12 @@ public class VerifyRecruiterEkycHandler
     public VerifyRecruiterEkycHandler(
         IRecruiterRepository recruiterRepository,
         IUserRepository userRepository,
-        IEkycService ekycService,
         ICccdSecurityService cccdSecurityService,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser)
     {
         _recruiterRepository = recruiterRepository;
         _userRepository = userRepository;
-        _ekycService = ekycService;
         _cccdSecurityService = cccdSecurityService;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;

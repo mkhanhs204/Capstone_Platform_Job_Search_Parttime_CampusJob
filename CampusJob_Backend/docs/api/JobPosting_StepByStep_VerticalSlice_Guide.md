@@ -169,7 +169,10 @@ Mở file `src/CampusJob.Application/Common/Exceptions/ErrorCode.cs` và cập n
         new(4011, "Cannot unhide a job posting that was rejected by AI or Manager moderation.", ErrorType.Validation);
 
     public static readonly ErrorCode AppliedJobCannotBeModified =
-        new(4020, "Job posting cannot be edited once candidates have already applied.", ErrorType.Conflict);
+        new(4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", ErrorType.Conflict);
+
+    public static readonly ErrorCode AppliedJobCoreTermsCannotBeModified =
+        new(4023, "Cannot modify core job terms (category, salary, location, deadlines, vacancies, or shifts) after candidates have applied. Only title, description, and requirements can be updated.", ErrorType.Conflict);
 
     // =========================================================================
     // 05 — Payments, Packages & Posting Quota Error Codes (5000 - 5999)
@@ -1414,7 +1417,7 @@ Chỉnh sửa tin tuyển dụng không đơn thuần là ghi đè (`overwrite`)
 flowchart TD
     A["Recruiter gửi PUT /api/jobs/{id}"] --> B{"1. Kiểm tra Ownership & Status"}
     B -- "Không phải chủ sở hữu" --> E1["403 Forbidden (JobForbidden)"]
-    B -- "Status là CLOSED hoặc EXPIRED" --> E2["400 Bad Request (JobStatusNotEditable)"]
+    B -- "Status là CLOSED/EXPIRED hoặc bị REJECTED" --> E2["400 Bad Request (JobStatusNotEditable)"]
     B -- "Hợp lệ (DRAFT hoặc OPEN)" --> C{"2. Đối chiếu danh sách Ca làm (JobTimeSlots)"}
     
     C -- "Ca cũ bị xóa khỏi request\nnhưng ĐÃ CÓ đơn ứng tuyển" --> E3["409 Conflict (AppliedShiftCannotBeDeleted)"]
@@ -1678,6 +1681,15 @@ public class UpdateJobPostingHandler
             job.Applications.Count > 0 &&
             job.ManagerModerationStatus != JobManagerModerationStatus.ChangesRequested)
             throw new AppException(ErrorCode.AppliedJobCannotBeModified);
+
+        // 5c. Nếu Open + đã có ứng viên + ChangesRequested:
+        // - EnsureAppliedJobCoreTermsUnchanged: khóa cứng CategoryId, Salary, SalaryType, IsRemote, Address,
+        //   ExpiredAtUtc (so sánh theo phút TruncateToMinuteUtc), Deadline, Vacancies và toàn bộ Shifts/RecurringShifts
+        //   (ném 4023 - AppliedJobCoreTermsCannotBeModified nếu thay đổi); chỉ cho phép sửa Title, Description, Requirements.
+        // - Giữ nguyên ExpiredAtUtc/Deadline gốc trong DB (tránh lệch giây từ input HTML time).
+        // - Trong cùng READ COMMITTED transaction, nếu Title/Description/Requirements thay đổi và có INotificationOutboxRepository:
+        //   EnqueueApplicantJobUpdatedNotificationsAsync gửi Notification + NotificationOutbox ("JOB_POSTING_UPDATED")
+        //   cho ứng viên đang active (Pending, Offered, Confirmed), gom nhóm 1 thông báo / JobSeekerId.
 
         // Cho phép đổi JobType khi đang là bản nháp (Draft)
         var allowJobTypeChange = job.Status == JobStatus.Draft;
@@ -2047,7 +2059,7 @@ public class UpdateJobVisibilityHandler
             throw new AppException(ErrorCode.JobNotFound);
 
         // Kiểm tra quyền sở hữu (Resource Ownership)
-        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.Ordinal))
+        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
         // Chặn việc tự mở ẩn (IsHidden = false) nếu tin đã bị từ chối bởi AI hoặc Manager
@@ -2056,6 +2068,16 @@ public class UpdateJobVisibilityHandler
              job.ManagerModerationStatus == JobManagerModerationStatus.Rejected))
         {
             throw new AppException(ErrorCode.CannotUnhideRejectedJob);
+        }
+
+        // Chỉ cho phép ẩn/hiện tin đang OPEN, chưa hết hạn và không đang chờ duyệt/cần sửa
+        if (job.Status != JobStatus.Open
+            || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow)
+            || job.ManagerModerationStatus is JobManagerModerationStatus.Pending
+                or JobManagerModerationStatus.ChangesRequested
+            || job.AiModerationStatus == JobAiModerationStatus.Pending)
+        {
+            throw new AppException(ErrorCode.JobStatusNotEditable);
         }
 
         if (job.IsHidden != command.IsHidden)

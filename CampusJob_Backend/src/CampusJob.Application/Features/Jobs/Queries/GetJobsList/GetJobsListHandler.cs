@@ -5,6 +5,7 @@ using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
+using CampusJob.Domain.Services;
 using CampusJob.Domain.ValueObjects;
 
 namespace CampusJob.Application.Features.Jobs.Queries.GetJobsList;
@@ -83,10 +84,15 @@ public class GetJobsListHandler
         }
 
         var now = DateTime.UtcNow;
-        var items = new List<JobSummaryDto>(jobList.Count);
+        var scoredItems = new List<(JobSummaryDto Summary, decimal EquivalentHourlyRate)>(jobList.Count);
 
         foreach (var job in jobList)
         {
+            if (!JobSearchSalary.Matches(job, criteria))
+            {
+                continue;
+            }
+
             if (!JobSearchLocation.Matches(job, criteria))
             {
                 continue;
@@ -115,7 +121,9 @@ public class GetJobsListHandler
                 continue;
             }
 
-            items.Add(new JobSummaryDto(
+            var equivalentHourlyRate = SalaryNormalizer.CalculateEquivalentHourlyRate(job);
+
+            scoredItems.Add((new JobSummaryDto(
                 Id: job.Id,
                 Title: job.Title,
                 CompanyName: job.Recruiter?.CompanyName ?? string.Empty,
@@ -143,23 +151,23 @@ public class GetJobsListHandler
                 IsCompanyVerified=job.Recruiter?.IsVerified ?? false,
                 VerifiedEmployerType=RecruiterVerificationRules.ToEmployerTypeCode(job.Recruiter?.VerifiedEmployerType),
                 VerificationBadgeLabel=RecruiterVerificationRules.GetBadgeLabel(job.Recruiter?.IsVerified ?? false, job.Recruiter?.VerifiedEmployerType)
-            });
+            }, equivalentHourlyRate));
         }
 
         var isAsc = string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);
-        items = (query.SortBy?.Trim().ToLowerInvariant()) switch
+        var items = (query.SortBy?.Trim().ToLowerInvariant()) switch
         {
             "salary" => isAsc
-                ? items.OrderByDescending(x => x.Urgent).ThenBy(x => x.SalaryPerHour ?? 0m).ToList()
-                : items.OrderByDescending(x => x.Urgent).ThenByDescending(x => x.SalaryPerHour ?? 0m).ToList(),
+                ? scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenBy(x => x.EquivalentHourlyRate).Select(x => x.Summary).ToList()
+                : scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenByDescending(x => x.EquivalentHourlyRate).Select(x => x.Summary).ToList(),
 
             "distance" when userLoc is not null => isAsc
-                ? items.OrderByDescending(x => x.Urgent).ThenBy(x => x.DistanceKm ?? double.MaxValue).ToList()
-                : items.OrderByDescending(x => x.Urgent).ThenByDescending(x => x.DistanceKm ?? 0d).ToList(),
+                ? scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenBy(x => x.Summary.DistanceKm ?? double.MaxValue).Select(x => x.Summary).ToList()
+                : scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenByDescending(x => x.Summary.DistanceKm ?? 0d).Select(x => x.Summary).ToList(),
 
             _ => isAsc
-                ? items.OrderByDescending(x => x.Urgent).ThenBy(x => x.CreatedAtUtc).ToList()
-                : items.OrderByDescending(x => x.Urgent).ThenByDescending(x => x.CreatedAtUtc).ToList()
+                ? scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenBy(x => x.Summary.CreatedAtUtc).Select(x => x.Summary).ToList()
+                : scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenByDescending(x => x.Summary.CreatedAtUtc).Select(x => x.Summary).ToList()
         };
 
         var totalCount = items.Count;

@@ -16,11 +16,17 @@ Future<void> showReportDialog(
           'Có dấu hiệu lừa đảo hoặc thu phí ứng viên',
           'Nội dung không phù hợp / vi phạm quy định',
         ]
-      : const [
-          'Spam / Quảng cáo trái phép',
-          'Ngôn từ xúc phạm / Quấy rối',
-          'Thông tin sai lệch / Lừa đảo',
-        ];
+      : targetType == 'APPLICATION'
+          ? const [
+              'Ứng viên không đến làm / vi phạm giờ làm',
+              'Hành vi thiếu chuyên nghiệp / vi phạm nội quy',
+              'Thông tin hồ sơ / CV có dấu hiệu giả mạo',
+            ]
+          : const [
+              'Spam / Quảng cáo trái phép',
+              'Ngôn từ xúc phạm / Quấy rối',
+              'Thông tin sai lệch / Lừa đảo',
+            ];
 
   String selectedReason = presets.first;
   final customCtrl = TextEditingController();

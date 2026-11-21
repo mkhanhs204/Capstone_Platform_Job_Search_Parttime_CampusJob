@@ -275,14 +275,20 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
                             CustomTextField(
                               controller: _usernameController,
-                              label: 'Email',
-                              hint: 'Nhập email của bạn',
-                              prefixIcon: Icons.email_outlined,
+                              label: 'Tên đăng nhập hoặc Email',
+                              hint: 'Nhập tên đăng nhập hoặc email',
+                              prefixIcon: Icons.person_outline_rounded,
                               keyboardType: TextInputType.emailAddress,
                               onChanged: (_) => authProvider.clearError(),
                               validator: (val) {
-                                if (val == null || val.trim().isEmpty) {
-                                  return 'Vui lòng nhập email của bạn';
+                                final v = val?.trim() ?? '';
+                                if (v.isEmpty) {
+                                  return 'Vui lòng nhập tên đăng nhập hoặc email';
+                                }
+                                if (v.contains('@') &&
+                                    !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                        .hasMatch(v)) {
+                                  return 'Email không đúng định dạng';
                                 }
                                 return null;
                               },
@@ -513,7 +519,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final isNotActivated = lowerMsg.contains('chưa được kích hoạt') ||
         lowerMsg.contains('not activated');
     final typedEmail = _usernameController.text.trim();
-    final canVerifyEmail = isNotActivated && typedEmail.contains('@');
+    final prefilledEmail = typedEmail.contains('@') ? typedEmail : '';
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -548,7 +554,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ],
           ),
-          if (canVerifyEmail) ...[
+          if (isNotActivated) ...[
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
@@ -564,21 +570,19 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 onPressed: authProvider.isLoading
                     ? null
-                    : () async {
-                        await authProvider.resendEmailOtp(typedEmail);
-                        if (!context.mounted) return;
+                    : () {
                         authProvider.clearError();
                         Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) =>
-                                VerifyEmailOtpScreen(email: typedEmail),
+                                VerifyEmailOtpScreen(email: prefilledEmail),
                           ),
                         );
                       },
                 icon: const Icon(Icons.mark_email_read_outlined, size: 16),
                 label: const Text(
-                  'Gửi lại mã & Xác thực OTP',
+                  'Kích hoạt tài khoản bằng OTP',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                 ),
               ),

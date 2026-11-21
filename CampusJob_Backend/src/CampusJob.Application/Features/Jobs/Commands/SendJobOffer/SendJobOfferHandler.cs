@@ -46,7 +46,7 @@ public class SendJobOfferHandler(ICurrentUser currentUser, IJobRepository jobs, 
             var shift = application.JobTimeSlot;
             var deadline = OfferDeadlinePolicy.GetMaximumDeadlineUtc(application, now)
                 ?? throw new AppException(ErrorCode.ShiftAlreadyStartedCannotOffer);
-            if (!JobPublicationRules.IsPublic(job, now)) throw new AppException(ErrorCode.JobNotFound);
+            if (!JobPublicationRules.CanSendOffer(job, now)) throw new AppException(ErrorCode.JobNotFound);
             if (snapshot.Applications.Any(item => item.Status == ApplicationStatus.Confirmed && OfferImpactCalculator.Overlaps(application, item)))
                 throw new AppException(ErrorCode.ApplicationConfirmedShiftConflict);
             if (snapshot.Capacity(application, now).Available <= 0) throw new AppException(ErrorCode.ShiftVacanciesFull);
