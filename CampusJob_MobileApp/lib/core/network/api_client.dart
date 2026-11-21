@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show VoidCallback;
 import '../constants/api_endpoints.dart';
 import '../storage/secure_storage.dart';
 import 'api_error_messages.dart';
+import 'error_localizer.dart';
 
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
@@ -20,7 +21,7 @@ class ApiClient {
       BaseOptions(
         baseUrl: ApiEndpoints.defaultBaseUrl,
         connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 30),
         sendTimeout: const Duration(seconds: 15),
         headers: {
           'Content-Type': 'application/json',
@@ -85,8 +86,10 @@ class ApiClient {
     return null;
   }
 
-  static String _localizeBackendErrorMessage(String raw, {int? appCode}) =>
-      ApiErrorMessages.localize(raw, appCode: appCode);
+  static String _localizeBackendErrorMessage(String raw, {int? appCode}) {
+    final fromShared = ApiErrorMessages.localize(raw, appCode: appCode);
+    return ErrorLocalizer.localize(fromShared, appCode: appCode);
+  }
 
   Future<String?> _refreshAccessToken() async {
     if (_refreshCompleter != null) {
@@ -182,11 +185,14 @@ class ApiClient {
                     extra: retryExtra,
                     contentType: opts.contentType,
                     responseType: opts.responseType,
+                    listFormat: opts.listFormat,
                   ),
                   data: opts.data,
                   queryParameters: opts.queryParameters,
                 );
                 return handler.resolve(cloneReq);
+              } on DioException catch (retryError) {
+                return handler.next(retryError);
               } catch (_) {
                 // Fall through to original error
               }
@@ -208,14 +214,6 @@ class ApiClient {
             ? rawAppCode.toInt()
             : int.tryParse(rawAppCode?.toString() ?? '');
 
-        final message = _lookupCaseInsensitive(dataMap, ['message', 'detail']);
-        if (message != null && message.toString().trim().isNotEmpty) {
-          return _localizeBackendErrorMessage(
-            message.toString(),
-            appCode: appCode,
-          );
-        }
-
         final errorsObj = _lookupCaseInsensitive(dataMap, ['errors']);
         if (errorsObj is Map && errorsObj.values.isNotEmpty) {
           final firstErrorList = errorsObj.values.firstOrNull;
@@ -225,6 +223,14 @@ class ApiClient {
               appCode: appCode,
             );
           }
+        }
+
+        final message = _lookupCaseInsensitive(dataMap, ['message', 'detail']);
+        if (message != null && message.toString().trim().isNotEmpty) {
+          return _localizeBackendErrorMessage(
+            message.toString(),
+            appCode: appCode,
+          );
         }
 
         final title = _lookupCaseInsensitive(dataMap, ['title']);
@@ -251,15 +257,18 @@ class ApiClient {
             }
             return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
           }
+          if (code == 400) return 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại.';
           if (code == 403) return 'Bạn không có quyền thực hiện chức năng này.';
           if (code == 404) return 'Không tìm thấy dữ liệu yêu cầu.';
+          if (code == 409) return 'Dữ liệu đang bị xung đột hoặc vừa thay đổi. Vui lòng tải lại.';
+          if (code == 429) return 'Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.';
           if (code == 500) return 'Máy chủ gặp sự cố nội bộ. Vui lòng thử lại sau.';
           return 'Yêu cầu không thành công (Mã lỗi: $code).';
         default:
-          return 'Đã xảy ra lỗi mạng bất ngờ.';
+          return 'Đã xảy ra lỗi mạng bất ngờ. Vui lòng thử lại.';
       }
     }
-    return error.toString();
+    return ErrorLocalizer.localize(error.toString());
   }
 
   /// Chuẩn hóa đường dẫn media tương đối (/uploads/...) thành URL đầy đủ theo baseUrl hiện tại.

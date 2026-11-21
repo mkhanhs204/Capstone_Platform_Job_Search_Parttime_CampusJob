@@ -446,7 +446,11 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                 Icon(Icons.inbox_outlined,
                                     color: AppColors.textMuted),
                                 SizedBox(width: 10),
-                                Text('Hiện không có ứng viên nào đang chờ duyệt.'),
+                                Expanded(
+                                  child: Text(
+                                    'Hiện không có ứng viên nào đang chờ duyệt.',
+                                  ),
+                                ),
                               ],
                             ),
                           ),

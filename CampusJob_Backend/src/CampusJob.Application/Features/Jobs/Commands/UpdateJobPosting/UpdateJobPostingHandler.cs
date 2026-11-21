@@ -358,11 +358,22 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             if ((job.Status == JobStatus.Open || publishingFromDraft)
                 && (contentChanged || publishingFromDraft
-                    || job.AiModerationStatus == JobAiModerationStatus.Pending))
+                    || job.AiModerationStatus == JobAiModerationStatus.Pending
+                    || previousModerationStatus == JobManagerModerationStatus.ChangesRequested
+                    || previousModerationStatus == JobManagerModerationStatus.Pending
+                    || previousModerationStatus == JobManagerModerationStatus.Rejected))
             {
                 var result = await _analyzeJobHandler.HandleAsync(
                     JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
                 JobAiModeration.ApplyResult(job, result.Value);
+
+                if (previousModerationStatus == JobManagerModerationStatus.Rejected
+                    && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
+                    && job.AiModerationStatus == JobAiModerationStatus.Approved
+                    && job.Status == JobStatus.Open)
+                {
+                    job.IsHidden = false;
+                }
             }
             else if (job.Status == JobStatus.Draft && contentChanged)
             {
@@ -428,18 +439,35 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 throw;
             }
 
-            if (previousModerationStatus != JobManagerModerationStatus.Pending
-                && job.ManagerModerationStatus == JobManagerModerationStatus.Pending
-                && _moderationNotifications is not null)
+            bool wasUnderModerationReview = previousModerationStatus is JobManagerModerationStatus.ChangesRequested
+                or JobManagerModerationStatus.Pending
+                or JobManagerModerationStatus.Rejected;
+
+            if (_moderationNotifications is not null)
             {
                 try
                 {
-                    await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
-                    await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+                    if (wasUnderModerationReview)
+                    {
+                        // Quản lý đang theo dõi/xử lý tin này, cần thông báo ngay kết quả AI sau khi NTD sửa
+                        await _moderationNotifications.NotifyManagersJobUpdatedByRecruiterAsync(
+                            job.Id, job.Title, job.AiModerationStatus, job.ManagerModerationStatus, previousModerationStatus, cancellationToken);
+
+                        if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
+                        {
+                            await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+                        }
+                    }
+                    else if (previousModerationStatus != JobManagerModerationStatus.Pending
+                        && job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
+                    {
+                        await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                        await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+                    }
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogWarning(ex, "Failed to dispatch pending moderation notifications for Job {JobId}.", job.Id);
+                    _logger?.LogWarning(ex, "Failed to dispatch moderation notifications for Job {JobId}.", job.Id);
                 }
             }
 

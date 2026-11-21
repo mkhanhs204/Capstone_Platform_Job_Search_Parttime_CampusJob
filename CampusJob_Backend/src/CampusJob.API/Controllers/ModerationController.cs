@@ -124,19 +124,21 @@ public class ModerationController : ControllerBase
         [FromQuery] int limit = 50,
         CancellationToken cancellationToken = default)
     {
-        var baseQuery = _context.Jobs
+        var nonDraftJobs = _context.Jobs.Where(j => j.Status != JobStatus.Draft);
+
+        var baseQuery = nonDraftJobs
             .AsNoTracking()
             .Include(j => j.Recruiter)
             .Include(j => j.Category)
             .Include(j => j.RecurringShifts)
             .Include(j => j.JobTimeSlots);
 
-        // Tính toán thống kê số lượng theo từng trạng thái kiểm duyệt
-        var pendingCount = await _context.Jobs.CountAsync(j => j.ManagerModerationStatus == JobManagerModerationStatus.Pending, cancellationToken);
-        var approvedCount = await _context.Jobs.CountAsync(j => j.ManagerModerationStatus == JobManagerModerationStatus.Approved, cancellationToken);
-        var changesCount = await _context.Jobs.CountAsync(j => j.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested, cancellationToken);
-        var rejectedCount = await _context.Jobs.CountAsync(j => j.ManagerModerationStatus == JobManagerModerationStatus.Rejected, cancellationToken);
-        var allCount = await _context.Jobs.CountAsync(cancellationToken);
+        // Tính toán thống kê số lượng theo từng trạng thái kiểm duyệt (loại bỏ bản nháp DRAFT)
+        var pendingCount = await nonDraftJobs.CountAsync(j => j.ManagerModerationStatus == JobManagerModerationStatus.Pending, cancellationToken);
+        var approvedCount = await nonDraftJobs.CountAsync(j => j.ManagerModerationStatus == JobManagerModerationStatus.Approved, cancellationToken);
+        var changesCount = await nonDraftJobs.CountAsync(j => j.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested, cancellationToken);
+        var rejectedCount = await nonDraftJobs.CountAsync(j => j.ManagerModerationStatus == JobManagerModerationStatus.Rejected, cancellationToken);
+        var allCount = await nonDraftJobs.CountAsync(cancellationToken);
 
         IQueryable<Job> query = baseQuery;
 
@@ -175,11 +177,12 @@ public class ModerationController : ControllerBase
         }
 
         var effectiveLimit = Math.Clamp(limit, 1, 100);
-        var isPendingQueue = string.IsNullOrWhiteSpace(status) || status.Equals("PENDING", StringComparison.OrdinalIgnoreCase);
+        var isPendingQueue = !string.IsNullOrWhiteSpace(status)
+            && status.Trim().Equals("PENDING", StringComparison.OrdinalIgnoreCase);
 
         var jobsQuery = isPendingQueue
             ? query.OrderBy(j => j.CreatedAtUtc).ThenBy(j => j.Id)
-            : query.OrderByDescending(j => j.Id);
+            : query.OrderByDescending(j => j.CreatedAtUtc).ThenByDescending(j => j.Id);
 
         var jobs = await jobsQuery
             .Take(effectiveLimit)
@@ -335,17 +338,39 @@ public class ModerationController : ControllerBase
         var dec = (request.Decision ?? "").Trim().ToUpperInvariant();
         var prevStatus = job.ManagerModerationStatus;
         var nowUtc = DateTime.UtcNow;
+        var isExpired = job.Status == JobStatus.Expired
+            || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= nowUtc);
+
+        if (job.Status == JobStatus.Draft)
+        {
+            return BadRequest(new { message = "Không thể kiểm duyệt tin đang ở trạng thái Bản nháp (DRAFT)." });
+        }
 
         ModerationActionAction actionEnum;
         JobManagerModerationStatus newStatus;
 
         if (dec == "APPROVED" || dec == "APPROVE")
         {
+            if (job.Status == JobStatus.Closed)
+            {
+                return BadRequest(new { message = "Không thể duyệt lại tin tuyển dụng đã đóng (CLOSED)." });
+            }
+
+            if (isExpired)
+            {
+                return BadRequest(new { message = "Không thể duyệt lại tin tuyển dụng đã hết hạn (EXPIRED)." });
+            }
+
             actionEnum = ModerationActionAction.Approve;
             newStatus = JobManagerModerationStatus.Approved;
             job.ManagerModerationStatus = newStatus;
-            job.Status = JobStatus.Open;
-            job.IsHidden = false;
+
+            // Chỉ tự động mở hiển thị nếu tin trước đó bị ẩn do Manager từ chối (REJECTED),
+            // giữ nguyên trạng thái ẩn nếu Nhà tuyển dụng chủ động tạm ẩn tin.
+            if (prevStatus == JobManagerModerationStatus.Rejected)
+            {
+                job.IsHidden = false;
+            }
 
             if (job.FeaturedScore <= 0 && JobPublicationRules.IsPublic(job, nowUtc))
             {
@@ -374,6 +399,11 @@ public class ModerationController : ControllerBase
         }
         else if (dec == "CHANGES_REQUESTED" || dec == "CHANGES")
         {
+            if (job.Status == JobStatus.Closed || isExpired)
+            {
+                return BadRequest(new { message = "Không thể yêu cầu chỉnh sửa đối với tin đã đóng hoặc đã hết hạn." });
+            }
+
             actionEnum = ModerationActionAction.Reject; // ghi vết phản hồi yêu cầu sửa
             newStatus = JobManagerModerationStatus.ChangesRequested;
             job.ManagerModerationStatus = newStatus;

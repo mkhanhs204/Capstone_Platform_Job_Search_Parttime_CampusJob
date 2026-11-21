@@ -124,6 +124,87 @@ public class ModerationNotificationService : IModerationNotificationService
         }
     }
 
+    public async Task NotifyManagersJobUpdatedByRecruiterAsync(
+        long jobId,
+        string jobTitle,
+        JobAiModerationStatus aiStatus,
+        JobManagerModerationStatus managerStatus,
+        JobManagerModerationStatus previousModerationStatus,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var managerIds = await context.Users
+                .AsNoTracking()
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Select(u => u.Id)
+                .ToListAsync(cancellationToken);
+
+            if (managerIds.Count == 0) return;
+
+            var version = await context.Jobs.AsNoTracking().Where(j => j.Id == jobId).Select(j => (Guid?)j.Version).SingleOrDefaultAsync(cancellationToken);
+            if (!version.HasValue) return;
+
+            var now = DateTime.UtcNow;
+            var cleanTitle = (jobTitle ?? "").Trim();
+
+            string title;
+            string content;
+            string statusStr;
+
+            if (managerStatus == JobManagerModerationStatus.NotRequired || aiStatus == JobAiModerationStatus.Approved)
+            {
+                title = "Tin tuyển dụng vi phạm đã được NTD sửa sạch (AI tự động duyệt)";
+                content = $"Nhà tuyển dụng đã cập nhật lại tin #{jobId} (\"{cleanTitle}\"). AI đã quét lại và phê duyệt an toàn (không còn vi phạm). Tin đã được tự động mở công khai.";
+                statusStr = "AUTO_APPROVED";
+            }
+            else if (aiStatus == JobAiModerationStatus.Rejected)
+            {
+                title = "Tin tuyển dụng cập nhật lại bị AI từ chối chặn trực tiếp";
+                content = $"Nhà tuyển dụng đã cập nhật lại tin #{jobId} (\"{cleanTitle}\"), tuy nhiên AI đã chặn trực tiếp do vi phạm nghiêm trọng.";
+                statusStr = "REJECTED";
+            }
+            else // Pending / Flagged
+            {
+                title = "Tin tuyển dụng sửa lại cần Quản lý duyệt lại";
+                content = $"Nhà tuyển dụng đã cập nhật lại tin #{jobId} (\"{cleanTitle}\") sau khi có yêu cầu xử lý vi phạm, nhưng AI vẫn phát hiện dấu hiệu vi phạm. Tin đang chờ Quản lý kiểm duyệt lại.";
+                statusStr = "PENDING";
+            }
+
+            var notifications = managerIds.Select(uid => new Notification
+            {
+                UserId = uid,
+                NotificationType = "JOB_MODERATION",
+                Title = title,
+                Content = content,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = "JOB_UPDATED_MODERATION",
+                SourceEventKey = $"JOB_MOD:{jobId}:UPDATED:{uid}:{version.Value:N}"
+            }).ToList();
+
+            var keys = notifications.Select(n => n.SourceEventKey).ToArray();
+            var existing = await context.Notifications.AsNoTracking().Where(n => keys.Contains(n.SourceEventKey)).Select(n => n.SourceEventKey).ToArrayAsync(cancellationToken);
+            notifications = notifications.Where(n => !existing.Contains(n.SourceEventKey)).ToList();
+            if (notifications.Count == 0) return;
+            await context.Notifications.AddRangeAsync(notifications, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            foreach (var n in notifications)
+            {
+                await SendRealtimeSafelyAsync(notifier, n.UserId, n, new { jobId, target = "job", status = statusStr, aiStatus = aiStatus.ToString(), managerStatus = managerStatus.ToString() }, _logger, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo tin tuyển dụng cập nhật lại #{JobId} tới Managers", jobId);
+        }
+    }
+
     public async Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default)
     {
         try
@@ -211,6 +292,104 @@ public class ModerationNotificationService : IModerationNotificationService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Lỗi gửi thông báo bài viết mới #{PostId} tới Managers", postId);
+        }
+    }
+
+    public async Task NotifyManagersPostUpdatedByAuthorAsync(
+        long postId,
+        string contentSnippet,
+        PostModerationStatus aiDecisionStatus,
+        PostModerationStatus effectiveStatus,
+        bool isHidden,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var managerIds = await context.Users
+                .AsNoTracking()
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Select(u => u.Id)
+                .ToListAsync(cancellationToken);
+
+            if (managerIds.Count == 0) return;
+
+            var now = DateTime.UtcNow;
+            var snippet = CleanSnippet(contentSnippet);
+            var snippetPart = string.IsNullOrWhiteSpace(snippet) ? "" : $" (\"{snippet}\")";
+
+            string title;
+            string content;
+            string statusStr;
+
+            if (aiDecisionStatus is PostModerationStatus.Passed or PostModerationStatus.NotAnalyzed)
+            {
+                if (!isHidden)
+                {
+                    title = "Bài viết vi phạm đã được tác giả sửa sạch (AI tự động duyệt)";
+                    content = $"Tác giả đã cập nhật lại bài viết #{postId}{snippetPart}. AI đã quét lại và chấp nhận an toàn.";
+                    statusStr = "AUTO_APPROVED";
+                }
+                else
+                {
+                    title = "Bài viết chờ duyệt đã được tác giả sửa sạch (AI đánh giá an toàn)";
+                    content = $"Tác giả đã cập nhật lại bài viết #{postId}{snippetPart}. AI quét lại không còn phát hiện vi phạm. Bài viết vẫn đang giữ ẩn chờ Quản lý xác nhận.";
+                    statusStr = "AI_PASSED";
+                }
+            }
+            else if (aiDecisionStatus == PostModerationStatus.Hidden)
+            {
+                title = "Bài viết cập nhật lại bị AI chặn/ẩn trực tiếp";
+                content = $"Tác giả vừa chỉnh sửa bài viết #{postId}{snippetPart}, tuy nhiên AI phát hiện vi phạm nghiêm trọng và đã tự động chặn/ẩn bài viết.";
+                statusStr = "HIDDEN";
+            }
+            else
+            {
+                title = "Bài viết sửa lại vẫn có vi phạm (Cần Quản lý duyệt lại)";
+                content = $"Tác giả vừa chỉnh sửa bài viết #{postId}{snippetPart}, nhưng AI vẫn phát hiện dấu hiệu vi phạm. Vui lòng kiểm duyệt lại nội dung mới.";
+                statusStr = "PENDING";
+            }
+
+            var notifications = managerIds.Select(uid => new Notification
+            {
+                UserId = uid,
+                NotificationType = "COMMUNITY_POST_MODERATION",
+                Title = title,
+                Content = content,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = "POST_UPDATED_MODERATION",
+                SourceEventKey = $"POST_MOD:{postId}:UPDATED:{uid}:{now.Ticks}"
+            }).ToList();
+
+            await context.Notifications.AddRangeAsync(notifications, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            foreach (var n in notifications)
+            {
+                await SendRealtimeSafelyAsync(
+                    notifier,
+                    n.UserId,
+                    n,
+                    new
+                    {
+                        postId,
+                        target = "post",
+                        status = statusStr,
+                        aiStatus = aiDecisionStatus.ToString(),
+                        moderationStatus = effectiveStatus.ToString(),
+                        isHidden
+                    },
+                    _logger,
+                    cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo bài viết cập nhật lại #{PostId} tới Managers", postId);
         }
     }
 
