@@ -285,7 +285,10 @@ public partial class ApplicationRepository : IApplicationRepository
             query = query.Where(a =>
                 (a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName.ToLower().Contains(normalizedKeyword)) ||
                 a.JobSeeker.User.Username.ToLower().Contains(normalizedKeyword) ||
-                a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword));
+                ((a.Status == ApplicationStatus.Confirmed ||
+                  a.Status == ApplicationStatus.Completed ||
+                  a.Status == ApplicationStatus.NoShow) &&
+                 a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword)));
         }
         // Loc theo tien trinh AI (PENDING, PROCESSING, COMPLETED, FAILED)
         if (aiScreeningStatus.HasValue)

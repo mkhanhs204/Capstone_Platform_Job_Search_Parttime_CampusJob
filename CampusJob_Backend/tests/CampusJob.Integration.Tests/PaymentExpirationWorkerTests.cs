@@ -133,8 +133,10 @@ public sealed class PaymentExpirationWorkerTests
         Assert.Equal(PaymentStatus.Pending, recentOrder.Status);
     }
 
-    [Fact]
-    public async Task SyncAndExpirePendingOrdersAsync_SyncsPaidAndCancelledStatusFromPayOS_AndCreditsQuota()
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(-10)]
+    public async Task SyncAndExpirePendingOrdersAsync_WaitsForPaidWebhook_AndSyncsCancelledStatus(int paidOrderAgeMinutes)
     {
         var dbOptions = CreateInMemoryOptions();
         await using var seedDb = new TestDbContext(dbOptions);
@@ -153,7 +155,7 @@ public sealed class PaymentExpirationWorkerTests
                 PackageId = 1,
                 PricePaid = 250000m,
                 Status = PaymentStatus.Pending,
-                PurchasedAtUtc = DateTime.UtcNow.AddMinutes(-2)
+                PurchasedAtUtc = DateTime.UtcNow.AddMinutes(paidOrderAgeMinutes)
             },
             new RecruiterPackagePurchase
             {
@@ -185,19 +187,15 @@ public sealed class PaymentExpirationWorkerTests
             NullLogger<PaymentExpirationWorker>.Instance);
 
         var updated = await worker.SyncAndExpirePendingOrdersAsync();
-        Assert.Equal(2, updated);
+        Assert.Equal(1, updated);
 
         await using var verifyDb = new TestDbContext(dbOptions);
         var paidOrder = await verifyDb.RecruiterPackagePurchases.SingleAsync(p => p.OrderCode == 9101);
         var cancelledOrder = await verifyDb.RecruiterPackagePurchases.SingleAsync(p => p.OrderCode == 9102);
-        Assert.Equal(PaymentStatus.Paid, paidOrder.Status);
+        Assert.Equal(PaymentStatus.Pending, paidOrder.Status);
         Assert.Equal(PaymentStatus.Cancelled, cancelledOrder.Status);
 
-        var quota = await verifyDb.RecruiterQuotas.SingleAsync(q => q.RecruiterId == "rec-1");
-        Assert.Equal(10, quota.NormalPostsRemaining);
-        Assert.Equal(3, quota.UrgentPostsRemaining);
-
-        var ledgers = await verifyDb.RecruiterQuotaLedgers.Where(l => l.RecruiterId == "rec-1").ToListAsync();
-        Assert.Equal(2, ledgers.Count);
+        Assert.Empty(await verifyDb.RecruiterQuotas.ToListAsync());
+        Assert.Empty(await verifyDb.RecruiterQuotaLedgers.ToListAsync());
     }
 }

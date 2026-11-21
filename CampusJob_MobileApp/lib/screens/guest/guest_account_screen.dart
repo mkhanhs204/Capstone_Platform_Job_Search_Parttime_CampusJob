@@ -245,8 +245,10 @@ class GuestAccountScreen extends StatelessWidget {
                         Expanded(
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.14),
                               foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white54),
+                              side: const BorderSide(color: Colors.white70),
                             ),
                             onPressed: () => Navigator.push(
                               context,

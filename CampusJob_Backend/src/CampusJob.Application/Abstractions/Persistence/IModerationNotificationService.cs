@@ -23,6 +23,30 @@ public interface IModerationNotificationService
     Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gửi thông báo đến Quản lý / Admin khi bài viết cộng đồng đang chờ duyệt / vi phạm được tác giả sửa lại và AI đánh giá lại.
+    /// </summary>
+    Task NotifyManagersPostUpdatedByAuthorAsync(
+        long postId,
+        string contentSnippet,
+        PostModerationStatus aiDecisionStatus,
+        PostModerationStatus effectiveStatus,
+        bool isHidden,
+        CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    /// <summary>
+    /// Gửi thông báo đến Quản lý / Admin khi tin tuyển dụng đang bị vi phạm / chờ xử lý được NTD cập nhật lại và được AI đánh giá lại.
+    /// </summary>
+    Task NotifyManagersJobUpdatedByRecruiterAsync(
+        long jobId,
+        string jobTitle,
+        JobAiModerationStatus aiStatus,
+        JobManagerModerationStatus managerStatus,
+        JobManagerModerationStatus previousModerationStatus,
+        CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    /// <summary>
     /// Gửi thông báo đến Tác giả bài viết khi bài viết mới tạo cần qua hàng đợi kiểm duyệt.
     /// </summary>
     Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default);

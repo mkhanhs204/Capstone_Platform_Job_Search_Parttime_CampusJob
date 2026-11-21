@@ -2,11 +2,13 @@ class CategoryOptionDto {
   final int categoryId;
   final String name;
   final String? description;
+  final int totalActiveJobs;
 
   CategoryOptionDto({
     required this.categoryId,
     required this.name,
     this.description,
+    this.totalActiveJobs = 0,
   });
 
   factory CategoryOptionDto.fromJson(Map<String, dynamic> json) {
@@ -14,6 +16,7 @@ class CategoryOptionDto {
       categoryId: (json['categoryId'] ?? json['id'] as num?)?.toInt() ?? 0,
       name: (json['name'] ?? '').toString(),
       description: json['description'] as String?,
+      totalActiveJobs: (json['totalActiveJobs'] as num?)?.toInt() ?? 0,
     );
   }
 }

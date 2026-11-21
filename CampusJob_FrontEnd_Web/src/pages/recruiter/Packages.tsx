@@ -663,7 +663,7 @@ export default function Packages() {
               </div>
             ) : (
               <div className="rounded-2xl bg-snow p-4 text-center text-sm text-ink-soft">
-                <p>Đơn hàng này hiện ở trạng thái: <b>{checkoutModal.status}</b></p>
+                <p>Đơn hàng này hiện ở trạng thái: <b>{tone[checkoutModal.status]?.[0] ?? checkoutModal.status}</b></p>
                 <div className="mt-4">
                   <Button variant="ghost" onClick={() => setCheckoutModal(null)}>
                     Đóng

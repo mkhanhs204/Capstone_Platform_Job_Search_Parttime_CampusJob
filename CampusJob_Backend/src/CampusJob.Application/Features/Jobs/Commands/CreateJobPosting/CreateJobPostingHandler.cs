@@ -20,7 +20,8 @@ public class CreateJobPostingHandler(
     IUnitOfWork unitOfWork,
     CreateJobPostingValidator validator,
     AnalyzeJobHandler analyzeJobHandler,
-    IModerationNotificationService? moderationNotificationService = null)
+    IModerationNotificationService? moderationNotificationService = null,
+    IContentModerationPolicyRepository? moderationPolicies = null)
 {
     public async Task<Result<CreateJobPostingResultDto>> HandleAsync(
         CreateJobPostingCommand command,
@@ -128,7 +129,7 @@ public class CreateJobPostingHandler(
         {
             var result = await analyzeJobHandler.HandleAsync(
                 JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
-            JobAiModeration.ApplyResult(job, result.Value);
+            await JobAiModeration.ApplyResultAsync(job, result.Value, moderationPolicies, cancellationToken);
         }
 
         job.CreatedAtUtc = DateTime.UtcNow;

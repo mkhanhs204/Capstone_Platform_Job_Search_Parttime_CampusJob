@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/constants/api_endpoints.dart';
@@ -35,9 +36,13 @@ class JobProvider extends ChangeNotifier {
   int _totalCount = 0;
   bool _hasNextPage = false;
 
-  // Filter state
+  // Filter state (đồng bộ Website Jobs.tsx)
   String _searchKeyword = '';
-  int? _selectedCategoryId;
+  List<int> _selectedCategoryIds = [];
+  String _provinceCode = '';
+  String _districtCode = '';
+  String _provinceName = '';
+  String _districtName = '';
   num? _filterMinSalary;
   num? _filterMaxSalary;
   bool _filterUrgentOnly = false;
@@ -72,7 +77,13 @@ class JobProvider extends ChangeNotifier {
   bool get hasNextPage => _hasNextPage;
 
   String get searchKeyword => _searchKeyword;
-  int? get selectedCategoryId => _selectedCategoryId;
+  List<int> get selectedCategoryIds => List.unmodifiable(_selectedCategoryIds);
+  int? get selectedCategoryId =>
+      _selectedCategoryIds.isEmpty ? null : _selectedCategoryIds.first;
+  String get provinceCode => _provinceCode;
+  String get districtCode => _districtCode;
+  String get provinceName => _provinceName;
+  String get districtName => _districtName;
   num? get filterMinSalary => _filterMinSalary;
   num? get filterMaxSalary => _filterMaxSalary;
   bool get filterUrgentOnly => _filterUrgentOnly;
@@ -88,7 +99,11 @@ class JobProvider extends ChangeNotifier {
   int get activeFilterCount {
     int count = 0;
     if (_searchKeyword.isNotEmpty) count++;
-    if (_selectedCategoryId != null && _selectedCategoryId! > 0) count++;
+    if (_provinceCode.isNotEmpty && _provinceCode != 'all' ||
+        _districtCode.isNotEmpty) {
+      count++;
+    }
+    count += _selectedCategoryIds.length;
     if ((_filterMinSalary ?? 0) > 0 || (_filterMaxSalary ?? 0) > 0) count++;
     if (_filterUrgentOnly) count++;
     if (_filterRemoteOnly) count++;
@@ -118,7 +133,11 @@ class JobProvider extends ChangeNotifier {
     _totalCount = 0;
     _hasNextPage = false;
     _searchKeyword = '';
-    _selectedCategoryId = null;
+    _selectedCategoryIds = [];
+    _provinceCode = '';
+    _districtCode = '';
+    _provinceName = '';
+    _districtName = '';
     _filterMinSalary = null;
     _filterMaxSalary = null;
     _filterUrgentOnly = false;
@@ -187,7 +206,26 @@ class JobProvider extends ChangeNotifier {
     }
   }
 
-  /// Tải danh sách riêng việc tuyển gấp (không bị ảnh hưởng bởi bộ lọc trang hiện tại)
+  List<JobSummaryDto> _shuffledUrgentList(List<JobSummaryDto> list) {
+    final copy = List<JobSummaryDto>.from(list);
+    final rng = Random();
+    for (int i = copy.length - 1; i > 0; i--) {
+      final j = rng.nextInt(i + 1);
+      final tmp = copy[i];
+      copy[i] = copy[j];
+      copy[j] = tmp;
+    }
+    return copy;
+  }
+
+  /// Xáo trộn ngẫu nhiên danh sách việc tuyển gấp (giống nút "Trộn ngẫu nhiên" trên Web)
+  void shuffleUrgentJobs() {
+    if (_urgentJobs.length <= 1) return;
+    _urgentJobs = _shuffledUrgentList(_urgentJobs);
+    notifyListeners();
+  }
+
+  /// Tải danh sách riêng việc tuyển gấp và xáo trộn ngẫu nhiên như Website Jobs.tsx
   Future<void> fetchUrgentJobs() async {
     try {
       final response = await _apiDio.get(
@@ -196,15 +234,15 @@ class JobProvider extends ChangeNotifier {
           'page': 1,
           'pageSize': 20,
           'urgent': true,
-          'sortBy': 'createdAt',
-          'sortOrder': 'desc',
         },
       );
       if (response.statusCode == 200 && response.data != null) {
         final items = (response.data['items'] ?? response.data) as List<dynamic>;
-        _urgentJobs = items
+        final parsed = items
             .map((e) => JobSummaryDto.fromJson(e as Map<String, dynamic>))
+            .where((j) => j.availableShiftsCount > 0)
             .toList();
+        _urgentJobs = _shuffledUrgentList(parsed);
         _syncSavedIdsFromJobs(_urgentJobs);
         notifyListeners();
       }
@@ -252,8 +290,24 @@ class JobProvider extends ChangeNotifier {
     };
 
     if (_searchKeyword.isNotEmpty) params['keyword'] = _searchKeyword;
-    if (_selectedCategoryId != null && _selectedCategoryId! > 0) {
-      params['categoryId'] = _selectedCategoryId;
+    if (_provinceCode.isNotEmpty && _provinceCode != 'all') {
+      params['provinceCode'] = _provinceCode;
+    }
+    if (_districtCode.isNotEmpty) {
+      params['districtCode'] = _districtCode;
+    }
+    if (_provinceName.isNotEmpty) {
+      params['provinceName'] = _provinceName;
+    }
+    if (_districtName.isNotEmpty) {
+      params['districtName'] = _districtName;
+    }
+    if (_selectedCategoryIds.length == 1) {
+      params['categoryId'] = _selectedCategoryIds.first;
+    }
+    if (_selectedCategoryIds.isNotEmpty) {
+      params['categoryIds'] = _selectedCategoryIds;
+      params['categories'] = _selectedCategoryIds.join(',');
     }
     if (_filterMinSalary != null && _filterMinSalary! > 0) {
       params['minSalary'] = _filterMinSalary;
@@ -277,10 +331,25 @@ class JobProvider extends ChangeNotifier {
     return params;
   }
 
+  Future<void> toggleCategoryFilter(int categoryId) {
+    final next = List<int>.from(_selectedCategoryIds);
+    if (next.contains(categoryId)) {
+      next.remove(categoryId);
+    } else {
+      next.add(categoryId);
+    }
+    return searchJobs(categoryIds: next);
+  }
+
   /// Tìm kiếm việc làm & Bộ lọc đa tiêu chí (đồng bộ Web Jobs.tsx)
   Future<void> searchJobs({
     String? keyword,
     int? categoryId,
+    List<int>? categoryIds,
+    String? provinceCode,
+    String? districtCode,
+    String? provinceName,
+    String? districtName,
     num? minSalary,
     num? maxSalary,
     bool? urgentOnly,
@@ -290,9 +359,18 @@ class JobProvider extends ChangeNotifier {
     String? sortBy,
   }) async {
     if (keyword != null) _searchKeyword = keyword;
-    if (categoryId != null) {
-      _selectedCategoryId = categoryId <= 0 ? null : categoryId;
+    if (categoryIds != null) {
+      _selectedCategoryIds =
+          categoryIds.where((id) => id > 0).toSet().toList();
+    } else if (categoryId != null) {
+      _selectedCategoryIds = categoryId <= 0 ? [] : [categoryId];
     }
+    if (provinceCode != null) {
+      _provinceCode = provinceCode == 'all' ? '' : provinceCode;
+    }
+    if (districtCode != null) _districtCode = districtCode;
+    if (provinceName != null) _provinceName = provinceName;
+    if (districtName != null) _districtName = districtName;
     if (minSalary != null) _filterMinSalary = minSalary <= 0 ? null : minSalary;
     if (maxSalary != null) _filterMaxSalary = maxSalary <= 0 ? null : maxSalary;
     if (urgentOnly != null) _filterUrgentOnly = urgentOnly;
@@ -318,9 +396,14 @@ class JobProvider extends ChangeNotifier {
         final raw = response.data;
         final items =
             (raw is Map ? (raw['items'] ?? const []) : raw) as List<dynamic>;
-        _searchedJobs = items
+        final parsed = items
             .map((e) => JobSummaryDto.fromJson(e as Map<String, dynamic>))
             .toList();
+        parsed.sort((a, b) {
+          if (a.urgent != b.urgent) return a.urgent ? -1 : 1;
+          return 0;
+        });
+        _searchedJobs = parsed;
         _syncSavedIdsFromJobs(_searchedJobs);
         if (raw is Map<String, dynamic>) {
           _totalCount =
@@ -589,7 +672,11 @@ class JobProvider extends ChangeNotifier {
 
   void resetFilters() {
     _searchKeyword = '';
-    _selectedCategoryId = null;
+    _selectedCategoryIds = [];
+    _provinceCode = '';
+    _districtCode = '';
+    _provinceName = '';
+    _districtName = '';
     _filterMinSalary = null;
     _filterMaxSalary = null;
     _filterUrgentOnly = false;

@@ -392,7 +392,7 @@ public class UserAccountHandlerTests
 
         var command = new UpdateUserAccountCommand(
             UserId: "target_recruiter_id",
-            Username: "recruiter1_updated",
+            Username: "recruiter1",
             Email: "  RECRUITER1_NEW@GMAIL.COM ",
             FullName: "Tên cập nhật",
             PhoneNumber: "0912345678"
@@ -403,12 +403,31 @@ public class UserAccountHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(1, uow.SaveChangesCalls);
         var updated = repo.Users.First(u => u.Id == "target_recruiter_id");
-        Assert.Equal("recruiter1_updated", updated.Username);
+        Assert.Equal("recruiter1", updated.Username);
         Assert.Equal("recruiter1_new@gmail.com", updated.Email);
         Assert.Null(updated.EmailVerifiedAtUtc);
         Assert.Equal(AccountStatus.PendingVerification, updated.AccountStatus);
         Assert.Single(sessions.VersionChanges, "target_recruiter_id");
         Assert.Single(sessions.RevokedUsers, "target_recruiter_id");
+    }
+
+    [Fact]
+    public async Task UpdateUserAccount_ChangedUsername_RejectsBeforeSavingProfileOrRevokingSessions()
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        var sessions = new FakeAuthSessions();
+        var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new(), sessions);
+        var target = repo.Users.Single(user => user.Id == "target_recruiter_id");
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(
+            new(target.Id, "new_username", "changed@example.com", "Changed name")));
+
+        Assert.Contains("Username", error.Errors.Keys);
+        Assert.Equal("recruiter1", target.Username);
+        Assert.Equal("recruiter1@gmail.com", target.Email);
+        Assert.Equal(0, uow.SaveChangesCalls);
+        Assert.Empty(sessions.VersionChanges);
+        Assert.Empty(sessions.RevokedUsers);
     }
 
     [Fact]

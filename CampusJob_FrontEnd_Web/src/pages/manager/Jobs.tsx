@@ -18,6 +18,7 @@ import { Button } from "../../components/ui"
 import { apiClient, getErrorMessage } from "../../api"
 import { avatarTone, initials } from "../../components/seeker"
 import { actions } from "../../store"
+import { onRealtimeNotification } from "../../services/realtimeNotifications"
 import { useBodyScrollLock } from "../../utils/useBodyScrollLock"
 
 // Kiểu dữ liệu tin tuyển dụng lấy trực tiếp từ database backend qua API /api/moderation/jobs
@@ -112,6 +113,13 @@ function compareByCreatedAsc(
   const timeB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
   if (timeA !== timeB && !isNaN(timeA) && !isNaN(timeB)) return timeA - timeB
   return a.id - b.id
+}
+
+function compareByCreatedDesc(
+  a: { id: number; createdAtUtc?: string | null },
+  b: { id: number; createdAtUtc?: string | null },
+): number {
+  return compareByCreatedAsc(b, a)
 }
 
 // Định dạng ngày giờ Việt Nam chuẩn xác
@@ -254,7 +262,7 @@ function getJobStatusInfo(
         stripeCls: "bg-slate-400",
       }
     }
-    if (job.isHidden || (job.aiModerationStatus || "").toUpperCase() === "REJECTED") {
+    if ((job.aiModerationStatus || "").toUpperCase() === "REJECTED") {
       return {
         key: "REJECTED",
         label: "AI đã chặn",
@@ -295,6 +303,70 @@ function getJobStatusInfo(
     badgeCls: "bg-amber-50 text-amber-800 border-amber-200/90 font-bold",
     dotCls: "bg-amber-500 animate-pulse",
     stripeCls: "bg-amber-500",
+  }
+}
+
+// Tách riêng trạng thái vòng đời tin (Đã đóng / Hết hạn) và trạng thái NTD chủ động tạm ẩn
+function getJobLifecycleState(job: ModerationJobDto): {
+  isDraft: boolean
+  isClosed: boolean
+  isExpired: boolean
+  isInactive: boolean
+  isRecruiterHidden: boolean
+  lifecycleBadge: { label: string; badgeCls: string; dotCls: string } | null
+  hiddenBadge: { label: string; badgeCls: string; dotCls: string } | null
+} {
+  const rawStatus = (job.status || "").toUpperCase()
+  const isDraft = rawStatus === "DRAFT"
+  const isClosed = rawStatus === "CLOSED"
+  const expiredAtMs = job.expiredAtUtc ? new Date(job.expiredAtUtc).getTime() : NaN
+  const isExpired =
+    rawStatus === "EXPIRED" ||
+    (!Number.isNaN(expiredAtMs) && expiredAtMs <= Date.now())
+  const isInactive = isDraft || isClosed || isExpired
+
+  const normMod = (job.managerModerationStatus || "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+  const isRejected =
+    normMod === "REJECTED" ||
+    (job.aiModerationStatus || "").toUpperCase() === "REJECTED"
+
+  const isRecruiterHidden = Boolean(job.isHidden) && !isRejected && !isInactive
+
+  const lifecycleBadge = isClosed
+    ? {
+        label: "Đã đóng",
+        badgeCls:
+          "bg-slate-100 text-slate-700 border-slate-300 font-semibold",
+        dotCls: "bg-slate-500",
+      }
+    : isExpired
+      ? {
+          label: "Hết hạn",
+          badgeCls:
+            "bg-orange-50 text-orange-700 border-orange-200/90 font-semibold",
+          dotCls: "bg-orange-500",
+        }
+      : null
+
+  const hiddenBadge = isRecruiterHidden
+    ? {
+        label: "NTD tạm ẩn",
+        badgeCls:
+          "bg-amber-50 text-amber-800 border-amber-200/90 font-semibold",
+        dotCls: "bg-amber-500",
+      }
+    : null
+
+  return {
+    isDraft,
+    isClosed,
+    isExpired,
+    isInactive,
+    isRecruiterHidden,
+    lifecycleBadge,
+    hiddenBadge,
   }
 }
 
@@ -810,6 +882,7 @@ function JobModerationCard({
   ) => void
 }) {
   const statusInfo = getJobStatusInfo(job)
+  const lifecycle = getJobLifecycleState(job)
   const isPending = statusInfo.key === "PENDING"
   const [jobTypeLabel, jobTypeBadgeCls] = getJobTypeBadge(job.jobType)
   const scheduleSummary = getScheduleSummary(job)
@@ -888,12 +961,34 @@ function JobModerationCard({
             </div>
           </div>
 
-          <span
-            className={`inline-flex shrink-0 self-start items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${statusInfo.badgeCls}`}
-          >
-            <span className={`size-1.5 rounded-full ${statusInfo.dotCls}`} />
-            {statusInfo.label}
-          </span>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5 self-start sm:justify-end">
+            {lifecycle.lifecycleBadge && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${lifecycle.lifecycleBadge.badgeCls}`}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${lifecycle.lifecycleBadge.dotCls}`}
+                />
+                {lifecycle.lifecycleBadge.label}
+              </span>
+            )}
+            {lifecycle.hiddenBadge && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${lifecycle.hiddenBadge.badgeCls}`}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${lifecycle.hiddenBadge.dotCls}`}
+                />
+                {lifecycle.hiddenBadge.label}
+              </span>
+            )}
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${statusInfo.badgeCls}`}
+            >
+              <span className={`size-1.5 rounded-full ${statusInfo.dotCls}`} />
+              {statusInfo.label}
+            </span>
+          </div>
         </div>
 
         {/* Main 2-Column Content */}
@@ -1096,43 +1191,45 @@ function JobModerationCard({
               <span>Chi tiết</span>
             </button>
 
-            {(isPending || statusInfo.key === "CHANGES_REQUESTED") && (
-              <>
+            {!lifecycle.isInactive &&
+              (isPending || statusInfo.key === "CHANGES_REQUESTED") && (
+                <>
+                  <button
+                    type="button"
+                    disabled={processing}
+                    onClick={() => onAskDecision(job, "REJECTED")}
+                    className="inline-flex items-center rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-100/80 cursor-pointer disabled:opacity-50"
+                  >
+                    Từ chối
+                  </button>
+                  <button
+                    type="button"
+                    disabled={processing}
+                    onClick={() => onApprove(job.id)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1741b8] active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                  >
+                    <SvgIcon className="size-3.5" strokeWidth={2.25}>
+                      <path d="M20 6 9 17l-5-5" />
+                    </SvgIcon>
+                    <span>{processing ? "Đang duyệt..." : "Phê duyệt"}</span>
+                  </button>
+                </>
+              )}
+
+            {!lifecycle.isInactive &&
+              (statusInfo.key === "APPROVED" ||
+                statusInfo.key === "AUTO_APPROVED") && (
                 <button
                   type="button"
                   disabled={processing}
                   onClick={() => onAskDecision(job, "REJECTED")}
-                  className="inline-flex items-center rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-100/80 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer disabled:opacity-50"
                 >
-                  Từ chối
+                  Gỡ tin
                 </button>
-                <button
-                  type="button"
-                  disabled={processing}
-                  onClick={() => onApprove(job.id)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1741b8] active:scale-[0.98] cursor-pointer disabled:opacity-50"
-                >
-                  <SvgIcon className="size-3.5" strokeWidth={2.25}>
-                    <path d="M20 6 9 17l-5-5" />
-                  </SvgIcon>
-                  <span>{processing ? "Đang duyệt..." : "Phê duyệt"}</span>
-                </button>
-              </>
-            )}
+              )}
 
-            {(statusInfo.key === "APPROVED" ||
-              statusInfo.key === "AUTO_APPROVED") && (
-              <button
-                type="button"
-                disabled={processing}
-                onClick={() => onAskDecision(job, "REJECTED")}
-                className="inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer disabled:opacity-50"
-              >
-                Gỡ tin
-              </button>
-            )}
-
-            {statusInfo.key === "REJECTED" && (
+            {!lifecycle.isInactive && statusInfo.key === "REJECTED" && (
               <button
                 type="button"
                 disabled={processing}
@@ -1402,6 +1499,7 @@ function JobDetailModal({
   ) => void
 }) {
   const statusInfo = getJobStatusInfo(job)
+  const lifecycle = getJobLifecycleState(job)
   const [jobTypeLabel, jobTypeBadgeCls] = getJobTypeBadge(job.jobType)
   const normType = normalizeJobType(job.jobType)
   const isFlagged = Boolean(
@@ -1445,6 +1543,26 @@ function JobDetailModal({
                 />
                 {statusInfo.label}
               </span>
+              {lifecycle.lifecycleBadge && (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${lifecycle.lifecycleBadge.badgeCls}`}
+                >
+                  <span
+                    className={`size-1.5 rounded-full ${lifecycle.lifecycleBadge.dotCls}`}
+                  />
+                  {lifecycle.lifecycleBadge.label}
+                </span>
+              )}
+              {lifecycle.hiddenBadge && (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${lifecycle.hiddenBadge.badgeCls}`}
+                >
+                  <span
+                    className={`size-1.5 rounded-full ${lifecycle.hiddenBadge.dotCls}`}
+                  />
+                  {lifecycle.hiddenBadge.label}
+                </span>
+              )}
             </div>
             <h2 className="mt-2 font-display text-xl font-bold leading-snug text-slate-900">
               {job.title}
@@ -1635,31 +1753,44 @@ function JobDetailModal({
 
         {/* Sticky Modal Footer */}
         <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/70 px-6 py-4">
-          {(statusInfo.key === "PENDING" ||
-            statusInfo.key === "CHANGES_REQUESTED" ||
-            statusInfo.key === "APPROVED" ||
-            statusInfo.key === "AUTO_APPROVED") && (
-            <Button
-              variant="ghost"
-              disabled={processing}
-              className="!text-rose-600 hover:!bg-rose-50"
-              onClick={() => onAskDecision(job, "REJECTED")}
-            >
-              {statusInfo.key === "APPROVED" || statusInfo.key === "AUTO_APPROVED"
-                ? "Gỡ tin"
-                : "Từ chối"}
-            </Button>
-          )}
-          {(statusInfo.key === "PENDING" ||
-            statusInfo.key === "CHANGES_REQUESTED" ||
-            statusInfo.key === "REJECTED") && (
-            <Button disabled={processing} onClick={() => onApprove(job.id)}>
-              {processing
-                ? "Đang xử lý..."
-                : statusInfo.key === "REJECTED"
-                  ? "Duyệt lại tin"
-                  : "Phê duyệt tin"}
-            </Button>
+          {lifecycle.isInactive ? (
+            <span className="mr-auto text-xs font-medium text-slate-500">
+              {lifecycle.isClosed
+                ? "Tin tuyển dụng đã đóng — không thể duyệt lại hoặc gỡ tin."
+                : lifecycle.isExpired
+                  ? "Tin tuyển dụng đã hết hạn — không thể duyệt lại hoặc gỡ tin."
+                  : "Tin đang ở trạng thái Bản nháp — chưa gửi kiểm duyệt."}
+            </span>
+          ) : (
+            <>
+              {(statusInfo.key === "PENDING" ||
+                statusInfo.key === "CHANGES_REQUESTED" ||
+                statusInfo.key === "APPROVED" ||
+                statusInfo.key === "AUTO_APPROVED") && (
+                <Button
+                  variant="ghost"
+                  disabled={processing}
+                  className="!text-rose-600 hover:!bg-rose-50"
+                  onClick={() => onAskDecision(job, "REJECTED")}
+                >
+                  {statusInfo.key === "APPROVED" ||
+                  statusInfo.key === "AUTO_APPROVED"
+                    ? "Gỡ tin"
+                    : "Từ chối"}
+                </Button>
+              )}
+              {(statusInfo.key === "PENDING" ||
+                statusInfo.key === "CHANGES_REQUESTED" ||
+                statusInfo.key === "REJECTED") && (
+                <Button disabled={processing} onClick={() => onApprove(job.id)}>
+                  {processing
+                    ? "Đang xử lý..."
+                    : statusInfo.key === "REJECTED"
+                      ? "Duyệt lại tin"
+                      : "Phê duyệt tin"}
+                </Button>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -2101,7 +2232,11 @@ export default function Jobs() {
           limit: !jobFilter || jobFilter === "AUTO" ? 100 : 50,
         },
       })
-      setJobs(data.items || [])
+      const freshItems = data.items || []
+      setJobs(freshItems)
+      setViewingJob((prev) =>
+        prev ? freshItems.find((item) => item.id === prev.id) ?? prev : null,
+      )
       if (data.counts) {
         setDbJobCounts(data.counts)
       }
@@ -2168,7 +2303,11 @@ export default function Jobs() {
           params: { limit: 50 },
         },
       )
-      setPosts(data.items || [])
+      const freshPosts = data.items || []
+      setPosts(freshPosts)
+      setViewingPost((prev) =>
+        prev ? freshPosts.find((item) => item.id === prev.id) ?? prev : null,
+      )
     } catch (err: unknown) {
       setPostsError(
         getErrorMessage(err) || "Không thể tải danh sách bài viết cộng đồng.",
@@ -2181,6 +2320,68 @@ export default function Jobs() {
   useEffect(() => {
     loadPosts()
   }, [loadPosts])
+
+  useEffect(() => {
+    const unsub = onRealtimeNotification((evt) => {
+      const payload = (evt.payload ?? {}) as Record<string, unknown>
+      const target = String(payload.target ?? "").toLowerCase()
+      const notifType = String(evt.notificationType ?? "").toUpperCase()
+      if (target === "job" || notifType === "JOB_MODERATION") {
+        void loadJobs()
+        const updatedJobId = Number(payload.jobId)
+        if (updatedJobId) {
+          const statusCode = String(payload.status ?? "").toUpperCase()
+          const isOpenJob =
+            (viewingJob && viewingJob.id === updatedJobId) ||
+            (askJob && askJob.job.id === updatedJobId)
+          if (isOpenJob) {
+            if (statusCode === "AUTO_APPROVED" || statusCode === "REJECTED") {
+              setAskJob(null)
+              setViewingJob(null)
+            }
+            setToast({
+              type: statusCode === "AUTO_APPROVED" ? "success" : "reject",
+              title: evt.title || `Tin #${updatedJobId} vừa được cập nhật`,
+              detail:
+                evt.message ||
+                "Trạng thái kiểm duyệt của tin vừa thay đổi theo kết quả AI.",
+            })
+          }
+        }
+      } else if (
+        target === "post" ||
+        notifType === "COMMUNITY_POST_MODERATION" ||
+        notifType === "POST_MODERATION"
+      ) {
+        void loadPosts()
+        const updatedPostId = Number(payload.postId)
+        if (updatedPostId) {
+          const statusCode = String(payload.status ?? "").toUpperCase()
+          const isOpenPost =
+            (viewingPost && viewingPost.id === updatedPostId) ||
+            (hidingPost && hidingPost.id === updatedPostId)
+          if (isOpenPost) {
+            if (statusCode === "AUTO_APPROVED" || statusCode === "HIDDEN") {
+              setHidingPost(null)
+              setViewingPost(null)
+            }
+            setToast({
+              type:
+                statusCode === "AUTO_APPROVED" || statusCode === "AI_PASSED"
+                  ? "success"
+                  : "reject",
+              title:
+                evt.title || `Bài viết #${updatedPostId} vừa được cập nhật`,
+              detail:
+                evt.message ||
+                "Trạng thái kiểm duyệt của bài viết vừa thay đổi theo kết quả AI.",
+            })
+          }
+        }
+      }
+    })
+    return () => unsub()
+  }, [loadJobs, loadPosts, viewingJob, askJob, viewingPost, hidingPost])
 
   const handleApprovePost = async (post: PostItemDto) => {
     setTogglingPostId(post.id)
@@ -2330,14 +2531,15 @@ export default function Jobs() {
     }
   }
 
-  // Lọc & sắp xếp tin tuyển dụng
+  // Lọc & sắp xếp tin tuyển dụng (loại bỏ bản nháp DRAFT; chỉ tab Chờ duyệt sort FIFO cũ nhất lên trước)
   const filteredJobs = useMemo(() => {
-    let list = jobs
+    let list = jobs.filter((j) => (j.status || "").toUpperCase() !== "DRAFT")
     if (jobFilter === "AUTO") {
       list = list.filter(
         (j) =>
           (j.managerModerationStatus || "").toUpperCase().replace(/[^A-Z]/g, "") ===
-          "NOTREQUIRED",
+            "NOTREQUIRED" &&
+          (j.aiModerationStatus || "").toUpperCase() !== "REJECTED",
       )
     }
     if (jobTypeFilter) {
@@ -2346,7 +2548,9 @@ export default function Jobs() {
       )
     }
 
-    return [...list].sort(compareByCreatedAsc)
+    const comparator =
+      jobFilter === "PENDING" ? compareByCreatedAsc : compareByCreatedDesc
+    return [...list].sort(comparator)
   }, [jobs, jobFilter, jobTypeFilter])
 
   // Lọc & sắp xếp bài viết cộng đồng
@@ -2380,7 +2584,11 @@ export default function Jobs() {
       return true
     })
 
-    return [...list].sort(compareByCreatedAsc)
+    const comparator =
+      postStatusFilter === "PENDING"
+        ? compareByCreatedAsc
+        : compareByCreatedDesc
+    return [...list].sort(comparator)
   }, [posts, postStatusFilter, postTypeFilter, postSearch])
 
   const postStats = useMemo(() => {

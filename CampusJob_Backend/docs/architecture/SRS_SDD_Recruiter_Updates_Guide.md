@@ -36,10 +36,12 @@ Yêu cầu bắt buộc:
 ### WBS 08 — Kiểm tra loại công việc, lịch định kỳ và quy tắc khóa sửa tin
 
 - Khoảng ngày của nhóm ca (`StartDate..EndDate`) phải có ít nhất một buổi thực tế trùng với thứ đã chọn trong `DaysOfWeek`. Khi tự đóng/hết hạn tin theo lịch, hệ thống dùng giờ Việt Nam (`Asia/Ho_Chi_Minh`) và xét cả giờ kết thúc ngày hôm sau đối với ca qua đêm.
-- Danh sách tin của Recruiter áp dụng lọc kiểm duyệt trước khi phân trang. Tab **Đang tuyển** dùng điều kiện công khai hiện hành. Khi không tải được dữ liệu, hiển thị lỗi và thao tác **Thử lại**.
+- Danh sách tin của Recruiter áp dụng lọc kiểm duyệt trước khi phân trang. Tab **Đang tuyển** không còn gắn cứng `publicOnly=true` để hỗ trợ lọc kết hợp `Đang tuyển + Đang ẩn`, hiển thị đúng tổng số lượng `totalCount` khi phân trang, và ưu tiên badge `Đã đóng` trước `Đã hết hạn`. Khi không tải được dữ liệu, hiển thị lỗi và thao tác **Thử lại**.
 - **SRS (`Report3.md`, UC-53, UC-54, UC-96):**
   - Khi tạo hoặc sửa tin định kỳ (`RecurringParttime`), mỗi nhóm ca phải có ít nhất một ngày làm từ Thứ Hai đến Chủ Nhật (`1..7`).
-  - **Bản nháp (`Draft`):** Cho phép chuyển đổi linh hoạt `JobType` qua lại giữa 3 loại hình (`SpecificShift`, `RecurringParttime`, `ProjectDeadline`); hệ thống tự động dọn dữ liệu ca/deadline cũ trước khi lưu. Khi tin đã xuất bản (`Open`), khóa cứng `JobType`.
+  - **Bản nháp (`Draft`):** Cho phép chuyển đổi linh hoạt `JobType` qua lại giữa 3 loại hình (`SpecificShift`, `RecurringParttime`, `ProjectDeadline`) trên cả Backend, Web và Flutter Mobile; hệ thống tự động dọn dữ liệu ca/deadline cũ trước khi lưu. Khi tin đã xuất bản (`Open`), khóa cứng `JobType`.
+  - **Chặn sửa tin bị từ chối kiểm duyệt (`4006` — `JobStatusNotEditable`):** `UpdateJobPostingHandler` (đồng bộ Web & Mobile `canEditJob`) chặn hoàn toàn việc chỉnh sửa tin đã có `ManagerModerationStatus == Rejected` hoặc `AiModerationStatus == Rejected` để ngăn tự reset trạng thái kiểm duyệt.
+  - **Siết guard Ẩn / Hiện tin (`UpdateJobVisibilityHandler`):** Chỉ cho phép Ẩn/Hiện khi `Status == Open`, chưa hết hạn (`ExpiredAtUtc > nowUtc`), và không ở trạng thái `Pending` / `ChangesRequested`; đồng thời tiếp tục chặn mở ẩn tin `Rejected` (`4011` — `CannotUnhideRejectedJob`).
   - **Giới hạn chuẩn hóa cho cả 3 loại công việc (`JobPostingValidationRules` & `ShiftTimeRules`):**
     + Tối đa **`10` ca** (`SpecificShift`) hoặc **`10` nhóm ca** (`RecurringParttime`).
     + Thời lượng mỗi ca **`1–10 giờ`** (`MinShiftDuration = 1h`, `MaxShiftDuration = 10h`), hỗ trợ ca qua đêm (`start_time > end_time`, kết thúc vào `work_date + 1 day`) cho cả ca cụ thể và ca định kỳ.
@@ -64,7 +66,7 @@ Yêu cầu bắt buộc:
   - **Chỉ tiêu giữ chỗ (`active_reserved`):** Đếm `CONFIRMED + COMPLETED + OFFERED (còn hạn)` trên đúng đối tượng giữ chỗ (`job_time_slots.vacancies`, `job_recurring_shifts.vacancies`, hoặc `jobs.vacancies`).
 - **Bảo vệ Offer khi Đóng / Ẩn / Sửa hạn tin:**
   - **Đóng tin (`Closed`):** `CloseJobPostingHandler` chỉ cho phép đóng tin `OPEN`, chặn đóng khi tin đang bị giữ kiểm duyệt (`Pending`, `ChangesRequested`, `Rejected` — `CannotCloseModeratedJob`), khóa dòng `jobs` (`FOR UPDATE`) và **chặn đóng (`4018` — `CannotCloseJobWithActiveOffers`) khi tin còn đơn `Offered` chưa hết hạn**.
-  - **Ẩn tin (`IsHidden = true`):** Chỉ ẩn khỏi danh sách công khai và chặn gửi Offer mới; các Offer đã gửi trước đó vẫn được phép `Confirm`.
+  - **Ẩn tin (`IsHidden = true`):** Ẩn khỏi danh sách công khai và ngừng nhận đơn ứng tuyển mới; **vẫn cho phép Recruiter gửi Offer cho các ứng viên đã nộp (`PENDING`) thông qua `JobPublicationRules.CanSendOffer`** (miễn tin còn `Open`, chưa hết hạn và đã qua kiểm duyệt), và các Offer đã gửi vẫn được phép `Confirm`.
   - **Sửa hạn tin khi có Offer (`ExpiredAtUtc` / `Deadline`):** Chặn rút ngắn xuống trước `nowUtc` hoặc sớm hơn `OfferExpiresAtUtc` của đơn `Offered` còn hiệu lực (`4019` — `JobDeadlineCannotPrecedeActiveOffers`).
 - **Xác nhận hoàn thành (`ConfirmJobCompletionHandler`), Tự động hoàn thành 72h (`AutoCompleteOverdueApplicationsHandler`) & Báo vắng mặt (`ReportCandidateNoShowHandler`):**
   - **Xác nhận hoàn thành thủ công (`UC-47`):**
@@ -79,7 +81,8 @@ Yêu cầu bắt buộc:
 - **Bộ lọc Quản lý Ứng viên, Bảo mật Liên hệ & AI Screening (`UC-43`, `UC-51`, `JOB-01`):**
   - **Chế độ mặc định `"Tất cả tin tuyển dụng"`:** Loại bỏ tin `Draft`, ưu tiên tin có nhiều hồ sơ lên đầu.
   - **Gom nhóm ứng viên nộp nhiều ca trong cùng 1 tin (`Candidates.tsx`):** Gom thẻ theo `(jobId, jobSeekerId)`, hiển thị danh sách từng ca (`Ngày · Giờ · Trạng thái`) bấm trực tiếp tới `applicationId` của ca đó (3 ca ưu tiên + nút mở rộng `+ X ca khác ▾`), ẩn khối tiêu chí AI trên thẻ gộp và duyệt riêng từng ca (không dùng `batch_offer` / `batch_complete`).
-  - **Bảo mật SĐT & Email trước khi chốt ca (`CandidateContactPolicy`):** Che hoàn toàn trên thẻ danh sách (`🔒 Liên hệ mở sau khi chốt ca`) và che một phần trên trang chi tiết (`098••••321`, `ho••••@domain`) khi đơn ở `PENDING`/`OFFERED`/chưa chốt; tự động mở khóa 100% khi đạt `CONFIRMED`, `COMPLETED` hoặc `NO_SHOW`.
+  - **Bảo mật SĐT & Email trước khi chốt ca (`CandidateContactPolicy`):** Che hoàn toàn (`Email = null`, `PhoneNumber = null`) trên cả danh sách và trang chi tiết khi đơn ở `PENDING`/`OFFERED`/trạng thái chưa chốt (Web hiển thị `🔒 Chưa mở quyền liên hệ`, Mobile hiển thị banner khóa theo trạng thái đơn); **chặn dò tìm ứng viên theo `User.Email` khi đơn chưa mở liên hệ** (`ApplicationRepository`), và với ứng viên nộp nhiều ca trên Web lấy liên hệ từ ca đã chốt nếu nhóm đã mở khóa. Tự động mở khóa 100% khi đạt `CONFIRMED`, `COMPLETED` hoặc `NO_SHOW`.
+  - **Đồng bộ Flutter Mobile Recruiter & Việt hóa thông báo lỗi:** Đã đồng bộ hoàn chỉnh luồng Recruiter trên Mobile (`RecruiterJobDetailScreen`, `RecruiterJobsScreen` hỗ trợ lọc `Đang ẩn` & lọc kết hợp, mở khóa `JobType` khi sửa `Draft`, `api_error_messages.dart` + `flutter_localizations` tiếng Việt cho DatePicker/TimePicker, global error handler tại `main.dart`); kiểm thử đạt **88/88 Flutter tests**, **2014/2014 Backend Application tests**, và **47/47 System Test TCs Passed**.
   - **AI Candidate Screening (`CandidateEvaluationInputBuilder`):** Đánh giá từ thông tin cá nhân/nhân khẩu học, kỹ năng, kinh nghiệm làm việc + minh chứng, ca/nhóm ca ứng viên đã chọn, kỳ vọng & chỉ số uy tín (`CompletedCount`, `NoShowCount`, `AverageRating`), thư giới thiệu, CV PDF và tối đa 3 ảnh portfolio. **Không đọc lịch rảnh tuần `JobSeekerSchedules` / `JobSeekerSpecificBusyDates`** khi chấm AI để tránh đánh rớt oan ứng viên. Hỗ trợ Recruiter bấm chấm lại AI (`POST /api/jobs/{jobId}/applications/{applicationId}/re-evaluate-ai`).
 
 ---
