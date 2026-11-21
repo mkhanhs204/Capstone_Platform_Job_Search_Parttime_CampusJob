@@ -210,7 +210,7 @@ public class CreateJobPostingHandlerTests
         _jobRepo.ExistingCategoryIds.Add(1);
     }
 
-    private CreateJobPostingHandler CreateHandler()
+    private CreateJobPostingHandler CreateHandler(IContentModerationPolicyRepository? policies = null)
     {
         return new CreateJobPostingHandler(
             _currentUser,
@@ -219,7 +219,7 @@ public class CreateJobPostingHandlerTests
             _locationService,
             _unitOfWork,
             _validator,
-            new AnalyzeJobHandler(_aiClient, new()));
+            new AnalyzeJobHandler(_aiClient, new()), moderationPolicies: policies);
     }
 
     private static CreateJobPostingCommand CreateValidCommand()
@@ -683,6 +683,45 @@ public class CreateJobPostingHandlerTests
         Assert.Equal(evidence, Assert.Single(saved!.Findings).Evidence);
         Assert.Equal("FLAGGED", result.Value.AiModerationStatus);
         Assert.Equal("PENDING", result.Value.ManagerModerationStatus);
+    }
+
+    private sealed class ModerationPolicies(params ModerationRule[] rules) : IContentModerationPolicyRepository
+    {
+        public Task<IReadOnlyList<ModerationRule>> GetActiveAsync(
+            ModerationRuleRuleScope scope, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<ModerationRule>>(rules);
+    }
+
+    [Theory]
+    [InlineData(ModerationRuleRuleScope.Job, true, 75, ModerationRuleModerationAction.Hide, true)]
+    [InlineData(ModerationRuleRuleScope.All, true, 74, ModerationRuleModerationAction.Hide, true)]
+    [InlineData(ModerationRuleRuleScope.Job, false, 75, ModerationRuleModerationAction.Hide, false)]
+    [InlineData(ModerationRuleRuleScope.Post, true, 75, ModerationRuleModerationAction.Hide, false)]
+    [InlineData(ModerationRuleRuleScope.Job, true, 76, ModerationRuleModerationAction.Hide, false)]
+    [InlineData(ModerationRuleRuleScope.Job, true, 75, ModerationRuleModerationAction.Flag, false)]
+    [InlineData(ModerationRuleRuleScope.Job, true, 75, ModerationRuleModerationAction.PendingReview, false)]
+    public async Task Publish_AppliesMatchingHidePoliciesAndSavesRuleEvidence(
+        ModerationRuleRuleScope scope, bool enabled, int threshold,
+        ModerationRuleModerationAction action, bool hidden)
+    {
+        _aiClient.Response = new(AiAnalysisStatus.Success, [new("SPAM", 75m, "Test finding")], "Test analysis");
+        var rule = new ModerationRule
+        {
+            Id = 91, RuleName = "Test policy", RuleScope = scope, IsActive = enabled,
+            ConfidenceThreshold = threshold, ModerationAction = action
+        };
+
+        await CreateHandler(new ModerationPolicies(rule)).HandleAsync(CreateValidCommand() with { PublishNow = true });
+
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(hidden, job.IsHidden);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        using var stored = JsonDocument.Parse(job.AiModerationResultJson!);
+        var matched = stored.RootElement.GetProperty("matchedRules");
+        var matches = enabled && (scope is ModerationRuleRuleScope.Job or ModerationRuleRuleScope.All) && threshold <= 75;
+        Assert.Equal(matches ? 1 : 0, matched.GetArrayLength());
+        if (matches)
+            Assert.Equal(91, matched[0].GetProperty("Id").GetInt64());
     }
 
     [Theory]

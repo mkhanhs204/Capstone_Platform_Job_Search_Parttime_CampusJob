@@ -623,6 +623,7 @@ test("manager dashboard and analytics endpoints carry range and role filters", a
   await adminApi.operationalStatistics({ fromDate: "2026-11-01", toDate: "2026-11-07", role: "RECRUITER" })
   await adminApi.jobPostingPerformance({ fromDate: "2026-11-01", toDate: "2026-11-07", pageNumber: 1, pageSize: 8 })
   await adminApi.operationalStatisticsExport({ fromDate: "2026-11-01", toDate: "2026-11-07", role: "" })
+  await adminApi.jobPostingPerformanceExport({ fromDate: "2026-11-01", toDate: "2026-11-07", categoryId: 2, status: "Expired" })
 
   assert.equal(calls[0].url, "/dashboards/manager")
   assert.deepEqual(calls[0].params, { fromDate: "2026-11-01", toDate: "2026-11-07" })
@@ -633,4 +634,7 @@ test("manager dashboard and analytics endpoints carry range and role filters", a
   assert.equal(calls[3].url, "/analytics/operational-statistics/export")
   assert.deepEqual(calls[3].params, { fromDate: "2026-11-01", toDate: "2026-11-07" })
   assert.equal(calls[3].responseType, "blob")
+  assert.equal(calls[4].url, "/analytics/job-posting-performance/export")
+  assert.deepEqual(calls[4].params, { fromDate: "2026-11-01", toDate: "2026-11-07", categoryId: 2, status: "Expired" })
+  assert.equal(calls[4].responseType, "blob")
 })

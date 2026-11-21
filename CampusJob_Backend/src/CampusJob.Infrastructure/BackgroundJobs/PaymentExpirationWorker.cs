@@ -1,6 +1,5 @@
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
-using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
 using CampusJob.Domain.Enums;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -11,8 +10,8 @@ using CampusJob.Infrastructure.Logging;
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
 /// <summary>
-/// Background worker tự động đồng bộ trạng thái đơn hàng Pending với PayOS (PAID / CANCELLED)
-/// và tự động hủy các đơn hàng Pending quá 5 phút (Trường hợp 3, 7).
+/// Đồng bộ trạng thái hủy và hủy đơn chờ quá hạn. Đơn đã thanh toán tại PayOS
+/// chờ webhook đã xác minh để cập nhật giao dịch và cộng lượt đăng.
 /// </summary>
 public class PaymentExpirationWorker : BackgroundService
 {
@@ -54,7 +53,6 @@ public class PaymentExpirationWorker : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var purchaseRepository = scope.ServiceProvider.GetRequiredService<IPackagePurchaseRepository>();
         var paymentGateway = scope.ServiceProvider.GetService<IPaymentGateway>();
-        var processWebhookHandler = scope.ServiceProvider.GetService<ProcessWebhookHandler>();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
         var pendingPurchases = await purchaseRepository.GetPendingPurchasesAsync(cancellationToken);
@@ -73,22 +71,10 @@ public class PaymentExpirationWorker : BackgroundService
                 var providerStatus = await paymentGateway.GetPaymentLinkStatusAsync(purchase.OrderCode, cancellationToken);
                 if (providerStatus is not null)
                 {
-                    if (string.Equals(providerStatus.Status, "PAID", StringComparison.OrdinalIgnoreCase) && processWebhookHandler is not null)
+                    if (string.Equals(providerStatus.Status, "PAID", StringComparison.OrdinalIgnoreCase))
                     {
-                        var result = await processWebhookHandler.HandleAsync(new ProcessWebhookCommand(
-                            OrderCode: purchase.OrderCode,
-                            IsSuccess: true,
-                            ProviderEventId: providerStatus.ReferenceId,
-                            Payload: providerStatus.RawPayload,
-                            AmountPaid: providerStatus.AmountPaid
-                        ), cancellationToken);
-
-                        if (result.IsSuccess)
-                        {
-                            _logger.LogInformation("Synced PAID status and credited quota for OrderCode={OrderCode} from PayOS.", purchase.OrderCode);
-                            updatedCount++;
-                            continue;
-                        }
+                        // Paid orders must also be protected from the timeout cancellation below.
+                        continue;
                     }
 
                     if (string.Equals(providerStatus.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) ||

@@ -4,6 +4,25 @@ import { DataState, dateRange, dateTime, number, useAdminQuery } from "../../com
 import { ManagerShell } from "../../components/manager"
 
 type Range = "today" | "7d" | "30d"
+type FeedFilter = "all" | "jobs" | "reports"
+
+const UNRESOLVED_REPORT_STATUSES = new Set(["PENDING", "IN_REVIEW", "INREVIEW", "ACCEPTED"])
+
+const REPORT_TARGET_LABELS: Record<string, string> = {
+  JOB: "Tin tuyển dụng",
+  POST: "Bài viết",
+  COMMENT: "Bình luận",
+  USER: "Người dùng",
+  REVIEW: "Đánh giá",
+  APPLICATION: "Đơn ứng tuyển",
+}
+
+const REPORT_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Chờ xử lý",
+  IN_REVIEW: "Đang xem xét",
+  INREVIEW: "Đang xem xét",
+  ACCEPTED: "Đã tiếp nhận",
+}
 
 const RANGE_DAYS: Record<Range, number> = {
   today: 1,
@@ -213,6 +232,7 @@ function buildCategories(data: ManagerDashboardData) {
 
 export default function MDash() {
   const [range, setRange] = useState<Range>("7d")
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>("all")
   const period = dateRange(RANGE_DAYS[range])
 
   const query = useAdminQuery(
@@ -229,26 +249,55 @@ export default function MDash() {
     }))
   }, [data])
 
-  const recentFeed = useMemo(() => {
-    if (!data) return []
+  const { recentFeed, pendingJobFeedCount, pendingReportFeedCount } = useMemo(() => {
+    if (!data) return { recentFeed: [], pendingJobFeedCount: 0, pendingReportFeedCount: 0 }
     const jobItems = (data.attention.pendingJobs ?? []).map((job) => ({
       key: `job-${job.id}`,
+      kind: "jobs" as const,
+      badge: "Kiểm duyệt",
+      badgeTone: "bg-sky text-brand",
       title: job.title?.trim() || `Tin tuyển dụng #${job.id}`,
       detail: `Chờ duyệt · Nhà tuyển dụng ${job.recruiterId ?? "—"}`,
       href: "/manager/jobs",
       createdAtUtc: job.createdAtUtc,
     }))
-    const reportItems = (data.attention.recentReports ?? []).map((rep) => ({
-      key: `report-${rep.id}`,
-      title: rep.reason?.trim() || `Báo cáo #${rep.id}`,
-      detail: `${rep.targetType ?? "CONTENT"} #${rep.targetId ?? ""} · ${rep.status ?? "PENDING"}`,
-      href: "/manager/reports",
-      createdAtUtc: rep.createdAtUtc,
-    }))
-    return [...jobItems, ...reportItems]
+    const reportItems = (data.attention.recentReports ?? [])
+      .filter((rep) => UNRESOLVED_REPORT_STATUSES.has(String(rep.status ?? "").toUpperCase()))
+      .map((rep) => {
+        const targetKey = String(rep.targetType ?? "").toUpperCase()
+        const statusKey = String(rep.status ?? "PENDING").toUpperCase()
+        const targetLabel = REPORT_TARGET_LABELS[targetKey] ?? rep.targetType ?? "Nội dung"
+        const statusLabel = REPORT_STATUS_LABELS[statusKey] ?? rep.status ?? "Chờ xử lý"
+        return {
+          key: `report-${rep.id}`,
+          kind: "reports" as const,
+          badge: "Báo cáo",
+          badgeTone: "bg-pink text-[#b4235a]",
+          title: rep.reason?.trim() || `Báo cáo #${rep.id}`,
+          detail: `${targetLabel} #${rep.targetId ?? ""} · ${statusLabel}`,
+          href: "/manager/reports",
+          createdAtUtc: rep.createdAtUtc,
+        }
+      })
+    const combined = [
+      ...(feedFilter === "reports" ? [] : jobItems),
+      ...(feedFilter === "jobs" ? [] : reportItems),
+    ]
       .sort((a, b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc))
       .slice(0, 6)
-  }, [data])
+    return {
+      recentFeed: combined,
+      pendingJobFeedCount: jobItems.length,
+      pendingReportFeedCount: reportItems.length,
+    }
+  }, [data, feedFilter])
+
+  const queueHref =
+    feedFilter === "reports" || (feedFilter === "all" && pendingJobFeedCount === 0 && pendingReportFeedCount > 0)
+      ? "/manager/reports"
+      : "/manager/jobs"
+  const queueLabel =
+    queueHref === "/manager/reports" ? "Mở báo cáo vi phạm" : "Mở kiểm duyệt tin"
 
   const rangeSwitch = (
     <div
@@ -584,16 +633,40 @@ export default function MDash() {
             <Panel>
               <PanelHead
                 title="Tác vụ chờ xử lý gần đây"
-                intro="Tin tuyển dụng và báo cáo vi phạm phát sinh mới nhất"
-                aside={<MoreLink href="/manager/jobs">Mở hàng đợi</MoreLink>}
+                intro="Tin tuyển dụng và báo cáo vi phạm chưa xử lý mới nhất"
+                aside={<MoreLink href={queueHref}>{queueLabel}</MoreLink>}
               />
+              <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Lọc tác vụ chờ xử lý">
+                {(
+                  [
+                    { key: "all", label: `Tất cả (${pendingJobFeedCount + pendingReportFeedCount})` },
+                    { key: "jobs", label: `Duyệt tin (${pendingJobFeedCount})` },
+                    { key: "reports", label: `Báo cáo (${pendingReportFeedCount})` },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={feedFilter === item.key}
+                    onClick={() => setFeedFilter(item.key)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                      feedFilter === item.key
+                        ? "bg-brand text-white"
+                        : "bg-snow text-ink-soft hover:bg-mist hover:text-navy"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
               {recentFeed.length > 0 ? (
-                <ul className="mt-4 divide-y divide-rule">
+                <ul className="mt-3 divide-y divide-rule">
                   {recentFeed.map((item, i) => (
                     <li key={item.key}>
                       <a
                         href={item.href}
-                        className="flex items-center gap-4 py-3.5 transition-colors hover:bg-snow/70"
+                        className="flex items-center gap-4 rounded-xl px-2 py-3.5 transition-colors hover:bg-snow/70"
                       >
                         <span
                           className={`grid size-10 shrink-0 place-items-center rounded-2xl ${
@@ -608,7 +681,12 @@ export default function MDash() {
                           </svg>
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-navy">{item.title}</p>
+                          <div className="flex items-center gap-2">
+                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${item.badgeTone}`}>
+                              {item.badge}
+                            </span>
+                            <p className="truncate text-sm font-semibold text-navy">{item.title}</p>
+                          </div>
                           <p className="mt-0.5 truncate text-xs text-ink-soft">{item.detail}</p>
                         </div>
                         <span className="shrink-0 text-xs text-ink-soft">{dateTime(item.createdAtUtc)}</span>
@@ -618,7 +696,7 @@ export default function MDash() {
                 </ul>
               ) : (
                 <div className="py-12 text-center text-sm text-ink-soft">
-                  Không có tin tuyển dụng hoặc báo cáo mới cần xử lý.
+                  Không có tác vụ nào đang chờ xử lý trong mục đã chọn.
                 </div>
               )}
             </Panel>

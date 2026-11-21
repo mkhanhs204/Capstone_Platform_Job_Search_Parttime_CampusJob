@@ -1620,7 +1620,7 @@ function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: (
             {serverError}
           </p>
         )}
-        <Field label="Tên đăng nhập *" className="!px-3.5 !py-2.5 !text-sm" value={f.username} onChange={(x) => handleFieldChange("username", x.target.value)} onBlur={() => handleFieldBlur("username")} error={e.username} />
+        <Field label="Tên đăng nhập" className="!px-3.5 !py-2.5 !text-sm" value={f.username} readOnly />
         <Field label="Họ và tên *" className="!px-3.5 !py-2.5 !text-sm" value={f.name} onChange={(x) => handleFieldChange("name", x.target.value)} onBlur={() => handleFieldBlur("name")} error={e.name} />
         <Field label="Email *" type="email" className="!px-3.5 !py-2.5 !text-sm" value={f.email} onChange={(x) => handleFieldChange("email", x.target.value)} onBlur={() => handleFieldBlur("email")} error={e.email} />
         <Field label="Số điện thoại" className="!px-3.5 !py-2.5 !text-sm" value={f.phone} onChange={(x) => handleFieldChange("phone", x.target.value)} onBlur={() => handleFieldBlur("phone")} error={e.phone} />
