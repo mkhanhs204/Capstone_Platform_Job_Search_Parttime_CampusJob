@@ -558,7 +558,7 @@ class RecruiterProvider extends ChangeNotifier {
                 fallbackJobTitle: jobTitle))
             .toList();
       } else {
-        if (_myJobs.isEmpty) {
+        if (_myJobs.isEmpty || _myJobs.every((j) => j.totalApplications == 0)) {
           await fetchMyJobs();
         }
         final activeJobs = _myJobs.where((j) => j.totalApplications > 0).take(6);

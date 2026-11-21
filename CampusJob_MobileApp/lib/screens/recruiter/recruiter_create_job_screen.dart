@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../widgets/recruiter_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'recruiter_packages_screen.dart';
@@ -955,9 +956,22 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     final effectiveSalaryType = _coerceSalaryType(_jobType, _salaryType);
 
     return Scaffold(
+      backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
+        backgroundColor: RecruiterPalette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: RecruiterPalette.border),
+        ),
         title: Text(
           _isEditing ? 'Chỉnh sửa tin tuyển dụng' : 'Đăng tin tuyển dụng mới',
+          style: const TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: RecruiterPalette.ink,
+          ),
         ),
       ),
       body: SingleChildScrollView(

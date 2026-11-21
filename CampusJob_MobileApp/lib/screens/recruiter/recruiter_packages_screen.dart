@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -8,6 +9,7 @@ import '../../core/utils/external_url_opener.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/recruiter_ui_kit.dart';
 import '../../widgets/status_badge.dart';
 
 class RecruiterPackagesScreen extends StatefulWidget {
@@ -235,7 +237,24 @@ class _RecruiterPackagesScreenState extends State<RecruiterPackagesScreen> {
     final quota = rec.quota;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Gói dịch vụ & Thanh toán')),
+      backgroundColor: RecruiterPalette.canvas,
+      appBar: AppBar(
+        backgroundColor: RecruiterPalette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: RecruiterPalette.border),
+        ),
+        title: const Text(
+          'Gói dịch vụ & Thanh toán',
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: RecruiterPalette.ink,
+          ),
+        ),
+      ),
       body: RefreshIndicator(
         onRefresh: () async {
           await rec.fetchRecruiterProfile();
@@ -243,124 +262,244 @@ class _RecruiterPackagesScreenState extends State<RecruiterPackagesScreen> {
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           child: ResponsiveContainer(
             maxWidth: 960,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Card(
-                  color: AppColors.navy,
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.confirmation_number_rounded,
-                            color: AppColors.sun, size: 32),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Hạn mức còn lại hiện tại',
-                                style: TextStyle(
-                                    color: Colors.white70, fontSize: 12.5),
+                RecruiterSurfaceCard(
+                  padding: const EdgeInsets.all(16),
+                  radius: 16,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            CupertinoIcons.ticket,
+                            size: 18,
+                            color: RecruiterPalette.inkSecondary,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Hạn mức còn lại hiện tại',
+                              style: TextStyle(
+                                color: RecruiterPalette.ink,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${quota?.normalPostsRemaining ?? 0} tin thường  •  ${quota?.urgentPostsRemaining ?? 0} tin tuyển gấp',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: RecruiterPalette.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(11),
+                          border:
+                              Border.all(color: RecruiterPalette.borderSubtle),
+                        ),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Tin thường',
+                                      style: TextStyle(
+                                        color: RecruiterPalette.inkSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${quota?.normalPostsRemaining ?? 0} lượt',
+                                      style: const TextStyle(
+                                        color: RecruiterPalette.brand,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const VerticalDivider(
+                                width: 24,
+                                thickness: 1,
+                                color: RecruiterPalette.border,
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Tin tuyển gấp',
+                                      style: TextStyle(
+                                        color: RecruiterPalette.inkSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${quota?.urgentPostsRemaining ?? 0} lượt',
+                                      style: const TextStyle(
+                                        color: RecruiterPalette.orange,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Các gói đăng tin CampusJob',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                const SizedBox(height: 22),
+                const RecruiterSectionHeader(
+                  title: 'Các gói đăng tin CampusJob',
                 ),
                 const SizedBox(height: 10),
                 if (rec.isLoadingPackages)
                   const Center(child: CircularProgressIndicator())
                 else if (rec.packages.isEmpty)
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('Hiện chưa có gói đăng tin nào đang mở bán.'),
+                  const RecruiterSurfaceCard(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Hiện chưa có gói đăng tin nào đang mở bán.',
+                      style: TextStyle(color: RecruiterPalette.inkSecondary),
                     ),
                   )
                 else
                   ...rec.packages.map(
-                    (pkg) => Card(
+                    (pkg) => RecruiterSurfaceCard(
                       margin: const EdgeInsets.only(bottom: 12),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    pkg.name,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Text(
-                                  CurrencyFormatter.format(pkg.price),
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  pkg.name,
                                   style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.navy,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: RecruiterPalette.ink,
                                   ),
                                 ),
-                              ],
-                            ),
-                            if (pkg.description != null &&
-                                pkg.description!.isNotEmpty) ...[
-                              const SizedBox(height: 6),
+                              ),
+                              const SizedBox(width: 10),
                               Text(
-                                pkg.description!,
+                                CurrencyFormatter.format(pkg.price),
                                 style: const TextStyle(
-                                    fontSize: 13,
-                                    color: AppColors.textSecondary),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: RecruiterPalette.brandDark,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
                               ),
                             ],
-                            const SizedBox(height: 8),
+                          ),
+                          if (pkg.description != null &&
+                              pkg.description!.isNotEmpty) ...[
+                            const SizedBox(height: 6),
                             Text(
-                              'Cộng ${pkg.normalPostLimit ?? 0} tin thường • ${pkg.urgentPostLimit ?? 0} tin gấp',
+                              pkg.description!,
                               style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed: rec.isSubmitting
-                                    ? null
-                                    : () => _buyPackage(pkg.id),
-                                child: const Text('Mua qua PayOS'),
+                                fontSize: 13,
+                                color: RecruiterPalette.inkSecondary,
+                                height: 1.4,
                               ),
                             ),
                           ],
-                        ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 14,
+                            runSpacing: 6,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    CupertinoIcons.checkmark_alt,
+                                    size: 15,
+                                    color: RecruiterPalette.success,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '+${pkg.normalPostLimit ?? 0} tin thường',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: RecruiterPalette.ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    CupertinoIcons.checkmark_alt,
+                                    size: 15,
+                                    color: RecruiterPalette.brand,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '+${pkg.urgentPostLimit ?? 0} tin tuyển gấp',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: RecruiterPalette.ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: RecruiterPalette.brand,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: rec.isSubmitting
+                                  ? null
+                                  : () => _buyPackage(pkg.id),
+                              child: const Text(
+                                'Mua qua PayOS',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
