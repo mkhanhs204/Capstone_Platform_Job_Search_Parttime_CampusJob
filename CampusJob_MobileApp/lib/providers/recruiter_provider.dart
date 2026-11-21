@@ -309,6 +309,7 @@ class RecruiterProvider extends ChangeNotifier {
     List<Map<String, dynamic>> recurringShifts = const [],
     List<Map<String, dynamic>> candidateCriteria = const [],
     File? coverImageFile,
+    bool removeExistingCover = false,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -348,6 +349,8 @@ class RecruiterProvider extends ChangeNotifier {
         }
         if (coverImageFile != null) {
           await uploadJobCover(jobId, coverImageFile);
+        } else if (removeExistingCover) {
+          await removeJobCover(jobId);
         }
         await fetchMyJobs();
         await fetchDashboard();
@@ -376,7 +379,21 @@ class RecruiterProvider extends ChangeNotifier {
         data: formData,
       );
       return res.statusCode == 200;
-    } catch (_) {
+    } catch (e) {
+      _errorMessage = 'Tải ảnh bìa thất bại: ${ApiClient.extractErrorMessage(e)}';
+      return false;
+    }
+  }
+
+  /// Xóa ảnh bìa tin tuyển dụng (DELETE /api/jobs/{jobId}/cover-image)
+  Future<bool> removeJobCover(int jobId) async {
+    try {
+      final res = await _dio.delete(
+        ApiEndpoints.recruiterJobCover(jobId),
+      );
+      return res.statusCode == 200 || res.statusCode == 204;
+    } catch (e) {
+      _errorMessage = 'Xóa ảnh bìa thất bại: ${ApiClient.extractErrorMessage(e)}';
       return false;
     }
   }

@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/camera_service.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
@@ -30,7 +32,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
 
   // SpecificShift & RecurringShift inputs
   final _shiftDateController = TextEditingController(
-    text: _toIsoDate(DateTime.now().add(const Duration(days: 2))),
+    text: _toIsoDate(DateTime.now().add(const Duration(days: 3))),
   );
   final _recurEndDateController = TextEditingController(
     text: _toIsoDate(DateTime.now().add(const Duration(days: 30))),
@@ -43,7 +45,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     text: _toIsoDate(DateTime.now().add(const Duration(days: 14))),
   );
   final _expiredDateController = TextEditingController(
-    text: _toIsoDate(DateTime.now().add(const Duration(days: 7))),
+    text: _toIsoDate(DateTime.now().add(const Duration(days: 2))),
   );
   final _expiredTimeController = TextEditingController(text: '23:59');
 
@@ -59,6 +61,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   final List<Map<String, dynamic>> _shifts = [];
   final List<Map<String, dynamic>> _recurringShifts = [];
   final List<Map<String, dynamic>> _criteria = [];
+
+  File? _coverImageFile;
+  String? _existingCoverImageUrl;
+  bool _removeExistingCover = false;
 
   bool get _isEditing => widget.editingJob != null;
   bool get _isOpenEditing =>
@@ -136,6 +142,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     super.initState();
     final job = widget.editingJob;
     if (job != null) {
+      _existingCoverImageUrl = job.coverImageUrl;
       _titleController.text = job.title;
       _descriptionController.text = job.description;
       _requirementsController.text = job.requirements ?? '';
@@ -322,16 +329,16 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       return false;
     }
     final vac = int.tryParse(_vacanciesController.text.trim()) ?? 0;
-    if (vac < 1 || vac > 100) {
-      _showNotice('Số người cần tuyển mỗi ca phải từ 1 đến 100.');
+    if (vac < 1 || vac > 20) {
+      _showNotice('Số người cần tuyển mỗi ca phải từ 1 đến 20.');
       return false;
     }
     return true;
   }
 
   void _addShift() {
-    if (_shifts.length >= 50) {
-      _showNotice('Mỗi tin chỉ thiết lập tối đa 50 ca làm việc.');
+    if (_shifts.length >= 10) {
+      _showNotice('Mỗi tin chỉ thiết lập tối đa 10 ca làm việc.');
       return;
     }
     if (!_validateShiftInputs()) return;
@@ -341,14 +348,14 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         'workDate': _shiftDateController.text.trim(),
         'startTime': _normalizeTimeHHmmss(_shiftStartController.text),
         'endTime': _normalizeTimeHHmmss(_shiftEndController.text),
-        'vacancies': vac.clamp(1, 100),
+        'vacancies': vac.clamp(1, 20),
       });
     });
   }
 
   void _addRecurringShift() {
-    if (_recurringShifts.length >= 20) {
-      _showNotice('Mỗi tin chỉ thiết lập tối đa 20 nhóm ca lặp lại.');
+    if (_recurringShifts.length >= 10) {
+      _showNotice('Mỗi tin chỉ thiết lập tối đa 10 nhóm ca lặp lại.');
       return;
     }
     if (_recurDays.isEmpty) {
@@ -373,7 +380,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         'endTime': _normalizeTimeHHmmss(_shiftEndController.text),
         'startDate': _shiftDateController.text.trim(),
         'endDate': _recurEndDateController.text.trim(),
-        'vacancies': vac.clamp(1, 100),
+        'vacancies': vac.clamp(1, 20),
       });
     });
   }
@@ -451,8 +458,13 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _expiredDateController.text,
       _expiredTimeController.text,
     );
-    if (expiredAt == null || !expiredAt.isAfter(DateTime.now())) {
+    final now = DateTime.now();
+    if (expiredAt == null || !expiredAt.isAfter(now)) {
       _showNotice('Hạn đóng nhận hồ sơ phải nằm trong tương lai.');
+      return;
+    }
+    if (expiredAt.isAfter(now.add(const Duration(days: 60)))) {
+      _showNotice('Hạn nhận hồ sơ không được vượt quá 60 ngày kể từ hôm nay.');
       return;
     }
 
@@ -469,7 +481,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
 
     final salary = num.tryParse(_salaryController.text.trim()) ?? 0;
     final vacancies =
-        (int.tryParse(_vacanciesController.text.trim()) ?? 1).clamp(1, 100);
+        (int.tryParse(_vacanciesController.text.trim()) ?? 1).clamp(1, 20);
 
     final shiftsPayload = _jobType == 1
         ? (_shifts.isNotEmpty
@@ -503,12 +515,50 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
               ])
         : <Map<String, dynamic>>[];
 
+    final expiredDateOnly =
+        DateTime(expiredAt.year, expiredAt.month, expiredAt.day);
+    if (_jobType == 1 && shiftsPayload.isNotEmpty) {
+      final shiftDates = shiftsPayload
+          .map((s) => DateTime.tryParse(s['workDate'].toString()))
+          .whereType<DateTime>()
+          .toList()
+        ..sort();
+      if (shiftDates.isNotEmpty && expiredDateOnly.isAfter(shiftDates.first)) {
+        _showNotice(
+          'Hạn nhận hồ sơ không được sau ngày làm việc sớm nhất (${_formatDisplayDate(_toIsoDate(shiftDates.first))}).',
+        );
+        return;
+      }
+    } else if (_jobType == 2 && recurringPayload.isNotEmpty) {
+      final startDates = recurringPayload
+          .map((r) => DateTime.tryParse(r['startDate'].toString()))
+          .whereType<DateTime>()
+          .toList()
+        ..sort();
+      if (startDates.isNotEmpty && expiredDateOnly.isAfter(startDates.first)) {
+        _showNotice(
+          'Hạn nhận hồ sơ không được sau ngày bắt đầu lịch lặp sớm nhất (${_formatDisplayDate(_toIsoDate(startDates.first))}).',
+        );
+        return;
+      }
+    }
+
     final provider = context.read<RecruiterProvider>();
     final resolvedAddress =
         _isRemote ? 'Làm việc trực tuyến (Online)' : _addressController.text;
     final resolvedDeadline = _jobType == 3
         ? _parseLocalDateTime(_deadlineController.text, '23:59')
         : null;
+    if (_jobType == 3) {
+      if (resolvedDeadline == null || !resolvedDeadline.isAfter(now)) {
+        _showNotice('Hạn bàn giao dự án phải nằm trong tương lai.');
+        return;
+      }
+      if (expiredAt.isAfter(resolvedDeadline)) {
+        _showNotice('Hạn nhận hồ sơ không được sau hạn bàn giao dự án.');
+        return;
+      }
+    }
 
     final bool ok;
     if (_isEditing) {
@@ -531,6 +581,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         shifts: shiftsPayload,
         recurringShifts: recurringPayload,
         candidateCriteria: _criteria,
+        coverImageFile: _coverImageFile,
+        removeExistingCover: _removeExistingCover,
       );
     } else {
       ok = await provider.createJobPosting(
@@ -551,6 +603,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         shifts: shiftsPayload,
         recurringShifts: recurringPayload,
         candidateCriteria: _criteria,
+        coverImageFile: _coverImageFile,
       );
     }
 
@@ -636,6 +689,189 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     return nums.map((n) => names[n] ?? 'T$n').join(', ');
   }
 
+  void _pickCoverImage() async {
+    final file = await CameraService().pickFromGallery();
+    if (file != null) {
+      setState(() {
+        _coverImageFile = file;
+        _removeExistingCover = false;
+      });
+    }
+  }
+
+  void _removeCoverImage() {
+    setState(() {
+      _coverImageFile = null;
+      _existingCoverImageUrl = null;
+      _removeExistingCover = true;
+    });
+  }
+
+  Widget _buildCoverImageSection() {
+    final hasImage = _coverImageFile != null ||
+        (_existingCoverImageUrl != null && _existingCoverImageUrl!.isNotEmpty);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text(
+              'Ảnh bìa tin tuyển dụng',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text(
+              '(Tùy chọn)',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const Spacer(),
+            if (hasImage)
+              TextButton.icon(
+                onPressed: _removeCoverImage,
+                icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.error),
+                label: const Text(
+                  'Xóa ảnh',
+                  style: TextStyle(color: AppColors.error, fontSize: 12.5),
+                ),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (_coverImageFile != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
+                Image.file(
+                  _coverImageFile!,
+                  height: 180,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
+                Positioned(
+                  bottom: 10,
+                  right: 10,
+                  child: ElevatedButton.icon(
+                    onPressed: _pickCoverImage,
+                    icon: const Icon(Icons.photo_library_outlined, size: 16),
+                    label: const Text('Thay đổi', style: TextStyle(fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.black.withValues(alpha: 0.7),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else if (_existingCoverImageUrl != null && _existingCoverImageUrl!.isNotEmpty) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
+                Image.network(
+                  _existingCoverImageUrl!,
+                  height: 180,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    height: 140,
+                    color: AppColors.mist,
+                    child: const Center(
+                      child: Icon(Icons.broken_image_outlined, size: 36, color: AppColors.textMuted),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 10,
+                  right: 10,
+                  child: ElevatedButton.icon(
+                    onPressed: _pickCoverImage,
+                    icon: const Icon(Icons.photo_library_outlined, size: 16),
+                    label: const Text('Thay đổi', style: TextStyle(fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.black.withValues(alpha: 0.7),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else ...[
+          InkWell(
+            onTap: _pickCoverImage,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              height: 120,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: AppColors.mist.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.border,
+                  width: 1.2,
+                  style: BorderStyle.solid,
+                ),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: 26,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Nhấn để chọn ảnh bìa (JPEG, PNG, WebP)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Dung lượng tối đa 5MB • Giúp tin nổi bật hơn',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rec = context.watch<RecruiterProvider>();
@@ -699,6 +935,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         ),
                       ),
                     ],
+                    _buildCoverImageSection(),
+                    const SizedBox(height: 16),
                     CustomTextField(
                       controller: _titleController,
                       label: 'Tiêu đề công việc',
@@ -916,7 +1154,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               ],
                               validator: (v) {
                                 final n = int.tryParse(v?.trim() ?? '') ?? 0;
-                                if (n < 1 || n > 100) return 'Từ 1 - 100';
+                                if (n < 1 || n > 20) return 'Từ 1 - 20';
                                 return null;
                               },
                             ),
@@ -1079,7 +1317,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               ],
                               validator: (v) {
                                 final n = int.tryParse(v?.trim() ?? '') ?? 0;
-                                if (n < 1 || n > 100) return '1 - 100';
+                                if (n < 1 || n > 20) return '1 - 20';
                                 return null;
                               },
                             ),
@@ -1191,7 +1429,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               ],
                               validator: (v) {
                                 final n = int.tryParse(v?.trim() ?? '') ?? 0;
-                                if (n < 1 || n > 100) return 'Từ 1 - 100';
+                                if (n < 1 || n > 20) return 'Từ 1 - 20';
                                 return null;
                               },
                             ),

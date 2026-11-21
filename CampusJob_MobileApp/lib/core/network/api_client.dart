@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import '../constants/api_endpoints.dart';
 import '../storage/secure_storage.dart';
+import 'error_localizer.dart';
 
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
@@ -14,9 +15,9 @@ class ApiClient {
     dio = Dio(
       BaseOptions(
         baseUrl: ApiEndpoints.defaultBaseUrl,
-        connectTimeout: const Duration(seconds: 5), // Giảm từ 15s xuống 5s để không bị treo lâu
-        receiveTimeout: const Duration(seconds: 5),
-        sendTimeout: const Duration(seconds: 5),
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 30),
+        sendTimeout: const Duration(seconds: 15),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -79,20 +80,7 @@ class ApiClient {
   }
 
   static String _localizeBackendErrorMessage(String raw, {int? appCode}) {
-    final trimmed = raw.trim();
-    final lower = trimmed.toLowerCase();
-    if (appCode == 1005 ||
-        lower.contains('not activated') ||
-        lower.contains('verify your account')) {
-      return 'Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email để xác thực OTP.';
-    }
-    if (lower.contains('invalid credentials') ||
-        lower.contains('invalid username or password') ||
-        lower.contains('invalid email or password') ||
-        lower.contains('wrong password')) {
-      return 'Tài khoản hoặc mật khẩu không chính xác.';
-    }
-    return trimmed;
+    return ErrorLocalizer.localize(raw, appCode: appCode);
   }
 
   void _setupInterceptors() {
@@ -113,7 +101,9 @@ class ApiClient {
         onError: (DioException error, handler) async {
           // Xử lý tự động refresh token khi gặp 401 (trừ các endpoint xác thực/đăng nhập)
           if (error.response?.statusCode == 401 &&
-              !_shouldSkipAuthRefresh(error.requestOptions.path)) {
+              !_shouldSkipAuthRefresh(error.requestOptions.path) &&
+              error.requestOptions.extra['_authRetried'] != true) {
+            String? newAccessToken;
             try {
               final refreshToken = await _storage.getRefreshToken();
               if (refreshToken != null && refreshToken.isNotEmpty) {
@@ -126,7 +116,7 @@ class ApiClient {
                 if (refreshResponse.statusCode == 200 &&
                     refreshResponse.data != null) {
                   final body = _decodeErrorPayload(refreshResponse.data);
-                  final newAccessToken = body != null
+                  newAccessToken = body != null
                       ? _lookupCaseInsensitive(body, ['accessToken'])?.toString()
                       : null;
                   final newRefreshToken = body != null
@@ -138,25 +128,40 @@ class ApiClient {
                     if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
                       await _storage.saveRefreshToken(newRefreshToken);
                     }
-
-                    // Retry request ban đầu
-                    final opts = error.requestOptions;
-                    opts.headers['Authorization'] = 'Bearer $newAccessToken';
-                    final cloneReq = await dio.request(
-                      opts.path,
-                      options: Options(
-                        method: opts.method,
-                        headers: opts.headers,
-                      ),
-                      data: opts.data,
-                      queryParameters: opts.queryParameters,
-                    );
-                    return handler.resolve(cloneReq);
                   }
                 }
               }
             } catch (_) {
+              // Chỉ xóa phiên khi bản thân refresh-token thất bại
               await _storage.clearAuthSession();
+              return handler.next(error);
+            }
+
+            if (newAccessToken != null && newAccessToken.isNotEmpty) {
+              try {
+                // Retry request ban đầu với token mới (lỗi nghiệp vụ 4xx/5xx của request này không được xóa phiên)
+                final opts = error.requestOptions;
+                final retryHeaders = Map<String, dynamic>.from(opts.headers);
+                retryHeaders['Authorization'] = 'Bearer $newAccessToken';
+                final retryExtra = Map<String, dynamic>.from(opts.extra);
+                retryExtra['_authRetried'] = true;
+                final cloneReq = await dio.request(
+                  opts.path,
+                  options: Options(
+                    method: opts.method,
+                    headers: retryHeaders,
+                    extra: retryExtra,
+                    contentType: opts.contentType,
+                    responseType: opts.responseType,
+                    listFormat: opts.listFormat,
+                  ),
+                  data: opts.data,
+                  queryParameters: opts.queryParameters,
+                );
+                return handler.resolve(cloneReq);
+              } on DioException catch (retryError) {
+                return handler.next(retryError);
+              }
             }
           }
           return handler.next(error);
@@ -175,14 +180,6 @@ class ApiClient {
             ? rawAppCode.toInt()
             : int.tryParse(rawAppCode?.toString() ?? '');
 
-        final message = _lookupCaseInsensitive(dataMap, ['message', 'detail']);
-        if (message != null && message.toString().trim().isNotEmpty) {
-          return _localizeBackendErrorMessage(
-            message.toString(),
-            appCode: appCode,
-          );
-        }
-
         final errorsObj = _lookupCaseInsensitive(dataMap, ['errors']);
         if (errorsObj is Map && errorsObj.values.isNotEmpty) {
           final firstErrorList = errorsObj.values.firstOrNull;
@@ -192,6 +189,14 @@ class ApiClient {
               appCode: appCode,
             );
           }
+        }
+
+        final message = _lookupCaseInsensitive(dataMap, ['message', 'detail']);
+        if (message != null && message.toString().trim().isNotEmpty) {
+          return _localizeBackendErrorMessage(
+            message.toString(),
+            appCode: appCode,
+          );
         }
 
         final title = _lookupCaseInsensitive(dataMap, ['title']);
@@ -218,14 +223,17 @@ class ApiClient {
             }
             return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
           }
+          if (code == 400) return 'Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại.';
           if (code == 403) return 'Bạn không có quyền thực hiện chức năng này.';
           if (code == 404) return 'Không tìm thấy dữ liệu yêu cầu.';
+          if (code == 409) return 'Dữ liệu đang bị xung đột hoặc vừa thay đổi. Vui lòng tải lại.';
+          if (code == 429) return 'Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.';
           if (code == 500) return 'Máy chủ gặp sự cố nội bộ. Vui lòng thử lại sau.';
           return 'Yêu cầu không thành công (Mã lỗi: $code).';
         default:
-          return 'Đã xảy ra lỗi mạng bất ngờ.';
+          return 'Đã xảy ra lỗi mạng bất ngờ. Vui lòng thử lại.';
       }
     }
-    return error.toString();
+    return ErrorLocalizer.localize(error.toString());
   }
 }

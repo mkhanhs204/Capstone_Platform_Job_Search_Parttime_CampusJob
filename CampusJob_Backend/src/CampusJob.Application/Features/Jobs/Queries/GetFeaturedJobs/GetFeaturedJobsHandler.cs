@@ -79,6 +79,7 @@ public class GetFeaturedJobsHandler
             ) {
                 JobType = job.JobType,
                 IsRemote = job.IsRemote,
+                CoverImageUrl = job.CoverImageUrl,
                 Deadline = CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline),
                 SalaryType = job.SalaryType,
                 IsCompanyVerified = job.Recruiter?.IsVerified ?? false,
