@@ -379,7 +379,33 @@ class ApplicationProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Gửi báo cáo vi phạm (/api/reports) cho JOB / COMMUNITY_POST / USER
+  static int _reportTargetTypeToInt(String targetType) {
+    switch (targetType.trim().toUpperCase()) {
+      case '0':
+      case 'USER':
+        return 0;
+      case '1':
+      case 'JOB':
+        return 1;
+      case '2':
+      case 'APPLICATION':
+        return 2;
+      case '3':
+      case 'REVIEW':
+        return 3;
+      case '4':
+      case 'POST':
+      case 'COMMUNITY_POST':
+        return 4;
+      case '5':
+      case 'COMMENT':
+        return 5;
+      default:
+        return 4;
+    }
+  }
+
+  /// Gửi báo cáo vi phạm (/api/reports) cho USER / JOB / APPLICATION / REVIEW / POST / COMMENT
   Future<bool> submitReport({
     required String targetType,
     required String targetId,
@@ -393,8 +419,8 @@ class ApplicationProvider extends ChangeNotifier {
       final response = await _dio.post(
         ApiEndpoints.reports,
         data: {
-          'targetType': targetType,
-          'targetId': targetId,
+          'targetType': _reportTargetTypeToInt(targetType),
+          'targetId': targetId.trim(),
           'reason': reason.trim(),
         },
       );

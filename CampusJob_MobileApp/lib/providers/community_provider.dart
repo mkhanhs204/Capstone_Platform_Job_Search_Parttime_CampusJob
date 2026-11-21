@@ -19,6 +19,8 @@ class CommunityProvider extends ChangeNotifier {
   bool _isLoadingComments = false;
   bool _isSubmitting = false;
   String? _errorMessage;
+  String? _lastCreateMessage;
+  String? _lastModerationStatus;
 
   List<CommunityPost> get posts => _posts;
   List<CommunityComment> get comments => _comments;
@@ -27,12 +29,16 @@ class CommunityProvider extends ChangeNotifier {
   bool get isLoadingComments => _isLoadingComments;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
+  String? get lastCreateMessage => _lastCreateMessage;
+  String? get lastModerationStatus => _lastModerationStatus;
 
   void clearState() {
     _posts = [];
     _comments = [];
     _selectedPost = null;
     _errorMessage = null;
+    _lastCreateMessage = null;
+    _lastModerationStatus = null;
     notifyListeners();
   }
 
@@ -96,52 +102,153 @@ class CommunityProvider extends ChangeNotifier {
     }
   }
 
-  /// Đăng bài viết mới (upload ảnh lên /upload-image trước nếu có, rồi POST JSON)
+  static int _postTypeToInt(String postType) {
+    switch (postType.trim().toUpperCase()) {
+      case '0':
+      case 'EXPERIENCE':
+        return 0;
+      case '1':
+      case 'TIP':
+        return 1;
+      case '2':
+      case 'WARNING':
+        return 2;
+      default:
+        return 1;
+    }
+  }
+
+  static DioMediaType? _imageMediaTypeFor(String fileName) {
+    final ext = fileName.contains('.')
+        ? fileName.split('.').last.trim().toLowerCase()
+        : '';
+    switch (ext) {
+      case 'jpg':
+      case 'jpeg':
+        return DioMediaType('image', 'jpeg');
+      case 'png':
+        return DioMediaType('image', 'png');
+      case 'webp':
+        return DioMediaType('image', 'webp');
+      case 'gif':
+        return DioMediaType('image', 'gif');
+      default:
+        return null;
+    }
+  }
+
+  static String _escapeHtml(String text) {
+    return text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+  }
+
+  /// Đăng bài viết mới (upload ảnh lên /upload-image trước nếu có, rồi POST JSON chuẩn BE & Web)
   Future<bool> createPost({
     String? title,
     required String content,
-    String postType = 'EXPERIENCE',
+    String postType = 'TIP',
     File? imageFile,
+    List<File> imageFiles = const [],
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
+    _lastCreateMessage = null;
+    _lastModerationStatus = null;
     notifyListeners();
 
     try {
-      String finalContent = content.trim();
+      String trimmedContent = content.trim();
       if (title != null && title.trim().isNotEmpty) {
-        finalContent = '${title.trim()}\n\n$finalContent';
+        trimmedContent = '${title.trim()}\n\n$trimmedContent';
       }
 
-      if (imageFile != null) {
-        final fileName = imageFile.path.split(Platform.pathSeparator).last;
+      final allImages = <File>[
+        if (imageFile != null) imageFile,
+        ...imageFiles,
+      ];
+
+      final uploadedUrls = <String>[];
+      for (final file in allImages) {
+        final fileName = file.path.split(Platform.pathSeparator).last;
+        final mediaType = _imageMediaTypeFor(fileName);
+        if (mediaType == null) {
+          _errorMessage = 'Chỉ hỗ trợ định dạng ảnh JPEG, PNG, WEBP và GIF.';
+          _isSubmitting = false;
+          notifyListeners();
+          return false;
+        }
+        final fileSize = await file.length();
+        if (fileSize > 5 * 1024 * 1024) {
+          _errorMessage = 'Dung lượng mỗi ảnh tối đa là 5 MB.';
+          _isSubmitting = false;
+          notifyListeners();
+          return false;
+        }
+
         final formData = FormData.fromMap({
           'File': await MultipartFile.fromFile(
-            imageFile.path,
+            file.path,
             filename: fileName,
+            contentType: mediaType,
           ),
         });
         final imgRes = await _dio.post(
           ApiEndpoints.uploadPostImage,
           data: formData,
+          options: Options(
+            sendTimeout: const Duration(seconds: 45),
+            receiveTimeout: const Duration(seconds: 45),
+          ),
         );
         final imgUrl = (imgRes.data is Map<String, dynamic>)
             ? (imgRes.data['imageUrl'] ?? imgRes.data['ImageUrl'])?.toString()
             : null;
         if (imgUrl != null && imgUrl.isNotEmpty) {
-          finalContent = '$finalContent\n\n$imgUrl';
+          uploadedUrls.add(imgUrl);
         }
+      }
+
+      String finalContent;
+      if (uploadedUrls.isNotEmpty) {
+        final paragraphs = trimmedContent
+            .split('\n')
+            .map((line) => _escapeHtml(line))
+            .join('<br>');
+        final imgTags = uploadedUrls
+            .map((url) =>
+                '<p><img src="${_escapeHtml(url)}" alt="Ảnh đính kèm" /></p>')
+            .join();
+        finalContent = '<p>$paragraphs</p>$imgTags';
+      } else {
+        finalContent = trimmedContent;
       }
 
       final response = await _dio.post(
         ApiEndpoints.communityPosts,
         data: {
           'content': finalContent,
-          'type': postType,
+          'type': _postTypeToInt(postType),
         },
+        options: Options(
+          sendTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 60),
+        ),
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
+        if (response.data is Map<String, dynamic>) {
+          final data = response.data as Map<String, dynamic>;
+          _lastModerationStatus =
+              (data['moderationStatus'] ?? data['ModerationStatus'])
+                  ?.toString()
+                  .toUpperCase();
+          _lastCreateMessage =
+              (data['message'] ?? data['Message'])?.toString().trim();
+        }
         _isSubmitting = false;
         notifyListeners();
         await fetchPosts();

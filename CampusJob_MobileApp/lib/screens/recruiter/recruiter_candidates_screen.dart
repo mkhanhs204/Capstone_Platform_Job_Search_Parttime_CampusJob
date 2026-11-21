@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -7,7 +8,7 @@ import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/filter_dropdown_bar.dart';
+import '../../widgets/recruiter_ui_kit.dart';
 import '../../widgets/status_badge.dart';
 import 'recruiter_candidate_detail_screen.dart';
 
@@ -40,18 +41,24 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
   final Set<String> _expandedGroupKeys = <String>{};
   bool? _showAdvancedFiltersOverride;
 
-  static const List<FilterDropdownOption> _statusFilters = [
-    FilterDropdownOption('ALL', 'Tất cả'),
-    FilterDropdownOption('PENDING', 'Chờ duyệt'),
-    FilterDropdownOption('OFFERED', 'Đã gửi lời mời'),
-    FilterDropdownOption('CONFIRMED', 'Đã xác nhận'),
-    FilterDropdownOption('COMPLETED', 'Hoàn thành'),
-    FilterDropdownOption('NO_SHOW', 'Vắng mặt'),
-    FilterDropdownOption('REJECTED', 'Không phù hợp'),
-    FilterDropdownOption('DECLINED', 'Ứng viên từ chối'),
-    FilterDropdownOption('OFFER_EXPIRED', 'Hết hạn lời mời'),
-    FilterDropdownOption('WITHDRAWN', 'Đã rút đơn'),
-    FilterDropdownOption('CANCELLED_CONFLICT', 'Trùng lịch'),
+  static const List<({String key, String label})> _statusFilters = [
+    (key: 'ALL', label: 'Tất cả'),
+    (key: 'PENDING', label: 'Chờ duyệt'),
+    (key: 'OFFERED', label: 'Đã gửi lời mời'),
+    (key: 'CONFIRMED', label: 'Đã xác nhận'),
+    (key: 'COMPLETED', label: 'Hoàn thành'),
+    (key: 'NO_SHOW', label: 'Vắng mặt'),
+    (key: 'REJECTED', label: 'Không phù hợp'),
+    (key: 'DECLINED', label: 'Ứng viên từ chối'),
+    (key: 'OFFER_EXPIRED', label: 'Hết hạn lời mời'),
+    (key: 'WITHDRAWN', label: 'Đã rút đơn'),
+    (key: 'CANCELLED_CONFLICT', label: 'Trùng lịch'),
+  ];
+
+  static const List<({String key, String label})> _sortOptions = [
+    (key: 'NEWEST', label: 'Mới nhất'),
+    (key: 'AI_SCORE', label: 'Điểm AI cao nhất'),
+    (key: 'RATING', label: 'Đánh giá cao nhất'),
   ];
 
   @override
@@ -72,9 +79,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
 
   Future<void> _loadData() async {
     final rec = context.read<RecruiterProvider>();
-    if (rec.myJobs.isEmpty) {
-      await rec.fetchMyJobs();
-    }
+    await rec.fetchMyJobs();
     if (_selectedJobId != null) {
       await Future.wait([
         rec.fetchJobManageDetail(_selectedJobId!),
@@ -325,89 +330,213 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
         : const <RecruiterJobShiftDetailDto>[];
 
     return Scaffold(
+      backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
-        title: Text(widget.initialJobTitle != null
-            ? 'Ứng viên: ${widget.initialJobTitle}'
-            : 'Quản lý Ứng viên'),
+        backgroundColor: RecruiterPalette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: RecruiterPalette.border),
+        ),
+        title: Text(
+          widget.initialJobTitle != null
+              ? 'Ứng viên: ${widget.initialJobTitle}'
+              : 'Quản lý ứng viên',
+          style: const TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: RecruiterPalette.ink,
+          ),
+        ),
       ),
       body: ResponsiveContainer(
         maxWidth: 1040,
         child: Column(
           children: [
-            if (widget.initialJobId == null && rec.myJobs.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: DropdownButtonFormField<int?>(
-                  initialValue: _selectedJobId,
-                  dropdownColor: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  decoration: const InputDecoration(
-                    labelText: 'Lọc theo tin tuyển dụng',
-                    prefixIcon: Icon(Icons.work_outline_rounded),
-                  ),
-                  items: [
-                    const DropdownMenuItem<int?>(
-                      value: null,
-                      child: Text('Tất cả tin có ứng viên'),
-                    ),
-                    ...rec.myJobs.map(
-                      (j) => DropdownMenuItem<int?>(
-                        value: j.id,
-                        child: Text(
-                          '${j.title} (${j.totalApplications})',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+            Container(
+              decoration: const BoxDecoration(
+                color: RecruiterPalette.surface,
+                border: Border(
+                  bottom: BorderSide(color: RecruiterPalette.border),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 42,
+                          child: TextField(
+                            controller: _searchController,
+                            style: const TextStyle(fontSize: 13.5),
+                            decoration: InputDecoration(
+                              hintText: 'Tìm ứng viên theo tên...',
+                              hintStyle: const TextStyle(
+                                fontSize: 13.5,
+                                color: RecruiterPalette.inkMuted,
+                              ),
+                              filled: true,
+                              fillColor: RecruiterPalette.surfaceSubtle,
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 0),
+                              prefixIcon: const Icon(
+                                CupertinoIcons.search,
+                                size: 17,
+                                color: RecruiterPalette.inkMuted,
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 38,
+                                minHeight: 42,
+                              ),
+                              suffixIcon: _searchController.text.isNotEmpty
+                                  ? IconButton(
+                                      padding: EdgeInsets.zero,
+                                      icon: const Icon(
+                                        CupertinoIcons.xmark_circle_fill,
+                                        size: 16,
+                                        color: RecruiterPalette.inkMuted,
+                                      ),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() {});
+                                        _reloadCandidates();
+                                      },
+                                    )
+                                  : null,
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(11),
+                                borderSide: const BorderSide(
+                                    color: RecruiterPalette.border),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(11),
+                                borderSide: const BorderSide(
+                                  color: RecruiterPalette.brand,
+                                  width: 1.4,
+                                ),
+                              ),
+                            ),
+                            onChanged: (_) => setState(() {}),
+                            onSubmitted: (_) => _reloadCandidates(),
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      RecruiterFilterMenuButton(
+                        menuKey:
+                            const Key('recruiter_candidate_status_dropdown'),
+                        selectedKey: _selectedStatus,
+                        options: _statusFilters,
+                        onChanged: (next) {
+                          setState(() => _selectedStatus = next);
+                          _reloadCandidates();
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                      RecruiterSortIconButton(
+                        selectedKey: _sortBy,
+                        options: _sortOptions,
+                        onChanged: (next) => setState(() => _sortBy = next),
+                      ),
+                    ],
+                  ),
+                  if (widget.initialJobId == null && rec.myJobs.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<int?>(
+                      initialValue: _selectedJobId,
+                      isExpanded: true,
+                      dropdownColor: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: RecruiterPalette.ink,
+                      ),
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: RecruiterPalette.surfaceSubtle,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        prefixIcon: const Icon(
+                          CupertinoIcons.briefcase,
+                          size: 16,
+                          color: RecruiterPalette.inkMuted,
+                        ),
+                        prefixIconConstraints: const BoxConstraints(
+                          minWidth: 38,
+                          minHeight: 40,
+                        ),
+                        isDense: true,
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          borderSide:
+                              const BorderSide(color: RecruiterPalette.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          borderSide: const BorderSide(
+                            color: RecruiterPalette.brand,
+                            width: 1.4,
+                          ),
+                        ),
+                      ),
+                      items: [
+                        const DropdownMenuItem<int?>(
+                          value: null,
+                          child: Text(
+                            'Tất cả tin tuyển dụng',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        ...rec.myJobs.map(
+                          (j) => DropdownMenuItem<int?>(
+                            value: j.id,
+                            child: Text(
+                              '${j.title} (${j.totalApplications})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        setState(() {
+                          _selectedJobId = val;
+                          _selectedCriterionIds.clear();
+                          _matchMode = 'AND';
+                          _onlyRequiredMatched = false;
+                        });
+                        if (val != null) {
+                          await rec.fetchJobManageDetail(val);
+                        }
+                        await _reloadCandidates();
+                      },
                     ),
                   ],
-                  onChanged: (val) async {
-                    setState(() {
-                      _selectedJobId = val;
-                      _selectedCriterionIds.clear();
-                      _matchMode = 'AND';
-                      _onlyRequiredMatched = false;
-                    });
-                    if (val != null) {
-                      await rec.fetchJobManageDetail(val);
-                    }
-                    await _reloadCandidates();
-                  },
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: 'Tìm ứng viên theo tên...',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  isDense: true,
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() {});
-                            _reloadCandidates();
-                          },
-                        )
-                      : null,
-                ),
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _reloadCandidates(),
+                ],
               ),
             ),
-            FilterDropdownBar(
-              leadingText: 'Ứng viên (${groups.length})',
-              selectedKey: _selectedStatus,
-              options: _statusFilters,
-              dropdownKey: const Key('recruiter_candidate_status_dropdown'),
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              onChanged: (next) {
-                setState(() => _selectedStatus = next);
-                _reloadCandidates();
-              },
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${groups.length} ứng viên • ${_sortBy == 'NEWEST' ? 'Mới nhất' : _sortBy == 'AI_SCORE' ? 'Điểm AI' : 'Đánh giá'}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: RecruiterPalette.inkSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             Builder(
               builder: (ctx) {
@@ -422,7 +551,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                   children: [
                     if (isCompact)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                         child: InkWell(
                           key: const Key('toggle_advanced_candidate_filters'),
                           borderRadius: BorderRadius.circular(10),
@@ -431,35 +560,50 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                           }),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 7),
+                                horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
-                              color: AppColors.snow,
+                              color: activeFilterCount > 0
+                                  ? RecruiterPalette.brandSoft
+                                  : RecruiterPalette.surface,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: AppColors.rule),
+                              border: Border.all(
+                                color: activeFilterCount > 0
+                                    ? RecruiterPalette.brandBorder
+                                    : RecruiterPalette.border,
+                              ),
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.tune_rounded,
-                                    size: 16, color: AppColors.primary),
-                                const SizedBox(width: 8),
+                                Icon(
+                                  CupertinoIcons.slider_horizontal_3,
+                                  size: 15,
+                                  color: activeFilterCount > 0
+                                      ? RecruiterPalette.brand
+                                      : RecruiterPalette.inkSecondary,
+                                ),
+                                const SizedBox(width: 7),
                                 Expanded(
                                   child: Text(
                                     activeFilterCount > 0
-                                        ? 'Lọc nâng cao: AI & Ca ($activeFilterCount đang bật)'
-                                        : 'Lọc nâng cao (Theo ca & Tiêu chí AI)',
-                                    style: const TextStyle(
+                                        ? 'Lọc nâng cao theo ca & AI ($activeFilterCount đang bật)'
+                                        : 'Lọc nâng cao theo ca & tiêu chí AI',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
+                                      color: activeFilterCount > 0
+                                          ? RecruiterPalette.brandDark
+                                          : RecruiterPalette.ink,
                                     ),
                                   ),
                                 ),
                                 Icon(
                                   showAdvanced
-                                      ? Icons.expand_less_rounded
-                                      : Icons.expand_more_rounded,
-                                  size: 18,
-                                  color: AppColors.textSecondary,
+                                      ? CupertinoIcons.chevron_up
+                                      : CupertinoIcons.chevron_down,
+                                  size: 14,
+                                  color: RecruiterPalette.inkMuted,
                                 ),
                               ],
                             ),
@@ -468,65 +612,54 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                       ),
                     if (showAdvanced) ...[
                       if (selectedJobShifts.isNotEmpty)
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-                          child: Row(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: ChoiceChip(
-                                  label: const Text('Mọi ca',
-                                      style: TextStyle(fontSize: 12)),
-                                  selected: _selectedShiftId == null,
-                                  onSelected: (_) {
-                                    setState(() => _selectedShiftId = null);
+                              RecruiterFilterPill(
+                                label: 'Mọi ca',
+                                selected: _selectedShiftId == null,
+                                onTap: () {
+                                  setState(() => _selectedShiftId = null);
+                                  _reloadCandidates();
+                                },
+                              ),
+                              ...selectedJobShifts.map(
+                                (s) => RecruiterFilterPill(
+                                  label: formatShortShiftLabel(
+                                    jobType: 1,
+                                    workDate: s.workDate,
+                                    startTime: s.startTime,
+                                    endTime: s.endTime,
+                                  ),
+                                  selected: _selectedShiftId == s.id,
+                                  onTap: () {
+                                    setState(() => _selectedShiftId = s.id);
                                     _reloadCandidates();
                                   },
                                 ),
                               ),
-                              ...selectedJobShifts.map(
-                                (s) => Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: ChoiceChip(
-                                    label: Text(
-                                      formatShortShiftLabel(
-                                        jobType: 1,
-                                        workDate: s.workDate,
-                                        startTime: s.startTime,
-                                        endTime: s.endTime,
-                                      ),
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    selected: _selectedShiftId == s.id,
-                                    onSelected: (_) {
-                                      setState(() => _selectedShiftId = s.id);
-                                      _reloadCandidates();
-                                    },
-                                  ),
-                                ),
-                              ),
-                              ActionChip(
-                                avatar:
-                                    const Icon(Icons.sort_rounded, size: 15),
-                                label: Text(
-                                  _sortBy == 'NEWEST'
+                              if (!isCompact)
+                                RecruiterFilterPill(
+                                  icon: CupertinoIcons.arrow_up_arrow_down,
+                                  label: _sortBy == 'NEWEST'
                                       ? 'Mới nhất'
                                       : _sortBy == 'AI_SCORE'
                                           ? 'Điểm AI'
                                           : 'Đánh giá',
-                                  style: const TextStyle(fontSize: 12),
+                                  selected: _sortBy != 'NEWEST',
+                                  onTap: () {
+                                    setState(() {
+                                      _sortBy = _sortBy == 'NEWEST'
+                                          ? 'AI_SCORE'
+                                          : _sortBy == 'AI_SCORE'
+                                              ? 'RATING'
+                                              : 'NEWEST';
+                                    });
+                                  },
                                 ),
-                                onPressed: () {
-                                  setState(() {
-                                    _sortBy = _sortBy == 'NEWEST'
-                                        ? 'AI_SCORE'
-                                        : _sortBy == 'AI_SCORE'
-                                            ? 'RATING'
-                                            : 'NEWEST';
-                                  });
-                                },
-                              ),
                             ],
                           ),
                         ),
@@ -564,127 +697,119 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                               final hiddenCount = group.applications.length -
                                   visibleApps.length;
 
-                              return Card(
-                                margin: const EdgeInsets.only(bottom: 12),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(18),
-                                  onTap: () => _openCandidateDetail(
-                                      c, group.applications),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(15),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                              return RecruiterSurfaceCard(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                onTap: () => _openCandidateDetail(
+                                    c, group.applications),
+                                padding: const EdgeInsets.all(15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
                                       children: [
-                                        Row(
-                                          children: [
-                                            CircleAvatar(
-                                              radius: 22,
-                                              backgroundColor: AppColors.sky,
-                                              foregroundImage: (c.avatarUrl !=
-                                                          null &&
+                                        CircleAvatar(
+                                          radius: 21,
+                                          backgroundColor:
+                                              RecruiterPalette.surfaceSubtle,
+                                          foregroundImage: (c.avatarUrl !=
+                                                      null &&
+                                                  c.avatarUrl!.isNotEmpty)
+                                              ? CachedNetworkImageProvider(
+                                                  ApiClient.resolveMediaUrl(
+                                                      c.avatarUrl!),
+                                                )
+                                              : null,
+                                          onForegroundImageError:
+                                              (c.avatarUrl != null &&
                                                       c.avatarUrl!.isNotEmpty)
-                                                  ? CachedNetworkImageProvider(
-                                                      ApiClient.resolveMediaUrl(
-                                                          c.avatarUrl!),
-                                                    )
+                                                  ? (_, _) {}
                                                   : null,
-                                              onForegroundImageError:
-                                                  (c.avatarUrl != null &&
-                                                          c.avatarUrl!
-                                                              .isNotEmpty)
-                                                      ? (_, _) {}
-                                                      : null,
-                                              child: Text(
-                                                c.fullName.isNotEmpty
-                                                    ? c.fullName[0]
-                                                        .toUpperCase()
-                                                    : 'U',
+                                          child: Text(
+                                            c.fullName.isNotEmpty
+                                                ? c.fullName[0].toUpperCase()
+                                                : 'U',
+                                            style: const TextStyle(
+                                              color: RecruiterPalette.ink,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                c.fullName,
                                                 style: const TextStyle(
-                                                  color: AppColors.primary,
-                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: RecruiterPalette.ink,
                                                 ),
                                               ),
-                                            ),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    c.fullName,
-                                                    style: const TextStyle(
-                                                      fontSize: 15.5,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color:
-                                                          AppColors.textPrimary,
-                                                    ),
+                                              if (c.jobTitle.isNotEmpty)
+                                                Text(
+                                                  c.jobTitle,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 12.5,
+                                                    color: RecruiterPalette
+                                                        .inkSecondary,
                                                   ),
-                                                  if (c.jobTitle.isNotEmpty)
-                                                    Text(
-                                                      c.jobTitle,
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontSize: 12.5,
-                                                        color: AppColors
-                                                            .textSecondary,
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            StatusBadge(status: c.status),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 6,
-                                          children: [
-                                            if (!group.isMultiShift &&
-                                                (c.isProjectDeadline ||
-                                                    c.isRecurringParttime ||
-                                                    (c.workDate != null &&
-                                                        c.workDate!
-                                                            .isNotEmpty)))
-                                              _MetaPill(
-                                                icon: c.isProjectDeadline
-                                                    ? Icons.event_note_outlined
-                                                    : Icons.calendar_today,
-                                                text: formatShortShiftLabel(
-                                                  jobType: c.jobType,
-                                                  workDate: c.workDate,
-                                                  startTime: c.startTime,
-                                                  endTime: c.endTime,
-                                                  recurringShiftName:
-                                                      c.recurringShiftName,
-                                                  deadline: c.deadline,
                                                 ),
-                                              ),
-                                            if (!group.isMultiShift &&
-                                                c.totalCriteriaCount > 0)
-                                              _MetaPill(
-                                                icon: Icons.auto_awesome,
-                                                text:
-                                                    'AI đạt ${c.matchedCriteriaCount}/${c.totalCriteriaCount}',
-                                                bg: AppColors.sky,
-                                                fg: AppColors.primary,
-                                              ),
-                                            if (c.averageRating != null)
-                                              _MetaPill(
-                                                icon: Icons.star_rounded,
-                                                text:
-                                                    '${c.averageRating!.toStringAsFixed(1)} (${c.totalReviewsCount})',
-                                                bg: AppColors.butter,
-                                                fg: AppColors.navy,
-                                              ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
+                                        const SizedBox(width: 8),
+                                        StatusBadge(status: c.status),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      children: [
+                                        if (!group.isMultiShift &&
+                                            (c.isProjectDeadline ||
+                                                c.isRecurringParttime ||
+                                                (c.workDate != null &&
+                                                    c.workDate!.isNotEmpty)))
+                                          _MetaPill(
+                                            icon: c.isProjectDeadline
+                                                ? CupertinoIcons.doc_text
+                                                : CupertinoIcons.calendar,
+                                            text: formatShortShiftLabel(
+                                              jobType: c.jobType,
+                                              workDate: c.workDate,
+                                              startTime: c.startTime,
+                                              endTime: c.endTime,
+                                              recurringShiftName:
+                                                  c.recurringShiftName,
+                                              deadline: c.deadline,
+                                            ),
+                                          ),
+                                        if (!group.isMultiShift &&
+                                            c.totalCriteriaCount > 0)
+                                          _MetaPill(
+                                            icon: CupertinoIcons.sparkles,
+                                            text:
+                                                'AI đạt ${c.matchedCriteriaCount}/${c.totalCriteriaCount}',
+                                            bg: RecruiterPalette.brandSoft,
+                                            fg: RecruiterPalette.brand,
+                                          ),
+                                        if (c.averageRating != null)
+                                          _MetaPill(
+                                            icon: CupertinoIcons.star_fill,
+                                            text:
+                                                '${c.averageRating!.toStringAsFixed(1)} (${c.totalReviewsCount})',
+                                            bg: RecruiterPalette.warningSoft,
+                                            fg: RecruiterPalette.ink,
+                                          ),
+                                      ],
+                                    ),
                                         if (group.isMultiShift) ...[
                                           const SizedBox(height: 8),
                                           Text(
@@ -813,8 +938,6 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                         ],
                                       ],
                                     ),
-                                  ),
-                                ),
                               );
                             },
                           ),

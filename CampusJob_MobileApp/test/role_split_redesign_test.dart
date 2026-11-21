@@ -440,7 +440,7 @@ void main() {
       expect(find.text('Tin tuyển'), findsWidgets);
       expect(find.text('Ứng viên'), findsWidgets);
       expect(find.text('Cộng đồng'), findsWidgets);
-      expect(find.text('Công ty'), findsWidgets);
+      expect(find.text('Tài khoản'), findsWidgets);
 
       expect(find.text('Trang chủ'), findsNothing);
       expect(find.text('Lịch rảnh'), findsNothing);

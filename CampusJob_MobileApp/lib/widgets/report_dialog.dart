@@ -3,30 +3,36 @@ import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../providers/application_provider.dart';
 
-/// Hiển thị hộp thoại báo cáo vi phạm (Tin tuyển dụng / Bài viết cộng đồng)
+/// Hiển thị hộp thoại báo cáo vi phạm (Người dùng / Tin tuyển dụng / Đơn ứng tuyển / Bài viết / Bình luận)
 Future<void> showReportDialog(
   BuildContext context, {
-  required String targetType, // 'JOB' | 'COMMUNITY_POST' | 'USER'
+  required String targetType, // 'USER' | 'JOB' | 'APPLICATION' | 'REVIEW' | 'POST' | 'COMMENT'
   required String targetId,
   required String targetLabel,
 }) async {
-  final presets = targetType == 'JOB'
-      ? const [
-          'Thông tin lương / ca làm không trung thực',
-          'Có dấu hiệu lừa đảo hoặc thu phí ứng viên',
-          'Nội dung không phù hợp / vi phạm quy định',
-        ]
-      : targetType == 'APPLICATION'
-          ? const [
-              'Ứng viên không đến làm / vi phạm giờ làm',
-              'Hành vi thiếu chuyên nghiệp / vi phạm nội quy',
-              'Thông tin hồ sơ / CV có dấu hiệu giả mạo',
-            ]
-          : const [
-              'Spam / Quảng cáo trái phép',
-              'Ngôn từ xúc phạm / Quấy rối',
-              'Thông tin sai lệch / Lừa đảo',
-            ];
+  final normalizedType = targetType.trim().toUpperCase();
+  final presets = switch (normalizedType) {
+    'JOB' => const [
+        'Thông tin lương / ca làm không trung thực',
+        'Có dấu hiệu lừa đảo hoặc thu phí ứng viên',
+        'Nội dung không phù hợp / vi phạm quy định',
+      ],
+    'APPLICATION' => const [
+        'Ứng viên không đến làm / vi phạm giờ làm',
+        'Hành vi thiếu chuyên nghiệp / vi phạm nội quy',
+        'Thông tin hồ sơ / CV có dấu hiệu giả mạo',
+      ],
+    'USER' => const [
+        'Tài khoản giả mạo / có dấu hiệu lừa đảo',
+        'Quấy rối / ngôn từ xúc phạm người khác',
+        'Hành vi spam hoặc vi phạm quy định cộng đồng',
+      ],
+    _ => const [
+        'Spam / Quảng cáo trái phép',
+        'Ngôn từ xúc phạm / Quấy rối',
+        'Thông tin sai lệch / Lừa đảo',
+      ],
+  };
 
   String selectedReason = presets.first;
   final customCtrl = TextEditingController();

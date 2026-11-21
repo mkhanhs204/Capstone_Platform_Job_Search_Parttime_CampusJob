@@ -1,10 +1,10 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/camera_service.dart';
-import '../../core/storage/secure_storage.dart';
 import '../../providers/application_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/community_provider.dart';
@@ -14,6 +14,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/recruiter_ui_kit.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/change_password_screen.dart';
 import '../profile/edit_account_screen.dart';
@@ -71,6 +72,55 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     'ENTERPRISE',
   };
 
+  InputDecoration _sheetInputDecoration({required String hintText}) {
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(
+        fontSize: 13.5,
+        color: RecruiterPalette.inkMuted,
+      ),
+      filled: true,
+      fillColor: RecruiterPalette.surfaceSubtle,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: RecruiterPalette.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: RecruiterPalette.brand,
+          width: 1.5,
+        ),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: RecruiterPalette.danger),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: RecruiterPalette.danger,
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: RecruiterPalette.ink,
+        ),
+      ),
+    );
+  }
+
   void _showEditCompanyDialog() async {
     final rec = context.read<RecruiterProvider>();
     final profile = rec.profile;
@@ -80,146 +130,360 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     final descCtrl = TextEditingController(text: profile?.description ?? '');
     final rawType = (profile?.employerType ??
             profile?.verifiedEmployerType ??
-            'INDIVIDUAL')
+            'HOUSEHOLD_STORE')
         .trim()
         .toUpperCase();
     String selectedType =
-        _validEmployerTypes.contains(rawType) ? rawType : 'INDIVIDUAL';
+        _validEmployerTypes.contains(rawType) ? rawType : 'HOUSEHOLD_STORE';
     final activeStatus = rec.verificationSummary?.latestRequest?.status ??
         rec.verificationSummary?.verificationStatus ??
         profile?.verificationStatus;
     final isPendingReview = activeStatus == 'PENDING_REVIEW';
     final formKey = GlobalKey<FormState>();
 
-    await showDialog(
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Cập nhật hồ sơ Nhà tuyển dụng'),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedType,
-                    decoration: InputDecoration(
-                      labelText: isPendingReview
-                          ? 'Loại hình (khóa khi đang chờ duyệt)'
-                          : 'Loại hình nhà tuyển dụng',
+        builder: (ctx, setDialogState) {
+          final (
+            nameLabel,
+            nameHint,
+            nameError,
+            addrLabel,
+            addrHint,
+            webLabel,
+            webHint,
+            descLabel,
+            descHint,
+          ) = switch (selectedType) {
+            'INDIVIDUAL' => (
+                'Tên người đại diện / Hộ gia đình *',
+                'Ví dụ: Gia đình chị Mai, Anh Tuấn...',
+                'Vui lòng nhập tên người đại diện',
+                'Địa chỉ làm việc *',
+                'Số nhà, ngõ/đường, phường/xã, quận/huyện',
+                'Trang cá nhân / Mạng xã hội',
+                'https://facebook.com/...',
+                'Giới thiệu ngắn',
+                'Mô tả ngắn gọn nhu cầu công việc và khung giờ cần hỗ trợ...',
+              ),
+            'HOUSEHOLD_STORE' => (
+                'Tên cửa hàng / Hộ kinh doanh *',
+                'Ví dụ: Tiệm Cà Phê Mộc - Cầu Giấy...',
+                'Vui lòng nhập tên cửa hàng hoặc hộ kinh doanh',
+                'Địa chỉ cửa hàng / Cơ sở *',
+                'Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố',
+                'Website / Fanpage / Google Maps',
+                'https://facebook.com/... hoặc link Google Maps',
+                'Giới thiệu cửa hàng',
+                'Mô tả quy mô quán, môi trường làm việc, phụ cấp cho sinh viên...',
+              ),
+            _ => (
+                'Tên doanh nghiệp / Tổ chức *',
+                'Ví dụ: Trung tâm Anh ngữ Edu, Công ty ABC...',
+                'Vui lòng nhập tên doanh nghiệp hoặc tổ chức',
+                'Địa chỉ văn phòng / Nơi làm việc *',
+                'Số nhà, tòa nhà, đường, phường/xã, quận/huyện',
+                'Website / Mạng xã hội',
+                'https://example.vn',
+                'Giới thiệu đơn vị',
+                'Mô tả môi trường làm việc, văn hóa và chế độ đãi ngộ...',
+              ),
+          };
+
+          final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
+
+          return Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 560,
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.9,
+              ),
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                ),
+                padding: EdgeInsets.only(bottom: bottomInset),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: RecruiterPalette.border,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'INDIVIDUAL',
-                        child: Text('Cá nhân / Hộ gia đình'),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Cập nhật hồ sơ nhà tuyển dụng',
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w700,
+                                color: RecruiterPalette.ink,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            icon: const Icon(
+                              CupertinoIcons.xmark,
+                              size: 18,
+                              color: RecruiterPalette.inkSecondary,
+                            ),
+                          ),
+                        ],
                       ),
-                      DropdownMenuItem(
-                        value: 'HOUSEHOLD_STORE',
-                        child: Text('Cửa hàng / Hộ kinh doanh'),
+                    ),
+                    const Divider(height: 1, color: RecruiterPalette.border),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                        child: Form(
+                          key: formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _fieldLabel(
+                                isPendingReview
+                                    ? 'Loại hình nhà tuyển dụng (tạm khóa khi chờ duyệt)'
+                                    : 'Loại hình nhà tuyển dụng',
+                              ),
+                              Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: RecruiterPalette.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(
+                                      color: RecruiterPalette.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    for (final item in const <(String, String)>[
+                                      ('INDIVIDUAL', 'Cá nhân'),
+                                      ('HOUSEHOLD_STORE', 'Cửa hàng / HKD'),
+                                      ('ENTERPRISE', 'Doanh nghiệp'),
+                                    ])
+                                      Expanded(
+                                        child: InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          onTap: isPendingReview
+                                              ? null
+                                              : () => setDialogState(
+                                                  () => selectedType = item.$1),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(
+                                                milliseconds: 140),
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 9, horizontal: 4),
+                                            decoration: BoxDecoration(
+                                              color: selectedType == item.$1
+                                                  ? RecruiterPalette.brand
+                                                  : Colors.transparent,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              item.$2,
+                                              textAlign: TextAlign.center,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight:
+                                                    selectedType == item.$1
+                                                        ? FontWeight.w600
+                                                        : FontWeight.w500,
+                                                color: selectedType == item.$1
+                                                    ? Colors.white
+                                                    : (isPendingReview
+                                                        ? RecruiterPalette
+                                                            .inkMuted
+                                                        : RecruiterPalette
+                                                            .inkSecondary),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              _fieldLabel(nameLabel),
+                              TextFormField(
+                                controller: nameCtrl,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: RecruiterPalette.ink,
+                                ),
+                                decoration:
+                                    _sheetInputDecoration(hintText: nameHint),
+                                validator: (v) {
+                                  final t = v?.trim() ?? '';
+                                  if (t.isEmpty) return nameError;
+                                  if (t.length > 255) return 'Tối đa 255 ký tự';
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 14),
+                              _fieldLabel(addrLabel),
+                              TextFormField(
+                                controller: addrCtrl,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: RecruiterPalette.ink,
+                                ),
+                                decoration:
+                                    _sheetInputDecoration(hintText: addrHint),
+                                validator: (v) {
+                                  final t = v?.trim() ?? '';
+                                  if (t.isEmpty) return 'Vui lòng nhập địa chỉ';
+                                  if (t.length > 255) return 'Tối đa 255 ký tự';
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 14),
+                              _fieldLabel(webLabel),
+                              TextFormField(
+                                controller: webCtrl,
+                                keyboardType: TextInputType.url,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: RecruiterPalette.ink,
+                                ),
+                                decoration:
+                                    _sheetInputDecoration(hintText: webHint),
+                                validator: (v) {
+                                  final raw = v?.trim() ?? '';
+                                  if (raw.isEmpty) return null;
+                                  if (raw.length > 500) {
+                                    return 'Tối đa 500 ký tự';
+                                  }
+                                  final uri = Uri.tryParse(raw);
+                                  if (uri == null ||
+                                      (uri.scheme != 'http' &&
+                                          uri.scheme != 'https') ||
+                                      uri.host.isEmpty) {
+                                    return 'Nhập URL bắt đầu bằng http:// hoặc https://';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 14),
+                              _fieldLabel(descLabel),
+                              TextFormField(
+                                controller: descCtrl,
+                                minLines: 3,
+                                maxLines: 5,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: RecruiterPalette.ink,
+                                  height: 1.4,
+                                ),
+                                decoration:
+                                    _sheetInputDecoration(hintText: descHint),
+                                validator: (v) {
+                                  if ((v?.trim().length ?? 0) > 5000) {
+                                    return 'Giới thiệu tối đa 5000 ký tự';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      DropdownMenuItem(
-                        value: 'ENTERPRISE',
-                        child: Text('Doanh nghiệp / Công ty'),
+                    ),
+                    const Divider(height: 1, color: RecruiterPalette.border),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: RecruiterPalette.ink,
+                                side: const BorderSide(
+                                    color: RecruiterPalette.border),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                              ),
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text(
+                                'Hủy',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: RecruiterPalette.brand,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                              ),
+                              onPressed: () async {
+                                if (!formKey.currentState!.validate()) return;
+                                Navigator.pop(ctx);
+                                final ok = await rec.updateRecruiterProfile(
+                                  companyName: nameCtrl.text,
+                                  companyAddress: addrCtrl.text,
+                                  websiteUrl: webCtrl.text,
+                                  description: descCtrl.text,
+                                  employerType: selectedType,
+                                );
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? 'Đã cập nhật hồ sơ nhà tuyển dụng!'
+                                          : (rec.errorMessage ??
+                                              'Cập nhật thất bại.'),
+                                    ),
+                                    backgroundColor: ok
+                                        ? AppColors.success
+                                        : AppColors.error,
+                                  ),
+                                );
+                              },
+                              child: const Text(
+                                'Lưu thay đổi',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                    onChanged: isPendingReview
-                        ? null
-                        : (val) {
-                            if (val != null) {
-                              setDialogState(() => selectedType = val);
-                            }
-                          },
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Tên đơn vị / Người đại diện *'),
-                    validator: (v) {
-                      final t = v?.trim() ?? '';
-                      if (t.isEmpty) return 'Vui lòng nhập tên đơn vị';
-                      if (t.length > 255) return 'Tối đa 255 ký tự';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: addrCtrl,
-                    decoration: const InputDecoration(labelText: 'Địa chỉ *'),
-                    validator: (v) {
-                      final t = v?.trim() ?? '';
-                      if (t.isEmpty) return 'Vui lòng nhập địa chỉ';
-                      if (t.length > 255) return 'Tối đa 255 ký tự';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: webCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Website / Mạng xã hội'),
-                    validator: (v) {
-                      final raw = v?.trim() ?? '';
-                      if (raw.isEmpty) return null;
-                      if (raw.length > 500) return 'Tối đa 500 ký tự';
-                      final uri = Uri.tryParse(raw);
-                      if (uri == null ||
-                          (uri.scheme != 'http' && uri.scheme != 'https') ||
-                          uri.host.isEmpty) {
-                        return 'Nhập URL bắt đầu bằng http:// hoặc https://';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: descCtrl,
-                    decoration: const InputDecoration(labelText: 'Giới thiệu'),
-                    maxLines: 3,
-                    validator: (v) {
-                      if ((v?.trim().length ?? 0) > 5000) {
-                        return 'Giới thiệu tối đa 5000 ký tự';
-                      }
-                      return null;
-                    },
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Hủy'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) return;
-                Navigator.pop(ctx);
-                final ok = await rec.updateRecruiterProfile(
-                  companyName: nameCtrl.text,
-                  companyAddress: addrCtrl.text,
-                  websiteUrl: webCtrl.text,
-                  description: descCtrl.text,
-                  employerType: selectedType,
-                );
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      ok
-                          ? 'Đã lưu hồ sơ công khai nhà tuyển dụng!'
-                          : (rec.errorMessage ?? 'Cập nhật thất bại.'),
-                    ),
-                    backgroundColor: ok ? AppColors.success : AppColors.error,
-                  ),
-                );
-              },
-              child: const Text('Lưu'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
 
@@ -227,43 +491,6 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     addrCtrl.dispose();
     webCtrl.dispose();
     descCtrl.dispose();
-  }
-
-  void _showServerSettingsDialog() async {
-    final storage = SecureStorage();
-    final savedUrl = await storage.getBaseUrl();
-    final ctrl = TextEditingController(
-      text: savedUrl ?? ApiClient().dio.options.baseUrl,
-    );
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cấu hình máy chủ API'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(
-            labelText: 'Base URL',
-            hintText: 'http://localhost:5042/api',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              if (ctrl.text.trim().isNotEmpty) {
-                ApiClient().updateBaseUrl(ctrl.text.trim());
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Áp dụng'),
-          ),
-        ],
-      ),
-    );
   }
 
   void _performLogout({bool allDevices = false}) async {
@@ -333,16 +560,32 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
         ? ApiClient.resolveMediaUrl(rawAvatar)
         : null;
 
+    final employerTypeText = switch (
+        (profile?.employerType ?? '').trim().toUpperCase()) {
+      'INDIVIDUAL' => 'Cá nhân / Hộ gia đình',
+      'HOUSEHOLD_STORE' => 'Cửa hàng / Hộ kinh doanh',
+      'ENTERPRISE' => 'Doanh nghiệp / Tổ chức',
+      _ => null,
+    };
+
     return Scaffold(
+      backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
-        title: const Text('Công ty & Tài khoản NTD'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Cấu hình API Server',
-            onPressed: _showServerSettingsDialog,
+        backgroundColor: RecruiterPalette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: RecruiterPalette.border),
+        ),
+        title: const Text(
+          'Tài khoản nhà tuyển dụng',
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: RecruiterPalette.ink,
           ),
-        ],
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -354,22 +597,23 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           child: ResponsiveContainer(
             maxWidth: 880,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Company Banner
+                // Clean Profile Identity Card with soft brand wash
                 Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [AppColors.navy, AppColors.primary],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFF5F9FF), Colors.white],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
                     ),
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: RecruiterPalette.brandBorder),
                   ),
                   child: Row(
                     children: [
@@ -378,75 +622,109 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                         child: Stack(
                           alignment: Alignment.bottomRight,
                           children: [
-                            CircleAvatar(
-                              radius: 38,
-                              backgroundColor: Colors.white,
-                              child: avatarUrl != null && avatarUrl.isNotEmpty
-                                  ? ClipOval(
-                                      child: CachedNetworkImage(
-                                        imageUrl: avatarUrl,
-                                        width: 72,
-                                        height: 72,
-                                        fit: BoxFit.cover,
+                            Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: RecruiterPalette.brandBorder,
+                                  width: 1.8,
+                                ),
+                              ),
+                              child: CircleAvatar(
+                                radius: 30,
+                                backgroundColor: RecruiterPalette.brandSoft,
+                                child: avatarUrl != null && avatarUrl.isNotEmpty
+                                    ? ClipOval(
+                                        child: CachedNetworkImage(
+                                          imageUrl: avatarUrl,
+                                          width: 60,
+                                          height: 60,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      )
+                                    : Text(
+                                        companyName.isNotEmpty
+                                            ? companyName[0].toUpperCase()
+                                            : 'N',
+                                        style: const TextStyle(
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w700,
+                                          color: RecruiterPalette.brandDark,
+                                        ),
                                       ),
-                                    )
-                                  : Text(
-                                      companyName.isNotEmpty
-                                          ? companyName[0].toUpperCase()
-                                          : 'N',
-                                      style: const TextStyle(
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.navy,
-                                      ),
-                                    ),
+                              ),
                             ),
                             Container(
                               padding: const EdgeInsets.all(5),
-                              decoration: const BoxDecoration(
-                                color: AppColors.sun,
+                              decoration: BoxDecoration(
+                                color: RecruiterPalette.brand,
                                 shape: BoxShape.circle,
+                                border:
+                                    Border.all(color: Colors.white, width: 1.8),
                               ),
-                              child: const Icon(Icons.camera_alt_rounded,
-                                  size: 14, color: AppColors.navy),
+                              child: const Icon(
+                                CupertinoIcons.camera_fill,
+                                size: 11,
+                                color: Colors.white,
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Text(
-                                'NHÀ TUYỂN DỤNG',
-                                style: TextStyle(
-                                  color: AppColors.sun,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
                             Text(
                               companyName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18.5,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: RecruiterPalette.ink,
+                                letterSpacing: -0.2,
+                                height: 1.2,
                               ),
                             ),
+                            const SizedBox(height: 3),
                             Text(
                               user?.email ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  color: Colors.white70, fontSize: 13),
+                                fontSize: 13,
+                                color: RecruiterPalette.inkSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: RecruiterPalette.brandSoft,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                        color: RecruiterPalette.brandBorder),
+                                  ),
+                                  child: Text(
+                                    employerTypeText != null
+                                        ? 'Nhà tuyển dụng • $employerTypeText'
+                                        : 'Nhà tuyển dụng',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: RecruiterPalette.brandDark,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -455,17 +733,24 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
 
-                // Verification Status Card (Unified 3-type Quản lý Review)
+                // Verification Status Strip
                 Builder(builder: (context) {
                   final summary = rec.verificationSummary;
-                  final isVerified = summary?.isVerified == true ||
-                      (profile?.isVerified == true);
-                  final activeStatus = summary?.latestRequest?.status ??
-                      summary?.verificationStatus ??
-                      profile?.verificationStatus ??
-                      (isVerified ? 'VERIFIED' : 'UNVERIFIED');
+                  final dbStatus = (summary?.verificationStatus ??
+                          profile?.verificationStatus ??
+                          'UNVERIFIED')
+                      .trim()
+                      .toUpperCase();
+                  final isVerified = (summary != null
+                          ? summary.isVerified
+                          : (profile?.isVerified ?? false)) &&
+                      (dbStatus == 'VERIFIED' ||
+                          (dbStatus == 'PENDING_REVIEW' &&
+                              (summary?.verifiedAtUtc?.isNotEmpty == true ||
+                                  profile?.verifiedAtUtc?.isNotEmpty == true)));
+                  final activeStatus = summary?.latestRequest?.status ?? dbStatus;
                   final isPending = activeStatus == 'PENDING_REVIEW';
                   final isChanges = activeStatus == 'CHANGES_REQUESTED';
                   final isRevoked = activeStatus == 'REVOKED';
@@ -479,38 +764,27 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                   final feedback = summary?.latestRequest?.rejectionReason ??
                       summary?.latestRequest?.reviewNotes;
 
-                  final Color cardBg = isPending
-                      ? AppColors.sky
-                      : isChanges
-                          ? AppColors.warningLight
-                          : (isRejected || isRevoked)
-                              ? AppColors.errorLight
-                              : (isVerified
-                                  ? AppColors.successLight
-                                  : AppColors.warningLight);
-                  final Color iconColor = isPending
-                      ? AppColors.primary
-                      : isChanges
-                          ? AppColors.sunDeep
-                          : (isRejected || isRevoked)
-                              ? AppColors.error
-                              : (isVerified
-                                  ? AppColors.success
-                                  : AppColors.sunDeep);
+                  final Color accentColor = isPending
+                      ? RecruiterPalette.brand
+                      : (isRejected || isRevoked)
+                          ? RecruiterPalette.danger
+                          : (isVerified && !isChanges)
+                              ? RecruiterPalette.success
+                              : RecruiterPalette.warning;
 
                   final String titleText = isPending
                       ? (isVerified
-                          ? '$badgeLabel (đang chờ duyệt cập nhật)'
-                          : 'Hồ sơ xác minh đang chờ Quản lý duyệt')
+                          ? '$badgeLabel (chờ duyệt cập nhật)'
+                          : 'Hồ sơ xác minh đang chờ duyệt')
                       : isChanges
-                          ? 'Quản lý yêu cầu bổ sung hồ sơ'
+                          ? 'Cần bổ sung hồ sơ xác minh'
                           : isRevoked
                               ? 'Huy hiệu xác minh đã bị thu hồi'
                               : isRejected
                                   ? 'Hồ sơ xác minh chưa được duyệt'
                                   : isVerified
                                       ? badgeLabel
-                                      : 'Chưa xác minh uy tín Nhà tuyển dụng';
+                                      : 'Chưa xác minh nhà tuyển dụng';
 
                   final String subtitleText = isPending
                       ? 'Hồ sơ đã gửi và đang được Quản lý đối soát thông tin.'
@@ -522,138 +796,216 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                               ? (taxCode != null && taxCode.isNotEmpty
                                   ? 'MST đã xác thực: $taxCode'
                                   : 'Đang hiển thị huy hiệu xác minh công khai cho ứng viên')
-                              : 'Gửi hồ sơ xác minh (Cá nhân / Cửa hàng / Doanh nghiệp) để Quản lý duyệt.';
+                              : 'Gửi hồ sơ xác minh (Cá nhân / Cửa hàng / Doanh nghiệp) để xét duyệt.';
 
-                  return Card(
-                    color: cardBg,
-                    child: ListTile(
-                      leading: Icon(
-                        isPending
-                            ? Icons.hourglass_top_rounded
-                            : isVerified && !isChanges && !isRejected && !isRevoked
-                                ? Icons.verified_user_rounded
-                                : Icons.shield_outlined,
-                        color: iconColor,
-                      ),
-                      title: Text(
-                        titleText,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(subtitleText),
-                      trailing: ElevatedButton(
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const RecruiterEkycScreen(),
-                          ),
+                  return RecruiterVerificationStrip(
+                    accentColor: accentColor,
+                    icon: isPending
+                        ? CupertinoIcons.clock
+                        : isVerified && !isChanges && !isRejected && !isRevoked
+                            ? CupertinoIcons.checkmark_seal
+                            : CupertinoIcons.checkmark_shield,
+                    title: titleText,
+                    subtitle: subtitleText,
+                    ctaLabel: isPending
+                        ? 'Xem'
+                        : isChanges
+                            ? 'Bổ sung'
+                            : isVerified && !isRejected && !isRevoked
+                                ? 'Chi tiết'
+                                : 'Xác minh',
+                    onAction: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const RecruiterEkycScreen(),
                         ),
-                        child: Text(
-                          isPending
-                              ? 'Xem hồ sơ'
-                              : isChanges
-                                  ? 'Bổ sung'
-                                  : isVerified && !isRejected && !isRevoked
-                                      ? 'Chi tiết'
-                                      : 'Xác minh',
-                        ),
-                      ),
-                    ),
+                      );
+                      if (context.mounted) {
+                        context
+                            .read<RecruiterProvider>()
+                            .fetchRecruiterProfile();
+                        context.read<RecruiterProvider>().fetchMyVerification();
+                      }
+                    },
                   );
                 }),
 
                 const SizedBox(height: 12),
 
-                // Quota Card
-                Card(
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: AppColors.sky,
-                      child: Icon(Icons.confirmation_number_outlined,
-                          color: AppColors.primary),
-                    ),
-                    title: const Text(
-                      'Hạn mức tin tuyển dụng',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      'Tin thường: ${quota?.normalPostsRemaining ?? 0} • Tin gấp: ${quota?.urgentPostsRemaining ?? 0}',
-                    ),
-                    trailing: FilledButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const RecruiterPackagesScreen(),
+                // Clean Quota Card
+                RecruiterSurfaceCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            CupertinoIcons.ticket,
+                            size: 18,
+                            color: RecruiterPalette.inkSecondary,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Hạn mức tin tuyển dụng',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                                color: RecruiterPalette.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: RecruiterPalette.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(11),
+                          border:
+                              Border.all(color: RecruiterPalette.borderSubtle),
+                        ),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Tin thường',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: RecruiterPalette.inkSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${quota?.normalPostsRemaining ?? 0} lượt',
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                        color: RecruiterPalette.brand,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const VerticalDivider(
+                                width: 24,
+                                thickness: 1,
+                                color: RecruiterPalette.border,
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Tin tuyển gấp',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: RecruiterPalette.inkSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${quota?.urgentPostsRemaining ?? 0} lượt',
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                        color: RecruiterPalette.orange,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      child: const Text('Mua gói'),
-                    ),
+                    ],
                   ),
                 ),
 
                 const SizedBox(height: 14),
 
-                Card(
+                // Clean Grouped Settings Card (Crisp tinted thin-stroke icons)
+                RecruiterSurfaceCard(
                   child: Column(
                     children: [
-                      ListTile(
-                        leading: const Icon(Icons.person_outline_rounded,
-                            color: AppColors.primary),
-                        title: const Text('Thông tin cá nhân tài khoản'),
-                        subtitle: const Text(
-                            'Cập nhật họ tên, SĐT, ngày sinh và giới tính'),
-                        trailing: const Icon(Icons.chevron_right),
+                      _AccountMenuTile(
+                        icon: CupertinoIcons.person,
+                        iconColor: RecruiterPalette.brand,
+                        title: 'Thông tin cá nhân',
+                        subtitle:
+                            'Họ tên, số điện thoại, ngày sinh và giới tính',
                         onTap: _openEditPersonalProfile,
                       ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.storefront_outlined,
-                            color: AppColors.primary),
-                        title: const Text('Chỉnh sửa thông tin Công ty'),
-                        subtitle: Text(profile?.companyAddress ??
-                            'Cập nhật địa chỉ, mô tả, website'),
-                        trailing: const Icon(Icons.chevron_right),
+                      const Divider(
+                        height: 1,
+                        indent: 48,
+                        color: RecruiterPalette.borderSubtle,
+                      ),
+                      _AccountMenuTile(
+                        icon: CupertinoIcons.building_2_fill,
+                        iconColor: RecruiterPalette.indigo,
+                        title: 'Hồ sơ nhà tuyển dụng',
+                        subtitle: (profile?.companyAddress?.trim().isNotEmpty ??
+                                false)
+                            ? profile!.companyAddress!.trim()
+                            : 'Cập nhật loại hình, tên đơn vị, địa chỉ và giới thiệu',
                         onTap: _showEditCompanyDialog,
                       ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.workspace_premium_outlined,
-                            color: AppColors.primary),
-                        title: const Text('Gói dịch vụ & Lịch sử thanh toán'),
-                        trailing: const Icon(Icons.chevron_right),
+                      const Divider(
+                        height: 1,
+                        indent: 48,
+                        color: RecruiterPalette.borderSubtle,
+                      ),
+                      _AccountMenuTile(
+                        icon: CupertinoIcons.creditcard,
+                        iconColor: RecruiterPalette.teal,
+                        title: 'Gói dịch vụ & Thanh toán',
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
                               builder: (_) => const RecruiterPackagesScreen()),
                         ),
                       ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.notifications_outlined,
-                            color: AppColors.primary),
-                        title: const Text('Thông báo'),
-                        trailing: notif.unreadCount > 0
-                            ? CircleAvatar(
-                                radius: 11,
-                                backgroundColor: AppColors.error,
-                                child: Text(
-                                  '${notif.unreadCount}',
-                                  style: const TextStyle(
-                                      fontSize: 11, color: Colors.white),
-                                ),
-                              )
-                            : const Icon(Icons.chevron_right),
+                      const Divider(
+                        height: 1,
+                        indent: 48,
+                        color: RecruiterPalette.borderSubtle,
+                      ),
+                      _AccountMenuTile(
+                        icon: CupertinoIcons.bell,
+                        iconColor: RecruiterPalette.warning,
+                        title: 'Thông báo',
+                        badgeCount: notif.unreadCount,
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
                               builder: (_) => const NotificationsScreen()),
                         ),
                       ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.lock_reset_rounded,
-                            color: AppColors.primary),
-                        title: const Text('Đổi mật khẩu'),
-                        trailing: const Icon(Icons.chevron_right),
+                      const Divider(
+                        height: 1,
+                        indent: 48,
+                        color: RecruiterPalette.borderSubtle,
+                      ),
+                      _AccountMenuTile(
+                        icon: CupertinoIcons.lock,
+                        iconColor: RecruiterPalette.inkSecondary,
+                        title: 'Đổi mật khẩu',
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -664,23 +1016,102 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 OutlinedButton.icon(
                   onPressed: _logout,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.error,
-                    side: const BorderSide(color: AppColors.error),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    foregroundColor: RecruiterPalette.danger,
+                    backgroundColor: RecruiterPalette.dangerSoft,
+                    side: const BorderSide(color: Color(0xFFFECACA)),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
-                  icon: const Icon(Icons.logout_rounded),
-                  label: const Text('Đăng xuất'),
+                  icon: const Icon(CupertinoIcons.square_arrow_right, size: 18),
+                  label: const Text(
+                    'Đăng xuất',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AccountMenuTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String? subtitle;
+  final int badgeCount;
+  final VoidCallback onTap;
+
+  const _AccountMenuTile({
+    required this.icon,
+    this.iconColor = RecruiterPalette.brand,
+    required this.title,
+    this.subtitle,
+    this.badgeCount = 0,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      minLeadingWidth: 24,
+      leading: Icon(
+        icon,
+        color: iconColor,
+        size: 20,
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w500,
+          color: RecruiterPalette.ink,
+        ),
+      ),
+      subtitle: subtitle != null
+          ? Text(
+              subtitle!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                color: RecruiterPalette.inkSecondary,
+              ),
+            )
+          : null,
+      trailing: badgeCount > 0
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: RecruiterPalette.danger,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$badgeCount',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          : const Icon(
+              CupertinoIcons.chevron_right,
+              size: 16,
+              color: RecruiterPalette.inkMuted,
+            ),
+      onTap: onTap,
     );
   }
 }
