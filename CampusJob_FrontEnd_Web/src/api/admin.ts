@@ -144,6 +144,7 @@ export interface OperationalStatisticsData {
   historicalDataAsOfUtc?: string | null
   role?: string | null
   activeUsers: number
+  previousActiveUsers?: number
   newUsers: number
   jobsPosted: number
   applications: number
@@ -347,6 +348,16 @@ export const adminApi = {
     ).data as Blob,
   jobPostingPerformance: (params: Params, signal?: AbortSignal) =>
     get<JobPostingPerformanceData>("/analytics/job-posting-performance", params, signal),
+  jobPostingPerformanceExport: async (params: Params, signal?: AbortSignal) =>
+    (
+      await apiClient.get("/analytics/job-posting-performance/export", {
+        params: Object.fromEntries(
+          Object.entries(params).filter(([, value]) => value !== undefined && value !== ""),
+        ),
+        responseType: "blob",
+        signal,
+      })
+    ).data as Blob,
   users: (params: Params, signal?: AbortSignal) =>
     get<Page<AdminUser>>("/users", params, signal),
   user: (id: string, signal?: AbortSignal) =>

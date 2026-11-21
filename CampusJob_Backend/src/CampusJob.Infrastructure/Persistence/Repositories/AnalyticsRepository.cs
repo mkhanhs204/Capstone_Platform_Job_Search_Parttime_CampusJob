@@ -96,10 +96,15 @@ public sealed partial class AnalyticsRepository(CampusJobDbContext context) : IA
         };
     }
 
-    public Task<int> GetActiveUsersAsync(string? role, CancellationToken cancellationToken = default)
+    public Task<int> GetActiveUsersAsync(string? role, CancellationToken cancellationToken = default) =>
+        GetActiveUsersAsync(role, null, cancellationToken);
+
+    public Task<int> GetActiveUsersAsync(string? role, DateTime? asOfUtc, CancellationToken cancellationToken = default)
     {
         var users = context.Users.AsNoTracking().Where(user =>
             user.AccountStatus == AccountStatus.Active && user.EmailVerifiedAtUtc != null);
+        if (asOfUtc.HasValue)
+            users = users.Where(user => user.CreatedAtUtc < asOfUtc.Value);
         users = role is null
             ? users.Where(user => user.Role.Name == "JOBSEEKER" || user.Role.Name == "RECRUITER")
             : users.Where(user => user.Role.Name == role);

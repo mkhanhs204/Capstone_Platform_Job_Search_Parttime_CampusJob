@@ -164,4 +164,12 @@ public sealed class SmtpEmailSender : IEmailSender
 
         await SendEmailAsync(to, subject, htmlBody, cancellationToken);
     }
+
+    public Task SendPaymentBillEmailAsync(
+        PaymentBillEmailModel bill,
+        CancellationToken cancellationToken = default)
+    {
+        var (subject, htmlBody) = PaymentBillEmailTemplate.Create(bill);
+        return SendEmailAsync(bill.ToEmail, subject, htmlBody, cancellationToken);
+    }
 }

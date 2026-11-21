@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
 using CampusJob.Application.Features.Moderation.DTOs;
@@ -22,10 +23,22 @@ internal static class JobAiModeration
             criterion.IsRequired)).ToArray()
     };
 
-    public static void ApplyResult(Job job, AiModerationResult analysis)
+    public static async Task ApplyResultAsync(
+        Job job,
+        AiModerationResult analysis,
+        IContentModerationPolicyRepository? policies,
+        CancellationToken cancellationToken)
     {
         if (analysis.Status != AiAnalysisStatus.Success)
             throw new AppException(ErrorCode.AiModerationUnavailable);
+
+        var rules = policies is null
+            ? Array.Empty<ModerationRule>()
+            : (await policies.GetActiveAsync(ModerationRuleRuleScope.Job, cancellationToken))
+                .Where(rule => rule.IsActive && rule.RuleScope is ModerationRuleRuleScope.Job or ModerationRuleRuleScope.All)
+                .ToArray();
+        var matchedRules = rules.Where(rule => analysis.Findings.Any(
+            finding => finding.Confidence >= rule.ConfidenceThreshold)).ToArray();
 
         var hasFindings = analysis.Findings.Count > 0;
         job.AiModerationStatus = hasFindings
@@ -37,6 +50,17 @@ internal static class JobAiModeration
         job.AiConfidenceScore = hasFindings
             ? analysis.Findings.Max(finding => finding.Confidence)
             : null;
-        job.AiModerationResultJson = JsonSerializer.Serialize(analysis);
+        job.IsHidden = job.IsHidden || matchedRules.Any(rule => rule.ModerationAction == ModerationRuleModerationAction.Hide);
+        job.AiModerationResultJson = JsonSerializer.Serialize(new
+        {
+            analysis.Status,
+            analysis.Findings,
+            analysis.Summary,
+            matchedRules = matchedRules.Select(rule => new
+            {
+                rule.Id, rule.RuleName, rule.RuleScope, rule.ConfidenceThreshold,
+                rule.ModerationAction, rule.UpdatedAtUtc
+            })
+        });
     }
 }

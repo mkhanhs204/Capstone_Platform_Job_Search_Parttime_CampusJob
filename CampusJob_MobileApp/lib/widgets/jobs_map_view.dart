@@ -125,7 +125,12 @@ class _JobsMapViewState extends State<JobsMapView> {
             ),
             children: [
               TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                urlTemplate:
+                    'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key',
+                tileDimension: 512,
+                zoomOffset: -1,
+                minNativeZoom: 1,
+                maxNativeZoom: 16,
                 userAgentPackageName: 'vn.campusjob.mobileapp',
               ),
               MarkerLayer(

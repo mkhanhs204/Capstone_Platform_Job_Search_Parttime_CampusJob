@@ -31,6 +31,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         private readonly IUnitOfWork _unitOfWork;
         private readonly UpdateJobPostingValidator _validator;
         private readonly AnalyzeJobHandler _analyzeJobHandler;
+        private readonly IContentModerationPolicyRepository? _moderationPolicies;
         private readonly ILogger<UpdateJobPostingHandler>? _logger;
         public UpdateJobPostingHandler(
         ICurrentUser currentUser,
@@ -42,7 +43,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         AnalyzeJobHandler analyzeJobHandler,
         IModerationNotificationService? moderationNotifications = null,
         ILogger<UpdateJobPostingHandler>? logger = null,
-        INotificationOutboxRepository? notificationOutboxRepository = null)
+        INotificationOutboxRepository? notificationOutboxRepository = null,
+        IContentModerationPolicyRepository? moderationPolicies = null)
         {
             _moderationNotifications = moderationNotifications;
             _notificationOutboxRepository = notificationOutboxRepository;
@@ -53,6 +55,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             _unitOfWork = unitOfWork;
             _validator = validator;
             _analyzeJobHandler = analyzeJobHandler;
+            _moderationPolicies = moderationPolicies;
             _logger = logger;
         }
 
@@ -365,7 +368,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             {
                 var result = await _analyzeJobHandler.HandleAsync(
                     JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
-                JobAiModeration.ApplyResult(job, result.Value);
+                await JobAiModeration.ApplyResultAsync(job, result.Value, _moderationPolicies, cancellationToken);
 
                 if (previousModerationStatus == JobManagerModerationStatus.Rejected
                     && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired

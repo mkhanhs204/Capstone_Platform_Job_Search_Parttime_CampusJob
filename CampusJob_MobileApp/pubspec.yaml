@@ -79,6 +79,7 @@ flutter:
     - assets/images/home/
     - assets/images/categories/
     - assets/images/illustrations/
+    - assets/data/administrative.json
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
