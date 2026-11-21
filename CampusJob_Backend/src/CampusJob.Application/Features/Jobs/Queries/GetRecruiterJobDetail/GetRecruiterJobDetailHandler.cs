@@ -118,6 +118,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 Title = job.Title,
                 Description = job.Description,
                 Requirements = job.Requirements,
+                CoverImageUrl = job.CoverImageUrl,
                 Urgent = job.Urgent,
                 Address = job.Address,
                 Latitude = job.Location?.Y ?? 0,

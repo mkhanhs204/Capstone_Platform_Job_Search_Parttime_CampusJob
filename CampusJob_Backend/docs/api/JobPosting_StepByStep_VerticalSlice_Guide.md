@@ -1417,7 +1417,7 @@ Chỉnh sửa tin tuyển dụng không đơn thuần là ghi đè (`overwrite`)
 flowchart TD
     A["Recruiter gửi PUT /api/jobs/{id}"] --> B{"1. Kiểm tra Ownership & Status"}
     B -- "Không phải chủ sở hữu" --> E1["403 Forbidden (JobForbidden)"]
-    B -- "Status là CLOSED hoặc EXPIRED" --> E2["400 Bad Request (JobStatusNotEditable)"]
+    B -- "Status là CLOSED/EXPIRED hoặc bị REJECTED" --> E2["400 Bad Request (JobStatusNotEditable)"]
     B -- "Hợp lệ (DRAFT hoặc OPEN)" --> C{"2. Đối chiếu danh sách Ca làm (JobTimeSlots)"}
     
     C -- "Ca cũ bị xóa khỏi request\nnhưng ĐÃ CÓ đơn ứng tuyển" --> E3["409 Conflict (AppliedShiftCannotBeDeleted)"]
@@ -2059,7 +2059,7 @@ public class UpdateJobVisibilityHandler
             throw new AppException(ErrorCode.JobNotFound);
 
         // Kiểm tra quyền sở hữu (Resource Ownership)
-        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.Ordinal))
+        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
         // Chặn việc tự mở ẩn (IsHidden = false) nếu tin đã bị từ chối bởi AI hoặc Manager
@@ -2068,6 +2068,16 @@ public class UpdateJobVisibilityHandler
              job.ManagerModerationStatus == JobManagerModerationStatus.Rejected))
         {
             throw new AppException(ErrorCode.CannotUnhideRejectedJob);
+        }
+
+        // Chỉ cho phép ẩn/hiện tin đang OPEN, chưa hết hạn và không đang chờ duyệt/cần sửa
+        if (job.Status != JobStatus.Open
+            || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow)
+            || job.ManagerModerationStatus is JobManagerModerationStatus.Pending
+                or JobManagerModerationStatus.ChangesRequested
+            || job.AiModerationStatus == JobAiModerationStatus.Pending)
+        {
+            throw new AppException(ErrorCode.JobStatusNotEditable);
         }
 
         if (job.IsHidden != command.IsHidden)

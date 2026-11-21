@@ -1033,6 +1033,8 @@ export default function Candidates() {
                 const st = normalizeApplicationStatus(item.status)
                 return st === "Confirmed" || st === "Completed" || st === "NoShow"
               })
+              const unlockedContactApp =
+                siblingApps.find((item) => item.phoneNumber || item.email) || c
               const workDateStr = c.workDate || ""
               const startTimeStr = c.startTime || ""
               const endTimeStr = c.endTime || ""
@@ -1093,7 +1095,9 @@ export default function Candidates() {
 
                           <p className="text-xs text-ink-soft truncate">
                             {isContactUnlocked ? (
-                              <span className="font-medium text-navy">{c.phoneNumber || c.email || "Chưa có liên hệ"}</span>
+                              <span className="font-medium text-navy">
+                                {unlockedContactApp.phoneNumber || unlockedContactApp.email || "Chưa có liên hệ"}
+                              </span>
                             ) : (
                               <span className="inline-flex items-center gap-1.5 text-ink-soft">
                                 <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

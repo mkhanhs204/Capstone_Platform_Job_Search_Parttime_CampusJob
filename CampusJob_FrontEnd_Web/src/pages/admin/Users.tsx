@@ -18,7 +18,8 @@ import {
 } from "../../api"
 import { aactions, type AcctStatus, type SysUser } from "../../store"
 
-const PER_PAGE = 6
+const DEFAULT_PAGE_SIZE = 10
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const
 const settable: Exclude<AcctStatus, "PENDING_VERIFICATION">[] = ["ACTIVE", "SUSPENDED", "BLOCKED", "DEACTIVATED"]
 const roles: SysUser["role"][] = ["JOBSEEKER", "RECRUITER", "MANAGER"]
 const mail = /^\S+@\S+\.\S+$/
@@ -425,6 +426,7 @@ export default function Users() {
   const [role, setRole] = useState<"" | UserAccountRole>("")
   const [st, setSt] = useState<"" | UserAccountStatus>("")
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
 
   const [sortKey, setSortKey] = useState<SortKey>("createdAt")
   const [sortDir, setSortDir] = useState<SortDir>("desc")
@@ -434,6 +436,7 @@ export default function Users() {
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState("")
+  const requestSeqRef = useRef(0)
 
   const [viewId, setViewId] = useState<string | null>(null)
   const [detail, setDetail] = useState<UserAccountDetailDto | null>(null)
@@ -443,14 +446,18 @@ export default function Users() {
   const [mode, setMode] = useState<null | "create" | "edit" | "status">(null)
 
   useEffect(() => {
+    const trimmed = q.trim()
+    if (trimmed === debouncedQ) return
     const timer = setTimeout(() => {
-      setDebouncedQ(q.trim())
+      setDebouncedQ(trimmed)
+      setPage(1)
     }, 300)
     return () => clearTimeout(timer)
-  }, [q])
+  }, [q, debouncedQ])
 
   const loadUsers = useCallback(
-    async (targetPage = page) => {
+    async (targetPage = page, targetPageSize = pageSize) => {
+      const seq = ++requestSeqRef.current
       setLoading(true)
       setLoadError("")
       try {
@@ -459,9 +466,10 @@ export default function Users() {
           role: role || undefined,
           status: st || undefined,
           pageNumber: targetPage,
-          pageSize: PER_PAGE,
+          pageSize: targetPageSize,
         })
-        const computedPages = Math.max(1, res.totalPages || Math.ceil(res.totalCount / PER_PAGE))
+        if (seq !== requestSeqRef.current) return
+        const computedPages = Math.max(1, res.totalPages || Math.ceil(res.totalCount / targetPageSize))
         if (targetPage > computedPages && res.totalCount > 0) {
           setPage(computedPages)
           return
@@ -470,17 +478,40 @@ export default function Users() {
         setTotalCount(res.totalCount)
         setTotalPages(computedPages)
       } catch (err) {
+        if (seq !== requestSeqRef.current) return
         setLoadError(getErrorMessage(err))
       } finally {
-        setLoading(false)
+        if (seq === requestSeqRef.current) {
+          setLoading(false)
+        }
       }
     },
-    [debouncedQ, role, st, page],
+    [debouncedQ, role, st, page, pageSize],
   )
 
   useEffect(() => {
-    loadUsers(page)
-  }, [loadUsers, page])
+    void loadUsers(page, pageSize)
+  }, [loadUsers, page, pageSize])
+
+  const fromIndex = totalCount === 0 ? 0 : (page - 1) * pageSize + 1
+  const toIndex = totalCount === 0 ? 0 : Math.min(page * pageSize, totalCount)
+
+  const pageNumbers = useMemo<(number | "ellipsis")[]>(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1)
+    }
+    const pages: (number | "ellipsis")[] = []
+    if (page <= 4) {
+      for (let i = 1; i <= 5; i++) pages.push(i)
+      pages.push("ellipsis", totalPages)
+    } else if (page >= totalPages - 3) {
+      pages.push(1, "ellipsis")
+      for (let i = totalPages - 4; i <= totalPages; i++) pages.push(i)
+    } else {
+      pages.push(1, "ellipsis", page - 1, page, page + 1, "ellipsis", totalPages)
+    }
+    return pages
+  }, [page, totalPages])
 
   const sortedRows = useMemo(() => {
     const indexed = rows.map((item, idx) => ({ item, idx }))
@@ -606,10 +637,7 @@ export default function Users() {
               aria-label="Tìm tài khoản"
               placeholder="Tìm theo tên, tên đăng nhập, email…"
               value={q}
-              onChange={(e) => {
-                setQ(e.target.value)
-                setPage(1)
-              }}
+              onChange={(e) => setQ(e.target.value)}
               className="h-10 w-full rounded-full border border-slate-200/90 bg-slate-50/70 pl-10 pr-9 text-sm text-navy placeholder:text-ink-soft outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15"
             />
             {q && (
@@ -618,6 +646,7 @@ export default function Users() {
                 aria-label="Xóa từ khóa tìm kiếm"
                 onClick={() => {
                   setQ("")
+                  setDebouncedQ("")
                   setPage(1)
                 }}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft hover:text-navy cursor-pointer"
@@ -685,13 +714,20 @@ export default function Users() {
 
       {/* Thanh thông tin tổng số kết quả */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
-        <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/85 bg-snow px-3 py-1 font-medium">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/85 bg-snow px-3 py-1 font-medium">
           {loading && rows.length === 0 ? (
             "Đang tải danh sách tài khoản…"
           ) : (
             <>
-              Hiển thị <b className="font-bold text-navy">{sortedRows.length}</b> /{" "}
-              <b className="font-bold text-navy">{totalCount}</b> tài khoản
+              Tổng cộng <b className="font-bold text-navy tabular-nums">{totalCount.toLocaleString("vi-VN")}</b> tài khoản
+              {totalPages > 1 && (
+                <>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span>
+                    Trang <b className="font-bold text-navy tabular-nums">{page}</b>/{totalPages}
+                  </span>
+                </>
+              )}
             </>
           )}
         </span>
@@ -864,6 +900,132 @@ export default function Users() {
               </tbody>
             </table>
           </div>
+
+          {/* Thanh phân trang chuẩn đồng bộ Admin */}
+          {totalCount > 0 && (
+            <nav
+              aria-label="Phân trang danh sách tài khoản"
+              className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 bg-snow/60 px-4 py-3.5 text-xs sm:px-5"
+            >
+              {/* Bên trái: Số dòng/trang & Phạm vi hiển thị */}
+              <div className="flex flex-wrap items-center gap-3 text-ink-soft">
+                <div className="flex items-center gap-1.5">
+                  <span>Số dòng/trang:</span>
+                  <div className="relative">
+                    <select
+                      aria-label="Số dòng trên mỗi trang"
+                      value={pageSize}
+                      disabled={loading}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value))
+                        setPage(1)
+                      }}
+                      className="h-8 appearance-none rounded-full border border-slate-200/90 bg-white pl-3 pr-7 text-xs font-semibold text-navy outline-none transition hover:border-slate-300 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                    >
+                      {PAGE_SIZE_OPTIONS.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                    <svg
+                      viewBox="0 0 20 20"
+                      className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-soft"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m5 7.5 5 5 5-5" />
+                    </svg>
+                  </div>
+                </div>
+                <span className="hidden sm:inline text-slate-300" aria-hidden="true">|</span>
+                <span className="text-ink-soft">
+                  Hiển thị{" "}
+                  <b className="font-bold text-navy tabular-nums">
+                    {fromIndex === toIndex ? fromIndex : `${fromIndex}–${toIndex}`}
+                  </b>{" "}
+                  trong tổng số{" "}
+                  <b className="font-bold text-navy tabular-nums">{totalCount.toLocaleString("vi-VN")}</b> tài khoản
+                </span>
+              </div>
+
+              {/* Bên phải: Cụm nút điều hướng trang */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  title="Trang đầu"
+                  aria-label="Trang đầu"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage(1)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white font-semibold text-ink-soft transition hover:border-brand/40 hover:bg-sky/50 hover:text-navy disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                >
+                  «
+                </button>
+                <button
+                  type="button"
+                  title="Trang trước"
+                  aria-label="Trang trước"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-slate-200/90 bg-white px-3 font-semibold text-ink-soft transition hover:border-brand/40 hover:bg-sky/50 hover:text-navy disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                >
+                  ‹ Trước
+                </button>
+
+                {pageNumbers.map((p, idx) =>
+                  p === "ellipsis" ? (
+                    <span
+                      key={`ellipsis-${idx}`}
+                      className="inline-flex h-8 w-7 items-center justify-center text-slate-400 select-none"
+                    >
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={`page-${p}`}
+                      type="button"
+                      aria-label={`Trang ${p}`}
+                      aria-current={p === page ? "page" : undefined}
+                      disabled={loading}
+                      onClick={() => setPage(p)}
+                      className={
+                        p === page
+                          ? "inline-flex h-8 min-w-8 items-center justify-center rounded-full bg-brand px-2.5 font-bold text-white shadow-[0_6px_14px_-6px_rgba(29,78,216,.65)] tabular-nums"
+                          : "inline-flex h-8 min-w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white px-2.5 font-semibold text-ink-soft transition hover:border-brand/40 hover:bg-sky/50 hover:text-navy disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer tabular-nums"
+                      }
+                    >
+                      {p}
+                    </button>
+                  ),
+                )}
+
+                <button
+                  type="button"
+                  title="Trang sau"
+                  aria-label="Trang sau"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-slate-200/90 bg-white px-3 font-semibold text-ink-soft transition hover:border-brand/40 hover:bg-sky/50 hover:text-navy disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                >
+                  Sau ›
+                </button>
+                <button
+                  type="button"
+                  title="Trang cuối"
+                  aria-label="Trang cuối"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage(totalPages)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white font-semibold text-ink-soft transition hover:border-brand/40 hover:bg-sky/50 hover:text-navy disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                >
+                  »
+                </button>
+              </div>
+            </nav>
+          )}
         </Card>
       ) : (
         <div className="rounded-[28px] border-2 border-dashed border-slate-400/75 bg-snow/70 p-10 text-center">
@@ -875,26 +1037,6 @@ export default function Users() {
             <button type="button" onClick={clearFilters} className="mt-4 inline-block text-sm font-semibold text-brand hover:underline cursor-pointer">
               Xóa bộ lọc
             </button>
-          )}
-        </div>
-      )}
-
-      {totalCount > 0 && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-          <span className="text-xs text-ink-soft">
-            Trang <b className="font-bold text-navy">{page}</b> / {totalPages} · Hiển thị{" "}
-            <b className="font-bold text-navy">{sortedRows.length}</b> /{" "}
-            <b className="font-bold text-navy">{totalCount}</b> tài khoản
-          </span>
-          {totalPages > 1 && (
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" className="!px-4 !py-1.5" disabled={page <= 1 || loading} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                Trước
-              </Button>
-              <Button variant="ghost" className="!px-4 !py-1.5" disabled={page >= totalPages || loading} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
-                Sau
-              </Button>
-            </div>
           )}
         </div>
       )}

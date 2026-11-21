@@ -176,15 +176,17 @@ class _RecruiterCandidateDetailScreenState
   }
 
   void _showNoShowDialog() {
-    final reasonController =
-        TextEditingController(text: 'Ứng viên không đến làm đúng ca đã nhận');
+    final reasonController = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Báo cáo vắng mặt'),
         content: TextField(
           controller: reasonController,
-          decoration: const InputDecoration(labelText: 'Chi tiết sự cố'),
+          decoration: const InputDecoration(
+            labelText: 'Chi tiết sự cố',
+            hintText: 'VD: Ứng viên không đến làm đúng ca đã nhận...',
+          ),
           maxLines: 3,
         ),
         actions: [
@@ -468,7 +470,7 @@ class _RecruiterCandidateDetailScreenState
                                         (item.caption?.trim().isNotEmpty ??
                                                 false)
                                             ? item.caption!
-                                            : 'Minh chứng #${index + 1} (${item.mediaType})',
+                                            : 'Minh chứng #${index + 1} (${item.mediaType.toUpperCase() == 'IMAGE' ? 'Hình ảnh' : item.mediaType.toUpperCase() == 'VIDEO' ? 'Video' : 'Liên kết'})',
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
                                           color: AppColors.textPrimary,
@@ -602,26 +604,28 @@ class _RecruiterCandidateDetailScreenState
                                 CircleAvatar(
                                   radius: 28,
                                   backgroundColor: AppColors.sky,
-                                  backgroundImage: (c.avatarUrl != null &&
+                                  foregroundImage: (c.avatarUrl != null &&
                                           c.avatarUrl!.isNotEmpty)
                                       ? CachedNetworkImageProvider(
                                           ApiClient.resolveMediaUrl(
                                               c.avatarUrl!),
                                         )
                                       : null,
-                                  child: (c.avatarUrl == null ||
-                                          c.avatarUrl!.isEmpty)
-                                      ? Text(
-                                          c.fullName.isNotEmpty
-                                              ? c.fullName[0].toUpperCase()
-                                              : 'U',
-                                          style: const TextStyle(
-                                            fontSize: 22,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.primary,
-                                          ),
-                                        )
+                                  onForegroundImageError: (c.avatarUrl !=
+                                              null &&
+                                          c.avatarUrl!.isNotEmpty)
+                                      ? (_, _) {}
                                       : null,
+                                  child: Text(
+                                    c.fullName.isNotEmpty
+                                        ? c.fullName[0].toUpperCase()
+                                        : 'U',
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
@@ -654,31 +658,46 @@ class _RecruiterCandidateDetailScreenState
                             if ((c.email == null || c.email!.isEmpty) &&
                                 (c.phoneNumber == null ||
                                     c.phoneNumber!.isEmpty))
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.butter.withValues(alpha: 0.45),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Row(
-                                  children: [
-                                    Icon(Icons.lock_outline_rounded,
-                                        size: 16, color: AppColors.navy),
-                                    SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        '🔒 Liên hệ mở sau khi chốt ca',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.navy,
-                                        ),
-                                      ),
+                              Builder(
+                                builder: (_) {
+                                  final isPendingOrOffered =
+                                      c.status == 'PENDING' ||
+                                          c.status == 'OFFERED';
+                                  final lockText = isPendingOrOffered
+                                      ? (c.jobType == 3
+                                          ? 'Thông tin liên hệ sẽ mở sau khi ứng viên nhận việc'
+                                          : 'Thông tin liên hệ sẽ mở sau khi chốt ca')
+                                      : 'Thông tin liên hệ không khả dụng ở trạng thái này';
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: isPendingOrOffered
+                                          ? AppColors.butter
+                                              .withValues(alpha: 0.45)
+                                          : AppColors.mist,
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
-                                  ],
-                                ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(Icons.lock_outline_rounded,
+                                            size: 16, color: AppColors.navy),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            lockText,
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.navy,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
                             if (c.email != null && c.email!.isNotEmpty)
                               Text('Email: ${c.email}',
@@ -687,8 +706,8 @@ class _RecruiterCandidateDetailScreenState
                                 c.phoneNumber!.isNotEmpty)
                               Text('SĐT: ${c.phoneNumber}',
                                   style: const TextStyle(fontSize: 13.5)),
-                            if (c.gender != null && c.gender!.isNotEmpty)
-                              Text('Giới tính: ${c.gender}',
+                            if (formatGenderVi(c.gender) != null)
+                              Text('Giới tính: ${formatGenderVi(c.gender)}',
                                   style: const TextStyle(fontSize: 13.5)),
                             if (c.dateOfBirth != null &&
                                 c.dateOfBirth!.isNotEmpty)
@@ -751,24 +770,47 @@ class _RecruiterCandidateDetailScreenState
                                 ),
                               ),
                             ],
-                            if (c.statusReason != null &&
-                                c.statusReason!.trim().isNotEmpty) ...[
+                            if (formatApplicationStatusReasonVi(c.statusReason) !=
+                                null) ...[
                               const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.errorLight,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  'Lý do: ${c.statusReason}',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.error,
-                                  ),
-                                ),
+                              Builder(
+                                builder: (_) {
+                                  final isPositive = c.status == 'CONFIRMED' ||
+                                      c.status == 'COMPLETED';
+                                  final isNeutral = c.status == 'PENDING' ||
+                                      c.status == 'OFFERED';
+                                  final bgColor = isPositive
+                                      ? AppColors.successLight
+                                      : isNeutral
+                                          ? AppColors.sky.withValues(alpha: 0.6)
+                                          : AppColors.errorLight;
+                                  final fgColor = isPositive
+                                      ? AppColors.success
+                                      : isNeutral
+                                          ? AppColors.primary
+                                          : AppColors.error;
+                                  final reasonText =
+                                      formatApplicationStatusReasonVi(
+                                          c.statusReason)!;
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: bgColor,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      isPositive
+                                          ? reasonText
+                                          : 'Lý do: $reasonText',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: fgColor,
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                             if (c.isProjectDeadline ||
@@ -975,7 +1017,7 @@ class _RecruiterCandidateDetailScreenState
                                       Expanded(
                                         child: Text(
                                           '${shortCandidateStatusLabel(h.toStatus)} · ${DateFormatter.formatDateTime(h.changedAtUtc)}'
-                                          '${(h.reason != null && h.reason!.trim().isNotEmpty) ? '\n${h.reason}' : ''}',
+                                          '${formatApplicationStatusReasonVi(h.reason) != null ? '\n${formatApplicationStatusReasonVi(h.reason)}' : ''}',
                                           style:
                                               const TextStyle(fontSize: 12.5),
                                         ),

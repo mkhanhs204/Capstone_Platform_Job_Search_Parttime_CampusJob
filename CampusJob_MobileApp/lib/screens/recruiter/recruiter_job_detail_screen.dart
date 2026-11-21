@@ -35,16 +35,29 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
     await context.read<RecruiterProvider>().fetchJobManageDetail(widget.jobId);
   }
 
+  bool _isExpired(RecruiterJobDetailDto job) {
+    if (job.status == 'EXPIRED') return true;
+    if (job.expiredAtUtc == null || job.expiredAtUtc!.isEmpty) return false;
+    final dt = DateTime.tryParse(job.expiredAtUtc!)?.toUtc();
+    return dt != null && dt.isBefore(DateTime.now().toUtc());
+  }
+
+  bool _isRejected(RecruiterJobDetailDto job) =>
+      job.managerModerationStatus == 'REJECTED' ||
+      job.aiModerationStatus == 'REJECTED';
+
+  bool _canManageOpenActions(RecruiterJobDetailDto job) =>
+      job.status == 'OPEN' &&
+      !_isExpired(job) &&
+      !_isRejected(job) &&
+      job.managerModerationStatus != 'PENDING' &&
+      job.managerModerationStatus != 'CHANGES_REQUESTED';
+
   bool _canEdit(RecruiterJobDetailDto job) {
+    if (_isRejected(job)) return false;
     if (job.managerModerationStatus == 'CHANGES_REQUESTED') return true;
     if (job.status == 'DRAFT') return true;
-    final expired = job.status == 'EXPIRED' ||
-        (job.expiredAtUtc != null &&
-            (DateTime.tryParse(job.expiredAtUtc!)
-                    ?.toUtc()
-                    .isBefore(DateTime.now().toUtc()) ??
-                false));
-    return job.status == 'OPEN' && job.totalApplications == 0 && !expired;
+    return job.status == 'OPEN' && job.totalApplications == 0 && !_isExpired(job);
   }
 
   Future<void> _confirmToggleHidden(RecruiterJobDetailDto job) async {
@@ -294,7 +307,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                 if (mounted) _reload();
               },
             ),
-          if (job != null && job.status == 'OPEN')
+          if (job != null && _canManageOpenActions(job))
             PopupMenuButton<String>(
               tooltip: 'Tùy chọn tin',
               onSelected: (value) {
@@ -376,7 +389,13 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                 runSpacing: 6,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  StatusBadge(status: job.status),
+                                  StatusBadge(
+                                    status: job.status == 'CLOSED'
+                                        ? 'CLOSED'
+                                        : (_isExpired(job)
+                                            ? 'EXPIRED'
+                                            : job.status),
+                                  ),
                                   _SmallTag(
                                     label: jobTypeBadgeLabel(job.jobType),
                                     bg: AppColors.sky,
@@ -440,7 +459,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                     ),
                                   ),
                                   Text(
-                                    'Đã chốt ${job.totalConfirmed}/${job.vacancies}',
+                                    'Đã chốt ${job.totalConfirmed}/${job.totalVacancies}',
                                     style: const TextStyle(
                                       fontSize: 13,
                                       color: AppColors.textSecondary,
@@ -662,7 +681,11 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                       ),
                                     ),
                                   ),
-                                  if (job.totalApplications == 0)
+                                  if (job.totalApplications == 0 &&
+                                      (job.status == 'DRAFT' ||
+                                          (job.status == 'OPEN' &&
+                                              !_isExpired(job) &&
+                                              !_isRejected(job))))
                                     TextButton.icon(
                                       key: const Key('edit_job_criteria_button'),
                                       onPressed: () =>
@@ -754,19 +777,35 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                  child: FilledButton.icon(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => RecruiterCandidatesScreen(
-                          initialJobId: job.id,
-                          initialJobTitle: job.title,
+                  child: job.status == 'DRAFT'
+                      ? FilledButton.icon(
+                          onPressed: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    RecruiterCreateJobScreen(editingJob: job),
+                              ),
+                            );
+                            if (mounted) _reload();
+                          },
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text('Tiếp tục soạn / Chỉnh sửa'),
+                        )
+                      : FilledButton.icon(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => RecruiterCandidatesScreen(
+                                initialJobId: job.id,
+                                initialJobTitle: job.title,
+                              ),
+                            ),
+                          ),
+                          icon: const Icon(Icons.people_outline_rounded),
+                          label:
+                              Text('Xem ứng viên (${job.totalApplications})'),
                         ),
-                      ),
-                    ),
-                    icon: const Icon(Icons.people_outline_rounded),
-                    label: Text('Xem ứng viên (${job.totalApplications})'),
-                  ),
                 ),
               ),
             )

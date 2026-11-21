@@ -68,9 +68,10 @@ class _RecruiterPackagesScreenState extends State<RecruiterPackagesScreen> {
       );
     } else if (status == 'CANCELLED' || status == 'EXPIRED') {
       if (dialogCtx != null && dialogCtx.mounted) Navigator.pop(dialogCtx);
+      final statusVi = status == 'CANCELLED' ? 'Đã hủy' : 'Hết hạn';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Đơn #$orderCode đã ở trạng thái: $status.'),
+          content: Text('Đơn #$orderCode đã ở trạng thái: $statusVi.'),
           backgroundColor: AppColors.warning,
         ),
       );
@@ -390,9 +391,31 @@ class _RecruiterPackagesScreenState extends State<RecruiterPackagesScreen> {
                             tx.packageName,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          subtitle: Text(
-                            'Đơn #${tx.orderCode} • ${DateFormatter.formatDate(tx.purchasedAtUtc)} • ${CurrencyFormatter.format(tx.pricePaid)}'
-                            '${isPending ? '\nBấm để kiểm tra kết quả hoặc hủy đơn' : ''}',
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Đơn #${tx.orderCode} • ${DateFormatter.formatDate(tx.purchasedAtUtc)}',
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                CurrencyFormatter.format(tx.pricePaid),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                              if (isPending)
+                                const Text(
+                                  'Bấm để kiểm tra kết quả hoặc hủy đơn',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                            ],
                           ),
                           trailing: StatusBadge(
                             status: isPending ? 'PAYMENT_PENDING' : tx.status,

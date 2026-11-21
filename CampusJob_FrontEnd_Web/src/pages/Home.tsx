@@ -92,14 +92,14 @@ interface CategoryDisplay {
 type CategoryPreset = Omit<CategoryDisplay, "id" | "name" | "queryKey" | "count"> & { matches: string[] }
 
 const visualPresets: CategoryPreset[] = [
-  { matches: ["f&b", "nhà hàng", "cà phê", "phục vụ", "barista"], icon: "utensils", bg: "bg-[#ffe4ec]", fg: "text-[#b4235a]", chip: "text-[#e0457b]", photo: "/images/categories/fnb.png", alt: "Nhân viên pha chế rót sữa vào latte" },
-  { matches: ["gia sư", "dạy kèm", "trợ giảng"], icon: "cap", bg: "bg-[#ece4ff]", fg: "text-[#5b34c9]", chip: "text-[#7a55e6]", photo: "/images/categories/tutor.png", alt: "Gia sư giảng bài bên bảng hình học" },
-  { matches: ["bán hàng", "thu ngân", "cửa hàng"], icon: "cart", bg: "bg-[#fff3c4]", fg: "text-[#8a6a00]", chip: "text-[#d39b00]", photo: "/images/categories/retail.png", alt: "Nhân viên thu ngân quét mã vạch" },
-  { matches: ["lễ tân", "sự kiện", "pg", "pb"], icon: "calendar-check", bg: "bg-[#dcf7e3]", fg: "text-[#12793a]", chip: "text-[#1f9d55]", photo: "/images/categories/event.png", alt: "Nhân viên lễ tân sự kiện đón khách" },
-  { matches: ["văn phòng", "nhập liệu", "hành chính", "trợ lý"], icon: "monitor", bg: "bg-[#dcecff]", fg: "text-[#1d4ed8]", chip: "text-[#2f6bff]", photo: "/images/categories/office.png", alt: "Nhân viên văn phòng làm việc với bảng tính" },
-  { matches: ["giao hàng", "logistics", "vận hành", "kho"], icon: "package", bg: "bg-[#ffe6d2]", fg: "text-[#b4531a]", chip: "text-[#e07a2e]", photo: "/images/categories/delivery.png", alt: "Nhân viên giao hàng bê kiện hàng" },
-  { matches: ["marketing", "sáng tạo", "nội dung", "content", "truyền thông"], icon: "megaphone", bg: "bg-[#ece4ff]", fg: "text-[#5b34c9]", chip: "text-[#7a55e6]", photo: "/images/categories/marketing.png", alt: "Nhân viên sáng tạo nội dung bên laptop" },
-  { matches: ["thiết kế", "đồ họa", "media", "quay dựng", "design"], icon: "palette", bg: "bg-[#dcecff]", fg: "text-[#1d4ed8]", chip: "text-[#2f6bff]", photo: "/images/categories/design.png", alt: "Nhân viên thiết kế vẽ trên bảng cảm ứng" },
+  { matches: ["f&b", "nhà hàng", "cà phê", "phục vụ", "barista"], icon: "utensils", bg: "bg-[#ffe4ec]", fg: "text-[#b4235a]", chip: "text-[#e0457b]", photo: "https://res.cloudinary.com/ninewtt2/image/upload/f_auto,q_auto,w_480,c_limit/v1795053149/campusjob/categories/fnb.png", alt: "Nhân viên pha chế rót sữa vào latte" },
+  { matches: ["gia sư", "dạy kèm", "trợ giảng"], icon: "cap", bg: "bg-[#ece4ff]", fg: "text-[#5b34c9]", chip: "text-[#7a55e6]", photo: "https://res.cloudinary.com/ninewtt2/image/upload/f_auto,q_auto,w_480,c_limit/v1795053153/campusjob/categories/tutor.png", alt: "Gia sư giảng bài bên bảng hình học" },
+  { matches: ["bán hàng", "thu ngân", "cửa hàng"], icon: "cart", bg: "bg-[#fff3c4]", fg: "text-[#8a6a00]", chip: "text-[#d39b00]", photo: "https://res.cloudinary.com/ninewtt2/image/upload/f_auto,q_auto,w_480,c_limit/v1795053155/campusjob/categories/retail.png", alt: "Nhân viên thu ngân quét mã vạch" },
+  { matches: ["lễ tân", "sự kiện", "pg", "pb"], icon: "calendar-check", bg: "bg-[#dcf7e3]", fg: "text-[#12793a]", chip: "text-[#1f9d55]", photo: "https://res.cloudinary.com/ninewtt2/image/upload/f_auto,q_auto,w_480,c_limit/v1795053158/campusjob/categories/event.png", alt: "Nhân viên lễ tân sự kiện đón khách" },
+  { matches: ["văn phòng", "nhập liệu", "hành chính", "trợ lý"], icon: "monitor", bg: "bg-[#dcecff]", fg: "text-[#1d4ed8]", chip: "text-[#2f6bff]", photo: "https://res.cloudinary.com/ninewtt2/image/upload/f_auto,q_auto,w_480,c_limit/v1795053161/campusjob/categories/office.png", alt: "Nhân viên văn phòng làm việc với bảng tính" },
+  { matches: ["giao hàng", "logistics", "vận hành", "kho"], icon: "package", bg: "bg-[#ffe6d2]", fg: "text-[#b4531a]", chip: "text-[#e07a2e]", photo: "https://res.cloudinary.com/ninewtt2/image/upload/f_auto,q_auto,w_480,c_limit/v1795053164/campusjob/categories/delivery.png", alt: "Nhân viên giao hàng bê kiện hàng" },
+  { matches: ["marketing", "sáng tạo", "nội dung", "content", "truyền thông"], icon: "megaphone", bg: "bg-[#ece4ff]", fg: "text-[#5b34c9]", chip: "text-[#7a55e6]", photo: "https://res.cloudinary.com/ninewtt2/image/upload/f_auto,q_auto,w_480,c_limit/v1795053167/campusjob/categories/marketing.png", alt: "Nhân viên sáng tạo nội dung bên laptop" },
+  { matches: ["thiết kế", "đồ họa", "media", "quay dựng", "design"], icon: "palette", bg: "bg-[#dcecff]", fg: "text-[#1d4ed8]", chip: "text-[#2f6bff]", photo: "https://res.cloudinary.com/ninewtt2/image/upload/f_auto,q_auto,w_480,c_limit/v1795053170/campusjob/categories/design.png", alt: "Nhân viên thiết kế vẽ trên bảng cảm ứng" },
 ]
 
 const fallbackCategoryNames: Array<[string, string, number]> = [
@@ -972,6 +972,7 @@ export default function Home() {
                   src={c.photo}
                   alt={c.alt}
                   loading="lazy"
+                  decoding="async"
                   className="pointer-events-none absolute bottom-0 right-0 h-[92%] w-[50%] object-contain object-bottom transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="relative flex h-full w-[60%] flex-col justify-between p-4">

@@ -354,6 +354,50 @@ void main() {
     expect(find.text('Mua qua PayOS'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  group('Real-DB data formatting & totalVacancies regression tests', () {
+    test('formatGenderVi maps Backend int & string Gender enums to Vietnamese', () {
+      expect(formatGenderVi(0), 'Nam');
+      expect(formatGenderVi('0'), 'Nam');
+      expect(formatGenderVi('MALE'), 'Nam');
+      expect(formatGenderVi(1), 'Nữ');
+      expect(formatGenderVi('1'), 'Nữ');
+      expect(formatGenderVi('FEMALE'), 'Nữ');
+      expect(formatGenderVi(2), 'Khác');
+      expect(formatGenderVi(null), isNull);
+    });
+
+    test('formatApplicationStatusReasonVi maps system codes to Vietnamese', () {
+      expect(formatApplicationStatusReasonVi('OFFER_CONFIRMED'), 'Ứng viên đã đồng ý nhận việc.');
+      expect(formatApplicationStatusReasonVi('CANDIDATE_NO_SHOW'), 'Ứng viên không đến nhận ca (vắng mặt).');
+      expect(formatApplicationStatusReasonVi('OFFER_EXPIRED'), 'Lời mời nhận việc đã hết thời hạn phản hồi.');
+      expect(formatApplicationStatusReasonVi('Lý do tùy chỉnh'), 'Lý do tùy chỉnh');
+    });
+
+    test('RecruiterJobDetailDto.totalVacancies sums shift vacancies across all shifts', () {
+      final job = RecruiterJobDetailDto.fromJson({
+        'id': 102,
+        'categoryId': 1,
+        'title': 'Phục vụ bàn 6 ca',
+        'description': 'Desc',
+        'urgent': false,
+        'address': 'HN',
+        'status': 'OPEN',
+        'createdAtUtc': '2026-11-10T00:00:00Z',
+        'jobType': 1,
+        'vacancies': 3,
+        'totalConfirmed': 2,
+        'shifts': List.generate(6, (i) => {
+          'id': i + 1,
+          'workDate': '2026-11-25',
+          'startTime': '18:00:00',
+          'endTime': '22:00:00',
+          'vacancies': 3,
+        }),
+      });
+      expect(job.totalVacancies, 18);
+    });
+  });
 }
 class _FakeJsonAdapter implements HttpClientAdapter {
   final String Function(RequestOptions options) handler;

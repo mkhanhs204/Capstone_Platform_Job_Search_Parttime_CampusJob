@@ -120,8 +120,27 @@ class RecruiterProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
+  String? _lastJobsKeyword;
+  String? _lastJobsStatus;
+  bool? _lastJobsIsHidden;
+
   /// Lấy danh sách tin tuyển dụng của nhà tuyển dụng (/api/jobs/my-jobs)
-  Future<void> fetchMyJobs({String? keyword, String? status}) async {
+  Future<void> fetchMyJobs({
+    String? keyword,
+    String? status,
+    bool? isHidden,
+    bool preserveLastFilter = false,
+  }) async {
+    final effectiveKeyword = preserveLastFilter ? _lastJobsKeyword : keyword;
+    final effectiveStatus = preserveLastFilter ? _lastJobsStatus : status;
+    final effectiveIsHidden = preserveLastFilter ? _lastJobsIsHidden : isHidden;
+
+    if (!preserveLastFilter) {
+      _lastJobsKeyword = keyword;
+      _lastJobsStatus = status;
+      _lastJobsIsHidden = isHidden;
+    }
+
     _isLoadingJobs = true;
     _errorMessage = null;
     notifyListeners();
@@ -131,11 +150,16 @@ class RecruiterProvider extends ChangeNotifier {
         'pageNumber': 1,
         'pageSize': 50,
       };
-      if (keyword != null && keyword.trim().isNotEmpty) {
-        params['keyword'] = keyword.trim();
+      if (effectiveKeyword != null && effectiveKeyword.trim().isNotEmpty) {
+        params['keyword'] = effectiveKeyword.trim();
       }
-      if (status != null && status.isNotEmpty && status != 'ALL') {
-        params['status'] = status;
+      if (effectiveStatus != null &&
+          effectiveStatus.isNotEmpty &&
+          effectiveStatus != 'ALL') {
+        params['status'] = effectiveStatus;
+      }
+      if (effectiveIsHidden != null) {
+        params['isHidden'] = effectiveIsHidden;
       }
 
       final res =
@@ -220,8 +244,8 @@ class RecruiterProvider extends ChangeNotifier {
           requirements?.trim().isEmpty == true ? null : requirements?.trim(),
       'urgent': urgent,
       'address': address.trim(),
-      'latitude': resolvedLat ?? 21.0278,
-      'longitude': resolvedLng ?? 105.8342,
+      'latitude': ?resolvedLat,
+      'longitude': ?resolvedLng,
       'salary': salary,
       'salaryType': salaryType,
       'jobType': jobType,
@@ -257,6 +281,7 @@ class RecruiterProvider extends ChangeNotifier {
     List<Map<String, dynamic>> shifts = const [],
     List<Map<String, dynamic>> recurringShifts = const [],
     List<Map<String, dynamic>> candidateCriteria = const [],
+    File? coverImageFile,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -287,7 +312,13 @@ class RecruiterProvider extends ChangeNotifier {
 
       final res = await _dio.post(ApiEndpoints.jobs, data: payload);
       if (res.statusCode == 200 || res.statusCode == 201) {
-        await fetchMyJobs();
+        final jobId = (res.data is Map<String, dynamic>)
+            ? (res.data['jobId'] as num?)?.toInt()
+            : null;
+        if (jobId != null && coverImageFile != null) {
+          await uploadJobCover(jobId, coverImageFile);
+        }
+        await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
         _isSubmitting = false;
         notifyListeners();
@@ -324,6 +355,8 @@ class RecruiterProvider extends ChangeNotifier {
     List<Map<String, dynamic>> shifts = const [],
     List<Map<String, dynamic>> recurringShifts = const [],
     List<Map<String, dynamic>> candidateCriteria = const [],
+    File? coverImageFile,
+    bool removeExistingCover = false,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -361,7 +394,12 @@ class RecruiterProvider extends ChangeNotifier {
           _selectedJobDetail =
               RecruiterJobDetailDto.fromJson(res.data as Map<String, dynamic>);
         }
-        await fetchMyJobs();
+        if (coverImageFile != null) {
+          await uploadJobCover(jobId, coverImageFile);
+        } else if (removeExistingCover) {
+          await removeJobCover(jobId);
+        }
+        await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
         _isSubmitting = false;
         notifyListeners();
@@ -377,22 +415,57 @@ class RecruiterProvider extends ChangeNotifier {
   }
 
   /// Tải ảnh bìa tin tuyển dụng (PUT /api/jobs/{jobId}/cover-image)
+  Future<bool> uploadJobCover(int jobId, File file) async {
+    try {
+      final name = file.path.split(Platform.pathSeparator).last;
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(file.path, filename: name),
+      });
+      final res = await _dio.put(
+        ApiEndpoints.recruiterJobCover(jobId),
+        data: formData,
+      );
+      return res.statusCode == 200;
+    } catch (e) {
+      _errorMessage = 'Tải ảnh bìa thất bại: ${ApiClient.extractErrorMessage(e)}';
+      return false;
+    }
+  }
+
+  /// Xóa ảnh bìa tin tuyển dụng (DELETE /api/jobs/{jobId}/cover-image)
+  Future<bool> removeJobCover(int jobId) async {
+    try {
+      final res = await _dio.delete(
+        ApiEndpoints.recruiterJobCover(jobId),
+      );
+      return res.statusCode == 200 || res.statusCode == 204;
+    } catch (e) {
+      _errorMessage = 'Xóa ảnh bìa thất bại: ${ApiClient.extractErrorMessage(e)}';
+      return false;
+    }
+  }
   /// Ẩn / Hiện tin tuyển dụng (PATCH /api/jobs/{id}/visibility)
   Future<bool> toggleJobVisibility(int jobId, bool isHidden) async {
+    if (_isSubmitting) return false;
+    _isSubmitting = true;
     _errorMessage = null;
+    notifyListeners();
     try {
       final res = await _dio.patch(
         ApiEndpoints.recruiterJobVisibility(jobId),
         data: {'isHidden': isHidden},
       );
       if (res.statusCode == 200) {
-        await fetchMyJobs();
+        await fetchMyJobs(preserveLastFilter: true);
+        _isSubmitting = false;
+        notifyListeners();
         return true;
       }
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
-      notifyListeners();
     }
+    _isSubmitting = false;
+    notifyListeners();
     return false;
   }
 
@@ -404,7 +477,7 @@ class RecruiterProvider extends ChangeNotifier {
     try {
       final res = await _dio.post(ApiEndpoints.recruiterJobClose(jobId));
       if (res.statusCode == 200) {
-        await fetchMyJobs();
+        await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
         _isSubmitting = false;
         notifyListeners();

@@ -37,6 +37,7 @@ public record RecruiterJobDetailDto
     public string Title { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;
     public string? Requirements { get; init; }
+    public string? CoverImageUrl { get; init; }
     public bool Urgent { get; init; }
     public string Address { get; init; } = string.Empty;
     public double Latitude { get; init; }

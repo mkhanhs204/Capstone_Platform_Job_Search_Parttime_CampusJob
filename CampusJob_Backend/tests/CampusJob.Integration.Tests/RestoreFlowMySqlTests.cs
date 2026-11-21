@@ -263,6 +263,144 @@ public sealed class RestoreFlowMySqlTests
         }
     }
 
+    [RestoreMySqlFact]
+    public async Task ApplyToPrimary_PreservesAllForeignKeys_AndHandlesSchemaDriftSafely()
+    {
+        await using var database = await DisposableDatabase.CreateAsync();
+        var backupOptions = Options.Create(new BackupOption
+        {
+            Enabled = true, DatabaseName = database.SourceName,
+            MySqlDumpPath = ToolPath("mysqldump.exe"),
+            CredentialsFile = database.BackupCredentials,
+            StorageDirectory = database.DirectoryPath, TimeoutMinutes = 1, LeaseMinutes = 6
+        });
+        var restoreOptions = Options.Create(new RestoreOption
+        {
+            Enabled = true, MySqlClientPath = ToolPath("mysql.exe"),
+            CredentialsFile = database.RestoreCredentials,
+            BackupDirectory = database.DirectoryPath, TimeoutMinutes = 1
+        });
+        var restoreEngine = new MySqlDatabaseRestoreEngine(restoreOptions, NullLogger<MySqlDatabaseRestoreEngine>.Instance);
+        var backupEngine = new MySqlDatabaseBackupEngine(backupOptions, NullLogger<MySqlDatabaseBackupEngine>.Instance);
+
+        var initialFkCount = await database.ScalarAsync<long>(
+            $"SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = '{database.SourceName}' AND CONSTRAINT_TYPE = 'FOREIGN KEY'");
+        Assert.True(initialFkCount >= 50, $"Expected migrated schema to have >= 50 FKs, found {initialFkCount}.");
+
+        // Seed pre-backup data plus simulated legacy schema elements that will be dropped before restore.
+        await database.ExecuteAsync(
+            $"INSERT INTO `{database.SourceName}`.`categories` (`name`, `description`) VALUES ('Before Backup', 'Snapshot state');");
+        await database.ExecuteAsync(
+            $"CREATE TABLE `{database.SourceName}`.`legacy_dropped_table` (`id` INT PRIMARY KEY); " +
+            $"INSERT INTO `{database.SourceName}`.`legacy_dropped_table` VALUES (1);");
+        await database.ExecuteAsync(
+            $"ALTER TABLE `{database.SourceName}`.`categories` ADD COLUMN `legacy_removed_col` VARCHAR(50) NULL DEFAULT 'old';");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(x => x.Listen(IPAddress.Loopback, 0));
+        builder.Logging.ClearProviders();
+        builder.Services.AddControllers().AddApplicationPart(typeof(RestoresController).Assembly);
+        builder.Services.AddApplication();
+        builder.Services.AddSingleton<ISystemAudit, SystemAudit>();
+        builder.Services.AddScoped<CampusJobDbContext>(provider => database.Context(provider.GetRequiredService<ISystemAudit>()));
+        builder.Services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
+        builder.Services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+        builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+        builder.Services.AddSingleton(backupOptions);
+        builder.Services.AddSingleton<IDatabaseBackupEngine>(backupEngine);
+        builder.Services.AddSingleton<IDatabaseRestoreEngine>(restoreEngine);
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+        builder.Services.AddAuthentication("RestoreFlowTest")
+            .AddScheme<AuthenticationSchemeOptions, AdminAuthentication>("RestoreFlowTest", _ => { });
+        builder.Services.AddCustomAuthorization();
+        await using var app = builder.Build();
+        app.UseMiddleware<ExceptionHandlingMiddleware>();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapControllers();
+        await app.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var token = timeout.Token;
+        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+
+        // 1. Create backup containing the pre-backup row + legacy table/column.
+        using var backupResponse = await client.PostAsJsonAsync("/api/admin/backups",
+            new { BackupName = "Primary promote FK test", Reason = "Verify FK preservation" }, token);
+        Assert.Equal(HttpStatusCode.Accepted, backupResponse.StatusCode);
+        var backup = (await backupResponse.Content.ReadFromJsonAsync<CreateBackupResponseDto>(token))!;
+        using (var backupWorker = new DatabaseBackupWorker(scopes, backupOptions,
+                   NullLogger<DatabaseBackupWorker>.Instance, app.Services.GetRequiredService<ISystemAudit>()))
+        {
+            await backupWorker.StartAsync(token);
+            try
+            {
+                await WaitForAsync(async () =>
+                {
+                    var item = await client.GetFromJsonAsync<BackupHistoryDto>($"/api/admin/backups/{backup.BackupId}", token);
+                    Assert.NotEqual("FAILED", item!.Status);
+                    return item.Status == "COMPLETED";
+                }, token);
+            }
+            finally { await backupWorker.StopAsync(CancellationToken.None); }
+        }
+
+        // 2. Simulate newer migrations + post-backup mutations in primary DB.
+        await database.ExecuteAsync($"DROP TABLE `{database.SourceName}`.`legacy_dropped_table`;");
+        await database.ExecuteAsync($"ALTER TABLE `{database.SourceName}`.`categories` DROP COLUMN `legacy_removed_col`;");
+        await database.ExecuteAsync(
+            $"INSERT INTO `{database.SourceName}`.`categories` (`name`, `description`) VALUES ('After Backup', 'Should be reverted');");
+        await using (var db = database.Context())
+        {
+            var adminRoleId = await db.Roles.Where(role => role.Name == "ADMIN").Select(role => role.Id).SingleAsync(token);
+            db.Users.Add(new User
+            {
+                Id = "admin-2", Username = "restore-flow-admin-2", Email = "restore-flow-2@test.local",
+                RoleId = adminRoleId, AccountStatus = AccountStatus.Active, PasswordHash = "test-only"
+            });
+            await db.SaveChangesAsync(token);
+        }
+
+        // 3. Queue restore with ApplyToPrimary = true.
+        using var restoreResponse = await client.PostAsJsonAsync("/api/admin/restores",
+            new { BackupId = backup.BackupId, Reason = "Promote to primary", ApplyToPrimary = true }, token);
+        Assert.Equal(HttpStatusCode.Accepted, restoreResponse.StatusCode);
+        var restoreRequest = (await restoreResponse.Content.ReadFromJsonAsync<CreateRestoreResponse>(token))!;
+        database.TrackTarget(restoreRequest.TargetDatabase);
+        await database.GrantRestoreAsync(restoreRequest.TargetDatabase);
+
+        using var restoreWorker = new DatabaseRestoreWorker(scopes, restoreOptions,
+            NullLogger<DatabaseRestoreWorker>.Instance);
+        await restoreWorker.StartAsync(token);
+        try
+        {
+            var completed = await WaitForRestoreAsync(client, restoreRequest.RestoreId, "COMPLETED", token);
+            Assert.Null(completed.ErrorMessage);
+
+            // 4. Verify ALL FKs are preserved, legacy table was not resurrected, data reverted, and ADMIN preserved.
+            var afterFkCount = await database.ScalarAsync<long>(
+                $"SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = '{database.SourceName}' AND CONSTRAINT_TYPE = 'FOREIGN KEY'");
+            Assert.Equal(initialFkCount, afterFkCount);
+
+            var legacyTableExists = await database.ScalarAsync<long>(
+                $"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '{database.SourceName}' AND TABLE_NAME = 'legacy_dropped_table'");
+            Assert.Equal(0L, legacyTableExists);
+
+            Assert.Equal(1L, await database.ScalarAsync<long>(
+                $"SELECT COUNT(*) FROM `{database.SourceName}`.`categories` WHERE `name` = 'Before Backup'"));
+            Assert.Equal(0L, await database.ScalarAsync<long>(
+                $"SELECT COUNT(*) FROM `{database.SourceName}`.`categories` WHERE `name` = 'After Backup'"));
+            Assert.Equal(1L, await database.ScalarAsync<long>(
+                $"SELECT COUNT(*) FROM `{database.SourceName}`.`users` WHERE `id` = 'admin-2'"));
+        }
+        finally
+        {
+            await restoreWorker.StopAsync(CancellationToken.None);
+            await app.StopAsync(CancellationToken.None);
+        }
+    }
+
     private static string ToolPath(string filename) => Path.Combine(
         Environment.GetEnvironmentVariable("CAMPUSJOB_RESTORE_TEST_MYSQL_BIN") ??
         @"C:\Program Files\MySQL\MySQL Server 8.0\bin", filename);

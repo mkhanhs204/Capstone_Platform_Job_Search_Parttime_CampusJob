@@ -43,7 +43,21 @@ Tài liệu ghi nhận các đề xuất cải tiến tùy chọn về UI/UX và
   - Khóa chỉnh sửa toàn bộ tin `Open` đã có ứng viên (`4020` — `AppliedJobCannotBeModified`), trừ ngoại lệ `ManagerModerationStatus == ChangesRequested`.
   - Khi `Open` + có ứng viên + `ChangesRequested`: khóa cứng các trường điều kiện cốt lõi (`4023` — `AppliedJobCoreTermsCannotBeModified`), chỉ cho phép sửa `Title`, `Description`, `Requirements`, và tự động gửi thông báo `JOB_POSTING_UPDATED` qua `INotificationOutboxRepository` cho ứng viên `Pending`/`Offered`/`Confirmed` khi nội dung text thay đổi.
   - Giới hạn vòng đời tin tối đa **`60 ngày`** (`MaxJobLifetimeDays = 60`) tính từ `CreatedAtUtc` / `UtcNow`, ngăn lạm dụng gia hạn vô hạn để né quota.
-  - Cho phép đổi `JobType` khi tin còn ở trạng thái `Draft` ở cả Backend (`UpdateJobPostingValidator`, `UpdateJobPostingHandler`) và Frontend (`JobForm.tsx`).
+  - Cho phép đổi `JobType` khi tin còn ở trạng thái `Draft` ở cả Backend (`UpdateJobPostingValidator`, `UpdateJobPostingHandler`), Web (`JobForm.tsx`) và Flutter Mobile (`recruiter_create_job_screen.dart`).
 - **UI/UX & Bản đồ (`JobDetail.tsx`, `JobForm.tsx`, `recruiter.tsx`, `JobLocationMap.tsx`, `CandidateActionModals.tsx`):**
-  - Cố định cụm nút action ở `RecruiterShell` header (`h-9` đồng bộ), giữ cụm pill `Trang chủ / Tìm việc / Cộng đồng` trên 1 dòng khi breadcrumb dài, nút khóa rõ ràng khi đã có ứng viên, gộp banner chế độ sửa giới hạn + hộp nhắc khóa Tab 2 trên `JobForm.tsx`, Skeleton loading, 4 KPI cards có Progress bar & đếm ngược hạn nộp, banner gọn `Đang tạm ẩn`, Live Pulse Dot, và modal `📍 Xem vị trí` dùng `JobLocationMap` với prop `hideFooterActions` (giữ nguyên behavior cho Seeker).
+  - Cố định cụm nút action ở `RecruiterShell` header (`h-9` đồng bộ), giữ cụm pill `Trang chủ / Tìm việc / Cộng đồng` trên 1 dòng khi breadcrumb dài (ẩn gọn ở độ rộng tablet `< xl`), nút khóa rõ ràng khi đã có ứng viên, gộp banner chế độ sửa giới hạn + hộp nhắc khóa Tab 2 trên `JobForm.tsx`, Skeleton loading, 4 KPI cards có Progress bar & đếm ngược hạn nộp, banner gọn `Đang tạm ẩn`, Live Pulse Dot, và modal `📍 Xem vị trí` dùng `JobLocationMap` với prop `hideFooterActions` (giữ nguyên behavior cho Seeker).
   - Tách [`CandidateActionModals.tsx`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_FrontEnd_Web/src/components/CandidateActionModals.tsx) (`CandidateCompleteConfirmModal`, `CandidateNoShowModal`) dùng chung cho `Candidates.tsx` và `CandidateDetail.tsx`: giữ `Offer`/`Reject` dạng Panel inline để duyệt nhanh, chuyển `Hoàn thành` & `Báo vắng mặt` sang Modal đồng bộ (kèm hộp cảnh báo uy tín & 3 chip gợi ý lý do nhanh cho No-show, và thống nhất nhãn nút `Xác nhận hoàn thành` / `Xác nhận hoàn thành công việc`).
+
+---
+
+## 5. Recruiter — Siết Guard Vòng Đời Tin, Bảo Mật Liên Hệ & Việt Hóa Thông Báo Lỗi (20/11/2026) *(Đã triển khai)*
+
+- **Backend:**
+  - `UpdateJobPostingHandler`: chặn sửa tin bị `ManagerModerationStatus == Rejected` hoặc `AiModerationStatus == Rejected` (`4006` — `JobStatusNotEditable`).
+  - `UpdateJobVisibilityHandler`: chỉ cho phép Ẩn/Hiện khi `Status == Open`, chưa hết hạn và không ở trạng thái `Pending` / `ChangesRequested`; cập nhật unit tests (`2014/2014` passed).
+  - `JobPublicationRules.CanSendOffer` & `SendJobOfferHandler`: cho phép gửi Offer cho ứng viên `PENDING` đã nộp ngay cả khi tin đang tạm ẩn (`IsHidden = true`).
+  - `ApplicationRepository`: chặn khớp `User.Email` khi tìm kiếm ứng viên ở trạng thái chưa mở liên hệ.
+- **Web Frontend & Flutter Mobile:**
+  - Web: sửa lọc kết hợp `Đang tuyển + Đang ẩn`, đếm tổng phân trang `totalCount`, ưu tiên badge `Đã đóng`, sửa `Dashboard.tsx` (`JobStatus.Open = 2`), sửa lấy SĐT/Email từ ca đã mở liên hệ trên nhóm ứng viên nhiều ca, bổ sung `errorMessages.ts` + đồng nhất `"Quản lý"`.
+  - Mobile: tách `lib/core/network/api_error_messages.dart` đồng bộ bảng dịch lỗi BE, bật `flutter_localizations` (`vi_VN`) cho DatePicker/TimePicker, thêm lọc `Đang ẩn` & giữ filter sau thao tác, mở khóa `JobType` khi sửa `Draft`, global error handler trong `main.dart` (`88/88` tests passed).
+  - System Test: cập nhật `Report-5.3_System Test_FR_v0.1s.xlsx` lên **47/47 Passed** (`DEF-REC-01..13`).
