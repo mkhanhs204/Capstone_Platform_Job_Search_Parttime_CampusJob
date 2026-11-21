@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -8,6 +9,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/custom_text_field.dart';
+import '../../widgets/recruiter_ui_kit.dart';
 
 /// Màn hình Thông tin tài khoản cá nhân & Địa chỉ GPS (đồng bộ seeker/Account.tsx trên Web App)
 class EditAccountScreen extends StatefulWidget {
@@ -334,6 +336,74 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
     );
   }
 
+  Widget _fieldLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: RecruiterPalette.ink,
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _cleanInputDecoration({
+    String? hintText,
+    IconData? prefixIcon,
+    bool readOnlyStyle = false,
+  }) {
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(
+        fontSize: 13.5,
+        color: RecruiterPalette.inkMuted,
+      ),
+      prefixIcon: prefixIcon != null
+          ? Icon(
+              prefixIcon,
+              size: 18,
+              color: readOnlyStyle
+                  ? RecruiterPalette.inkMuted
+                  : RecruiterPalette.inkSecondary,
+            )
+          : null,
+      filled: true,
+      fillColor: readOnlyStyle
+          ? const Color(0xFFF1F5F9)
+          : RecruiterPalette.surfaceSubtle,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: RecruiterPalette.border),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: RecruiterPalette.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: RecruiterPalette.brand,
+          width: 1.5,
+        ),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: RecruiterPalette.danger),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: RecruiterPalette.danger,
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
@@ -342,136 +412,226 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
     final isJobSeeker = authProvider.currentUser?.isJobSeeker ?? true;
 
     return Scaffold(
+      backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
+        backgroundColor: RecruiterPalette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: RecruiterPalette.border),
+        ),
         title: Text(
           isJobSeeker
               ? 'Tài khoản cá nhân & Địa chỉ'
-              : 'Thông tin tài khoản cá nhân',
+              : 'Thông tin cá nhân',
+          style: const TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: RecruiterPalette.ink,
+          ),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         child: ResponsiveContainer(
           maxWidth: 760,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Card 1: Thông tin cá nhân (đồng bộ Account.tsx)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Thông tin định danh',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
+              RecruiterSurfaceCard(
+                padding: const EdgeInsets.all(18),
+                radius: 16,
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Thông tin định danh',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: RecruiterPalette.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      _fieldLabel('Email tài khoản'),
+                      TextFormField(
+                        initialValue: email,
+                        enabled: false,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: RecruiterPalette.inkSecondary,
+                        ),
+                        decoration: _cleanInputDecoration(
+                          prefixIcon: CupertinoIcons.mail,
+                          readOnlyStyle: true,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Họ và tên *'),
+                      TextFormField(
+                        controller: _nameCtrl,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: RecruiterPalette.ink,
+                        ),
+                        decoration: _cleanInputDecoration(
+                          hintText: 'Nhập họ và tên',
+                          prefixIcon: CupertinoIcons.person,
+                        ),
+                        validator: (v) {
+                          final t = v?.trim() ?? '';
+                          if (t.isEmpty) return 'Vui lòng nhập họ và tên.';
+                          if (t.length > 100) {
+                            return 'Họ và tên không được vượt quá 100 ký tự.';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Số điện thoại di động'),
+                      TextFormField(
+                        controller: _phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: RecruiterPalette.ink,
+                        ),
+                        decoration: _cleanInputDecoration(
+                          hintText: '0912345678 hoặc +84912345678',
+                          prefixIcon: CupertinoIcons.phone,
+                        ),
+                        validator: (v) {
+                          final cleaned =
+                              (v ?? '').trim().replaceAll(RegExp(r'[\s-]'), '');
+                          if (cleaned.isEmpty) return null;
+                          if (!RegExp(r'^(0|\+84)(3|5|7|8|9)\d{8}$')
+                              .hasMatch(cleaned)) {
+                            return 'SĐT di động VN chưa hợp lệ (10 số, VD: 0912345678).';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Ngày sinh'),
+                      InkWell(
+                        onTap: _pickDob,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 13),
+                          decoration: BoxDecoration(
+                            color: RecruiterPalette.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: RecruiterPalette.border),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          initialValue: email,
-                          enabled: false,
-                          decoration: const InputDecoration(
-                            labelText: 'Email tài khoản',
-                            prefixIcon: Icon(Icons.email_outlined),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        CustomTextField(
-                          controller: _nameCtrl,
-                          label: 'Họ và tên *',
-                          hint: 'Nguyễn Văn A',
-                          prefixIcon: Icons.person_outline,
-                          validator: (v) {
-                            final t = v?.trim() ?? '';
-                            if (t.isEmpty) return 'Vui lòng nhập họ và tên.';
-                            if (t.length > 100) {
-                              return 'Họ và tên không được vượt quá 100 ký tự.';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                        CustomTextField(
-                          controller: _phoneCtrl,
-                          label: 'Số điện thoại di động',
-                          hint: '0912345678 hoặc +84912345678',
-                          prefixIcon: Icons.phone_outlined,
-                          keyboardType: TextInputType.phone,
-                          validator: (v) {
-                            final cleaned =
-                                (v ?? '').trim().replaceAll(RegExp(r'[\s-]'), '');
-                            if (cleaned.isEmpty) return null;
-                            if (!RegExp(r'^(0|\+84)(3|5|7|8|9)\d{8}$')
-                                .hasMatch(cleaned)) {
-                              return 'SĐT di động VN chưa hợp lệ (10 số, VD: 0912345678).';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: InkWell(
-                                onTap: _pickDob,
-                                borderRadius: BorderRadius.circular(14),
-                                child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    labelText: 'Ngày sinh',
-                                    prefixIcon: Icon(Icons.cake_outlined),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                CupertinoIcons.calendar,
+                                size: 18,
+                                color: RecruiterPalette.inkSecondary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _dateOfBirth == null
+                                      ? 'Chọn ngày sinh'
+                                      : '${_dateOfBirth!.day.toString().padLeft(2, '0')}/${_dateOfBirth!.month.toString().padLeft(2, '0')}/${_dateOfBirth!.year}',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: _dateOfBirth == null
+                                        ? RecruiterPalette.inkMuted
+                                        : RecruiterPalette.ink,
                                   ),
-                                  child: Text(
-                                    _dateOfBirth == null
-                                        ? 'Chọn ngày sinh'
-                                        : '${_dateOfBirth!.day.toString().padLeft(2, '0')}/${_dateOfBirth!.month.toString().padLeft(2, '0')}/${_dateOfBirth!.year}',
-                                    style: TextStyle(
-                                      color: _dateOfBirth == null
-                                          ? AppColors.textMuted
-                                          : AppColors.textPrimary,
+                                ),
+                              ),
+                              const Icon(
+                                CupertinoIcons.chevron_down,
+                                size: 15,
+                                color: RecruiterPalette.inkMuted,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('Giới tính'),
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: RecruiterPalette.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(color: RecruiterPalette.border),
+                        ),
+                        child: Row(
+                          children: [
+                            for (final item in const <(String, String)>[
+                              ('MALE', 'Nam'),
+                              ('FEMALE', 'Nữ'),
+                              ('OTHER', 'Khác'),
+                            ])
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () =>
+                                      setState(() => _gender = item.$1),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 140),
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 9),
+                                    decoration: BoxDecoration(
+                                      color: _gender == item.$1
+                                          ? RecruiterPalette.brand
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      item.$2,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: _gender == item.$1
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: _gender == item.$1
+                                            ? Colors.white
+                                            : RecruiterPalette.inkSecondary,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                key: ValueKey(_gender),
-                                initialValue: _gender,
-                                decoration: const InputDecoration(
-                                  labelText: 'Giới tính',
-                                ),
-                                items: const [
-                                  DropdownMenuItem(
-                                      value: 'MALE', child: Text('Nam')),
-                                  DropdownMenuItem(
-                                      value: 'FEMALE', child: Text('Nữ')),
-                                  DropdownMenuItem(
-                                      value: 'OTHER', child: Text('Khác')),
-                                ],
-                                onChanged: (v) {
-                                  if (v != null) setState(() => _gender = v);
-                                },
-                              ),
-                            ),
                           ],
                         ),
-                        const SizedBox(height: 18),
-                        ElevatedButton.icon(
-                          onPressed:
-                              authProvider.isLoading ? null : _saveAccountInfo,
-                          icon: const Icon(Icons.save_outlined),
-                          label: const Text('Lưu thông tin cá nhân'),
+                      ),
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: RecruiterPalette.brand,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
-                      ],
-                    ),
+                        onPressed:
+                            authProvider.isLoading ? null : _saveAccountInfo,
+                        child: Text(
+                          authProvider.isLoading
+                              ? 'Đang lưu...'
+                              : 'Lưu thông tin cá nhân',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

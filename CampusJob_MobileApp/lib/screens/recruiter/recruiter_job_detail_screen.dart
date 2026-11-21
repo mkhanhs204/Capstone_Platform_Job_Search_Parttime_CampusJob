@@ -1,5 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/recruiter_ui_kit.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
@@ -290,13 +292,32 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
         : null;
 
     return Scaffold(
+      backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
-        title: const Text('Chi tiết tin tuyển dụng'),
+        backgroundColor: RecruiterPalette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: RecruiterPalette.border),
+        ),
+        title: const Text(
+          'Chi tiết tin tuyển dụng',
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: RecruiterPalette.ink,
+          ),
+        ),
         actions: [
           if (job != null && _canEdit(job))
             IconButton(
               tooltip: 'Chỉnh sửa tin',
-              icon: const Icon(Icons.edit_outlined),
+              icon: const Icon(
+                CupertinoIcons.pencil,
+                size: 20,
+                color: RecruiterPalette.ink,
+              ),
               onPressed: () async {
                 await Navigator.push(
                   context,

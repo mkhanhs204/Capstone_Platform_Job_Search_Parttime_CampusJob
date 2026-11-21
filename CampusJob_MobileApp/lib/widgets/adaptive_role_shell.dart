@@ -47,7 +47,7 @@ class AdaptiveRoleShell extends StatelessWidget {
     final isRecruiter = user?.isRecruiter ?? false;
     final roleLabel =
         isGuest ? 'Khách' : (isRecruiter ? 'Nhà tuyển dụng' : 'Sinh viên');
-    final accentColor = isRecruiter ? AppColors.navy : AppColors.primary;
+    final accentColor = isRecruiter ? const Color(0xFF2563EB) : AppColors.primary;
 
     if (!isWide) {
       return Scaffold(
@@ -56,36 +56,60 @@ class AdaptiveRoleShell extends StatelessWidget {
           children: screens,
         ),
         bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: Colors.white,
-            border: Border(top: BorderSide(color: AppColors.rule)),
+            border: Border(
+              top: BorderSide(
+                color: isRecruiter ? const Color(0xFFE5E7EB) : AppColors.rule,
+              ),
+            ),
           ),
-          child: NavigationBar(
-            selectedIndex: currentIndex,
-            onDestinationSelected: onDestinationSelected,
-            height: 68,
-            elevation: 0,
-            backgroundColor: Colors.white,
-            indicatorColor: isRecruiter
-                ? AppColors.navy.withValues(alpha: 0.1)
-                : AppColors.sky,
-            destinations: items.map((item) {
-              return NavigationDestination(
-                icon: _NavBadgeIcon(
-                  icon: item.icon,
-                  count: item.badgeCount,
-                  isSelected: false,
-                  accentColor: accentColor,
-                ),
-                selectedIcon: _NavBadgeIcon(
-                  icon: item.selectedIcon,
-                  count: item.badgeCount,
-                  isSelected: true,
-                  accentColor: accentColor,
-                ),
-                label: item.label,
-              );
-            }).toList(),
+          child: NavigationBarTheme(
+            data: NavigationBarThemeData(
+              labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                final selected = states.contains(WidgetState.selected);
+                return TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected
+                      ? accentColor
+                      : (isRecruiter
+                          ? const Color(0xFF64748B)
+                          : AppColors.textSecondary),
+                );
+              }),
+            ),
+            child: NavigationBar(
+              selectedIndex: currentIndex,
+              onDestinationSelected: onDestinationSelected,
+              height: 64,
+              elevation: 0,
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              indicatorColor: isRecruiter
+                  ? const Color(0xFFEFF6FF)
+                  : AppColors.sky,
+              indicatorShape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              destinations: items.map((item) {
+                return NavigationDestination(
+                  icon: _NavBadgeIcon(
+                    icon: item.icon,
+                    count: item.badgeCount,
+                    isSelected: false,
+                    accentColor: accentColor,
+                  ),
+                  selectedIcon: _NavBadgeIcon(
+                    icon: item.selectedIcon,
+                    count: item.badgeCount,
+                    isSelected: true,
+                    accentColor: accentColor,
+                  ),
+                  label: item.label,
+                );
+              }).toList(),
+            ),
           ),
         ),
       );

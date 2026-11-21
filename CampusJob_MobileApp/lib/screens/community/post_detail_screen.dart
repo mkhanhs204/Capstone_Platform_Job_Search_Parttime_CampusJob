@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -156,33 +157,55 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
     final currentUserId = authProvider?.currentUser?.id;
 
+    final isOwnPost = currentUserId != null &&
+        widget.post.authorId.isNotEmpty &&
+        currentUserId.toLowerCase() == widget.post.authorId.toLowerCase();
+
+    void handleReport({
+      required String targetType,
+      required String targetId,
+      required String targetLabel,
+      required String actionLabel,
+    }) {
+      if (authProvider != null && !authProvider.isAuthenticated) {
+        showGuestAuthPrompt(context, actionLabel: actionLabel);
+        return;
+      }
+      showReportDialog(
+        context,
+        targetType: targetType,
+        targetId: targetId,
+        targetLabel: targetLabel,
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chi tiết bài viết'),
         actions: [
-          IconButton(
-            tooltip: 'Báo cáo bài viết',
-            icon: const Icon(Icons.flag_outlined),
-            onPressed: () {
-              AuthProvider? authProvider;
-              try {
-                authProvider = context.read<AuthProvider>();
-              } catch (_) {
-                authProvider = null;
-              }
-              if (authProvider != null && !authProvider.isAuthenticated) {
-                showGuestAuthPrompt(context, actionLabel: 'báo cáo bài viết');
-                return;
-              }
-              showReportDialog(
-                context,
-                targetType: 'COMMUNITY_POST',
+          if (!isOwnPost)
+            TextButton.icon(
+              onPressed: () => handleReport(
+                targetType: 'POST',
                 targetId: '${widget.post.id}',
-                targetLabel:
-                    widget.post.displayTitle ?? 'Bài viết cộng đồng',
-              );
-            },
-          ),
+                targetLabel: widget.post.displayTitle ??
+                    'Bài viết cộng đồng #${widget.post.id}',
+                actionLabel: 'báo cáo bài đăng',
+              ),
+              icon: const Icon(
+                CupertinoIcons.flag,
+                size: 16,
+                color: AppColors.error,
+              ),
+              label: const Text(
+                'Báo cáo bài đăng',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.error,
+                ),
+              ),
+            ),
         ],
       ),
       body: Column(
@@ -431,6 +454,40 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               ),
                                             ),
                                           ],
+                                        ),
+                                      ] else ...[
+                                        const SizedBox(height: 6),
+                                        InkWell(
+                                          onTap: () => handleReport(
+                                            targetType: 'COMMENT',
+                                            targetId: '${c.id}',
+                                            targetLabel:
+                                                'Bình luận của ${c.authorName}',
+                                            actionLabel: 'báo cáo bình luận',
+                                          ),
+                                          child: const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                                horizontal: 4, vertical: 2),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  CupertinoIcons.flag,
+                                                  size: 12,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                                SizedBox(width: 4),
+                                                Text(
+                                                  'Báo cáo bình luận',
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: AppColors.textMuted,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
                                       ],
                                     ],

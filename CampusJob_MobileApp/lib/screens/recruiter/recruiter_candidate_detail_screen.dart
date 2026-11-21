@@ -1,5 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/recruiter_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -512,18 +514,44 @@ class _RecruiterCandidateDetailScreenState
           );
 
     return Scaffold(
+      backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
-        title: const Text('Hồ sơ Ứng viên'),
+        backgroundColor: RecruiterPalette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: RecruiterPalette.border),
+        ),
+        title: const Text(
+          'Hồ sơ ứng viên',
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: RecruiterPalette.ink,
+          ),
+        ),
         actions: [
           if (c != null)
-            IconButton(
-              icon: const Icon(Icons.flag_outlined),
-              tooltip: 'Báo cáo sự cố',
+            TextButton.icon(
               onPressed: () => showReportDialog(
                 context,
                 targetType: 'APPLICATION',
                 targetId: _activeApplicationId.toString(),
                 targetLabel: '${c.fullName} — ${c.jobTitle}',
+              ),
+              icon: const Icon(
+                CupertinoIcons.flag,
+                size: 16,
+                color: RecruiterPalette.danger,
+              ),
+              label: const Text(
+                'Báo cáo sự cố',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: RecruiterPalette.danger,
+                ),
               ),
             ),
         ],

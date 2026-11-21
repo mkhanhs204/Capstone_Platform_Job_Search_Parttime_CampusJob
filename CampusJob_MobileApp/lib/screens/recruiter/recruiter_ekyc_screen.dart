@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/recruiter_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -508,8 +509,23 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
     final showForm = !isPending && (!isVerified || _isEditingWhenVerified);
 
     return Scaffold(
+      backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
-        title: const Text('Xác minh Nhà tuyển dụng'),
+        backgroundColor: RecruiterPalette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: RecruiterPalette.border),
+        ),
+        title: const Text(
+          'Xác minh nhà tuyển dụng',
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: RecruiterPalette.ink,
+          ),
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: _initLoad,

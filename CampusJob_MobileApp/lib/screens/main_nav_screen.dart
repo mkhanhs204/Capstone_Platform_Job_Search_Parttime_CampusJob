@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/application_provider.dart';
@@ -63,29 +64,29 @@ class _MainNavScreenState extends State<MainNavScreen> {
       navItems = [
         const RoleNavItem(
           label: 'Tổng quan',
-          icon: Icons.dashboard_outlined,
-          selectedIcon: Icons.dashboard_rounded,
+          icon: CupertinoIcons.square_grid_2x2,
+          selectedIcon: CupertinoIcons.square_grid_2x2_fill,
         ),
         const RoleNavItem(
           label: 'Tin tuyển',
-          icon: Icons.work_outline_rounded,
-          selectedIcon: Icons.work_rounded,
+          icon: CupertinoIcons.briefcase,
+          selectedIcon: CupertinoIcons.briefcase_fill,
         ),
         RoleNavItem(
           label: 'Ứng viên',
-          icon: Icons.people_outline_rounded,
-          selectedIcon: Icons.people_rounded,
+          icon: CupertinoIcons.person_2,
+          selectedIcon: CupertinoIcons.person_2_fill,
           badgeCount: pendingCount,
         ),
         const RoleNavItem(
           label: 'Cộng đồng',
-          icon: Icons.forum_outlined,
-          selectedIcon: Icons.forum_rounded,
+          icon: CupertinoIcons.chat_bubble_2,
+          selectedIcon: CupertinoIcons.chat_bubble_2_fill,
         ),
         const RoleNavItem(
-          label: 'Công ty',
-          icon: Icons.business_outlined,
-          selectedIcon: Icons.business_rounded,
+          label: 'Tài khoản',
+          icon: CupertinoIcons.person_crop_circle,
+          selectedIcon: CupertinoIcons.person_crop_circle_fill,
         ),
       ];
       screens = [
