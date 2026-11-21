@@ -339,6 +339,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: DropdownButtonFormField<int?>(
                   initialValue: _selectedJobId,
+                  isExpanded: true,
                   dropdownColor: Colors.white,
                   borderRadius: BorderRadius.circular(14),
                   decoration: const InputDecoration(
@@ -348,7 +349,11 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                   items: [
                     const DropdownMenuItem<int?>(
                       value: null,
-                      child: Text('Tất cả tin có ứng viên'),
+                      child: Text(
+                        'Tất cả tin có ứng viên',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     ...rec.myJobs.map(
                       (j) => DropdownMenuItem<int?>(
