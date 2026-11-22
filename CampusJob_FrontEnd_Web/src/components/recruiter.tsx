@@ -207,7 +207,7 @@ export function RecruiterShell({
               Campus<span className="text-brand">Job</span>
             </b>
             <small className="text-[10px] font-semibold uppercase tracking-wider text-ink-soft">
-              Recruiter Hub
+              Không gian NTD
             </small>
           </span>
         </a>
@@ -324,7 +324,7 @@ export function RecruiterShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
         {/* Top Navbar */}
         <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-4 px-5 lg:px-8">
@@ -378,7 +378,7 @@ export function RecruiterShell({
               <ConsoleSearchBox
                 items={recruiterSearchItems}
                 activeKey={active}
-                ariaLabel="Tìm trong console"
+                ariaLabel="Tìm kiếm nhanh"
                 placeholder="Tìm chức năng..."
               />
 

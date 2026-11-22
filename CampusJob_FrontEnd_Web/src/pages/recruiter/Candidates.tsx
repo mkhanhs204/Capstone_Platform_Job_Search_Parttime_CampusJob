@@ -62,13 +62,27 @@ function getCompleteModalMeta(
   }
 }
 
+const GRACE_PERIOD_MS = 72 * 60 * 60 * 1000
+
 function canCompleteCandidateShift(item: JobCandidateItemDto, jobType: JobType): boolean {
-  if (jobType === JobType.ProjectDeadline) return true
+  const now = Date.now()
+  if (jobType === JobType.ProjectDeadline) {
+    if (item.deadline) {
+      const deadlineMs = Date.parse(item.deadline)
+      if (Number.isFinite(deadlineMs) && now > deadlineMs + GRACE_PERIOD_MS) return false
+    }
+    return true
+  }
   if (item.workDate && item.startTime && item.endTime) {
     const interval = getShiftIntervalMs(item.workDate, item.startTime, item.endTime)
-    if (interval) return Date.now() >= interval.endMs
+    if (!interval) return false
+    if (now < interval.endMs) return false
+    if (jobType === JobType.SpecificShift && now > interval.endMs + GRACE_PERIOD_MS) {
+      return false
+    }
+    return true
   }
-  return true
+  return false
 }
 
 const PRIMARY_STATUS_TABS = [
@@ -359,7 +373,18 @@ export default function Candidates() {
     const groupMaxAppliedAt = new Map<string, number>()
     const groupMinAppliedAt = new Map<string, number>()
     for (const item of allMatchedCandidates) {
-      const key = `${item.jobId || selectedJobId}_${item.jobSeekerId}`
+      const itemJobType =
+        item.jobType !== undefined && item.jobType !== null
+          ? normalizeJobType(item.jobType)
+          : !item.jobTimeSlotId && !item.jobRecurringShiftId
+          ? JobType.ProjectDeadline
+          : item.jobRecurringShiftId
+          ? JobType.RecurringParttime
+          : JobType.SpecificShift
+      const key =
+        itemJobType === JobType.ProjectDeadline
+          ? `app_${item.applicationId}`
+          : `${item.jobId || selectedJobId}_${item.jobSeekerId}`
       const appliedMs = Date.parse(item.appliedAtUtc || "") || 0
       const prevMax = groupMaxAppliedAt.get(key)
       if (prevMax === undefined || appliedMs > prevMax) {
@@ -796,7 +821,8 @@ export default function Candidates() {
                 <select
                   value={jobTypeFilter}
                   onChange={(e) => {
-                    setJobTypeFilter(e.target.value as "ALL" | JobType)
+                    const raw = e.target.value
+                    setJobTypeFilter(raw === "ALL" ? "ALL" : (Number(raw) as JobType))
                     setPage(1)
                   }}
                   aria-label="Lọc theo loại hình công việc"
@@ -1016,7 +1042,7 @@ export default function Candidates() {
               const candJobType =
                 c.jobType !== undefined && c.jobType !== null
                   ? normalizeJobType(c.jobType)
-                  : selectedJobType !== undefined
+                  : selectedJobId > 0
                   ? selectedJobType
                   : !c.jobTimeSlotId && !c.jobRecurringShiftId
                   ? JobType.ProjectDeadline

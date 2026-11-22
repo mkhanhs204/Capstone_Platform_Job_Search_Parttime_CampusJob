@@ -616,7 +616,7 @@ export default function RJobDetail({ id }: { id: number }) {
           </div>
           {totalOffered > 0 && (
             <span className="mt-1 block text-[11px] font-semibold text-[#8a6a00]">
-              +{totalOffered} đang chờ phản hồi Offer
+              +{totalOffered} đang chờ phản hồi lời mời
             </span>
           )}
         </div>

@@ -477,13 +477,18 @@ export default function JobForm({ id }: { id?: number }) {
   const formatShiftTimeLabel = (startTime: string, endTime: string) =>
     formatShiftTimeRange(startTime, endTime, " - ")
 
+  const getTodayVietnamIsoDate = (): string => {
+    const vn = new Date(Date.now() + 7 * 60 * 60 * 1000)
+    return vn.toISOString().slice(0, 10)
+  }
+
   // Shift handlers
   const addShift = () => {
     if (shifts.length >= 10) {
       setErr((prev) => ({ ...prev, shift: "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 10 ca làm việc." }))
       return
     }
-    const todayStr = new Date().toISOString().slice(0, 10)
+    const todayStr = getTodayVietnamIsoDate()
     if (!newShiftDate) {
       setErr((prev) => ({ ...prev, shift: "Vui lòng chọn ngày làm việc." }))
       return
@@ -551,12 +556,12 @@ export default function JobForm({ id }: { id?: number }) {
   }
 
   const updateShiftVacancies = (index: number, newVac: number) => {
-    if (newVac < 1 || newVac > 100 || !Number.isInteger(newVac)) return
+    if (newVac < 1 || newVac > 20 || !Number.isInteger(newVac)) return
     setShifts((prev) =>
       prev.map((s, i) => {
         if (i !== index) return s
         const minVac = Math.max(1, (s.confirmedCount ?? 0) + (s.activeOfferedCount ?? 0))
-        return { ...s, vacancies: Math.min(100, Math.max(minVac, newVac)) }
+        return { ...s, vacancies: Math.min(20, Math.max(minVac, newVac)) }
       })
     )
   }
@@ -615,7 +620,7 @@ export default function JobForm({ id }: { id?: number }) {
       return
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10)
+    const todayStr = getTodayVietnamIsoDate()
     if (!newRecurStartDate) {
       setErr((prev) => ({ ...prev, shift: "Vui lòng chọn ngày bắt đầu chu kỳ làm việc." }))
       return
@@ -686,12 +691,12 @@ export default function JobForm({ id }: { id?: number }) {
   }
 
   const updateRecurringShiftVacancies = (index: number, newVac: number) => {
-    if (newVac < 1 || newVac > 100 || !Number.isInteger(newVac)) return
+    if (newVac < 1 || newVac > 20 || !Number.isInteger(newVac)) return
     setRecurringShifts((prev) =>
       prev.map((r, i) => {
         if (i !== index) return r
         const minVac = Math.max(1, (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0))
-        return { ...r, vacancies: Math.min(100, Math.max(minVac, newVac)) }
+        return { ...r, vacancies: Math.min(20, Math.max(minVac, newVac)) }
       })
     )
   }
@@ -923,7 +928,7 @@ export default function JobForm({ id }: { id?: number }) {
       return "Hạn đóng nhận hồ sơ không được vượt quá 60 ngày kể từ ngày đăng tin."
     }
     if (scheduleMode === "SPECIFIC" && shifts.length > 0) {
-      const todayStr = new Date().toISOString().slice(0, 10)
+      const todayStr = getTodayVietnamIsoDate()
       const upcomingShiftDates = shifts.map((s) => s.workDate).filter((wd) => wd >= todayStr).sort()
       const targetShiftDate = upcomingShiftDates[0] ?? shifts.map((s) => s.workDate).sort()[0]
       if (targetShiftDate && targetShiftDate >= todayStr && dDate > targetShiftDate) {
@@ -1350,7 +1355,7 @@ export default function JobForm({ id }: { id?: number }) {
                     ? `${recurringShifts.length} nhóm ca · ${totalVacancies} người`
                     : `${totalVacancies} người`,
                 isComplete: isScheduleDone,
-                errorCount: err.shift ? 1 : 0,
+                errorCount: [err.shift, err.projectDeadline].filter(Boolean).length,
                 icon: (
                   <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="18" rx="2" />
@@ -1444,15 +1449,16 @@ export default function JobForm({ id }: { id?: number }) {
             )
           })()}
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_320px] xl:grid-cols-[1fr_360px] items-start">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px] items-start">
             {/* ===================== CỘT CHÍNH (MAIN CONTENT) ===================== */}
-            <div className="space-y-6">
+            <div className="space-y-6 min-w-0">
               <fieldset disabled={isExistingClosedOrExpired || isLockedByApplications} className="space-y-6 min-w-0">
               {/* 1. Thông tin vị trí & Loại hình tuyển dụng */}
               <div id="sec-info" className={activeStep === "INFO" ? "animate-in fade-in slide-in-from-bottom-1 duration-200" : "hidden"}>
               <Card title="1. Thông tin vị trí & Hình thức tuyển dụng">
                 <div className="space-y-5">
                   <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="min-w-0">
                     <Field
                       label="Tiêu đề công việc *"
                       placeholder="Nhập tiêu đề công việc..."
@@ -1466,24 +1472,27 @@ export default function JobForm({ id }: { id?: number }) {
                       onBlur={() => setFieldError("title", validateTitleField(title))}
                       error={err.title}
                     />
+                    </div>
 
-                    <div className="relative">
-                      <div className="pointer-events-none absolute -top-6 right-1 z-10">
-                        <CategorySticker
-                          categoryName={
-                            categoriesList.find((c) => c.id === categoryId)?.name ||
-                            defaultCategories[categoryId - 1] ||
-                            ""
-                          }
-                        />
-                      </div>
+                    <div className="min-w-0">
                       <label className="block">
-                        <span className="mb-1.5 block text-sm font-semibold text-navy">Ngành nghề tuyển dụng *</span>
+                        <span className="mb-1.5 flex items-center justify-between gap-2 text-sm font-semibold text-navy">
+                          <span className="truncate">Ngành nghề tuyển dụng *</span>
+                          <span className="pointer-events-none shrink-0 -my-3">
+                            <CategorySticker
+                              categoryName={
+                                categoriesList.find((c) => c.id === categoryId)?.name ||
+                                defaultCategories[categoryId - 1] ||
+                                ""
+                              }
+                            />
+                          </span>
+                        </span>
                         <select
                           value={categoryId}
                           disabled={isRestrictedChangesRequested}
                           onChange={(e) => setCategoryId(Number(e.target.value))}
-                          className={`${areaCls} h-[46px] truncate whitespace-nowrap sm:pr-16 disabled:opacity-60 disabled:cursor-not-allowed`}
+                          className={`${areaCls} h-[46px] w-full max-w-full min-w-0 truncate whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed`}
                         >
                         {categoriesList.length > 0
                           ? categoriesList.map((c) => (
@@ -1541,7 +1550,7 @@ export default function JobForm({ id }: { id?: number }) {
                                   setSalaryType("HOURLY")
                                 }
                               } else if (tab.id === "RECURRING") {
-                                if (salaryType === "PROJECT" || salaryType === "DAILY") {
+                                if (salaryType === "PROJECT") {
                                   setSalaryType("HOURLY")
                                 }
                               }
@@ -1653,6 +1662,7 @@ export default function JobForm({ id }: { id?: number }) {
                               <>
                                 <option value="HOURLY">/ Giờ</option>
                                 <option value="SHIFT">/ Ca</option>
+                                <option value="DAILY">/ Ngày</option>
                                 <option value="MONTHLY">/ Tháng</option>
                               </>
                             )}
@@ -2730,7 +2740,7 @@ export default function JobForm({ id }: { id?: number }) {
           </div>
 
           {/* ===================== CỘT PHẢI (STICKY PUBLISHING SIDEBAR) ===================== */}
-          <div className="space-y-5 lg:sticky lg:top-20">
+          <div className="space-y-5 min-w-0 lg:sticky lg:top-20">
             {/* Card Xuất bản tin tuyển dụng */}
             <Card title="Xuất bản tin tuyển dụng">
               <div className="space-y-4">

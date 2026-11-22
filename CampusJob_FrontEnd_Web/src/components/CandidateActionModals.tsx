@@ -167,7 +167,7 @@ export function CandidateNoShowModal({
         />
 
         <div className="rounded-xl bg-danger/10 border border-danger/25 p-3 text-xs text-danger leading-relaxed">
-          ⚠️ Thao tác này sẽ chuyển đơn sang trạng thái <b>Vắng mặt (No-show)</b> và ảnh hưởng trực tiếp đến điểm uy tín của ứng viên.
+          ⚠️ Thao tác này sẽ chuyển đơn sang trạng thái <b>Vắng mặt</b> và ảnh hưởng trực tiếp đến điểm uy tín của ứng viên.
         </div>
 
         <div className="space-y-2">
