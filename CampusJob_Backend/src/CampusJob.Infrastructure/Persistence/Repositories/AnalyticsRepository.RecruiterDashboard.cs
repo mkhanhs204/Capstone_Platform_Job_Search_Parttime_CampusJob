@@ -26,14 +26,28 @@ public sealed partial class AnalyticsRepository
         var rangeEndUtc = todayVn.AddDays(1).AddHours(-7);
         var rangeAppsQuery = appsQuery.Where(a => a.AppliedAtUtc >= rangeStartUtc && a.AppliedAtUtc < rangeEndUtc);
 
-        var openJobsCount = await jobsQuery.CountAsync(j => j.Status == JobStatus.Open, cancellationToken);
+        var nowUtc = DateTime.UtcNow;
+        var openJobsCount = await jobsQuery.CountAsync(
+            j => j.Status == JobStatus.Open
+                && !j.IsHidden
+                && j.AiModerationStatus != JobAiModerationStatus.Rejected
+                && j.ManagerModerationStatus != JobManagerModerationStatus.Rejected
+                && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc),
+            cancellationToken);
         var totalJobsCount = await jobsQuery.CountAsync(cancellationToken);
 
-        var pendingCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
+        var pendingCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
         var offeredCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Offered, cancellationToken);
         var confirmedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Confirmed, cancellationToken);
         var completedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Completed, cancellationToken);
-        var rejectedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Rejected || a.Status == ApplicationStatus.Declined || a.Status == ApplicationStatus.CancelledConflict || a.Status == ApplicationStatus.Withdrawn, cancellationToken);
+        var rejectedCount = await rangeAppsQuery.CountAsync(
+            a => a.Status == ApplicationStatus.Rejected
+                || a.Status == ApplicationStatus.Declined
+                || a.Status == ApplicationStatus.CancelledConflict
+                || a.Status == ApplicationStatus.Withdrawn
+                || a.Status == ApplicationStatus.OfferExpired
+                || a.Status == ApplicationStatus.NoShow,
+            cancellationToken);
         var totalApplicationsCount = await rangeAppsQuery.CountAsync(cancellationToken);
 
         var quota = await context.RecruiterQuotas.AsNoTracking()
@@ -57,7 +71,7 @@ public sealed partial class AnalyticsRepository
                 a.AppliedAtUtc,
                 a.AiScreeningTask != null ? a.AiScreeningTask.Status.ToString() : null,
                 a.ApplicationCriteriaResults.Count(r => r.MatchStatus == CriteriaMatchStatus.Match),
-                a.ApplicationCriteriaResults.Count()
+                a.Job.JobCandidateCriteria.Count
             ))
             .ToListAsync(cancellationToken);
 
@@ -71,7 +85,7 @@ public sealed partial class AnalyticsRepository
                 j.Status.ToString(),
                 j.CreatedAtUtc,
                 j.Applications.Count,
-                j.JobTimeSlots.Count
+                j.JobType == JobType.RecurringParttime ? j.RecurringShifts.Count : j.JobTimeSlots.Count
             ))
             .ToListAsync(cancellationToken);
 

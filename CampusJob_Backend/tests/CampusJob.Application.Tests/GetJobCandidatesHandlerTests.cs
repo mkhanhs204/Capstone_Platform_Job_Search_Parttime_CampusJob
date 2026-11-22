@@ -61,6 +61,23 @@ public class GetJobCandidatesHandlerTests
         Assert.Equal(1, candidate.ShiftConfirmedCount);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldThrowJobShiftNotFound_WhenRecurringShiftIdDoesNotBelongToJob()
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.RecurringParttime;
+        job.RecurringShifts = new List<JobRecurringShift>
+        {
+            new() { Id = 11, JobId = job.Id, ShiftName = "Ca sáng", DaysOfWeek = "[1,2,3]", StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12), StartDate = new DateOnly(2026, 12, 1), EndDate = new DateOnly(2026, 12, 31), Vacancies = 3 }
+        };
+        _jobRepo.JobToReturn = job;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new GetJobCandidatesQuery { JobId = job.Id, JobRecurringShiftId = 999 }));
+
+        Assert.Equal(ErrorCode.JobShiftNotFound, ex.ErrorCode);
+    }
+
     private GetJobCandidatesHandler CreateHandler()
     {
         return new GetJobCandidatesHandler(_currentUser, _jobRepo, _appRepo);

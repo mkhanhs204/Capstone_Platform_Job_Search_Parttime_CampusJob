@@ -257,6 +257,33 @@ public class AutoCompleteOverdueApplicationsHandlerTests
         Assert.True(payload.RootElement.GetProperty("jobTimeSlotId").ValueKind == JsonValueKind.Null);
     }
 
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    public async Task ProjectDeadlineAutoCompletesAtExactSeventyTwoHourBoundary(int deltaTicks, bool expected)
+    {
+        var deadlineUtc = new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
+        var item = Store.CreateItem();
+        item.JobTimeSlot = null;
+        item.JobTimeSlotId = null;
+        item.JobRecurringShift = null;
+        item.JobRecurringShiftId = null;
+        item.Job = new Job
+        {
+            Id = 5,
+            Title = "Dự án thiết kế",
+            JobType = JobType.ProjectDeadline,
+            Deadline = deadlineUtc
+        };
+        var store = new Store { Item = item, Now = deadlineUtc.AddHours(72).AddTicks(deltaTicks) };
+
+        var result = await store.Handler().HandleAsync(new(42, "seeker"));
+
+        Assert.Equal(expected, result.Value);
+        Assert.Equal(expected ? ApplicationStatus.Completed : ApplicationStatus.Confirmed, item.Status);
+    }
+
     private static void AssertNoWrites(Store store)
     {
         Assert.Empty(store.Histories);

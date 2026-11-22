@@ -629,6 +629,52 @@ public class CreateJobPostingValidatorTests
         Assert.Null(exception);
     }
 
+    [Fact]
+    public void Validate_RejectsRecurringShiftStartDateInPast()
+    {
+        var todayVn = DateOnly.FromDateTime(CampusJob.Application.Common.Time.VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow));
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime,
+            Shifts = new(),
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(2),
+            RecurringShifts = new List<CreateRecurringShiftInput>
+            {
+                new(
+                    ShiftName: "Ca quá khứ",
+                    DaysOfWeek: "[1,2,3,4,5,6,7]",
+                    StartTime: new TimeSpan(8, 0, 0),
+                    EndTime: new TimeSpan(12, 0, 0),
+                    StartDate: todayVn.AddDays(-1),
+                    EndDate: todayVn.AddDays(10),
+                    Vacancies: 2
+                )
+            }
+        };
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.Contains("RecurringShifts", error.Errors.Keys);
+    }
+
+    [Fact]
+    public void Validate_RejectsExpiredAtSameDayAfterEarliestShiftStartTime()
+    {
+        var shiftDate = DateOnly.FromDateTime(CampusJob.Application.Common.Time.VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow)).AddDays(2);
+        var shiftStartUtc = CampusJob.Application.Common.Time.VietnamTimeHelper.GetShiftStartUtc(shiftDate, new TimeSpan(8, 0, 0));
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.SpecificShift,
+            ExpiredAtUtc = shiftStartUtc.AddHours(2),
+            Shifts = new List<CreateJobShiftInput>
+            {
+                new(shiftDate, new TimeSpan(8, 0, 0), new TimeSpan(12, 0, 0), 2)
+            }
+        };
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.Contains("ExpiredAtUtc", error.Errors.Keys);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(21)]

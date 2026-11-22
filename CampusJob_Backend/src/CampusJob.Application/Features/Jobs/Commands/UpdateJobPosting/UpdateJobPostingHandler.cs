@@ -363,19 +363,18 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 && (contentChanged || publishingFromDraft
                     || job.AiModerationStatus == JobAiModerationStatus.Pending
                     || previousModerationStatus == JobManagerModerationStatus.ChangesRequested
-                    || previousModerationStatus == JobManagerModerationStatus.Pending
-                    || previousModerationStatus == JobManagerModerationStatus.Rejected))
+                    || previousModerationStatus == JobManagerModerationStatus.Pending))
             {
                 var result = await _analyzeJobHandler.HandleAsync(
                     JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
                 await JobAiModeration.ApplyResultAsync(job, result.Value, _moderationPolicies, cancellationToken);
 
-                if (previousModerationStatus == JobManagerModerationStatus.Rejected
-                    && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
-                    && job.AiModerationStatus == JobAiModerationStatus.Approved
-                    && job.Status == JobStatus.Open)
+                // Tin dang duoc Manager yeu cau chinh sua hoac cho duyet phai quay lai hang doi Pending de Manager xac nhan
+                if (previousModerationStatus is JobManagerModerationStatus.ChangesRequested or JobManagerModerationStatus.Pending
+                    && job.AiModerationStatus != JobAiModerationStatus.Rejected
+                    && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
                 {
-                    job.IsHidden = false;
+                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
                 }
             }
             else if (job.Status == JobStatus.Draft && contentChanged)
