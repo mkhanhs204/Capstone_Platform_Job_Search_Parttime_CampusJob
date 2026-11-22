@@ -184,6 +184,17 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (rec.dashboardError != null) ...[
+                        RecruiterVerificationStrip(
+                          accentColor: RecruiterPalette.danger,
+                          icon: CupertinoIcons.exclamationmark_circle,
+                          title: 'Không thể tải dữ liệu tổng quan',
+                          subtitle: rec.dashboardError!,
+                          ctaLabel: 'Thử lại',
+                          onAction: _loadAll,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       // Clean Editorial Workspace Overview Card with crisp brand color
                       Container(
                         decoration: BoxDecoration(
@@ -545,8 +556,8 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
 
                       const SizedBox(height: 20),
 
-                      // Trends Chart Card
-                      if (dash != null && dash.weeklyTrends.isNotEmpty) ...[
+                      // Trends Chart Card (always show range switcher when dashboard loaded)
+                      if (dash != null) ...[
                         RecruiterSurfaceCard(
                           padding: const EdgeInsets.all(16),
                           child: Column(
@@ -645,9 +656,21 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                 },
                               ),
                               const SizedBox(height: 18),
-                              SizedBox(
-                                height: 112,
-                                child: Stack(
+                              if (dash.weeklyTrends.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  child: Text(
+                                    'Chưa có dữ liệu đơn ứng tuyển trong khoảng thời gian này.',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: RecruiterPalette.inkSecondary,
+                                    ),
+                                  ),
+                                )
+                              else
+                                SizedBox(
+                                  height: 112,
+                                  child: Stack(
                                   children: [
                                     const Positioned(
                                       left: 0,

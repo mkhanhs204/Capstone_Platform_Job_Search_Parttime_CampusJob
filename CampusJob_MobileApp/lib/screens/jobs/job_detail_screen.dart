@@ -851,23 +851,27 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             icon: const Icon(Icons.share_outlined),
             onPressed: () => _shareJob(job, salaryText),
           ),
-          IconButton(
-            tooltip: 'Báo cáo tin tuyển dụng',
-            icon: const Icon(Icons.flag_outlined),
-            onPressed: () {
-              final auth = context.read<AuthProvider>();
-              if (!auth.isAuthenticated) {
-                showGuestAuthPrompt(context, actionLabel: 'báo cáo vi phạm');
-                return;
-              }
-              showReportDialog(
-                context,
-                targetType: 'JOB',
-                targetId: '${job.id}',
-                targetLabel: job.title,
-              );
-            },
-          ),
+          if (!((context.watch<AuthProvider>().currentUser?.id ?? '')
+                  .isNotEmpty &&
+              context.watch<AuthProvider>().currentUser?.id.toLowerCase() ==
+                  job.recruiter.id.toLowerCase()))
+            IconButton(
+              tooltip: 'Báo cáo tin tuyển dụng',
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: () {
+                final auth = context.read<AuthProvider>();
+                if (!auth.isAuthenticated) {
+                  showGuestAuthPrompt(context, actionLabel: 'báo cáo vi phạm');
+                  return;
+                }
+                showReportDialog(
+                  context,
+                  targetType: 'JOB',
+                  targetId: '${job.id}',
+                  targetLabel: job.title,
+                );
+              },
+            ),
           IconButton(
             tooltip: 'Lưu công việc',
             icon: Icon(

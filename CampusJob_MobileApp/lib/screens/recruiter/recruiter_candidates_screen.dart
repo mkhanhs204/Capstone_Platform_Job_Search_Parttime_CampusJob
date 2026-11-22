@@ -33,6 +33,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
   final _searchController = TextEditingController();
   int? _selectedJobId;
   int? _selectedShiftId;
+  int? _selectedRecurringShiftId;
   String _selectedStatus = 'ALL';
   String _sortBy = 'NEWEST'; // NEWEST | AI_SCORE | RATING
   final Set<int> _selectedCriterionIds = <int>{};
@@ -86,6 +87,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
         rec.fetchCandidates(
           jobId: _selectedJobId,
           shiftId: _selectedShiftId,
+          recurringShiftId: _selectedRecurringShiftId,
           status: _selectedStatus,
           keyword: _searchController.text,
           matchedCriterionIds: _selectedCriterionIds.toList(),
@@ -106,6 +108,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
     await context.read<RecruiterProvider>().fetchCandidates(
           jobId: _selectedJobId,
           shiftId: _selectedShiftId,
+          recurringShiftId: _selectedRecurringShiftId,
           status: _selectedStatus,
           keyword: _searchController.text,
           matchedCriterionIds: _selectedCriterionIds.toList(),
@@ -328,6 +331,12 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
             rec.selectedJobDetail?.id == _selectedJobId)
         ? (rec.selectedJobDetail?.shifts ?? const <RecruiterJobShiftDetailDto>[])
         : const <RecruiterJobShiftDetailDto>[];
+    final selectedJobRecurringShifts = (_selectedJobId != null &&
+            rec.selectedJobDetail?.id == _selectedJobId)
+        ? (rec.selectedJobDetail?.recurringShifts ?? const [])
+        : const [];
+    final nonDraftJobs =
+        rec.myJobs.where((j) => j.status.toUpperCase() != 'DRAFT').toList();
 
     return Scaffold(
       backgroundColor: RecruiterPalette.canvas,
@@ -493,7 +502,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        ...rec.myJobs.map(
+                        ...nonDraftJobs.map(
                           (j) => DropdownMenuItem<int?>(
                             value: j.id,
                             child: Text(
@@ -507,6 +516,8 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                       onChanged: (val) async {
                         setState(() {
                           _selectedJobId = val;
+                          _selectedShiftId = null;
+                          _selectedRecurringShiftId = null;
                           _selectedCriterionIds.clear();
                           _matchMode = 'AND';
                           _onlyRequiredMatched = false;
@@ -543,7 +554,8 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                 final isCompact = MediaQuery.sizeOf(ctx).width < 600;
                 final activeFilterCount = _selectedCriterionIds.length +
                     (_onlyRequiredMatched ? 1 : 0) +
-                    (_selectedShiftId != null ? 1 : 0);
+                    (_selectedShiftId != null ? 1 : 0) +
+                    (_selectedRecurringShiftId != null ? 1 : 0);
                 final showAdvanced = _showAdvancedFiltersOverride ??
                     (!isCompact || activeFilterCount > 0);
                 return Column(
@@ -611,6 +623,38 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                         ),
                       ),
                     if (showAdvanced) ...[
+                      if (selectedJobRecurringShifts.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              RecruiterFilterPill(
+                                label: 'Mọi nhóm ca',
+                                selected: _selectedRecurringShiftId == null,
+                                onTap: () {
+                                  setState(
+                                      () => _selectedRecurringShiftId = null);
+                                  _reloadCandidates();
+                                },
+                              ),
+                              ...selectedJobRecurringShifts.map(
+                                (rs) => RecruiterFilterPill(
+                                  label: rs.shiftName.isNotEmpty
+                                      ? rs.shiftName
+                                      : 'Nhóm ca #${rs.id}',
+                                  selected: _selectedRecurringShiftId == rs.id,
+                                  onTap: () {
+                                    setState(
+                                        () => _selectedRecurringShiftId = rs.id);
+                                    _reloadCandidates();
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       if (selectedJobShifts.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),

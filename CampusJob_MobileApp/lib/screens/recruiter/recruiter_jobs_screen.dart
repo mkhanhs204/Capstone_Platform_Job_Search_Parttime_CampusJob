@@ -633,6 +633,7 @@ class _RecruiterJobCard extends StatelessWidget {
               ),
               if (isOpen &&
                   !job.isExpired &&
+                  job.aiModerationStatus != 'PENDING' &&
                   job.managerModerationStatus != 'PENDING' &&
                   job.managerModerationStatus != 'CHANGES_REQUESTED' &&
                   job.managerModerationStatus != 'REJECTED' &&

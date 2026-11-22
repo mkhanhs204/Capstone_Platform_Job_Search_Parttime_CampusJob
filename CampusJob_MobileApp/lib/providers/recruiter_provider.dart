@@ -27,7 +27,9 @@ class RecruiterProvider extends ChangeNotifier {
 
   bool _isLoadingDashboard = false;
   bool _isLoadingJobs = false;
+  bool _isLoadingJobDetail = false;
   bool _isLoadingCandidates = false;
+  bool _isLoadingCandidateDetail = false;
   bool _isLoadingProfile = false;
   bool _isLoadingPackages = false;
   bool _isSubmitting = false;
@@ -48,24 +50,32 @@ class RecruiterProvider extends ChangeNotifier {
 
   bool get isLoadingDashboard => _isLoadingDashboard;
   bool get isLoadingJobs => _isLoadingJobs;
+  bool get isLoadingJobDetail => _isLoadingJobDetail;
   bool get isLoadingCandidates => _isLoadingCandidates;
+  bool get isLoadingCandidateDetail => _isLoadingCandidateDetail;
   bool get isLoadingProfile => _isLoadingProfile;
   bool get isLoadingPackages => _isLoadingPackages;
   String? _jobsError;
+  String? _jobDetailError;
   String? _candidatesError;
+  String? _candidateDetailError;
   String? _dashboardError;
   String? _verificationError;
 
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
   String? get jobsError => _jobsError;
+  String? get jobDetailError => _jobDetailError;
   String? get candidatesError => _candidatesError;
+  String? get candidateDetailError => _candidateDetailError;
   String? get dashboardError => _dashboardError;
   String? get verificationError => _verificationError;
 
   void clearState() {
     _jobsError = null;
+    _jobDetailError = null;
     _candidatesError = null;
+    _candidateDetailError = null;
     _dashboardError = null;
     _verificationError = null;
     _dashboard = null;
@@ -182,19 +192,27 @@ class RecruiterProvider extends ChangeNotifier {
 
   /// Lấy chi tiết tin tuyển dụng để quản lý (/api/jobs/{id}/manage)
   Future<RecruiterJobDetailDto?> fetchJobManageDetail(int jobId) async {
+    _isLoadingJobDetail = true;
+    _jobDetailError = null;
     _errorMessage = null;
+    notifyListeners();
     try {
       final res = await _dio.get(ApiEndpoints.recruiterJobManage(jobId));
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
         _selectedJobDetail =
             RecruiterJobDetailDto.fromJson(res.data as Map<String, dynamic>);
+        _isLoadingJobDetail = false;
         notifyListeners();
         return _selectedJobDetail;
       }
+      _jobDetailError = 'Không thể tải thông tin chi tiết tin tuyển dụng.';
     } catch (e) {
-      _errorMessage = ApiClient.extractErrorMessage(e);
-      notifyListeners();
+      final msg = ApiClient.extractErrorMessage(e);
+      _errorMessage = msg;
+      _jobDetailError = msg;
     }
+    _isLoadingJobDetail = false;
+    notifyListeners();
     return null;
   }
 
@@ -452,6 +470,7 @@ class RecruiterProvider extends ChangeNotifier {
   Future<void> fetchCandidates({
     int? jobId,
     int? shiftId,
+    int? recurringShiftId,
     String? status,
     String? keyword,
     String? aiScreeningStatus,
@@ -472,6 +491,9 @@ class RecruiterProvider extends ChangeNotifier {
       };
       if (shiftId != null) {
         params['jobTimeSlotId'] = shiftId;
+      }
+      if (recurringShiftId != null) {
+        params['jobRecurringShiftId'] = recurringShiftId;
       }
       if (status != null && status.isNotEmpty && status != 'ALL') {
         params['status'] = status;
@@ -517,13 +539,15 @@ class RecruiterProvider extends ChangeNotifier {
         if (_myJobs.isEmpty || _myJobs.every((j) => j.totalApplications == 0)) {
           await fetchMyJobs();
         }
-        final activeJobs = _myJobs.where((j) => j.totalApplications > 0).take(6);
+        final activeJobs = _myJobs
+            .where((j) => j.status != 'DRAFT' && j.totalApplications > 0)
+            .toList();
         final aggregated = <RecruiterCandidateItemDto>[];
         for (final job in activeJobs) {
           try {
             final res = await _dio.get(
               ApiEndpoints.recruiterJobCandidates(job.id),
-              queryParameters: buildCandidateParams(20),
+              queryParameters: buildCandidateParams(50),
               options: Options(listFormat: ListFormat.multi),
             );
             final items = (res.data['items'] ?? res.data) as List<dynamic>;
@@ -535,7 +559,9 @@ class RecruiterProvider extends ChangeNotifier {
         _candidates = aggregated;
       }
     } catch (e) {
-      _errorMessage = ApiClient.extractErrorMessage(e);
+      final msg = ApiClient.extractErrorMessage(e);
+      _errorMessage = msg;
+      _candidatesError = msg;
       _candidates = [];
     } finally {
       _isLoadingCandidates = false;
@@ -543,8 +569,32 @@ class RecruiterProvider extends ChangeNotifier {
     }
   }
 
+  /// Lấy danh sách các ca/đơn khác của cùng một ứng viên trong cùng tin tuyển dụng
+  Future<List<RecruiterCandidateItemDto>> fetchSiblingApplicationsForCandidate(
+    int jobId,
+    String jobSeekerId,
+  ) async {
+    try {
+      final res = await _dio.get(
+        ApiEndpoints.recruiterJobCandidates(jobId),
+        queryParameters: {'pageNumber': 1, 'pageSize': 50},
+      );
+      final items = (res.data['items'] ?? res.data) as List<dynamic>;
+      return items
+          .map((e) =>
+              RecruiterCandidateItemDto.fromJson(e as Map<String, dynamic>))
+          .where((item) =>
+              item.jobSeekerId.toLowerCase() == jobSeekerId.toLowerCase())
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Lấy chi tiết hồ sơ ứng viên của một đơn ứng tuyển
   Future<void> fetchCandidateDetail(int jobId, int applicationId) async {
+    _isLoadingCandidateDetail = true;
+    _candidateDetailError = null;
     _selectedCandidate = null;
     _errorMessage = null;
     notifyListeners();
@@ -555,10 +605,15 @@ class RecruiterProvider extends ChangeNotifier {
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
         _selectedCandidate = RecruiterCandidateDetailDto.fromJson(
             res.data as Map<String, dynamic>);
+      } else {
+        _candidateDetailError = 'Không thể tải chi tiết hồ sơ ứng viên.';
       }
     } catch (e) {
-      _errorMessage = ApiClient.extractErrorMessage(e);
+      final msg = ApiClient.extractErrorMessage(e);
+      _errorMessage = msg;
+      _candidateDetailError = msg;
     }
+    _isLoadingCandidateDetail = false;
     notifyListeners();
   }
 

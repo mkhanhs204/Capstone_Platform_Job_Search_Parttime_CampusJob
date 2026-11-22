@@ -50,14 +50,16 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
       job.status == 'OPEN' &&
       !_isExpired(job) &&
       !_isRejected(job) &&
+      job.aiModerationStatus != 'PENDING' &&
       job.managerModerationStatus != 'PENDING' &&
       job.managerModerationStatus != 'CHANGES_REQUESTED';
 
   bool _canEdit(RecruiterJobDetailDto job) {
     if (_isRejected(job)) return false;
-    if (job.managerModerationStatus == 'CHANGES_REQUESTED') return true;
     if (job.status == 'DRAFT') return true;
-    return job.status == 'OPEN' && job.totalApplications == 0 && !_isExpired(job);
+    if (job.status != 'OPEN' || _isExpired(job)) return false;
+    if (job.managerModerationStatus == 'CHANGES_REQUESTED') return true;
+    return job.totalApplications == 0;
   }
 
   Future<void> _confirmToggleHidden(RecruiterJobDetailDto job) async {
@@ -228,7 +230,39 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                           : () {
                               final n = nameCtrl.text.trim();
                               final v = valCtrl.text.trim();
-                              if (n.isEmpty || v.isEmpty) return;
+                              if (n.length < 2 || n.length > 150) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Tên tiêu chí phải từ 2 đến 150 ký tự.'),
+                                    backgroundColor: AppColors.warning,
+                                  ),
+                                );
+                                return;
+                              }
+                              if (v.length < 2 || v.length > 500) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Mô tả tiêu chí phải từ 2 đến 500 ký tự.'),
+                                    backgroundColor: AppColors.warning,
+                                  ),
+                                );
+                                return;
+                              }
+                              final isDup = items.any((it) =>
+                                  it['criterionName']
+                                      .toString()
+                                      .trim()
+                                      .toLowerCase() ==
+                                  n.toLowerCase());
+                              if (isDup) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Tiêu chí "$n" đã tồn tại.'),
+                                    backgroundColor: AppColors.warning,
+                                  ),
+                                );
+                                return;
+                              }
                               setModalState(() {
                                 items.add({
                                   'criterionName': n,
@@ -365,7 +399,32 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
         ],
       ),
       body: job == null
-          ? const Center(child: CircularProgressIndicator())
+          ? (rec.isLoadingJobDetail || rec.jobDetailError == null
+              ? const Center(child: CircularProgressIndicator())
+              : Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline_rounded,
+                            size: 42, color: AppColors.error),
+                        const SizedBox(height: 12),
+                        Text(
+                          rec.jobDetailError!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: _reload,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Thử lại'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ))
           : RefreshIndicator(
               onRefresh: _reload,
               child: SingleChildScrollView(
@@ -595,7 +654,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                         ),
                                         const SizedBox(height: 6),
                                         Text(
-                                          'Đã chốt: ${s.confirmedCount}/${s.vacancies} • Đang mời: ${s.activeOfferedCount} • Còn trống: ${(s.vacancies - s.confirmedCount).clamp(0, s.vacancies)}',
+                                          'Đã chốt: ${s.confirmedCount}/${s.vacancies} • Đang mời: ${s.activeOfferedCount} • Còn trống: ${(s.vacancies - s.confirmedCount - s.activeOfferedCount).clamp(0, s.vacancies)}',
                                           style: const TextStyle(
                                             fontSize: 12,
                                             color: AppColors.textSecondary,

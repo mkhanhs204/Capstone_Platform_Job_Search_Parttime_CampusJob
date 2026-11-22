@@ -101,7 +101,7 @@ void main() {
 
       expect(find.text('20/11/2026'), findsOneWidget);
       expect(find.text('Ca làm: 08:00 - 12:00'), findsOneWidget);
-      expect(find.text('Còn 3/5 chỗ'), findsOneWidget);
+      expect(find.text('Đã nhận 2/5'), findsOneWidget);
 
       await tester.tap(find.byType(ShiftCard));
       await tester.pump();

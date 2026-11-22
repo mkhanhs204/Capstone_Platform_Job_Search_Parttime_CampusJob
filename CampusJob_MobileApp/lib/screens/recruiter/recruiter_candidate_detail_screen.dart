@@ -34,16 +34,47 @@ class RecruiterCandidateDetailScreen extends StatefulWidget {
 class _RecruiterCandidateDetailScreenState
     extends State<RecruiterCandidateDetailScreen> {
   late int _activeApplicationId;
+  late List<RecruiterCandidateItemDto> _siblings;
 
   @override
   void initState() {
     super.initState();
     _activeApplicationId = widget.applicationId;
+    _siblings = List<RecruiterCandidateItemDto>.from(widget.siblingApplications);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context
-          .read<RecruiterProvider>()
-          .fetchCandidateDetail(widget.jobId, _activeApplicationId);
+      _loadCandidateAndSiblings();
     });
+  }
+
+  Future<void> _loadCandidateAndSiblings({bool forceReloadSiblings = false}) async {
+    final rec = context.read<RecruiterProvider>();
+    await rec.fetchCandidateDetail(widget.jobId, _activeApplicationId);
+    if (!mounted) return;
+    final detail = rec.selectedCandidate;
+    if (detail != null &&
+        !detail.isProjectDeadline &&
+        (forceReloadSiblings || _siblings.isEmpty)) {
+      final loaded = await rec.fetchSiblingApplicationsForCandidate(
+        widget.jobId,
+        detail.jobSeekerId,
+      );
+      if (mounted && loaded.isNotEmpty) {
+        setState(() => _siblings = loaded);
+      }
+    }
+  }
+
+  Future<void> _refreshSiblingsIfNeeded() async {
+    final rec = context.read<RecruiterProvider>();
+    final detail = rec.selectedCandidate;
+    if (detail == null || detail.isProjectDeadline) return;
+    final loaded = await rec.fetchSiblingApplicationsForCandidate(
+      widget.jobId,
+      detail.jobSeekerId,
+    );
+    if (mounted && loaded.isNotEmpty) {
+      setState(() => _siblings = loaded);
+    }
   }
 
   void _switchApplication(int nextApplicationId) {
@@ -140,9 +171,9 @@ class _RecruiterCandidateDetailScreenState
     );
   }
 
-  void _showRejectDialog() {
+  Future<void> _showRejectDialog() async {
     final reasonController = TextEditingController();
-    showDialog(
+    final submittedReason = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Từ chối ứng viên'),
@@ -161,64 +192,91 @@ class _RecruiterCandidateDetailScreenState
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final ok = await context.read<RecruiterProvider>().rejectCandidate(
-                    widget.jobId,
-                    _activeApplicationId,
-                    reasonController.text,
-                  );
-              _showResultSnack(ok, 'Đã từ chối ứng viên.');
-            },
+            onPressed: () => Navigator.pop(ctx, reasonController.text.trim()),
             child: const Text('Xác nhận từ chối'),
           ),
         ],
       ),
     );
+    reasonController.dispose();
+    if (submittedReason == null || !mounted) return;
+    final ok = await context.read<RecruiterProvider>().rejectCandidate(
+          widget.jobId,
+          _activeApplicationId,
+          submittedReason,
+        );
+    if (ok) await _refreshSiblingsIfNeeded();
+    _showResultSnack(ok, 'Đã từ chối ứng viên.');
   }
 
-  void _showNoShowDialog() {
+  Future<void> _showNoShowDialog() async {
     final reasonController = TextEditingController();
-    showDialog(
+    String? errorText;
+    final submittedReason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Báo cáo vắng mặt'),
-        content: TextField(
-          controller: reasonController,
-          decoration: const InputDecoration(
-            labelText: 'Chi tiết sự cố',
-            hintText: 'VD: Ứng viên không đến làm đúng ca đã nhận...',
-          ),
-          maxLines: 3,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final ok =
-                  await context.read<RecruiterProvider>().reportCandidateNoShow(
-                        widget.jobId,
-                        _activeApplicationId,
-                        reasonController.text,
-                      );
-              _showResultSnack(ok, 'Đã ghi nhận báo cáo vắng mặt.');
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Báo cáo vắng mặt'),
+          content: TextField(
+            controller: reasonController,
+            decoration: InputDecoration(
+              labelText: 'Chi tiết sự cố (tối thiểu 5 ký tự)',
+              hintText: 'VD: Ứng viên không đến làm đúng ca đã nhận...',
+              errorText: errorText,
+            ),
+            maxLines: 3,
+            maxLength: 500,
+            onChanged: (_) {
+              if (errorText != null) {
+                setDialogState(() => errorText = null);
+              }
             },
-            child: const Text('Gửi báo cáo'),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+              onPressed: () {
+                final trimmed = reasonController.text.trim();
+                if (trimmed.length < 5) {
+                  setDialogState(
+                    () => errorText =
+                        'Vui lòng nhập chi tiết sự cố tối thiểu 5 ký tự.',
+                  );
+                  return;
+                }
+                if (trimmed.length > 500) {
+                  setDialogState(
+                    () => errorText = 'Chi tiết sự cố tối đa 500 ký tự.',
+                  );
+                  return;
+                }
+                Navigator.pop(ctx, trimmed);
+              },
+              child: const Text('Gửi báo cáo'),
+            ),
+          ],
+        ),
       ),
     );
+    reasonController.dispose();
+    if (submittedReason == null || !mounted) return;
+    final ok = await context.read<RecruiterProvider>().reportCandidateNoShow(
+          widget.jobId,
+          _activeApplicationId,
+          submittedReason,
+        );
+    if (ok) await _refreshSiblingsIfNeeded();
+    _showResultSnack(ok, 'Đã ghi nhận báo cáo vắng mặt.');
   }
 
-  void _showReviewDialog() {
+  Future<void> _showReviewDialog() async {
     int rating = 5;
     final commentController = TextEditingController();
-    showDialog(
+    final submitted = await showDialog<({int rating, String comment})>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
@@ -257,24 +315,25 @@ class _RecruiterCandidateDetailScreenState
               child: const Text('Hủy'),
             ),
             ElevatedButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                final ok = await context
-                    .read<RecruiterProvider>()
-                    .submitCandidateReview(
-                      jobId: widget.jobId,
-                      applicationId: _activeApplicationId,
-                      rating: rating,
-                      comment: commentController.text,
-                    );
-                _showResultSnack(ok, 'Đã gửi đánh giá ứng viên thành công!');
-              },
+              onPressed: () => Navigator.pop(
+                ctx,
+                (rating: rating, comment: commentController.text.trim()),
+              ),
               child: const Text('Gửi đánh giá'),
             ),
           ],
         ),
       ),
     );
+    commentController.dispose();
+    if (submitted == null || !mounted) return;
+    final ok = await context.read<RecruiterProvider>().submitCandidateReview(
+          jobId: widget.jobId,
+          applicationId: _activeApplicationId,
+          rating: submitted.rating,
+          comment: submitted.comment,
+        );
+    _showResultSnack(ok, 'Đã gửi đánh giá ứng viên thành công!');
   }
 
   void _showResultSnack(bool ok, String successMsg) {
@@ -511,6 +570,8 @@ class _RecruiterCandidateDetailScreenState
             jobType: c.jobType,
             workStartsAtUtc: c.workStartsAtUtc,
             workEndsAtUtc: c.workEndsAtUtc,
+            firstShiftEndsAtUtc: c.firstShiftEndsAtUtc,
+            deadline: c.deadline,
           );
 
     return Scaffold(
@@ -557,7 +618,46 @@ class _RecruiterCandidateDetailScreenState
         ],
       ),
       body: c == null
-          ? const Center(child: CircularProgressIndicator())
+          ? (rec.isLoadingCandidateDetail
+              ? const Center(child: CircularProgressIndicator())
+              : Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 40,
+                              color: AppColors.error,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              rec.candidateDetailError ??
+                                  'Không thể tải thông tin hồ sơ ứng viên.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            FilledButton.icon(
+                              onPressed: () => _loadCandidateAndSiblings(
+                                forceReloadSiblings: true,
+                              ),
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Thử lại'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: ResponsiveContainer(
@@ -565,8 +665,7 @@ class _RecruiterCandidateDetailScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (!c.isProjectDeadline &&
-                        widget.siblingApplications.length > 1) ...[
+                    if (!c.isProjectDeadline && _siblings.length > 1) ...[
                       Container(
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.all(12),
@@ -579,7 +678,7 @@ class _RecruiterCandidateDetailScreenState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Các ca đã nộp (${widget.siblingApplications.length})',
+                              'Các ca đã nộp (${_siblings.length})',
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
@@ -590,7 +689,7 @@ class _RecruiterCandidateDetailScreenState
                             Wrap(
                               spacing: 8,
                               runSpacing: 6,
-                              children: widget.siblingApplications.map((sib) {
+                              children: _siblings.map((sib) {
                                 final selected =
                                     sib.applicationId == _activeApplicationId;
                                 return ChoiceChip(
@@ -1112,20 +1211,22 @@ class _RecruiterCandidateDetailScreenState
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800),
                                 ),
-                                TextButton.icon(
-                                  onPressed: rec.isSubmitting
-                                      ? null
-                                      : () async {
-                                          final ok = await rec
-                                              .reEvaluateCandidateAi(
-                                                  widget.jobId,
-                                                  _activeApplicationId);
-                                          _showResultSnack(ok,
-                                              'Đã chấm lại tiêu chí AI!');
-                                        },
-                                  icon: const Icon(Icons.auto_awesome, size: 16),
-                                  label: const Text('Chấm lại AI'),
-                                ),
+                                if (c.criteriaEvaluations.isNotEmpty)
+                                  TextButton.icon(
+                                    onPressed: rec.isSubmitting
+                                        ? null
+                                        : () async {
+                                            final ok = await rec
+                                                .reEvaluateCandidateAi(
+                                                    widget.jobId,
+                                                    _activeApplicationId);
+                                            _showResultSnack(ok,
+                                                'Đã chấm lại tiêu chí AI!');
+                                          },
+                                    icon: const Icon(Icons.auto_awesome,
+                                        size: 16),
+                                    label: const Text('Chấm lại AI'),
+                                  ),
                               ],
                             ),
                             if (c.criteriaEvaluations.isEmpty)
@@ -1163,6 +1264,74 @@ class _RecruiterCandidateDetailScreenState
                         ),
                       ),
                     ),
+                    if (c.status == 'COMPLETED' && c.hasReview) ...[
+                      const SizedBox(height: 14),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.star_rounded,
+                                    color: AppColors.sunDeep,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Expanded(
+                                    child: Text(
+                                      'Đánh giá bạn đã gửi',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  if (c.review != null)
+                                    Text(
+                                      '${c.review!.rating}/5 ⭐',
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.navy,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              if (c.review != null) ...[
+                                if (c.review!.createdAtUtc != null &&
+                                    c.review!.createdAtUtc!.isNotEmpty)
+                                  Text(
+                                    'Gửi lúc ${DateFormatter.formatDateTime(c.review!.createdAtUtc)}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                if (c.review!.comment != null &&
+                                    c.review!.comment!.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    c.review!.comment!,
+                                    style: const TextStyle(fontSize: 13.5),
+                                  ),
+                                ],
+                              ] else
+                                const Text(
+                                  'Bạn đã hoàn tất gửi đánh giá cho ứng viên này.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                   ],
                 ),
@@ -1219,6 +1388,9 @@ class _RecruiterCandidateDetailScreenState
                                     : () async {
                                         final ok = await rec.sendCandidateOffer(
                                             widget.jobId, _activeApplicationId);
+                                        if (ok) {
+                                          await _refreshSiblingsIfNeeded();
+                                        }
                                         _showResultSnack(
                                             ok, 'Đã gửi lời mời tới ứng viên!');
                                       },
@@ -1292,6 +1464,9 @@ class _RecruiterCandidateDetailScreenState
                                             .confirmCandidateCompletion(
                                                 widget.jobId,
                                                 _activeApplicationId);
+                                        if (ok) {
+                                          await _refreshSiblingsIfNeeded();
+                                        }
                                         _showResultSnack(
                                             ok,
                                             c.isProjectDeadline
