@@ -972,19 +972,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (job.coverImageUrl?.isNotEmpty == true) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: CachedNetworkImage(
-                            imageUrl: job.coverImageUrl!,
-                            height: 180,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                            errorWidget: (context, url, error) => const SizedBox.shrink(),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

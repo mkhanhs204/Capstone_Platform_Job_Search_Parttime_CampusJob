@@ -281,7 +281,6 @@ class RecruiterProvider extends ChangeNotifier {
     List<Map<String, dynamic>> shifts = const [],
     List<Map<String, dynamic>> recurringShifts = const [],
     List<Map<String, dynamic>> candidateCriteria = const [],
-    File? coverImageFile,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -312,12 +311,6 @@ class RecruiterProvider extends ChangeNotifier {
 
       final res = await _dio.post(ApiEndpoints.jobs, data: payload);
       if (res.statusCode == 200 || res.statusCode == 201) {
-        final jobId = (res.data is Map<String, dynamic>)
-            ? (res.data['jobId'] as num?)?.toInt()
-            : null;
-        if (jobId != null && coverImageFile != null) {
-          await uploadJobCover(jobId, coverImageFile);
-        }
         await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
         _isSubmitting = false;
@@ -355,8 +348,6 @@ class RecruiterProvider extends ChangeNotifier {
     List<Map<String, dynamic>> shifts = const [],
     List<Map<String, dynamic>> recurringShifts = const [],
     List<Map<String, dynamic>> candidateCriteria = const [],
-    File? coverImageFile,
-    bool removeExistingCover = false,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -394,11 +385,6 @@ class RecruiterProvider extends ChangeNotifier {
           _selectedJobDetail =
               RecruiterJobDetailDto.fromJson(res.data as Map<String, dynamic>);
         }
-        if (coverImageFile != null) {
-          await uploadJobCover(jobId, coverImageFile);
-        } else if (removeExistingCover) {
-          await removeJobCover(jobId);
-        }
         await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
         _isSubmitting = false;
@@ -414,36 +400,6 @@ class RecruiterProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Tải ảnh bìa tin tuyển dụng (PUT /api/jobs/{jobId}/cover-image)
-  Future<bool> uploadJobCover(int jobId, File file) async {
-    try {
-      final name = file.path.split(Platform.pathSeparator).last;
-      final formData = FormData.fromMap({
-        'file': await MultipartFile.fromFile(file.path, filename: name),
-      });
-      final res = await _dio.put(
-        ApiEndpoints.recruiterJobCover(jobId),
-        data: formData,
-      );
-      return res.statusCode == 200;
-    } catch (e) {
-      _errorMessage = 'Tải ảnh bìa thất bại: ${ApiClient.extractErrorMessage(e)}';
-      return false;
-    }
-  }
-
-  /// Xóa ảnh bìa tin tuyển dụng (DELETE /api/jobs/{jobId}/cover-image)
-  Future<bool> removeJobCover(int jobId) async {
-    try {
-      final res = await _dio.delete(
-        ApiEndpoints.recruiterJobCover(jobId),
-      );
-      return res.statusCode == 200 || res.statusCode == 204;
-    } catch (e) {
-      _errorMessage = 'Xóa ảnh bìa thất bại: ${ApiClient.extractErrorMessage(e)}';
-      return false;
-    }
-  }
   /// Ẩn / Hiện tin tuyển dụng (PATCH /api/jobs/{id}/visibility)
   Future<bool> toggleJobVisibility(int jobId, bool isHidden) async {
     if (_isSubmitting) return false;

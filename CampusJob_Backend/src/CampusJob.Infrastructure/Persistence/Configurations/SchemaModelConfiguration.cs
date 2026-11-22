@@ -295,7 +295,6 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Title).HasColumnName("title").HasColumnType("varchar(150)").IsRequired().HasMaxLength(150);
             builder.Property(e => e.Description).HasColumnName("description").HasColumnType("text").IsRequired();
             builder.Property(e => e.Requirements).HasColumnName("requirements").HasColumnType("text");
-            builder.Property(e => e.CoverImageUrl).HasColumnName("cover_image_url").HasColumnType("varchar(2048)").HasMaxLength(2048);
             builder.Property(e => e.Urgent).HasColumnName("urgent").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
             builder.Property(e => e.Address).HasColumnName("address").HasColumnType("varchar(255)").IsRequired().HasMaxLength(255);
             builder.Property(e => e.Location).HasColumnName("location").HasColumnType("point").IsRequired().HasSpatialReferenceSystem(4326);

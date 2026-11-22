@@ -120,7 +120,6 @@ class JobSummaryDto {
   final String title;
   final String companyName;
   final String? companyAvatarUrl;
-  final String? coverImageUrl;
   final int categoryId;
   final String categoryName;
   final String address;
@@ -156,7 +155,6 @@ class JobSummaryDto {
     required this.title,
     required this.companyName,
     this.companyAvatarUrl,
-    this.coverImageUrl,
     required this.categoryId,
     required this.categoryName,
     required this.address,
@@ -199,7 +197,6 @@ class JobSummaryDto {
       title: title,
       companyName: companyName,
       companyAvatarUrl: companyAvatarUrl,
-      coverImageUrl: coverImageUrl,
       categoryId: categoryId,
       categoryName: categoryName,
       address: address,
@@ -241,7 +238,6 @@ class JobSummaryDto {
       title: (json['title'] ?? '').toString(),
       companyName: (json['companyName'] ?? '').toString(),
       companyAvatarUrl: json['companyAvatarUrl'] as String?,
-      coverImageUrl: json['coverImageUrl'] as String?,
       categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? 'Chưa phân loại').toString(),
       address: (json['address'] ?? '').toString(),
@@ -377,7 +373,6 @@ class JobDetailDto {
   final int remainingVacancies;
   final String? deadline;
   final bool isRemote;
-  final String? coverImageUrl;
   bool isSaved;
   final bool hasApplied;
 
@@ -408,7 +403,6 @@ class JobDetailDto {
     this.remainingVacancies = 1,
     this.deadline,
     this.isRemote = false,
-    this.coverImageUrl,
     this.isSaved = false,
     this.hasApplied = false,
   });
@@ -459,7 +453,6 @@ class JobDetailDto {
       remainingVacancies: (json['remainingVacancies'] as num?)?.toInt() ?? 1,
       deadline: json['deadline'] as String?,
       isRemote: json['isRemote'] as bool? ?? false,
-      coverImageUrl: json['coverImageUrl'] as String?,
       isSaved: json['isSaved'] as bool? ?? false,
       hasApplied: json['hasApplied'] as bool? ?? false,
     );
