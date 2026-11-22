@@ -1022,26 +1022,30 @@ class CandidateWorkExperienceDto {
 class CandidateStatusHistoryDto {
   final String fromStatus;
   final String toStatus;
+  final String? reasonCode;
   final String? reason;
   final String changedAtUtc;
 
   const CandidateStatusHistoryDto({
     required this.fromStatus,
     required this.toStatus,
+    this.reasonCode,
     this.reason,
     required this.changedAtUtc,
   });
 
   factory CandidateStatusHistoryDto.fromJson(Map<String, dynamic> json) {
+    final code = (json['reasonCode'] as String?)?.trim();
     final rawReason = (json['details'] as String?)?.trim().isNotEmpty == true
         ? (json['details'] as String).trim()
         : (json['reason'] as String?)?.trim().isNotEmpty == true
             ? (json['reason'] as String).trim()
-            : (json['reasonCode'] as String?)?.trim();
+            : code;
     return CandidateStatusHistoryDto(
       fromStatus: _normalizeAppStatus(json['oldStatus'] ?? json['fromStatus']),
       toStatus: _normalizeAppStatus(
           json['newStatus'] ?? json['toStatus'] ?? json['status']),
+      reasonCode: (code != null && code.isNotEmpty) ? code : null,
       reason: rawReason,
       changedAtUtc:
           (json['createdAtUtc'] ?? json['changedAtUtc'] ?? '').toString(),
@@ -1422,6 +1426,32 @@ String shortCandidateStatusLabel(String status) {
   }
 }
 
+/// Định dạng tiêu đề ca lặp tránh lặp khung giờ khi tên ca vốn đã có `HH:mm`.
+String formatRecurringShiftTitle(
+  String? shiftName,
+  String? startTime,
+  String? endTime, {
+  String separator = ' ',
+}) {
+  String hhmm(String? raw) {
+    if (raw == null || raw.isEmpty) return '--:--';
+    final parts = raw.split(':');
+    if (parts.length >= 2) {
+      return '${parts[0].padLeft(2, '0')}:${parts[1].padLeft(2, '0')}';
+    }
+    return raw;
+  }
+
+  final name = (shiftName != null && shiftName.trim().isNotEmpty)
+      ? shiftName.trim()
+      : 'Ca định kỳ';
+  if (RegExp(r'\d{1,2}:\d{2}').hasMatch(name)) {
+    return name;
+  }
+  final timeRange = '${hhmm(startTime)}–${hhmm(endTime)}';
+  return separator == ' ' ? '$name ($timeRange)' : '$name$separator$timeRange';
+}
+
 String formatShortShiftLabel({
   required int jobType,
   String? workDate,
@@ -1453,13 +1483,15 @@ String formatShortShiftLabel({
     final d = ddMM(deadline);
     return d.isNotEmpty ? 'Hạn $d' : 'Dự án / Deadline';
   }
-  final timeRange = '${hhmm(startTime)}–${hhmm(endTime)}';
   if (jobType == 2) {
-    final name = (recurringShiftName != null && recurringShiftName.trim().isNotEmpty)
-        ? recurringShiftName.trim()
-        : 'Ca định kỳ';
-    return '$name · $timeRange';
+    return formatRecurringShiftTitle(
+      recurringShiftName,
+      startTime,
+      endTime,
+      separator: ' · ',
+    );
   }
+  final timeRange = '${hhmm(startTime)}–${hhmm(endTime)}';
   final datePart = ddMM(workDate);
   return datePart.isNotEmpty ? '$datePart · $timeRange' : timeRange;
 }
@@ -1625,11 +1657,36 @@ String? formatGenderVi(dynamic raw) {
   return raw.toString().trim();
 }
 
-/// Chuyển mã statusReason hệ thống sang mô tả tiếng Việt thân thiện (đồng bộ Web).
-String? formatApplicationStatusReasonVi(String? reason) {
-  if (reason == null || reason.trim().isEmpty) return null;
-  final r = reason.trim().toUpperCase();
-  switch (r) {
+/// Chuyển mã statusReason hoặc câu audit tiếng Anh hệ thống sang mô tả tiếng Việt thân thiện (đồng bộ Web).
+String? formatApplicationStatusReasonVi(String? reason, {String? reasonCode}) {
+  final trimmed = reason?.trim() ?? '';
+  final lower = trimmed.toLowerCase();
+
+  // 1. Dịch các câu audit tiếng Anh mặc định do Backend sinh ra
+  if (lower.contains('system expired the unanswered offer')) {
+    return 'Hệ thống tự động hủy lời mời do ứng viên không phản hồi trước thời hạn.';
+  }
+  if (lower.contains('system completed the shift after 72 hours') ||
+      lower.contains('system automatically marked the work shift as completed after 72 hours')) {
+    return 'Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca / lịch làm việc).';
+  }
+  if (lower.contains('recruiter confirmed that the candidate completed the scheduled work shift')) {
+    return 'Nhà tuyển dụng đã xác nhận ứng viên hoàn thành ca làm việc theo đúng lịch.';
+  }
+  if (lower == 'rejected by recruiter.') {
+    return 'Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển.';
+  }
+  if (lower.startsWith('job offer issued;')) {
+    return 'Đã gửi lời mời nhận việc và tạm giữ 1 vị trí cho ứng viên.';
+  }
+  if (lower.startsWith('job offer issued')) {
+    return 'Đã gửi lời mời nhận việc cho ứng viên.';
+  }
+
+  // 2. Tra cứu mã code chuẩn (nếu reason trùng mã code hoặc trống)
+  final codeKey = (trimmed.isNotEmpty ? trimmed : (reasonCode ?? '')).trim().toUpperCase();
+  if (codeKey.isEmpty) return null;
+  switch (codeKey) {
     case 'SHIFT_COMPLETED':
       return 'Đã hoàn thành ca làm việc theo đúng lịch hẹn.';
     case 'AUTO_COMPLETED_AFTER_72H':
@@ -1659,6 +1716,6 @@ String? formatApplicationStatusReasonVi(String? reason) {
     case 'MANUAL_WITHDRAWAL':
       return 'Ứng viên đã tự rút đơn ứng tuyển.';
     default:
-      return reason.trim();
+      return trimmed.isNotEmpty ? trimmed : null;
   }
 }

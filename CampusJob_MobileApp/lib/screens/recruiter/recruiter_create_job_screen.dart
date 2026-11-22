@@ -1218,6 +1218,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         label: 'Địa điểm làm việc',
                         hint: 'Số nhà, Đường, Quận/Huyện, TP',
                         enabled: !_isRestrictedChangesRequested,
+                        maxLines: 2,
                         validator: (v) {
                           if (_isRemote) return null;
                           final addr = v?.trim() ?? '';

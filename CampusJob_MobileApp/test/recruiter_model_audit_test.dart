@@ -242,5 +242,40 @@ void main() {
       expect(msg3037, contains('5 ký tự'));
       expect(msg7013, contains('chính mình'));
     });
+
+    test('formatRecurringShiftTitle avoids duplicating HH:mm range', () {
+      expect(
+        formatRecurringShiftTitle('Ca sáng (08:00 – 12:00)', '08:00:00', '12:00:00'),
+        'Ca sáng (08:00 – 12:00)',
+      );
+      expect(
+        formatRecurringShiftTitle('Ca sáng T2-4-6', '08:00:00', '12:00:00'),
+        'Ca sáng T2-4-6 (08:00–12:00)',
+      );
+    });
+
+    test('formatApplicationStatusReasonVi translates system English notes while preserving user Vietnamese notes', () {
+      expect(
+        formatApplicationStatusReasonVi(
+          'System expired the unanswered offer at its response deadline.',
+          reasonCode: 'OFFER_EXPIRED',
+        ),
+        contains('tự động hủy lời mời'),
+      );
+      expect(
+        formatApplicationStatusReasonVi(
+          'Job offer issued; one vacancy reserved until response or deadline (UTC).',
+          reasonCode: 'RECRUITER_SENT_OFFER',
+        ),
+        contains('tạm giữ 1 vị trí'),
+      );
+      expect(
+        formatApplicationStatusReasonVi(
+          'Ứng viên báo bận lịch thi đột xuất',
+          reasonCode: 'CANDIDATE_NO_SHOW',
+        ),
+        'Ứng viên báo bận lịch thi đột xuất',
+      );
+    });
   });
 }

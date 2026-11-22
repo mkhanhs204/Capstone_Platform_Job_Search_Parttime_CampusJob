@@ -681,7 +681,11 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                '${r.shiftName} (${DateFormatter.formatShiftDuration(r.startTime, r.endTime)})',
+                                                formatRecurringShiftTitle(
+                                                  r.shiftName,
+                                                  r.startTime,
+                                                  r.endTime,
+                                                ),
                                                 style: const TextStyle(
                                                   fontWeight: FontWeight.w700,
                                                 ),

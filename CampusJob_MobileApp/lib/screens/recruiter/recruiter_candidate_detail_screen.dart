@@ -1144,7 +1144,7 @@ class _RecruiterCandidateDetailScreenState
                                       Expanded(
                                         child: Text(
                                           '${shortCandidateStatusLabel(h.toStatus)} · ${DateFormatter.formatDateTime(h.changedAtUtc)}'
-                                          '${formatApplicationStatusReasonVi(h.reason) != null ? '\n${formatApplicationStatusReasonVi(h.reason)}' : ''}',
+                                          '${formatApplicationStatusReasonVi(h.reason, reasonCode: h.reasonCode) != null ? '\n${formatApplicationStatusReasonVi(h.reason, reasonCode: h.reasonCode)}' : ''}',
                                           style:
                                               const TextStyle(fontSize: 12.5),
                                         ),

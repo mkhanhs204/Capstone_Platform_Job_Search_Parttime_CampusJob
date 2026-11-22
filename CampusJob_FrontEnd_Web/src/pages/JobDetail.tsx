@@ -786,7 +786,6 @@ export default function JobDetail({ id }: { id: number }) {
                 </svg>
               </div>
               <div className="min-w-0">
-                <p className="text-xs text-gray-500 font-medium">Địa điểm</p>
                 <p className="text-xs text-gray-500 font-medium">
                   {isRemoteJob ? "Nơi làm việc" : "Địa điểm"}
                 </p>

@@ -76,6 +76,12 @@ function formatHistoryDetails(details?: string | null, reasonCode?: string | nul
   if (text === "Rejected by recruiter." || reasonCode === "RECRUITER_REJECTED") {
     return text === "Rejected by recruiter." ? "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển." : text
   }
+  if (text.includes("System expired the unanswered offer")) {
+    return "Hệ thống tự động hủy lời mời do ứng viên không phản hồi trước thời hạn."
+  }
+  if (text.startsWith("Job offer issued;")) {
+    return "Đã gửi lời mời nhận việc và tạm giữ 1 vị trí cho ứng viên."
+  }
   if (text.startsWith("Job offer issued. Expires at")) {
     const timeMatch = text.match(/Expires at\s+([^\s]+)/i)
     if (timeMatch && timeMatch[1]) {

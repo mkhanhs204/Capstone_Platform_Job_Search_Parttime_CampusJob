@@ -36,6 +36,7 @@ class RecruiterDashboardScreen extends StatefulWidget {
 
 class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
   String _range = '7d'; // today | 7d | 30d
+  final ScrollController _trendsScrollController = ScrollController();
 
   @override
   void initState() {
@@ -43,6 +44,31 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAll();
     });
+  }
+
+  @override
+  void dispose() {
+    _trendsScrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollTrendsToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_trendsScrollController.hasClients) return;
+      final maxExtent = _trendsScrollController.position.maxScrollExtent;
+      if (maxExtent > 0) {
+        _trendsScrollController.jumpTo(maxExtent);
+      }
+    });
+  }
+
+  Future<void> _selectRange(String nextRange) async {
+    if (_range == nextRange) return;
+    setState(() => _range = nextRange);
+    await context.read<RecruiterProvider>().fetchDashboard(range: nextRange);
+    if (nextRange == '30d') {
+      _scrollTrendsToLatest();
+    }
   }
 
   Future<void> _loadAll() async {
@@ -53,6 +79,9 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
       rec.fetchMyVerification(),
       context.read<NotificationProvider>().fetchNotifications(),
     ]);
+    if (_range == '30d') {
+      _scrollTrendsToLatest();
+    }
   }
 
   @override
@@ -591,29 +620,14 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                               child: _RangeSegmentItem(
                                                 label: opt.$2,
                                                 selected: _range == opt.$1,
-                                                onTap: () {
-                                                  if (_range == opt.$1) return;
-                                                  setState(
-                                                      () => _range = opt.$1);
-                                                  context
-                                                      .read<RecruiterProvider>()
-                                                      .fetchDashboard(
-                                                          range: opt.$1);
-                                                },
+                                                onTap: () => _selectRange(opt.$1),
                                               ),
                                             )
                                           else
                                             _RangeSegmentItem(
                                               label: opt.$2,
                                               selected: _range == opt.$1,
-                                              onTap: () {
-                                                if (_range == opt.$1) return;
-                                                setState(() => _range = opt.$1);
-                                                context
-                                                    .read<RecruiterProvider>()
-                                                    .fetchDashboard(
-                                                        range: opt.$1);
-                                              },
+                                              onTap: () => _selectRange(opt.$1),
                                             ),
                                       ],
                                     ),
@@ -750,6 +764,7 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
 
                                         if (useScroll) {
                                           return SingleChildScrollView(
+                                            controller: _trendsScrollController,
                                             scrollDirection: Axis.horizontal,
                                             child: Row(
                                               crossAxisAlignment:
