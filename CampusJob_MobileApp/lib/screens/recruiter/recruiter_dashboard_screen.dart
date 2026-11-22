@@ -3,7 +3,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/network/api_client.dart';
-import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notification_provider.dart';
@@ -797,70 +796,79 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                         const SizedBox(height: 22),
                       ],
 
-                      // Recent Jobs preview
+                      // Open Jobs preview (synced with Web "Tin tuyển dụng đang mở")
                       RecruiterSectionHeader(
-                        title: 'Tin tuyển dụng gần đây',
+                        title: 'Tin tuyển dụng đang mở',
                         actionLabel:
                             widget.onGoToJobs != null ? 'Quản lý tin' : null,
                         onAction: widget.onGoToJobs,
                       ),
                       const SizedBox(height: 10),
-                      if (dash == null || dash.recentJobs.isEmpty)
-                        RecruiterSurfaceCard(
-                          padding: const EdgeInsets.all(16),
-                          child: const Text(
-                            'Bạn chưa có tin tuyển dụng nào.',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: RecruiterPalette.inkSecondary,
-                            ),
-                          ),
-                        )
-                      else
-                        RecruiterSurfaceCard(
-                          child: Column(
-                            children: [
-                              for (int i = 0; i < dash.recentJobs.length; i++) ...[
-                                if (i > 0)
-                                  const Divider(
-                                    height: 1,
-                                    indent: 16,
-                                    color: RecruiterPalette.borderSubtle,
-                                  ),
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 4),
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => RecruiterJobDetailScreen(
-                                          jobId: dash.recentJobs[i].id),
-                                    ),
-                                  ).then((_) => _loadAll()),
-                                  title: Text(
-                                    dash.recentJobs[i].title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: RecruiterPalette.ink,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    '${dash.recentJobs[i].totalApplications} ứng viên • ${DateFormatter.formatDate(dash.recentJobs[i].createdAtUtc)}',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: RecruiterPalette.inkSecondary,
-                                    ),
-                                  ),
-                                  trailing: StatusBadge(
-                                      status: dash.recentJobs[i].status),
+                      Builder(
+                        builder: (context) {
+                          final openJobs = (dash?.recentJobs ??
+                                  const <RecruiterRecentJobDto>[])
+                              .where((j) => j.status == 'OPEN')
+                              .toList();
+                          if (openJobs.isEmpty) {
+                            return RecruiterSurfaceCard(
+                              padding: const EdgeInsets.all(16),
+                              child: const Text(
+                                'Chưa có tin tuyển dụng nào đang mở.',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: RecruiterPalette.inkSecondary,
                                 ),
+                              ),
+                            );
+                          }
+                          return RecruiterSurfaceCard(
+                            child: Column(
+                              children: [
+                                for (int i = 0; i < openJobs.length; i++) ...[
+                                  if (i > 0)
+                                    const Divider(
+                                      height: 1,
+                                      indent: 16,
+                                      color: RecruiterPalette.borderSubtle,
+                                    ),
+                                  ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 4),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            RecruiterJobDetailScreen(
+                                                jobId: openJobs[i].id),
+                                      ),
+                                    ).then((_) => _loadAll()),
+                                    title: Text(
+                                      openJobs[i].title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: RecruiterPalette.ink,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      '${openJobs[i].totalApplications} ứng viên đã nộp${openJobs[i].shiftsCount > 0 ? ' • ${openJobs[i].shiftsCount} ca làm' : ''}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: RecruiterPalette.inkSecondary,
+                                      ),
+                                    ),
+                                    trailing: StatusBadge(
+                                        status: openJobs[i].status),
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
           ),

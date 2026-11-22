@@ -2150,7 +2150,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           targetType="APPLICATION"
           targetId={detail.applicationId}
           targetTitle={detail.fullName || "Ứng viên"}
-          targetSubtitle={`Đơn ứng tuyển #${detail.applicationId} • Vị trí: ${detail.jobTitle || `Tin #${detail.jobId}`}`}
+          targetSubtitle={`Vị trí: ${detail.jobTitle || "Tin tuyển dụng"}`}
           onSuccess={() => {
             setActionSuccess("Đã gửi báo cáo vi phạm tới Ban quản trị thành công. Hệ thống sẽ xem xét và xử lý.")
           }}

@@ -3,6 +3,7 @@ import { RecruiterShell } from "../../components/recruiter"
 import { useAutoDismiss } from "../../utils/recruiterHelpers"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
+import { TimeInput24h } from "../../components/TimeInput24h"
 import LocationPickerModal from "../../components/LocationPickerModal"
 import { AiAssistantIllustration, CategorySticker } from "../../components/recruiter/JobFormIllustrations"
 import { categories as defaultCategories } from "../../data"
@@ -229,6 +230,7 @@ export default function JobForm({ id }: { id?: number }) {
   const [newShiftStart, setNewShiftStart] = useState("")
   const [newShiftEnd, setNewShiftEnd] = useState("")
   const [newShiftVacancies, setNewShiftVacancies] = useState<number | "">("")
+  const [editingShiftIndex, setEditingShiftIndex] = useState<number | null>(null)
 
   // Chế độ loại hình công việc (JobType: 1=SpecificShift, 2=RecurringParttime, 3=ProjectDeadline)
   const [scheduleMode, setScheduleMode] = useState<"SPECIFIC" | "RECURRING" | "DEADLINE">("SPECIFIC")
@@ -245,6 +247,7 @@ export default function JobForm({ id }: { id?: number }) {
   const [newRecurStartDate, setNewRecurStartDate] = useState("")
   const [newRecurEndDate, setNewRecurEndDate] = useState("")
   const [newRecurVacancies, setNewRecurVacancies] = useState<number | "">("")
+  const [editingRecurIndex, setEditingRecurIndex] = useState<number | null>(null)
 
   // Công việc theo Deadline (JobType = ProjectDeadline = 3) - Khởi tạo rỗng, không chọn sẵn
   const [projectVacancies, setProjectVacancies] = useState<number | "">("")
@@ -399,10 +402,13 @@ export default function JobForm({ id }: { id?: number }) {
                 } catch {
                   days = r.daysOfWeek.split(",").map(Number).filter((n) => !isNaN(n))
                 }
+                const normalizedDays = Array.from(
+                  new Set(days.map((d) => (d === 0 ? 7 : d)).filter((d) => d >= 1 && d <= 7))
+                ).sort((a, b) => a - b)
                 return {
                   id: r.id,
                   shiftName: r.shiftName,
-                  daysOfWeek: days,
+                  daysOfWeek: normalizedDays.length > 0 ? normalizedDays : [1, 2, 3, 4, 5],
                   startTime: r.startTime.length === 5 ? `${r.startTime}:00` : r.startTime,
                   endTime: r.endTime.length === 5 ? `${r.endTime}:00` : r.endTime,
                   startDate: r.startDate,
@@ -482,9 +488,46 @@ export default function JobForm({ id }: { id?: number }) {
     return vn.toISOString().slice(0, 10)
   }
 
+  const cancelEditShift = () => {
+    setEditingShiftIndex(null)
+    setNewShiftDate("")
+    setNewShiftStart("")
+    setNewShiftEnd("")
+    setNewShiftVacancies("")
+    setErr((prev) => {
+      const copy = { ...prev }
+      delete copy.shift
+      return copy
+    })
+  }
+
+  const startEditShift = (index: number) => {
+    const target = shifts[index]
+    if (!target) return
+    if (target.hasApplications) {
+      setErr((prev) => ({
+        ...prev,
+        shift: "Ca làm việc đã có ứng viên nộp đơn nên chỉ được điều chỉnh số lượng chỉ tiêu.",
+      }))
+      return
+    }
+    setEditingShiftIndex(index)
+    setNewShiftDate(target.workDate)
+    setNewShiftStart(toShortTime(target.startTime))
+    setNewShiftEnd(toShortTime(target.endTime))
+    setNewShiftVacancies(target.vacancies)
+    setShiftBatchNotice("")
+    setErr((prev) => {
+      const copy = { ...prev }
+      delete copy.shift
+      return copy
+    })
+  }
+
   // Shift handlers
   const addShift = () => {
-    if (shifts.length >= 10) {
+    const isEditingShift = editingShiftIndex !== null && editingShiftIndex >= 0 && editingShiftIndex < shifts.length
+    if (!isEditingShift && shifts.length >= 10) {
       setErr((prev) => ({ ...prev, shift: "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 10 ca làm việc." }))
       return
     }
@@ -527,7 +570,8 @@ export default function JobForm({ id }: { id?: number }) {
 
     // Check overlap with existing shifts across real time intervals (including overnight shifts spilling into the next morning)
     const newInterval = getShiftIntervalMs(newShiftDate, normStart, normEnd)
-    const overlapping = shifts.find((s) => {
+    const overlapping = shifts.find((s, idx) => {
+      if (isEditingShift && idx === editingShiftIndex) return false
       const existingInterval = getShiftIntervalMs(s.workDate, s.startTime, s.endTime)
       return newInterval.startMs < existingInterval.endMs && existingInterval.startMs < newInterval.endMs
     })
@@ -539,15 +583,38 @@ export default function JobForm({ id }: { id?: number }) {
       return
     }
 
-    setShifts((prev) => [
-      ...prev,
-      {
-        workDate: newShiftDate,
-        startTime: normStart,
-        endTime: normEnd,
-        vacancies: vac,
-      },
-    ])
+    if (isEditingShift) {
+      const targetIdx = editingShiftIndex
+      setShifts((prev) =>
+        prev.map((s, idx) =>
+          idx === targetIdx
+            ? {
+                ...s,
+                workDate: newShiftDate,
+                startTime: normStart,
+                endTime: normEnd,
+                vacancies: vac,
+              }
+            : s
+        )
+      )
+      setEditingShiftIndex(null)
+      setNewShiftDate("")
+      setNewShiftStart("")
+      setNewShiftEnd("")
+      setNewShiftVacancies("")
+      setShiftBatchNotice(`✓ Đã cập nhật Ca ${targetIdx + 1} (${formatWorkDateVi(newShiftDate)}, ${toShortTime(normStart)} – ${toShortTime(normEnd)}).`)
+    } else {
+      setShifts((prev) => [
+        ...prev,
+        {
+          workDate: newShiftDate,
+          startTime: normStart,
+          endTime: normEnd,
+          vacancies: vac,
+        },
+      ])
+    }
     setErr((prev) => {
       const copy = { ...prev }
       delete copy.shift
@@ -575,11 +642,65 @@ export default function JobForm({ id }: { id?: number }) {
       }))
       return
     }
+    if (editingShiftIndex === index) {
+      cancelEditShift()
+    } else if (editingShiftIndex !== null && index < editingShiftIndex) {
+      setEditingShiftIndex(editingShiftIndex - 1)
+    }
     setShifts((prev) => prev.filter((_, i) => i !== index))
   }
 
+  const cancelEditRecurringShift = () => {
+    setEditingRecurIndex(null)
+    setNewRecurName("")
+    setNewRecurVacancies("")
+    setNewRecurStart("")
+    setNewRecurEnd("")
+    setNewRecurStartDate("")
+    setNewRecurEndDate("")
+    setNewRecurDays([])
+    setErr((prev) => {
+      const copy = { ...prev }
+      delete copy.shift
+      return copy
+    })
+  }
+
+  const startEditRecurringShift = (index: number) => {
+    const target = recurringShifts[index]
+    if (!target) return
+    if (target.hasApplications) {
+      setErr((prev) => ({
+        ...prev,
+        shift: "Nhóm ca đã có ứng viên nộp đơn nên chỉ được điều chỉnh số lượng chỉ tiêu.",
+      }))
+      return
+    }
+    setEditingRecurIndex(index)
+    setNewRecurName(target.shiftName || "")
+    setNewRecurDays(
+      Array.from(
+        new Set(target.daysOfWeek.map((d) => (d === 0 ? 7 : d)).filter((d) => d >= 1 && d <= 7))
+      ).sort((a, b) => a - b)
+    )
+    setNewRecurStart(toShortTime(target.startTime))
+    setNewRecurEnd(toShortTime(target.endTime))
+    setNewRecurStartDate(target.startDate.slice(0, 10))
+    setNewRecurEndDate(target.endDate.slice(0, 10))
+    setNewRecurVacancies(target.vacancies)
+    setShiftBatchNotice("")
+    setErr((prev) => {
+      const copy = { ...prev }
+      delete copy.shift
+      return copy
+    })
+  }
+
   const toggleRecurDay = (day: number) => {
-    setNewRecurDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
+    const normalized = day === 0 ? 7 : day
+    setNewRecurDays((prev) =>
+      prev.includes(normalized) ? prev.filter((d) => d !== normalized) : [...prev, normalized].sort((a, b) => a - b)
+    )
     setShiftBatchNotice("")
     setErr((prev) => {
       const copy = { ...prev }
@@ -589,11 +710,16 @@ export default function JobForm({ id }: { id?: number }) {
   }
 
   const addRecurringShift = () => {
-    if (recurringShifts.length >= 10) {
+    const isEditingRecur =
+      editingRecurIndex !== null && editingRecurIndex >= 0 && editingRecurIndex < recurringShifts.length
+    if (!isEditingRecur && recurringShifts.length >= 10) {
       setErr((prev) => ({ ...prev, shift: "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 10 nhóm ca lặp lại." }))
       return
     }
-    if (newRecurDays.length === 0) {
+    const normalizedDays = Array.from(
+      new Set(newRecurDays.map((d) => (d === 0 ? 7 : d)).filter((d) => d >= 1 && d <= 7))
+    ).sort((a, b) => a - b)
+    if (normalizedDays.length === 0) {
       setErr((prev) => ({ ...prev, shift: "Vui lòng chọn ít nhất 1 thứ làm việc trong tuần." }))
       return
     }
@@ -608,8 +734,21 @@ export default function JobForm({ id }: { id?: number }) {
       return
     }
     const duration = getShiftDurationMinutes(normStart, normEnd)
-    if (duration < MIN_SHIFT_DURATION_MINUTES || duration > MAX_SHIFT_DURATION_MINUTES) {
-      setErr((prev) => ({ ...prev, shift: "Thời lượng ca làm việc phải từ 1 đến 10 tiếng." }))
+    if (duration < MIN_SHIFT_DURATION_MINUTES) {
+      setErr((prev) => ({
+        ...prev,
+        shift: `Thời lượng ca làm việc tối thiểu phải từ 1 tiếng (hiện tại: ${formatShiftDurationVi(normStart, normEnd)}).`,
+      }))
+      return
+    }
+    if (duration > MAX_SHIFT_DURATION_MINUTES) {
+      const sShort = toShortTime(normStart)
+      const eShort = toShortTime(normEnd)
+      const overnightHint = eShort < sShort ? ` (${sShort} → ${eShort} ngày hôm sau)` : ""
+      setErr((prev) => ({
+        ...prev,
+        shift: `Thời lượng ca làm việc không được vượt quá 10 tiếng (hiện tại: ${formatShiftDurationVi(normStart, normEnd)}${overnightHint}).`,
+      }))
       return
     }
 
@@ -643,7 +782,7 @@ export default function JobForm({ id }: { id?: number }) {
     const weekdaysInRange = Array.from({ length: Math.min(daysInRange, 7) }, (_, offset) =>
       (firstDate.getUTCDay() + offset + 6) % 7 + 1,
     )
-    if (!newRecurDays.some((day) => weekdaysInRange.includes(day))) {
+    if (!normalizedDays.some((day) => weekdaysInRange.includes(day))) {
       setErr((prev) => ({ ...prev, shift: "Khoảng ngày đã chọn phải có ít nhất một buổi làm theo các thứ đã chọn." }))
       return
     }
@@ -653,18 +792,45 @@ export default function JobForm({ id }: { id?: number }) {
       return
     }
 
-    setRecurringShifts((prev) => [
-      ...prev,
-      {
-        shiftName: finalName,
-        daysOfWeek: [...newRecurDays],
-        startTime: normStart,
-        endTime: normEnd,
-        startDate: newRecurStartDate,
-        endDate: newRecurEndDate,
-        vacancies: vac,
-      },
-    ])
+    if (isEditingRecur) {
+      const targetIdx = editingRecurIndex
+      setRecurringShifts((prev) =>
+        prev.map((r, idx) =>
+          idx === targetIdx
+            ? {
+                ...r,
+                shiftName: finalName,
+                daysOfWeek: normalizedDays,
+                startTime: normStart,
+                endTime: normEnd,
+                startDate: newRecurStartDate,
+                endDate: newRecurEndDate,
+                vacancies: vac,
+              }
+            : r
+        )
+      )
+      setEditingRecurIndex(null)
+      setShiftBatchNotice(
+        `✓ Đã cập nhật nhóm ca "${finalName}" (${formatDaysOfWeekVi(normalizedDays)}, ${toShortTime(normStart)} – ${toShortTime(normEnd)}).`
+      )
+    } else {
+      setRecurringShifts((prev) => [
+        ...prev,
+        {
+          shiftName: finalName,
+          daysOfWeek: normalizedDays,
+          startTime: normStart,
+          endTime: normEnd,
+          startDate: newRecurStartDate,
+          endDate: newRecurEndDate,
+          vacancies: vac,
+        },
+      ])
+      setShiftBatchNotice(
+        `✓ Đã thêm nhóm ca "${finalName}" (${formatDaysOfWeekVi(normalizedDays)}, ${toShortTime(normStart)} – ${toShortTime(normEnd)}).`
+      )
+    }
     setErr((prev) => {
       const copy = { ...prev }
       delete copy.shift
@@ -674,8 +840,9 @@ export default function JobForm({ id }: { id?: number }) {
     setNewRecurVacancies("")
     setNewRecurStart("")
     setNewRecurEnd("")
+    setNewRecurStartDate("")
+    setNewRecurEndDate("")
     setNewRecurDays([])
-    setShiftBatchNotice(`✓ Đã thêm nhóm ca "${finalName}" (${formatDaysOfWeekVi(newRecurDays)}, ${toShortTime(normStart)} – ${toShortTime(normEnd)}).`)
   }
 
   const removeRecurringShift = (index: number) => {
@@ -686,6 +853,11 @@ export default function JobForm({ id }: { id?: number }) {
         shift: "Không thể xóa nhóm ca đã có ứng viên nộp đơn (chỉ được phép điều chỉnh chỉ tiêu).",
       }))
       return
+    }
+    if (editingRecurIndex === index) {
+      cancelEditRecurringShift()
+    } else if (editingRecurIndex !== null && index < editingRecurIndex) {
+      setEditingRecurIndex(editingRecurIndex - 1)
     }
     setRecurringShifts((prev) => prev.filter((_, i) => i !== index))
   }
@@ -866,6 +1038,9 @@ export default function JobForm({ id }: { id?: number }) {
 
   const validateScheduleStepField = (): string | undefined => {
     if (scheduleMode === "SPECIFIC") {
+      if (editingShiftIndex !== null) {
+        return `Bạn đang chỉnh sửa dở Ca ${editingShiftIndex + 1}. Vui lòng bấm "Lưu ca" hoặc "Hủy sửa" trước khi tiếp tục.`
+      }
       if (shifts.length === 0) return "Vui lòng thêm ít nhất 1 ca làm việc cụ thể."
       if (shifts.length > 10) return "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 10 ca làm việc."
       for (const s of shifts) {
@@ -886,6 +1061,9 @@ export default function JobForm({ id }: { id?: number }) {
       return undefined
     }
     if (scheduleMode === "RECURRING") {
+      if (editingRecurIndex !== null) {
+        return `Bạn đang chỉnh sửa dở nhóm ca #${editingRecurIndex + 1}. Vui lòng bấm "Lưu nhóm ca" hoặc "Hủy sửa" trước khi tiếp tục.`
+      }
       if (recurringShifts.length === 0) return "Vui lòng thêm ít nhất 1 nhóm ca làm việc định kỳ."
       if (recurringShifts.length > 10) return "Mỗi tin tuyển dụng chỉ được thiết lập tối đa 10 nhóm ca lặp lại."
       for (const r of recurringShifts) {
@@ -1555,6 +1733,8 @@ export default function JobForm({ id }: { id?: number }) {
                                 }
                               }
                               setShiftBatchNotice("")
+                              setEditingShiftIndex(null)
+                              setEditingRecurIndex(null)
                               setNewShiftDate("")
                               setNewShiftStart("")
                               setNewShiftEnd("")
@@ -2015,7 +2195,21 @@ export default function JobForm({ id }: { id?: number }) {
 
                 {/* CHẾ ĐỘ 1: THEO CA LẺ */}
                 {scheduleMode === "SPECIFIC" && (
-                  <div className="rounded-2xl border border-sky/60 bg-sky/20 p-3.5">
+                  <div className={`rounded-2xl border p-3.5 transition-colors ${editingShiftIndex !== null ? "border-brand/50 bg-sky/35" : "border-sky/60 bg-sky/20"}`}>
+                    {editingShiftIndex !== null && (
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/25 bg-white/90 px-3 py-2 text-xs">
+                        <span className="font-bold text-brand">
+                          ✏️ Đang chỉnh sửa Ca {editingShiftIndex + 1} — thay đổi thông tin rồi bấm &quot;Lưu ca&quot;
+                        </span>
+                        <button
+                          type="button"
+                          onClick={cancelEditShift}
+                          className="font-semibold text-ink-soft hover:text-danger hover:underline cursor-pointer"
+                        >
+                          Hủy sửa
+                        </button>
+                      </div>
+                    )}
                     <div className="grid gap-2.5 sm:grid-cols-4 sm:items-end">
                       <div>
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Ngày làm việc <span className="text-danger">*</span></label>
@@ -2036,11 +2230,11 @@ export default function JobForm({ id }: { id?: number }) {
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Bắt đầu <span className="text-danger">*</span></label>
-                        <input
-                          type="time"
+                        <TimeInput24h
                           value={newShiftStart}
-                          onChange={(e) => {
-                            setNewShiftStart(e.target.value)
+                          ariaLabel="Giờ bắt đầu ca"
+                          onChange={(nextVal) => {
+                            setNewShiftStart(nextVal)
                             setErr((prev) => {
                               const copy = { ...prev }
                               delete copy.shift
@@ -2052,11 +2246,11 @@ export default function JobForm({ id }: { id?: number }) {
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Kết thúc <span className="text-danger">*</span></label>
-                        <input
-                          type="time"
+                        <TimeInput24h
                           value={newShiftEnd}
-                          onChange={(e) => {
-                            setNewShiftEnd(e.target.value)
+                          ariaLabel="Giờ kết thúc ca"
+                          onChange={(nextVal) => {
+                            setNewShiftEnd(nextVal)
                             setErr((prev) => {
                               const copy = { ...prev }
                               delete copy.shift
@@ -2090,7 +2284,7 @@ export default function JobForm({ id }: { id?: number }) {
                             onClick={addShift}
                             className="!py-1.5 !px-3 text-xs whitespace-nowrap shrink-0"
                           >
-                            + Thêm
+                            {editingShiftIndex !== null ? "Lưu ca" : "+ Thêm"}
                           </Button>
                         </div>
                       </div>
@@ -2118,7 +2312,7 @@ export default function JobForm({ id }: { id?: number }) {
                       if (mins > MAX_SHIFT_DURATION_MINUTES) {
                         return (
                           <p className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
-                            ⚠️ Thời lượng <b>{durText}</b> vượt mức tối đa <b>10 tiếng/ca</b>.
+                            ⚠️ Thời lượng <b>{durText}</b> ({s} → {e}{e < s ? " ngày hôm sau" : ""}) vượt mức tối đa <b>10 tiếng/ca</b>.
                           </p>
                         )
                       }
@@ -2130,14 +2324,32 @@ export default function JobForm({ id }: { id?: number }) {
                           </p>
                         )
                       }
-                      return null
+                      return (
+                        <p className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-medium text-emerald-800">
+                          ⏱ Khung giờ 24h: <b>{s} → {e}</b> (Thời lượng: <b>{durText}</b>)
+                        </p>
+                      )
                     })()}
                   </div>
                 )}
 
                 {/* CHẾ ĐỘ 2: LẶP THEO TUẦN / NHÓM CA CỐ ĐỊNH */}
                 {scheduleMode === "RECURRING" && (
-                  <div className="rounded-2xl border border-sky/60 bg-sky/20 p-3.5 space-y-3">
+                  <div className={`rounded-2xl border p-3.5 space-y-3 transition-colors ${editingRecurIndex !== null ? "border-brand/50 bg-sky/35" : "border-sky/60 bg-sky/20"}`}>
+                    {editingRecurIndex !== null && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/25 bg-white/90 px-3 py-2 text-xs">
+                        <span className="font-bold text-brand">
+                          ✏️ Đang chỉnh sửa {recurringShifts[editingRecurIndex]?.shiftName || `Nhóm ${editingRecurIndex + 1}`} — thay đổi thông tin rồi bấm &quot;Lưu nhóm ca&quot;
+                        </span>
+                        <button
+                          type="button"
+                          onClick={cancelEditRecurringShift}
+                          className="font-semibold text-ink-soft hover:text-danger hover:underline cursor-pointer"
+                        >
+                          Hủy sửa
+                        </button>
+                      </div>
+                    )}
                     <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">
@@ -2204,7 +2416,7 @@ export default function JobForm({ id }: { id?: number }) {
                         { d: 4, label: "T5" },
                         { d: 5, label: "T6" },
                         { d: 6, label: "T7" },
-                        { d: 0, label: "CN" },
+                        { d: 7, label: "CN" },
                       ].map((item) => {
                         const active = newRecurDays.includes(item.d)
                         return (
@@ -2227,19 +2439,33 @@ export default function JobForm({ id }: { id?: number }) {
                     <div className="grid gap-2.5 sm:grid-cols-4 sm:items-end">
                       <div>
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Giờ bắt đầu *</label>
-                        <input
-                          type="time"
+                        <TimeInput24h
                           value={newRecurStart}
-                          onChange={(e) => setNewRecurStart(e.target.value)}
+                          ariaLabel="Giờ bắt đầu ca định kỳ"
+                          onChange={(nextVal) => {
+                            setNewRecurStart(nextVal)
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
                           className={`${areaCls} !py-1.5 text-sm bg-white`}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Giờ kết thúc *</label>
-                        <input
-                          type="time"
+                        <TimeInput24h
                           value={newRecurEnd}
-                          onChange={(e) => setNewRecurEnd(e.target.value)}
+                          ariaLabel="Giờ kết thúc ca định kỳ"
+                          onChange={(nextVal) => {
+                            setNewRecurEnd(nextVal)
+                            setErr((prev) => {
+                              const copy = { ...prev }
+                              delete copy.shift
+                              return copy
+                            })
+                          }}
                           className={`${areaCls} !py-1.5 text-sm bg-white`}
                         />
                       </div>
@@ -2263,10 +2489,50 @@ export default function JobForm({ id }: { id?: number }) {
                           onClick={addRecurringShift}
                           className="w-full !py-2 !px-4 text-xs font-bold whitespace-nowrap shadow-xs hover:shadow transition"
                         >
-                          + Thêm nhóm ca
+                          {editingRecurIndex !== null ? "Lưu nhóm ca" : "+ Thêm nhóm ca"}
                         </Button>
                       </div>
                     </div>
+                    {(() => {
+                      if (!newRecurStart || !newRecurEnd) return null
+                      const s = toShortTime(newRecurStart)
+                      const e = toShortTime(newRecurEnd)
+                      if (s === e) {
+                        return (
+                          <p className="mt-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
+                            ⚠️ Giờ bắt đầu và kết thúc không được trùng nhau.
+                          </p>
+                        )
+                      }
+                      const mins = getShiftDurationMinutes(s, e)
+                      const durText = formatShiftDurationVi(s, e)
+                      if (mins < MIN_SHIFT_DURATION_MINUTES) {
+                        return (
+                          <p className="mt-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
+                            ⚠️ Thời lượng ca hiện tại là <b>{durText}</b> (tối thiểu 1 tiếng).
+                          </p>
+                        )
+                      }
+                      if (mins > MAX_SHIFT_DURATION_MINUTES) {
+                        return (
+                          <p className="mt-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
+                            ⚠️ Thời lượng <b>{durText}</b> ({s} → {e}{e < s ? " ngày hôm sau" : ""}) vượt mức tối đa <b>10 tiếng/ca</b>.
+                          </p>
+                        )
+                      }
+                      if (e < s) {
+                        return (
+                          <p className="mt-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-800">
+                            🌙 Ca qua đêm ({durText}): <b>{s} → {e}</b> {getOvernightEndPeriodVi(e)}
+                          </p>
+                        )
+                      }
+                      return (
+                        <p className="mt-1 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-medium text-emerald-800">
+                          ⏱ Khung giờ 24h: <b>{s} → {e}</b> (Thời lượng: <b>{durText}</b>)
+                        </p>
+                      )
+                    })()}
                   </div>
                 )}
 
@@ -2304,14 +2570,14 @@ export default function JobForm({ id }: { id?: number }) {
                         <label className="block text-xs font-semibold text-ink-soft mb-1">
                           Giờ chót bàn giao
                         </label>
-                        <input
-                          type="time"
+                        <TimeInput24h
                           value={projectDeadlineTime}
-                          aria-label="Giờ chót bàn giao"
-                          aria-invalid={Boolean(err.projectDeadline)}
-                          aria-describedby={err.projectDeadline ? "job-project-deadline-error" : undefined}
-                          onChange={(e) => {
-                            setProjectDeadlineTime(e.target.value)
+                          ariaLabel="Giờ chót bàn giao"
+                          ariaInvalid={Boolean(err.projectDeadline)}
+                          ariaDescribedBy={err.projectDeadline ? "job-project-deadline-error" : undefined}
+                          includeMinute59
+                          onChange={(nextVal) => {
+                            setProjectDeadlineTime(nextVal)
                             setErr(({ projectDeadline: _projectDeadline, ...remaining }) => remaining)
                           }}
                           className={`${areaCls} !py-1.5 text-sm bg-white`}
@@ -2360,10 +2626,11 @@ export default function JobForm({ id }: { id?: number }) {
                         const minVac = Math.max(1, (s.confirmedCount ?? 0) + (s.activeOfferedCount ?? 0))
                         const overnight = isOvernightShift(s.startTime, s.endTime)
                         const night = isNightShift(s.startTime, s.endTime)
+                        const isRowEditing = editingShiftIndex === index
                         return (
                           <div
                             key={s.id ?? `new-${index}`}
-                            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 hover:bg-snow/40 transition-colors"
+                            className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 transition-colors ${isRowEditing ? "bg-sky/35" : "hover:bg-snow/40"}`}
                           >
                             <div className="flex flex-wrap items-center gap-3 min-w-0">
                               <span className="inline-flex w-14 shrink-0 items-center justify-center rounded-lg bg-sky py-1 text-xs font-bold text-brand">
@@ -2409,7 +2676,7 @@ export default function JobForm({ id }: { id?: number }) {
                                 />
                                 <span className="text-ink-soft">người</span>
                               </label>
-                              <div className="w-16 text-right shrink-0 whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-3 shrink-0 whitespace-nowrap">
                                 {s.hasApplications ? (
                                   <span
                                     className="text-xs text-ink-soft"
@@ -2418,13 +2685,22 @@ export default function JobForm({ id }: { id?: number }) {
                                     Đã khóa
                                   </span>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => removeShift(index)}
-                                    className="text-xs font-semibold text-danger hover:underline cursor-pointer"
-                                  >
-                                    Xóa ca
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => (isRowEditing ? cancelEditShift() : startEditShift(index))}
+                                      className="text-xs font-semibold text-brand hover:underline cursor-pointer"
+                                    >
+                                      {isRowEditing ? "Hủy" : "Sửa"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeShift(index)}
+                                      className="text-xs font-semibold text-danger hover:underline cursor-pointer"
+                                    >
+                                      Xóa ca
+                                    </button>
+                                  </>
                                 )}
                               </div>
                             </div>
@@ -2454,10 +2730,11 @@ export default function JobForm({ id }: { id?: number }) {
                     <div className="mt-4 divide-y divide-rule rounded-2xl border border-rule bg-white">
                       {recurringShifts.map((r, index) => {
                         const minVac = Math.max(1, (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0))
+                        const isRowEditing = editingRecurIndex === index
                         return (
                           <div
                             key={r.id ?? `new-recur-${index}`}
-                            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 hover:bg-snow/40 transition-colors"
+                            className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 transition-colors ${isRowEditing ? "bg-sky/35" : "hover:bg-snow/40"}`}
                           >
                             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                               <span className="inline-flex shrink-0 items-center justify-center rounded-lg bg-purple-100 px-2.5 py-1 text-xs font-bold text-purple-800">
@@ -2494,7 +2771,7 @@ export default function JobForm({ id }: { id?: number }) {
                                 />
                                 <span className="text-ink-soft">người</span>
                               </label>
-                              <div className="w-16 text-right shrink-0 whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-3 shrink-0 whitespace-nowrap">
                                 {r.hasApplications ? (
                                   <span
                                     className="text-xs text-ink-soft"
@@ -2503,13 +2780,22 @@ export default function JobForm({ id }: { id?: number }) {
                                     Đã khóa
                                   </span>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => removeRecurringShift(index)}
-                                    className="text-xs font-semibold text-danger hover:underline cursor-pointer"
-                                  >
-                                    Xóa nhóm
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => (isRowEditing ? cancelEditRecurringShift() : startEditRecurringShift(index))}
+                                      className="text-xs font-semibold text-brand hover:underline cursor-pointer"
+                                    >
+                                      {isRowEditing ? "Hủy" : "Sửa"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeRecurringShift(index)}
+                                      className="text-xs font-semibold text-danger hover:underline cursor-pointer"
+                                    >
+                                      Xóa nhóm
+                                    </button>
+                                  </>
                                 )}
                               </div>
                             </div>
@@ -2907,14 +3193,13 @@ export default function JobForm({ id }: { id?: number }) {
                       />
                     </div>
                     <div>
-                      <input
-                        type="time"
+                      <TimeInput24h
                         value={deadlineTime}
-                        aria-label="Giờ chót nhận hồ sơ"
-                        aria-invalid={Boolean(err.deadline)}
-                        aria-describedby={err.deadline ? "job-recruitment-deadline-error" : undefined}
-                        onChange={(e) => {
-                          const nextTime = e.target.value
+                        ariaLabel="Giờ chót nhận hồ sơ"
+                        ariaInvalid={Boolean(err.deadline)}
+                        ariaDescribedBy={err.deadline ? "job-recruitment-deadline-error" : undefined}
+                        includeMinute59
+                        onChange={(nextTime) => {
                           setDeadlineTime(nextTime)
                           if (err.deadline) setFieldError("deadline", validateDeadlineField(deadlineDate, nextTime))
                         }}

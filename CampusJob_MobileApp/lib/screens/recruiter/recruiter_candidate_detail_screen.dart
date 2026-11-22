@@ -607,7 +607,7 @@ class _RecruiterCandidateDetailScreenState
                 color: RecruiterPalette.danger,
               ),
               label: const Text(
-                'Báo cáo sự cố',
+                'Báo cáo vi phạm',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,

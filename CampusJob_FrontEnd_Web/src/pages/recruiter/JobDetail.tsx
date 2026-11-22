@@ -652,9 +652,9 @@ export default function RJobDetail({ id }: { id: number }) {
       </div>
 
       {/* BỐ CỤC 2 CỘT CÂN ĐỐI */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px] xl:grid-cols-[1fr_360px] items-start">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px] items-start">
         {/* CỘT TRÁI (2/3): Bảng Ca làm việc / Nhóm ca / Dự án, Tiêu chí AI, Nội dung chi tiết */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* 1. Bảng tiến độ ca làm việc / nhóm ca / thông tin dự án */}
           {isRecurring ? (
             <Card title="Lịch các nhóm ca làm việc cố định">
@@ -664,14 +664,14 @@ export default function RJobDetail({ id }: { id: number }) {
                     <thead>
                       <tr className="border-b border-rule text-xs font-bold uppercase text-ink-soft">
                         <th className="py-3 px-2">Nhóm ca</th>
-                        <th className="py-3 px-3">Lịch trong tuần</th>
-                        <th className="py-3 px-3">Giờ làm việc</th>
-                        <th className="py-3 px-3">Giai đoạn</th>
-                        <th className="py-3 px-3 text-center">Chỉ tiêu</th>
-                        <th className="py-3 px-3 text-center">Đã tuyển</th>
-                        <th className="py-3 px-3 text-center">Chờ phản hồi</th>
-                        <th className="py-3 px-3 text-center">Còn trống</th>
-                        <th className="py-3 px-3 text-right">Đơn ứng tuyển</th>
+                        <th className="py-3 px-2.5">Lịch trong tuần</th>
+                        <th className="py-3 px-2.5">Giờ làm việc</th>
+                        <th className="py-3 px-2.5">Giai đoạn</th>
+                        <th className="py-3 px-2 text-center">Chỉ tiêu</th>
+                        <th className="py-3 px-2 text-center">Đã tuyển</th>
+                        <th className="py-3 px-2 text-center">Chờ phản hồi</th>
+                        <th className="py-3 px-2.5 text-center">Còn trống</th>
+                        <th className="py-3 px-2.5 text-right">Đơn ứng tuyển</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-rule font-medium">
@@ -682,35 +682,38 @@ export default function RJobDetail({ id }: { id: number }) {
                             <td className="py-3.5 px-2">
                               <span className="font-bold text-xs text-brand block">{rs.shiftName || `Nhóm ca ${idx + 1}`}</span>
                             </td>
-                            <td className="py-3.5 px-3 font-semibold text-navy text-xs">
+                            <td className="py-3.5 px-2.5 font-semibold text-navy text-xs">
                               {formatDaysOfWeekVi(rs.daysOfWeek)}
                             </td>
-                            <td className="py-3.5 px-3 text-xs">
+                            <td className="py-3.5 px-2.5 text-xs whitespace-nowrap" style={{ whiteSpace: "nowrap" }}>
                               <span className="font-mono font-semibold tabular-nums text-ink-soft">
                                 {toShortTime(rs.startTime)} – {toShortTime(rs.endTime)}
                               </span>
                             </td>
-                            <td className="py-3.5 px-3 text-xs text-ink-soft">
+                            <td className="py-3.5 px-2.5 text-xs text-ink-soft">
                               <span>{formatWorkDateVi(rs.startDate)} – {formatWorkDateVi(rs.endDate)}</span>
                             </td>
-                            <td className="py-3.5 px-3 text-center font-bold text-navy">{rs.vacancies}</td>
-                            <td className="py-3.5 px-3 text-center font-bold text-[#12793a]">{rs.confirmedCount}</td>
-                            <td className="py-3.5 px-3 text-center font-bold text-[#8a6a00]">{rs.activeOfferedCount}</td>
-                            <td className="py-3.5 px-3 text-center">
+                            <td className="py-3.5 px-2 text-center font-bold text-navy">{rs.vacancies}</td>
+                            <td className="py-3.5 px-2 text-center font-bold text-[#12793a]">{rs.confirmedCount}</td>
+                            <td className="py-3.5 px-2 text-center font-bold text-[#8a6a00]">{rs.activeOfferedCount}</td>
+                            <td className="py-3.5 px-2.5 text-center whitespace-nowrap" style={{ whiteSpace: "nowrap" }}>
                               <span
-                                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                style={{ whiteSpace: "nowrap" }}
+                                className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${
                                   available > 0 ? "bg-mint text-[#12793a]" : "bg-pink text-[#b4235a]"
                                 }`}
                               >
                                 {available > 0 ? `Còn ${available}` : "Đã đủ"}
                               </span>
                             </td>
-                            <td className="py-3.5 px-3 text-right">
+                            <td className="py-3.5 px-2.5 text-right whitespace-nowrap" style={{ whiteSpace: "nowrap" }}>
                               <a
                                 href={`#/r/candidates?jobId=${job.id}&recurringShiftId=${rs.id}`}
-                                className="inline-block rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
+                                style={{ whiteSpace: "nowrap" }}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
                               >
-                                {rs.totalApplications ?? 0} đơn →
+                                <span>{rs.totalApplications ?? 0} đơn</span>
+                                <span aria-hidden="true">→</span>
                               </a>
                             </td>
                           </tr>
@@ -832,12 +835,13 @@ export default function RJobDetail({ id }: { id: number }) {
                                 {available > 0 ? `Còn ${available}` : "Đã đủ"}
                               </span>
                             </td>
-                            <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                            <td className="py-3.5 px-2.5 text-right whitespace-nowrap">
                               <a
                                 href={`#/r/candidates?jobId=${job.id}&shiftId=${s.id}`}
-                                className="inline-block whitespace-nowrap rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
                               >
-                                {s.totalApplications} đơn →
+                                <span>{s.totalApplications} đơn</span>
+                                <span aria-hidden="true">→</span>
                               </a>
                             </td>
                           </tr>
@@ -867,7 +871,7 @@ export default function RJobDetail({ id }: { id: number }) {
               ) : undefined
             }
           >
-            {criteriaLocked && (
+            {criteriaLocked && criteriaList.length > 0 && (
               <div className="mb-4 rounded-xl border border-butter bg-butter/15 px-3.5 py-2.5 text-xs text-[#8a6a00]">
                 {localizeLockReason(criteriaMgmt?.lockReason)}
               </div>
